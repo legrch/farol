@@ -371,9 +371,10 @@ difference: do not align Go with the desktop there.
 
 `app/services/custody` is the only owner of the control plane key and of the
 single Send of an app verification. The desktop keeps the window's input, the
-native consent, the ChatGPT page and its admissions, and the 45 second app
-receipt wait (`connector/wait.ts`); it holds no key file, claim file or rule of
-either.
+native consent, the ChatGPT page and its admissions; it holds no key file, claim
+file or rule of either. While it still follows the answer on the page it asks Go
+whether the receipt is there, only to stop following early; what that means is
+judged by `Confirm` alone, after the page.
 
 - `Configure` is one key change: the reservation, the checks in their order, for
   a new key the proof that no tunnel client is left (the lock each one holds,
@@ -419,10 +420,24 @@ either.
   never grants a second one. `Clear` withdraws the mark of an attempt that
   stopped before sending.
   The desktop judges the settings of a check at no point: `Begin`, `Claim`,
-  `Clear` and `Attach` each say that they moved. `Clear` with `separate` says it
+  `Clear`, `Attach` and `Confirm` each say that they moved. `Clear` with `separate` says it
   and leaves the mark, for an attempt that made none.
 - `Attach` records the answered challenge from the connector's own proof and
-  looks at the document again after reading it.
+  looks at the document again after reading it. The settings owner asks once more
+  in its own turn, right before the write, whether the scope still stands.
+- `Confirm` ends an app check whose one Send was claimed: it waits for the proof
+  and then does what `Attach` does, once. It never sends and grants no Send. It
+  looks for the proof at once and then every second, for at most 45 seconds, and
+  at the settings before each look. The wait ends early with the proof of its
+  scope, with settings that moved, with a proof that cannot be read and with a
+  caller that is gone. Settings that moved, a caller that left, also while the
+  record waits for its turn, and a scope that names no app record nothing.
+  A wait that ran out, or whose proof could not be read, is still judged once, so
+  a proof that came at the end, or an attachment that already stands, counts. A
+  message may have been sent, so nothing is a refusal: what `Attach` refuses is
+  unknown here, with `CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN`, and an unknown
+  write keeps its own code. The wait holds no slot and no turn: the owner's Stop,
+  a change of the settings and a Quit do not wait for it.
 - `Reference` names the key file to the tunnel client, never the key. The
   tunnel's configuration asks it (`Keys`), so the desktop names no key
   and learns no path; without a saved key the configuration is refused before the
@@ -455,10 +470,12 @@ either.
 | The challenge was claimed                                                 | `CONNECTOR_APP_VERIFICATION_ALREADY_ATTEMPTED` |
 
 The desktop asks each command once (`computer.custody.configure`, `begin`,
-`claim`, `clear`, `attach`, `settle`; `bridge/computer/settings.ts`) as it asks the
+`claim`, `clear`, `attach`, `confirm`, `settle`; `bridge/computer/settings.ts`) as it asks the
 [settings owner](settings.md#how-the-desktop-asks): `begin` is a read, every
 effect goes under its own operation ID, a repeated one and a lost answer are unknown, and an answer
-carries the settings as they then stand. The key crosses the private pipe once,
+carries the settings as they then stand. It waits 75 seconds for `confirm` and
+asks it outside the turn of its settings commands, so that a change goes through
+meanwhile; a lost answer is an unknown outcome of the check. The key crosses the private pipe once,
 in the body of `configure`; no answer, record, log or receipt carries it.
 `inbound/rpc/custody` serves the calls over `api/proto/computer/v1/custody.proto`;
 `app/services/settings` answers the record port as `Credentials`, and the
@@ -911,6 +928,7 @@ before it checks a folder, so that check claims the slot as any other.
 | Its preparation and its arming    | Inside that hold              | `CHATGPT_TASK_IN_PROGRESS`  |
 | `custody.Claim`, of the app check | For the command               | `CHATGPT_TASK_IN_PROGRESS`  |
 | `custody.Attach`, of the proof    | For the command               | `CONNECTOR_ALREADY_RUNNING` |
+| `custody.Confirm`, of the proof   | For the record, not the wait  | Unknown, as each refusal    |
 | `folder.Verify`                   | For the command               | `CONNECTOR_STOP_REQUIRED`   |
 
 While a check holds the slot, a start answers `CONNECTOR_ALREADY_RUNNING`, the
@@ -934,10 +952,11 @@ up without a further call, so a check asked nothing for five minutes loses its
 hold. A record of what became of a Send, and the confirmation, are never refused
 for the slot.
 
-No Go owner covers the whole of an app check or of a deep test: the Send and the
-wait for the receipt are the desktop's, and Go sees no end of them.
-`computer.authority.hold` of kind `check` covers them. It claims as a check, so
-the checks which it covers go on under it.
+No Go owner covers the whole of an app check or of a deep test: the Send is the
+desktop's, and Go sees no end of it. The wait for the receipt of an app check is
+`custody.Confirm`, which itself holds nothing. `computer.authority.hold` of kind
+`check` covers both. It claims as a check, so the checks which it covers go on
+under it.
 
 A check that lasts between its calls, the connection check and that hold, never
 locks the owner out. `EndChecks` takes the slot back from each:

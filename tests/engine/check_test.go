@@ -11,6 +11,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
@@ -436,4 +437,98 @@ func TestACheckOverAClientThatEndedStoresNothing(t *testing.T) {
 		t.Fatalf("claim: %+v", first)
 	}
 	e.end(t)
+}
+
+// claimed is a running engine and connector with a full check whose one Send was
+// claimed, as the desktop has it when its message is out.
+func claimed(t *testing.T) (*engine, *connector, record) {
+	t.Helper()
+	fx := newFixture(t)
+	e := fx.start(t)
+	e.approve(fx.workspace, "read")
+	e.authority("verify-folder", wire.ComputerAuthorityChange{Command: `{"kind":"computer.verify-workspace","workspaceId":"` + fx.folder + `"}`,
+		Verify: &wire.ComputerAuthorityVerify{WorkspaceId: fx.folder}})
+	c := e.connect()
+	now := e.app("select-app", c.opened.Endpoint.Binding.ConnectorGeneration)
+	if got := e.custody("claim", wire.ComputerCustodyClaim{Scope: now.scope()}, "claim"); got.Status != "done" {
+		t.Fatalf("claim: %s %s", got.Status, value(got.Code))
+	}
+	return e, c, now
+}
+
+// confirms starts the wait for the proof and returns its request. A change of the
+// settings goes through meanwhile, and the wait goes on after it.
+func (e *engine) confirms(now record) string {
+	e.t.Helper()
+	id := e.start("computer.custody.confirm", wire.ComputerCustodyConfirm{Scope: now.scope()}, "confirm")
+	e.change("rail", "general", map[string]any{"openAtLaunch": "activity", "sidebarDefault": "rail", "activityDetail": "technical"})
+	if answer, ended := e.pending[id]; ended {
+		e.t.Fatalf("the wait ended at once: %+v", answer.Result)
+	}
+	return id
+}
+
+func (e *engine) confirmed(id string) wire.ComputerCustodyAnswer {
+	e.t.Helper()
+	return data[wire.ComputerCustodyAnswer](e.t, "ComputerCustodyAnswer", e.outcome(id))
+}
+
+// The engine waits for the proof by itself and records it.
+func TestAClaimedCheckIsConfirmedOnceItsProofIsThere(t *testing.T) {
+	t.Parallel()
+	e, c, now := claimed(t)
+	waiting := e.confirms(now)
+	c.ok("computer.connector.verify", wire.ComputerConnectorVerify{Challenge: now.Connectors.SecureMcp.Challenge.Value,
+		WorkspaceId: e.fx.folder, CallId: c.callID()}, "")
+	answer := e.confirmed(waiting)
+	if answer.Status != "done" || answer.Evidence == nil || answer.Evidence.ChallengeSha256 != now.scope().ChallengeSha256 {
+		t.Fatalf("confirm: %s %s %+v", answer.Status, value(answer.Code), answer.Evidence)
+	}
+	e.close(c, "stop")
+	e.stop(t)
+}
+
+// The wait lasts 45 s. The owner's Stop, a Quit and the end of the pipe each end
+// it, and none of them waits for it.
+func TestNothingWaitsForACheckThatIsBeingConfirmed(t *testing.T) {
+	t.Parallel()
+	const soon = 15 * time.Second
+	within := func(t *testing.T, what string, begun time.Time) {
+		t.Helper()
+		if took := time.Since(begun); took > soon {
+			t.Fatalf("%s took %s", what, took)
+		}
+	}
+	unknown := func(t *testing.T, answer wire.ComputerCustodyAnswer) {
+		t.Helper()
+		if answer.Status != "unknown" || value(answer.Code) != "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN" || answer.Evidence != nil {
+			t.Fatalf("confirm: %s %s", answer.Status, value(answer.Code))
+		}
+	}
+	t.Run("stop", func(t *testing.T) {
+		t.Parallel()
+		e, c, now := claimed(t)
+		waiting, begun := e.confirms(now), time.Now()
+		e.close(c, "stop")
+		unknown(t, e.confirmed(waiting))
+		within(t, "the Stop", begun)
+		e.stop(t)
+	})
+	t.Run("quit", func(t *testing.T) {
+		t.Parallel()
+		e, _, now := claimed(t)
+		e.confirms(now)
+		begun := time.Now()
+		// The retirement, its acknowledgement, the end of the pipe and the exit.
+		e.stop(t)
+		within(t, "the Quit", begun)
+	})
+	t.Run("pipe", func(t *testing.T) {
+		t.Parallel()
+		e, _, now := claimed(t)
+		e.confirms(now)
+		begun := time.Now()
+		e.end(t)
+		within(t, "the end of the engine", begun)
+	})
 }

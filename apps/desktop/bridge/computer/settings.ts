@@ -16,6 +16,7 @@ import {
   type ComputerCustodyClaim,
   type ComputerCustodyClear,
   type ComputerCustodyConfigure,
+  type ComputerCustodyConfirm,
   type ComputerCustodyEvidence,
   type ComputerCustodyRecovery,
   type Empty,
@@ -46,6 +47,7 @@ export type CustodyCalls = Readonly<{
   claim: ComputerCustodyClaim;
   clear: ComputerCustodyClear;
   attach: ComputerCustodyAttach;
+  confirm: ComputerCustodyConfirm;
   settle: Empty;
 }>;
 
@@ -65,6 +67,7 @@ const custodyShapes: Readonly<Record<keyof CustodyCalls, string>> = {
   claim: "ComputerCustodyClaim",
   clear: "ComputerCustodyClear",
   attach: "ComputerCustodyAttach",
+  confirm: "ComputerCustodyConfirm",
   settle: "Empty",
 };
 // The core consumed this operation before.
@@ -91,6 +94,8 @@ export type OwnerAnswer = Readonly<{
 }>;
 
 const changeMillis = 16000;
+// Go waits up to 45 s for the proof of a check before it records it.
+const confirmMillis = 75_000;
 const waitMillis = 15000;
 // How long a settled read waits for a write under way.
 const settleMillis = 5000;
@@ -212,7 +217,10 @@ export class SettingsDocuments {
       `computer.custody.${call}`,
       body as unknown as Json,
       { body: custodyShapes[call], answer: "ComputerCustodyAnswer" },
-      { effect: call !== "begin", timeoutMs: changeMillis },
+      {
+        effect: call !== "begin",
+        timeoutMs: call === "confirm" ? confirmMillis : changeMillis,
+      },
     );
     const reply = { status, ...(code === undefined ? {} : { code }) };
     if (!answer) return reply;

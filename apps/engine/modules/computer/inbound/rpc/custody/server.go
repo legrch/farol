@@ -41,7 +41,8 @@ func (s *Server) Register(server *connect.Server) {
 
 // Methods are the desktop methods of the opened ones. claim spends an effect's
 // operation ID before the effect. Each may wait for the key owner's turn or the
-// settings writer's, so all run beside the other calls.
+// settings writer's, and confirm for the proof of a check, so all run beside the
+// other calls.
 func Methods(opened map[string]rpc.Method, claim func(string) error) map[string]envelope.Method {
 	return invocation.Opened(opened, map[string]invocation.Served{
 		"computer.custody.configure": call[wire.ComputerCustodyConfigure]("ComputerCustodyConfigure").Once(claim, codeRepeated, refusal).Beside(),
@@ -49,6 +50,7 @@ func Methods(opened map[string]rpc.Method, claim func(string) error) map[string]
 		"computer.custody.claim":     call[wire.ComputerCustodyClaim]("ComputerCustodyClaim").Once(claim, codeRepeated, refusal).Beside(),
 		"computer.custody.clear":     call[wire.ComputerCustodyClear]("ComputerCustodyClear").Once(claim, codeRepeated, refusal).Beside(),
 		"computer.custody.attach":    call[wire.ComputerCustodyAttach]("ComputerCustodyAttach").Once(claim, codeRepeated, refusal).Beside(),
+		"computer.custody.confirm":   call[wire.ComputerCustodyConfirm]("ComputerCustodyConfirm").Once(claim, codeRepeated, refusal).Beside(),
 		"computer.custody.settle":    call[wire.Empty]("Empty").Once(claim, codeRepeated, refusal).Beside(),
 	})
 }

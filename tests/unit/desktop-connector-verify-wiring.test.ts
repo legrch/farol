@@ -66,7 +66,7 @@ describe("connector verify wiring in main", () => {
       " randomUUID, configurationFailure, embeddedBrowserEnabled, chatGptTaskAdmissionReady: ports.chatGptTaskAdmissionReady,",
     );
     expect(body).toContain(
-      " connectorCheck, connectorConnection: supervisor.connectorConnection, currentConnectionStatus: supervisor.currentConnectionStatus, connectorVerificationProof, confirmSeparateAppVerificationAttempt, prepareConnectorCheckDocument, waitForConnectorAppReceipt, }",
+      " connectorCheck, connectorConnection: supervisor.connectorConnection, currentConnectionStatus: supervisor.currentConnectionStatus, connectorVerificationProof, confirmSeparateAppVerificationAttempt, prepareConnectorCheckDocument, }",
     );
     for (const name of [
       "desktopAdmission",

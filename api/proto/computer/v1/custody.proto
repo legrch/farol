@@ -14,7 +14,8 @@ option go_package = "github.com/legrch/farol/gen/computer/v1;computerv1";
 // api/desktop/v1/schema.json decides which bodies are admitted. A message has
 // the name of its shape there, without "Computer", and the same JSON fields.
 //
-// Every method may wait for the key owner's turn or the settings writer's.
+// Every method may wait for the key owner's turn or the settings writer's, and
+// Confirm first for the proof, with neither.
 service CustodyService {
   // Changes the tunnel, the key or both, or settles a change that failed.
   rpc Configure(CustodyConfigure) returns (CustodyAnswer) {
@@ -35,6 +36,10 @@ service CustodyService {
   // Records the proof of a check.
   rpc Attach(CustodyAttach) returns (CustodyAnswer) {
     option (farol.method.v1.outer_name) = "computer.custody.attach";
+  }
+  // Waits for the proof of a claimed check and records it. It sends nothing.
+  rpc Confirm(CustodyConfirm) returns (CustodyAnswer) {
+    option (farol.method.v1.outer_name) = "computer.custody.confirm";
   }
   // Records at a launch what the key file holds.
   rpc Settle(CustodySettle) returns (CustodyAnswer) {
@@ -123,6 +128,10 @@ message CustodyWanted {
 message CustodyAttach {
   CustodyWanted wanted = 1;
   CustodyScope scope = 2;
+}
+
+message CustodyConfirm {
+  CustodyScope scope = 1;
 }
 
 message CustodySettle {}

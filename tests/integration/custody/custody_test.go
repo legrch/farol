@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
 	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
@@ -31,6 +32,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	files "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/custody"
 	store "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
+	"github.com/legrch/farol/pkg/fake"
 )
 
 const (
@@ -90,6 +92,9 @@ type desktop struct {
 	unreadable     bool
 	// claiming and proving run while the claim is written and the proof read.
 	claiming, proving func()
+	// recording runs between the service's last look and the writer's turn.
+	recording func()
+	timers    client.Timers
 }
 
 func must(t *testing.T, err error) {
@@ -172,9 +177,12 @@ func (r records) ClearPending(ctx context.Context, expected connector.PendingExp
 	r.note("clear")
 	return r.Credentials.ClearPending(ctx, expected)
 }
-func (r records) Attach(ctx context.Context, proof connector.AttachmentProof, at time.Time) capability.Recorded {
+func (r records) Attach(ctx context.Context, proof connector.AttachmentProof, scope *connector.AppScope, at time.Time) capability.Recorded {
 	r.note("attach")
-	return r.Credentials.Attach(ctx, proof, at)
+	if r.d.recording != nil {
+		r.d.recording()
+	}
+	return r.Credentials.Attach(ctx, proof, scope, at)
 }
 
 // keys is the real key file with what a row did beside its replacement.
@@ -318,7 +326,7 @@ func (d *desktop) start() {
 		Authority: d,
 		Records:   records{owner.Credentials{Settings: d.owner}, d}, Keys: keys{key, d}, Claims: claims{claimed, d},
 		Process: d, Proofs: d, BuildID: buildID,
-		Now: func() time.Time { return at }, NewID: func() string { return attempt },
+		Now: func() time.Time { return at }, NewID: func() string { return attempt }, Timers: d.timers,
 	})
 }
 
@@ -469,7 +477,7 @@ func (d *desktop) claims() map[string]string {
 func open(t *testing.T, given setup, text string) *desktop {
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	must(t, err)
-	d := &desktop{t: t, root: root, setup: given}
+	d := &desktop{t: t, timers: &fake.Timers{}, root: root, setup: given}
 	for _, name := range []string{"state", "private", "claims"} {
 		must(t, os.Mkdir(d.path(name), 0o700))
 	}
@@ -641,6 +649,87 @@ func TestASelectionThatMovedDuringTheProofRecordsNothing(t *testing.T) {
 	}
 	if moved == "" || d.digest("state", "config.json") != moved {
 		t.Fatal("the attachment was written")
+	}
+}
+
+// The writer asks for the whole scope in its own turn: what moved after the last
+// look is recorded over by neither command.
+func TestAScopeThatMovedBeforeTheWriteRecordsNothing(t *testing.T) {
+	for name, record := range map[string]func(*desktop, connector.AppScope) (service.Outcome, *service.Evidence){
+		"attach": func(d *desktop, scope connector.AppScope) (service.Outcome, *service.Evidence) {
+			out, err := d.service.Attach(context.Background(), service.AttachCommand{Scope: &scope})
+			must(d.t, err)
+			return out.Outcome, out.Evidence
+		},
+		"confirm": func(d *desktop, scope connector.AppScope) (service.Outcome, *service.Evidence) {
+			out, err := d.service.Confirm(context.Background(), service.ConfirmCommand{Scope: scope})
+			must(d.t, err)
+			return out.Outcome, out.Evidence
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d, scope := prepared(t, nil)
+			var moved string
+			d.recording = func() {
+				d.edit("connectors.secureMcp.chatgptApp.name", "Another app")
+				moved = d.digest("state", "config.json")
+			}
+			out, evidence := record(d, scope)
+			if out.Status == service.Done || (out.Status == service.Unknown) != (name == "confirm") || evidence != nil {
+				t.Fatal("recorded over other settings", out.Status, out.Code)
+			}
+			if moved == "" || d.digest("state", "config.json") != moved {
+				t.Fatal("the attachment was written")
+			}
+		})
+	}
+}
+
+// pauses tells each timer that is asked for.
+type pauses struct {
+	fake.Timers
+	asked chan struct{}
+}
+
+func (p *pauses) Timer(after time.Duration) (<-chan time.Time, func() bool) {
+	due, stop := p.Timers.Timer(after)
+	p.asked <- struct{}{}
+	return due, stop
+}
+
+// A check that waits for its proof holds neither owner's turn.
+func TestTheSettingsAndTheChecksGoOnWhileAProofIsWaitedFor(t *testing.T) {
+	d, scope := prepared(t, nil)
+	timers := &pauses{asked: make(chan struct{}, 8)}
+	d.timers = timers
+	d.start()
+	proof := d.step
+	d.step = row{A: map[string]json.RawMessage{"proof": json.RawMessage(`"none"`)}}
+	done := make(chan *service.ConfirmResult, 1)
+	go func() {
+		out, err := d.service.Confirm(context.Background(), service.ConfirmCommand{Scope: scope})
+		if err != nil {
+			t.Error(err)
+		}
+		done <- out
+	}()
+	// The bound of the wait, and the pause after its first look.
+	<-timers.asked
+	<-timers.asked
+	d.edit("general.sidebarDefault", "rail")
+	begun, err := d.service.Begin(context.Background(), service.BeginQuery{Scope: &scope})
+	must(t, err)
+	cleared, err := d.service.Clear(context.Background(), service.ClearCommand{Scope: scope, Separate: true})
+	must(t, err)
+	if begun.Status != service.Done || cleared.Status != service.Done {
+		t.Fatal(begun.Code, cleared.Code)
+	}
+	d.step = proof
+	if !timers.Fire(1, time.Time{}) {
+		t.Fatal("the wait does not rest")
+	}
+	if out := <-done; out.Status != service.Done || out.Evidence == nil {
+		t.Fatal(out.Status, out.Code)
 	}
 }
 

@@ -1,23 +1,14 @@
-import type { ChildProcessWithoutNullStreams } from "node:child_process";
-import { EventEmitter } from "node:events";
-import { PassThrough } from "node:stream";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { changeAuthority, holdAuthority, type Held } from "./authority.ts";
-import { Client } from "../client.ts";
+import type { Client } from "../client.ts";
 import {
   BridgeError,
   ReadExpiredError,
   RequestNotSentError,
 } from "../errors.ts";
-import { Decoder, frame } from "../frame.ts";
 import { SettingsDocuments } from "./settings.ts";
-import type {
-  Context,
-  Json,
-  Outcome,
-  Request,
-  SettingsDocumentState,
-} from "../wire.ts";
+import { lateCore } from "../../../../tests/support/late-core";
+import type { Context, Json, Outcome, SettingsDocumentState } from "../wire.ts";
 
 const peer: Context = { profileId: "profile", backendGeneration: "backend" };
 const state = (sequence: string): SettingsDocumentState => ({
@@ -131,51 +122,15 @@ describe("a change of the authority on the pipe", () => {
     expect(h.served).toEqual(["4"]);
   });
 
-  // The real client in front of a core that answers this late.
+  // A core that answers this late.
   const core = async (after: number) => {
-    const child = Object.assign(new EventEmitter(), {
-      pid: 123,
-      exitCode: null,
-      signalCode: null,
-      stdin: new PassThrough(),
-      stdout: new PassThrough(),
-      stderr: new PassThrough(),
-      kill: vi.fn(() => true),
-    });
-    const decoder = new Decoder();
-    child.stdin.on("data", (bytes: Buffer) =>
-      decoder.push(bytes, (value) => {
-        const { id, method, params } = value as Request;
-        const { operationId } = params;
-        const hello = method === "core.handshake";
-        const data = hello
-          ? {
-              protocolMajor: 1,
-              protocolMinor: 0,
-              buildId: "build",
-              ...peer,
-              capabilities: [],
-              maxFrameBytes: 1048576,
-            }
-          : changed(
-              method && "codex" in (params.body as object)
-                ? { codex: { evidence } }
-                : {},
-            );
-        const result = { status: "ok", requestId: id, context: peer, data };
-        const answered = { ...result, ...(operationId ? { operationId } : {}) };
-        const say = () =>
-          child.stdout.write(frame({ jsonrpc: "2.0", id, result: answered }));
-        if (hello) say();
-        else setTimeout(say, after);
-      }),
+    const { client } = await lateCore(peer, after, ({ method, params }) =>
+      changed(
+        method && "codex" in (params.body as object)
+          ? { codex: { evidence } }
+          : {},
+      ),
     );
-    const client = new Client(
-      child as unknown as ChildProcessWithoutNullStreams,
-      true,
-    );
-    const hello = { protocolMajor: 1, protocolMinor: 0, buildId: "build" };
-    await client.handshake({ ...hello, profileId: "profile" }, 1000);
     return new SettingsDocuments(client, () => undefined);
   };
 

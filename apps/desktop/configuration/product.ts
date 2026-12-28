@@ -62,6 +62,12 @@ type CustodyRefused = Extract<
   { ok: false }
 >["error"];
 
+/** What a command of the key's owner came to, with what Go answered. */
+export type CustodyAnswered = Readonly<{
+  result: ProductConfigurationResult;
+  answer: CustodyReply;
+}>;
+
 // The codes the renderer knows. Another refusal reads as unavailable.
 const REFUSALS: readonly Refused[] = [
   "SETTINGS_UNAVAILABLE",
@@ -87,10 +93,12 @@ const CUSTODY_UNKNOWN = {
   claim: "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN",
   clear: "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN",
   attach: "SETTINGS_WRITE_FAILED",
+  confirm: "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN",
   settle: "SETTINGS_WRITE_FAILED",
 } as const satisfies Record<keyof CustodyCalls, CustodyRefused>;
 
-// A code of the key's owner that the renderer knows.
+// A code of the key's owner that the renderer knows. A check that is confirmed
+// was sent, so it is never refused.
 function custodyFailure(
   call: keyof CustodyCalls,
   reply: CustodyReply,
@@ -99,7 +107,7 @@ function custodyFailure(
     ProductConfigurationResultSchema.options[1].shape.error.safeParse(
       reply.code,
     ).data;
-  if (reply.status === "refused")
+  if (reply.status === "refused" && call !== "confirm")
     return notSaved(known ?? "SETTINGS_UNAVAILABLE");
   return unrecordedEffect(
     known ?? CUSTODY_UNKNOWN[call],
@@ -308,28 +316,38 @@ export class ProductConfigurationService {
 
   // One command of Go's owner of the connector key, with what it answered
   // beside the settings. It takes the same turn as a change of the document.
-  custody<Call extends keyof CustodyCalls>(
+  custody<Call extends Exclude<keyof CustodyCalls, "confirm">>(
     call: Call,
     body: CustodyCalls[Call],
-  ): Promise<
-    Readonly<{ result: ProductConfigurationResult; answer: CustodyReply }>
-  > {
-    return this.exclusive(async () => {
-      const answer: CustodyReply = this.link
-        ? await this.link.custody(call, body)
-        : { status: "refused", code: "SETTINGS_UNAVAILABLE" };
-      return {
-        result:
-          answer.status === "done"
-            ? { ok: true, snapshot: this.snapshot() }
-            : {
-                ok: false,
-                error: custodyFailure(call, answer),
-                snapshot: this.snapshot(),
-              },
-        answer,
-      };
-    });
+  ): Promise<CustodyAnswered> {
+    return this.exclusive(() => this.askCustody(call, body));
+  }
+
+  // Ends a check whose one Send was claimed: Go waits for its proof and records
+  // it. It takes no turn, for the wait is long and a change of the settings, which
+  // it would hold up, has to end it.
+  confirm(body: CustodyCalls["confirm"]): Promise<CustodyAnswered> {
+    return this.askCustody("confirm", body);
+  }
+
+  private async askCustody<Call extends keyof CustodyCalls>(
+    call: Call,
+    body: CustodyCalls[Call],
+  ): Promise<CustodyAnswered> {
+    const answer: CustodyReply = this.link
+      ? await this.link.custody(call, body)
+      : { status: "refused", code: "SETTINGS_UNAVAILABLE" };
+    return {
+      result:
+        answer.status === "done"
+          ? { ok: true, snapshot: this.snapshot() }
+          : {
+              ok: false,
+              error: custodyFailure(call, answer),
+              snapshot: this.snapshot(),
+            },
+      answer,
+    };
   }
 
   // A read over the revision shown: no adapter recomputes policy when Go is

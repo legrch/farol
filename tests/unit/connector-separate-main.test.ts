@@ -122,6 +122,18 @@ function fixture() {
       },
     };
   });
+  // No receipt ever arrives here, so Go confirms nothing.
+  const confirm = vi.fn(async (_body: object) => ({
+    result: {
+      ok: false,
+      error: "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN",
+      snapshot: { status: "ready", settings },
+    },
+    answer: {
+      status: "unknown",
+      code: "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN",
+    },
+  }));
   const readGo = vi.fn(async () => ({ binding }));
   const route = vi.fn(
     async (
@@ -169,6 +181,7 @@ function fixture() {
         snapshot: () => ({ status: "ready", settings }),
         recordChatGptObservation: async () => ({ ok: true }),
         custody,
+        confirm,
       },
       chatGptRoute: ownerRoute,
       createManagedChatGptRoute: createRoute,
@@ -215,7 +228,6 @@ function fixture() {
       selectedConnectorApp,
       connectorWorkspaceSelection,
       confirmSeparateAppVerificationAttempt,
-      waitForConnectorAppReceipt: async () => null,
     }),
   );
   // The module reads Main's state from the same fixture, as Main lends it. The

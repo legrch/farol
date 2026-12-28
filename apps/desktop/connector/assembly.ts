@@ -2,7 +2,6 @@ import type { BrowserWindow, MessageBoxOptions, PowerMonitor } from "electron";
 import { randomUUID } from "node:crypto";
 import type { ChatGptRoute } from "../chatgpt/route";
 import { confirmSeparateAppVerificationAttempt } from "./attempt";
-import { waitForConnectorAppReceipt } from "./wait";
 import { connectorVerificationProof } from "./proof";
 import type { ProductConfigurationService } from "../configuration/product";
 import type {
@@ -160,7 +159,6 @@ export function assembleConnector(ports: ConnectorAssemblyPorts) {
       connectorVerificationProof,
       confirmSeparateAppVerificationAttempt,
       prepareConnectorCheckDocument,
-      waitForConnectorAppReceipt,
     }));
   }
   let connectorVerifyCache: ReturnType<typeof createConnectorVerify> | null =

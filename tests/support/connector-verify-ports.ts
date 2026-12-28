@@ -67,7 +67,6 @@ export function connectorVerifyHost(
       "confirmSeparateAppVerificationAttempt",
     ),
     prepareConnectorCheckDocument: call("prepareConnectorCheckDocument"),
-    waitForConnectorAppReceipt: call("waitForConnectorAppReceipt"),
   };
   return host as unknown as ConnectorVerifyPorts;
 }
