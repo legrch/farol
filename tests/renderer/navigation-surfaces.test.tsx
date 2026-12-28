@@ -369,7 +369,8 @@ describe("closed renderer destinations", () => {
     await act(async () => h.c.navigate({ area: "chatgpt" }));
     vi.mocked(h.f.api.configure).mockClear();
     const historyRead = vi.spyOn(h.c, "readChatHistory");
-    const retiredRead = vi.spyOn(h.c, "readRetiredReplies");
+    const retiredList = vi.spyOn(h.c.archive, "list");
+    const retiredRead = vi.spyOn(h.c.archive, "read");
     expect(h.button("Chat conversations")).toBeUndefined();
     const trigger = h.button("ChatGPT")!;
     trigger.focus();
@@ -391,6 +392,7 @@ describe("closed renderer destinations", () => {
     expect(dialog.textContent).toContain("Stored replies");
     expect(h.f.api.configure).not.toHaveBeenCalled();
     expect(historyRead).not.toHaveBeenCalled();
+    expect(retiredList).not.toHaveBeenCalled();
     expect(retiredRead).not.toHaveBeenCalled();
     expect(h.f.api.task).not.toHaveBeenCalled();
     expect(vi.mocked(h.f.api.layout).mock.calls.at(-1)?.[5]).toBe("task-menu");
@@ -401,6 +403,7 @@ describe("closed renderer destinations", () => {
     expect(document.activeElement).toBe(trigger);
     expect(h.f.api.configure).not.toHaveBeenCalled();
     expect(historyRead).not.toHaveBeenCalled();
+    expect(retiredList).not.toHaveBeenCalled();
     expect(retiredRead).not.toHaveBeenCalled();
     await act(async () => h.c.navigate({ area: "settings", page: "general" }));
     expect(

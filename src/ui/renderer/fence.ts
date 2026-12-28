@@ -1,18 +1,10 @@
-import type { z } from "zod";
 import {
   sameHistoryContext,
   type ChatHistoryContext,
   type ChatHistoryQuery,
   type ChatHistoryReply,
 } from "../../pkg/ipc/history";
-import type {
-  RetiredReplyQuerySchema,
-  RetiredReplyResponseSchema,
-} from "../../../apps/desktop/renderer/replies";
 import type { WindowSnapshot } from "./contract";
-
-type RetiredQuery = z.infer<typeof RetiredReplyQuerySchema>;
-type RetiredResponse = z.infer<typeof RetiredReplyResponseSchema>;
 
 /** Revisions captured before a read, compared again when its reply arrives. */
 export type ReadRevisions = Readonly<{
@@ -71,28 +63,6 @@ export function chatHistoryCrossed(
     reply.value.kind === "result" &&
     (reply.value.entry.key.operationId !== request.key.operationId ||
       reply.value.entry.key.backendGeneration !== request.key.backendGeneration)
-  );
-}
-
-/** A retired-reply response must be ok and answer the query it was sent for. */
-export function retiredReplyCrossed(
-  reply: RetiredResponse,
-  context: ChatHistoryContext,
-  request: RetiredQuery,
-): boolean {
-  if (
-    !sameHistoryContext(reply.context, context) ||
-    reply.result.status !== "ok"
-  )
-    return true;
-  const value = reply.result.data;
-  return (
-    (request.kind === "archive-list" &&
-      (value.kind !== "archive-list" || value.after !== request.after)) ||
-    (request.kind === "archive-read" &&
-      (value.kind !== "archive-read" ||
-        value.summary.key !== request.key ||
-        value.summary.digest !== request.digest))
   );
 }
 

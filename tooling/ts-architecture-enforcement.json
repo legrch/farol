@@ -61,6 +61,16 @@
       "release",
       "task",
       "ui"
+    ],
+    "TS_RENDERER_IMPORT": [
+      "agent",
+      "boot",
+      "chat",
+      "computer",
+      "pkg",
+      "release",
+      "task",
+      "ui"
     ]
   },
   "exceptions": [],
@@ -389,6 +399,211 @@
       "code": "TS_LAYER_FOLDER",
       "file": "src/modules/release/domain",
       "detail": "Files directly in grouping folder: domain (target domain/<concept>/)"
+    },
+    {
+      "code": "TS_RENDERER_IMPORT",
+      "file": "apps/desktop/bridge/client.ts",
+      "detail": "Imports the renderer: apps/desktop/renderer/native-refusal.ts"
+    },
+    {
+      "code": "TS_RENDERER_IMPORT",
+      "file": "apps/desktop/bridge/connector.ts",
+      "detail": "Imports the renderer: apps/desktop/renderer/native-refusal.ts"
+    },
+    {
+      "code": "TS_RENDERER_IMPORT",
+      "file": "apps/desktop/bridge/mcp.ts",
+      "detail": "Imports the renderer: apps/desktop/renderer/native-refusal.ts"
+    },
+    {
+      "code": "TS_RENDERER_IMPORT",
+      "file": "apps/desktop/bridge/mcp.ts",
+      "detail": "Imports the renderer: apps/desktop/renderer/operations-contract.ts"
+    },
+    {
+      "code": "TS_RENDERER_IMPORT",
+      "file": "apps/desktop/bridge/process.ts",
+      "detail": "Imports the renderer: apps/desktop/renderer/native-refusal.ts"
+    },
+    {
+      "code": "TS_RENDERER_IMPORT",
+      "file": "apps/desktop/bridge/target.ts",
+      "detail": "Imports the renderer: apps/desktop/renderer/operations-contract.ts"
+    },
+    {
+      "code": "TS_RENDERER_IMPORT",
+      "file": "apps/desktop/browser/chat.ts",
+      "detail": "Imports the renderer: apps/desktop/renderer/operations-contract.ts"
+    },
+    {
+      "code": "TS_RENDERER_IMPORT",
+      "file": "apps/desktop/configuration/ports.ts",
+      "detail": "Imports the renderer: src/ui/setup-completion.ts"
+    },
+    {
+      "code": "TS_RENDERER_IMPORT",
+      "file": "apps/desktop/configuration/support.ts",
+      "detail": "Imports the renderer: src/ui/setup-completion.ts"
+    },
+    {
+      "code": "TS_RENDERER_IMPORT",
+      "file": "apps/desktop/connector/projection.ts",
+      "detail": "Imports the renderer: apps/desktop/renderer/status.ts"
+    },
+    {
+      "code": "TS_RENDERER_IMPORT",
+      "file": "apps/desktop/connector/status.ts",
+      "detail": "Imports the renderer: apps/desktop/renderer/status.ts"
+    },
+    {
+      "code": "TS_RENDERER_IMPORT",
+      "file": "apps/desktop/connector/stops.ts",
+      "detail": "Imports the renderer: apps/desktop/renderer/operation-outcomes.ts"
+    },
+    {
+      "code": "TS_RENDERER_IMPORT",
+      "file": "apps/desktop/connector/supervisor.ts",
+      "detail": "Imports the renderer: apps/desktop/renderer/status.ts"
+    },
+    {
+      "code": "TS_RENDERER_IMPORT",
+      "file": "apps/desktop/connector/unrecorded.ts",
+      "detail": "Imports the renderer: apps/desktop/renderer/operation-outcomes.ts"
+    },
+    {
+      "code": "TS_RENDERER_IMPORT",
+      "file": "apps/desktop/core/browser.ts",
+      "detail": "Imports the renderer: apps/desktop/renderer/operations-contract.ts"
+    },
+    {
+      "code": "TS_RENDERER_IMPORT",
+      "file": "apps/desktop/host/reason.ts",
+      "detail": "Imports the renderer: src/ui/update-block-message.ts"
+    },
+    {
+      "code": "TS_RENDERER_IMPORT",
+      "file": "apps/desktop/host/state.ts",
+      "detail": "Imports the renderer: src/ui/setup-completion.ts"
+    },
+    {
+      "code": "TS_RENDERER_IMPORT",
+      "file": "apps/desktop/operations/answer.ts",
+      "detail": "Imports the renderer: apps/desktop/renderer/operation-outcomes.ts"
+    },
+    {
+      "code": "TS_RENDERER_IMPORT",
+      "file": "apps/desktop/operations/codex.ts",
+      "detail": "Imports the renderer: apps/desktop/renderer/operations-contract.ts"
+    },
+    {
+      "code": "TS_RENDERER_IMPORT",
+      "file": "apps/desktop/operations/configuration.ts",
+      "detail": "Imports the renderer: apps/desktop/renderer/operations-contract.ts"
+    },
+    {
+      "code": "TS_RENDERER_IMPORT",
+      "file": "apps/desktop/operations/observe.ts",
+      "detail": "Imports the renderer: apps/desktop/renderer/operations-contract.ts"
+    },
+    {
+      "code": "TS_RENDERER_IMPORT",
+      "file": "apps/desktop/operations/recorder.ts",
+      "detail": "Imports the renderer: apps/desktop/renderer/native-refusal.ts"
+    },
+    {
+      "code": "TS_RENDERER_IMPORT",
+      "file": "apps/desktop/operations/recorder.ts",
+      "detail": "Imports the renderer: apps/desktop/renderer/operations-contract.ts"
+    },
+    {
+      "code": "TS_RENDERER_IMPORT",
+      "file": "apps/desktop/operations/recorder.ts",
+      "detail": "Imports the renderer: apps/desktop/renderer/operations-vocabulary.ts"
+    },
+    {
+      "code": "TS_RENDERER_IMPORT",
+      "file": "apps/desktop/operations/store.ts",
+      "detail": "Imports the renderer: apps/desktop/renderer/native-refusal.ts"
+    },
+    {
+      "code": "TS_RENDERER_IMPORT",
+      "file": "apps/desktop/operations/store.ts",
+      "detail": "Imports the renderer: apps/desktop/renderer/operations-contract.ts"
+    },
+    {
+      "code": "TS_RENDERER_IMPORT",
+      "file": "apps/desktop/operations/target.ts",
+      "detail": "Imports the renderer: apps/desktop/renderer/operations-contract.ts"
+    },
+    {
+      "code": "TS_RENDERER_IMPORT",
+      "file": "apps/desktop/operations/updater.ts",
+      "detail": "Imports the renderer: apps/desktop/renderer/operations-contract.ts"
+    },
+    {
+      "code": "TS_RENDERER_IMPORT",
+      "file": "apps/desktop/runtime/status.ts",
+      "detail": "Imports the renderer: apps/desktop/renderer/status.ts"
+    },
+    {
+      "code": "TS_RENDERER_IMPORT",
+      "file": "apps/desktop/shell/about.ts",
+      "detail": "Imports the renderer: src/ui/about-panel-document.ts"
+    },
+    {
+      "code": "TS_RENDERER_IMPORT",
+      "file": "apps/desktop/shell/attached.ts",
+      "detail": "Imports the renderer: apps/desktop/renderer/status.ts"
+    },
+    {
+      "code": "TS_RENDERER_IMPORT",
+      "file": "apps/desktop/shell/ipc.ts",
+      "detail": "Imports the renderer: apps/desktop/renderer/updates/contract.ts"
+    },
+    {
+      "code": "TS_RENDERER_IMPORT",
+      "file": "apps/desktop/shell/menubar.ts",
+      "detail": "Imports the renderer: apps/desktop/renderer/status.ts"
+    },
+    {
+      "code": "TS_RENDERER_IMPORT",
+      "file": "apps/desktop/shell/menubar.ts",
+      "detail": "Imports the renderer: apps/desktop/renderer/tone.ts"
+    },
+    {
+      "code": "TS_RENDERER_IMPORT",
+      "file": "apps/desktop/shell/menubar.ts",
+      "detail": "Imports the renderer: src/ui/onboarding.ts"
+    },
+    {
+      "code": "TS_RENDERER_IMPORT",
+      "file": "apps/desktop/shell/tray.ts",
+      "detail": "Imports the renderer: apps/desktop/renderer/tone.ts"
+    },
+    {
+      "code": "TS_RENDERER_IMPORT",
+      "file": "apps/desktop/update/host.ts",
+      "detail": "Imports the renderer: apps/desktop/renderer/operations-contract.ts"
+    },
+    {
+      "code": "TS_RENDERER_IMPORT",
+      "file": "apps/desktop/update/runtime.ts",
+      "detail": "Imports the renderer: apps/desktop/renderer/operations-contract.ts"
+    },
+    {
+      "code": "TS_RENDERER_IMPORT",
+      "file": "apps/desktop/updates-panel.ts",
+      "detail": "Imports the renderer: apps/desktop/renderer/updates/contract.ts"
+    },
+    {
+      "code": "TS_RENDERER_IMPORT",
+      "file": "apps/desktop/window/diagnostic.ts",
+      "detail": "Imports the renderer: apps/desktop/renderer/diagnostic.ts"
+    },
+    {
+      "code": "TS_RENDERER_IMPORT",
+      "file": "src/apps/desktop/preload.ts",
+      "detail": "Imports the renderer: apps/desktop/renderer/updates/contract.ts"
     },
     {
       "code": "TS_TEST_MISSING",

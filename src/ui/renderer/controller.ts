@@ -17,10 +17,6 @@ import { workspaceEditToAcknowledge } from "../delivery";
 import { ConversationDraftStore } from "./conversation-draft";
 import { z } from "zod";
 import {
-  RetiredReplyQuerySchema,
-  RetiredReplyResponseSchema,
-} from "../../../apps/desktop/renderer/replies";
-import {
   ChatHistoryQuerySchema,
   ChatHistoryReplySchema,
   type ChatHistoryQuery,
@@ -35,10 +31,11 @@ import {
   chatHistoryCrossed,
   readSuperseded,
   readUnavailable,
-  retiredReplyCrossed,
   sameOrBothAbsent,
 } from "./fence";
 import { immutable } from "./freeze";
+import { reads as archiveReads } from "../../../apps/desktop/renderer/chat/archive/reads";
+import type { ReadSession } from "../../../apps/desktop/renderer/kit/session";
 import {
   deepTestUnconfirmedPatch,
   fingerprint,
@@ -749,28 +746,28 @@ export class WindowController implements RendererFacade {
       return { ok: false, code: "SELF_TEST_UNAVAILABLE" };
     return this.api.selfTest(command);
   }
-  async readRetiredReplies(query: unknown): Promise<unknown> {
-    const before = this.state;
-    const context = before.chatHistoryContext;
-    const captured = this.readRevisions();
-    const request = RetiredReplyQuerySchema.parse(query);
-    if (
-      readUnavailable(
-        this.disposed,
-        before,
-        Boolean(this.api.retiredReplies),
-      ) ||
-      !context ||
-      !this.api.retiredReplies
-    )
-      throw new Error("RETIRED_REPLY_UNAVAILABLE");
-    const raw = await this.api.retiredReplies({ context, query: request });
-    if (this.readSuperseded(before, context, captured))
-      throw new Error("RETIRED_REPLY_STALE");
-    const reply = RetiredReplyResponseSchema.parse(raw);
-    if (retiredReplyCrossed(reply, context, request))
-      throw new Error("RETIRED_REPLY_CROSSED");
-    return immutable(reply.result);
+  // Only a session that found the bridge method present lets a send happen.
+  readonly archive = archiveReads(
+    this.readSession(() => this.api.retiredReplies),
+    (request) => this.api.retiredReplies!(request),
+  );
+  private readSession(transport: () => unknown): ReadSession {
+    return {
+      open: () => {
+        const before = this.state;
+        const context = before.chatHistoryContext;
+        const captured = this.readRevisions();
+        if (
+          readUnavailable(this.disposed, before, Boolean(transport())) ||
+          !context
+        )
+          return null;
+        return {
+          context,
+          superseded: () => this.readSuperseded(before, context, captured),
+        };
+      },
+    };
   }
   private readRevisions() {
     return {

@@ -5,7 +5,7 @@ import {
 import {
   RetiredReplyRequestSchema,
   RetiredReplyResponseSchema,
-} from "../renderer/replies";
+} from "../ipc/chat/replies";
 import type { RecoveryArchiveReader } from "../recovery/archive";
 
 export type RetiredReplyHost = Readonly<{

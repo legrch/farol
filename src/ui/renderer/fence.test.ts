@@ -6,7 +6,6 @@ import {
   chatHistoryCrossed,
   readSuperseded,
   readUnavailable,
-  retiredReplyCrossed,
   sameOrBothAbsent,
 } from "./fence";
 
@@ -105,52 +104,6 @@ describe("chatHistoryCrossed", () => {
         offset: 0,
         key,
       }),
-    ).toBe(true);
-  });
-});
-
-describe("retiredReplyCrossed", () => {
-  const reply = (data: unknown, status = "ok") =>
-    ({ context, result: { status, data } }) as never;
-  it("accepts an ok reply that answers the query", () => {
-    expect(
-      retiredReplyCrossed(
-        reply({ kind: "archive-list", after: "a" }),
-        context,
-        { kind: "archive-list", after: "a" } as never,
-      ),
-    ).toBe(false);
-    expect(
-      retiredReplyCrossed(
-        reply({ kind: "archive-read", summary: { key: "k", digest: "d" } }),
-        context,
-        { kind: "archive-read", key: "k", digest: "d" } as never,
-      ),
-    ).toBe(false);
-  });
-  it("rejects a refused, foreign or mismatched reply", () => {
-    const list = { kind: "archive-list", after: "a" } as never;
-    expect(retiredReplyCrossed(reply({}, "refused"), context, list)).toBe(true);
-    expect(
-      retiredReplyCrossed(
-        reply({ kind: "archive-list", after: "a" }),
-        other,
-        list,
-      ),
-    ).toBe(true);
-    expect(
-      retiredReplyCrossed(
-        reply({ kind: "archive-list", after: "b" }),
-        context,
-        list,
-      ),
-    ).toBe(true);
-    expect(
-      retiredReplyCrossed(
-        reply({ kind: "archive-read", summary: { key: "k", digest: "x" } }),
-        context,
-        { kind: "archive-read", key: "k", digest: "d" } as never,
-      ),
     ).toBe(true);
   });
 });

@@ -26,7 +26,7 @@ import { Setup } from "./setup";
 import { ChatDirect } from "./direct";
 import { ChatReadonly } from "./readonly";
 import { ChatHistory } from "./history";
-import { RetiredReplies } from "./retired";
+import { RetiredReplies } from "../../../apps/desktop/renderer/chat/archive/retired";
 import { setupChecklist } from "./setup-navigation";
 import { Icon } from "../../../apps/desktop/renderer/icon";
 import { Overlay } from "../../../apps/desktop/renderer/overlay";

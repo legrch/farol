@@ -2,13 +2,17 @@ import { act, useSyncExternalStore } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RetiredReplies } from "./retired";
-import { WindowController } from "./controller";
+import { WindowController } from "../../../../../src/ui/renderer/controller";
 import {
   storedPage,
   storedReply,
   storedSummary,
-} from "../../../tests/fixtures/recovery-archive";
-import { bootstrap, deferred, fixture } from "../../../tests/renderer/fixture";
+} from "../../../../../tests/fixtures/recovery-archive";
+import {
+  bootstrap,
+  deferred,
+  fixture,
+} from "../../../../../tests/renderer/fixture";
 
 // DOM/controller evidence only, not Electron/Go/native filesystem acceptance.
 (
@@ -62,7 +66,7 @@ async function mount() {
 }
 
 describe("retired stored replies in a normal app session", () => {
-  it("uses explicit clicks and literal unconfirmed content without send or ACK controls", async () => {
+  it("uses explicit clicks, pauses on a changed selection and sends nothing", async () => {
     const f = await mount();
     expect(f.read).not.toHaveBeenCalled();
     const waiting = deferred<unknown>();
@@ -89,9 +93,37 @@ describe("retired stored replies in a normal app session", () => {
         .click();
     });
     expect(f.host.textContent).toContain("reader is paused");
-    expect(f.host.querySelector("script")).toBeNull();
     expect(f.f.api.configure).not.toHaveBeenCalled();
     expect(f.f.api.task).not.toHaveBeenCalled();
+  });
+  it("shows markup in a stored reply as the text it is", async () => {
+    const f = await mount();
+    const text = "Stored copy <script>repeat()</script>";
+    const summary = storedSummary(1, text);
+    f.read.mockResolvedValueOnce({
+      context,
+      result: {
+        status: "ok",
+        data: { kind: "archive-list", after: "", ...storedPage([summary]) },
+      },
+    });
+    await act(async () => f.button("Load stored replies").click());
+    f.read.mockResolvedValueOnce({
+      context,
+      result: {
+        status: "ok",
+        data: { kind: "archive-read", ...storedReply(summary, text) },
+      },
+    });
+    await act(async () =>
+      f.host
+        .querySelector<HTMLButtonElement>('[aria-label="Open stored reply 1"]')!
+        .click(),
+    );
+    expect(
+      f.host.querySelector('[aria-label="Stored reply text"]')?.textContent,
+    ).toBe(text);
+    expect(f.host.querySelector("script")).toBeNull();
   });
   it("renders exact stored bytes and discards them after current authority changes", async () => {
     const f = await mount();
@@ -136,7 +168,7 @@ describe("retired stored replies in a normal app session", () => {
     const f = await mount();
     const pending = deferred<unknown>();
     f.read.mockReturnValueOnce(pending.promise);
-    const result = f.c.readRetiredReplies({ kind: "archive-list", after: "" });
+    const result = f.c.archive.list("");
     const check = expect(result).rejects.toThrow("RETIRED_REPLY_STALE");
     vi.mocked(f.f.api.bootstrap).mockResolvedValueOnce({
       ...bootstrap(),
@@ -175,9 +207,7 @@ describe("retired stored replies in a normal app session", () => {
                 }
               : { ...value, result: { ...value.result, ack: true } };
       f.read.mockResolvedValueOnce(raw);
-      await expect(
-        f.c.readRetiredReplies({ kind: "archive-list", after: "" }),
-      ).rejects.toThrow();
+      await expect(f.c.archive.list("")).rejects.toThrow();
       expect(f.read).toHaveBeenCalledTimes(1);
     },
   );

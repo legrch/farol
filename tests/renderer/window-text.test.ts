@@ -12,7 +12,7 @@ describe("the window's styles", () => {
     "src/ui/renderer/shell.css",
     "src/ui/renderer/home.css",
     "src/ui/renderer/setup.css",
-    "apps/desktop/renderer/recovery/view.css",
+    "apps/desktop/renderer/chat/archive/archive.css",
   ])("sizes no text in pixels: %s", (file) => {
     expect(read(file).match(/\bfont(-size)?:[^;{}]*\dpx/gu) ?? []).toEqual([]);
   });

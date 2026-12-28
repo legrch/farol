@@ -207,7 +207,7 @@ try {
           "src/ui/renderer/shell.css",
           "src/ui/renderer/home.css",
           "src/ui/renderer/setup.css",
-          "apps/desktop/renderer/recovery/view.css",
+          "apps/desktop/renderer/chat/archive/archive.css",
         ].map((p) => fs.readFile(p, "utf8")),
       )
     ).join("\n"),

@@ -1,0 +1,79 @@
+.recovery-archive {
+  display: grid;
+  gap: 12px;
+  margin-block: 16px;
+}
+.recovery-archive h3 {
+  margin: 0 0 8px;
+  font-size: 0.875rem;
+}
+.recovery-archive > button {
+  margin-bottom: 10px;
+}
+.recovery-note {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+.recovery-reply-list {
+  max-height: 170px;
+  margin: 10px 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+.recovery-reply-list li + li {
+  border-top: 1px solid var(--line);
+}
+.recovery-reply-list button {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  border: 1px solid transparent;
+  border-radius: 0;
+  text-align: start;
+}
+/* The list clips what is drawn outside of it. */
+.recovery-reply-list button:focus-visible {
+  outline-offset: -2px;
+}
+.recovery-reply-list button[aria-pressed="true"] {
+  border-color: var(--accent);
+}
+.recovery-reply-list small {
+  font-size: 0.6875rem;
+  overflow-wrap: anywhere;
+}
+.recovery-stored-copy {
+  margin-top: 14px;
+}
+.recovery-section-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 8px;
+}
+.recovery-section-heading > span {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+.recovery-copy-text {
+  max-height: 250px;
+  padding: 12px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  user-select: text;
+}
+.recovery-copy-text:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.recovery-copy-text pre {
+  margin: 0;
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

@@ -72,6 +72,3 @@ export const RecoveryReadResultSchema = z.discriminatedUnion("status", [
   z.strictObject({ status: z.enum(["refused", "unavailable", "unknown"]) }),
 ]);
 export type RecoveryReadResult = z.infer<typeof RecoveryReadResultSchema>;
-export type StartupRecoveryAPI = Readonly<{
-  read(request: unknown): Promise<unknown>;
-}>;
