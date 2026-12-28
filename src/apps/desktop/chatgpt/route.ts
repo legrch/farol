@@ -6,7 +6,6 @@ import {
   type WebContents,
 } from "electron";
 import {
-  activateTaskScript,
   activityProbe,
   composerHoldsContentProbe,
   collapseChatGptSidebarScript,
@@ -14,7 +13,6 @@ import {
   signInBannerRemovalScript,
   stampTurnScript,
   taskProbeScript,
-  verifyChatGptAppScript,
 } from "./scripts";
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
@@ -27,6 +25,7 @@ import {
 import type { StagedChatGptAttachment } from "./staging";
 import { beginTurn, type TurnRoute } from "./begin";
 import { prepareTurn } from "./prepare";
+import { sendTurn } from "./send";
 import { monotonicClock, monotonicNow } from "./clock";
 import type { ChatGptTaskObserver } from "./observer";
 import {
@@ -44,11 +43,7 @@ import type {
 import { type BrowserUpdateAdmission } from "./idle";
 import { ChatGptPublicTurn } from "./turn";
 
-import {
-  activatedTaskSchema,
-  appBindingSchema,
-  taskProbeSchema,
-} from "../../../../apps/desktop/chat/probe";
+import { taskProbeSchema } from "../../../../apps/desktop/chat/probe";
 import { createActivityWatch } from "../../../../apps/desktop/chat/activity";
 import {
   createUpdateAdmission,
@@ -65,9 +60,6 @@ import {
 } from "../../../../apps/desktop/chat/policy";
 import {
   DEFAULT_TASK_POLL_MS,
-  SUBMIT_WINDOW_MS,
-  activationDecision,
-  appVerificationRefusal,
   appendAnswerItem,
   assistantCorrelation,
   conversationCreatedBySubmission,
@@ -116,7 +108,6 @@ import { atDeadline, raceDeadline } from "../../../pkg/deadline/deadline";
 import {
   createReadinessObserver,
   createTaskScriptRunner,
-  TaskScriptNotDispatchedError,
   type TaskScriptDispatchGate,
   type ChatGptSignInStatusObservation,
 } from "../../../../apps/desktop/chat/observe";
@@ -1522,9 +1513,8 @@ export class ChatGptRoute {
       { prompt, attachments, observer, profile, appTarget, local },
       requiredAppName,
     );
-    const { seen, active: activeTurn, deadline, ping, timing } = turn;
+    const { seen, active: activeTurn, deadline, timing } = turn;
     const observationGeneration = turn.generation;
-    const { throwIfCancelled } = turn;
     const execute = (
       contents: WebContents,
       script: string,
@@ -1540,145 +1530,9 @@ export class ChatGptRoute {
       const ready = await prepareTurn(turn);
       if ("refused" in ready) return ready.refused;
       const { target, task: preparedTask } = ready;
-      const { candidate, href: targetHref, url: dispatchIdentityUrl } = target;
-      const submitDeadline = monotonicNow() + SUBMIT_WINDOW_MS;
-      let connectionActivationAttempted = false;
-      while (monotonicNow() < submitDeadline) {
-        if (observer.connectionCheck && connectionActivationAttempted) break;
-        connectionActivationAttempted = true;
-        // The dispatch-intent record is written first (it is a disk write,
-        // and anything may happen to the page while it lands), so that the
-        // identity check is the last thing before the click script leaves
-        // this process: nothing awaits between the check and the dispatch.
-        // The script then compares the page's own location once more,
-        // in-page, before it clicks.
-        await observer.onDispatchIntent?.();
-        const beforeAppVerification = target.refusal();
-        if (beforeAppVerification) return beforeAppVerification;
-        if (requiredAppName !== undefined) {
-          const selected = appBindingSchema.safeParse(
-            await execute(
-              candidate.webContents,
-              verifyChatGptAppScript(requiredAppName, targetHref()),
-              true,
-            ),
-          );
-          if (!selected.success) {
-            return seen.refused("CHATGPT_UI_UNRECOGNIZED");
-          }
-          const verificationRefusal = appVerificationRefusal(selected.data);
-          if (verificationRefusal !== null) {
-            return seen.refused(verificationRefusal);
-          }
-        }
-        // A Cancel waiting for its owner holds the Send back (see `holdSend`).
-        // Nothing is awaited from here to the dispatch, so no hold is missed,
-        // and every check below is made after the wait, the window's included.
-        while (monotonicNow() < submitDeadline) {
-          const held = [...this.heldSends].filter(
-            ([, { epoch }]) => epoch === activeTurn.epoch,
-          );
-          if (held.length === 0) break;
-          await raceDeadline(
-            Promise.all(held.map(([released]) => released)),
-            submitDeadline,
-            monotonicClock,
-            () => null,
-          );
-          throwIfCancelled();
-        }
-        // App verification above awaits the browser. Recheck cancellation and
-        // identity after that final await, immediately before dispatching Send.
-        timing("send_requested");
-        const beforeSend = target.refusal();
-        if (beforeSend) return beforeSend;
-        if (observer.beforeSend && !observer.beforeSend()) {
-          return seen.refused("CHATGPT_SUBMIT_UNAVAILABLE");
-        }
-        // The submit window began before the dispatch-intent write and the
-        // app verification above. Either may have taken the rest of it, and
-        // the activation script is raced against this same deadline, so a
-        // click issued now could land after the window closed and be reported
-        // as unknown. This is the last check before the script is issued, with
-        // no await between it and the dispatch: past the deadline nothing is
-        // clicked, so nothing was submitted.
-        if (monotonicNow() >= submitDeadline) {
-          return seen.refused("CHATGPT_SUBMIT_UNAVAILABLE");
-        }
-        // The last synchronous step before the Send script leaves this
-        // process: nothing is awaited between the identity and cancellation
-        // checks above and here. From here the click may happen, so a Cancel
-        // goes through the page. Until now (preparation, the dispatch intent
-        // and the checks that follow it included) nothing was sent and the
-        // Stop the page may show is an older generation's: a Cancel ends this
-        // turn locally through the observation generation those checks read,
-        // and touches no page.
-        activeTurn.dispatched = true;
-        seen.phase = "awaiting_acknowledgement";
-        // The submit timeout and the runner race for this one script. The
-        // timeout revokes the gate before it decides, and the runner checks it
-        // in the step that hands the script over: a script not yet handed over
-        // can never run, so the timeout then owns a proven non-send rather
-        // than an unknown one. The gate also carries the submit deadline: the
-        // timer arms only after the runner's native reads, which may stall.
-        const sendGate: TaskScriptDispatchGate = {
-          revoked: false,
-          dispatched: false,
-          notAfter: submitDeadline,
-        };
-        const answer = await raceDeadline<unknown, null>(
-          execute(
-            candidate.webContents,
-            activateTaskScript(
-              targetHref(),
-              requiredAppName,
-              profile === "temporary-instant" && !ping,
-              profile === "connector-instant",
-              observer.manualDeepTest || observer.connectionCheck
-                ? preparedTask.preparedComposerText
-                : undefined,
-              observer.connectionCheck === true,
-            ),
-            true,
-            true,
-            sendGate,
-          ),
-          submitDeadline,
-          monotonicClock,
-          () => {
-            sendGate.revoked = true;
-            if (!sendGate.dispatched)
-              throw new TaskScriptNotDispatchedError("deadline");
-            return null;
-          },
-        );
-        const activated = activatedTaskSchema.safeParse(answer);
-        if (!activated.success) {
-          return seen.unknownWithoutTurn("CHATGPT_TASK_ERROR");
-        }
-        // The page refused to click: it was no longer showing the validated
-        // identity. That is a positive statement that nothing was submitted.
-        const activation = activationDecision(activated.data);
-        if (activation.kind === "refused") {
-          seen.phase = "not_attempted";
-          return seen.refused(activation.code);
-        }
-        if (activation.kind === "activated") {
-          seen.phase = "submitted";
-          timing("send_acknowledged");
-          await observer.onSendAcknowledged?.();
-          break;
-        }
-        seen.phase = "not_attempted";
-        // The page found nothing to click: nothing was sent, so until the next
-        // Send script leaves a Cancel ends this turn locally again.
-        activeTurn.dispatched = false;
-        await delay(100);
-      }
-      if (seen.phase !== "submitted") {
-        return seen.refused("CHATGPT_SUBMIT_UNAVAILABLE");
-      }
-
+      const { candidate, url: dispatchIdentityUrl } = target;
+      const sent = await sendTurn(turn, ready);
+      if (sent !== "submitted") return sent;
       if (observer.manualSubmissionOnly) {
         return seen.sendRequested();
       }
