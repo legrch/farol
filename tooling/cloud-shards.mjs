@@ -111,8 +111,8 @@ export const defaultFileSeconds = 0.5;
 export const goSeconds = Object.freeze({
   "apps/engine/boot/container": 30,
   "apps/engine/modules/chat/contracts/conversation": 6,
-  "apps/engine/modules/chat/desktop/browser": 6,
   "apps/engine/modules/chat/desktop/turn": 21,
+  "apps/engine/modules/chat/infra/exchange": 6,
   "apps/engine/modules/chat/infra/native/fresh": 3,
   "apps/engine/modules/chat/infra/repos/handoff": 71,
   "apps/engine/modules/chat/infra/repos/lifecycle": 3,
