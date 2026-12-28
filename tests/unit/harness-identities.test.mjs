@@ -141,6 +141,10 @@ const allowlist = new Map([
     "Records the exact text of the messages that ask ChatGPT for a task.",
   ],
   [
+    "tests/fixtures/settings-first-run.json",
+    "Records the first settings the engine writes, with their displayed text.",
+  ],
+  [
     "tests/fixtures/computer-settings-cases.json",
     "Records the displayed notices about withdrawn folder checks.",
   ],
