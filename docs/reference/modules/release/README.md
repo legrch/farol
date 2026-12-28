@@ -382,7 +382,9 @@ kind or of another shape is refused and changes nothing. A desktop answers
 and `lost` for anything else. No answer is expired: only the service abandons an
 effect. A code outside the closed list of
 [the rules](../../../../apps/engine/modules/release/domain/update/refusal.go) is taken as
-`lost`, whatever status carried it. The
+`lost`, whatever status carried it. Only `restored.blockedBy` of a recovery is
+stricter: an unlisted code there makes the whole answer `update_answer_mismatched`,
+and the effect can still be answered. The
 [shared fixture](../../../../tests/fixtures/release-update-codes.json) holds the
 same list: what the desktop's port files give, what the driver says itself, the
 rules' own unresolved view codes and what only the scenario table gives. The

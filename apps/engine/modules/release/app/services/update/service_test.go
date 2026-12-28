@@ -139,10 +139,19 @@ type fixture struct {
 	handed map[uint64]rules.EffectKind
 }
 
-// keeper is the launcher: gone once it cannot keep a helper.
-type keeper struct{ gone bool }
+// keeper is the launcher: gone once it cannot keep a helper. asked runs inside
+// Available.
+type keeper struct {
+	gone  bool
+	asked func()
+}
 
-func (k *keeper) Available() bool { return !k.gone }
+func (k *keeper) Available() bool {
+	if k.asked != nil {
+		k.asked()
+	}
+	return !k.gone
+}
 
 func setup(t *testing.T, ports rules.Ports) *fixture {
 	f := &fixture{t: t, gate: &lock{}, clock: &clock{now: 1_000}, timers: &timers{}, keeper: &keeper{}, handed: map[uint64]rules.EffectKind{}}

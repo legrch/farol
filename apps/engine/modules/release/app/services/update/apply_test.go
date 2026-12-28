@@ -2,6 +2,7 @@ package update
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	rules "github.com/legrch/farol/apps/engine/modules/release/domain/update"
@@ -65,6 +66,52 @@ func TestAnInstallationNobodyCanKeepNeverReachesTheDesktop(t *testing.T) {
 		p.succeeds()
 		if receipt.Status != rules.ReceiptBlocked || receipt.Code != code {
 			t.Fatalf("receipt %+v", receipt)
+		}
+	})
+}
+
+// The effect's number and kind can be guessed. Until the look at the launcher ended,
+// no answer counts, and a lost channel ends the installation as one that may have
+// happened.
+func TestAnInstallationIsNotAnsweredBeforeItIsOffered(t *testing.T) {
+	restarting := func(t *testing.T) (*fixture, *pending, func() uint64) {
+		f := setup(t, rules.Ports{})
+		f.retained()
+		p := f.call(f.restart)
+		f.reply(rules.Publish, rules.Done{})
+		return f, p, func() uint64 {
+			f.gate.Lock()
+			defer f.gate.Unlock()
+			return f.service.oldest()
+		}
+	}
+	t.Run("blocked", func(t *testing.T) {
+		f, p, outstanding := restarting(t)
+		f.keeper.gone = true
+		f.keeper.asked = func() {
+			result, err := f.service.Answer(context.Background(), AnswerCommand{Effect: outstanding(), Kind: rules.Apply, Answer: rules.Handoff{Status: rules.Accepted}})
+			if err != nil || result.Rejection != rules.NotOutstanding {
+				t.Error("answered early:", result, err)
+			}
+		}
+		if shown := f.reply(rules.Publish, rules.Done{}).View; shown.Phase != rules.Ready || shown.BlockedBy != "UPDATE_HELPER_LIFETIME_UNAVAILABLE" {
+			t.Fatalf("shown %+v", shown)
+		}
+		p.succeeds()
+	})
+	t.Run("lost", func(t *testing.T) {
+		f, p, _ := restarting(t)
+		f.keeper.asked = func() {
+			if _, err := f.service.Lose(context.Background(), LoseCommand{}); err != nil {
+				t.Error(err)
+			}
+		}
+		if effect, err := f.poll(); !errors.Is(err, ErrUnavailable) {
+			t.Fatal("handed out over a lost channel:", effect.Kind, err)
+		}
+		p.succeeds()
+		if shown := summary(f.status().View); shown != "failed UPDATE_HANDOFF_UNKNOWN recovery" {
+			t.Fatal(shown)
 		}
 	})
 }
