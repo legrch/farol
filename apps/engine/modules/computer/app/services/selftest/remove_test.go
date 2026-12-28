@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -51,18 +53,18 @@ type cleanupEngineDouble struct {
 	buildErr      error
 }
 
-func (e *cleanupEngineDouble) engine(context.Context, uint64) (*CleanupEngine, error) {
+func (e *cleanupEngineDouble) engine(context.Context, uint64) (capability.SelfTestEngine, error) {
 	e.builds++
 	if e.buildErr != nil {
 		return nil, e.buildErr
 	}
-	return &CleanupEngine{Scratch: func(ctx context.Context, _ string, worker store.ScratchCleanupWorkspace) (*CleanupOutcome, error) {
+	return &engineDouble{remove: func(ctx context.Context, _ string, worker store.ScratchCleanupWorkspace) (*client.SelfTestRemoval, error) {
 		e.calls++
 		err := worker.RemoveEmptyScratch(ctx, store.ScratchCleanupRequest{WithPublication: func(_ context.Context, publish func() error) error { return publish() }})
 		if err != nil {
 			return nil, err
 		}
-		return &CleanupOutcome{Phase: e.phase, Publication: "durable", Response: "engine"}, e.err
+		return &client.SelfTestRemoval{Phase: e.phase, Publication: "durable"}, e.err
 	}}, nil
 }
 

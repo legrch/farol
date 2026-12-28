@@ -3,30 +3,10 @@ package selftest
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
-
-// ScratchOutcome is the ordinary owner engine's answer for one scratch: its
-// phase, publication, receipt directory and binding, with the engine's own
-// response for the caller.
-type ScratchOutcome struct {
-	Phase, Publication string
-	Receipt            bool
-	Directory          mutation.DirectoryIdentity
-	Scratch            mutation.ScratchBinding
-	Response           any
-}
-
-// ScratchEngine is the ordinary owner engine of one scratch creation: its
-// one creation and the observation of its own record.
-type ScratchEngine struct {
-	Create  func(context.Context, string) (*ScratchOutcome, error)
-	Observe func(context.Context, string, string) (*ScratchOutcome, error)
-}
-
-// ScratchEngines builds the owner engine of a generation over a workspace.
-type ScratchEngines func(context.Context, uint64, store.MutableWorkspace) (*ScratchEngine, error)
 
 // CreateScratchCommand creates OperationID's scratch in Workspace once,
 // under the publication Generation (its decimal wire form), for Run when it
@@ -37,12 +17,12 @@ type CreateScratchCommand struct {
 	Run                                *Run
 	OperationID, Workspace, Generation string
 	Native                             StagedNative
-	Authorize                          func(context.Context) (ScratchEngines, error)
+	Authorize                          func(context.Context) (capability.SelfTestEngines, error)
 	Invalid, Unavailable               func() error
 }
 
 // CreateScratchResult is the engine's outcome, nil when none is reported.
-type CreateScratchResult struct{ Outcome *ScratchOutcome }
+type CreateScratchResult struct{ Outcome *client.SelfTestScratch }
 
 // CreateScratch accepts only an existing approved workspace and an
 // owner-selected operation ID. It never accepts a path or renews authority.
@@ -85,7 +65,7 @@ func (v *Service) CreateScratch(ctx context.Context, cmd CreateScratchCommand) (
 	if !admission.Admitted {
 		return nil, cmd.Unavailable()
 	}
-	finish := func(engine *ScratchEngine, err error, settled, created bool) {
+	finish := func(engine capability.SelfTestEngine, err error, settled, created bool) {
 		var kept any
 		if engine != nil {
 			kept = engine
@@ -135,12 +115,12 @@ func (v *Service) CreateScratch(ctx context.Context, cmd CreateScratchCommand) (
 type ObserveScratchQuery struct {
 	OperationID, Workspace string
 	Generation             uint64
-	Observer               func(context.Context, string, string) (*ScratchOutcome, error)
+	Observer               func(context.Context, string, string) (*client.SelfTestScratch, error)
 	Invalid, Unavailable   func() error
 }
 
 // ObserveScratchResult is the observed outcome of the original creation.
-type ObserveScratchResult struct{ Outcome *ScratchOutcome }
+type ObserveScratchResult struct{ Outcome *client.SelfTestScratch }
 
 // ObserveScratch reads the original owner identity only. It allocates no
 // lease, alters no historical record and dispatches no other effect. Only
@@ -160,7 +140,7 @@ func (v *Service) ObserveScratch(ctx context.Context, q ObserveScratchQuery) (*O
 	if read.Read == ScratchPending {
 		return nil, q.Unavailable()
 	}
-	checked := func(out *ScratchOutcome, err error) (*ObserveScratchResult, error) {
+	checked := func(out *client.SelfTestScratch, err error) (*ObserveScratchResult, error) {
 		if err != nil {
 			return nil, err
 		}
@@ -169,7 +149,7 @@ func (v *Service) ObserveScratch(ctx context.Context, q ObserveScratchQuery) (*O
 		}
 		return &ObserveScratchResult{Outcome: out}, nil
 	}
-	if engine, _ := read.Engine.(*ScratchEngine); engine != nil {
+	if engine, _ := read.Engine.(capability.SelfTestEngine); engine != nil {
 		return checked(engine.Observe(ctx, q.Workspace, leaf))
 	}
 	if read.Read == ScratchEnded {

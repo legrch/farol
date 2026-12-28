@@ -2,7 +2,9 @@
 // ledger guards: the stage gate and its lease, the whole-run fence, the
 // standalone scratch preflight and the diagnostic parent. Each critical
 // section on that state is one operation of this Service, taken through its
-// own view of the ledger; boot keeps the steps that run between them.
+// own view of the ledger. Connector is the self-test over one connector slot:
+// it runs the steps between them and asks the owners of the mutations, the
+// commands and the workspaces for each effect.
 //
 // Locks. The ledger Gate (L) guards every field of State and of Run marked
 // so, and the self-test part of each scratch record. The parent and each stage

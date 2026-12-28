@@ -5,10 +5,30 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
+
+// engineDouble is an owner engine of the functions it is given.
+type engineDouble struct {
+	capability.SelfTestEngine
+	create  func(context.Context, string) (*client.SelfTestScratch, error)
+	observe func(context.Context, string, string) (*client.SelfTestScratch, error)
+	remove  func(context.Context, string, store.ScratchCleanupWorkspace) (*client.SelfTestRemoval, error)
+}
+
+func (e *engineDouble) Create(ctx context.Context, workspace string) (*client.SelfTestScratch, error) {
+	return e.create(ctx, workspace)
+}
+func (e *engineDouble) Observe(ctx context.Context, workspace, path string) (*client.SelfTestScratch, error) {
+	return e.observe(ctx, workspace, path)
+}
+func (e *engineDouble) Remove(ctx context.Context, workspace string, worker store.ScratchCleanupWorkspace) (*client.SelfTestRemoval, error) {
+	return e.remove(ctx, workspace, worker)
+}
 
 // scratchEngineDouble stages the creation through the staged workspace it
 // is built over, as the owner engine does, then answers phase durably.
@@ -22,19 +42,19 @@ type scratchEngineDouble struct {
 	authorized      int
 }
 
-func (e *scratchEngineDouble) authorize(context.Context) (ScratchEngines, error) {
+func (e *scratchEngineDouble) authorize(context.Context) (capability.SelfTestEngines, error) {
 	e.authorized++
 	if e.authorizeErr != nil {
 		return nil, e.authorizeErr
 	}
-	return func(_ context.Context, _ uint64, native store.MutableWorkspace) (*ScratchEngine, error) {
+	return func(_ context.Context, _ uint64, native store.MutableWorkspace) (capability.SelfTestEngine, error) {
 		e.builds++
 		if e.buildErr != nil {
 			return nil, e.buildErr
 		}
 		staged := native.(store.StagedMutableWorkspace)
-		return &ScratchEngine{
-			Create: func(ctx context.Context, workspace string) (*ScratchOutcome, error) {
+		return &engineDouble{
+			create: func(ctx context.Context, workspace string) (*client.SelfTestScratch, error) {
 				e.creates++
 				m, err := staged.BeginStage(ctx, scratchRequest(original, workspace))
 				if err != nil {
@@ -45,14 +65,14 @@ func (e *scratchEngineDouble) authorize(context.Context) (ScratchEngines, error)
 				if err != nil {
 					return nil, err
 				}
-				out := &ScratchOutcome{Phase: e.phase, Publication: "durable", Receipt: e.receipt, Response: "created"}
+				out := &client.SelfTestScratch{Phase: e.phase, Publication: "durable", Receipt: e.receipt, OperationID: "created"}
 				if e.receipt {
 					out.Directory = receipt.Directory
 				}
 				return out, e.createErr
 			},
-			Observe: func(context.Context, string, string) (*ScratchOutcome, error) {
-				return &ScratchOutcome{Scratch: scratchRequest(original, "work").Operation.(mutation.Scratch).Binding, Response: "engine"}, nil
+			observe: func(context.Context, string, string) (*client.SelfTestScratch, error) {
+				return &client.SelfTestScratch{Scratch: scratchRequest(original, "work").Operation.(mutation.Scratch).Binding, OperationID: "engine"}, nil
 			}}, nil
 	}, nil
 }
@@ -180,39 +200,39 @@ func TestCreateScratchKeepsTheRunsCustodyOrClosesIt(t *testing.T) {
 func TestObserveScratchReadsTheOriginalAttemptOnly(t *testing.T) {
 	binding := scratchRequest(original, "work").Operation.(mutation.Scratch).Binding
 	cold := 0
-	observer := func(context.Context, string, string) (*ScratchOutcome, error) {
+	observer := func(context.Context, string, string) (*client.SelfTestScratch, error) {
 		cold++
-		return &ScratchOutcome{Scratch: binding, Response: "cold"}, nil
+		return &client.SelfTestScratch{Scratch: binding, OperationID: "cold"}, nil
 	}
 	query := ObserveScratchQuery{OperationID: original, Workspace: "work", Generation: 1, Observer: observer, Invalid: invalid, Unavailable: storeUnavailable}
 	failure := errors.New("original failure")
 	for name, c := range map[string]struct {
 		edit     func(*harness, *ObserveScratchQuery)
 		want     error
-		response any
+		response string
 	}{
 		"absent":        {func(*harness, *ObserveScratchQuery) {}, nil, "cold"},
-		"crossed":       {func(h *harness, q *ObserveScratchQuery) { h.admit(t, nil, original); q.Workspace = "other" }, errInvalid, nil},
-		"pending":       {func(h *harness, _ *ObserveScratchQuery) { h.admit(t, nil, original) }, errStore, nil},
-		"too new":       {func(_ *harness, q *ObserveScratchQuery) { q.Generation = mutation.MaxSafeInteger + 1 }, errInvalid, nil},
-		"ended unknown": {func(h *harness, _ *ObserveScratchQuery) { h.admit(t, nil, original); h.finish(nil, nil) }, errStore, nil},
-		"ended refused": {func(h *harness, _ *ObserveScratchQuery) { h.admit(t, nil, original); h.finish(nil, failure) }, failure, nil},
+		"crossed":       {func(h *harness, q *ObserveScratchQuery) { h.admit(t, nil, original); q.Workspace = "other" }, errInvalid, ""},
+		"pending":       {func(h *harness, _ *ObserveScratchQuery) { h.admit(t, nil, original) }, errStore, ""},
+		"too new":       {func(_ *harness, q *ObserveScratchQuery) { q.Generation = mutation.MaxSafeInteger + 1 }, errInvalid, ""},
+		"ended unknown": {func(h *harness, _ *ObserveScratchQuery) { h.admit(t, nil, original); h.finish(nil, nil) }, errStore, ""},
+		"ended refused": {func(h *harness, _ *ObserveScratchQuery) { h.admit(t, nil, original); h.finish(nil, failure) }, failure, ""},
 		"ended by engine": {func(h *harness, _ *ObserveScratchQuery) {
 			h.admit(t, nil, original)
 			h.finish(observingEngine(binding), nil)
 		}, nil, "engine"},
-		"another scratch": {func(_ *harness, q *ObserveScratchQuery) { q.OperationID = other }, errInvalid, nil},
+		"another scratch": {func(_ *harness, q *ObserveScratchQuery) { q.OperationID = other }, errInvalid, ""},
 		"an ordinary edit": {func(h *harness, _ *ObserveScratchQuery) {
 			h.admit(t, nil, original)
 			h.finish(observingEngine(mutation.ScratchBinding{}), nil)
-		}, errInvalid, nil},
-		"no ports": {func(_ *harness, q *ObserveScratchQuery) { q.Observer = nil }, ErrUnavailable, nil},
+		}, errInvalid, ""},
+		"no ports": {func(_ *harness, q *ObserveScratchQuery) { q.Observer = nil }, ErrUnavailable, ""},
 	} {
 		h := newHarness(t, context.Background())
 		q := query
 		c.edit(h, &q)
 		out, err := h.v.ObserveScratch(context.Background(), q)
-		if !errors.Is(err, c.want) || (out != nil) != (c.response != nil) || out != nil && out.Outcome.Response != c.response {
+		if !errors.Is(err, c.want) || (out != nil) != (c.response != "") || out != nil && out.Outcome.OperationID != c.response {
 			t.Fatal(name, out, err)
 		}
 	}
@@ -221,17 +241,17 @@ func TestObserveScratchReadsTheOriginalAttemptOnly(t *testing.T) {
 func TestObserveScratchRejectsOrdinaryAndCrossedRecords(t *testing.T) {
 	binding := scratchRequest(original, "work").Operation.(mutation.Scratch).Binding
 	for name, c := range map[string]struct {
-		out *ScratchOutcome
+		out *client.SelfTestScratch
 		ok  bool
 	}{
-		"ordinary mutation": {&ScratchOutcome{}, false},
-		"another scratch":   {&ScratchOutcome{Scratch: scratchRequest(other, "work").Operation.(mutation.Scratch).Binding}, false},
+		"ordinary mutation": {&client.SelfTestScratch{}, false},
+		"another scratch":   {&client.SelfTestScratch{Scratch: scratchRequest(other, "work").Operation.(mutation.Scratch).Binding}, false},
 		"nothing":           {nil, false},
-		"the original":      {&ScratchOutcome{Scratch: binding}, true},
+		"the original":      {&client.SelfTestScratch{Scratch: binding}, true},
 	} {
 		h := newHarness(t, context.Background())
 		out, err := h.v.ObserveScratch(context.Background(), ObserveScratchQuery{OperationID: original, Workspace: "work", Generation: 1, Invalid: invalid, Unavailable: storeUnavailable,
-			Observer: func(context.Context, string, string) (*ScratchOutcome, error) { return c.out, nil }})
+			Observer: func(context.Context, string, string) (*client.SelfTestScratch, error) { return c.out, nil }})
 		if (err == nil) != c.ok || c.ok && out.Outcome != c.out || !c.ok && !errors.Is(err, errInvalid) {
 			t.Fatal(name, out, err)
 		}
@@ -239,14 +259,14 @@ func TestObserveScratchRejectsOrdinaryAndCrossedRecords(t *testing.T) {
 }
 
 // observingEngine observes a scratch of binding.
-func observingEngine(binding mutation.ScratchBinding) *ScratchEngine {
-	return &ScratchEngine{Observe: func(context.Context, string, string) (*ScratchOutcome, error) {
-		return &ScratchOutcome{Scratch: binding, Response: "engine"}, nil
+func observingEngine(binding mutation.ScratchBinding) *engineDouble {
+	return &engineDouble{observe: func(context.Context, string, string) (*client.SelfTestScratch, error) {
+		return &client.SelfTestScratch{Scratch: binding, OperationID: "engine"}, nil
 	}}
 }
 
 // finish ends original's pending attempt with engine and failure.
-func (h *harness) finish(engine *ScratchEngine, failure error) {
+func (h *harness) finish(engine *engineDouble, failure error) {
 	var kept any
 	if engine != nil {
 		kept = engine

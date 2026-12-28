@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"github.com/legrch/farol/apps/engine/boot/bind"
-	selftestdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/selftest"
 	"github.com/legrch/farol/pkg/invocation"
 	"maps"
 	"path/filepath"
@@ -32,6 +31,7 @@ import (
 	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
+	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
@@ -137,7 +137,7 @@ func (s *computerConnector) Methods() map[string]envelope.Method {
 	if s == nil {
 		return nil
 	}
-	typed, err := invocation.Open(bind.Connector(s.Service), bind.SelfTest(true, container.SelfTestSelection(func() selftestdesktop.Join[*connectordesktop.Slot, connectordesktop.SlotPort] {
+	typed, err := invocation.Open(bind.Connector(s.Service), bind.SelfTest(true, container.SelfTestSelection(func() func(context.Context) (*selftestsvc.Slot, error) {
 		return s.root.selfTest(s.Connector)
 	})))
 	if err != nil {
