@@ -1,4 +1,4 @@
-package connector
+package publication_test
 
 import (
 	"context"
@@ -8,11 +8,13 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	systemclock "github.com/legrch/farol/pkg/clock"
 )
 
@@ -63,10 +65,27 @@ func renewalRoot(t *testing.T, store repo.PublicationStore) (*publication.Servic
 	return s, effects
 }
 
+// slotParts is an attachment that holds the scopes of its slot.
+type slotParts struct{ publication.Renewals }
+
+func slotSession(root *publication.Service) publication.Session[*slotParts] {
+	return publication.Session[*slotParts]{Publications: root, Slot: func(p *slotParts) *publication.Renewals { return &p.Renewals },
+		Authority: func(context.Context, domain.Publication) (capability.CurrentOwnerApproval, error) {
+			return nil, errors.New("foreign publication")
+		}}
+}
+
+func TestAPublicationWithoutAuthorityIsRefused(t *testing.T) {
+	s := slotSession(nil)
+	if s.SettingsCurrent(context.Background(), domain.Publication{}) == nil || s.WithApproval(context.Background(), domain.Publication{}, nil) == nil {
+		t.Fatal("a publication without authority was accepted")
+	}
+}
+
 func TestGateHoldsTheEffectsGate(t *testing.T) {
 	root, effects := renewalRoot(t, &renewalStore{})
 	cause := errors.New("cause")
-	err := Gate{Publications: root}.HoldPublication(func() error {
+	err := (publication.Session[*slotParts]{Publications: root}).HoldPublication(func() error {
 		if effects.TryLock() {
 			effects.Unlock()
 			t.Fatal("publication IO outside the effects gate")
@@ -83,11 +102,11 @@ func TestGateHoldsTheEffectsGate(t *testing.T) {
 func TestRefreshesNameTheirScopeAndBound(t *testing.T) {
 	store := &renewalStore{}
 	root, _ := renewalRoot(t, store)
-	c := &Connector{Dependencies: Dependencies{Publications: root}}
+	c := slotSession(root)
 	var seen []string
 	attached := &publication.Renewal{Owner: renewalOwner{"attached", &seen}}
-	parts := &Parts{Renewal: &publication.Renewal{Owner: renewalOwner{"slot", &seen}}}
-	c.AttachRenewal(&Parts{Built: attached})
+	parts := &slotParts{publication.Renewals{Renewal: &publication.Renewal{Owner: renewalOwner{"slot", &seen}}}}
+	c.AttachRenewal(&slotParts{publication.Renewals{Built: attached}})
 	ctx := context.Background()
 	for name, call := range map[string]struct {
 		refresh func() error
@@ -112,12 +131,12 @@ func TestRefreshesNameTheirScopeAndBound(t *testing.T) {
 // on with its next tick.
 func TestRenewEndingBehindAHeldGateIsNoError(t *testing.T) {
 	root, effects := renewalRoot(t, &renewalStore{})
-	c := &Connector{Dependencies: Dependencies{Publications: root}}
+	c := slotSession(root)
 	effects.Lock()
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
 	done := make(chan error, 1)
-	go func() { done <- c.Renew(ctx, &Parts{}) }()
+	go func() { done <- c.Renew(ctx, &slotParts{}) }()
 	select {
 	case err := <-done:
 		if err != nil {
@@ -132,8 +151,8 @@ func TestRenewEndingBehindAHeldGateIsNoError(t *testing.T) {
 // A stale or missing slot never detaches the scope a newer slot attached.
 func TestRenewalDetachesOnlyItsOwnScope(t *testing.T) {
 	root, _ := renewalRoot(t, &renewalStore{})
-	c := &Connector{Dependencies: Dependencies{Publications: root}}
-	older, newer := &Parts{Built: &publication.Renewal{}}, &Parts{Built: &publication.Renewal{}}
+	c := slotSession(root)
+	older, newer := &slotParts{publication.Renewals{Built: &publication.Renewal{}}}, &slotParts{publication.Renewals{Built: &publication.Renewal{}}}
 	attached := func() *publication.Renewal { return publication.FixtureOf(root).Renewal() }
 	c.AttachRenewal(older)
 	c.AttachRenewal(newer)

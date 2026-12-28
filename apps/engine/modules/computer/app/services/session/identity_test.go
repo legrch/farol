@@ -1,6 +1,11 @@
 package session
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+)
 
 // A handle is the slot's identity: two slots of equal state are two handles,
 // and a handle of a slot equals only itself.
@@ -13,5 +18,17 @@ func TestSlotHandleIsTheSlotsIdentity(t *testing.T) {
 	}
 	if handle.Binding() != slot.Binding() || handle.Execution() != slot.Execution() {
 		t.Fatal("handle reads another slot")
+	}
+}
+
+func TestIdentityOfReadsTheBuildAndTheRootWhenCalled(t *testing.T) {
+	build, owner := "early", "early"
+	identity := IdentityOf(func() string { return build }, func() repo.PublicationIdentity {
+		return repo.PublicationIdentity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: owner, ComputerID: "computer"}
+	})
+	build, owner = "build", "owner"
+	want := client.ConnectorIdentity{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", ComputerID: "computer"}
+	if got := identity(); got != want {
+		t.Fatal(got)
 	}
 }

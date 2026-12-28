@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
@@ -176,5 +177,22 @@ func TestObserverOperationsBindTheOriginalChildOnce(t *testing.T) {
 	}
 	if out, err := f.s.ConnectorObserver(context.Background(), ConnectorObserverQuery{}); out != nil || err == nil {
 		t.Fatal("connector observer bound without a selection", err)
+	}
+}
+
+type observedFake struct {
+	ObservationWorkspace
+	original ObservedWorkspace
+}
+
+func TestObserverOpensOverTheSealsWorkspace(t *testing.T) {
+	refusal := errors.New("unobservable")
+	observe := ObserveOver(func(original ObservedWorkspace) (*observedFake, error) {
+		return &observedFake{original: original}, refusal
+	})
+	out, err := observe(Seal{WorkspaceID: "work", Root: "/work", RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}})
+	got := out.(*observedFake).original
+	if err != refusal || got.WorkspaceID != "work" || got.Root != "/work" || got.RootIdentity != (authority.RootIdentity{Device: "1", Inode: "2"}) {
+		t.Fatal(got, err)
 	}
 }

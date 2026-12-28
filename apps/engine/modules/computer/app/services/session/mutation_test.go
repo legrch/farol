@@ -207,3 +207,19 @@ func TestConfirmMutationSlotWaitsForTheAdmissionAndRefusesEndedContexts(t *testi
 		t.Fatal("refused after release", err)
 	}
 }
+
+// Two slots of one confirmation are never mistaken, and no slot is none: a nil
+// one does not become a handle.
+func TestConfirmationNamesItsOwnSlot(t *testing.T) {
+	h := newHarness(t)
+	h.ports.composition = client.ConnectorComposition{Write: true}
+	slot := h.openedWith("first", mutationExecution)
+	if err := (Confirmation[parts]{Sessions: h.service, Slot: slot}).Confirm(context.Background(), mutationExecution); err != nil {
+		t.Fatal("exact slot refused", err)
+	}
+	for _, other := range []*Slot[parts]{nil, {}} {
+		if err := (Confirmation[parts]{Sessions: h.service, Slot: other}).Confirm(context.Background(), mutationExecution); err == nil {
+			t.Fatal("another slot was confirmed", other)
+		}
+	}
+}

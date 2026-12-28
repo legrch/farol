@@ -92,7 +92,7 @@ func (a *authorityArea) compose() {
 	r := a.runtime
 	lifecycle := lifecyclesvc.Launch{Owner: r.launch.lifetime}
 	// Nothing but the session itself serves the connector in this process.
-	session := &sessionsvc.Starts{Sessions: r.connector.Sessions(), Home: r.connector, Publication: publication.Borrow(r.ingress.root).Acknowledged,
+	session := &sessionsvc.Starts{Sessions: r.connector.Sessions(), Home: r.connector.Edits(), Publication: publication.Borrow(r.ingress.root).Acknowledged,
 		LifecycleRoot: computerAuthority(a.directory), NewID: profile.NewID, Digests: connectorinfra.Digest{},
 		Unavailable: workspacect.StoreUnavailable, WithTimeout: context.WithTimeout, Closes: new(sync.Mutex), State: new(sync.Mutex)}
 	a.slot, a.starts = r.slot, &r.starting
@@ -108,7 +108,7 @@ func (a *authorityArea) compose() {
 		Connector: startsvc.Connector{Tunnel: a.tunnel, Slot: a.slot, Session: session, Starts: a.starts,
 			Ended: func(live bool) { a.resume.Ended(live) }},
 		Receipts: r.launch.receipts, Desktop: a.facts, Changes: settingssvc.Changes{Settings: a.settings}, Folders: foldersvc.Approvals{Folders: a.folders},
-		Slot: a.slot, Executing: func() bool { return !r.connector.CommandsEnded(context.Background(), 0) },
+		Slot: a.slot, Executing: func() bool { return !r.connector.Commands().CommandsEnded(context.Background(), 0) },
 		Commanded: r.connectionCommanded, HandedOff: r.handedOff(), Now: time.Now, NewID: profile.NewID, AfterFunc: context.AfterFunc,
 	})
 	a.starts.Service = startsvc.New(startsvc.Dependencies{
@@ -299,7 +299,7 @@ func (o *writeOwner) Scratch() selftestsvc.Scratch {
 // none of them.
 func (o *writeOwner) Writer(root mutationsvc.RootID) connectordesktop.Writer {
 	o = o.own()
-	return connectordesktop.WriterOf(o.Records, o.Serves(root), o.Writes)
+	return connectordesktop.Writer{Edits: mutationsvc.WriterOf(o.Records, o.Serves(root), o.Writes), Commands: processsvc.WriterOf(o.Records, o.Writes.Repository)}
 }
 
 // Joined reports that this owner serves exactly root.

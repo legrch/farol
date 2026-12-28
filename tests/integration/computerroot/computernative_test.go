@@ -25,6 +25,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/workspace"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/tests/support/role"
@@ -110,7 +111,7 @@ func TestComputerNativeSelectedChatJournalToWorkspace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	methods := route.Methods(wire.Context{ProfileId: profile, BackendGeneration: backend}, typedCalls())
+	methods := workspacerpc.RouteOf(route).Methods(wire.Context{ProfileId: profile, BackendGeneration: backend}, typedCalls())
 	read := wire.ComputerReadRequest{OwnerId: binding.OwnerID, SessionId: binding.SessionID, TaskId: binding.TaskID, TaskEpoch: "7", ParticipantId: binding.ParticipantID, TurnId: binding.TurnID, Generation: "11", CallId: "read-note", WorkspaceId: "work", RelativePath: "note.md"}
 	invoke := func(method string, body any) *envelope.Outcome {
 		t.Helper()
@@ -125,11 +126,11 @@ func TestComputerNativeSelectedChatJournalToWorkspace(t *testing.T) {
 	// opened and legacy protected names remain withheld.
 	probe := read
 	probe.RelativePath = "missing-diagnostic-fixture.md"
-	if granted := computerInvoke(t, route.ReadAuthorization(typedCalls()), probe); granted.Status != "ok" {
+	if granted := computerInvoke(t, workspacerpc.RouteOf(route).ReadAuthorization(typedCalls()), probe); granted.Status != "ok" {
 		t.Fatalf("diagnostic authorization refused: %+v", granted)
 	}
 	probe.RelativePath = ".env"
-	if denied := computerInvoke(t, route.ReadAuthorization(typedCalls()), probe); denied.Status != "refused" {
+	if denied := computerInvoke(t, workspacerpc.RouteOf(route).ReadAuthorization(typedCalls()), probe); denied.Status != "refused" {
 		t.Fatalf("protected diagnostic was authorized: %+v", denied)
 	}
 	var decoded map[string]any

@@ -22,39 +22,40 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
 	admissionpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peer/admission"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/workspace"
 	taskct "github.com/legrch/farol/apps/engine/modules/task/contracts/admission"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
 // ComputerRoute names the selected route as these tests hold it.
-type ComputerRoute = connectordesktop.Route
+type ComputerRoute = executionsvc.Route
 
 // ComputerForChat takes the actual admitted handle's published facade and the
 // already qualified native state owner. The immutable seal comes from its
 // original admission, never decoded startup metadata or request correlation.
-func ComputerForChat(store *accessrepo.Store, current *chatct.Current, seal executionsvc.Ceiling, native *filesystem.Workspace) (*connectordesktop.Route, error) {
+func ComputerForChat(store *accessrepo.Store, current *chatct.Current, seal executionsvc.Ceiling, native *filesystem.Workspace) (*executionsvc.Route, error) {
 	if err := connectordesktop.Owned(store != nil, current != nil, native != nil); err != nil {
 		return nil, err
 	}
 	peer, err := admissionpeer.NewChat(current)
 	if err != nil {
-		return nil, connectordesktop.RouteFailure(err)
+		return nil, workspacerpc.RouteFailure(err)
 	}
-	return connectordesktop.NewRoute(store, peer, seal, native, accessrepo.Clock{})
+	return executionsvc.NewRoute(store, peer, seal, native, accessrepo.Clock{})
 }
 
 // ComputerForTask selects the exact delegated task facade once, independently
 // of every desktop request. Boot keeps this route for that owner's lifetime.
-func ComputerForTask(store *accessrepo.Store, current *taskct.Contract, seal executionsvc.Ceiling, native *filesystem.Workspace) (*connectordesktop.Route, error) {
+func ComputerForTask(store *accessrepo.Store, current *taskct.Contract, seal executionsvc.Ceiling, native *filesystem.Workspace) (*executionsvc.Route, error) {
 	if err := connectordesktop.Owned(store != nil, current != nil, native != nil); err != nil {
 		return nil, err
 	}
 	peer, err := admissionpeer.NewTask(current)
 	if err != nil {
-		return nil, connectordesktop.RouteFailure(err)
+		return nil, workspacerpc.RouteFailure(err)
 	}
-	return connectordesktop.NewRoute(store, peer, seal, native, accessrepo.Clock{})
+	return executionsvc.NewRoute(store, peer, seal, native, accessrepo.Clock{})
 }
 
 // Aggregate port doubles only: real Computer policy/leases and transport run,
@@ -122,7 +123,7 @@ func TestComputerRootListUsesCurrentSelectedOwner(t *testing.T) {
 			case "expired":
 				native.after = func() { clock.now = clock.now.Add(16 * time.Second) }
 			}
-			method := route.Methods(wire.Context{ProfileId: "profile", BackendGeneration: "backend"}, typedCalls())["computer.workspace.list"]
+			method := workspacerpc.RouteOf(route).Methods(wire.Context{ProfileId: "profile", BackendGeneration: "backend"}, typedCalls())["computer.workspace.list"]
 			out := computerInvoke(t, method, body)
 			if mode == "allowed" {
 				if out.Status != "ok" || native.calls != 1 {
@@ -168,7 +169,7 @@ func computerFixtureWithScopes(t *testing.T, empty bool, capabilities ...authori
 	access.PutParticipant(*participant)
 	current := &computerCurrentFixture{binding: &binding}
 	native := &computerWorkspaceFixture{}
-	route, err := connectordesktop.NewRoute(access, current, executionsvc.Ceiling{Participant: *participant, Approval: approval}, native, clock)
+	route, err := executionsvc.NewRoute(access, current, executionsvc.Ceiling{Participant: *participant, Approval: approval}, native, clock)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -193,7 +194,7 @@ func computerInvoke(t *testing.T, method envelope.Method, body any) *envelope.Ou
 }
 
 // typedCalls are the calls a composed root opens on the typed contract.
-func typedCalls() connectordesktop.Typed {
+func typedCalls() workspacerpc.Typed {
 	typed, err := container.TypedCalls()
 	if err != nil {
 		panic(err)
@@ -202,7 +203,7 @@ func typedCalls() connectordesktop.Typed {
 }
 
 func readComputerMethod(route *ComputerRoute) envelope.Method {
-	return route.Methods(wire.Context{ProfileId: "profile", BackendGeneration: "backend"}, typedCalls())["computer.workspace.read"]
+	return workspacerpc.RouteOf(route).Methods(wire.Context{ProfileId: "profile", BackendGeneration: "backend"}, typedCalls())["computer.workspace.read"]
 }
 
 func TestComputerRootRequiresConcreteNativeAndSelectedOwners(t *testing.T) {
@@ -274,7 +275,7 @@ func TestComputerRootRevocationAndFixedDeadlineWinDisclosure(t *testing.T) {
 func TestComputerRootCatalogueUsesListWithoutInventingRead(t *testing.T) {
 	route, _, _, native, _, read := computerFixture(t, authority.List)
 	body := wire.ComputerCatalogueRequest{OwnerId: read.OwnerId, SessionId: read.SessionId, TaskId: read.TaskId, TaskEpoch: read.TaskEpoch, ParticipantId: read.ParticipantId, TurnId: read.TurnId, Generation: read.Generation, CallId: read.CallId}
-	method := route.Methods(wire.Context{ProfileId: "profile", BackendGeneration: "backend"}, typedCalls())["computer.workspace.catalogue"]
+	method := workspacerpc.RouteOf(route).Methods(wire.Context{ProfileId: "profile", BackendGeneration: "backend"}, typedCalls())["computer.workspace.catalogue"]
 	out := computerInvoke(t, method, body)
 	if out.Status != "ok" || native.calls != 2 {
 		t.Fatalf("list-only catalogue unavailable: %+v", out)
@@ -323,7 +324,7 @@ func TestComputerRootSelectsOnlyAKnownInstalledRoute(t *testing.T) {
 	root := withClaims(&ComputerIngress{})
 	refused := func(step string) {
 		t.Helper()
-		if out, err := root.route.Selected(); out != nil || !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
+		if out, err := root.route.Selected(); out != nil || !reflect.DeepEqual(workspacerpc.RouteFailure(err), workspacect.StoreUnavailable()) {
 			t.Fatal(step, out, err)
 		}
 	}

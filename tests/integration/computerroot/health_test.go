@@ -17,10 +17,12 @@ import (
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/connector"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/tests/support/mapping"
 	"google.golang.org/protobuf/encoding/protojson"
 )
 
@@ -79,7 +81,7 @@ func healthCall(t *testing.T, s *computerConnector, ctx context.Context, query w
 	}
 	if ctx == nil {
 		// No pipe has a call without a context: the session itself refuses it.
-		_, err := s.Service.Health(ctx, session.HealthQuery{Binding: connectordesktop.BindingFromWire(query.Binding)})
+		_, err := s.Service.Health(ctx, session.HealthQuery{Binding: mapping.BindingFromWire(query.Binding)})
 		return nil, err
 	}
 	return method.Handle(ctx, envelope.Request{Body: raw, OperationID: operation})
@@ -732,7 +734,7 @@ func TestHealthEffectsRunUnderTheAdmissionAndItIsReleasedOnReturn(t *testing.T) 
 	t.Run("current slot", func(t *testing.T) {
 		s, _, probe, _ := observeMutationFixture(t)
 		binding := connectorEndpointOf(t, s).opened(t).Endpoint.Binding
-		query := healthWireQuery(uint64(probe.Clock.Now().UnixMilli()), connectordesktop.BindingToWire(binding))
+		query := healthWireQuery(uint64(probe.Clock.Now().UnixMilli()), connectorinfra.BindingToWire(binding))
 		probe.armed = true
 		healthRead(t, s, query)
 		probe.armed = false
@@ -747,10 +749,10 @@ func TestHealthEffectsRunUnderTheAdmissionAndItIsReleasedOnReturn(t *testing.T) 
 		s, _, probe, _ := observeMutationFixture(t)
 		binding := connectorEndpointOf(t, s).opened(t).Endpoint.Binding
 		reason := "owner_stop"
-		if _, err := s.Close(context.Background(), "owner-stop", wire.ComputerConnectorClose{Binding: connectordesktop.BindingToWire(binding), Reason: &reason}); err != nil {
+		if _, err := s.Close(context.Background(), "owner-stop", wire.ComputerConnectorClose{Binding: connectorinfra.BindingToWire(binding), Reason: &reason}); err != nil {
 			t.Fatal(err)
 		}
-		query := wire.ComputerConnectorHealthRequest{Binding: connectordesktop.BindingToWire(binding), ExpectedInstanceId: binding.RuntimeID}
+		query := wire.ComputerConnectorHealthRequest{Binding: connectorinfra.BindingToWire(binding), ExpectedInstanceId: binding.RuntimeID}
 		probe.armed = true
 		got := healthRead(t, s, query)
 		probe.armed = false
@@ -780,10 +782,10 @@ func TestOwnerStoppedHealthIsRecheckedAfterTheOwnerObserved(t *testing.T) {
 			s, j, probe, _ := observeMutationFixture(t)
 			binding := connectorEndpointOf(t, s).opened(t).Endpoint.Binding
 			reason := "owner_stop"
-			if _, err := s.Close(context.Background(), "owner-stop", wire.ComputerConnectorClose{Binding: connectordesktop.BindingToWire(binding), Reason: &reason}); err != nil {
+			if _, err := s.Close(context.Background(), "owner-stop", wire.ComputerConnectorClose{Binding: connectorinfra.BindingToWire(binding), Reason: &reason}); err != nil {
 				t.Fatal(err)
 			}
-			query := wire.ComputerConnectorHealthRequest{Binding: connectordesktop.BindingToWire(binding), ExpectedInstanceId: binding.RuntimeID}
+			query := wire.ComputerConnectorHealthRequest{Binding: connectorinfra.BindingToWire(binding), ExpectedInstanceId: binding.RuntimeID}
 			want := observeUnavailable
 			switch mode {
 			case "settled throughout":

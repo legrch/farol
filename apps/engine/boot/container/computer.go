@@ -29,17 +29,19 @@ import (
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/command/launch"
 	connectionct "github.com/legrch/farol/apps/engine/modules/computer/contracts/connection"
+	processct "github.com/legrch/farol/apps/engine/modules/computer/contracts/process"
 	publicationct "github.com/legrch/farol/apps/engine/modules/computer/contracts/publication"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	nativeboot "github.com/legrch/farol/apps/engine/modules/computer/infra/boot"
+	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	selftestinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/selftest"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
+	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/workspace"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
@@ -80,8 +82,8 @@ type ComputerIngress struct {
 	peer                wire.Context
 	ownerID, computerID string
 	operations          *operationsvc.Service // claim set of this lifetime over the state lock
-	route               *connectordesktop.Holder
-	typed               connectordesktop.Typed // the calls of the typed contract
+	route               *execution.Holder
+	typed               workspacerpc.Typed // the calls of the typed contract
 	taskCurrentSource   publicationpeer.Resolver
 	// The late parts: trusted composition assigns them after the connector is
 	// built, and the connector reads them when it calls.
@@ -143,7 +145,7 @@ func (a *computerArea) connector() (*connectordesktop.Connector, error) {
 		if err != nil {
 			return nil, err
 		}
-		a.owned.log = a.stores.operationsLog(a.lifetime, connectordesktop.Ends(connector.ProcessEnd))
+		a.owned.log = a.stores.operationsLog(a.lifetime, connector.Commands())
 		a.owned.support = a.owned.supportOver(a.owned.log.Log)
 		connector.Log, err = bind.OperationsLog(a.owned.log)
 		return connector, err
@@ -170,7 +172,7 @@ func (a *computerArea) stopOwner() *connectorsvc.OriginalStopOwner {
 func (a *computerArea) checkOwner() *connectorsvc.ConnectionCheckOwner {
 	return a.checks.Get(func() *connectorsvc.ConnectionCheckOwner {
 		return connectorsvc.NewConnectionCheckOwner(
-			a.owned.store, sessionsvc.Checks{Sessions: a.owned.connector.Sessions()}, connectordesktop.Digest{}, connectorsvc.ConnectionCheckScope{
+			a.owned.store, sessionsvc.Checks{Sessions: a.owned.connector.Sessions()}, connectorinfra.Digest{}, connectorsvc.ConnectionCheckScope{
 				ProfileID: a.launch.Profile.ProfileID, OwnerID: a.launch.OwnerID,
 				ComputerID: a.launch.ComputerID,
 			},
@@ -235,7 +237,7 @@ func ComputerPublication(held rootinfra.Root) (root *publication.Service, operat
 			operations, err = operationsvc.New(operationsvc.Dependencies{Gate: state, Revoked: revoked, Valid: envelope.ValidID, Unavailable: workspacect.StoreUnavailable})
 			return publication.ClaimFunc(held.Claim), err
 		},
-		Store: heldStore(held), Codec: connectordesktop.Digest{}, Identity: held.Identity,
+		Store: heldStore(held), Codec: connectorinfra.Digest{}, Identity: held.Identity,
 		Clock: held.Clock, Timers: systemclock.System{}, NewID: envelope.NewID, Unavailable: workspacect.StoreUnavailable,
 		PublicationUnknown: publication.PublicationUnknown})
 	return root, operations, err
@@ -292,16 +294,16 @@ func (s *ComputerIngress) freezeForRetirement(ctx context.Context) error {
 // ComputerIntents builds a root's read intent owner over the root's own effects
 // and state gates, publication service, claim set and Store, with the holder of
 // the route that an admission installs inside its commit.
-func ComputerIntents(held rootinfra.Root, root *publication.Service) (*intentsvc.Service, *connectordesktop.Holder, error) {
-	holder := connectordesktop.NewHolder(held.State, publication.Borrow(root).Unknown)
+func ComputerIntents(held rootinfra.Root, root *publication.Service) (*intentsvc.Service, *execution.Holder, error) {
+	holder := execution.NewHolder(held.State, publication.Borrow(root).Unknown)
 	intents, err := intentsvc.New(intentsvc.Dependencies{Effects: held.Effects, State: held.State, Root: publication.Borrow(root), Claim: held.Claim,
 		Store: heldStore(held), Identity: held.Identity, Clock: accessrepo.Clock{}, Approvals: systemclock.System{},
 		NewID: envelope.NewID, ValidID: envelope.ValidID, Unavailable: workspacect.StoreUnavailable, Issue: execution.Issue,
 		Route: func(current computerpeer.CurrentTaskAdmission, participant authority.Participant, approval authority.Approval) (computercapability.IntentRoute, error) {
 			store := held.Store()
-			route, err := connectordesktop.NewRoute(store, current, execution.Ceiling{Participant: participant, Approval: approval}, held.Native(), accessrepo.Clock{})
+			route, err := execution.NewRoute(store, current, execution.Ceiling{Participant: participant, Approval: approval}, held.Native(), accessrepo.Clock{})
 			if err != nil {
-				return computercapability.IntentRoute{}, err
+				return computercapability.IntentRoute{}, workspacerpc.RouteFailure(err)
 			}
 			return computercapability.IntentRoute{Access: store, Issuer: execution.Borrow(route.Issuer), Clock: route.Clock, Install: func() { holder.Install(route) }}, nil
 		}})
@@ -317,8 +319,8 @@ func (s *ComputerIngress) Methods() map[string]envelope.Method {
 // published and withdrawn in process only, by the settings' writer. The holder
 // selects only a route minted by this root's known publication+actual admission;
 // body IDs and the presence of a registered read capability create no authority.
-func ComputerMethods(held rootinfra.Root, route *connectordesktop.Holder, typed connectordesktop.Typed) map[string]envelope.Method {
-	return connectordesktop.Selected(peerOf(held), typed, route.Selected)
+func ComputerMethods(held rootinfra.Root, route *execution.Holder, typed workspacerpc.Typed) map[string]envelope.Method {
+	return workspacerpc.Selected(peerOf(held), typed, route.Selected)
 }
 
 // peerOf is the desktop peer a root serves.
@@ -330,9 +332,9 @@ func peerOf(held rootinfra.Root) wire.Context {
 // handoffMethods are those of the handoff for one connector slot, where the launch
 // turned it on.
 func handoffMethods(handoff *handoffsvc.Run, parts *connectordesktop.Parts) (map[string]envelope.Method, error) {
-	return invocation.Open(bind.Handoff(handoff.Over(capability.HandoffSlot{Read: parts.ReadLease, Published: parts.Published, Stopped: envelope.StopOf,
+	return invocation.Open(bind.Handoff(handoff.Over(capability.HandoffSlot{Read: parts.Route.LendRead, Published: connectorsvc.Lent{Owner: parts.Owner, Unavailable: workspacect.StoreUnavailable}.Published, Stopped: envelope.StopOf,
 		Write: func(ctx context.Context) (time.Time, func(context.Context) error, error) {
-			return parts.Lease(ctx, authority.Write)
+			return parts.Route.Lend(ctx, authority.Write)
 		}})))
 }
 
@@ -356,19 +358,19 @@ func ConnectorSelfTest(held rootinfra.Root, root *publication.Service, connector
 	shell func() computercapability.ShellSelection) func(*connectordesktop.Slot) selftestsvc.Connector {
 	return func(slot *connectordesktop.Slot) selftestsvc.Connector {
 		port := connector.SlotPort(slot)
-		confirm := func(ctx context.Context, current connectordomain.Execution) error {
-			return connector.CheckMutationSlot(ctx, slot, current)
-		}
+		confirm := connector.Confirm(slot)
 		return selftestsvc.Connector{Boundary: SelfTestBoundary(), Slot: port, Confirm: confirm, Authority: connector.SettingsCurrent,
 			Scratch:  scratch,
 			Joined:   joined,
 			Identity: selftestsvc.IdentityOf(held.Identity),
-			Files:    mutationsvc.SelfTestSlot{Connector: connector.MutationConnector, Slot: port},
-			Commands: processsvc.SelfTest{Connector: connector.ProcessConnector, Slot: port, Confirm: confirm,
-				Launch: func() computercapability.ShellSelection { return connectordesktop.SelectShell(shell()) }},
+			Files:    mutationsvc.SelfTestSlot{Connector: connector.Writes, Slot: port},
+			Commands: processsvc.SelfTest{Connector: connector.Runs, Slot: port, Confirm: confirm,
+				Launch: func() computercapability.ShellSelection {
+					return processsvc.SelectShell(shell(), processct.ServiceFailure)
+				}},
 			Checks: func() computercapability.SelfTestChecks {
 				native, route := connectordesktop.SlotRoute(slot)
-				return workspacesvc.SelfTest{Execution: port.Execution, Native: native, Call: selftestinfra.Calls(route)}
+				return workspacesvc.SelfTest{Execution: port.Execution, Native: native, Call: selftestinfra.Calls(func() workspacerpc.Route { return workspacerpc.RouteOf(route()) })}
 			}}
 	}
 }

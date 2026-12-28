@@ -14,6 +14,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	computerport "github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 	execution "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
@@ -23,6 +24,7 @@ import (
 	publicationct "github.com/legrch/farol/apps/engine/modules/computer/contracts/publication"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 	documentpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peer/policy"
 	reservationpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peer/reservation"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
@@ -102,19 +104,19 @@ func selectedRead(hostID string, reader thread.Reader) *delegation.HostRead {
 // its own read lease of the slot. handoff is nil where no launch composed one.
 func codexMethods(lifetime context.Context, root *publication.Service, read *delegation.HostRead, handoff *handoffsvc.Run, slot *connectordesktop.Slot) (map[string]envelope.Method, *connectordomain.CodexRead, error) {
 	parts := slot.Attachment()
-	methods, selected := read.Methods(lifetime, codexclient.PublishedOwner(parts.WithPublication, func() (*codexclient.AuthoritySnapshot, controlct.Reference, error) {
+	methods, selected := read.Methods(lifetime, codexclient.PublishedOwner(connectorsvc.Lent{Owner: parts.Owner}.WithPublication, func() (*codexclient.AuthoritySnapshot, controlct.Reference, error) {
 		held, err := root.Held(context.Background(), publication.HeldQuery{State: true, Known: true})
 		if err != nil {
 			held = &publication.HeldResult{}
 		}
 		return publicationpeer.Named(held.Known.Carried())
-	}), parts.ReadLease)
+	}), parts.Route.LendRead)
 	served, err := handoffMethods(handoff, parts)
 	if err != nil {
 		return nil, nil, err
 	}
 	joined, err := envelope.Merge(methods, served)
-	return joined, connectordesktop.SelectedRead(selected), err
+	return joined, connectorinfra.SelectedRead(selected), err
 }
 
 // NewTaskRuntime composes one turn's runtime over the provider its binding

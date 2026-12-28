@@ -11,9 +11,9 @@ import (
 
 	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
-	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/tests/support/mapping"
 )
 
 // Actual boot mapping/owner with injected journal/endpoint; no socket or provider.
@@ -65,7 +65,7 @@ func pollingCall(t *testing.T, s *computerConnector, ctx context.Context, reques
 	}
 	if ctx == nil {
 		// No pipe has a call without a context: the session itself refuses it.
-		_, err := s.Service.Polling(ctx, session.PollingQuery{Binding: connectordesktop.BindingFromWire(request.Binding)})
+		_, err := s.Service.Polling(ctx, session.PollingQuery{Binding: mapping.BindingFromWire(request.Binding)})
 		return nil, err
 	}
 	return s.Methods()["computer.connector.polling"].Handle(ctx, envelope.Request{Body: raw, OperationID: operation})
