@@ -15,8 +15,8 @@ import (
 	"connectrpc.com/connect/v2"
 	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 	check "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/inbound/desktop/connector"
 	checkrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/check"
+	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
@@ -679,7 +679,7 @@ func TestCurrentConnectionCheckReportsTheCurrentSlotOrRefuses(t *testing.T) {
 // boot side of that rule.
 func TestVerificationOwnerIsAbsentWithoutTheSlotOwner(t *testing.T) {
 	s, _, _, _, _ := newConnectorFixture(t)
-	if s.VerificationOwner(nil) != nil || s.VerificationOwner(&connectordesktop.Parts{}) != nil {
+	if s.VerificationOwner(nil) != nil || s.VerificationOwner(&connectorrpc.Parts{}) != nil {
 		t.Fatal("a slot without an owner has a verification owner")
 	}
 }

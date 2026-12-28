@@ -64,13 +64,13 @@ func connectorDependencies(t *testing.T) Dependencies {
 		}}
 }
 
-func TestNewRefusesAnIncompleteComposition(t *testing.T) {
+func TestComposeRefusesAnIncompleteComposition(t *testing.T) {
 	ended, cancel := context.WithCancel(context.Background())
 	cancel()
-	if c, err := New(ended, connectorDependencies(t)); c != nil || err == nil {
+	if c, err := Compose(ended, connectorDependencies(t)); c != nil || err == nil {
 		t.Fatal("ended context", err)
 	}
-	if c, err := New(nil, connectorDependencies(t)); c != nil || err == nil {
+	if c, err := Compose(nil, connectorDependencies(t)); c != nil || err == nil {
 		t.Fatal("nil context", err)
 	}
 	for name, remove := range map[string]func(*Dependencies){
@@ -97,7 +97,7 @@ func TestNewRefusesAnIncompleteComposition(t *testing.T) {
 	} {
 		d := connectorDependencies(t)
 		remove(&d)
-		if c, err := New(context.Background(), d); c != nil || err == nil {
+		if c, err := Compose(context.Background(), d); c != nil || err == nil {
 			t.Fatal(name, "accepted", err)
 		}
 	}
@@ -108,7 +108,7 @@ func TestConnectorReadsItsRootWhenCalled(t *testing.T) {
 	writer, shell := Writer{}, capability.ShellSelection(nil)
 	d.Writer = func() Writer { return writer }
 	d.Shell = func() capability.ShellSelection { return shell }
-	c, err := New(context.Background(), d)
+	c, err := Compose(context.Background(), d)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,7 +149,7 @@ func TestShutdownEndsTheLifetime(t *testing.T) {
 	}
 	d := connectorDependencies(t)
 	d.Admission = &connectorOpenAdmission{}
-	c, err := New(context.Background(), d)
+	c, err := Compose(context.Background(), d)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -187,7 +187,7 @@ func (l *carriedLog) Stopped(confirmed bool)                          { l.stoppe
 func TestTheConnectorCarriesTheOperationsLog(t *testing.T) {
 	d := connectorDependencies(t)
 	d.Admission = &connectorOpenAdmission{}
-	c, err := New(context.Background(), d)
+	c, err := Compose(context.Background(), d)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -242,7 +242,7 @@ func TestDrainRefusesAnUnreadableLedger(t *testing.T) {
 	d := connectorDependencies(t)
 	writer := Writer{}
 	d.Writer = func() Writer { return writer }
-	c, err := New(context.Background(), d)
+	c, err := Compose(context.Background(), d)
 	if err != nil {
 		t.Fatal(err)
 	}

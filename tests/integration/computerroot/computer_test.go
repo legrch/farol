@@ -17,8 +17,8 @@ import (
 	executionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/inbound/desktop/connector"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
+	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
 	admissionpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/admission"
@@ -35,7 +35,7 @@ type ComputerRoute = executionsvc.Route
 // already qualified native state owner. The immutable seal comes from its
 // original admission, never decoded startup metadata or request correlation.
 func ComputerForChat(store *accessrepo.Store, current *chatct.Current, seal executionsvc.Ceiling, native *filesystem.Workspace) (*executionsvc.Route, error) {
-	if err := connectordesktop.Owned(store != nil, current != nil, native != nil); err != nil {
+	if err := connectorrpc.Owned(store != nil, current != nil, native != nil); err != nil {
 		return nil, err
 	}
 	peer, err := admissionpeer.NewChat(current)
@@ -48,7 +48,7 @@ func ComputerForChat(store *accessrepo.Store, current *chatct.Current, seal exec
 // ComputerForTask selects the exact delegated task facade once, independently
 // of every desktop request. Boot keeps this route for that owner's lifetime.
 func ComputerForTask(store *accessrepo.Store, current *taskct.Contract, seal executionsvc.Ceiling, native *filesystem.Workspace) (*executionsvc.Route, error) {
-	if err := connectordesktop.Owned(store != nil, current != nil, native != nil); err != nil {
+	if err := connectorrpc.Owned(store != nil, current != nil, native != nil); err != nil {
 		return nil, err
 	}
 	peer, err := admissionpeer.NewTask(current)

@@ -5,6 +5,9 @@
 //
 // The desktop's own pipe has one server, over whatever slot is current, and the
 // socket of a slot has its own, which lives as long as that slot.
+//
+// Connector joins the parts of the one session and gathers the methods that the
+// socket of a slot serves. Compose builds it.
 package connector
 
 import (

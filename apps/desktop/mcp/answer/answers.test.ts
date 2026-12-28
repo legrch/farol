@@ -10,7 +10,6 @@ const goFolders = [
   "pkg/envelope",
   "pkg/server",
   "pkg/socket",
-  "apps/engine/modules/computer/inbound/desktop/connector",
   "apps/engine/modules/computer/inbound/rpc/connector",
   ...["workspace", "mutation", "process"].map(
     (name) => `apps/engine/modules/computer/inbound/peers/${name}`,
