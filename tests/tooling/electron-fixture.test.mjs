@@ -95,11 +95,11 @@ describe("hidden Electron fixture support", () => {
     const { connectorParent } = await import(
       "data:text/javascript," +
         encodeURIComponent(
-          load({ path: "/r/apps/desktop/bridge/parent.ts" }).contents,
+          load({ path: "/r/apps/desktop/mcp/engine/parent.ts" }).contents,
         )
     );
     expect(connectorParent).toBe("/tmp");
-    expect(load({ path: "/other/bridge/parent.ts" })).toBeUndefined();
+    expect(load({ path: "/other/mcp/engine/parent.ts" })).toBeUndefined();
   });
 
   it.each(["SIGINT", "SIGTERM"])("stops the owned child on %s", (signal) => {

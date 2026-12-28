@@ -21,8 +21,8 @@ import { connectorVerifyHost } from "../support/connector-verify-ports.ts";
 import { connectorVerificationProof } from "../../apps/desktop/connector/proof.ts";
 import { currentConnectorAttachment } from "../../apps/desktop/connector/wait.ts";
 import { BridgeError } from "../../apps/desktop/bridge/errors.ts";
-import { ComputerBridge } from "../../apps/desktop/bridge/computer.ts";
-import { createGoComputerMcpServer } from "../../apps/desktop/bridge/mcp.ts";
+import { ComputerBridge } from "../../apps/desktop/mcp/engine/computer.ts";
+import { createGoComputerMcpServer } from "../../apps/desktop/mcp/server.ts";
 import { selectedConnectorApp } from "../../src/pkg/product-settings/connector-app-selection.ts";
 import { connectorWorkspaceSelection } from "../../src/pkg/product-settings/choice.ts";
 import {

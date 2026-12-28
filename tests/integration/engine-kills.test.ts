@@ -8,8 +8,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 
-import { ConnectorMutationBridge } from "../../apps/desktop/bridge/change";
-import { ConnectorProcessBridge } from "../../apps/desktop/bridge/process";
+import { ConnectorMutationBridge } from "../../apps/desktop/mcp/engine/change";
+import { ConnectorProcessBridge } from "../../apps/desktop/mcp/engine/process";
 import { UpdateDriver } from "../../apps/desktop/update/driver/driver";
 import { mappedOperationOutcome } from "../../apps/desktop/ipc/operations/outcomes";
 import type { InstalledUpdaterPorts } from "../../src/modules/release/contract/updater";
@@ -47,7 +47,7 @@ vi.mock("node:child_process", async (original) => {
   };
 });
 // The engine makes every connector's root in the machine's own directory for it.
-vi.mock("../../apps/desktop/bridge/parent", async (original) =>
+vi.mock("../../apps/desktop/mcp/engine/parent", async (original) =>
   process.platform === "linux" ? { connectorParent: "/tmp" } : await original(),
 );
 // The lease is a lock of macOS, and an update has nothing to install.
