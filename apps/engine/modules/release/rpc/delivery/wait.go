@@ -18,6 +18,8 @@ import (
 
 var errResult = errors.New("release_delivery_result_unknown")
 
+const retained = "ReleaseDeliveryRetained"
+
 var waiting = invocation.Call[wire.ReleaseDeliveryWait, *releasev1.DeliveryState]{
 	Request: "ReleaseDeliveryWait", Response: "ReleaseDeliveryState", Ended: ended[wire.ReleaseDeliveryWait],
 }
@@ -37,37 +39,51 @@ func (s *Server) Wait(ctx context.Context, in *releasev1.DeliveryWait) (*release
 	return stateOf(at), nil
 }
 
-// written is the JSON of a result in the shape of its kind.
+// written is the JSON of a result, which has the shape of its kind.
 func written(result any) (json.RawMessage, error) {
+	shape, value, err := shaped(result)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := json.Marshal(value)
+	if err != nil {
+		return nil, err
+	}
+	if err := wire.Validate(shape, raw); err != nil {
+		return nil, err
+	}
+	return raw, nil
+}
+
+// shaped names the shape of a result and spells the result in it.
+func shaped(result any) (string, any, error) {
 	switch r := result.(type) {
 	case *owner.FindResult:
 		found, err := foundOf(r.Candidate)
-		if err != nil {
-			return nil, err
-		}
-		return json.Marshal(found)
+		return "ReleaseDeliveryFound", found, err
 	case *owner.DownloadResult:
-		return json.Marshal(wire.ReleaseDeliveryStaged{Handle: r.Handle, DownloadId: r.ID})
+		return "ReleaseDeliveryStaged", wire.ReleaseDeliveryStaged{Handle: r.Handle, DownloadId: r.ID}, nil
 	case *owner.RetainResult:
-		return json.Marshal(wire.ReleaseDeliveryRetained{Record: r.Record})
+		return retained, wire.ReleaseDeliveryRetained{Record: r.Record}, nil
 	case *owner.PrepareResult:
-		return json.Marshal(wire.ReleaseDeliveryRetained{Record: r.Record})
+		return retained, wire.ReleaseDeliveryRetained{Record: r.Record}, nil
 	case *owner.UnprepareResult:
-		return json.Marshal(wire.ReleaseDeliveryRetained{Record: r.Record})
+		return retained, wire.ReleaseDeliveryRetained{Record: r.Record}, nil
 	case *owner.LaunchResult:
-		return json.Marshal(wire.ReleaseDeliveryLaunched{Outcome: string(r.Outcome), Code: some(string(r.Code)), Reason: some(r.Reason), Record: some(r.Record)})
+		return "ReleaseDeliveryLaunched", wire.ReleaseDeliveryLaunched{Outcome: string(r.Outcome), Code: some(string(r.Code)), Reason: some(r.Reason), Record: some(r.Record)}, nil
 	case *owner.SettleResult:
-		return json.Marshal(settledOf(r))
+		return "ReleaseDeliverySettled", settledOf(r), nil
 	case *sweep.NextResult:
-		return json.Marshal(sweptOf(r))
+		return "ReleaseDeliverySwept", sweptOf(r), nil
 	case *owner.VerifyResult, *owner.DiscardResult, *owner.ReclaimResult:
-		return json.Marshal(wire.Empty{})
+		return "Empty", wire.Empty{}, nil
 	}
-	return nil, errResult
+	return "", nil, errResult
 }
 
-// stateOf is where the work is. A result that cannot be written has failed: what
-// it left on disk is not known by its answer.
+// stateOf is where the work is. A result that cannot be written, or that the
+// desktop would not take, has failed: what it left on disk is not known by its
+// answer.
 func stateOf(at *work.WaitResult) *releasev1.DeliveryState {
 	failure := at.Failure
 	var result json.RawMessage

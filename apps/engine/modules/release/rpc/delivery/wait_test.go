@@ -140,7 +140,12 @@ func TestEveryResultIsWrittenInItsShape(t *testing.T) {
 
 // What was done and cannot be told is no refusal: the start after it judges the disk.
 func TestAResultThatCannotBeWrittenIsUnknown(t *testing.T) {
-	for name, result := range map[string]any{"none": nil, "another": struct{}{}, "broken": &owner.SettleResult{Outcome: owner.Offered, Manifest: []byte("{")}} {
+	for name, result := range map[string]any{
+		"none": nil, "another": struct{}{}, "broken": &owner.SettleResult{Outcome: owner.Offered, Manifest: []byte("{")},
+		// Good JSON that the desktop would not take.
+		"a record": &owner.RetainResult{Record: "digest"}, "a handle": &owner.DownloadResult{ID: digest[:32]},
+		"an outcome": &owner.LaunchResult{Outcome: "launched"}, "no outcome": &owner.SettleResult{},
+	} {
 		got := told(t, &work.WaitResult{State: work.Done, Result: result})
 		if want := `{"state":"failed","code":"` + string(delivery.StagingUnknown) + `","unknown":true}`; got != want {
 			t.Errorf("%s: %s", name, got)
