@@ -57,9 +57,13 @@ function fixture(closeOnEnd = true) {
   };
   return { child, handshake, native };
 }
-// A connected client over a framed in-memory peer that answers the handshake
-// alone. It proves the client's rules, not what Go does.
-async function connected(said: Readonly<Record<string, Json>> = {}) {
+// A client over a framed in-memory peer that answers the handshake alone. It
+// proves the client's rules, not what Go does.
+function scripted(
+  said: Readonly<Record<string, Json>> = {},
+  observed?: (observation: BackendLifecycleObservation) => void,
+  owned = true,
+) {
   const child = Object.assign(new EventEmitter(), {
     pid: 123,
     exitCode: null,
@@ -109,20 +113,27 @@ async function connected(said: Readonly<Record<string, Json>> = {}) {
   );
   const client = new Client(
     child as unknown as ChildProcessWithoutNullStreams,
-    true,
+    owned,
+    observed,
   );
-  await client.handshake(
-    {
-      protocolMajor: 1,
-      protocolMinor: 0,
-      buildId: "build",
-      profileId: "profile",
-    },
-    1000,
-  );
+  const connect = () =>
+    client.handshake(
+      {
+        protocolMajor: 1,
+        protocolMinor: 0,
+        buildId: "build",
+        profileId: "profile",
+      },
+      1000,
+    );
   const asked = (method: string) =>
     sent.filter((request) => request.method === method);
-  return { child, client, sent, reply, asked };
+  return { child, client, connect, sent, reply, asked };
+}
+async function connected(...given: Parameters<typeof scripted>) {
+  const f = scripted(...given);
+  await f.connect();
+  return f;
 }
 const failure = (work: Promise<unknown>) =>
   work.then(
@@ -827,6 +838,326 @@ describe("a read that is not answered in time", () => {
     await vi.advanceTimersByTimeAsync(behindSaveMillis);
     await expired;
     expect(f.asked("core.status")).toHaveLength(1);
+  });
+});
+
+describe("what a request goes through", () => {
+  const read = "task.registry.read";
+  const edit = "task.registry.edit";
+  const health = "computer.connector.health";
+  const binding = {
+    buildId: "build",
+    profileId: "profile",
+    backendGeneration: "backend",
+    runtimeId: "runtime",
+    connectorGeneration: "1",
+  };
+  const healthBody = { binding, expectedInstanceId: "instance" };
+  const healthy = {
+    ...healthBody,
+    state: "unobserved",
+    reason: "missing_snapshot",
+    localReady: false,
+  };
+
+  it("is awaited before it is written", async () => {
+    const f = await connected();
+    const write = f.child.stdin.write.bind(f.child.stdin);
+    vi.spyOn(f.child.stdin, "write").mockImplementation(((bytes: Buffer) => {
+      const taken = write(bytes);
+      f.reply(f.sent.at(-1)!);
+      return taken;
+    }) as typeof write);
+    await expect(
+      f.client.request(edit, {}, { id: "mine", operationId: "effect" }),
+    ).resolves.toMatchObject({ requestId: "mine", status: "ok" });
+    expect(f.client.lifecycleObservations).toEqual([]);
+  });
+
+  it("is unknown and never written again when the pipe fails under it", async () => {
+    const f = await connected();
+    const write = vi.spyOn(f.child.stdin, "write").mockImplementation(() => {
+      throw new Error("EPIPE");
+    });
+    const waited = failure(f.client.request(read, {}));
+    expect(
+      await failure(f.client.request(edit, {}, { operationId: "effect" })),
+    ).toMatchObject({ state: "unavailable", code: "backend_unavailable" });
+    expect(await waited).toMatchObject({
+      state: "unknown",
+      code: "transport_failed",
+    });
+    expect(write).toHaveBeenCalledTimes(1);
+  });
+
+  it("is refused while the pipe is full, and taken once it has drained", async () => {
+    const f = await connected();
+    const write = f.child.stdin.write.bind(f.child.stdin);
+    const full = vi.spyOn(f.child.stdin, "write").mockImplementation(((
+      bytes: Buffer,
+    ) => {
+      write(bytes);
+      return false;
+    }) as typeof write);
+    const first = f.client.request(read, {});
+    await expect(f.client.request(read, {})).rejects.toMatchObject({
+      state: "unavailable",
+      code: "backpressure",
+    });
+    full.mockRestore();
+    f.child.stdin.emit("drain");
+    const second = f.client.request(read, {});
+    for (const request of [...f.sent]) f.reply(request);
+    await Promise.all([first, second]);
+    expect(f.sent.map((request) => request.id.split(":").at(-1))).toEqual([
+      "2",
+      "3",
+    ]);
+  });
+
+  it("has 32 places, and the diagnostics have 32 of their own until each is answered", async () => {
+    vi.useFakeTimers();
+    const f = await connected();
+    const change = (index: number) =>
+      f.client.request(edit, {}, { operationId: `effect-${index}` });
+    const look = () => f.client.request(health, healthBody);
+    const changes = Array.from({ length: 32 }, (_, index) => change(index));
+    await expect(change(32)).rejects.toMatchObject({ code: "backpressure" });
+    const looks = Array.from({ length: 32 }, () => failure(look()));
+    await expect(look()).rejects.toMatchObject({ code: "backpressure" });
+    for (const request of f.asked(edit)) f.reply(request);
+    await Promise.all(changes);
+    await vi.advanceTimersByTimeAsync(2000);
+    for (const expired of await Promise.all(looks))
+      expect(expired).toMatchObject({ code: "connector_health_expired" });
+    // Expired, and still awaited: only an answer gives the place back.
+    await expect(look()).rejects.toMatchObject({ code: "backpressure" });
+    f.reply(f.asked(health)[0]!, healthy);
+    const next = look();
+    f.reply(f.asked(health).at(-1)!, healthy);
+    await expect(next).resolves.toMatchObject({ status: "ok" });
+    expect(f.client.lifecycleObservations).toEqual([]);
+  });
+
+  it("knows a late answer once", async () => {
+    vi.useFakeTimers();
+    const f = await connected();
+    const late = vi.fn(() => {
+      throw new Error("the receiver's own failure");
+    });
+    const expired = failure(f.client.request(read, {}, { late }));
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(await expired).toBeInstanceOf(ReadExpiredError);
+    f.reply(f.asked(read)[0]!);
+    expect(late).toHaveBeenCalledTimes(1);
+    expect(f.client.verifiedContext).toBeDefined();
+    f.reply(f.asked(read)[0]!);
+    expect(late).toHaveBeenCalledTimes(1);
+    expect(f.client.lifecycleObservations).toMatchObject([
+      { event: "failure", code: "crossed_response_id" },
+    ]);
+  });
+
+  it("is refused alone by a fault of the engine", async () => {
+    const f = await connected();
+    const refused = f.client.request(read, {});
+    f.child.stdout.write(
+      frame({
+        jsonrpc: "2.0",
+        id: f.sent[0]!.id,
+        error: { code: -32600, message: "not_admitted" },
+      }),
+    );
+    await expect(refused).rejects.toMatchObject({
+      state: "refused",
+      code: "not_admitted",
+    });
+    expect(f.client.verifiedContext.backendGeneration).toBe("backend");
+  });
+});
+
+describe("the handshake", () => {
+  it("ends the connection when another engine answers", async () => {
+    const f = scripted({ buildId: "other" });
+    await expect(f.connect()).rejects.toMatchObject({
+      state: "refused",
+      code: "wrong_backend_identity",
+    });
+    expect(f.client.lifecycleObservations).toMatchObject([
+      { event: "failure", phase: "startup", code: "wrong_backend_identity" },
+    ]);
+    await expect(f.client.request("core.status", {})).rejects.toMatchObject({
+      code: "handshake_required",
+    });
+  });
+
+  it("ends the connection when it is refused", async () => {
+    const f = scripted();
+    f.child.stdin.removeAllListeners("data");
+    f.child.stdin.on("data", (bytes: Buffer) =>
+      new Decoder().push(bytes, (value) =>
+        f.child.stdout.write(
+          frame({
+            jsonrpc: "2.0",
+            id: (value as Request).id,
+            error: { code: -32600, message: "not_admitted" },
+          }),
+        ),
+      ),
+    );
+    await expect(f.connect()).rejects.toMatchObject({
+      state: "refused",
+      code: "not_admitted",
+    });
+    expect(f.client.lifecycleObservations).toMatchObject([
+      { event: "failure", phase: "startup", code: "handshake_refused" },
+    ]);
+  });
+
+  it("is asked once, and nothing is asked before it", async () => {
+    const f = scripted();
+    await expect(f.client.request("core.status", {})).rejects.toMatchObject({
+      code: "handshake_required",
+    });
+    const first = f.connect();
+    await expect(f.connect()).rejects.toMatchObject({
+      code: "already_connected",
+    });
+    await first;
+    await expect(f.connect()).rejects.toMatchObject({
+      code: "already_connected",
+    });
+    expect(f.sent).toEqual([]);
+  });
+});
+
+describe("the events of the engine", () => {
+  const event = (sequence: string, stream = "status") =>
+    frame({
+      jsonrpc: "2.0",
+      method: "core.event",
+      params: {
+        context: { profileId: "profile", backendGeneration: "backend" },
+        stream,
+        sequence,
+        kind: "changed",
+        data: {},
+      },
+    });
+
+  it("are told in order to each listener that did not fail", async () => {
+    const f = await connected();
+    const told: string[] = [];
+    f.client.subscribe(({ sequence }) => {
+      told.push(`failing ${sequence}`);
+      throw new Error("a listener's own failure");
+    });
+    f.client.subscribe(({ sequence }, stale) =>
+      told.push(`${sequence}${stale ? " stale" : ""}`),
+    );
+    f.client.subscribe(() => told.push("removed"))();
+    f.child.stdout.write(event("1"));
+    f.child.stdout.write(event("3"));
+    expect(told).toEqual(["failing 1", "1", "3 stale"]);
+    const rest = Array.from({ length: 31 }, () => f.client.subscribe(() => {}));
+    expect(() => f.client.subscribe(() => {})).toThrow("observer_budget");
+    rest[0]!();
+    f.client.subscribe(() => {});
+  });
+
+  it("are told to nobody once the connection ended", async () => {
+    const f = await connected();
+    const told = vi.fn();
+    f.client.subscribe(told);
+    f.child.stdout.write(event("1", "other"));
+    f.child.stdout.write(Buffer.concat([event("1", "other"), event("1")]));
+    expect(told).toHaveBeenCalledTimes(1);
+    expect(f.client.lifecycleObservations).toMatchObject([
+      { event: "failure", phase: "active", code: "event_sequence_regression" },
+    ]);
+  });
+});
+
+describe("what the end of a connection leaves", () => {
+  it("tells the loss first, then why, then each request, and then closes the pipe", async () => {
+    const order: string[] = [];
+    const f = await connected({}, ({ event }) => order.push(event));
+    const end = f.child.stdin.end.bind(f.child.stdin);
+    vi.spyOn(f.child.stdin, "end").mockImplementation((() => {
+      order.push("pipe closed");
+      return end();
+    }) as typeof end);
+    f.client.onLost(() => {
+      expect(() => f.client.verifiedContext).toThrow("backend_unavailable");
+      order.push("lost");
+    });
+    const waited = f.client
+      .request("core.status", {})
+      .catch(() => order.push("rejected"));
+    f.child.stdout.emit("end");
+    expect(order).toEqual(["lost", "failure", "pipe closed"]);
+    await waited;
+    expect(order.at(-1)).toBe("rejected");
+  });
+
+  it("tells the end once the exit is held and the cleanup is over", async () => {
+    const f = await connected();
+    const seen: unknown[] = [];
+    f.client.onEnded(() => seen.push(f.client.ended, f.client.cleanupState));
+    expect(f.client.ended).toBe(false);
+    f.child.emit("close", 1, null);
+    expect(seen).toEqual([]);
+    await vi.waitFor(() => expect(seen).toEqual([true, "confirmed"]));
+  });
+
+  it("leaves no timer after a close, whatever was still awaited", async () => {
+    vi.useFakeTimers();
+    const f = await connected();
+    f.child.stdin.once("finish", () => f.child.emit("close", 0, null));
+    const lost = [
+      // Past its limit and waiting for the question.
+      f.client.request(
+        "task.registry.edit",
+        {},
+        { operationId: "effect", timeoutMs: 1 },
+      ),
+    ].map(failure);
+    await vi.advanceTimersByTimeAsync(behindSaveMillis + 1);
+    expect(f.asked("core.status")).toHaveLength(1);
+    lost.push(
+      failure(f.client.request("task.registry.read", {})),
+      // Its time is over, and its last turn has not come.
+      failure(
+        f.client.request(
+          "chat.browser.next",
+          { deadlineMillis: "1" },
+          { timeoutMs: 1 },
+        ),
+      ),
+    );
+    vi.advanceTimersByTime(1);
+    expect(vi.getTimerCount()).toBeGreaterThan(3);
+    await f.client.close();
+    for (const error of await Promise.all(lost))
+      expect(error).toMatchObject({ state: "unknown", code: "client_closed" });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(f.child.kill).not.toHaveBeenCalled();
+  });
+
+  it("lets go of a child that is not its own, and leaves it running", async () => {
+    const f = await connected({}, undefined, false);
+    await f.client.close();
+    for (const [source, event] of [
+      [f.child.stdout, "data"],
+      [f.child.stderr, "data"],
+      [f.child, "error"],
+      [f.child, "close"],
+    ] as const)
+      expect(source.listenerCount(event)).toBe(0);
+    expect(f.child.stdin.writableEnded).toBe(false);
+    expect(f.child.kill).not.toHaveBeenCalled();
+    expect(f.client.cleanupState).toBe("none");
   });
 });
 
