@@ -10,6 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
+	continuitysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/continuity"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
@@ -91,9 +92,9 @@ func (a *authorityArea) compose() {
 			return tunnelinfra.Unowned(host.Root)
 		}}
 	a.authority = authoritysvc.New(authoritysvc.Dependencies{
-		Records: authoritydesktop.Records{Settings: a.settings}, Stops: r.ingress.stopOwner,
-		Continuity: authoritydesktop.Continuity{Continuity: r.ingress.continuityOwner}, Lifecycle: lifecycle,
-		Connector: authoritydesktop.Connector{Tunnel: a.tunnel, Slot: a.slot, Session: session, Starts: a.starts,
+		Records: settingssvc.Records{Settings: a.settings}, Stops: r.ingress.stopOwner,
+		Continuity: continuitysvc.Transitions{Continuity: r.ingress.continuityOwner}, Lifecycle: lifecycle,
+		Connector: startsvc.Connector{Tunnel: a.tunnel, Slot: a.slot, Session: session, Starts: a.starts,
 			Ended: func(live bool) { a.resume.Ended(live) }},
 		Receipts: r.launch.receipts, Desktop: a.facts, Now: time.Now, NewID: folderdesktop.NewID,
 	})
@@ -158,7 +159,7 @@ func (a *authorityArea) admissions() foldersvc.Facts {
 // that changes what is approved holds the one authority.
 func (a *authorityArea) folderAdmissions() folderrpc.Admissions {
 	return folderrpc.Admissions{Facts: a.admissions,
-		Reserve: authoritydesktop.Reservation{Authority: a.authority}.HoldChange, Enter: a.facts.EnterEdit}
+		Reserve: authoritysvc.Reservation{Authority: a.authority}.HoldChange, Enter: a.facts.EnterEdit}
 }
 
 // calls is the desktop route of a change and of the holds that exclude one.

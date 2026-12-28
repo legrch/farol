@@ -10,10 +10,24 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/host"
+	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )
+
+// free is a connector whose slot is free and a journal with nothing pending.
+type free struct {
+	capability.ExecutionConnector
+	capability.OriginalStops
+	capability.Admissions
+}
+
+func (free) Claim() (func(), bool)                              { return func() {}, true }
+func (free) Running() bool                                      { return false }
+func (free) Starting() bool                                     { return false }
+func (free) Closed() bool                                       { return false }
+func (free) Status(context.Context) (journal.StopLedger, error) { return journal.StopLedger{}, nil }
 
 // counted is the owner of the desktop's facts as this route asks it.
 type counted struct {

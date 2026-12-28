@@ -13,6 +13,7 @@ import (
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	connectionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
 	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 	hostservice "github.com/legrch/farol/apps/engine/modules/computer/app/services/host"
@@ -168,7 +169,7 @@ type connectionOwners struct {
 	// the owner of the key asks them. That one is composed first and asks when a
 	// key changes. client is the tunnel those starts run, which it asks for one
 	// that was left.
-	reserving  authoritydesktop.Reservation
+	reserving  authoritysvc.Reservation
 	starting   lateStarts
 	client     tunnelsvc.Client
 	connection *connectionsvc.Service
@@ -214,7 +215,7 @@ func (r *nativeRuntime) startConnection(area *authorityArea) {
 	r.connection = connectionsvc.New(connectionsvc.Dependencies{
 		Records: startdesktop.Records{Settings: area.settings}, Starts: connectiondesktop.Starts{Owner: owner},
 		Resume: area.resume, Keys: connectiondesktop.Keys{Custody: r.custody},
-		Reservation: authoritydesktop.Reservation{Authority: area.authority}, Slot: area.slot,
+		Reservation: authoritysvc.Reservation{Authority: area.authority}, Slot: area.slot,
 		Taken: func() bool { return reservation.Held(context.Background()) }, Busy: area.slot.Busy,
 		Earlier:  func() bool { host, _ := area.host(); return tunnelinfra.Held(host.Root) },
 		Receipts: r.launch.receipts, Desktop: area.facts, Timers: systemclock.System{}, BuildID: r.buildID, Now: time.Now, NewID: folderdesktop.NewID,

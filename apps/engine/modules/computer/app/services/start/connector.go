@@ -1,4 +1,4 @@
-package authority
+package start
 
 import (
 	"context"
@@ -6,18 +6,18 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 // errStopUnconfirmed answers a halt which did not end confirmed.
-var errStopUnconfirmed = errors.New(string(domain.RefusedStopUnconfirmed))
+var errStopUnconfirmed = errors.New(string(connector.RefusedStopUnconfirmed))
 
-// Starts is the owner of the connector's starts and stops.
+// Starts is the owner of the connector's starts and stops as Connector asks it. The
+// owner of the authority is composed before it, so it may come later.
 type Starts interface {
-	State(context.Context, app.StateQuery) (*app.StateResult, error)
-	Halt(context.Context, app.HaltCommand) (*app.HaltResult, error)
-	StopIdle(context.Context, app.StopIdleCommand) (*app.StopIdleResult, error)
+	State(context.Context, StateQuery) (*StateResult, error)
+	Halt(context.Context, HaltCommand) (*HaltResult, error)
+	StopIdle(context.Context, StopIdleCommand) (*StopIdleResult, error)
 }
 
 // Connector is the connector as a change of the authority asks about it, over
@@ -27,20 +27,25 @@ type Starts interface {
 type Connector struct {
 	Tunnel  interface{ State() client.TunnelState }
 	Slot    capability.StartSlot
-	Session interface{ Binding() (domain.Binding, bool) }
-	Starts  Starts
+	Session interface {
+		Binding() (connector.Binding, bool)
+	}
+	Starts Starts
 	// Ended hears that a stop was confirmed, and whether it ended a live connector:
 	// one with an open session, also where its client had died.
 	Ended func(live bool)
 }
 
-var _ capability.ExecutionConnector = Connector{}
+var (
+	_ capability.ExecutionConnector = Connector{}
+	_ Starts                        = (*Service)(nil)
+)
 
-func (c Connector) state() app.StateResult {
-	state, err := c.Starts.State(context.Background(), app.StateQuery{})
+func (c Connector) state() StateResult {
+	state, err := c.Starts.State(context.Background(), StateQuery{})
 	if err != nil {
 		// An owner that cannot say is busy and unresolved.
-		return app.StateResult{Unresolved: true, Starting: true}
+		return StateResult{Unresolved: true, Starting: true}
 	}
 	return *state
 }
@@ -64,11 +69,11 @@ func (c Connector) Claim() (func(), bool) { return c.Slot.Claim() }
 func (c Connector) EndChecks() { c.Slot.EndChecks() }
 
 // Binding is the open session's.
-func (c Connector) Binding() (domain.Binding, bool) { return c.Session.Binding() }
+func (c Connector) Binding() (connector.Binding, bool) { return c.Session.Binding() }
 
 // Halt asks the start owner for its halt under the original stop.
 func (c Connector) Halt(ctx context.Context, halt capability.OriginalHalt) (capability.Halted, error) {
-	result, err := c.Starts.Halt(ctx, app.HaltCommand{Parent: halt.Parent, Admit: halt.Admit})
+	result, err := c.Starts.Halt(ctx, HaltCommand{Parent: halt.Parent, Admit: halt.Admit})
 	if err != nil {
 		return capability.Halted{}, err
 	}
@@ -86,7 +91,7 @@ func (c Connector) Halt(ctx context.Context, halt capability.OriginalHalt) (capa
 func (c Connector) StopIdle(ctx context.Context) (bool, error) {
 	// No tunnel runs, so an open session is that of a client that died.
 	_, open := c.Session.Binding()
-	result, err := c.Starts.StopIdle(ctx, app.StopIdleCommand{})
+	result, err := c.Starts.StopIdle(ctx, StopIdleCommand{})
 	switch {
 	case err != nil:
 		return true, err

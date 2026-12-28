@@ -154,7 +154,7 @@ type around struct {
 	capability.OriginalStops
 	capability.ExecutionLifecycle
 	capability.WorkspaceContinuity
-	authorityroute.Records
+	service.Records
 	slot *admission.Slot
 }
 
@@ -248,7 +248,7 @@ func compose(t *testing.T) *composed {
 		}}
 
 	d := &desktop{t: t}
-	var reservation authorityroute.Reservation
+	var reservation authoritysvc.Reservation
 	c.owner = service.New(service.Dependencies{Documents: c.file, Held: file.Held(), Timers: systemclock.System{}, History: d, Tasks: d, Models: d, Delivery: true,
 		WithTimeout: context.WithTimeout, NewID: func() string { return composedComputer },
 		Hold:        func(ctx context.Context) (func(), bool) { return reservation.HoldSettled(ctx) },
@@ -292,10 +292,10 @@ func compose(t *testing.T) *composed {
 	c.folders = foldersvc.New(foldersvc.Dependencies{Records: records, Roots: folderrepo.Roots{},
 		Browser: c.browser, Connector: beside, Slot: c.slot, BuildID: composedBuild, Home: house,
 		Now: time.Now, NewID: folderroute.NewID, WithTimeout: context.WithTimeout})
-	beside.Records = authorityroute.Records{Settings: c.owner}
+	beside.Records = service.Records{Settings: c.owner}
 	c.authority = authoritysvc.New(authoritysvc.Dependencies{Records: beside, Stops: beside, Continuity: beside,
 		Lifecycle: beside, Connector: beside, Desktop: beside, Now: time.Now, NewID: folderroute.NewID})
-	reservation = authorityroute.Reservation{Authority: c.authority}
+	reservation = authoritysvc.Reservation{Authority: c.authority}
 	claim := settingsrpc.Claims()
 	c.window, err = invocation.Open(bind.Settings(c.owner, claim))
 	must(t, err)

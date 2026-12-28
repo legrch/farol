@@ -32,7 +32,6 @@ import (
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
-	adapter "github.com/legrch/farol/apps/engine/modules/computer/desktop/authority"
 	launch "github.com/legrch/farol/apps/engine/modules/computer/desktop/lifecycle"
 	starting "github.com/legrch/farol/apps/engine/modules/computer/desktop/start"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -331,10 +330,10 @@ func (s starts) State(context.Context, start.StateQuery) (*start.StateResult, er
 }
 
 // over composes the connector of a change over the owner of its stops.
-func over(d *bench, lifecycle capability.StartLifecycle, stopped capability.StartTunnel, sessions capability.StartSession) adapter.Connector {
+func over(d *bench, lifecycle capability.StartLifecycle, stopped capability.StartTunnel, sessions capability.StartSession) start.Connector {
 	owner := start.New(start.Dependencies{Records: nothingShown{}, Stops: unrecorded{d}, Slot: d, Reservation: reserved{d},
 		Lifecycle: lifecycle, Tunnel: stopped, Session: sessions, Desktop: onDesktop{}, Log: unlogged{}})
-	return adapter.Connector{Tunnel: stopped, Slot: d, Session: sessions, Starts: starts{owner, d}, Ended: func(bool) {}}
+	return start.Connector{Tunnel: stopped, Slot: d, Session: sessions, Starts: starts{owner, d}, Ended: func(bool) {}}
 }
 
 // unrecorded is the journal as the owner of the stops looks at it, apart from
@@ -447,7 +446,7 @@ func open(t *testing.T, given plan, text string) *bench {
 	at, err := time.Parse(time.RFC3339, "2026-10-04T09:00:00.000Z")
 	must(t, err)
 	deps := service.Dependencies{
-		Records: adapter.Records{Settings: d.owner}, Stops: d, Continuity: d, Lifecycle: d,
+		Records: owner.Records{Settings: d.owner}, Stops: d, Continuity: d, Lifecycle: d,
 		Connector: over(d, d, tunnel{d: d}, session{d: d}),
 		Receipts:  d, Desktop: d, Now: func() time.Time { return at },
 		NewID: func() string { d.ids++; return id(fmt.Sprintf("%02d", d.ids)) },
@@ -512,7 +511,7 @@ func replay(t *testing.T, c row, texts map[string]string) {
 		Apply: func(ctx context.Context) (capability.Recorded, error) {
 			// The key change's owner asks for the authority itself.
 			if keyed {
-				release, refused := adapter.Reservation{Authority: d.service}.ReserveKeyChange(ctx)
+				release, refused := service.Reservation{Authority: d.service}.ReserveKeyChange(ctx)
 				if release == nil {
 					return refused, nil
 				}
@@ -767,7 +766,7 @@ func TestAnOwnerStopOverlappingAStoppedChange(t *testing.T) {
 		lifetime := &overlapped{Owner: launchRoot(t, d.root)}
 		idle := over(d, lifetime, tunnel{d: d}, session{d: d})
 		stops := idle.Starts.(starts).Service
-		changes := service.New(service.Dependencies{Records: adapter.Records{Settings: d.owner}, Stops: d,
+		changes := service.New(service.Dependencies{Records: owner.Records{Settings: d.owner}, Stops: d,
 			Continuity: d, Lifecycle: lifetime, Connector: idle, Receipts: d, Desktop: d,
 			Now: clock{}.Now, NewID: func() string { return id("01") }})
 		d.service = changes

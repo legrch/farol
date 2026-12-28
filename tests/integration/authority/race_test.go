@@ -21,7 +21,6 @@ import (
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
-	adapter "github.com/legrch/farol/apps/engine/modules/computer/desktop/authority"
 	starting "github.com/legrch/farol/apps/engine/modules/computer/desktop/start"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -183,15 +182,15 @@ func composed(t *testing.T) *around {
 	a := &around{racing: &racing{}}
 	a.saved = owner.New(owner.Dependencies{Documents: file, NewID: name, Tasks: unselected{}, Models: models,
 		Publication: func(ctx context.Context) (func(), string) {
-			return adapter.Reservation{Authority: a.changes}.HoldPublication(ctx)
+			return service.Reservation{Authority: a.changes}.HoldPublication(ctx)
 		}})
 	_, err = a.saved.Initialize(context.Background(), owner.InitializeCommand{})
 	must(t, err)
 
 	world, slot, lifecycle := a.racing, new(admission.Slot), launchRoot(t, root)
 	tunnel := racingTunnel{world}
-	a.changes = service.New(service.Dependencies{Records: adapter.Records{Settings: a.saved}, Stops: idleJournal{}, Continuity: world,
-		Lifecycle: lifecycle, Connector: adapter.Connector{Tunnel: tunnel, Slot: slot, Session: world, Starts: &a.stops, Ended: func(bool) {}},
+	a.changes = service.New(service.Dependencies{Records: owner.Records{Settings: a.saved}, Stops: idleJournal{}, Continuity: world,
+		Lifecycle: lifecycle, Connector: start.Connector{Tunnel: tunnel, Slot: slot, Session: world, Starts: &a.stops, Ended: func(bool) {}},
 		Receipts: world, Desktop: world, Now: time.Now, NewID: name})
 	a.records = starting.Records{Settings: a.saved}
 	a.stops.Service = start.New(start.Dependencies{Records: a.records, Reservation: starting.Reservation{Authority: a.changes}, Slot: slot,
