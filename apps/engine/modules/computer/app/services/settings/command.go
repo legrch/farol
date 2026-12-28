@@ -102,6 +102,15 @@ var edits = map[string]func(input *document.Object, asked Asked, buildID string)
 	},
 }
 
+// input reads the raw text of an input, which enters here alone.
+func (asked Asked) input() (*document.Object, error) {
+	value, err := document.Decode(asked.Input)
+	if err != nil {
+		return nil, err
+	}
+	return document.Input(asked.Kind, value)
+}
+
 // Command reads one change. buildID is the running build, over which a first
 // Finish is judged and which no request names. The error is an input that is not
 // the closed shape: there is nothing to ask for.
@@ -111,11 +120,7 @@ func (asked Asked) Command(buildID string) (ChangeCommand, error) {
 	if !isRule && edit == nil {
 		return ChangeCommand{}, errInput
 	}
-	value, err := document.Decode(asked.Input)
-	if err != nil {
-		return ChangeCommand{}, errInput
-	}
-	input, err := document.Input(asked.Kind, value)
+	input, err := asked.input()
 	if err != nil {
 		return ChangeCommand{}, errInput
 	}
@@ -155,18 +160,14 @@ var recordable = map[string]bool{
 }
 
 // RecordCommand is one change the desktop asks for by itself.
-type RecordCommand struct {
-	Asked
-	// Beside is what the change says beside the document.
-	Beside func() (undo func())
-}
+type RecordCommand struct{ Asked }
 
 // RecordResult is its answer.
 type RecordResult struct{ Outcome }
 
-// Record makes one change of the desktop's own. A kind that is another owner's,
-// or an input that is no change, is refused before anything is asked, and so is
-// any while an update holds the authority.
+// Record makes one change of the desktop's own, with what it says of the host. A
+// kind that is another owner's, or an input that is no change, is refused before
+// anything is asked, and so is any while an update holds the authority.
 func (s *Service) Record(ctx context.Context, command RecordCommand) (*RecordResult, error) {
 	change, err := command.Asked.Command(s.deps.BuildID)
 	if err != nil || !recordable[command.Kind] {
@@ -179,7 +180,7 @@ func (s *Service) Record(ctx context.Context, command RecordCommand) (*RecordRes
 		}
 		defer leave()
 	}
-	change.Beside = command.Beside
+	change.Beside = s.stated(command.Asked)
 	result, err := s.Change(ctx, change)
 	if err != nil {
 		return nil, err

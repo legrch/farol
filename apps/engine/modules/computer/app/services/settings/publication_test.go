@@ -38,12 +38,17 @@ func TestAMovedApprovalIsWithdrawnBeforeTheWriteAndPublishedAfterIt(t *testing.T
 	}
 }
 
+// behind holds a measurement that no publication has carried.
+func behind(s *Service, digest string) {
+	s.measured.enabled, s.measured.held = true, &rules.Controls{ExecutableSHA256: digest}
+}
+
 // A measurement the served publication lacks travels with the change that states
 // it, also where that moves no approval.
 func TestAWritePublishesWhatTheAuthorityHasMeasuredSince(t *testing.T) {
 	s, w := open(t, verified(t))
 	stated := func() func() { return func() {} }
-	w.behind = true
+	behind(s, "a")
 	outcome(t, change(t, s, ChangeCommand{Beside: stated, Edit: func(d *document.Object) (*document.Object, error) {
 		return d.With("general.openAtLaunch", "computer"), nil
 	}}), Done, "")
@@ -52,6 +57,7 @@ func TestAWritePublishesWhatTheAuthorityHasMeasuredSince(t *testing.T) {
 	}
 	// While a Stop refuses every serving call the measurement waits: the write
 	// that moves nothing else is still saved.
+	behind(s, "b")
 	w.withdraw, w.restricted = errStop, true
 	outcome(t, change(t, s, ChangeCommand{Beside: stated, Edit: func(d *document.Object) (*document.Object, error) {
 		return d.With("general.openAtLaunch", "home"), nil
@@ -67,7 +73,8 @@ func TestAWritePublishesWhatTheAuthorityHasMeasuredSince(t *testing.T) {
 func TestAnUnrelatedWriteWithdrawsNothingForAMeasurement(t *testing.T) {
 	for name, failure := range map[string]error{"told": nil, "not told": errPort} {
 		s, w := open(t, verified(t))
-		w.behind, w.withdraw, w.amend = true, errPort, failure
+		behind(s, "a")
+		w.withdraw, w.amend = errPort, failure
 		outcome(t, change(t, s, ChangeCommand{Beside: func() func() { return nil }, Edit: func(d *document.Object) (*document.Object, error) {
 			return d.With("general.openAtLaunch", "computer"), nil
 		}}), Done, "")
@@ -75,6 +82,7 @@ func TestAnUnrelatedWriteWithdrawsNothingForAMeasurement(t *testing.T) {
 			t.Fatal(name, order)
 		}
 		// So does the record of an edit under way.
+		behind(s, "b")
 		if got := replace(t, s, ReplaceCommand{Expected: slot(t, s), Next: pending()}); got.Publication != repo.DocumentCommitted {
 			t.Fatal(name, got.Publication)
 		}
@@ -234,41 +242,6 @@ func TestPublishServesTheCurrentDocument(t *testing.T) {
 	got, _ = s.Publish(t.Context(), PublishCommand{})
 	if got.Status != Unknown || got.Code != codeUnavailable {
 		t.Fatalf("a failed publication: %+v", got)
-	}
-}
-
-// What a check nobody asked for found is taken under the turn over the saved
-// document. Nothing is written, and the approval is served anew only where that
-// changed what publications carry.
-func TestPublishThatTakesWritesNothing(t *testing.T) {
-	saved := verified(t)
-	for name, row := range map[string]struct {
-		takes, behind bool
-		status        Status
-		order         string
-	}{
-		"nothing taken":           {behind: true, status: Refused},
-		"held for no publication": {takes: true, status: Done},
-		"told to the publication": {takes: true, behind: true, status: Done, order: "amend"},
-	} {
-		s, w := open(t, saved)
-		w.behind, w.asked = row.behind, nil
-		before, _ := s.Snapshot(t.Context(), SnapshotQuery{})
-		given := 0
-		got, err := s.Publish(t.Context(), PublishCommand{Takes: func(d *document.Object) bool {
-			if len(s.turn) != 1 || !document.Same(d, before.Document) {
-				t.Error(name, "not the saved document under the turn")
-			}
-			given++
-			return row.takes
-		}})
-		if order := w.order(); err != nil || got.Status != row.status || order != row.order || given != 1 {
-			t.Fatalf("%s: %+v %v %q", name, got, err, order)
-		}
-		// A taken measurement is a new state: what the desktop is asked for changed.
-		if (got.Sequence > before.Sequence) != row.takes {
-			t.Fatal(name, "sequence", before.Sequence, got.Sequence)
-		}
 	}
 }
 
@@ -1490,5 +1463,74 @@ func TestAReductionAskedAgainIsAnsweredAsHeld(t *testing.T) {
 			t.Fatal(code, order)
 		}
 		outcome(t, change(t, s, ChangeCommand{Edit: access("write")}), Refused, "SETTINGS_WRITE_FAILED")
+	}
+}
+
+// A publication asked for is made under the authority, and one that is refused
+// withdraws nothing. What the lost engine left open is withheld all the same, before
+// the refusal.
+func TestAPublicationIsMadeUnderTheAuthority(t *testing.T) {
+	held, refusal := false, "CONNECTOR_STOP_REQUIRED"
+	s, w := open(t, verified(t))
+	s.deps.Publication = func(context.Context) (func(), string) {
+		if refusal != "" {
+			return nil, refusal
+		}
+		held = true
+		return func() {
+			if order := w.order(); order != "withdraw publish" {
+				t.Error("released before the publication", order)
+			}
+			held = false
+		}, ""
+	}
+	publish := func(command PublishCommand) Outcome {
+		t.Helper()
+		result, err := s.Publish(t.Context(), command)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result.Outcome
+	}
+	if got := publish(PublishCommand{}); got.Status != Refused || got.Code != refusal || got.Document == nil || w.order() != "" {
+		t.Fatalf("a refused publication: %+v", got)
+	}
+	refusal = ""
+	if got := publish(PublishCommand{}); got.Status != Done || held {
+		t.Fatalf("a publication: %+v, held %v", got, held)
+	}
+	refusal = "CONNECTOR_STOP_REQUIRED"
+	if got := publish(PublishCommand{Withheld: true}); got.Status != Refused || got.Code != refusal || !got.Withheld {
+		t.Fatalf("a withheld publication: %+v", got)
+	}
+}
+
+// A change without an answer comes as itself, and one that cannot be read, or is
+// none that the authority applies, as a change nobody can name. A route change that
+// an earlier engine left open reads no more, well formed as it is: what it was to
+// give or take is unknown.
+func TestWhatWasLeftOpenIsNamedWhereItCanBe(t *testing.T) {
+	const id, at = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "2026-12-23T00:00:00.000Z"
+	commands := Asked{Kind: "commands", Input: []byte(`{"commands":"none"}`)}
+	left := PublishCommand{Unanswered: []Asked{commands}}.left()
+	if left.Unknown || len(left.Changes) != 1 {
+		t.Fatalf("a named change: %+v", left)
+	}
+	if next, err := left.Changes[0](verified(t).With("computer.commands", "verification")); err != nil || next.Text("computer.commands") != "none" {
+		t.Fatal("not the change that was asked", err)
+	}
+	for _, odd := range []Asked{
+		{Kind: "codexRoute", Input: []byte(`{"workspaceId":"` + id + `","transport":"codex-shared-proxy/v1","socketPath":"/s","expectedCodexHome":"/h","projectId":"` + id +
+			`","projectRoot":"/p","projectIdentity":{"device":"1","inode":"2"},"gitCommonDirectory":"/p/.git","execution":{"sandbox":"read-only","approvalPolicy":"on-request"},` +
+			`"harness":"codex","computerGeneration":1,"hostGeneration":1,"approvedAt":"` + at + `","expiresAt":1}`)},
+		{Kind: "visitStep", Input: []byte(`{"step":"chatgpt"}`)},
+		{Kind: "commands", Input: []byte(`{`)},
+	} {
+		if left := (PublishCommand{Unanswered: []Asked{commands, odd}}).left(); !left.Unknown || len(left.Changes) != 1 {
+			t.Errorf("%s: %+v", odd.Kind, left)
+		}
+	}
+	if left := (PublishCommand{}).left(); left.Unknown || len(left.Changes) != 0 {
+		t.Error("something was left open", left)
 	}
 }

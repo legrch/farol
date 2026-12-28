@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -26,8 +27,6 @@ type Authority struct {
 	Replace func(context.Context, connector.Publication, wire.ComputerAuthorityPublishRequest) (bool, error)
 	NewID   func() (string, error)
 	Now     func() time.Time
-	// Measured is what each publication says beside the saved facts.
-	Measured *Measured
 
 	mu     sync.Mutex
 	served peer.Served
@@ -51,36 +50,59 @@ func (a *Authority) serve(served peer.Served) {
 	a.served = served
 }
 
-// Behind reports a measurement that no publication has carried yet.
-func (a *Authority) Behind() bool { return a.Measured.behind() }
-
 // Amend has the publication that serves saved carry what was measured since. Its
 // fence stays, so a connector bound to it stays bound. A write that moves what is
 // served withdraws first, so the publication in force may be of an earlier
 // revision, such as the one a connector started under, and still be the
 // document's own.
-func (a *Authority) Amend(ctx context.Context, saved *document.Object) error {
+func (a *Authority) Amend(ctx context.Context, saved *document.Object, measured *settings.Controls) (bool, error) {
 	served := a.Served().Publication
 	if served == nil {
+		return false, nil
+	}
+	return a.Replace(ctx, *served, wire.ComputerAuthorityPublishRequest{TaskCurrentSettings: taskFacts(saved, a.Now(), measured)})
+}
+
+// Controls is one measurement on the wire, nil where there is none.
+func Controls(measured *settings.Controls) *wire.TaskSourceControls {
+	if measured == nil {
 		return nil
 	}
-	controls := a.Measured.offered()
-	amended, err := a.Replace(ctx, *served, wire.ComputerAuthorityPublishRequest{TaskCurrentSettings: taskFacts(saved, a.Now(), controls)})
-	if err != nil {
-		return err
+	controls := &wire.TaskSourceControls{ExecutableSha256: measured.ExecutableSHA256, Message: control(measured.Message), Interrupt: control(measured.Interrupt)}
+	if measured.MessageLacking {
+		controls.MessageLacking = &measured.MessageLacking
 	}
-	if amended {
-		a.Measured.carried(controls)
+	return controls
+}
+
+// Measured answers the last measurement that owner holds, for the owner of the
+// tasks: nil before the first, and in a launch without that owner.
+func Measured(owner *service.Service) func() *wire.TaskSourceControls {
+	return func() *wire.TaskSourceControls {
+		if owner == nil {
+			return nil
+		}
+		held, err := owner.Held(context.Background(), service.HeldQuery{})
+		if err != nil {
+			return nil
+		}
+		return Controls(held.Controls)
 	}
-	return nil
+}
+
+func control(proven *settings.Control) *wire.TaskSourceControl {
+	if proven == nil {
+		return nil
+	}
+	return &wire.TaskSourceControl{Kind: proven.Kind, Protocol: proven.Protocol, BaseSchemaSha256: proven.BaseSchemaSHA256, SchemaSha256: proven.SchemaSHA256}
 }
 
 // taskFacts is what a publication of saved says beside its approval.
-func taskFacts(saved *document.Object, now time.Time, controls *wire.TaskSourceControls) *wire.TaskCurrentSourceFacts {
+func taskFacts(saved *document.Object, now time.Time, measured *settings.Controls) *wire.TaskCurrentSourceFacts {
 	return &wire.TaskCurrentSourceFacts{
 		Snapshot:  string(document.Compact(settings.TaskFacts(saved))),
 		NowMillis: envelope.Decimal(uint64(now.UnixMilli())),
-		Controls:  controls,
+		Controls:  Controls(measured),
 	}
 }
 
@@ -120,29 +142,27 @@ type publication struct {
 // Nothing is published either for more folders or excluded paths than an
 // approval holds, which an earlier version could save: asking to serve them
 // would end as unknown.
-func (p publication) Publish(ctx context.Context, saved *document.Object) error {
+func (p publication) Publish(ctx context.Context, saved *document.Object, measured *settings.Controls) (bool, error) {
 	now := p.authority.Now()
 	derived, err := settings.Publishable(saved, now)
 	if err != nil || derived.Unbound || len(derived.Approval.Workspaces) > authority.ApprovedWorkspaces ||
 		len(derived.Approval.ExcludedPaths) > authority.ApprovedExclusions {
-		return err
+		return false, err
 	}
 	operation, err := p.authority.NewID()
 	if err != nil {
-		return err
+		return false, err
 	}
 	renewable := true
-	controls := p.authority.Measured.offered()
 	published, err := p.authority.Publish(ctx, operation, derived.Approval, wire.ComputerAuthorityPublishRequest{
 		Fence: p.receipt.Fence, ExpectedStoreRevision: p.receipt.StoreRevision,
 		SettingsRevision:      envelope.Decimal(saved.Count("revision")),
 		RenewableOwnerConsent: &renewable,
-		TaskCurrentSettings:   taskFacts(saved, now, controls),
+		TaskCurrentSettings:   taskFacts(saved, now, measured),
 	})
 	if err != nil {
-		return err
+		return false, err
 	}
-	p.authority.Measured.carried(controls)
 	served := peer.Served{Kind: peer.ServedEmpty, Publication: &connector.Publication{
 		Fence: published.Fence, StoreRevision: published.StoreRevision, SettingsRevision: published.SettingsRevision,
 		Generation: published.Generation, ApprovalDigest: published.ApprovalDigest, PublishOperationID: published.PublishOperationId}}
@@ -150,5 +170,5 @@ func (p publication) Publish(ctx context.Context, saved *document.Object) error 
 		served.Kind = peer.ServedGranted
 	}
 	p.authority.serve(served)
-	return nil
+	return true, nil
 }

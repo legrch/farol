@@ -76,10 +76,11 @@ type world struct {
 	// the model policy was last asked about.
 	published *document.Object
 	judged    uint64
-	// behind says the authority measured something it has not published, and amend
-	// fails telling it.
-	behind bool
-	amend  error
+	// carried is the measurement the last publication or amendment was given. amend
+	// fails telling it, and gone says that nobody took what was told.
+	carried *settings.Controls
+	amend   error
+	gone    bool
 	// bounded says the last withdrawal had a deadline of its own.
 	bounded bool
 	mark    mark
@@ -216,12 +217,10 @@ func (w *world) Fence() {
 	}
 }
 
-func (w *world) Behind() bool { return w.behind }
-
-func (w *world) Amend(_ context.Context, d *document.Object) error {
+func (w *world) Amend(_ context.Context, d *document.Object, measured *settings.Controls) (bool, error) {
 	w.asked = append(w.asked, "amend")
-	w.published = d
-	return errors.Join(w.publish, w.amend)
+	w.published, w.carried = d, measured
+	return !w.gone, errors.Join(w.publish, w.amend)
 }
 
 func (w *world) Room() error {
@@ -264,12 +263,12 @@ func (w *world) Served() peer.Served {
 	return peer.Served{Kind: peer.ServedGranted, Publication: &connector.Publication{Fence: strconv.Itoa(w.publications)}}
 }
 
-func (w *world) Publish(_ context.Context, d *document.Object) error {
+func (w *world) Publish(_ context.Context, d *document.Object, measured *settings.Controls) (bool, error) {
 	w.publications++
 	w.asked = append(w.asked, "publish")
-	w.published = d
-	w.served = w.publish == nil
-	return w.publish
+	w.published, w.carried = d, measured
+	w.served = w.publish == nil && !w.gone
+	return w.served, w.publish
 }
 
 func (w *world) Changed(context.Context, *document.Object, *document.Object) (bool, error) {

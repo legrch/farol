@@ -4,50 +4,31 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
 // owner answers as the service would and keeps what was asked.
 type owner struct {
-	// change and recorded are the last command of each kind.
-	change   *service.ChangeCommand
-	recorded *service.RecordCommand
-	t        *testing.T
-	asked    []string
-	outcome  service.Outcome
-	quiet    bool
-	unread   bool
-	// shown is what a snapshot answers in place of a document that is damaged.
-	shown *service.SnapshotResult
-	// left is what the last engine left open.
-	left service.WithholdCommand
-}
-
-func (o *owner) Settled(ctx context.Context, _ service.SettledQuery) (*service.SettledResult, error) {
-	o.asked = append(o.asked, "settled")
-	if _, limited := ctx.Deadline(); !limited {
-		o.t.Error("a wait without an end")
-	}
-	return &service.SettledResult{SnapshotResult: service.SnapshotResult{Document: kept(o.t, ""), Sequence: 7,
-		Served: peer.Served{Kind: peer.ServedNone}}, Settled: !o.unread}, nil
-}
-
-func (o *owner) Change(_ context.Context, c service.ChangeCommand) (*service.ChangeResult, error) {
-	o.change = &c
-	return &service.ChangeResult{Outcome: o.outcome}, nil
+	// recorded and published are the last command of each kind.
+	recorded  *service.RecordCommand
+	published *service.PublishCommand
+	t         *testing.T
+	asked     []string
+	outcome   service.Outcome
+	quiet     bool
 }
 
 func (o *owner) Record(_ context.Context, c service.RecordCommand) (*service.RecordResult, error) {
@@ -55,43 +36,20 @@ func (o *owner) Record(_ context.Context, c service.RecordCommand) (*service.Rec
 	return &service.RecordResult{Outcome: o.outcome}, nil
 }
 
-func (o *owner) Publish(context.Context, service.PublishCommand) (*service.PublishResult, error) {
-	o.asked = append(o.asked, "publish")
+func (o *owner) Publish(_ context.Context, c service.PublishCommand) (*service.PublishResult, error) {
+	o.asked, o.published = append(o.asked, "publish"), &c
 	return &service.PublishResult{Outcome: o.outcome}, nil
 }
 
-func (o *owner) Withhold(_ context.Context, command service.WithholdCommand) (*service.WithholdResult, error) {
-	o.asked, o.left = append(o.asked, "withhold"), command
-	return &service.WithholdResult{}, nil
-}
-
-func (o *owner) Announce(_ context.Context, command service.AnnounceCommand) (*service.AnnounceResult, error) {
-	if command.Change == nil {
-		o.t.Error("no change was announced")
+func (o *owner) Unproven(_ context.Context, q service.UnprovenQuery) (*service.UnprovenResult, error) {
+	if q.Document == nil {
+		return &service.UnprovenResult{}, nil
 	}
-	o.asked = append(o.asked, "announce")
-	return &service.AnnounceResult{}, nil
-}
-
-func (o *owner) Retract(_ context.Context, command service.RetractCommand) (*service.RetractResult, error) {
-	if command.Unknown {
-		o.asked = append(o.asked, "unknown", "retract")
-		return &service.RetractResult{Code: "HELD_HERE"}, nil
-	}
-	o.asked = append(o.asked, "retract")
-	return &service.RetractResult{}, nil
+	return &service.UnprovenResult{Codex: &settings.Codex{ExecutablePath: "/x/codex", ExecutableSHA256: strings.Repeat("a", 64)}}, nil
 }
 
 func (o *owner) Snapshot(context.Context, service.SnapshotQuery) (*service.SnapshotResult, error) {
-	if o.shown != nil {
-		return o.shown, nil
-	}
 	return &service.SnapshotResult{Error: "SETTINGS_CORRUPT", Sequence: 9, Served: peer.Served{Kind: peer.ServedNone}}, nil
-}
-
-func (o *owner) StartRestore(context.Context, service.StartRestoreCommand) (*service.StartRestoreResult, error) {
-	o.asked = append(o.asked, "restore")
-	return &service.StartRestoreResult{}, nil
 }
 
 func (o *owner) StopRestores(context.Context, service.StopRestoresCommand) (*service.StopRestoresResult, error) {
@@ -104,13 +62,16 @@ func (o *owner) Quiesce(context.Context, service.QuiesceCommand) (*service.Quies
 	return &service.QuiesceResult{}, nil
 }
 
-func (o *owner) Watch(ctx context.Context, q service.WatchQuery) (*service.WatchResult, error) {
-	o.asked = append(o.asked, "watch "+strconv.FormatUint(q.After, 10))
+func (o *owner) Next(ctx context.Context, q service.NextQuery) (*service.NextResult, error) {
+	o.asked = append(o.asked, fmt.Sprintf("next %d %t", q.After, q.Settled))
 	if _, limited := ctx.Deadline(); !limited {
 		o.t.Error("a wait without an end")
 	}
-	return &service.WatchResult{SnapshotResult: service.SnapshotResult{Document: kept(o.t, ""), Sequence: q.After + 1,
-		Served: peer.Served{Kind: peer.ServedNone}}, Quiet: o.quiet}, nil
+	if o.quiet || q.Settled {
+		return &service.NextResult{Quiet: o.quiet, Unsettled: q.Settled}, nil
+	}
+	return &service.NextResult{SnapshotResult: service.SnapshotResult{Document: kept(o.t, ""), Sequence: q.After + 1,
+		Served: peer.Served{Kind: peer.ServedNone}}}, nil
 }
 
 func call(t *testing.T, d Document, method, operation, body string) (*envelope.Outcome, wire.SettingsDocumentAnswer) {
@@ -131,109 +92,11 @@ func call(t *testing.T, d Document, method, operation, body string) (*envelope.O
 	return outcome, answer
 }
 
-// provenCodex is a document whose saved Codex has a proven handoff.
-func provenCodex(t *testing.T) *domain.Object {
-	t.Helper()
-	codex, err := domain.Decode([]byte(`{"executablePath":"/x/codex","localVerification":{},"taskSource":{"evidence":{"handoff":{"status":"supported"}}}}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return kept(t, "").With("nativeHosts.codex", codex)
-}
-
-// A change changes nothing only over a document that the file is known to have.
-func TestWhatLeavesTheSettingsAsTheyAre(t *testing.T) {
-	const other = `{"failure":"unsupported","selectedPath":"/y/codex","canonicalPath":"/y/codex"}`
-	saved, revision := provenCodex(t), "1"
-	for name, row := range map[string]struct {
-		shown     *service.SnapshotResult
-		input     string
-		revision  *string
-		unchanged bool
-	}{
-		"another file":             {&service.SnapshotResult{Document: saved}, other, nil, true},
-		"the saved file":           {&service.SnapshotResult{Document: saved}, `{"failure":"unsupported","selectedPath":"/x/codex"}`, nil, false},
-		"a link to the saved file": {&service.SnapshotResult{Document: saved}, `{"failure":"unsupported","selectedPath":"/y/link","canonicalPath":"/x/codex"}`, nil, false},
-		"no saved Codex":           {&service.SnapshotResult{Document: saved.With("nativeHosts.codex", nil)}, other, nil, false},
-		"a file not read back":     {&service.SnapshotResult{Document: saved, Unread: true}, other, nil, false},
-		"no document":              {nil, other, nil, false},
-		"an input that is none":    {&service.SnapshotResult{Document: saved}, `{"failure":"else"}`, nil, false},
-		"asked over a revision":    {&service.SnapshotResult{Document: saved}, other, &revision, false},
-	} {
-		o := &owner{t: t, shown: row.shown}
-		got := Document{Owner: o}.Unchanged(t.Context(), wire.SettingsDocumentChange{Kind: "codexHostFailure", Now: "2026-12-23T00:00:00.000Z",
-			Input: row.input, Revision: row.revision})
-		if got != row.unchanged || len(o.asked) != 0 {
-			t.Error(name, got, o.asked)
-		}
-	}
-}
-
-// unheld is an authority that nobody holds.
-func unheld(context.Context) (func(), string) { return func() {}, "" }
-
-// A publication asked for is made under the authority, and one that is refused
-// never reaches the owner: nothing was withdrawn.
-func TestAPublicationIsMadeUnderTheAuthority(t *testing.T) {
-	held, refusal := false, "CONNECTOR_STOP_REQUIRED"
-	o := &owner{t: t, outcome: service.Outcome{Status: service.Done, Document: kept(t, ""), Sequence: 3,
-		Served: peer.Served{Kind: peer.ServedNone}}}
-	d := Document{Owner: o, Claim: Lifetime(), Hold: func(context.Context) (func(), string) {
-		if refusal != "" {
-			return nil, refusal
-		}
-		held = true
-		return func() {
-			if !slices.Equal(o.asked, []string{"publish"}) {
-				t.Error("released before the publication", o.asked)
-			}
-			held = false
-		}, ""
-	}}
-	_, answer := call(t, d, "computer.settings.document.publish", "op-refused", `{}`)
-	if answer.Status != "refused" || answer.Code == nil || *answer.Code != refusal || answer.State.Sequence != "9" || len(o.asked) != 0 {
-		t.Fatalf("a refused publication: %+v, asked %v", answer, o.asked)
-	}
-	refusal = ""
-	if _, answer = call(t, d, "computer.settings.document.publish", "op-made", `{}`); answer.Status != "done" || held ||
-		!slices.Equal(o.asked, []string{"publish"}) {
-		t.Fatalf("a publication: %+v, asked %v, held %v", answer, o.asked, held)
-	}
-	// What the lost engine withheld is kept also where the publication is refused.
-	refusal, o.asked = "CONNECTOR_STOP_REQUIRED", nil
-	o.outcome.Withheld = true
-	if _, answer = call(t, d, "computer.settings.document.publish", "op-withheld", `{"withheld":true}`); answer.Status != "refused" ||
-		!slices.Equal(o.asked, []string{"withhold"}) {
-		t.Fatalf("a withheld publication: %+v, asked %v", answer, o.asked)
-	}
-	// A change without an answer comes as itself, and one that is none of the
-	// owner's as a change nobody can name.
-	// A route change that an earlier engine left open reads no more, well formed
-	// as it is: what it was to give or take is unknown.
-	route := `"{\"workspaceId\":\"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa\",\"transport\":\"codex-shared-proxy/v1\",\"socketPath\":\"/s\",` +
-		`\"expectedCodexHome\":\"/h\",\"projectId\":\"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa\",\"projectRoot\":\"/p\",` +
-		`\"projectIdentity\":{\"device\":\"1\",\"inode\":\"2\"},\"gitCommonDirectory\":\"/p/.git\",` +
-		`\"execution\":{\"sandbox\":\"read-only\",\"approvalPolicy\":\"on-request\"},\"harness\":\"codex\",` +
-		`\"computerGeneration\":1,\"hostGeneration\":1,\"approvedAt\":\"2026-12-23T00:00:00.000Z\",\"expiresAt\":1}"`
-	o.asked = nil
-	call(t, d, "computer.settings.document.publish", "op-unanswered", `{"unanswered":[
-		{"kind":"commands","now":"","revision":"1","input":"{\"commands\":\"none\"}"},
-		{"kind":"codexRoute","now":"","input":`+route+`},
-		{"kind":"visitStep","now":"","input":"{\"step\":\"chatgpt\"}"}]}`)
-	if !slices.Equal(o.asked, []string{"withhold"}) || !o.left.Unknown || len(o.left.Changes) != 1 {
-		t.Fatalf("the unanswered changes: %+v, asked %v", o.left, o.asked)
-	}
-	open := kept(t, "").With("computer.commands", "verification")
-	if next, err := o.left.Changes[0](open); err != nil || next.Text("computer.commands") != "none" {
-		t.Fatal("not the change that was asked", err)
-	}
-}
-
 func TestDocumentMethods(t *testing.T) {
 	document := kept(t, "")
 	o := &owner{t: t, outcome: service.Outcome{Status: service.Done, Document: document, Sequence: 3}}
 	o.outcome.Served = peer.Served{Kind: peer.ServedNone}
-	d := Document{Owner: o, Claim: Lifetime(), Hold: unheld}
+	d := Document{Owner: o, Claim: Lifetime()}
 
 	_, answer := call(t, d, "computer.settings.document.change", "op-change", `{"kind":"visitStep","now":"","input":"{\"step\":\"chatgpt\"}"}`)
 	if answer.Status != "done" || answer.Code != nil || answer.State.Sequence != "3" || answer.State.Document == nil ||
@@ -253,6 +116,15 @@ func TestDocumentMethods(t *testing.T) {
 		t.Fatalf("a lost write: %+v", answer)
 	}
 	call(t, d, "computer.settings.document.publish", "op-publish", `{}`)
+	if o.published.Withheld || o.published.Unanswered != nil || o.published.Measured != nil {
+		t.Fatalf("a bare publication: %+v", o.published)
+	}
+	call(t, d, "computer.settings.document.publish", "op-left", `{"withheld":true,"measured":"","unanswered":[{"kind":"commands","now":"n","input":"{}"}]}`)
+	if left := o.published; !left.Withheld || left.Measured == nil || len(left.Unanswered) != 1 || left.Unanswered[0].Kind != "commands" ||
+		left.Unanswered[0].Now != "n" || string(left.Unanswered[0].Input) != `{}` {
+		t.Fatalf("what a publication carries: %+v", left)
+	}
+	o.asked = o.asked[:1]
 
 	o.outcome = service.Outcome{Status: service.Done, Document: document, Sequence: 5,
 		Served: peer.Served{Kind: peer.ServedGranted, Publication: &connector.Publication{Fence: "4", StoreRevision: "6",
@@ -266,13 +138,16 @@ func TestDocumentMethods(t *testing.T) {
 	deadline := envelope.Decimal(uint64(time.Now().Add(5 * time.Second).UnixMilli()))
 	outcome, _ := call(t, d, "computer.settings.document.next", "", `{"after":"5","deadlineMillis":"`+deadline+`"}`)
 	var state wire.SettingsDocumentState
-	if err := json.Unmarshal(outcome.Data, &state); err != nil || state.Sequence != "6" {
+	if err := json.Unmarshal(outcome.Data, &state); err != nil || state.Sequence != "6" || state.Unproven == nil || state.Unproven.ExecutablePath != "/x/codex" {
 		t.Fatalf("the next state: %+v %v", state, err)
 	}
-	// A wait for the next state first asks for an approval left unpublished.
-	want := "publish,publish,restore,watch 5"
+	want := "publish,publish,next 5 false"
 	if got := strings.Join(o.asked, ","); got != want {
 		t.Fatalf("asked %q", got)
+	}
+	if outcome, _ := call(t, d, "computer.settings.document.next", "", `{"after":"5","settled":true,"deadlineMillis":"`+deadline+`"}`); outcome.Status != "unavailable" ||
+		outcome.Code != "settings_document_unsettled" {
+		t.Fatalf("nothing settled: %+v", outcome)
 	}
 	// An effect needs its operation identity, and a read takes none.
 	o.quiet = true
@@ -310,7 +185,7 @@ func TestDocumentEffectsAreAdmittedOnce(t *testing.T) {
 		"computer.settings.document.publish": `{}`,
 	}
 	o := &owner{t: t, outcome: service.Outcome{Status: service.Done, Sequence: 3, Served: peer.Served{Kind: peer.ServedNone}}}
-	d := Document{Owner: o, Claim: Lifetime(), Hold: unheld}
+	d := Document{Owner: o, Claim: Lifetime()}
 	methods := d.Methods()
 	handle := func(method, operation, request string) *envelope.Outcome {
 		out, err := methods[method].Handle(t.Context(), envelope.Request{RequestID: request, OperationID: operation, Body: []byte(bodies[method])})
@@ -333,7 +208,7 @@ func TestDocumentEffectsAreAdmittedOnce(t *testing.T) {
 
 	// The second arrives while the first is still at work.
 	held := &blocked{entered: make(chan struct{}), release: make(chan struct{})}
-	d = Document{Owner: held, Claim: Lifetime(), Hold: unheld}
+	d = Document{Owner: held, Claim: Lifetime()}
 	methods = d.Methods()
 	first := make(chan *envelope.Outcome)
 	go func() { first <- handle("computer.settings.document.publish", "once", "first") }()
@@ -352,76 +227,6 @@ func TestRetireQuiescesTheOwner(t *testing.T) {
 	}
 }
 
-// The owner of the authority makes a change of this route itself, once.
-func TestAnAppliedChangeAnswersAsItsOwnerDid(t *testing.T) {
-	revision := "7"
-	o := &owner{t: t, outcome: service.Outcome{Status: service.Unknown, Code: "SETTINGS_WRITE_FAILED", SourceChanged: true}}
-	d := Document{Owner: o}
-	apply, err := d.Applied(wire.SettingsDocumentChange{Kind: "rename", Now: "now", Revision: &revision, Input: `{"name":"Desk"}`})
-	if err != nil || o.change != nil {
-		t.Fatal("asked before it was admitted", err)
-	}
-	recorded, err := apply(context.Background())
-	if err != nil || recorded.Status != capability.RecordUnknown || recorded.Code != "SETTINGS_WRITE_FAILED" || !recorded.SourceChanged ||
-		o.change == nil || *o.change.Revision != 7 {
-		t.Fatal(recorded, err)
-	}
-	unmade := d.Announced(wire.SettingsDocumentChange{Kind: "rename", Input: `{"name":"Desk"}`})(context.Background())
-	if refused, unknown := unmade(true), unmade(false); refused != "" || unknown != "HELD_HERE" {
-		t.Fatal(refused, unknown)
-	}
-	d.Announced(wire.SettingsDocumentChange{Kind: "rename", Input: `{"name":""}`})(context.Background())(true)
-	if !slices.Equal(o.asked, []string{"announce", "retract", "unknown", "retract"}) {
-		t.Fatal(o.asked)
-	}
-	odd := "x"
-	for _, body := range []wire.SettingsDocumentChange{
-		{Kind: "rename", Input: `{"name":""}`}, {Kind: "none", Input: `{}`}, {Kind: "rename", Revision: &odd, Input: `{"name":"a"}`},
-		{Kind: "recordCredential", Input: `{"credential":"stored"}`},
-	} {
-		if apply, err := d.Applied(body); err == nil || apply != nil {
-			t.Fatal(body.Kind, "is read as a change")
-		}
-	}
-}
-
-// A settled read is one behind every change: none under way before it or after
-// it, and no write that was never read back.
-func TestASettledReadWaitsForWhatIsUnderWay(t *testing.T) {
-	deadline := envelope.Decimal(uint64(time.Now().Add(5 * time.Second).UnixMilli()))
-	body := `{"after":"0","deadlineMillis":"` + deadline + `","settled":true}`
-	for name, row := range map[string]struct {
-		unread   bool
-		changing []bool
-		settled  bool
-		asked    string
-	}{
-		"quiet":            {false, []bool{false, false}, true, "settled"},
-		"a change before":  {false, []bool{true}, false, ""},
-		"a change between": {false, []bool{false, true}, false, "settled"},
-		"never read back":  {true, []bool{false}, false, "settled"},
-	} {
-		o := &owner{t: t, unread: row.unread}
-		looks := 0
-		d := Document{Owner: o, Claim: Lifetime(), Changing: func() bool {
-			looks++
-			return looks <= len(row.changing) && row.changing[looks-1]
-		}}
-		outcome, _ := call(t, d, "computer.settings.document.next", "", body)
-		if row.settled {
-			var state wire.SettingsDocumentState
-			if err := json.Unmarshal(outcome.Data, &state); err != nil || state.Sequence != "7" || state.Document == nil {
-				t.Error(name, state.Sequence, err)
-			}
-		} else if outcome.Code != "settings_document_unsettled" {
-			t.Errorf("%s: %+v", name, outcome)
-		}
-		if got := strings.Join(o.asked, ","); got != row.asked {
-			t.Error(name, "asked", got)
-		}
-	}
-}
-
 // The state is the one read of this document that waits in a lane of its own.
 func TestOnlyTheNextStateHasALane(t *testing.T) {
 	for name, method := range (Document{}).Methods() {
@@ -432,5 +237,18 @@ func TestOnlyTheNextStateHasALane(t *testing.T) {
 		if method.Lane != want {
 			t.Error(name, method.Lane)
 		}
+	}
+}
+
+// What the owner holds travels with its state, and only where it holds anything.
+func TestAStateCarriesWhatIsHeld(t *testing.T) {
+	none := peer.Served{Kind: peer.ServedNone}
+	held := "SETTINGS_SAVED_ACCESS_HELD"
+	d := Document{Owner: &owner{t: t}}
+	if got, err := d.state(t.Context(), 1, nil, "", held, false, none); err != nil || got.Held == nil || *got.Held != held {
+		t.Fatal(got.Held)
+	}
+	if got, err := d.state(t.Context(), 1, nil, "", "", false, none); err != nil || got.Held != nil {
+		t.Fatal(*got.Held)
 	}
 }

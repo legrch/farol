@@ -32,6 +32,7 @@ import (
 	fencesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/fence"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
+	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/command/launch"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
@@ -77,7 +78,7 @@ type owners struct {
 	mutations                *settingsdesktop.Owner
 	settingsDelivery         *delivery.Delivery
 	document                 *policydesktop.Document
-	measured                 *policydesktop.Measured
+	settings                 *settingssvc.Service
 	custody                  *custodyapp.Service
 	claims                   computercapability.CheckClaims
 	folders                  *foldersvc.Service

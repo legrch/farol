@@ -222,8 +222,6 @@ func (r *nativeRuntime) startConnection(area *authorityArea) {
 	r.judge = tunnelJudge{r.connection}
 	r.authority = area.calls(r.connectionCommanded)
 	r.codexRoute = area.codexRoutes(r.connectionCommanded)
-	// A settled read of the settings waits for a change under way too.
-	r.document.Changing = func() bool { return reservation.Held(context.Background()) }
 }
 
 // tunnelJudge is the connection's owner as the tunnel's asks it.
@@ -272,7 +270,7 @@ func closeTunnel(s *tunnelsvc.Service) error {
 // them on, and the owner's own methods of the host pipe with or without that.
 // Nothing opens until the first call. measured is what the desktop proved last of
 // its Codex, which the owner's stop asks in every launch.
-func (a *taskArea) handoff(measured *policydesktop.Measured) *handoffdesktop.Ingress {
+func (a *taskArea) handoff(measured func() *wire.TaskSourceControls) *handoffdesktop.Ingress {
 	shared, current, chats := a.sharedLifetime(), a.owned.ingress, a.owned.conversations
 	grants := publicationpeer.Grants{Publication: taskPublication(current.published), HostID: a.read.HostID, Scratch: shared.Scratch(),
 		Verifier: a.codexOf().native.Verifier, Now: a.codexOf().read.Now, See: a.read.Handoff.See, Control: a.read.Handoff.Control,
@@ -292,7 +290,7 @@ func (a *taskArea) handoff(measured *policydesktop.Measured) *handoffdesktop.Ing
 		},
 		Owner: func() (handoffdesktop.Owned, error) {
 			p, err := shared.Open()
-			return handoffdesktop.ServedOwner(p.service(), err, turns, over(p), publicationpeer.Owners{Grants: grants, Measured: publicationpeer.Measured(measured.Held)})
+			return handoffdesktop.ServedOwner(p.service(), err, turns, over(p), publicationpeer.Owners{Grants: grants, Measured: publicationpeer.Measured(measured)})
 		}})
 }
 

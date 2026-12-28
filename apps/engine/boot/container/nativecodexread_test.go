@@ -26,7 +26,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/intent"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/result"
+	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	policydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/policy"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	storeport "github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
@@ -285,7 +287,7 @@ func TestNativeCodexReadTrustedSelectionAndNilRemainInert(t *testing.T) {
 // the handoff beside it: no method of either is served, no check of Codex is
 // asked for, nothing measured travels, and its end has nothing to end.
 func TestNativeLaunchWithoutACodexReadComposesNoHandoff(t *testing.T) {
-	r := &nativeRuntime{owners: owners{ingress: &ComputerIngress{}, measured: new(policydesktop.Measured)}}
+	r := &nativeRuntime{owners: owners{ingress: &ComputerIngress{}, settings: settingssvc.New(settingssvc.Dependencies{})}}
 	tasks := &taskArea{lifetime: context.Background(), owned: &r.owners}
 	NativeLaunch{}.CodexRead.Compose(func(read delegation.ReadLaunch) {
 		t.Error("a launch without a selection composed one", read)
@@ -306,9 +308,14 @@ func TestNativeLaunchWithoutACodexReadComposesNoHandoff(t *testing.T) {
 	if len(methods) != 0 || selected != nil {
 		t.Fatal("connector", methods, selected)
 	}
-	authority := &policydesktop.Authority{Measured: r.measured}
-	if authority.Behind() || r.measured.Held() != nil {
-		t.Fatal("a measurement waits for a publication")
+	chosen, err := document.Decode([]byte(`{"nativeHosts":{"taskRoute":{},"codex":{"localVerification":{}}}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved, _ := chosen.(*document.Object)
+	wanted, err := r.settings.Unproven(t.Context(), settingssvc.UnprovenQuery{Document: saved})
+	if err != nil || wanted.Codex != nil || policydesktop.Measured(r.settings)() != nil {
+		t.Fatal("a measurement is asked for", wanted, err)
 	}
 	if err := r.closeCodexRead(); err != nil {
 		t.Fatal("the end of nothing", err)

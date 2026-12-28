@@ -248,8 +248,9 @@ func compose(t *testing.T) *composed {
 	var reservation authorityroute.Reservation
 	c.owner = service.New(service.Dependencies{Documents: c.file, Held: file.Held(), Timers: systemclock.System{}, History: d, Tasks: d, Models: d, Delivery: true,
 		WithTimeout: context.WithTimeout, NewID: func() string { return composedComputer },
-		Hold: func(ctx context.Context) (func(), bool) { return reservation.HoldSettled(ctx) },
-		Now:  func() time.Time { return time.Now().Add(c.later) }})
+		Hold:        func(ctx context.Context) (func(), bool) { return reservation.HoldSettled(ctx) },
+		Publication: func(ctx context.Context) (func(), string) { return reservation.HoldPublication(ctx) },
+		Now:         func() time.Time { return time.Now().Add(c.later) }})
 	answered(c.owner.Initialize(ctx, service.InitializeCommand{}))
 	answered(c.owner.Attach(ctx, service.AttachCommand{Authority: &policy.Authority{Deactivate: publisher.DeactivateAfterAdmission,
 		Publish: func(ctx context.Context, operation string, approval authority.Approval,
@@ -292,8 +293,8 @@ func compose(t *testing.T) *composed {
 	c.authority = authoritysvc.New(authoritysvc.Dependencies{Records: beside, Stops: beside, Continuity: beside,
 		Lifecycle: beside, Connector: beside, Desktop: beside, Now: time.Now, NewID: folderroute.NewID})
 	reservation = authorityroute.Reservation{Authority: c.authority}
-	c.window = &policy.Document{Owner: c.owner, Claim: policy.Lifetime(), Hold: reservation.HoldPublication}
-	c.change = authorityroute.Calls{Authority: c.authority, Folders: c.folders, Settings: c.window.Applied, Announced: c.window.Announced, Unchanged: c.window.Unchanged, Desktop: beside,
+	c.window = &policy.Document{Owner: c.owner, Claim: policy.Lifetime()}
+	c.change = authorityroute.Calls{Authority: c.authority, Folders: c.folders, Settings: service.Changes{Settings: c.owner}, Desktop: beside,
 		Slot: c.slot, Commanded: func(context.Context, bool) {}, Holds: authorityroute.NewHolds(), NewID: folderroute.NewID,
 		State: c.window.Shown, Claim: c.window.Claim}
 	c.resume = resumesvc.New(resumesvc.Dependencies{

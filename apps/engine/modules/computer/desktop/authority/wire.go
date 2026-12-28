@@ -36,14 +36,8 @@ type Folders interface {
 type Calls struct {
 	Authority Owner
 	Folders   Folders
-	// Settings reads one change of the settings document. Its error is an input
-	// that is none.
-	Settings func(wire.SettingsDocumentChange) (func(context.Context) (capability.Recorded, error), error)
-	// Announced tells the owner of the settings of such a change before it is
-	// made, and of one that is then not made. It may be absent.
-	Announced func(wire.SettingsDocumentChange) func(context.Context) (unmade func(refused bool) (code string))
-	// Unchanged reports a change that would leave the settings as they are shown.
-	Unchanged func(context.Context, wire.SettingsDocumentChange) bool
+	// Settings is the owner of the settings document as such a change reaches it.
+	Settings capability.AuthorityChanges
 	// Desktop is what only the desktop knows, and Slot the connector's one task.
 	Desktop interface {
 		capability.ResumeDesktop
@@ -148,15 +142,31 @@ func (c Calls) read(body wire.ComputerAuthorityChange) (*asked, bool) {
 		if !admission.Applies(kind, body.Change.Kind) || !agrees(command, body.Change.Input) {
 			return nil, false
 		}
-		out.command.Apply, err = c.Settings(*body.Change)
+		change, read := changing(*body.Change)
+		if !read {
+			return nil, false
+		}
+		out.command.Apply, err = c.Settings.Applied(change)
 		if err != nil {
 			return nil, false
 		}
-		if c.Announced != nil {
-			out.command.Announce = c.Announced(*body.Change)
-		}
+		out.command.Announce = c.Settings.Announced(change)
 	}
 	return out, true
+}
+
+// changing is one change of the settings as its owner reads it; false where its
+// revision is none.
+func changing(body wire.SettingsDocumentChange) (capability.AuthorityChange, bool) {
+	change := capability.AuthorityChange{Kind: body.Kind, Now: body.Now, Input: []byte(body.Input)}
+	if body.Revision != nil {
+		revision, err := strconv.ParseUint(*body.Revision, 10, 64)
+		if err != nil {
+			return change, false
+		}
+		change.Revision = &revision
+	}
+	return change, true
 }
 
 // same reports a member the command does not carry, or carries with that value.
@@ -247,8 +257,10 @@ func (c Calls) change(ctx context.Context, body wire.ComputerAuthorityChange) (*
 	// A failed check of a Codex that is not the saved one says nothing about it. It
 	// is no change to admit or to stop anything for, and the desktop shows why the
 	// check failed.
-	if body.Change != nil && body.Change.Kind == "codexHostFailure" && c.Unchanged(ctx, *body.Change) {
-		return c.changed(ctx, wire.ComputerAuthorityChanged{Status: "done"})
+	if body.Change != nil && body.Change.Kind == "codexHostFailure" {
+		if change, _ := changing(*body.Change); c.Settings.Unchanged(ctx, change) {
+			return c.changed(ctx, wire.ComputerAuthorityChanged{Status: "done"})
+		}
 	}
 	// A desktop that quits, or has not said what it knows, admits no command.
 	if c.Desktop.Facts().Closed {

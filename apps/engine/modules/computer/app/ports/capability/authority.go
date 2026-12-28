@@ -27,6 +27,31 @@ type AuthorityRecords interface {
 	Missed(context.Context)
 }
 
+// AuthorityChange is one change of the settings that a command of the authority
+// applies, as it was asked for: its kind, the clock, the revision it was decided
+// over where that matters, and its raw input.
+type AuthorityChange struct {
+	Kind, Now string
+	Revision  *uint64
+	Input     []byte
+}
+
+// AuthorityChanges is the settings document's owner as the changes that an admitted
+// command makes of it.
+type AuthorityChanges interface {
+	// Applied reads one change, which apply makes once the command is admitted. It
+	// reads only what a command of the authority applies; its error is an input
+	// that is no change, and then nothing was asked for.
+	Applied(AuthorityChange) (apply func(context.Context) (Recorded, error), err error)
+	// Announced tells that owner of a change that Applied reads: before anything
+	// is stopped for it, and by unmade where it is then not made. An input that is
+	// no change announces nothing.
+	Announced(AuthorityChange) func(context.Context) (unmade func(refused bool) (code string))
+	// Unchanged reports a change that would leave the settings as they are shown:
+	// there is nothing to stop anything for.
+	Unchanged(context.Context, AuthorityChange) bool
+}
+
 // StoppedPublication is what the stopped document is written over.
 type StoppedPublication struct {
 	Selection settings.Selection

@@ -15,6 +15,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	store "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 )
 
@@ -22,11 +23,14 @@ import (
 type alone struct{}
 
 func (alone) Withdraw(context.Context) (peer.DocumentPublisher, error) { return alone{}, nil }
-func (alone) Publish(context.Context, *document.Object) error          { return nil }
-func (alone) Served() peer.Served                                      { return peer.Served{Kind: peer.ServedNone} }
-func (alone) Behind() bool                                             { return false }
-func (alone) Amend(context.Context, *document.Object) error            { return nil }
-func (alone) Hold(context.Context) error                               { return nil }
+func (alone) Publish(context.Context, *document.Object, *settings.Controls) (bool, error) {
+	return true, nil
+}
+func (alone) Served() peer.Served { return peer.Served{Kind: peer.ServedNone} }
+func (alone) Amend(context.Context, *document.Object, *settings.Controls) (bool, error) {
+	return false, nil
+}
+func (alone) Hold(context.Context) error { return nil }
 func (alone) Changed(context.Context, *document.Object, *document.Object) (bool, error) {
 	return false, nil
 }

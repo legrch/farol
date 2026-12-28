@@ -238,7 +238,7 @@ func TestANarrowingNeverReadBackServesNothingOlder(t *testing.T) {
 		t.Fatal(err)
 	}
 	tasks, models := taskReaders()
-	writer := settingssvc.New(settingssvc.Dependencies{Documents: files, History: store, Tasks: tasks, Models: models, NewID: func() string { return writtenComputer }, Delivery: true, WithTimeout: context.WithTimeout})
+	writer := settingssvc.New(settingssvc.Dependencies{Documents: files, History: store, Tasks: tasks, Models: models, NewID: func() string { return writtenComputer }, Delivery: true, WithTimeout: context.WithTimeout, Publication: unconnected.HoldPublication})
 	if out, err := writer.Initialize(ctx, settingssvc.InitializeCommand{}); err != nil || out.Status != settingssvc.Done {
 		t.Fatal(out, err)
 	}
@@ -246,7 +246,7 @@ func TestANarrowingNeverReadBackServesNothingOlder(t *testing.T) {
 	if out, err := writer.Attach(ctx, settingssvc.AttachCommand{Authority: served}); err != nil || out.Status != settingssvc.Done {
 		t.Fatal(out, err)
 	}
-	owned := policydesktop.Document{Owner: writer, Claim: policydesktop.Lifetime(), Hold: unconnected.HoldPublication}
+	owned := policydesktop.Document{Owner: writer, Claim: policydesktop.Lifetime()}
 	methods := owned.Methods()
 	// answer is one publication asked over the wire, window what the window is
 	// shown after it.
@@ -294,8 +294,8 @@ func TestANarrowingNeverReadBackServesNothingOlder(t *testing.T) {
 	// The narrowing: its write lands and both readings after it fail.
 	files.fail = 2
 	// It is an exclusion of a path, as the owner of the authority makes it.
-	narrow, err := owned.Applied(wire.SettingsDocumentChange{Kind: "exclude", Now: "2026-10-04T09:00:00.000Z",
-		Input: `{"workspaceId":"` + writtenFolder + `","excludedPaths":["/a/b"]}`})
+	narrow, err := settingssvc.Changes{Settings: writer}.Applied(capability.AuthorityChange{Kind: "exclude", Now: "2026-10-04T09:00:00.000Z",
+		Input: []byte(`{"workspaceId":"` + writtenFolder + `","excludedPaths":["/a/b"]}`)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -360,7 +360,7 @@ func TestARemovedFolderEndsAReadUnderWayAtOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	tasks, models := taskReaders()
-	writer := settingssvc.New(settingssvc.Dependencies{Documents: files, History: store, Tasks: tasks, Models: models, NewID: func() string { return writtenComputer }, Delivery: true, WithTimeout: context.WithTimeout})
+	writer := settingssvc.New(settingssvc.Dependencies{Documents: files, History: store, Tasks: tasks, Models: models, NewID: func() string { return writtenComputer }, Delivery: true, WithTimeout: context.WithTimeout, Publication: unconnected.HoldPublication})
 	if out, err := writer.Initialize(ctx, settingssvc.InitializeCommand{}); err != nil || out.Status != settingssvc.Done {
 		t.Fatal(out, err)
 	}
@@ -368,7 +368,7 @@ func TestARemovedFolderEndsAReadUnderWayAtOnce(t *testing.T) {
 	if out, err := writer.Attach(ctx, settingssvc.AttachCommand{Authority: served}); err != nil || out.Status != settingssvc.Done {
 		t.Fatal(out, err)
 	}
-	owned := policydesktop.Document{Owner: writer, Claim: policydesktop.Lifetime(), Hold: unconnected.HoldPublication}
+	owned := policydesktop.Document{Owner: writer, Claim: policydesktop.Lifetime()}
 	methods := owned.Methods()
 	ask := func(method, operation string, body []byte) wire.SettingsDocumentAnswer {
 		out, err := methods["computer.settings.document."+method].Handle(ctx, envelope.Request{OperationID: operation, Body: body})
@@ -420,7 +420,7 @@ func TestARemovedFolderEndsAReadUnderWayAtOnce(t *testing.T) {
 	admitted := make(chan error, 1)
 	go func() { admitted <- admit("claimed", *first) }()
 	<-blocked
-	remove, err := owned.Applied(wire.SettingsDocumentChange{Kind: "remove", Now: "2026-10-04T09:00:00.000Z", Input: `{"workspaceId":"` + writtenFolder + `"}`})
+	remove, err := settingssvc.Changes{Settings: writer}.Applied(capability.AuthorityChange{Kind: "remove", Now: "2026-10-04T09:00:00.000Z", Input: []byte(`{"workspaceId":"` + writtenFolder + `"}`)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -575,10 +575,7 @@ func owedApproval(t *testing.T) (*nativeRuntime, *settingssvc.Service) {
 	if err != nil || pushed.Status != "ok" {
 		t.Fatal(pushed, err)
 	}
-	writer, ok := runtime.document.Owner.(*settingssvc.Service)
-	if !ok {
-		t.Fatal("another writer")
-	}
+	writer := runtime.settings
 	folder, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)

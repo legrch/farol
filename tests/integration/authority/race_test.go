@@ -26,6 +26,7 @@ import (
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 	store "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -177,7 +178,11 @@ func composed(t *testing.T) *around {
 		named++
 		return fmt.Sprintf("00000000-0000-4000-8000-%012d", named)
 	}
-	a := &around{racing: &racing{}, saved: owner.New(owner.Dependencies{Documents: file, NewID: name, Tasks: unselected{}, Models: models})}
+	a := &around{racing: &racing{}}
+	a.saved = owner.New(owner.Dependencies{Documents: file, NewID: name, Tasks: unselected{}, Models: models,
+		Publication: func(ctx context.Context) (func(), string) {
+			return adapter.Reservation{Authority: a.changes}.HoldPublication(ctx)
+		}})
 	_, err = a.saved.Initialize(context.Background(), owner.InitializeCommand{})
 	must(t, err)
 
@@ -207,9 +212,9 @@ type approval struct {
 	withdrawn, published int
 }
 
-func (*approval) Behind() bool { return false }
-
-func (*approval) Amend(context.Context, *document.Object) error { return nil }
+func (*approval) Amend(context.Context, *document.Object, *settings.Controls) (bool, error) {
+	return false, nil
+}
 
 func (*approval) Served() peer.Served        { return peer.Served{Kind: peer.ServedNone} }
 func (*approval) Hold(context.Context) error { return nil }
@@ -220,7 +225,10 @@ func (a *approval) Withdraw(context.Context) (peer.DocumentPublisher, error) {
 	}
 	return a, nil
 }
-func (a *approval) Publish(context.Context, *document.Object) error { a.published++; return nil }
+func (a *approval) Publish(context.Context, *document.Object, *settings.Controls) (bool, error) {
+	a.published++
+	return true, nil
+}
 
 // The preview of a file publishes the approval again, and the core of a
 // connector serves only the publication its session was opened with. Whichever of
@@ -233,8 +241,7 @@ func TestAPreviewsPublicationAndAStartNeverCross(t *testing.T) {
 	if _, err := a.saved.Attach(ctx, owner.AttachCommand{Authority: served}); err != nil {
 		t.Fatal(err)
 	}
-	methods := policy.Document{Owner: a.saved, Claim: policy.Lifetime(),
-		Hold: adapter.Reservation{Authority: a.changes}.HoldPublication}.Methods()
+	methods := policy.Document{Owner: a.saved, Claim: policy.Lifetime()}.Methods()
 	asked := 0
 	publishes := func() string {
 		t.Helper()
@@ -307,8 +314,8 @@ func TestAChangeAndAStartAtTheSameMomentNeverRunTogether(t *testing.T) {
 		value, err := document.Decode([]byte(`{"kind":"computer.rename",` + text + `}`))
 		must(t, err)
 		command, _ := value.(*document.Object)
-		rename, err := policy.Document{Owner: saved}.Applied(wire.SettingsDocumentChange{Kind: "rename",
-			Now: "2026-12-23T00:00:00.000Z", Input: "{" + text + "}"})
+		rename, err := owner.Changes{Settings: saved}.Applied(capability.AuthorityChange{Kind: "rename",
+			Now: "2026-12-23T00:00:00.000Z", Input: []byte("{" + text + "}")})
 		must(t, err)
 
 		var change *service.ChangeResult

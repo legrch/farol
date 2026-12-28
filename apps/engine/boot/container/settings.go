@@ -2,6 +2,7 @@ package container
 
 import (
 	"context"
+	"errors"
 	"log"
 	"path/filepath"
 	"time"
@@ -35,6 +36,7 @@ import (
 	policydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/policy"
 	selftestdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/selftest"
 	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
+	startdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/start"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
 	computerlease "github.com/legrch/farol/apps/engine/modules/computer/infra/lease"
@@ -53,6 +55,7 @@ import (
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
+	"github.com/legrch/farol/pkg/lifetime"
 	"github.com/legrch/farol/pkg/progress"
 )
 
@@ -120,16 +123,17 @@ func (r *nativeRuntime) startDocument(ctx context.Context, area *settingsArea, d
 		// An owed publication is made under the reservation, which the owner of
 		// the authority takes once it is composed; before that it is refused.
 		Hold: func(ctx context.Context) (func(), bool) { return r.reserving.HoldSettled(ctx) }, Now: time.Now,
-		BuildID: r.buildID, Work: hostdesktop.Desktop{Owner: r.desktopFacts}.Work})
+		BuildID: r.buildID, Work: hostdesktop.Desktop{Owner: r.desktopFacts}.Work,
+		Publication: func(ctx context.Context) (func(), string) { return r.reserving.HoldPublication(ctx) },
+		// A settled read of the settings waits for a change under way too.
+		Changing: func() bool { return startdesktop.Reservation(r.reserving).Held(context.Background()) }})
 	// start: the reading, with what an older file needs.
 	if _, err := area.writer.Initialize(ctx, settingssvc.InitializeCommand{Fresh: area.launch.StartupMode == "fresh"}); err != nil {
 		return err
 	}
 	// connect: the authority of the approval the writer publishes.
-	// What the desktop measures of its Codex travels beside the saved facts.
-	r.measured = new(policydesktop.Measured)
 	served := &policydesktop.Authority{Deactivate: r.ingress.publisher().DeactivateAfterAdmission, Publish: r.ingress.publisher().Approved, Replace: r.ingress.publisher().Amend,
-		NewID: envelope.NewID, Now: time.Now, Measured: r.measured,
+		NewID: envelope.NewID, Now: time.Now,
 		Cut: func(ctx context.Context) error {
 			_, err := r.ingress.root.Withdraw(ctx, publication.WithdrawCommand{})
 			return err
@@ -137,10 +141,20 @@ func (r *nativeRuntime) startDocument(ctx context.Context, area *settingsArea, d
 	if _, err := area.writer.Attach(ctx, settingssvc.AttachCommand{Authority: served}); err != nil {
 		return err
 	}
-	r.document = &policydesktop.Document{Owner: area.writer, Claim: policydesktop.Lifetime(), Measured: r.measured,
-		Hold: func(ctx context.Context) (func(), string) { return r.reserving.HoldPublication(ctx) }}
+	r.settings, r.document = area.writer, &policydesktop.Document{Owner: area.writer, Claim: policydesktop.Lifetime()}
 	// wire: the owner of the connector key, over that writer.
 	return r.startCustody(area, directory)
+}
+
+// measures lets what the desktop measures of its Codex travel beside the saved
+// facts where the launch may control tasks. One that may not still asks for it while
+// unfinished says that the owner may have to stop a task an earlier one made.
+func (r *nativeRuntime) measures(control bool, unfinished func() bool) {
+	_ = lifetime.Owned(r.settings, func(s *settingssvc.Service) error {
+		_, enabled := s.Enable(context.Background(), settingssvc.EnableCommand{On: control})
+		_, owed := s.Owe(context.Background(), settingssvc.OweCommand{Unfinished: unfinished})
+		return errors.Join(enabled, owed)
+	})()
 }
 
 // startCustody composes the one owner of the connector key and the app

@@ -125,6 +125,13 @@ type Dependencies struct {
 	Hold func(context.Context) (release func(), ok bool)
 	// Now paces the asking of a volume that had no room.
 	Now func() time.Time
+	// Publication takes the authority for a publication the desktop asks for, or
+	// answers the code of what refuses it. What a write publishes is made under the
+	// rules of that write. Without it nothing excludes one.
+	Publication func(context.Context) (release func(), refused string)
+	// Changing reports a change under way that writes the settings later than it
+	// began. Without it nothing does.
+	Changing func() bool
 	// BuildID is the running build, over which a first Finish is judged.
 	BuildID string
 	// Work begins one record of the desktop, false while an update holds the
@@ -158,6 +165,8 @@ type Service struct {
 	sequence uint64
 	changed  chan struct{}
 	quiet    bool
+	// measured is what is held of the Codex beside the document.
+	measured measurement
 	// leases are the holds of admitted edits. A hold ends without a turn.
 	leases map[string]peer.DocumentLease
 	// owed says a write withdrew the approval and published none. It is not
