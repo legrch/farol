@@ -343,6 +343,9 @@ func TestATimeIsSpelledAsTheFileSpellsIt(t *testing.T) {
 type limited struct {
 	*world
 	writes map[string]bool
+	// leave is the caller of a withdrawal, who goes as its write begins: he still
+	// ends the looks before it.
+	leave context.CancelFunc
 }
 
 func (l limited) seen(ctx context.Context, kind string) {
@@ -370,6 +373,7 @@ func (l limited) Verify(ctx context.Context, c capability.FolderVerification) ca
 	return l.world.Verify(ctx, c)
 }
 func (l limited) Withdraw(ctx context.Context, o []settings.Observation, closed bool) capability.Recorded {
+	l.leave()
 	l.seen(ctx, "withdraw")
 	return l.world.Withdraw(ctx, o, closed)
 }
@@ -389,10 +393,12 @@ func (l limited) ReleaseEdit(ctx context.Context, operationID string) {
 func TestEveryRecordWriteIsDetachedAndBounded(t *testing.T) {
 	ended, cancel := context.WithCancel(context.Background())
 	cancel()
+	present, leave := context.WithCancel(context.Background())
+	defer leave()
 	writes := map[string]bool{}
 	over := func(document string) (*world, *Service) {
 		w, s := opened(t, document)
-		s.deps.Records = limited{w, writes}
+		s.deps.Records = limited{w, writes, leave}
 		return w, s
 	}
 	_, s := over("ready")
@@ -401,7 +407,7 @@ func TestEveryRecordWriteIsDetachedAndBounded(t *testing.T) {
 	_, _ = s.Verify(ended, VerifyCommand{WorkspaceID: "00000000-0000-4000-8000-00000000000b"})
 	w, s := over("ready")
 	delete(w.disk, "/farol-folders/a")
-	_, _ = s.Withdraw(ended, WithdrawCommand{Facts: func() Facts { return Facts{} }})
+	_, _ = s.Withdraw(present, WithdrawCommand{Facts: func() Facts { return Facts{} }})
 	w, s = over("legacy")
 	w.journal = &capability.FolderRecorded{Phase: "prepared"}
 	_, _ = s.Observe(context.Background(), ObserveQuery{OperationID: pendedA})

@@ -109,7 +109,9 @@ func (s *Service) Withdraw(ctx context.Context, command WithdrawCommand) (*Withd
 		out.Outcome = refused(rules.CodeUnavailable)
 		return out, nil
 	}
-	waiting, stop := s.readBound(ctx)
+	// The looks end with the caller, so that a Quit does not wait for a volume that
+	// hangs: a folder that was not measured keeps its check.
+	waiting, stop := s.deps.WithTimeout(ctx, readLimit)
 	defer stop()
 	looks := s.lookAt(waiting, state.Computer.Workspaces)
 	var found []settings.Observation

@@ -37,6 +37,34 @@ func TestAMarkIsSettledThoughTheLaunchMayNotResume(t *testing.T) {
 	}
 }
 
+// What the launch may not give back, no later look at the mark gives back either:
+// the withdrawal of the folders that are gone may have been refused over the very
+// hold that the mark waits for.
+func TestAMarkThatWaitedGivesNothingBackOverUnsettledFolders(t *testing.T) {
+	for name, row := range map[string]struct {
+		look func(*world)
+		told func(*LaunchCommand)
+	}{
+		"after the wait":                 {(*world).fire, func(*LaunchCommand) {}},
+		"after a command":                {(*world).answered, func(*LaunchCommand) {}},
+		"for the successor of an engine": {(*world).fire, func(c *LaunchCommand) { c.Successor = true }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := compose(t, marked(ready()))
+			w.taken["authority"] = true
+			if got := w.launch(unsettled, row.told); got != Waiting || w.restoring() {
+				t.Fatal(got, w.restoring())
+			}
+			w.set(func() { w.taken["authority"] = false })
+			row.look(w)
+			w.answered()
+			if events := w.events(); w.document().Flag("setup.computer.outcomeUnknown") || !strings.Contains(events, "verify:other") || strings.Contains(events, "start") {
+				t.Fatal(events)
+			}
+		})
+	}
+}
+
 // The owner's Stop of a connector that nothing runs any more is recorded over a
 // mark too, so that no look after the mark has anything to give back.
 func TestAMarkOverAStoppedConnectionStartsNothing(t *testing.T) {

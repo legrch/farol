@@ -122,6 +122,21 @@ func TestAHungFolderIsUnmeasuredWithinTheBoundAndLookedAtOnce(t *testing.T) {
 	}
 }
 
+// A Quit does not wait for a volume that hangs, and withdraws nothing over it.
+func TestAWithdrawalEndsItsLooksWithTheCaller(t *testing.T) {
+	w, s := opened(t, "ready")
+	mounted := make(chan struct{})
+	defer close(mounted)
+	w.hung = map[string]chan struct{}{"/farol-folders/a": mounted}
+	ctx, leave := context.WithCancel(context.Background())
+	time.AfterFunc(20*time.Millisecond, leave)
+	began := time.Now()
+	result := must[*WithdrawResult](t)(s.Withdraw(ctx, WithdrawCommand{Facts: func() Facts { return Facts{} }}))
+	if took := time.Since(began); took > 10*time.Second || result.Vanished != 0 || !slices.Contains(result.Unmeasured, folderA) || w.called("withdraw") != 0 || w.holding != 0 {
+		t.Fatalf("%+v after %s", result, took)
+	}
+}
+
 // The authority is held from before the facts are asked to the end of the write.
 func TestAWithdrawalHoldsTheAuthorityToItsEnd(t *testing.T) {
 	w, s := opened(t, "ready")

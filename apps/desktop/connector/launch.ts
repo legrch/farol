@@ -61,6 +61,8 @@ export type ConnectorResumePorts = Readonly<{
 // A launch that never reached the core did nothing and is told again.
 const launchTries = 5;
 const launchPauseMs = 100;
+const pause = () =>
+  new Promise<void>((resolve) => setTimeout(resolve, launchPauseMs));
 
 /** Logs what the launch found of the approved folders, or why nobody knows. */
 function reportFolders(
@@ -132,26 +134,21 @@ export async function startConnectorResume(
             mayStart: told && ports.stops.answered() && !ports.cancelled(),
           },
         });
-      let reply = await tell();
-      for (
-        let tries = 1;
-        reply.unrun &&
-        !reply.gone &&
-        tries < launchTries &&
-        !ports.desktopAdmission.closed();
-        tries += 1
-      ) {
-        await new Promise<void>((resolve) =>
-          setTimeout(resolve, launchPauseMs),
-        );
+      // The Stop above and each pause may outlast the desktop's admission.
+      let reply: Awaited<ReturnType<typeof tell>> | null = null;
+      for (let tries = 0; tries < launchTries; tries += 1) {
+        if (tries > 0) await pause();
+        if (ports.desktopAdmission.closed()) break;
         reply = await tell();
+        if (!reply.unrun || reply.gone) break;
       }
-      reportFolders(told, reply);
-      const outcome = reply.answer?.outcome;
+      if (reply) reportFolders(told, reply);
+      const outcome = reply?.answer?.outcome;
       ports.startupStage(
         outcome === "started"
           ? "connector-resumed"
-          : outcome === "skipped" ||
+          : !reply ||
+              outcome === "skipped" ||
               outcome === "passed" ||
               outcome === "waiting"
             ? "connector-resume-skipped"

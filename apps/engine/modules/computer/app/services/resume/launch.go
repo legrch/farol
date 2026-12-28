@@ -12,8 +12,9 @@ import (
 type LaunchCommand struct {
 	Environment, BuildEnvironment string
 	PreviousRunClean              bool
-	// Settled: the check of the approved folders ended. Without it nothing is
-	// resumed, though a file mark is still settled.
+	// Settled: the check of the approved folders ended. Without it the connection
+	// of an earlier run is not given back, now or by a later look at a file mark,
+	// though the mark is still settled.
 	Settled bool
 	// Successor: this core takes the place of one whose end the desktop saw.
 	Successor bool
@@ -28,6 +29,11 @@ func (s *Service) Launch(ctx context.Context, command LaunchCommand) (*LaunchRes
 	s.mu.lock()
 	var turn *run
 	if s.launch == nil {
+		// Over folders nobody settled there is nothing of an earlier run to give
+		// back. What this engine itself stops for a check it still owes.
+		if !command.Settled {
+			command.PreviousRunClean, command.Successor = false, false
+		}
 		s.launch = &command
 		turn = s.enqueue(func(stops uint64) Outcome { return s.look(true, stops) })
 	}

@@ -91,8 +91,8 @@ func TestOnlySettledFoldersLetTheLaunchStart(t *testing.T) {
 	}
 }
 
-// A Quit that begins while the folders are looked at starts nothing. An update
-// that is called off leaves the launch to be asked for again.
+// A Quit that begins while the folders are looked at starts nothing, and what was
+// refused so is not counted as the one launch.
 func TestAQuitDuringTheWithdrawalStartsNothing(t *testing.T) {
 	ctx := context.Background()
 	w := &world{run: "started", folders: fine()}

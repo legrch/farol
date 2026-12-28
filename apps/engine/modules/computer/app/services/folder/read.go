@@ -92,7 +92,7 @@ func (s *Service) hangs(root string) bool {
 	return false
 }
 
-// readBound is the bound of the folder reads of one command. It is not the
+// readBound is the bound of the folder reads of one command of the owner. It is not the
 // caller's: a caller that has gone changes nothing of what is found.
 func (s *Service) readBound(ctx context.Context) (context.Context, context.CancelFunc) {
 	return s.deps.WithTimeout(context.WithoutCancel(ctx), readLimit)

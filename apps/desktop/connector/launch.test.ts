@@ -104,6 +104,19 @@ describe("the launch resume", () => {
     expect(h.stages).toEqual(["connector-resume-skipped"]);
   });
 
+  it("tells Go of no launch where the desktop closed during a Stop", async () => {
+    const h = harness();
+    h.stops.previousRun(false);
+    h.stop.mockImplementation(async () => {
+      h.ports.desktopAdmission.closed = () => true;
+      return { status: "done" };
+    });
+    await h.run();
+    expect(h.stop).toHaveBeenCalledOnce();
+    expect(h.resume).not.toHaveBeenCalled();
+    expect(h.stages).toEqual(["connector-resume-skipped"]);
+  });
+
   it("can say that this core takes the place of a lost one", async () => {
     const h = harness("done", "started");
     h.ports.launch.previousRunClean = false;
@@ -373,6 +386,15 @@ describe("the folders of a launch", () => {
     it("are not asked for once the desktop is closed", async () => {
       const h = await launched([], (made) => {
         made.ports.desktopAdmission.closed = () => true;
+      });
+      expect(h.resume).toHaveBeenCalledOnce();
+    });
+
+    it("are not asked for where the desktop closed in the pause", async () => {
+      const h = await launched([], (made) => {
+        setTimeout(() => {
+          made.ports.desktopAdmission.closed = () => true;
+        }, 50);
       });
       expect(h.resume).toHaveBeenCalledOnce();
     });

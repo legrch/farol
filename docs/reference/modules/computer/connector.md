@@ -1028,7 +1028,8 @@ update that was called off.
   holds runs and the delay until `Wake`.
 - `Launch` resumes once. It starts nothing without the settled folder check,
   after Quit, after an unclean end or once the owner took the connector over.
-  `Answered` looks again after a command.
+  Without the settled check no later look at a file mark gives the connection of
+  an earlier run back either. `Answered` looks again after a command.
 - The desktop can say that a core is the successor of one that was lost in the
   same run of the app and whose end it saw. That launch resumes although the run
   did not end cleanly; consent, the running record and every other rule still
