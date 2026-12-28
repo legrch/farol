@@ -8,9 +8,11 @@ import (
 	"os"
 	"reflect"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -47,13 +49,14 @@ type ownerRun struct {
 func ownerComposed(rights Rights) *ownerRun {
 	r := &ownerRun{run: &run{tasks: &scripted{}, grants: &granting{sandbox: "workspace-write"}, slot: &connector{}}, owned: &ownerScript{}}
 	r.ingress = New(Config{Rights: rights, Grants: r.grants, Budget: deadlines(),
-		Tasks: func() (Tasks, error) { return r.tasks, nil },
-		Owner: func() (Owned, error) { r.opened++; return r.owned, r.opening },
+		Open: unopened, Ways: struct{ capability.HandoffOwners }{},
 		Retire: func(ctx context.Context, join func(context.Context) bool) error {
 			r.retired.Add(1)
 			join(ctx)
 			return nil
 		}})
+	r.ingress.tasks = func() (Tasks, error) { return r.tasks, nil }
+	r.ingress.owned = sync.OnceValues(func() (Owned, error) { r.opened++; return r.owned, r.opening })
 	return r
 }
 
@@ -186,6 +189,29 @@ func TestTheEndOfTheRunEndsWhatTheOwnerOpened(t *testing.T) {
 	}
 	if err := r.ingress.Retire(context.Background()); err != nil || r.retired.Load() != 1 {
 		t.Fatal(err, r.retired.Load())
+	}
+}
+
+// What the opening of the lifetime said is kept, and one without its ports serves
+// nothing.
+func TestAFailedOpeningIsKept(t *testing.T) {
+	for name, c := range map[string]struct {
+		err    error
+		status string
+	}{"unproved": {task.ErrState, "unknown"}, "refused": {task.ErrUnavailable, "unavailable"}, "without ports": {nil, "unavailable"}} {
+		opens := 0
+		ingress := New(Config{Rights: Rights{See: true}, Grants: &granting{}, Budget: deadlines(), Ways: struct{ capability.HandoffOwners }{},
+			Open:   func() (handoffsvc.Dependencies, error) { opens++; return handoffsvc.Dependencies{}, c.err },
+			Retire: func(context.Context, func(context.Context) bool) error { return nil }})
+		for range 2 {
+			said(t, call(t, ingress.Methods(nil, (&connector{}).slot()), "task.handoff.list", "", struct{}{}, nil), c.status, map[string]string{"unknown": "TASK_OUTCOME_UNKNOWN", "unavailable": "TASK_UNAVAILABLE"}[c.status])
+			if out := call(t, ingress.OwnerMethods(), "task.owner.list", "", struct{}{}, nil); out.Status != c.status {
+				t.Fatal(name, out.Status, out.Code)
+			}
+		}
+		if opens != 2 {
+			t.Fatal(name, "opened", opens)
+		}
 	}
 }
 

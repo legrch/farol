@@ -32,6 +32,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	storeport "github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
+	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	"github.com/legrch/farol/apps/engine/modules/task/contracts/thread"
 	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
@@ -332,7 +333,7 @@ func TestNativeCodexReadCloseTellsEveryFailure(t *testing.T) {
 	left := errors.New("the handoff left a call")
 	f.run.handoff = handoffdesktop.New(handoffdesktop.Config{Rights: handoffdesktop.Rights{See: true},
 		Grants: struct{ capability.HandoffGrants }{}, Budget: budget.New(time.Now, context.WithDeadline),
-		Tasks:  func() (handoffdesktop.Tasks, error) { return nil, task.ErrUnavailable },
+		Open:   func() (handoffsvc.Dependencies, error) { return handoffsvc.Dependencies{}, task.ErrUnavailable },
 		Retire: func(context.Context, func(context.Context) bool) error { return left }})
 	if err := f.close(); !errors.Is(err, left) || !errors.Is(err, task.ErrUnknown) {
 		t.Fatal("a failure of the end was lost", err)

@@ -18,6 +18,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
+	"github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -167,14 +168,20 @@ type run struct {
 func composed(rights Rights) *run {
 	r := &run{tasks: &scripted{}, grants: &granting{sandbox: "workspace-write"}, slot: &connector{}}
 	r.ingress = New(Config{Rights: rights, Grants: r.grants, Budget: deadlines(),
-		Tasks: func() (Tasks, error) { r.opened++; return r.tasks, nil },
+		Open: unopened,
 		Retire: func(ctx context.Context, join func(context.Context) bool) error {
 			r.retired.Add(1)
 			join(ctx)
 			return nil
 		}})
+	if r.ingress != nil {
+		r.ingress.tasks = sync.OnceValues(func() (Tasks, error) { r.opened++; return r.tasks, nil })
+	}
 	return r
 }
+
+// unopened opens a lifetime without ports, over which nothing is served.
+func unopened() (handoffsvc.Dependencies, error) { return handoffsvc.Dependencies{}, nil }
 
 func (r *run) methods() map[string]envelope.Method { return r.ingress.Methods(nil, r.slot.slot()) }
 
@@ -218,10 +225,10 @@ func TestNothingIsServedWithoutTheRightToSee(t *testing.T) {
 			t.Fatal(name, "something ran", err)
 		}
 	}
-	full := Config{Rights: Rights{See: true}, Grants: &granting{}, Budget: deadlines(), Tasks: func() (Tasks, error) { return nil, nil },
+	full := Config{Rights: Rights{See: true}, Grants: &granting{}, Budget: deadlines(), Open: unopened,
 		Retire: func(context.Context, func(context.Context) bool) error { return nil }}
 	for name, without := range map[string]func(*Config){
-		"grants": func(c *Config) { c.Grants = nil }, "tasks": func(c *Config) { c.Tasks = nil },
+		"grants": func(c *Config) { c.Grants = nil }, "opening": func(c *Config) { c.Open = nil },
 		"budget": func(c *Config) { c.Budget = nil }, "retire": func(c *Config) { c.Retire = nil },
 	} {
 		c := full
@@ -801,6 +808,17 @@ func TestRetireThatCannotJoinAReadTellsWhatItsEndSaidAndStillEndsTheLifetime(t *
 	}
 }
 
+// working is a scratch that shows how it was released.
+type working struct{ closed []store.SelectedJoins }
+
+func (w *working) Open(context.Context) (store.SelectedScratch, error) {
+	return store.SelectedScratch{}, nil
+}
+func (w *working) Close(_ context.Context, joins store.SelectedJoins) error {
+	w.closed = append(w.closed, joins)
+	return nil
+}
+
 // shutting is a lifetime that shows its one end.
 type shutting struct{ shut chan struct{} }
 
@@ -810,12 +828,12 @@ func (s *shutting) Close(context.Context) error { close(s.shut); return nil }
 // released as joined.
 func TestTheScratchOfACallThatWasNotJoinedIsNotCalledJoined(t *testing.T) {
 	directory, lifetime := &working{}, &shutting{shut: make(chan struct{})}
-	shared := NewShared(directory, func() (*shutting, error) { return lifetime, nil })
+	shared := profile.NewShared(directory, func() (*shutting, error) { return lifetime, nil }, context.WithTimeout)
 	held, release := make(chan struct{}), make(chan struct{})
 	defer close(release)
 	tasks := &scripted{during: func(capability.HandoffCaller) { close(held); <-release }}
-	ingress := New(Config{Rights: Rights{See: true}, Grants: &granting{}, Budget: deadlines(), Retire: shared.Retire,
-		Tasks: func() (Tasks, error) { _, err := shared.Open(); return tasks, err }})
+	ingress := New(Config{Rights: Rights{See: true}, Grants: &granting{}, Budget: deadlines(), Retire: shared.Retire, Open: unopened})
+	ingress.tasks = func() (Tasks, error) { _, err := shared.Open(); return tasks, err }
 	ingress.total = 50 * time.Millisecond
 	methods := ingress.Methods(nil, (&connector{}).slot())
 	go func() {

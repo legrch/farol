@@ -58,10 +58,10 @@ type Slot struct {
 type Config struct {
 	Rights Rights
 	Grants capability.HandoffGrants
-	// Tasks opens the lifetime on the first call.
-	Tasks func() (Tasks, error)
-	// Owner opens the same lifetime for the owner's own methods, nil without them.
-	Owner  func() (Owned, error)
+	// Open opens the lifetime on the first call and answers its ports.
+	Open func() (handoffsvc.Dependencies, error)
+	// Ways are for the owner's own methods over the same lifetime, nil without them.
+	Ways   capability.HandoffOwners
 	Budget *budget.Capability
 	// Retire ends the lifetime that was opened, if one was, and then asks join
 	// whether every call has returned.
@@ -97,13 +97,27 @@ type Ingress struct {
 
 // New is nil without the right to see and without the owner's methods.
 func New(c Config) *Ingress {
-	if !c.Rights.See && c.Owner == nil || c.Grants == nil || c.Tasks == nil || c.Budget == nil || c.Retire == nil {
+	if !c.Rights.See && c.Ways == nil || c.Grants == nil || c.Open == nil || c.Budget == nil || c.Retire == nil {
 		return nil
 	}
-	g := &Ingress{rights: c.Rights, grants: c.Grants, tasks: sync.OnceValues(c.Tasks), budget: c.Budget, retire: c.Retire,
+	g := &Ingress{rights: c.Rights, grants: c.Grants, budget: c.Budget, retire: c.Retire,
 		total: retireBudget, patience: changeBudget}
-	if c.Owner != nil {
-		g.owned = sync.OnceValues(c.Owner)
+	g.tasks = sync.OnceValues(func() (Tasks, error) {
+		d, err := c.Open()
+		if err != nil {
+			return nil, err
+		}
+		d.Lifetime = handoffsvc.Patient(d.Lifetime, c.Budget)
+		return handoffsvc.New(d)
+	})
+	if c.Ways != nil {
+		g.owned = sync.OnceValues(func() (Owned, error) {
+			d, err := c.Open()
+			if err != nil {
+				return nil, err
+			}
+			return handoffsvc.NewOwner(d, c.Ways)
+		})
 	}
 	return g
 }
@@ -196,6 +210,28 @@ func (u *underWay) drained() <-chan struct{} {
 		close(u.empty)
 	}
 	return u.empty
+}
+
+// await is true once done is closed. One already closed wins over an ended ctx.
+func await(ctx context.Context, done <-chan struct{}) bool {
+	if closed(done) {
+		return true
+	}
+	select {
+	case <-done:
+		return true
+	case <-ctx.Done():
+		return closed(done)
+	}
+}
+
+func closed(done <-chan struct{}) bool {
+	select {
+	case <-done:
+		return true
+	default:
+		return false
+	}
 }
 
 func (g *Ingress) enter(effect bool) bool {
@@ -334,7 +370,7 @@ func (g *Ingress) handle(name, shape string, effect bool, slot Slot, run operati
 			return failure(task.ErrUnavailable)
 		}
 		tasks, err := g.tasks()
-		if unproved(err) {
+		if task.Unproved(err) {
 			// The journal may hold the change this one repeats.
 			return failure(task.ErrUnknown)
 		}

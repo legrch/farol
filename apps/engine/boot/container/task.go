@@ -300,7 +300,7 @@ type taskArea struct {
 	read delegation.ReadLaunch
 
 	codex  assembly.Once[taskCodex]
-	shared assembly.Once[*handoffdesktop.Shared[*TaskProfile]]
+	shared assembly.Once[*profilesvc.Shared[*TaskProfile]]
 	reads  assembly.Once[*selection.Service]
 }
 
@@ -339,12 +339,12 @@ func (a *taskArea) codexOf() taskCodex {
 }
 
 // sharedLifetime is the run's one Task lifetime and its scratch.
-func (a *taskArea) sharedLifetime() *handoffdesktop.Shared[*TaskProfile] {
-	return a.shared.Get(func() *handoffdesktop.Shared[*TaskProfile] {
+func (a *taskArea) sharedLifetime() *profilesvc.Shared[*TaskProfile] {
+	return a.shared.Get(func() *profilesvc.Shared[*TaskProfile] {
 		qualified, chats, clients := a.owned.profile, a.owned.conversations, a.codexOf().native.Clients
-		return handoffdesktop.NewShared(scratch.Selected{Resource: scratch.New(a.read.TrustedTemp)}, func() (*TaskProfile, error) {
+		return profilesvc.NewShared(scratch.Selected{Resource: scratch.New(a.read.TrustedTemp)}, func() (*TaskProfile, error) {
 			return OpenTaskProfile(qualified, chats.Peer(), chats.Owner(), chats, clients)
-		})
+		}, context.WithTimeout)
 	})
 }
 

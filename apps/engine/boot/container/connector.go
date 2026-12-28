@@ -48,8 +48,10 @@ import (
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
+	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	routesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/route"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
+	tasksvc "github.com/legrch/farol/apps/engine/modules/task/app/services/task"
 	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
 	handoffdesktop "github.com/legrch/farol/apps/engine/modules/task/desktop/handoff"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
@@ -276,21 +278,19 @@ func (a *taskArea) handoff(measured func() *wire.TaskSourceControls) *handoffdes
 		Verifier: a.codexOf().native.Verifier, Now: a.codexOf().read.Now, See: a.read.Handoff.See, Control: a.read.Handoff.Control,
 		Retained: new(publicationpeer.Retained)}
 	deadlines := budget.New(time.Now, context.WithDeadline)
-	turns := handoffdesktop.Turns{Fingerprint: intent.Fingerprint, Progress: progress.NewProgress, Budget: deadlines}
-	over := func(p *TaskProfile) handoffsvc.Dependencies {
-		return handoffsvc.Dependencies{
-			Origin:  clientport.ProfileOrigin{ProfileID: chats.Peer().ProfileId, BackendGeneration: chats.Peer().BackendGeneration, OwnerID: chats.Owner()},
-			Journal: delegation.Held(p, func(p *TaskProfile) repo.ProfileJournal { return p.journal }), Grants: grants,
-			Revisions: codexclient.Revisions{}, IDs: id.Random{}, Clock: systemclock.System{}}
-	}
+	turns := tasksvc.Turns{Fingerprint: intent.Fingerprint, Progress: progress.NewProgress, Budget: deadlines}
 	return handoffdesktop.New(handoffdesktop.Config{Rights: handoffdesktop.Rights(a.read.Handoff), Grants: grants, Budget: deadlines, Retire: shared.Retire,
-		Tasks: func() (handoffdesktop.Tasks, error) {
+		Ways: publicationpeer.Owners{Grants: grants, Measured: publicationpeer.Measured(measured)},
+		Open: func() (none handoffsvc.Dependencies, err error) {
 			p, err := shared.Open()
-			return handoffdesktop.Served(p.service(), err, turns, over(p))
-		},
-		Owner: func() (handoffdesktop.Owned, error) {
-			p, err := shared.Open()
-			return handoffdesktop.ServedOwner(p.service(), err, turns, over(p), publicationpeer.Owners{Grants: grants, Measured: publicationpeer.Measured(measured)})
+			if err != nil {
+				return none, err
+			}
+			served, err := profilesvc.NewHandoff(p.service(), turns.Build)
+			return handoffsvc.Dependencies{
+				Origin:  clientport.ProfileOrigin{ProfileID: chats.Peer().ProfileId, BackendGeneration: chats.Peer().BackendGeneration, OwnerID: chats.Owner()},
+				Journal: delegation.Held(p, func(p *TaskProfile) repo.ProfileJournal { return p.journal }), Lifetime: served, Grants: grants,
+				Revisions: codexclient.Revisions{}, IDs: id.Random{}, Clock: systemclock.System{}}, err
 		}})
 }
 

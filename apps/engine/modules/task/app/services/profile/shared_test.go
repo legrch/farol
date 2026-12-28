@@ -1,4 +1,4 @@
-package handoff
+package profile
 
 import (
 	"context"
@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
-	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -20,6 +19,15 @@ func returned(context.Context) bool { return true }
 func joinedAll[L Lifetime](shared *Shared[L]) func(context.Context) error {
 	return func(ctx context.Context) error { return shared.Retire(ctx, returned) }
 }
+
+// opening is how a composition says whether its opening was plainly refused.
+type opening struct {
+	code    string
+	refused bool
+}
+
+func (o *opening) Error() string { return o.code }
+func (o *opening) Refused() bool { return o.refused }
 
 type ending struct {
 	closes int
@@ -49,7 +57,7 @@ func (w *working) Close(_ context.Context, joins store.SelectedJoins) error {
 func TestOneLifetimeAndOneScratchServeBothUsers(t *testing.T) {
 	directory, lifetime := &working{}, &ending{}
 	opens := 0
-	shared := NewShared(directory, func() (*ending, error) { opens++; return lifetime, nil })
+	shared := NewShared(directory, func() (*ending, error) { opens++; return lifetime, nil }, context.WithTimeout)
 	var both sync.WaitGroup
 	for range 8 {
 		both.Add(1)
@@ -86,7 +94,7 @@ func TestOneLifetimeAndOneScratchServeBothUsers(t *testing.T) {
 
 func TestAClientThatMayRunOnIsNotCalledJoined(t *testing.T) {
 	directory, lifetime := &working{}, &ending{err: task.ErrUnknown}
-	shared := NewShared(directory, func() (*ending, error) { return lifetime, task.ErrState })
+	shared := NewShared(directory, func() (*ending, error) { return lifetime, task.ErrState }, context.WithTimeout)
 	// A lifetime answered beside an error is still ended.
 	if got, err := shared.Open(); got != lifetime || err != task.ErrState {
 		t.Fatal(got, err)
@@ -134,7 +142,7 @@ func retiredWithin(t *testing.T, retire func(context.Context) error) error {
 func TestRetireDoesNotWaitForAStalledOpeningAndTheOpenerEndsWhatArrives(t *testing.T) {
 	directory, lifetime := &working{}, &stalled{}
 	entered, release := make(chan struct{}), make(chan struct{})
-	shared := NewShared(directory, func() (*stalled, error) { close(entered); <-release; return lifetime, nil })
+	shared := NewShared(directory, func() (*stalled, error) { close(entered); <-release; return lifetime, nil }, context.WithTimeout)
 	opened := make(chan error, 2)
 	go func() { _, err := shared.Open(); opened <- err }()
 	<-entered
@@ -161,7 +169,7 @@ func TestRetireDoesNotWaitForAStalledEndOrScratch(t *testing.T) {
 	lifetime := &stalled{entered: make(chan struct{}), release: make(chan struct{})}
 	defer close(lifetime.release)
 	directory := &working{}
-	shared := NewShared(directory, func() (*stalled, error) { return lifetime, nil })
+	shared := NewShared(directory, func() (*stalled, error) { return lifetime, nil }, context.WithTimeout)
 	if _, err := shared.Open(); err != nil {
 		t.Fatal(err)
 	}
@@ -170,7 +178,7 @@ func TestRetireDoesNotWaitForAStalledEndOrScratch(t *testing.T) {
 	}
 	held := &holding{entered: make(chan struct{}), release: make(chan struct{})}
 	defer close(held.release)
-	stuck := NewShared(held, func() (*stalled, error) { return nil, nil })
+	stuck := NewShared(held, func() (*stalled, error) { return nil, nil }, context.WithTimeout)
 	go func() { _, _ = stuck.Scratch().Open(context.Background()) }()
 	<-held.entered
 	if err := retiredWithin(t, joinedAll(stuck)); err != nil {
@@ -197,14 +205,14 @@ func TestRetireTellsAnOpeningItCannotCallRefused(t *testing.T) {
 		err     error
 		unknown bool
 	}{
-		"refused":     {&delegation.Failure{Code: "TASK_RUNTIME_UNAVAILABLE"}, false},
+		"refused":     {&opening{"TASK_RUNTIME_UNAVAILABLE", true}, false},
 		"unavailable": {task.ErrUnavailable, false},
-		"unknown":     {&delegation.Failure{Code: "TASK_RUNTIME_OUTCOME_UNKNOWN"}, true},
-		"refused over a journal that did not close": {errors.Join(&delegation.Failure{Code: "TASK_RUNTIME_OWNER_UNAVAILABLE"}, task.ErrUnknown), true},
+		"unknown":     {&opening{"TASK_RUNTIME_OUTCOME_UNKNOWN", false}, true},
+		"refused over a journal that did not close": {errors.Join(&opening{"TASK_RUNTIME_OWNER_UNAVAILABLE", true}, task.ErrUnknown), true},
 		"anything else": {task.ErrState, true},
 	} {
 		directory := &working{}
-		shared := NewShared(directory, func() (*ending, error) { return nil, c.err })
+		shared := NewShared(directory, func() (*ending, error) { return nil, c.err }, context.WithTimeout)
 		if _, err := shared.Open(); err != c.err {
 			t.Fatal(name, err)
 		}
@@ -222,8 +230,8 @@ func TestRetireTellsAnOpeningItCannotCallRefused(t *testing.T) {
 func TestRetireOpensNothingAndFailuresAreKept(t *testing.T) {
 	directory := &working{err: task.ErrState}
 	opens := 0
-	refused := &delegation.Failure{Code: "TASK_RUNTIME_UNAVAILABLE"}
-	shared := NewShared(directory, func() (*ending, error) { opens++; return nil, refused })
+	refused := &opening{"TASK_RUNTIME_UNAVAILABLE", true}
+	shared := NewShared(directory, func() (*ending, error) { opens++; return nil, refused }, context.WithTimeout)
 	for range 2 {
 		if got, err := shared.Open(); got != nil || err != error(refused) {
 			t.Fatal(got, err)
@@ -235,7 +243,7 @@ func TestRetireOpensNothingAndFailuresAreKept(t *testing.T) {
 	if opens != 1 || directory.opens != 1 {
 		t.Fatal("a failed opening was tried again", opens, directory.opens)
 	}
-	untouched := NewShared(&working{}, func() (*ending, error) { t.Fatal("opened to retire"); return nil, nil })
+	untouched := NewShared(&working{}, func() (*ending, error) { t.Fatal("opened to retire"); return nil, nil }, context.WithTimeout)
 	for _, s := range []*Shared[*ending]{shared, untouched} {
 		if err := s.Retire(context.Background(), returned); err != nil {
 			t.Fatal(err)

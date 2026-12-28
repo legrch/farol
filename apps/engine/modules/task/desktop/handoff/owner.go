@@ -10,9 +10,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -28,23 +26,6 @@ const (
 type Owned interface {
 	List(context.Context) ([]handoffsvc.OwnedRow, error)
 	Stop(context.Context, handoffsvc.OwnerStop) (*handoffsvc.StopResult, error)
-}
-
-// ServedOwner is Served for the owner.
-func ServedOwner(lifetime *profile.Service, failure error, turns Turns, d handoffsvc.Dependencies, ways capability.HandoffOwners) (Owned, error) {
-	if failure != nil {
-		return nil, failure
-	}
-	served, err := profile.NewHandoff(lifetime, turns.Build)
-	if err != nil {
-		return nil, err
-	}
-	d.Lifetime = served
-	owned, err := handoffsvc.NewOwner(d, ways)
-	if err != nil {
-		return nil, err
-	}
-	return owned, nil
 }
 
 // OwnerMethods are for the host pipe and no other: the connector serves a closed
@@ -71,7 +52,7 @@ func (g *Ingress) own(effect bool, run func(Owned) (*envelope.Outcome, error)) (
 	}
 	defer g.leave(effect)
 	owned, err := g.owned()
-	if unproved(err) {
+	if task.Unproved(err) {
 		// The journal may hold the change this one repeats.
 		return failure(task.ErrUnknown)
 	}

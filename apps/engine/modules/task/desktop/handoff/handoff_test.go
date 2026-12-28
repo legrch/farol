@@ -21,6 +21,7 @@ import (
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
+	tasksvc "github.com/legrch/farol/apps/engine/modules/task/app/services/task"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	providerclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/id"
@@ -196,7 +197,7 @@ func journal(t *testing.T) *taskrepo.Profile {
 type engine struct {
 	codex       *server
 	publication *approved
-	shared      *Shared[*owned]
+	shared      *profile.Shared[*owned]
 	ingress     *Ingress
 	methods     map[string]envelope.Method
 	opens       int
@@ -216,12 +217,12 @@ func running(t *testing.T) *engine {
 		Capabilities: task.Capabilities{Create: true, Continue: true, Message: true, Cancel: true},
 	}}
 	var kept *taskrepo.Profile
-	e.shared = NewShared(nil, func() (*owned, error) {
+	e.shared = profile.NewShared(nil, func() (*owned, error) {
 		e.opens++
 		kept = journal(t)
 		return &owned{profile.New(profile.Dependencies{OwnerID: "owner", ProfileID: "profile", BackendGeneration: "generation",
 			Bound: func() bool { return true }, Journal: kept, Clients: e.publication, Gate: &sync.Mutex{}, Closed: &atomic.Bool{}, Missing: func(v any) bool { return v == nil }})}, nil
-	})
+	}, context.WithTimeout)
 	leased := func(write bool) func(context.Context) (time.Time, func(context.Context) error, error) {
 		return func(context.Context) (time.Time, func(context.Context) error, error) {
 			e.writes, e.lease = append(e.writes, write), time.Now().Add(20*time.Second)
@@ -229,10 +230,14 @@ func running(t *testing.T) *engine {
 		}
 	}
 	e.ingress = New(Config{Rights: Rights{See: true, Control: true}, Grants: e.publication, Budget: deadlines(), Retire: e.shared.Retire,
-		Tasks: func() (Tasks, error) {
+		Open: func() (none handoffsvc.Dependencies, err error) {
 			lifetime, err := e.shared.Open()
-			return Served(lifetime.service, err, Turns{Fingerprint: intent.Fingerprint, Progress: providerclient.NewProgress, Budget: deadlines()},
-				handoffsvc.Dependencies{Origin: e.publication.grant.Origin, Journal: kept, Grants: e.publication, Revisions: e.publication, IDs: id.Random{}, Clock: e.publication})
+			if err != nil {
+				return none, err
+			}
+			served, err := profile.NewHandoff(lifetime.service, tasksvc.Turns{Fingerprint: intent.Fingerprint, Progress: providerclient.NewProgress, Budget: deadlines()}.Build)
+			return handoffsvc.Dependencies{Origin: e.publication.grant.Origin, Journal: kept, Lifetime: served,
+				Grants: e.publication, Revisions: e.publication, IDs: id.Random{}, Clock: e.publication}, err
 		}})
 	e.methods = e.ingress.Methods(nil, Slot{Read: leased(false), Write: leased(true), Published: func(context.Context) error { return nil }})
 	t.Cleanup(func() { _ = e.ingress.Retire(context.Background()) })
@@ -356,7 +361,7 @@ func TestAChangeThatWaitsForItsTurnEndsWithItsConnector(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, err := profile.NewHandoff(lifetime.service, Turns{Budget: deadlines()}.Build)
+	other, err := profile.NewHandoff(lifetime.service, tasksvc.Turns{Budget: deadlines()}.Build)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -462,50 +467,5 @@ func TestATaskIsCreatedAndReadThroughTheSharedLifetime(t *testing.T) {
 	}
 	if _, err := shared.Open(); err != task.ErrUnavailable {
 		t.Fatal("the lifetime reopened", err)
-	}
-}
-
-// blind cannot look for the turn of a lost start.
-type blind struct {
-	clientport.ProfileClient
-	clientport.Provider
-}
-
-func (blind) Observe(context.Context, task.Binding, task.Reference) (clientport.Observation, error) {
-	return clientport.Observation{}, nil
-}
-
-func TestBuildNeedsTheOriginalClientAndResumesNothing(t *testing.T) {
-	turns := Turns{Fingerprint: intent.Fingerprint, Progress: providerclient.NewProgress, Budget: deadlines()}
-	for name, build := range map[string]func() (capability.HandoffTurn, error){
-		"a client that cannot read a turn": func() (capability.HandoffTurn, error) {
-			return turns.Build(nil, &struct{ clientport.ProfileClient }{}, nil, false)
-		},
-		"a client that cannot find a lost turn": func() (capability.HandoffTurn, error) {
-			return turns.Build(nil, blind{}, nil, false)
-		},
-		"no budget": func() (capability.HandoffTurn, error) {
-			return Turns{}.Build(nil, &providerStub{}, nil, false)
-		},
-		"no route": func() (capability.HandoffTurn, error) { return turns.Build(nil, &providerStub{}, nil, true) },
-	} {
-		if built, err := build(); built != nil || err == nil {
-			t.Fatal(name, built, err)
-		}
-	}
-	if receipt, err := (turn{}).Apply(context.Background(), capability.HandoffEffect{Action: task.Resume}); err != task.ErrUnsupported || receipt != (task.Receipt{}) {
-		t.Fatal(receipt, err)
-	}
-}
-
-func TestServedKeepsTheFailureOfTheOpening(t *testing.T) {
-	if tasks, err := Served(nil, task.ErrState, Turns{}, handoffsvc.Dependencies{}); tasks != nil || err != task.ErrState {
-		t.Fatal(tasks, err)
-	}
-	if tasks, err := Served(nil, nil, Turns{}, handoffsvc.Dependencies{}); tasks != nil || err == nil {
-		t.Fatal("a service without a lifetime", tasks, err)
-	}
-	if tasks, err := Served(&profile.Service{}, nil, Turns{}, handoffsvc.Dependencies{}); tasks != nil || err == nil {
-		t.Fatal("a service without its ports", tasks, err)
 	}
 }

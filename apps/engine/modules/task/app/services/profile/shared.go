@@ -1,14 +1,23 @@
-package handoff
+package profile
 
 import (
 	"context"
 	"errors"
 	"fmt"
-	"sync"
+	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
+
+// lateBudget is what the end of a lifetime gets that arrived after Retire.
+const lateBudget = 9 * time.Second
+
+// gate is a lock held by filling it.
+type gate chan struct{}
+
+func (g gate) lock()   { g <- struct{}{} }
+func (g gate) unlock() { <-g }
 
 // Lifetime is what the shared owner ends.
 type Lifetime interface {
@@ -23,8 +32,10 @@ type Lifetime interface {
 type Shared[L Lifetime] struct {
 	directory store.SelectedDirectory
 	open      func() (L, error)
+	timeout   func(context.Context, time.Duration) (context.Context, context.CancelFunc)
 
-	mu sync.Mutex
+	// mu guards the rest.
+	mu gate
 	// opening is closed once lifetime and err hold the answer of the one
 	// opening. Nothing is opened under mu: a filesystem that stalls must not
 	// hold the end of the run.
@@ -45,31 +56,32 @@ type Shared[L Lifetime] struct {
 	missing    error
 }
 
-// NewShared opens nothing.
-func NewShared[L Lifetime](directory store.SelectedDirectory, open func() (L, error)) *Shared[L] {
-	return &Shared[L]{directory: directory, open: open}
+// NewShared opens nothing. timeout is context.WithTimeout, injected because this
+// layer may not reach it.
+func NewShared[L Lifetime](directory store.SelectedDirectory, open func() (L, error), timeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)) *Shared[L] {
+	return &Shared[L]{directory: directory, open: open, timeout: timeout, mu: make(gate, 1)}
 }
 
 // Open answers the lifetime, opening it on the first call. A failed opening is
 // not tried again, and nothing opens after Retire. A lifetime answered beside an
 // error is still retired.
 func (s *Shared[L]) Open() (L, error) {
-	s.mu.Lock()
+	s.mu.lock()
 	opening, ended := s.opening, s.ended
 	first := opening == nil && !ended
 	if first {
 		opening = make(chan struct{})
 		s.opening = opening
 	}
-	s.mu.Unlock()
+	s.mu.unlock()
 	switch {
 	case first:
 		s.original(opening)
 	case !ended:
 		<-opening
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.mu.lock()
+	defer s.mu.unlock()
 	if s.ended {
 		var none L
 		return none, task.ErrUnavailable
@@ -81,14 +93,14 @@ func (s *Shared[L]) Open() (L, error) {
 // got: nobody else can.
 func (s *Shared[L]) original(opening chan struct{}) {
 	lifetime, err := s.open()
-	s.mu.Lock()
+	s.mu.lock()
 	s.lifetime, s.err = lifetime, err
 	close(opening)
 	abandoned := s.abandoned
-	s.mu.Unlock()
+	s.mu.unlock()
 	var none L
 	if abandoned && lifetime != none {
-		ctx, cancel := context.WithTimeout(context.Background(), retireBudget)
+		ctx, cancel := s.timeout(context.Background(), lateBudget)
 		defer cancel()
 		_ = lifetime.Close(ctx) // Retire already told that it may run on.
 	}
@@ -101,9 +113,9 @@ func (s *Shared[L]) original(opening chan struct{}) {
 func (s *Shared[L]) Retire(ctx context.Context, join func(context.Context) bool) error {
 	err := s.end(ctx)
 	if !join(ctx) {
-		s.mu.Lock()
+		s.mu.lock()
 		s.undrained = true
-		s.mu.Unlock()
+		s.mu.unlock()
 		err = errors.Join(task.ErrUnknown, err)
 	}
 	return err
@@ -111,33 +123,33 @@ func (s *Shared[L]) Retire(ctx context.Context, join func(context.Context) bool)
 
 // end takes no further opening and ends what the one opening made.
 func (s *Shared[L]) end(ctx context.Context) error {
-	s.mu.Lock()
+	s.mu.lock()
 	s.ended = true
 	opening := s.opening
-	s.mu.Unlock()
+	s.mu.unlock()
 	if opening == nil {
 		return nil
 	}
 	if !await(ctx, opening) {
-		s.mu.Lock()
+		s.mu.lock()
 		// The opener stores and closes under mu, so exactly one of both ends
 		// what it got.
 		if !closed(opening) {
 			s.abandoned, s.left = true, true
-			s.mu.Unlock()
+			s.mu.unlock()
 			return task.ErrUnknown
 		}
-		s.mu.Unlock()
+		s.mu.unlock()
 	}
-	s.mu.Lock()
+	s.mu.lock()
 	lifetime, failed := s.lifetime, s.err
-	s.mu.Unlock()
+	s.mu.unlock()
 	var lost error
-	if unproved(failed) {
+	if task.Unproved(failed) {
 		lost = fmt.Errorf("%w: opening: %w", task.ErrUnknown, failed)
-		s.mu.Lock()
+		s.mu.lock()
 		s.left = true // What it left open was never closed.
-		s.mu.Unlock()
+		s.mu.unlock()
 	}
 	var none L
 	if lifetime == none {
@@ -155,26 +167,14 @@ func (s *Shared[L]) end(ctx context.Context) error {
 		err = <-result
 	}
 	if err != nil {
-		s.mu.Lock()
+		s.mu.lock()
 		s.left = true
-		s.mu.Unlock()
+		s.mu.unlock()
 	}
 	if lost != nil {
 		return errors.Join(lost, err)
 	}
 	return err
-}
-
-// unproved says that an opening may have left something open or half written:
-// only a plain refusal of the opening says that it did not.
-func unproved(err error) bool {
-	if err == nil || err == task.ErrUnavailable {
-		return false
-	}
-	// A composition failure says itself whether it is one. A joined or a
-	// foreign error says nothing.
-	refusal, says := err.(interface{ Refused() bool })
-	return !says || !refusal.Refused()
 }
 
 // await is true once done is closed. One already closed wins over an ended ctx.
@@ -208,9 +208,9 @@ type scratch[L Lifetime] struct{ shared *Shared[L] }
 
 func (d scratch[L]) Open(ctx context.Context) (store.SelectedScratch, error) {
 	s := d.shared
-	s.mu.Lock()
+	s.mu.lock()
 	if s.ended {
-		s.mu.Unlock()
+		s.mu.unlock()
 		return store.SelectedScratch{}, task.ErrUnavailable
 	}
 	scratching := s.scratching
@@ -219,19 +219,19 @@ func (d scratch[L]) Open(ctx context.Context) (store.SelectedScratch, error) {
 		scratching = make(chan struct{})
 		s.scratching = scratching
 	}
-	s.mu.Unlock()
+	s.mu.unlock()
 	if first {
 		// The directory outlives the call that happened to open it.
 		root, err := s.directory.Open(context.WithoutCancel(ctx))
-		s.mu.Lock()
+		s.mu.lock()
 		s.scratch, s.missing = root, err
 		close(scratching)
-		s.mu.Unlock()
+		s.mu.unlock()
 	} else if !await(ctx, scratching) {
 		return store.SelectedScratch{}, task.ErrUnavailable
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.mu.lock()
+	defer s.mu.unlock()
 	return s.scratch, s.missing
 }
 
@@ -240,9 +240,9 @@ func (d scratch[L]) Open(ctx context.Context) (store.SelectedScratch, error) {
 // own.
 func (d scratch[L]) Close(ctx context.Context, joins store.SelectedJoins) error {
 	s := d.shared
-	s.mu.Lock()
+	s.mu.lock()
 	joins.OriginalClientExit = joins.OriginalClientExit && !s.left
 	joins.ReadHandlersDrained = joins.ReadHandlersDrained && !s.undrained
-	s.mu.Unlock()
+	s.mu.unlock()
 	return s.directory.Close(ctx, joins)
 }
