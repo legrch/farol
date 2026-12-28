@@ -71,9 +71,10 @@ func (s attachedSlot) Attachment() *Parts { return s.parts }
 
 func TestSlotRouteReadsTheSlotsRouteOfTheMoment(t *testing.T) {
 	native := &struct{ store.Workspace }{}
-	parts := &Parts{Route: &execution.Route{Workspace: native}}
-	over, selected := SlotRoute(attachedSlot{parts})
-	if over != store.Workspace(native) || selected() != parts.Route {
+	scratch := &struct{ store.ScratchReader }{}
+	parts := &Parts{Route: &execution.Route{Workspace: native}, Scratch: scratch}
+	over, fixture, selected := SlotRoute(attachedSlot{parts})
+	if over != store.Workspace(native) || fixture != store.ScratchReader(scratch) || selected() != parts.Route {
 		t.Fatal("route", over)
 	}
 	parts.Route = &execution.Route{}

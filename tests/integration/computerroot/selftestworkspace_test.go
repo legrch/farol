@@ -138,7 +138,7 @@ func TestSelfTestWorkspaceCallsAreBoundToCurrentConnector(t *testing.T) {
 	editRun(run, func(f *selftestsvc.RunFixture) { f.FixtureFileHash = selfTestFileHash(selfTestFileAfter) })
 	editRun(run, func(f *selftestsvc.RunFixture) { f.FixtureEditStarted, f.FixtureOperation = true, "original-edit" })
 	native := &selfTestWorkspaceNative{selfTestReadNative: &selfTestReadNative{Files: s.root.native}}
-	connectorSlotHandle(t, s).Attachment().Route.Workspace, s.root.native = native, native
+	slotServes(t, s, native)
 	ids, _ := selfTestIDsV2(run.Operation())
 	plan := selfTestPlanFor(s, connectorSlotHandle(t, s), run.Workspace(), ids, run)
 	for _, check := range []struct{ name, call string }{{"catalogue", ids.Catalogue}, {"bootstrap", ids.Bootstrap}, {"list", ids.List}, {"read", ids.Read}} {
@@ -167,7 +167,7 @@ func TestSelfTestCatalogueFailsWhenItsWorkspaceIsRefused(t *testing.T) {
 	editRun(run, func(f *selftestsvc.RunFixture) { f.FixtureFileHash = selfTestFileHash(selfTestFileAfter) })
 	editRun(run, func(f *selftestsvc.RunFixture) { f.FixtureEditStarted, f.FixtureOperation = true, "original-edit" })
 	native := &selfTestWorkspaceNative{selfTestReadNative: &selfTestReadNative{Files: s.root.native}, refuseRoot: true}
-	connectorSlotHandle(t, s).Attachment().Route.Workspace, s.root.native = native, native
+	slotServes(t, s, native)
 	ids, _ := selfTestIDsV2(run.Operation())
 	plan := selfTestPlanFor(s, connectorSlotHandle(t, s), run.Workspace(), ids, run)
 	out := plan.WorkspaceCheck(context.Background(), "catalogue", ids.Catalogue)

@@ -15,6 +15,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
+	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
 )
 
@@ -22,6 +23,14 @@ type selfTestReadNative struct {
 	computerstore.Files
 	calls int
 	after func()
+}
+
+// slotServes makes native the files of the open slot, as if the connector had
+// been opened over it. The root keeps the files it had.
+func slotServes(t *testing.T, s *computerConnector, native computerstore.Files) {
+	t.Helper()
+	parts := connectorSlotHandle(t, s).Attachment()
+	parts.Route.Workspace, parts.Scratch = native, native
 }
 
 func TestSelfTestReadFilePolicyComposition(t *testing.T) {
@@ -73,7 +82,7 @@ func TestSelfTestReadKeepsCustodyUntilCancelledCallReturns(t *testing.T) {
 	editRun(run, func(f *selftestsvc.RunFixture) { f.FixtureEditStarted, f.FixtureOperation = true, "original-edit" })
 	entered, release := make(chan struct{}), make(chan struct{})
 	native := &selfTestReadNative{Files: s.root.native, after: func() { close(entered); <-release }}
-	connectorSlotHandle(t, s).Attachment().Route.Workspace, s.root.native = native, native
+	slotServes(t, s, native)
 	readDone := make(chan struct{})
 	slot := connectorSlotHandle(t, s)
 	go func() {
@@ -111,6 +120,22 @@ func (n *selfTestReadNative) ReadScratch(_ context.Context, request computerstor
 	return &computerstore.ReadResponse{Text: selfTestFileAfter, Bytes: uint64(len(selfTestFileAfter)), SHA256: selfTestFileHash(selfTestFileAfter)}, nil
 }
 
+// The self-test reads the files its slot serves, also after the root was given
+// others: it speaks for the producer the connector uses.
+func TestSelfTestReadsTheFilesOfItsSlot(t *testing.T) {
+	s, _, _, _ := selfTestFileFixture(t)
+	parts := connectorSlotHandle(t, s).Attachment()
+	served := s.root.native
+	if served == nil || parts.Scratch != computerstore.ScratchReader(served) || parts.Route.Workspace != computerstore.Workspace(served) {
+		t.Fatal("a slot over two workspaces", parts.Scratch, parts.Route.Workspace)
+	}
+	s.root.native = &selfTestReadNative{Files: served}
+	native, scratch, _ := connectorrpc.SlotRoute(connectorSlotHandle(t, s))
+	if native != computerstore.Workspace(served) || scratch != computerstore.ScratchReader(served) {
+		t.Fatal("the slot follows the root", native, scratch)
+	}
+}
+
 // Real connector and authority owners, injected native workspace and journal.
 // Native custody is separately tested on a disposable filesystem.
 func TestSelfTestReadUsesCurrentLeaseAndOriginalCustody(t *testing.T) {
@@ -126,7 +151,7 @@ func TestSelfTestReadUsesCurrentLeaseAndOriginalCustody(t *testing.T) {
 			editRun(run, func(f *selftestsvc.RunFixture) { f.FixtureFileHash = selfTestFileHash(selfTestFileAfter) })
 			editRun(run, func(f *selftestsvc.RunFixture) { f.FixtureEditStarted, f.FixtureOperation = true, "original-edit" })
 			native := &selfTestReadNative{Files: s.root.native}
-			connectorSlotHandle(t, s).Attachment().Route.Workspace, s.root.native = native, native
+			slotServes(t, s, native)
 			if scenario == "withdraw" {
 				guard := connectorSlotHandle(t, s).Attachment().Guard
 				native.after = guard.Close

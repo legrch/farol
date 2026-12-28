@@ -370,8 +370,8 @@ func ConnectorSelfTest(held rootinfra.Root, root *publication.Service, connector
 					return processsvc.SelectShell(shell(), processct.ServiceFailure)
 				}},
 			Checks: func() computercapability.SelfTestChecks {
-				native, route := connectorrpc.SlotRoute(slot)
-				return workspacesvc.SelfTest{Execution: port.Execution, Native: native, Scratch: held.Native(), Call: selftestinfra.Calls(func() workspacerpc.Route { return workspacerpc.RouteOf(route()) })}
+				native, scratch, route := connectorrpc.SlotRoute(slot)
+				return workspacesvc.SelfTest{Execution: port.Execution, Native: native, Scratch: scratch, Call: selftestinfra.Calls(func() workspacerpc.Route { return workspacerpc.RouteOf(route()) })}
 			}}
 	}
 }

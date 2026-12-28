@@ -31,12 +31,3 @@ type Root struct {
 	Identity func() repo.PublicationIdentity
 	Claim    func(operation string) error
 }
-
-// Workspace is the native workspace as the reads of a task hold it. A root that
-// was given none has none, so that its consumer refuses it at construction.
-func (r Root) Workspace() func() store.Workspace {
-	if r.Native == nil {
-		return nil
-	}
-	return func() store.Workspace { return r.Native() }
-}
