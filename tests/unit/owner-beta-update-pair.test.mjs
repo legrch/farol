@@ -538,8 +538,9 @@ describe("preflight has no native/allocation capability", () => {
     adapter,
     entry,
     name = "boot/application.go",
+    folder = "inbound/cli",
   ) {
-    const file = path.join(root, "modules/release/inbound/cli/slot/slot.go");
+    const file = path.join(root, "modules/release", folder, "slot/slot.go");
     await fs.mkdir(path.dirname(file), { recursive: true });
     await fs.writeFile(file, adapter);
     await fs.writeFile(path.join(root, name), entry);
@@ -552,6 +553,32 @@ describe("preflight has no native/allocation capability", () => {
     await writePublicationAdapter(f.target.root, adapterSource, wiredEntry);
     const result = await preflightWithoutEffects(f.selection, f);
     expect(result.status).toBe("checked");
+  });
+  it("checks a target that keeps the adapter in its older folder", async () => {
+    const f = await pairFixture();
+    const older = ["boot/application.go", "command"];
+    const { root } = f.target;
+    await writePublicationAdapter(root, adapterSource, wiredEntry, ...older);
+    const result = await preflightWithoutEffects(f.selection, f);
+    expect(result.status).toBe("checked");
+    await writePublicationAdapter(root, "inert", wiredEntry, ...older);
+    await expect(preflightWithoutEffects(f.selection, f)).rejects.toThrow(
+      "OWNER_BETA_HELPER_PROTOCOL_UNSUPPORTED",
+    );
+  });
+  it("refuses a target with the adapter in both folders", async () => {
+    const f = await pairFixture();
+    for (const folder of ["command", "inbound/cli"])
+      await writePublicationAdapter(
+        f.target.root,
+        adapterSource,
+        wiredEntry,
+        "boot/application.go",
+        folder,
+      );
+    await expect(preflightWithoutEffects(f.selection, f)).rejects.toThrow(
+      "OWNER_BETA_HELPER_PROTOCOL_UNSUPPORTED",
+    );
   });
   it("checks a target whose boot entry is boot.go", async () => {
     const f = await pairFixture();
