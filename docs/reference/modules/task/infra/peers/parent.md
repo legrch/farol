@@ -1,6 +1,6 @@
 # Task parent Chat authority peer
 
-`New` accepts the actual retained `chat/contracts/admission.Current` and a trusted
+`New` accepts the actual retained `chat/inbound/peers/admission.Current` and a trusted
 Root `Selection`: the original external parent thread/turn plus all six fields
 of that parent's selected Chat binding. These are independent associations; the
 peer never derives a parent thread from TaskID, an owner ID or request body IDs.

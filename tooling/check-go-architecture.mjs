@@ -1260,7 +1260,9 @@ function classify(directory) {
   if (
     own[0] === "modules" &&
     modules.has(own[1]) &&
-    (["domain", "app", "infra"].includes(own[2]) ||
+    (["domain", "app"].includes(own[2]) ||
+      // The old place of infra/peers.
+      (own[2] === "infra" && own[3] !== "peer") ||
       (own[2] === "inbound" && inboundKinds.has(own[3]) && own.length > 4))
   ) {
     // ADR-0004: ports/<kind> is the admitted port package; the flat app/port

@@ -1,6 +1,6 @@
 # Task consumer of selected Computer process
 
-New accepts one actual published `computer/contracts/process.Contract` and exact
+New accepts one actual published `computer/inbound/peers/process.Contract` and exact
 immutable operation/runtime/session/model/admission correlation from trusted
 composition. Only public neighbor contracts are imported. Task cannot supply
 executable, environment/HOME, roots, lease/deadline, a process factory or authority.

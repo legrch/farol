@@ -1447,6 +1447,7 @@ var timestamp = time.Parse
     "apps/engine/modules/chat/rpc/turn/server.go",
     "apps/engine/modules/chat/contracts/turn/contract.go",
     "apps/engine/modules/chat/command/recovery/command.go",
+    "apps/engine/modules/chat/infra/peer/computer/client.go",
     "apps/engine/modules/task/desktop/delegation/ingress.go",
     "apps/engine/modules/chat/inbound/turn/turn.go",
     "apps/engine/modules/chat/inbound/rpc/server.go",
@@ -1629,10 +1630,10 @@ var timestamp = time.Parse
       "GO_PURE_IMPORT",
     ));
   it.each([
-    "contracts/task",
+    "inbound/peers/task",
     "app/services/task",
     "domain/task",
-    "infra/peer/computer",
+    "infra/peers/computer",
   ])("rejects an import of a module by a framed kit: %s", (layer) => {
     const result = check({
       "pkg/server/server.go": source(
@@ -1640,7 +1641,12 @@ var timestamp = time.Parse
       ),
       ["apps/engine/modules/task/" + layer + "/target.go"]: source(),
     });
-    denied(result, "GO_KIT_DEPENDENCY");
+    // The target itself is admitted: only what the kit imports is refused.
+    const refused = result.report.violations;
+    expect(
+      refused.filter(({ file }) => file !== "pkg/server/server.go"),
+    ).toEqual([]);
+    expect(refused.map(({ code }) => code)).toContain("GO_KIT_DEPENDENCY");
   });
 });
 
@@ -3395,7 +3401,7 @@ describe("ADR-0003 module command adapters", () => {
   const behavior = (name: string) =>
     `package launcher\nfunc ${name}() int { return 0 }\n`;
 
-  it("recognises apps/engine/modules/<module>/command/<feature> as a module layer", () => {
+  it("recognises apps/engine/modules/<module>/inbound/cli/<feature> as a module layer", () => {
     // A command adapter is not unclassified Go, and it sits in a scope of its
     // own so its migration rules can block before the module migrates.
     const result = check({
@@ -3484,7 +3490,7 @@ describe("ADR-0003 module command adapters", () => {
 
   it("admits command packages only under a known module", () => {
     for (const file of [
-      "apps/engine/modules/other/command/launcher/launcher.go",
+      "apps/engine/modules/other/inbound/cli/launcher/launcher.go",
       "apps/engine/modules/release/inbound/cli.go",
       "apps/engine/modules/release/commands/launcher/launcher.go",
       "command/launcher/launcher.go",

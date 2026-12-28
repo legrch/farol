@@ -40,8 +40,9 @@ identities. See [identity cutover](docs/identity-cutover.md).
 - Every call enters a Go module through `inbound`, one adapter for each kind of
   caller: `rpc`, `desktop`, `cli` and `peers`
   ([ADR-0007](docs/decisions/0007-every-entry-through-inbound.md)).
-- A neighbor is visible only through its Go `inbound/peers` or TypeScript
-  `contract`, adapted by the consumer's `infra/peers`. Never import neighbor
+- A neighbor is visible only through its Go `inbound/peers`, adapted by the
+  consumer's `infra/peers`, or its TypeScript `contract`, adapted by the
+  consumer's `infra/peer`. Never import neighbor
   domain/app/infra. Go peers delegate to their own app with independent DTOs
   and explicit mapping; TypeScript contracts retain their documented DTO surface.
 - Shared Go code lives in the root `pkg/` and in the engine's kernel:

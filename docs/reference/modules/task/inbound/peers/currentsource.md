@@ -9,7 +9,7 @@ The call graph is the settings writer's publication of the saved document
 (`Documents` in `computer/app/services/publication`), with no wire method of its
 own → `computer/infra/peers/policy`, which gives Task the facts
 (`inbound/peers/source`) and Computer's projection of the approval
-(`computer/contracts/approval`) → `infra/peers/publication` → the Task publication
+(`computer/inbound/peers/approval`) → `infra/peers/publication` → the Task publication
 service → current-settings decoder and existing configured-model policy owner.
 The Task app uses a consumer-owned model resolver, which `app/services/policy`
 answers in its own package. There is no application-service import of a sibling
@@ -24,7 +24,7 @@ the selection the Computer publication carries. No value of it passes through th
 desktop's wire.
 
 The same peer reads that selection back through
-`computer/contracts/publication`. One visit under the root's fence and state
+`computer/inbound/peers/publication`. One visit under the root's fence and state
 gates copies the snapshot and the read pair after `domain/task` accepts the
 visit, and only then binds the host, private scratch and nested follow-up
 selection. Whether the publication belongs to a Task backend and owner is

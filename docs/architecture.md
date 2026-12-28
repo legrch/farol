@@ -93,14 +93,14 @@ The existing TypeScript modules under `src/` use this dependency direction:
 domain -> kernel/domain
 app -> own domain + consumer-owned app ports + kernel domain/app
 contract -> boundary DTO/schema only
-infra/peers -> own app port + neighbour contract
+infra/peer -> own app port + neighbour contract
 infra -> own layers + generic mechanisms
 kernel/infra -> kernel ports + generic mechanisms, never product modules
 boot -> all concrete composition
 apps -> executable host adapters and entrypoints
 ```
 
-Only `infra/peers` may cross a module boundary, and only to the neighbour's
+Only `infra/peer` may cross a module boundary, and only to the neighbour's
 `contract`. Contract code cannot import domain aggregates or implementations.
 `domain`, `app`, contracts, and the pure kernel cannot import Electron, Node host
 modules, DOM, filesystem, network, or ambient timer modules. The architecture gate

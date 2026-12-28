@@ -275,7 +275,7 @@ no provider read, issues no admission and does not activate an external Task too
 | [`modules/release/`](../../apps/engine/modules/release/)                                                                    | Update/recovery, journal and identity/adoption preparation; the existing updater is still active.                                                                                                                                          |
 
 Domain and application code use values and consumer-owned ports. Neighbors cross
-published contracts through `infra/peers`; Go contracts map independent DTOs and
+published contracts through `infra/peer`; Go contracts map independent DTOs and
 delegate to their own module. Root `boot/` composes Go and `src/boot/` composes the
 remaining TypeScript. Core does not become a second authority or journal owner.
 The exact local `c1d67c0` package passed the bounded normal-main startup/reopen
