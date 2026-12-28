@@ -1,4 +1,4 @@
-import type { SettingsPage } from "../../../src/ui/renderer/contract";
+import type { SettingsPage } from "../../../../src/ui/renderer/contract";
 
 /** Settings pages in rail order, with their headings. */
 export const pages: readonly [SettingsPage, string][] = [

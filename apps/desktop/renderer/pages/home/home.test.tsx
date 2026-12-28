@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Services } from "../../../../../src/ui/renderer/services";
 import { Setup } from "../setup/setup";
-import { Shell } from "../../../../../src/ui/renderer/shell";
+import { Shell } from "../../shell/shell";
 import { WindowController } from "../../../../../src/ui/renderer/controller";
 import type {
   ActivityEntry,

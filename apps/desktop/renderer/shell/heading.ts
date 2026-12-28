@@ -1,6 +1,6 @@
-import type { WindowSnapshot } from "../../../src/ui/renderer/contract";
-import { setupSections } from "./pages/setup/sections";
-import { activityTitle, type ActivityFilter } from "./computer/activity/model";
+import type { WindowSnapshot } from "../../../../src/ui/renderer/contract";
+import { setupSections } from "../pages/setup/sections";
+import { activityTitle, type ActivityFilter } from "../computer/activity/model";
 import { pages } from "./pages";
 
 /** The window heading for the current destination. */

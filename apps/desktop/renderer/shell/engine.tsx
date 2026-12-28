@@ -1,8 +1,15 @@
 import { useEffect, useRef, useState } from "react";
-import type { Intent, RendererFacade, WindowSnapshot } from "./contract";
-import { commandAllowed } from "./command-eligibility";
-import { actionFeedback } from "../../../apps/desktop/renderer/intents";
-import type { EngineAction, EngineState } from "../../pkg/ipc/runtime";
+import type {
+  Intent,
+  RendererFacade,
+  WindowSnapshot,
+} from "../../../../src/ui/renderer/contract";
+import { commandAllowed } from "../../../../src/ui/renderer/command-eligibility";
+import { actionFeedback } from "../intents";
+import type {
+  EngineAction,
+  EngineState,
+} from "../../../../src/pkg/ipc/runtime";
 /** How long the line over a finished restart stays. */
 export const restartedLineMs = 10_000;
 

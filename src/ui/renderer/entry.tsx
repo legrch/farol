@@ -8,7 +8,7 @@ import { ConnectionGuide } from "./connection-guide";
 import { createRoot } from "react-dom/client";
 import { Services } from "./services";
 import { WindowController } from "./controller";
-import { Shell } from "./shell";
+import { Shell } from "../../../apps/desktop/renderer/shell/shell";
 import type { PreloadApi, Appearance } from "./contract";
 // Only the fixed local shell document may enter the read-only guide mode.
 function isGuideDocument(url: URL): boolean {

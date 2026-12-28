@@ -1,4 +1,5 @@
-import { chatGptPreSubmitRemedy } from "../../../src/ui/remedy";
+import { chatGptPreSubmitRemedy } from "../../../../../src/ui/remedy";
+import type { Intent } from "../../../../../src/ui/renderer/contract";
 
 const connect = "Use Connect this Mac in Setup, then choose Full check again.";
 const reopen = "Quit and reopen Farol, then choose Full check again.";
@@ -32,4 +33,37 @@ export function fullCheckNotSent(code: string | null | undefined): string {
   return remedy
     ? `Full check was not sent. ${remedy}`
     : "Full check was not sent. You can try again.";
+}
+
+/** What became of the step over an earlier task's unread result. */
+export type Earlier = "clearing" | "cleared" | "kept" | undefined;
+
+/** What the toolbar says of the last Full check asked for. */
+export function fullCheckSaid(
+  intent: Intent | undefined,
+  earlier: Earlier,
+): string {
+  if (!intent) return "";
+  if (intent.state === "pending") return "Preparing Full check…";
+  if (intent.state === "unknown")
+    return "Could not confirm whether the Full check was sent. Check this chat; you can run it again.";
+  if (earlier === "cleared")
+    return "The earlier result is cleared. Choose Full check again.";
+  if (earlier === "kept")
+    return "The earlier result could not be cleared. Quit and reopen Farol, then choose Full check again.";
+  return intent.state === "refused"
+    ? fullCheckNotSent(intent.code)
+    : "Full check sent. View ChatGPT.";
+}
+
+// Kept for this refusal only, and until the step has its answer.
+export function clearOffered(
+  intent: Intent | undefined,
+  earlier: Earlier,
+): boolean {
+  return (
+    intent?.state === "refused" &&
+    intent.code === "CHATGPT_TASK_RESULT_UNREAD" &&
+    (!earlier || earlier === "clearing")
+  );
 }

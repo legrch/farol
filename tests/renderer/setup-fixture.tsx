@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, expect, vi } from "vitest";
 import { Setup } from "../../apps/desktop/renderer/pages/setup/setup";
 import { Settings } from "../../apps/desktop/renderer/pages/settings/settings";
-import { Shell } from "../../src/ui/renderer/shell";
+import { Shell } from "../../apps/desktop/renderer/shell/shell";
 import { Services } from "../../src/ui/renderer/services";
 import { WindowController } from "../../src/ui/renderer/controller";
 import type { RendererFacade } from "../../src/ui/renderer/contract";

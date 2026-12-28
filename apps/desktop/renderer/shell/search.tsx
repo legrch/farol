@@ -2,9 +2,9 @@ import { useRef, useState } from "react";
 import type {
   RendererFacade,
   WindowSnapshot,
-} from "../../../src/ui/renderer/contract";
-import { setupSections } from "./pages/setup/sections";
-import { Overlay } from "./overlay";
+} from "../../../../src/ui/renderer/contract";
+import { setupSections } from "../pages/setup/sections";
+import { Overlay } from "../overlay";
 import { pages } from "./pages";
 
 export function Search({

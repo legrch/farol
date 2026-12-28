@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { fullCheckNotSent } from "../../../apps/desktop/renderer/fullcheck";
-import type { ProductConfigurationEvidence } from "../../pkg/product-settings/contract";
-import type { RendererFacade, WindowSnapshot } from "./contract";
-import { engineDown } from "../../pkg/ipc/runtime";
-import { PreviousSelfTests } from "../../../apps/desktop/renderer/computer/selftest/previous";
+import { fullCheckNotSent } from "./fullcheck";
+import type { ProductConfigurationEvidence } from "../../../../../src/pkg/product-settings/contract";
+import type {
+  RendererFacade,
+  WindowSnapshot,
+} from "../../../../../src/ui/renderer/contract";
+import { engineDown } from "../../../../../src/pkg/ipc/runtime";
+import { PreviousSelfTests } from "../selftest/previous";
 
 const reading = "Reading earlier results…";
 const none = "No earlier Full check is waiting.";

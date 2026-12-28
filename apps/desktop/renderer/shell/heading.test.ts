@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { WindowSnapshot } from "../../../src/ui/renderer/contract";
-import { setupSections } from "./pages/setup/sections";
+import type { WindowSnapshot } from "../../../../src/ui/renderer/contract";
+import { setupSections } from "../pages/setup/sections";
 import { title } from "./heading";
 
 function snap(
