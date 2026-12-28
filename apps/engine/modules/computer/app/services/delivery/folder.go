@@ -60,10 +60,10 @@ func (e Folders) Ready(context.Context) error {
 }
 
 // proven marks a failure which proves that nothing was sent or written: an
-// Apply that never read its store says so itself. The delivery owner answers a
-// cancellation as itself only before its publication:
-// during it the answer is its own doubt, and after a dispatch it is Unsettled,
-// whatever the cause.
+// Apply that could not read its store before it saved the pending edit says so
+// itself. The delivery owner answers a cancellation as itself only before its
+// publication: during it the answer is its own doubt, and after a dispatch it is
+// Unsettled, whatever the cause.
 func proven(ctx context.Context, err error) error {
 	var unsettled *Unsettled
 	var unread *Unread

@@ -21,7 +21,7 @@ func TestALookupRunsUnderTheCurrentPathAuthority(t *testing.T) {
 		}
 		return &envelope.Outcome{Status: "ok", Data: []byte(`{"request":{},"diagnosticBinding":"` + binding + `"}`)}, nil
 	}}
-	log := New(composed(&memory{}), nil)
+	log := openedWith(t, composed(&memory{}))
 	call(t, log.Host(), "operation.log.labels", `{"workspaces":[{"id":"ws","label":"Project"}]}`)
 	if _, _, got := call(t, log.Socket(granting), "operation.log.lookup", lookupBody); text(got) != `{"status":"not_retained"}` || asked != 2 {
 		t.Fatal(got, asked)

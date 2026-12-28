@@ -107,6 +107,31 @@ func TestAnAnswerGivenUpDuringTheWriteLeavesTheCountToItsWriter(t *testing.T) {
 	}
 }
 
+// The older debt is what the disk makes this batch wait for. Its writer is given
+// up on meanwhile, so the batch is the writer's to count, and nothing waits after
+// the question.
+func TestABatchAsksWhoCountsItAfterItsLastWait(t *testing.T) {
+	for _, givenUp := range []bool{true, false} {
+		s, store, _ := composed(t)
+		s.owe(audit.Counters{UnmappedCodes: 1})
+		store.fail = true
+		saves := -1
+		command := AppendCommand{Writer: writer, Items: []Item{{Event: entry(t, 1, nil)}}, GivenUp: func() bool {
+			saves = store.saves
+			return givenUp
+		}}
+		if _, err := s.Append(context.Background(), command); err != nil || saves != 1 || store.saves != saves {
+			t.Fatal(err, saves, store.saves)
+		}
+		if _, err := s.Observe(context.Background(), ObserveCommand{}); err != nil {
+			t.Fatal(err)
+		}
+		if got := store.counters["owner"]; got.UnmappedCodes != 1 || (got.DroppedEntries == 0) != givenUp {
+			t.Fatalf("%v %+v", givenUp, got)
+		}
+	}
+}
+
 func TestAFailedRetentionIsCounted(t *testing.T) {
 	s, store, _ := composed(t)
 	store.failPrune = true

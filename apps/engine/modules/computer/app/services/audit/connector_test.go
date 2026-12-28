@@ -10,8 +10,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
+	"github.com/legrch/farol/pkg/fake"
 )
 
 // disk keeps what was appended, or refuses it.
@@ -20,6 +20,9 @@ type disk struct {
 	entries []audit.Entry
 	full    bool
 	ids     int
+	// held keeps an append waiting while it is not nil.
+	held chan struct{}
+	own  audit.Counters
 }
 
 func (d *disk) NewID() string {
@@ -28,30 +31,43 @@ func (d *disk) NewID() string {
 }
 
 func (d *disk) Append(entries []audit.Entry) error {
+	if d.held != nil {
+		<-d.held
+	}
 	if d.full {
 		return errors.New("full")
 	}
 	d.entries = append(d.entries, entries...)
 	return nil
 }
-func (d *disk) Prune() error                              { return nil }
-func (d *disk) Labels() []audit.Label                     { return nil }
-func (d *disk) Writer() string                            { return "writer" }
-func (d *disk) SaveCounters(string, audit.Counters) error { return nil }
+func (d *disk) Prune() error          { return nil }
+func (d *disk) Labels() []audit.Label { return nil }
+func (d *disk) Writer() string        { return "writer" }
+func (d *disk) SaveCounters(_ string, own audit.Counters) error {
+	d.own = own
+	return nil
+}
 
 type ticking struct{ now time.Time }
 
 func (c *ticking) Now() time.Time { return c.now }
 
-func logged() (*Connector, *disk, *ticking) {
+func logged() (*Connectors, *disk, *ticking) {
+	rows, store, clock, _ := bounded()
+	return rows, store, clock
+}
+
+// bounded is logged with the timers of the lifetime, which a test fires.
+func bounded() (*Connectors, *disk, *ticking, *fake.Timers) {
 	store, clock := &disk{}, &ticking{time.UnixMilli(1_792_670_400_000)}
-	log := app.New(app.Dependencies{Repository: store, Clock: clock, Limits: audit.Kept,
+	log := New(Dependencies{Repository: store, Clock: clock, Limits: audit.Kept,
 		Generation: "generation", Gate: &sync.Mutex{}})
 	next := 0
-	return NewConnector(log, func() string {
+	l, timers := lasting(log)
+	return NewConnectors(l, &sync.Mutex{}, func() string {
 		next++
 		return "00000000-0000-4000-8000-" + strconv.Itoa(100000000000+next)
-	}, clock.Now), store, clock
+	}, clock.Now), store, clock, timers
 }
 
 var stop = capability.ConnectorOperation{Kind: capability.LogStop, Source: capability.LogOwner}
@@ -85,6 +101,50 @@ func TestAFullDiskIsNotTheCallersAffair(t *testing.T) {
 	rows.Sampled(context.Background(), capability.ConnectorSample{Runtime: "a", State: capability.SampleFailed})
 	if len(store.entries) != 0 {
 		t.Fatal(store.entries)
+	}
+}
+
+// The disk does not answer: the stop goes on after a short wait, its second row
+// has no turn and is counted, and the first is written once when the disk does.
+func TestADiskThatDoesNotAnswerHoldsNoStopBack(t *testing.T) {
+	rows, store, _, timers := bounded()
+	store.held = make(chan struct{})
+	passed := func(n int, tell func()) {
+		t.Helper()
+		done := make(chan struct{})
+		go func() { defer close(done); tell() }()
+		expire(t, timers, rowBound, n)
+		<-done
+	}
+	var ended func(context.Context, capability.ConnectorEnd)
+	passed(1, func() { ended = rows.Begin(context.Background(), stop) })
+	passed(2, func() {
+		ended(context.Background(), capability.ConnectorEnd{Code: "CONNECTOR_STOP_UNCONFIRMED", Lost: true})
+	})
+	close(store.held)
+	rows.log.calls.join(context.Background())
+	if len(store.entries) != 1 || store.entries[0].Outcome != "pending" || !store.own.Empty() {
+		t.Fatalf("%+v %+v", store.entries, store.own)
+	}
+	rows.log.Stopped(true)
+	if store.own.DroppedEntries != 1 || store.own.UnrecordedUncertainEntries != 1 || store.own.WriteFailures != 0 {
+		t.Fatalf("%+v", store.own)
+	}
+	ended = rows.Begin(context.Background(), stop)
+	ended(context.Background(), capability.ConnectorEnd{})
+	if len(store.entries) != 3 {
+		t.Fatal("the rows after it have a turn again", len(store.entries))
+	}
+}
+
+// Another call of the log is late: a row is not begun behind it.
+func TestARowBehindALateCallIsCounted(t *testing.T) {
+	rows, store, _, _ := bounded()
+	rows.log.calls.late = 1
+	rows.Begin(context.Background(), stop)
+	rows.log.calls.late = 0
+	if len(rows.turn) != 0 || len(store.entries) != 0 || rows.log.calls.owed().DroppedEntries != 1 || !rows.log.calls.owed().Empty() {
+		t.Fatal(len(rows.turn), store.entries)
 	}
 }
 
