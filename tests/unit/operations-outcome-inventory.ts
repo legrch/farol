@@ -6,8 +6,6 @@ import { parse } from "@babel/parser";
 // result types. This is a conservative superset of the observed result surface;
 // new source files below these owners are discovered without editing this list.
 const roots = [
-  "src/pkg/product-settings",
-  "src/modules/chat/contract",
   "src/modules/release",
   "apps/engine/modules/computer",
   "apps/engine/modules/chat",
