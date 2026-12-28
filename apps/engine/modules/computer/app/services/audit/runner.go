@@ -34,7 +34,15 @@ func run(lifetime context.Context, timers client.Timers, turn func(context.Conte
 			case <-r.asked:
 				return
 			case <-due:
-				turn(ctx)
+				// A tick may have been waiting beside the end.
+				select {
+				case <-ctx.Done():
+					return
+				case <-r.asked:
+					return
+				default:
+					turn(ctx)
+				}
 			}
 		}
 	}()

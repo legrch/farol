@@ -718,6 +718,10 @@ recovery's halt, and of each change of the running connector's health. A stop's
 row is opened past every look that may refuse, right before the halt, so a
 refused one leaves none.
 
+A row is waited for half a second at most: a disk that does not answer holds back
+no start and no stop. The write goes on, a row that has no turn meanwhile is
+counted as lost, and none is written twice.
+
 A start or a repair that was withdrawn after its client was sent leaves the end
 of its row to the halt that closes what it sent: `CONNECTOR_START_FAILED` where
 that halt is confirmed, unknown where it is not. The start never waits for the

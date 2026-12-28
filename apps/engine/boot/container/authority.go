@@ -102,7 +102,7 @@ func (a *authorityArea) compose() {
 		Slot: a.slot, Stops: r.ingress.stopOwner, Lifecycle: lifecycle, Session: session, Tunnel: a.tunnel, Samples: a.tunnel,
 		Keys: custodysvc.Keys{Custody: r.custody}, Receipts: r.launch.receipts, Desktop: a.facts,
 		MCP: connectorMCP(),
-		Log: auditsvc.NewConnectors(r.log.Log, &sync.Mutex{}, profile.NewID, time.Now),
+		Log: auditsvc.NewConnectors(r.log, &sync.Mutex{}, profile.NewID, time.Now),
 		Held: func() bool {
 			host, known := a.host()
 			return !known || tunnelinfra.Held(host.Root)

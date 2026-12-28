@@ -200,6 +200,9 @@ func TestABatchGivenUpIsCountedByItsSenderAlone(t *testing.T) {
 			want = audit.Counters{UnmappedCodes: 2, RejectedMetadata: 1, WriteFailures: 1, DroppedEntries: 2, UnrecordedUncertainEntries: 1,
 				RecentRejections: []audit.Rejection{{Kind: "unparsed", Issues: []audit.Issue{{Path: "(root)", Code: "custom"}}}}}
 		}
+		// The count is on disk with the next turn; a second one begins only after it.
+		log.ticks <- time.Now()
+		log.ticks <- time.Now()
 		store.memory.mu.Lock()
 		got := store.counted
 		store.memory.mu.Unlock()

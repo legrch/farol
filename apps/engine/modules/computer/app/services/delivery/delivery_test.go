@@ -597,6 +597,25 @@ func TestDeliveryReservationRefusesCrossedSelection(t *testing.T) {
 	}
 }
 
+// A record that is no longer valid when the edit begins is no failed read: only
+// the answer of a failed one says that nothing was saved or sent.
+func TestDeliveryTellsAnInvalidRecordFromAFailedRead(t *testing.T) {
+	f := deliveryUnder(t)
+	var err error
+	if f.Delivery, err = NewDelivery(f.dependencies); err != nil {
+		t.Fatal(err)
+	}
+	f.store.loadHook = func(context.Context) {
+		if f.store.loads == 2 {
+			f.store.snapshot.Current.Generation = 0
+		}
+	}
+	var unread *Unread
+	if _, err := f.apply("one"); !errors.Is(err, ErrInvalid) || errors.As(err, &unread) || f.store.saves != 0 || f.outcomes.executes != 0 {
+		t.Fatal(err, f.store.saves, f.outcomes.executes)
+	}
+}
+
 // secondDown fails the second read of the store, the one the retained pending is
 // reconciled over, once.
 type secondDown struct {

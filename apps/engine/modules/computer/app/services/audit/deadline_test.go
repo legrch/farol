@@ -63,9 +63,6 @@ func TestAnAnswerGivenUpStaysGivenUp(t *testing.T) {
 	failed := make(chan error)
 	go func() {
 		_, err := writing(t.Context(), c, func(_ context.Context, givenUp func() bool) (*nothing, error) {
-			if givenUp() {
-				t.Error("given up before the bound")
-			}
 			close(asked)
 			<-release
 			ended <- givenUp()
@@ -85,6 +82,30 @@ func TestAnAnswerGivenUpStaysGivenUp(t *testing.T) {
 	c.join(t.Context())
 	if c.late != 0 || c.working != 0 {
 		t.Fatal(c.late, c.working)
+	}
+}
+
+// The work asked before the bound, so its writer is still answered after it.
+func TestAnAnswerNotGivenUpIsWaitedFor(t *testing.T) {
+	c, timers := counted()
+	asked, release := make(chan struct{}), make(chan struct{})
+	answered := make(chan error)
+	go func() {
+		_, err := writing(t.Context(), c, func(_ context.Context, givenUp func() bool) (*nothing, error) {
+			if givenUp() {
+				t.Error("given up before the bound")
+			}
+			close(asked)
+			<-release
+			return &nothing{}, nil
+		})
+		answered <- err
+	}()
+	<-asked
+	expire(t, timers, callBound, 1)
+	close(release)
+	if err := <-answered; err != nil || c.late != 0 {
+		t.Fatal(err, c.late)
 	}
 }
 

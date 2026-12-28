@@ -129,7 +129,7 @@ Decided differences:
   diagnostic only, in a search and in an edit preview too. The desktop compared
   the saved pair in those two, so after a device renumbering it answered
   `WORKSPACE_ROOT_CHANGED`. Nothing below them refuses for the saved pair: the
-  browsing contract, the edit delivery and the native mutation only require it to
+  browsing service, the edit delivery and the native mutation only require it to
   be well formed.
 - A read that the approval does not let through, because none is published, it
   ended or it does not cover the folder, answers `SETTINGS_UNAVAILABLE`: the

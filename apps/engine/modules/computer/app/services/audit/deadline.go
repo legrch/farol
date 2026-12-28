@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 )
 
 // calls bounds the answers of one backend lifetime's log calls, on every pipe,
@@ -15,12 +16,16 @@ type calls struct {
 	// working counts the works under way, late those of them past their bound.
 	working, late int
 	closed        bool
+	// lost counts the rows this backend had no turn to write, until the log takes
+	// the count.
+	lost audit.Counters
 	// idle is closed when no work is left, while a close waits for that.
 	idle chan struct{}
 }
 
 // work is what one call does. givenUp tells it whether its answer was given up
-// as stalled: an answer once given up stays so.
+// as stalled, and settles that: an answer once given up stays so, and one that
+// was not by then is waited for, so nothing may wait after the question.
 type work[T any] func(ctx context.Context, givenUp func() bool) (*T, error)
 
 // writing answers what serve, which writes the log, answers, or that the log is
@@ -51,10 +56,11 @@ func begin[T any](waiting, running context.Context, c *calls, own bool, serve wo
 	c.gate.Unlock()
 	var result *T
 	var err error
-	done, ended, overdue := make(chan struct{}), false, false
+	done, ended, overdue, settled := make(chan struct{}), false, false, false
 	givenUp := func() bool {
 		c.gate.Lock()
 		defer c.gate.Unlock()
+		settled = !overdue
 		return overdue
 	}
 	go func() {
@@ -82,7 +88,7 @@ func begin[T any](waiting, running context.Context, c *calls, own bool, serve wo
 	case <-waiting.Done():
 	}
 	c.gate.Lock()
-	if !ended {
+	if !ended && !settled {
 		if passed {
 			overdue = true
 			c.late++
@@ -93,6 +99,27 @@ func begin[T any](waiting, running context.Context, c *calls, own bool, serve wo
 	c.gate.Unlock()
 	<-done
 	return result, err
+}
+
+// lose counts a row that is not written.
+func (c *calls) lose(row Item) {
+	event, _ := audit.Observed(row.Event, row.Workspace, nil, "")
+	counted := audit.Counters{DroppedEntries: 1}
+	if event.Uncertain {
+		counted.UnrecordedUncertainEntries = 1
+	}
+	c.gate.Lock()
+	defer c.gate.Unlock()
+	c.lost.Add(counted)
+}
+
+// owed takes what was lost since it was last asked.
+func (c *calls) owed() audit.Counters {
+	c.gate.Lock()
+	defer c.gate.Unlock()
+	lost := c.lost
+	c.lost = audit.Counters{}
+	return lost
 }
 
 // join refuses further work and waits for what is under way, until ctx ends.

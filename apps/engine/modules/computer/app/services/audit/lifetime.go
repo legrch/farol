@@ -2,6 +2,7 @@ package audit
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
@@ -22,6 +23,9 @@ const (
 	callBound = 10 * time.Second
 	// stopBound is how long a closing backend waits for the background turn.
 	stopBound = 2 * time.Second
+	// rowBound is how long the connector's owner waits for one of its rows: the
+	// tunnel is started and stopped whatever the disk does.
+	rowBound = 500 * time.Millisecond
 	// drainBound is how long the closing flush waits for it: the writer's own
 	// wait for the answer is as short.
 	drainBound = 500 * time.Millisecond
@@ -59,7 +63,10 @@ func Open(ctx context.Context, d LifetimeDependencies) *Lifetime {
 	l := &Lifetime{LifetimeDependencies: d, calls: &calls{gate: d.Gate, timers: d.Timers}}
 	if d.Log.Repository != nil {
 		// A turn that fails changes nothing and the next one starts afresh.
-		l.runner = run(ctx, d.Timers, func(ctx context.Context) { _, _ = d.Log.Observe(ctx, ObserveCommand{}) })
+		l.runner = run(ctx, d.Timers, func(ctx context.Context) {
+			d.Log.lost(l.calls.owed())
+			_, _ = d.Log.Observe(ctx, ObserveCommand{})
+		})
 	}
 	return l
 }
@@ -71,6 +78,21 @@ func (l *Lifetime) Append(ctx context.Context, command AppendCommand) (*AppendRe
 		command.GivenUp = givenUp
 		return l.Log.Append(ctx, command)
 	})
+}
+
+// record writes one row of the engine's own, for a caller that waits until ctx
+// ends and goes on whatever became of it. The work goes on past that, and ended
+// says when it is over. A row that has no turn is lost and counted; none is
+// written twice. A closed log still takes it.
+func (l *Lifetime) record(ctx context.Context, row Item, ended func()) {
+	_, err := begin(ctx, context.WithoutCancel(ctx), l.calls, true, func(ctx context.Context, _ func() bool) (*AppendResult, error) {
+		defer ended()
+		return l.Log.Append(ctx, AppendCommand{Items: []Item{row}})
+	})
+	if errors.Is(err, ErrBusy) {
+		ended()
+		l.calls.lose(row)
+	}
 }
 
 // Label is that of the log.
@@ -111,6 +133,7 @@ func (l *Lifetime) Drain(ctx context.Context, command FlushCommand) (*DrainResul
 	return writing(ctx, l.calls, func(ctx context.Context, _ func() bool) (*DrainResult, error) {
 		// A start that is not written is already counted and never holds the
 		// flush back.
+		l.Log.lost(l.calls.owed())
 		_, _ = l.Log.Stop(ctx, StopCommand{})
 		flushed, err := l.Log.Flush(ctx, command)
 		if err != nil {
@@ -136,6 +159,7 @@ func (l *Lifetime) Stopped(confirmed bool) {
 	ctx, cancel := within(context.Background(), l.Timers, stoppedBound)
 	defer cancel()
 	_, _ = begin(ctx, context.Background(), l.calls, true, func(ctx context.Context, _ func() bool) (*StoppedResult, error) {
+		l.Log.lost(l.calls.owed())
 		return l.Log.Stopped(ctx, StoppedCommand{Confirmed: confirmed})
 	})
 }

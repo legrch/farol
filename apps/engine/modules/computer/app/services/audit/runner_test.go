@@ -21,6 +21,30 @@ func TestTheWorkEndsWithItsLifetime(t *testing.T) {
 	}
 }
 
+// A tick that waited beside the stop makes no turn, whichever is seen first.
+func TestATickBesideTheStopMakesNoTurn(t *testing.T) {
+	for range 50 {
+		timers := &fake.Timers{}
+		entered, release, turns := make(chan struct{}), make(chan struct{}), 0
+		work := run(context.Background(), timers, func(context.Context) {
+			if turns++; turns == 1 {
+				close(entered)
+				<-release
+			}
+		})
+		expire(t, timers, tick, 1)
+		<-entered
+		expire(t, timers, tick, 1)
+		stopped := make(chan bool)
+		go func() { stopped <- work.stop(context.Background()) }()
+		<-work.asked
+		close(release)
+		if !<-stopped || turns != 1 {
+			t.Fatal(turns)
+		}
+	}
+}
+
 func TestStopLetsTheTurnInProgressFinishWithinItsBound(t *testing.T) {
 	for _, outlasts := range []bool{false, true} {
 		entered, release := make(chan context.Context), make(chan struct{})

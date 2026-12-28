@@ -36,6 +36,7 @@ type memory struct {
 	during    func()
 	undamaged map[string]bool
 	appends   int
+	saves     int
 	pruned    int
 	ids       int
 	// fail refuses an append; lose stores it and reports a failure; hide stores
@@ -96,6 +97,7 @@ func (m *memory) SaveLabels(labels []audit.Label) error {
 }
 
 func (m *memory) SaveCounters(name string, counters audit.Counters) error {
+	m.saves++
 	if m.failSave {
 		return errors.New("counters")
 	}

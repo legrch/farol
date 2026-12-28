@@ -26,7 +26,8 @@ type AppendCommand struct {
 	Items    []Item
 	Counters []byte
 	// GivenUp reports that the writer was answered that this batch is stalled,
-	// so that it counts the batch itself. Nil where it cannot happen.
+	// so that it counts the batch itself; a writer that was not then gets its
+	// answer. Asked once, after every wait. Nil where it cannot happen.
 	GivenUp func() bool
 }
 
@@ -87,16 +88,29 @@ func (s *Service) Append(ctx context.Context, command AppendCommand) (*AppendRes
 		s.prune()
 	}
 	result.Saved = s.keep(command.Writer, command.Counters)
+	s.publish()
+	if command.GivenUp == nil {
+		s.count(counted)
+		return result, nil
+	}
 	// One batch has one counter. Asked here, under the Gate and after every wait
 	// for the disk that the batch makes: a writer that was given up on counts
 	// what this batch lost, and only it cannot see a code the log has no place
-	// for.
-	if command.GivenUp != nil && command.GivenUp() {
+	// for. Nothing waits after the question, so the count stays owed to the disk
+	// until the next turn of the log's work.
+	if command.GivenUp() {
 		counted = audit.Counters{UnmappedCodes: counted.UnmappedCodes}
 	}
-	s.count(counted)
-	s.publish()
+	s.owe(counted)
 	return result, nil
+}
+
+// owe adds to the log's own counters, which the next publish stores.
+func (s *Service) owe(counted audit.Counters) {
+	if !counted.Empty() {
+		s.own.Add(counted)
+		s.unsaved = true
+	}
 }
 
 // count adds to the log's own counters and publishes them.
@@ -104,9 +118,18 @@ func (s *Service) count(counted audit.Counters) {
 	if counted.Empty() {
 		return
 	}
-	s.own.Add(counted)
-	s.unsaved = true
+	s.owe(counted)
 	s.publish()
+}
+
+// lost counts rows that never reached the log.
+func (s *Service) lost(counted audit.Counters) {
+	if counted.Empty() || s.open() != nil {
+		return
+	}
+	s.Gate.Lock()
+	defer s.Gate.Unlock()
+	s.count(counted)
 }
 
 // publish stores the log's own counters where they are owed, and reports that
