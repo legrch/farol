@@ -566,7 +566,6 @@ export type InstalledUpdateRuntimeOptions = Readonly<{
   physicalFiles?: typeof fs;
   // Only the host's fully correlated private relaunch can supply this origin.
   resourcesOrigin?: InstalledUpdateResourcesOrigin;
-  // Removal has the same physical ASAR boundary as copying a package.
   // The Codex configuration this build uses. Saved configuration can name an
   // app image, so without it no image is removed.
   codexConfig?: string;

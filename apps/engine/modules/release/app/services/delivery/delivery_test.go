@@ -33,9 +33,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/stage"
 )
 
-// This is the Go side of tests/fixtures/closed-update-parity.json: what
-// Installation.Run does in each scenario. The old controller is the other side,
-// tests/integration/closed-update-parity.test.mjs.
+// The scenarios of tests/fixtures/closed-update-parity.json and what
+// Installation.Run does in each.
 //
 // What the doubles do not prove: the owners, the desktop, backup, closure, slot,
 // records, extraction and helper process are serialized port observations. Only
