@@ -64,6 +64,8 @@ const host = vi.hoisted(() => {
     configuring: Promise.resolve() as Promise<void>,
     /** The open changes of the owner that the last start was told of. */
     unanswered: undefined as readonly object[] | undefined,
+    /** The Computer each start named. */
+    computers: [] as (string | undefined)[],
     readying: Promise.resolve() as Promise<void>,
     admitting: Promise.resolve() as Promise<void>,
     /** The release of the startup lease, after the run marker was published. */
@@ -156,6 +158,7 @@ vi.mock("../../apps/desktop/configuration/service", () => ({
       host.state.log.push("configuration");
       await host.state.configuring;
     },
+    launch: () => ({ kind: "absent" }),
     snapshot: () => ({
       status: "ready",
       settings: {
@@ -166,7 +169,7 @@ vi.mock("../../apps/desktop/configuration/service", () => ({
         general: { openAtLaunch: "home", sidebarDefault: "full" },
         connectors: { secureMcp: { credential: "absent" } },
         nativeHosts: { taskRoute: null },
-        computer: { pendingEdit: null },
+        computer: { computerId: "shown", pendingEdit: null },
       },
     }),
     captureLiveAttachment: async () => ({ ok: true }),
@@ -192,9 +195,11 @@ vi.mock("../../apps/desktop/core/start", () => ({
   startGoCore: (ports: {
     watch?: { spawning(): void; unanswered: readonly object[] };
     freshStartup(): boolean;
+    computerId(): string | undefined;
     abandon: AbortSignal;
   }) => {
     host.state.abandon = ports.abandon;
+    host.state.computers.push(ports.computerId());
     host.state.log.push(
       ports.watch ? `core-again:${ports.freshStartup()}` : "core-starting",
     );
@@ -245,6 +250,7 @@ beforeEach(async () => {
   root = await mkdtemp(path.join(os.tmpdir(), "farol-startup-quit-"));
   host.state.listeners = [];
   host.state.log = [];
+  host.state.computers = [];
   host.state.userData = root;
   host.state.menuQuit = null;
   host.state.cleanup = Promise.resolve();
@@ -1594,6 +1600,8 @@ describe("a core that is lost", () => {
     expect(f.cells.run.engineRestarts.get()).toBe(1);
     // It compares what the lost one left open with what is saved.
     expect(host.state.unanswered).toBe(unanswered);
+    // Nothing was saved before the first; the next is named what it showed.
+    expect(host.state.computers).toEqual([undefined, "shown"]);
     expect(
       host.state.log.slice(from).filter((entry) => !entry.startsWith("stage:")),
     ).toEqual([

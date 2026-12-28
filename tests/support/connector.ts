@@ -1,7 +1,7 @@
 // Settings facts for the golden rows of the connector rules: the values the Go
 // rules read, under the names they use, and the full ProductSettings document
 // the TypeScript owners need around them.
-import { defaultSettings } from "../../apps/desktop/configuration/rules";
+import { firstSettings } from "./first-run";
 import {
   ProductSettingsSchema,
   type ProductSettings,
@@ -124,7 +124,7 @@ export function facts(base: Facts, ...changes: Change[]): Facts {
   );
 }
 
-export const defaults = defaultSettings(() => uuid);
+export const defaults = firstSettings(uuid);
 export const empty: Facts = {
   revision: 1,
   computer: { generation: 1, workspaces: [], verified: null },

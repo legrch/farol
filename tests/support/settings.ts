@@ -13,7 +13,6 @@ import {
   changeAuthority,
   type AuthorityReply,
 } from "../../apps/desktop/bridge/computer/authority";
-import { recordedComputerId } from "../../apps/desktop/bridge/release/storage";
 import { SettingsDocuments } from "../../apps/desktop/bridge/computer/settings";
 import type {
   ComputerAuthorityChange,
@@ -56,23 +55,6 @@ export function profileParent(given?: string): string {
   return parent;
 }
 
-// The Computer a start over this state directory names, as the desktop does:
-// the profile's, else the saved document's, else a new one.
-function computerOf(state: string): string {
-  const recorded = recordedComputerId(state);
-  if (recorded) return recorded;
-  try {
-    const saved = JSON.parse(
-      fs.readFileSync(path.join(state, "config.json"), "utf8"),
-    ) as { computer?: { computerId?: unknown } };
-    if (typeof saved.computer?.computerId === "string")
-      return saved.computer.computerId;
-  } catch {
-    // No document, or one the engine will refuse.
-  }
-  return randomUUID();
-}
-
 // The core running over each state directory. A state directory holds one
 // profile, so a new start ends the earlier one first.
 const running = new Map<string, () => Promise<void>>();
@@ -104,7 +86,8 @@ export async function openSettingsCore(
       stateDirectory: state,
       home: fs.realpathSync(input.home ?? os.homedir()),
       ownerId: "owner-desktop",
-      computerId: input.computerId ?? computerOf(state),
+      // Without one the engine takes the saved Computer, or makes one.
+      ...(input.computerId ? { computerId: input.computerId } : {}),
       // Mutation storage is bound to one host and one child of it.
       ...(input.mutations
         ? { hostLifetimeId: randomUUID(), childLaunchId: randomUUID() }
@@ -201,7 +184,7 @@ export class OwnerConfigurationService extends ProductConfigurationService {
     store: ProductSettingsStore,
     dependencies: ProductConfigurationDependencies &
       // The owner's home, whose credential stores can never be approved.
-      Readonly<{ homeDirectory?: string }> = {},
+      Readonly<{ homeDirectory?: string; id?: () => string }> = {},
   ) {
     super(store, dependencies);
     this.clock = dependencies.now ?? (() => new Date().toISOString());

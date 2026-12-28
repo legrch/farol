@@ -351,6 +351,7 @@ async function dispatch(command: Command): Promise<unknown> {
       stateRoot: config.stateRoot,
       home: config.paths.home!,
       settings: currentSettings,
+      computerId: () => currentSettings().computer.computerId,
       browser: (context) =>
         createDesktopChatBrowser({
           context,

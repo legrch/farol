@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 // The Settings service composition over a recording service constructor: the
-// store root, the Computer identity it recorded, and how task-model answers are
+// store root, and how task-model answers are
 // bound to the Go core they started on.
 
 const captured = vi.hoisted(() => ({
@@ -37,11 +37,9 @@ function build(current: () => Core | null) {
 }
 
 describe("configuration service", () => {
-  it("stores Settings under the given root and reads its recorded identity", () => {
-    const { options } = build(() => null);
+  it("reads Settings under the given root", () => {
+    build(() => null);
     expect(captured.root).toBe("/state");
-    // No profile marker under this root: a first run names its own Computer.
-    expect((options.computerId as () => unknown)()).toBeNull();
   });
 
   const policy = (options: typeof captured.options) =>

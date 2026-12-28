@@ -5,8 +5,15 @@ type Settings = Extract<
   { status: "ready" }
 >["settings"];
 
-/** The settings of the moment a core is started or asks for them. */
-export function launchSettings(
+/** What a core is given of the settings. */
+export type CoreSettings = Readonly<{
+  /** The settings of the moment; throws while none are shown. */
+  settings: () => Settings;
+  /** The Computer its start names, asked as it starts. */
+  computerId: () => string | undefined;
+}>;
+
+function shownSettings(
   configuration: Pick<ProductConfigurationService, "snapshot">,
 ): () => Settings {
   return () => {
@@ -16,16 +23,40 @@ export function launchSettings(
   };
 }
 
+/** For the first core: the Computer of the saved file, or none. */
+export function launchSettings(
+  configuration: Pick<ProductConfigurationService, "snapshot" | "launch">,
+): CoreSettings {
+  return {
+    settings: shownSettings(configuration),
+    computerId: () => {
+      const read = configuration.launch();
+      return read.kind === "saved"
+        ? read.settings.computer.computerId
+        : undefined;
+    },
+  };
+}
+
+/** For a core in place of a lost one: the Computer the lost one showed. */
+export function restartSettings(
+  configuration: Pick<ProductConfigurationService, "snapshot">,
+): CoreSettings {
+  const settings = shownSettings(configuration);
+  return { settings, computerId: () => settings().computer.computerId };
+}
+
 /**
  * Brings the Go core up at startup: the process, its audit and its settings
  * link, in that order, then the one settings record that waits for the core.
- * Nothing runs without a compiled declaration and ready settings.
+ * Nothing runs without a compiled declaration or over a file that cannot be
+ * read. Without a file the core makes the settings.
  */
 export async function launchGoCore(
   ports: Readonly<{
     compiled: unknown;
-    configuration: Pick<ProductConfigurationService, "snapshot">;
-    start: (settings: () => Settings) => Promise<void>;
+    configuration: Pick<ProductConfigurationService, "snapshot" | "launch">;
+    start: (settings: CoreSettings) => Promise<void>;
     audit: () => Promise<void>;
     /** Throws once Quit has begun; see host/sequence. */
     proceed: () => void;
@@ -38,13 +69,10 @@ export async function launchGoCore(
     capture: () => Promise<unknown>;
   }>,
 ): Promise<void> {
-  // Configuration faults remain observable in the recovery UI. Without the
-  // configured Computer identity, do not provision or start a Go profile.
+  // Configuration faults remain observable in the recovery UI. Over one, do
+  // not provision or start a Go profile.
   // Selected Go operations still refuse when their host is unavailable.
-  if (
-    ports.compiled === null ||
-    ports.configuration.snapshot().status !== "ready"
-  )
+  if (ports.compiled === null || ports.configuration.launch().kind === "fault")
     return;
   await ports.start(launchSettings(ports.configuration));
   ports.proceed();

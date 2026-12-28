@@ -197,7 +197,8 @@ describe("originalPredecessorSettingsReadable", () => {
     // object extended by verifiedAt. The members and their validators are the
     // same, so no stored validator, default or dependency changed.
     // 2026-12-28: the only change since the previous hash is the specifier of
-    // the renamed receipt.ts in connector.ts.
+    // the renamed receipt.ts in connector.ts. Later that day the snapshot, never
+    // stored, got one more reason why it shows no settings: none were found.
     const closure = [
       "scalar.ts",
       "workspace.ts",
@@ -214,7 +215,7 @@ describe("originalPredecessorSettingsReadable", () => {
       )
       .join("");
     expect(createHash("sha256").update(closure).digest("hex")).toBe(
-      "c83d23673de2967f74cd6fa9c018f6f55edb35fd6b58ffdfaefe5158480f0a33",
+      "0423ba01c5cad0f0498f991c02ef83794176b897bf7f09c36b3ad599682cc63f",
     );
     const continuity = readFileSync(
       new URL("../ipc/configuration/continuity.ts", import.meta.url),

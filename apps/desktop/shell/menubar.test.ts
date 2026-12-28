@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { defaultSettings } from "../configuration/rules";
+import { firstSettings } from "../../../tests/support/first-run";
 import {
   attachMenuBar,
   menuBarConnection,
@@ -103,7 +103,7 @@ describe("startup menu bar", () => {
 describe("menuBarConnection", () => {
   const unseen = { state: "unobserved" } as const;
   const settings = () => {
-    const value = defaultSettings(() => "00000000-0000-4000-8000-000000000001");
+    const value = firstSettings("00000000-0000-4000-8000-000000000001");
     value.connectors.secureMcp.runtime = { state: "ready" } as never;
     return value;
   };

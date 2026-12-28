@@ -19,6 +19,7 @@ import {
   startDesktopGoCore,
   type DesktopGoCore,
 } from "../../apps/desktop/core/host";
+import { launchSettings } from "../../apps/desktop/core/launch";
 import type { ChatTaskPage } from "../../apps/desktop/bridge/wire";
 import {
   ProductConfigurationService,
@@ -139,11 +140,6 @@ async function run<T>(
       new ProductSettingsStore({ root: at.state }),
     );
   await configuration.initialize();
-  const settings = () => {
-    const snapshot = configuration.snapshot();
-    if (snapshot.status !== "ready") throw new Error("SETTINGS_UNAVAILABLE");
-    return snapshot.settings;
-  };
   const host: DesktopGoCore = await startDesktopGoCore({
     previousHostDrainConfirmed: !fresh,
     ...(fresh ? { startupPurpose: "fresh" as const } : {}),
@@ -153,7 +149,7 @@ async function run<T>(
     stateRoot: at.state,
     // As the product composes it: the state directory goes to the core.
     home: at.home,
-    settings,
+    ...launchSettings(configuration),
     browser: () => ({
       driver: {
         prepare: forbidden,

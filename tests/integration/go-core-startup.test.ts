@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
@@ -7,6 +7,10 @@ import {
   startDesktopGoCore,
   type DesktopGoCore,
 } from "../../apps/desktop/core/host";
+import {
+  launchSettings,
+  restartSettings,
+} from "../../apps/desktop/core/launch";
 import type { Client } from "../../apps/desktop/bridge/client";
 import type { GoComputerAuthority } from "../../apps/desktop/core/authority";
 import type { BrowserDriver } from "../../apps/desktop/bridge/chat/browser";
@@ -17,6 +21,7 @@ import {
   ProductSettingsStore,
 } from "../../apps/desktop/configuration/product";
 import type { BuildIdentity } from "../../src/pkg/build-info/identity";
+import { firstSettings } from "../support/first-run";
 import { openAdmission, coreAuthority } from "../support/desktop-admission";
 import {
   approving,
@@ -173,7 +178,7 @@ it("starts the normal host with fresh default settings before any workspace is c
     if (snapshot.status !== "ready") throw new Error("SETTINGS_UNAVAILABLE");
     return snapshot.settings;
   };
-  expect(settings().computer.workspaces).toEqual([]);
+  expect(settings).toThrow("SETTINGS_UNAVAILABLE");
   let browserCalls = 0;
   const forbidden = async (): Promise<never> => {
     browserCalls++;
@@ -195,6 +200,7 @@ it("starts the normal host with fresh default settings before any workspace is c
     stateRoot,
     home,
     settings,
+    computerId: () => launchSettings(configuration).computerId(),
     browser: () => ({ driver, withdraw: () => undefined }),
   });
   try {
@@ -205,6 +211,15 @@ it("starts the normal host with fresh default settings before any workspace is c
       code: "computer_publication_unavailable",
     });
     await connectSettings(host, configuration);
+    // The first document shown is the engine's own, as it saved it.
+    expect(settings()).toEqual(firstSettings(settings().computer.computerId));
+    expect(
+      JSON.parse(fs.readFileSync(path.join(stateRoot, "config.json"), "utf8")),
+    ).toEqual(settings());
+    // An engine in place of this one would be started for the same Computer.
+    expect(restartSettings(configuration).computerId()).toBe(
+      settings().computer.computerId,
+    );
     const workspace = path.join(root, "workspace");
     fs.mkdirSync(workspace, { mode: 0o700 });
     fs.writeFileSync(path.join(workspace, "note.md"), "Configured Go read.\n");
@@ -335,6 +350,7 @@ it("reopens the exact empty profile across actual graceful child lifetimes", asy
       stateRoot,
       home,
       settings,
+      computerId: () => launchSettings(configuration).computerId(),
       browser: (context) => {
         expect(generations.has(context.backendGeneration)).toBe(false);
         generations.add(context.backendGeneration);
@@ -358,6 +374,66 @@ it("reopens the exact empty profile across actual graceful child lifetimes", asy
   expect(browserCalls).toBe(0);
   cleanupConfirmed = true;
 });
+
+it("finishes a first run that ended between the profile and the settings", async () => {
+  cleanupConfirmed = false;
+  const stateRoot = path.join(root, "interrupted-state");
+  const home = path.join(root, "interrupted-home");
+  fs.mkdirSync(stateRoot, { mode: 0o700 });
+  fs.mkdirSync(home, { mode: 0o700 });
+  const file = path.join(stateRoot, "config.json");
+  const launch = async () => {
+    const configuration = settingsOwner(stateRoot, home);
+    await configuration.initialize();
+    const { settings, computerId } = launchSettings(configuration);
+    const named = computerId();
+    const host = await startDesktopGoCore({
+      previousHostDrainConfirmed: false,
+      startupPurpose: "fresh",
+      compiledArtifact: artifact,
+      build,
+      artifactRoot,
+      stateRoot,
+      home,
+      settings,
+      computerId,
+      browser: () => ({ driver: {} as BrowserDriver, withdraw: () => {} }),
+    });
+    await connectSettings(host, configuration);
+    const shown = settings();
+    await host.close();
+    return { named, shown };
+  };
+  // What a kill before the first save leaves: the profile, never approved, and
+  // no document.
+  execFileSync(
+    path.join(artifactRoot, "farol-backend"),
+    [
+      "serve",
+      "--state-directory",
+      stateRoot,
+      "--owner",
+      "owner-desktop",
+      "--home",
+      home,
+      "--host-lifetime",
+      "earlier-host",
+      "--child-launch",
+      "earlier-child",
+    ],
+    { input: "", timeout: 30_000 },
+  );
+  fs.rmSync(file, { force: true });
+  const { computerId } = JSON.parse(
+    fs.readFileSync(path.join(stateRoot, "go-core", "profile.json"), "utf8"),
+  ) as { computerId: string };
+  const first = await launch();
+  const later = await launch();
+  expect([first.named, later.named]).toEqual([undefined, computerId]);
+  expect(first.shown).toEqual(firstSettings(computerId));
+  expect(later.shown.computer.computerId).toBe(computerId);
+  cleanupConfirmed = true;
+}, 40000);
 
 it("cleans a post-connect startup abort without publishing a retirement", async () => {
   cleanupConfirmed = false;
@@ -391,6 +467,7 @@ it("cleans a post-connect startup abort without publishing a retirement", async 
     stateRoot,
     home,
     settings,
+    computerId: () => launchSettings(configuration).computerId(),
     browser: () => ({ driver, withdraw: () => undefined }),
   };
   const host = await startDesktopGoCore(selected);
@@ -415,13 +492,10 @@ it("opens, as the desktop does, a profile the engine made for the saved Computer
   const home = path.join(root, "saved-home");
   fs.mkdirSync(stateRoot, { mode: 0o700 });
   fs.mkdirSync(home, { mode: 0o700 });
+  const saved = randomUUID();
+  writeSettings(stateRoot, firstSettings(saved));
   const configuration = settingsOwner(stateRoot, home);
   await configuration.initialize();
-  const shown = configuration.snapshot();
-  if (shown.status !== "ready") throw new Error("SETTINGS_UNAVAILABLE");
-  const settings = shown.settings;
-  const saved = settings.computer.computerId;
-  writeSettings(stateRoot, settings);
   // A hosted start that names no Computer; its input ends at once.
   execFileSync(
     path.join(artifactRoot, "farol-backend"),
@@ -456,7 +530,7 @@ it("opens, as the desktop does, a profile the engine made for the saved Computer
     artifactRoot,
     stateRoot,
     home,
-    settings: () => settings,
+    ...launchSettings(configuration),
     browser: () => ({
       driver: {
         prepare: forbidden,
@@ -512,6 +586,7 @@ it("saves Go pending before one native edit and reopens to exact Go result ACK",
     stateRoot,
     home,
     settings,
+    computerId: () => launchSettings(configuration).computerId(),
     browser: () => ({ driver, withdraw: () => undefined }),
   };
   const host = await startDesktopGoCore(selected);
@@ -647,6 +722,7 @@ async function shellFolder(name: string) {
     stateRoot,
     home,
     settings,
+    computerId: () => launchSettings(configuration).computerId(),
     browser: () => ({ driver, withdraw: () => undefined }),
   };
   let host = await startDesktopGoCore(selected);

@@ -113,7 +113,10 @@ export type DesktopCoreSelection = Readonly<{
   artifactRoot: string;
   stateRoot: string;
   home: string;
+  /** The settings the engine shows; throws while it shows none. */
   settings: () => ProductSettings;
+  /** The Computer this start names; none on a first run. */
+  computerId: () => string | undefined;
   browser: (context: Readonly<Context>) => DesktopBrowserConnection;
   onLifecycleObservation?: (observation: BackendLifecycleObservation) => void;
   // Called in the tick of the spawn: what it throws starts no process.
@@ -721,7 +724,7 @@ export async function startDesktopGoCore(
     selection.previousHostDrainConfirmed,
   );
   const expected = desktopCoreExpectation(selection);
-  const settings = selection.settings();
+  const computerId = selection.computerId();
   const artifact = readDesktopCoreDeclaration(selection.artifactRoot, expected);
   // Capture trusted inputs before yielding to resource IO. The support parser
   // freezes its copy, which the caller cannot change later.
@@ -791,7 +794,7 @@ export async function startDesktopGoCore(
     stateDirectory: selection.stateRoot,
     home: selection.home,
     ownerId: "owner-desktop",
-    computerId: settings.computer.computerId,
+    ...(computerId === undefined ? {} : { computerId }),
     ...(fresh ? { startupMode: "fresh" as const } : {}),
     previousHostDrainConfirmed: selection.previousHostDrainConfirmed,
     hostLifetimeId,
