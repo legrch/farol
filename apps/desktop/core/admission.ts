@@ -1,5 +1,5 @@
 import path from "node:path";
-import { BridgeError } from "../bridge/client.ts";
+import { BridgeError } from "../bridge/errors.ts";
 
 // Pure start-admission predicates. Each throws the exact refusal the host
 // used inline, and the host calls them at the same points in the same order.

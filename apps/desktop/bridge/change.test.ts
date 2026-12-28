@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import { BridgeError, RequestNotSentError } from "./client.ts";
+import { BridgeError, RequestNotSentError } from "./errors.ts";
 import {
   ConnectorMutationBridge,
   connectorMutationMethods,

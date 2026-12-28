@@ -5,7 +5,7 @@ import {
   type ProductConfigurationResult,
 } from "../../../src/pkg/product-settings/contract";
 import { workspaceDeniedPaths } from "./denied";
-import { BridgeError } from "../bridge/client";
+import { BridgeError } from "../bridge/errors";
 import type { ChatTaskFacts } from "../bridge/wire";
 import { readAccountFailure } from "../chat/commands";
 import { taskFacts } from "../chat/facts";

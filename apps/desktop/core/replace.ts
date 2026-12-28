@@ -1,4 +1,4 @@
-import type { ClientEnd } from "../bridge/client";
+import type { ClientEnd } from "../bridge/listeners";
 import type { Cell } from "../host/cell";
 import type { Sequence } from "../host/sequence";
 import type { EngineState } from "../../../src/pkg/ipc/runtime";

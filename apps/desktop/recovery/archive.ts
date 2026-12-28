@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { BridgeError, type Client } from "../bridge/client";
+import type { Client } from "../bridge/client";
+import { BridgeError } from "../bridge/errors";
 import {
   validate,
   type Context,

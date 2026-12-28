@@ -3,7 +3,7 @@ import { OperationEntrySchema } from "../ipc/operations/row";
 import { createTotalOperationsRecorder } from "../operations/recorder";
 import { createGoComputerMcpServer } from "../bridge/mcp";
 import { ComputerBridge } from "../bridge/computer";
-import { BridgeError } from "../bridge/client";
+import { BridgeError } from "../bridge/errors";
 import {
   McpServer,
   type RegisteredTool,

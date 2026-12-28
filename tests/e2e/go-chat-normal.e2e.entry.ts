@@ -24,7 +24,8 @@ import {
   type DesktopGoCore,
 } from "../../apps/desktop/core/host.ts";
 import type { BrowserDriver } from "../../apps/desktop/bridge/browser.ts";
-import { BridgeError, type Client } from "../../apps/desktop/bridge/client.ts";
+import type { Client } from "../../apps/desktop/bridge/client.ts";
+import { BridgeError } from "../../apps/desktop/bridge/errors.ts";
 import type { ChatCreate, ChatHandle } from "../../apps/desktop/bridge/wire.ts";
 import { previewForIntent } from "../support/read-intent";
 

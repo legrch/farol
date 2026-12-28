@@ -2,11 +2,11 @@ import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Client } from "../../apps/desktop/bridge/client.ts";
 import {
   BridgeError,
-  Client,
   RequestNotSentError,
-} from "../../apps/desktop/bridge/client.ts";
+} from "../../apps/desktop/bridge/errors.ts";
 import { SettingsDocuments } from "../../apps/desktop/bridge/settings.ts";
 import { Decoder, frame } from "../../apps/desktop/bridge/frame.ts";
 import {

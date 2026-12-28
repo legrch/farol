@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
 import { McpServer, InMemoryTransport } from "@modelcontextprotocol/server";
 import { Client } from "@modelcontextprotocol/client";
-import { BridgeError } from "../bridge/client";
+import { BridgeError } from "../bridge/errors";
 import type { ConnectorTerminal } from "../bridge/connector";
 import {
   protocolMajor,

@@ -1,4 +1,4 @@
-import { BridgeError } from "../bridge/client";
+import { BridgeError } from "../bridge/errors";
 import { recordedComputerId } from "../bridge/storage";
 import type { SettingsDocumentChange } from "../bridge/wire";
 import type { DesktopGoCore } from "../core/host";

@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Writable } from "node:stream";
 import { isDeepStrictEqual } from "node:util";
-import { BridgeError } from "./client.ts";
+import { BridgeError } from "./errors.ts";
 import { parseJSON } from "./frame.ts";
 import {
   validate,

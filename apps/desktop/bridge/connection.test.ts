@@ -1,7 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ConnectionBridge } from "./connection.ts";
-import { BridgeError, ReadExpiredError, type Client } from "./client.ts";
-import { RequestNotSentError } from "./client.ts";
+import type { Client } from "./client.ts";
+import {
+  BridgeError,
+  ReadExpiredError,
+  RequestNotSentError,
+} from "./errors.ts";
 import type {
   ComputerConnectorObserved,
   ComputerConnectorReport,

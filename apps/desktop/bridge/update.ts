@@ -23,7 +23,8 @@ import type {
   UpdateDownloadProgress,
   UpdateView,
 } from "../../../src/modules/release/contract/updater";
-import { BridgeError, RequestNotSentError, type Client } from "./client.ts";
+import type { Client } from "./client.ts";
+import { BridgeError, RequestNotSentError } from "./errors.ts";
 import {
   validate,
   type Json,

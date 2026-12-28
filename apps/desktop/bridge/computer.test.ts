@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { BridgeError, type Client } from "./client.ts";
+import type { Client } from "./client.ts";
+import { BridgeError } from "./errors.ts";
 import { ComputerBridge, type ComputerCall } from "./computer.ts";
 import {
   maxFrameBytes,

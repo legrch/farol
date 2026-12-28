@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { BridgeError, ReadExpiredError, type Client } from "../bridge/client";
+import type { Client } from "../bridge/client";
+import { BridgeError, ReadExpiredError } from "../bridge/errors";
 import { TunnelBridge } from "../bridge/tunnel";
 import type {
   ComputerTunnelDone,

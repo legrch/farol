@@ -12,7 +12,8 @@ import {
   it,
   vi,
 } from "vitest";
-import { spawnCore, type Client } from "../../apps/desktop/bridge/client";
+import type { Client } from "../../apps/desktop/bridge/client";
+import { spawnCore } from "../../apps/desktop/bridge/spawn";
 import { TaskRegistryBridge } from "../../apps/desktop/bridge/registry";
 
 // The order of effects of the task state, as the assembled owners run it: what

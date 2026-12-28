@@ -8,12 +8,10 @@ export type {
   CoreBinaryBinding,
   CoreArtifactDeclaration,
 } from "../../../src/pkg/kernel/infra/artifact.ts";
-import {
-  BridgeError,
-  spawnCore,
-  type Client,
-  type NativeCoreLaunch,
-} from "./client.ts";
+import type { Client } from "./client.ts";
+import { BridgeError } from "./errors.ts";
+import type { NativeCoreLaunch } from "./launch.ts";
+import { spawnCore } from "./spawn.ts";
 import {
   protocolMajor,
   protocolMinor,

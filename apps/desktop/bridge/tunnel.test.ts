@@ -3,7 +3,8 @@ import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { BridgeError, Client, RequestNotSentError } from "./client.ts";
+import { Client } from "./client.ts";
+import { BridgeError, RequestNotSentError } from "./errors.ts";
 import { Decoder, frame } from "./frame.ts";
 import { TunnelBridge } from "./tunnel.ts";
 import type { Json, Outcome, Request } from "./wire.ts";

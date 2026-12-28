@@ -6,12 +6,12 @@ import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { orderRows, orderTable } from "../../../tests/support/order";
 import { orderSteps } from "../../../tests/support/tasks";
+import { Client } from "./client.ts";
 import {
   BridgeError,
-  Client,
   ReadExpiredError,
   RequestNotSentError,
-} from "./client.ts";
+} from "./errors.ts";
 import { Decoder, frame } from "./frame.ts";
 import { TaskModelPolicyBridge } from "./policy.ts";
 import {

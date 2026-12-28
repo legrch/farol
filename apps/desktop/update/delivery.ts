@@ -1,10 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { RetainedUpdateManifest } from "../../../src/modules/release/contract/updater";
-import {
-  BridgeError,
-  RequestNotSentError,
-  type Client,
-} from "../bridge/client.ts";
+import type { Client } from "../bridge/client.ts";
+import { BridgeError, RequestNotSentError } from "../bridge/errors.ts";
 import {
   validate,
   type Json,

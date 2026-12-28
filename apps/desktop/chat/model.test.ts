@@ -4,7 +4,7 @@ import {
   captureChatModelSnapshot,
   type CompiledChatModelProfile,
 } from "./model.ts";
-import { BridgeError } from "../bridge/client.ts";
+import { BridgeError } from "../bridge/errors.ts";
 import { validate } from "../bridge/wire.ts";
 import { GoChatBrowserDriver } from "../browser/chat.ts";
 import { taskPolicyIdentity } from "../../../src/pkg/owner-config/contract.ts";

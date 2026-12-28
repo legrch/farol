@@ -1,4 +1,4 @@
-import { BridgeError } from "../bridge/client.ts";
+import { BridgeError } from "../bridge/errors.ts";
 
 // Whether and when a lost Go core is started again. This is only the rule: it
 // reads a clock and three conditions, starts no process and no timer, and does

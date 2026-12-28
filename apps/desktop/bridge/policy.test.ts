@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { TaskModelPolicyBridge } from "./policy";
-import { BridgeError } from "./client";
+import { BridgeError } from "./errors";
 import type { Context, Json, Outcome } from "./wire";
 import { taskPolicy } from "../../../tests/fixtures/task-policy";
 

@@ -9,7 +9,7 @@ import { answered } from "../operations/observe";
 import { createHash, randomUUID } from "node:crypto";
 import { McpServer, type CallToolResult } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { BridgeError } from "./client.ts";
+import { BridgeError } from "./errors.ts";
 import { ComputerBridge, type ComputerCall } from "./computer.ts";
 import { observeConnectionStatus } from "./status.ts";
 import type { ConnectorMutationBridge } from "./change.ts";

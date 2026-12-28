@@ -19,7 +19,8 @@ import {
 } from "../bridge/attested.ts";
 import type { BrowserDriver } from "../bridge/browser.ts";
 import { nativeArguments } from "../bridge/launch.ts";
-import { BridgeError, type Client } from "../bridge/client.ts";
+import type { Client } from "../bridge/client.ts";
+import { BridgeError } from "../bridge/errors.ts";
 import { CORE_QUALIFICATION_BUDGET_MS } from "../bridge/core-resources.ts";
 import type { Json, Outcome } from "../bridge/wire.ts";
 import { defaultSettings } from "../configuration/rules";

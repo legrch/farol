@@ -15,7 +15,7 @@ import {
   windowFailureReporter,
 } from "./reason";
 import { StartAbandoned } from "../bridge/abandon";
-import { BridgeError } from "../bridge/client";
+import { BridgeError } from "../bridge/errors";
 
 describe("an app reopened by an update", () => {
   it("says why it did not open instead of vanishing", () => {

@@ -1,7 +1,7 @@
 import { nativeRefusalReason } from "./refusal";
 import { type NativeRefusalReason } from "../ipc/operations/refusal";
-import { BridgeError, type Client } from "./client.ts";
-import { neverWritten } from "./errors.ts";
+import type { Client } from "./client.ts";
+import { neverWritten, BridgeError } from "./errors.ts";
 import type { ComputerCall } from "./computer.ts";
 import { frame } from "./frame.ts";
 import {

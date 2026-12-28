@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { BridgeError } from "./client.ts";
+import { BridgeError } from "./errors.ts";
 
 // The desktop's read-only looks at a native profile. The engine alone names,
 // makes and opens one (pkg/profile).

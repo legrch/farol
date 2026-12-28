@@ -7,16 +7,16 @@ import {
   desktopCoreExpectation,
   readDesktopCoreDeclaration,
 } from "../bridge/artifact.ts";
+import type { Client } from "../bridge/client.ts";
+import { exitSeenMillis } from "../bridge/ending.ts";
+import { BridgeError } from "../bridge/errors.ts";
+import { unstatedProfile } from "../bridge/handshake.ts";
 import {
-  BridgeError,
   copyNativeCodexReadLaunch,
-  exitSeenMillis,
-  unstatedProfile,
-  type BackendLifecycleObservation,
-  type Client,
-  type ClientEnd,
   type NativeCodexReadSelection,
-} from "../bridge/client.ts";
+} from "../bridge/launch.ts";
+import type { BackendLifecycleObservation } from "../bridge/lifecycle.ts";
+import type { ClientEnd } from "../bridge/listeners.ts";
 import { SelfTestManager } from "../bridge/manager.ts";
 import { SelfTestObserver } from "../bridge/observer.ts";
 import type { SelfTestSelection } from "../bridge/diagnostic.ts";

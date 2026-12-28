@@ -6,7 +6,7 @@ import {
   type ServerContext,
 } from "@modelcontextprotocol/server";
 import { afterEach, expect, it, vi } from "vitest";
-import { BridgeError } from "../../apps/desktop/bridge/client.ts";
+import { BridgeError } from "../../apps/desktop/bridge/errors.ts";
 import { ComputerBridge } from "../../apps/desktop/bridge/computer.ts";
 import {
   createGoComputerMcpServer,
