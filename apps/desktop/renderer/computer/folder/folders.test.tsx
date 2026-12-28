@@ -7,7 +7,7 @@ import {
 } from "../../../../../src/pkg/product-settings/contract";
 import { Folders } from "./folders";
 import { folderSetupByWindow } from "./flow";
-import { GuidedWorkspaceAccess } from "../../../../../src/ui/workspace";
+import { GuidedWorkspaceAccess } from "./access";
 import type { RendererFacade } from "../../../../../src/ui/renderer/contract";
 import type { Actions, PageProps } from "../../page";
 

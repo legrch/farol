@@ -4,7 +4,7 @@ import type {
   RendererFacade,
   WindowSnapshot,
 } from "../../../../../src/ui/renderer/contract";
-import { GuidedWorkspaceAccess } from "../../../../../src/ui/workspace";
+import { GuidedWorkspaceAccess } from "./access";
 
 export type FolderFlow = {
   access: GuidedWorkspaceAccess;

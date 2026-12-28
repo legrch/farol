@@ -1,4 +1,4 @@
-import { onboardingFacts } from "../../../../../src/ui/onboarding";
+import { onboardingFacts } from "../../../ipc/computer/onboarding";
 import { soleIntent } from "../../intents";
 import { beginChange, type FolderPort } from "./change";
 import { connected, hold, noteStopped, stillOwed } from "./flow";

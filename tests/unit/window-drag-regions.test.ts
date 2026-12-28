@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import { expect, it } from "vitest";
-import { ABOUT_PANEL_CSS } from "../../src/ui/about-panel-document";
+import { ABOUT_PANEL_CSS } from "../../apps/desktop/shell/document";
 it.each([
   [
     "shell",

@@ -1,17 +1,21 @@
 // What a command of the pages is called and what its outcome says. No React here:
 // the operations and the models of an entity load it.
-import { folderLimitRefusal } from "../../../src/ui/access";
+import { folderLimitRefusal } from "./computer/folder/limit";
+import { chatGptPreSubmitRemedy } from "./computer/check/remedy";
 import {
-  chatGptPreSubmitRemedy,
   connectorRefusal,
-  SIGN_IN_PAGE_NOT_READY,
-  signInOpenSaid,
-} from "../../../src/ui/remedy";
+  connectionRefusal,
+} from "./computer/connection/refusals";
+import { SIGN_IN_PAGE_NOT_READY, signInOpenSaid } from "./chat/session/words";
 import {
   SETTINGS_UNUSABLE,
+  everyStepRefusal,
+  NOT_SAVED,
+} from "./computer/settings/refusals";
+import {
   workspaceCheckRefusalReason,
   workspaceRootChangeRemedy,
-} from "../../../src/ui/root";
+} from "./computer/folder/root";
 import { STOPPED_BY_OWNER } from "./computer/connection/cancel";
 import {
   fencesNothing,
@@ -20,10 +24,8 @@ import {
   unconfirmedStop,
 } from "../../../src/ui/renderer/command-eligibility";
 import type { Intent, WindowSnapshot } from "../../../src/ui/renderer/contract";
-import { connectionRefusal } from "./computer/connection/refusals";
 import { folderRefusal } from "./computer/folder/refusals";
 import { savedCaveat } from "./computer/settings/held";
-import { everyStepRefusal, NOT_SAVED } from "./computer/settings/refusals";
 
 export const intention = (kind: string, workspaceId = "") =>
   `settings:${kind}:${workspaceId}`;

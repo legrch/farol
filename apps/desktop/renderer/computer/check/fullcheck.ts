@@ -1,4 +1,4 @@
-import { chatGptPreSubmitRemedy } from "../../../../../src/ui/remedy";
+import { chatGptPreSubmitRemedy } from "./remedy";
 import type { Intent } from "../../../../../src/ui/renderer/contract";
 
 const connect = "Use Connect this Mac in Setup, then choose Full check again.";

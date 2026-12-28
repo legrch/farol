@@ -78,3 +78,7 @@ export function everyStepRefusal(
     )?.said ?? null
   );
 }
+
+/** Said of every command that needed the settings: nothing is wrong with what it was for. */
+export const SETTINGS_UNUSABLE =
+  "Farol could not use its settings just now. Try again; if it keeps failing, quit and reopen Farol.";

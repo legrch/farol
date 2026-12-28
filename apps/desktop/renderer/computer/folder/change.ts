@@ -6,7 +6,7 @@ import type {
   Intent,
   WindowSnapshot,
 } from "../../../../../src/ui/renderer/contract";
-import type { WorkspaceAccessPort } from "../../../../../src/ui/workspace";
+import type { WorkspaceAccessPort } from "./access";
 import type { ActionDispatch } from "../../page";
 import type { FolderFlow } from "./flow";
 

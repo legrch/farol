@@ -1,14 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { ProductSettingsSchema } from "../pkg/product-settings/contract";
-import {
-  allFoldersChecked,
-  folderAccessChecked,
-  folderDisplayName,
-} from "./access";
+import { ProductSettingsSchema } from "../../../../src/pkg/product-settings/contract";
+import { allFoldersChecked, folderAccessChecked } from "./access";
 import {
   fixtureBuildId,
   guidedSettingsFixture,
-} from "../../tests/fixtures/guided-onboarding";
+} from "../../../../tests/fixtures/guided-onboarding";
 
 function twoFolders() {
   const settings = guidedSettingsFixture();
@@ -74,13 +70,6 @@ describe("setup folder access evidence", () => {
     const settings = guidedSettingsFixture();
     settings.computer.workspaces = [];
     expect(allFoldersChecked(settings, fixtureBuildId)).toBe(false);
-  });
-  it("displays actual folders rather than internal test labels", () => {
-    const settings = twoFolders();
-    expect(folderDisplayName(settings.computer.workspaces[1]!)).toBe(
-      "another-project",
-    );
-    expect(settings.computer.workspaces).toHaveLength(2);
   });
   it("preserves successful and failed evidence across schema round trips", () => {
     const settings = twoFolders();

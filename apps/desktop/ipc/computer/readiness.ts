@@ -1,4 +1,4 @@
-import type { ProductSettings } from "../pkg/product-settings/contract";
+import type { ProductSettings } from "../../../../src/pkg/product-settings/contract";
 
 type Readiness = ProductSettings["setup"]["verify"];
 type Workspace = ProductSettings["computer"]["workspaces"][number];

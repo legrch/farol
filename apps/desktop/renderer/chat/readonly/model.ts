@@ -1,5 +1,5 @@
 // What may be done with the preview of one file, without drawing.
-import { folderAccessChecked } from "../../../../../src/ui/access";
+import { folderAccessChecked } from "../../../ipc/computer/access";
 import type {
   Intent,
   WindowSnapshot,

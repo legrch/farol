@@ -10,7 +10,7 @@ import {
   connectionWords,
   type ConnectionTone,
 } from "../renderer/tone";
-import { onboardingFacts } from "../../../src/ui/onboarding";
+import { onboardingFacts } from "../ipc/computer/onboarding";
 import type { ProductSettings } from "../../../src/pkg/product-settings/contract";
 import { menuBarIconState } from "./tray";
 

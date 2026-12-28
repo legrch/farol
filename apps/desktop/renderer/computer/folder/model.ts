@@ -4,11 +4,8 @@ import type {
   ApprovedProductWorkspace,
   ProductSettings,
 } from "../../../../../src/pkg/product-settings/contract";
-import {
-  folderAccessChecked,
-  folderDisplayName,
-  folderLimitNotice,
-} from "../../../../../src/ui/access";
+import { folderAccessChecked } from "../../../ipc/computer/access";
+import { folderLimitNotice } from "./limit";
 import type { WindowSnapshot } from "../../../../../src/ui/renderer/contract";
 import { changeRefusal } from "../../intents";
 import type { Actions } from "../../page";
@@ -187,4 +184,10 @@ export function foldersPage(
           : null,
     },
   };
+}
+
+export function folderDisplayName(workspace: ApprovedProductWorkspace): string {
+  // Display the actual folder, not internal fixture labels or authority IDs.
+  // The full path is displayed below. Every active grant remains visible.
+  return workspace.root.split("/").filter(Boolean).at(-1) ?? workspace.root;
 }

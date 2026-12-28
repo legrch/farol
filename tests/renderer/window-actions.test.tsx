@@ -16,7 +16,7 @@ import {
 import { updateOutcomeUnresolved } from "../../src/modules/release/contract/installed";
 import { taskFailure } from "../../apps/desktop/renderer/task/work/send";
 import { taskActionFeedback } from "../../src/ui/renderer/task";
-import { updateResultMessage } from "../../src/ui/update-block-message";
+import { updateResultMessage } from "../../apps/desktop/renderer/release/update/words";
 import { task } from "./fixture";
 import { mount, readySettings } from "./setup-fixture";
 

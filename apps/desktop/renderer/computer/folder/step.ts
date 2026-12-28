@@ -3,7 +3,7 @@ import {
   unresolvedWorkspaceRootChange,
   workspaceCheckRefusalReason,
   workspaceRootChangeRemedy,
-} from "../../../../../src/ui/root";
+} from "./root";
 import { savedSettings, type StepCheck } from "../../checkpoint/model";
 import { readStep } from "../../checkpoint/read";
 import { tellStep } from "../../checkpoint/tell";

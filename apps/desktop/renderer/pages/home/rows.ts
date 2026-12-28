@@ -7,7 +7,7 @@ import type {
   WindowSnapshot,
 } from "../../../../../src/ui/renderer/contract";
 import { refusalAnswered } from "../../../../../src/ui/renderer/command-eligibility";
-import { connectorRefusal } from "../../../../../src/ui/remedy";
+import { connectorRefusal } from "../../computer/connection/refusals";
 import { actionNames, stepOf, unresolvedActions } from "../../actions";
 import {
   activityCategory,

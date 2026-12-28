@@ -8,7 +8,7 @@ import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import { onboardingHelpUrl } from "../../../src/apps/desktop/onboarding-help";
 import type { ProductConfigurationService } from "./product";
 import type { SupportHostFacts } from "./facts";
-import type { SetupCompletionContext } from "../../../src/ui/setup-completion";
+import type { SetupCompletionContext } from "../ipc/computer/completion";
 import { ExportUnsentError } from "../bridge/evidence";
 import type {
   SupportExportRequest,

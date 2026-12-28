@@ -3,7 +3,7 @@ import type {
   WindowSnapshot,
 } from "../../../src/ui/renderer/contract";
 import { engineDown } from "../../../src/pkg/ipc/runtime";
-import { signInOpenSaid } from "../../../src/ui/remedy";
+import { signInOpenSaid } from "./chat/session/words";
 
 export function ChatBrowser({
   snapshot,

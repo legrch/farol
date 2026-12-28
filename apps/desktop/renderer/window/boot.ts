@@ -5,7 +5,7 @@ import { ProductTasksStateSchema } from "../../../../src/modules/chat/contract/p
 import { engineDown } from "../../../../src/pkg/ipc/runtime";
 import { WindowStateSchema } from "../../../../src/pkg/ipc/shell";
 import { TaskSurfaceStatusSchema } from "../../../../src/pkg/ipc/surface";
-import type { ConfigurationRequestOrder } from "../../../../src/ui/order";
+import type { ConfigurationRequestOrder } from "./order";
 import type {
   ConnectionStatusClock,
   ConnectionStatusRead,

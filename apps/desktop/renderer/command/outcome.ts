@@ -1,7 +1,7 @@
 import {
   ProductConfigurationResultSchema,
   type ProductConfigurationResult,
-} from "../pkg/product-settings/contract";
+} from "../../../../src/pkg/product-settings/contract";
 
 /**
  * What actually happened to the `await window.farol.configure(command)`

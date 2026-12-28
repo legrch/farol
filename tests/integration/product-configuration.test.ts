@@ -1,7 +1,5 @@
-import {
-  setupCompletionAllowed,
-  type SetupCompletionContext,
-} from "../../src/ui/setup-completion";
+import { setupCompletionAllowed } from "../../apps/desktop/renderer/checkpoint/completion";
+import { type SetupCompletionContext } from "../../apps/desktop/ipc/computer/completion";
 import { setupChecklist } from "../../apps/desktop/renderer/pages/setup/checklist";
 import { setupStepCheck } from "../../apps/desktop/renderer/pages/setup/gate";
 import type { WindowSnapshot } from "../../src/ui/renderer/contract";
@@ -40,8 +38,8 @@ import {
 
 import { taskPolicy, fixtureTaskModelPolicy } from "../fixtures/task-policy";
 import { createWorkspaceHost } from "../../apps/desktop/configuration/workspace";
-import { GuidedWorkspaceAccess } from "../../src/ui/workspace";
-import { onboardingFacts } from "../../src/ui/onboarding";
+import { GuidedWorkspaceAccess } from "../../apps/desktop/renderer/computer/folder/access";
+import { onboardingFacts } from "../../apps/desktop/ipc/computer/onboarding";
 const roots: string[] = [];
 
 // The launch check of the saved folders, as the desktop asks it of Go.

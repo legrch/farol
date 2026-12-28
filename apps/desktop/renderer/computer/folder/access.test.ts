@@ -1,17 +1,17 @@
 import { describe, expect, it, vi } from "vitest";
-import type { ProductConfigurationCommand } from "../pkg/product-settings/contract";
-import { onboardingFacts } from "./onboarding";
+import type { ProductConfigurationCommand } from "../../../../../src/pkg/product-settings/contract";
+import { onboardingFacts } from "../../../ipc/computer/onboarding";
 import {
   GuidedWorkspaceAccess,
   workspaceReadbackBinding,
   workspaceReadbackConfirms,
   type WorkspaceCommandOutcome,
-} from "./workspace";
+} from "./access";
 import {
   fixtureBuildId,
   fixtureWorkspaceId,
   guidedSettingsFixture,
-} from "../../tests/fixtures/guided-onboarding";
+} from "../../../../../tests/fixtures/guided-onboarding";
 
 // Synthetic settings/admission port; no native filesystem, host or live grant.
 function fixture() {

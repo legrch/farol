@@ -1,4 +1,4 @@
-import { setupCompletionAllowed } from "../../../../../src/ui/setup-completion";
+import { setupCompletionAllowed } from "../../checkpoint/completion";
 import { isConnectorVerifyKey } from "../../computer/connection/verifying";
 import { commandAllowed } from "../../../../../src/ui/renderer/command-eligibility";
 import type {

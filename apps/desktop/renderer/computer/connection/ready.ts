@@ -1,8 +1,6 @@
-import {
-  onboardingFacts,
-  externalConnectorChallengeAllowed,
-} from "../../../../../src/ui/onboarding";
-import { routeReadiness } from "../../../../../src/ui/setup";
+import { onboardingFacts } from "../../../ipc/computer/onboarding";
+import { externalConnectorChallengeAllowed } from "./challenge";
+import { routeReadiness } from "../../../ipc/computer/readiness";
 import type { WindowSnapshot } from "../../../../../src/ui/renderer/contract";
 import { signInPresentation } from "../../../../../src/ui/renderer/sign-in-presentation";
 import {

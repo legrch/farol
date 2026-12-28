@@ -1,14 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  externalConnectorChallengeAllowed,
-  onboardingFacts,
-  type OnboardingFacts,
-} from "./onboarding";
-
-import {
-  fixtureBuildId,
-  guidedSettingsFixture,
-} from "../../tests/fixtures/guided-onboarding";
+import type { OnboardingFacts } from "../../../ipc/computer/onboarding";
+import { externalConnectorChallengeAllowed } from "./challenge";
 
 const empty: OnboardingFacts = {
   available: true,
@@ -32,32 +24,6 @@ const prepared: OnboardingFacts = {
   folder: "ready",
   hasFolder: true,
 };
-
-describe("onboarding snapshot projection", () => {
-  it("does not trust ready runtime evidence after a connector or build changes", () => {
-    const settings = guidedSettingsFixture();
-    expect(onboardingFacts(settings, "f".repeat(64)).runtimeCurrent).toBe(
-      false,
-    );
-    settings.connectors.secureMcp.generation += 1;
-    expect(onboardingFacts(settings, fixtureBuildId).runtimeCurrent).toBe(
-      false,
-    );
-  });
-  it("a missing local dependency or credential never looks activated", () => {
-    const settings = guidedSettingsFixture();
-    settings.connectors.secureMcp.tunnelClient = null;
-    expect(onboardingFacts(settings, fixtureBuildId).runtimeCurrent).toBe(
-      false,
-    );
-    settings.connectors.secureMcp =
-      guidedSettingsFixture().connectors.secureMcp;
-    settings.connectors.secureMcp.credential = "missing";
-    expect(onboardingFacts(settings, fixtureBuildId).runtimeCurrent).toBe(
-      false,
-    );
-  });
-});
 
 describe("external connector challenge presentation", () => {
   const current = {

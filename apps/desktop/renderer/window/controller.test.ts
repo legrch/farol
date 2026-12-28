@@ -1,6 +1,6 @@
 import { readySettings } from "../../../../tests/renderer/setup-fixture";
 import { computerSetup } from "../computer/connection/ready";
-import { workspaceReadbackBinding } from "../../../../src/ui/workspace";
+import { workspaceReadbackBinding } from "../computer/folder/access";
 import { describe, it, expect, onTestFinished, vi } from "vitest";
 import { canSetInstallOnQuitPreference } from "../snapshot";
 import { WindowController } from "./controller";

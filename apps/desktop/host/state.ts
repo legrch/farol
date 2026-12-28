@@ -1,13 +1,19 @@
-import type { SetupCompletionContext } from "../../../src/ui/setup-completion";
+import type { SetupCompletionContext } from "../ipc/computer/completion";
 import type { SecureMcpConnectorRuntime } from "../connector/remote";
 import type { ChatGptTaskJournalRecord } from "../../../src/apps/desktop/chatgpt/record";
-import type { ChatGptSignInOutcomeDiagnostic } from "../../../src/apps/desktop/chatgpt/route";
-import type { PendingChatGptReadonlyTask } from "../configuration/chatgpt";
+import type {
+  ChatGptSignInOutcomeDiagnostic,
+  ChatGptRoute,
+} from "../../../src/apps/desktop/chatgpt/route";
+import type {
+  PendingChatGptReadonlyTask,
+  DirectChatStart,
+  GoReadonlyConversation,
+} from "../configuration/chatgpt";
 import type { QuitTrace, QuitTracePhase } from "../quit/trace";
 import type { RuntimeReady } from "../runtime/start";
 import type { EngineState } from "../../../src/pkg/ipc/runtime";
 import type { BrowserWindow, WebContentsView } from "electron";
-import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import { CHATGPT_HOME } from "../../../src/apps/desktop/chatgpt/policy";
 import type { ProductConfigurationService } from "../configuration/product";
 import { shellGeometry } from "../../../src/apps/desktop/surface-layout";
@@ -21,10 +27,6 @@ import type {
   SurfaceSection,
 } from "../../../src/pkg/ipc/shell";
 import { NativeViewVisibility } from "../bridge/visibility";
-import type {
-  DirectChatStart,
-  GoReadonlyConversation,
-} from "../configuration/chatgpt";
 import type { PreviewedEdit } from "../configuration/folder";
 import type { DesktopGoCore } from "../core/host";
 import type { captureChatStartupProfile } from "../chat/startup";

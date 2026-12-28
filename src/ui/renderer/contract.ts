@@ -1,6 +1,11 @@
 import type { ArchiveReads } from "../../../apps/desktop/renderer/chat/archive/reads";
 import type { HistoryReads } from "../../../apps/desktop/renderer/chat/history/reads";
-import type { PageNotice, PageNoticeRequest } from "../../pkg/ipc/runtime";
+import type {
+  PageNotice,
+  PageNoticeRequest,
+  EngineAction,
+  EngineState,
+} from "../../pkg/ipc/runtime";
 import type { UpdatesProjection } from "../../../apps/desktop/ipc/release/updates";
 import type { OperationEntry } from "../../../apps/desktop/ipc/operations/row";
 import type {
@@ -25,7 +30,6 @@ import type {
   InstalledUpdateView,
 } from "../../modules/release/contract/installed";
 import type { WindowState } from "../../pkg/ipc/shell";
-import type { EngineAction, EngineState } from "../../pkg/ipc/runtime";
 import type { ChatHistoryContext } from "../../pkg/ipc/history";
 
 /** F0 is a window-local presentation facade, not the Desktop/Core wire API. */
@@ -393,7 +397,7 @@ export interface RendererFacade {
   reconcileWorkspaceReadback?(
     receipt: NativeRefreshResult,
     intention: string,
-    pending: import("../workspace").WorkspaceReadbackBinding,
+    pending: import("../../../apps/desktop/renderer/computer/folder/access").WorkspaceReadbackBinding,
   ): Intent | null;
   readonly history: HistoryReads;
   readonly archive: ArchiveReads;

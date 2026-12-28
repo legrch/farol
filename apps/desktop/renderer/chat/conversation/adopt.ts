@@ -5,7 +5,7 @@ import type {
   ProductConfigurationCommand,
   ProductConfigurationEvidence,
 } from "../../../../../src/pkg/product-settings/contract";
-import { configurationEvidenceRevision } from "../../../../../src/ui/order";
+import { configurationEvidenceRevision } from "../../command/revision";
 import type { WindowSnapshot } from "../../../../../src/ui/renderer/contract";
 import { unknown } from "../../kit/intent";
 import type { Begin } from "../../kit/steps";

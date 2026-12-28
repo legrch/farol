@@ -1,5 +1,5 @@
-import type { ProductConfigurationCommand } from "../pkg/product-settings/contract";
-import type { ConfigurationOutcome } from "./outcome";
+import type { ProductConfigurationCommand } from "../../../../../src/pkg/product-settings/contract";
+import type { ConfigurationOutcome } from "../../command/outcome";
 
 // Refusals that report the settled outcome of the submitted edit itself, among
 // them every code a stored refusal is answered with

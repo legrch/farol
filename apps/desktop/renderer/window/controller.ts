@@ -14,7 +14,7 @@ import type {
   UpdateAction,
   WindowSnapshot,
 } from "../../../../src/ui/renderer/contract";
-import type { WorkspaceReadbackBinding } from "../../../../src/ui/workspace";
+import type { WorkspaceReadbackBinding } from "../computer/folder/access";
 import { reads as archiveReads } from "../chat/archive/reads";
 import { ConversationDraftStore } from "../chat/conversation/draft";
 import { reads as historyReads } from "../chat/history/reads";

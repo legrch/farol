@@ -209,7 +209,7 @@ describe("what leaves the container", () => {
   it.each([
     "tests/unit/task-delegation-recovery.test.mjs",
     "tests/unit/disk-retention-report.test.mjs",
-    "src/ui/root.test.ts",
+    "apps/desktop/renderer/computer/folder/root.test.ts",
     "apps/desktop/home/panel-state.test.tsx",
   ])("leaves the name %s as it is", (name) => {
     expect(redact(name)).toBe(name);

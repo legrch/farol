@@ -300,6 +300,8 @@ describe("the blocking import rules around the new layout", () => {
       "src/pkg/ipc/history.ts": "export type Context = string;\n",
       "src/modules/release/contract/installed.ts":
         "export type Installed = string;\n",
+      "src/pkg/product-settings/contract.ts":
+        "export type Settings = string;\n",
       "src/modules/release/app/installed.ts": "export type Owner = string;\n",
       "apps/desktop/chat/retired.ts":
         'export type { Reply } from "../ipc/chat/replies";\n',
@@ -311,6 +313,7 @@ describe("the blocking import rules around the new layout", () => {
       'export type { Entry } from "./archive";',
       'export type { Context } from "../../../../src/pkg/ipc/history";',
       'export type { Installed } from "../../../../src/modules/release/contract/installed";',
+      'export type { Settings } from "../../../../src/pkg/product-settings/contract";',
       "export const Reply = z.string();",
       "export type Reply = string;",
     ];

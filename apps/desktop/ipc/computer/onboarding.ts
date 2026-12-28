@@ -1,12 +1,9 @@
-import { connectorWorkspaceSelection } from "../pkg/product-settings/choice";
-import { selectedConnectorApp } from "../pkg/product-settings/connector-app-selection";
-import { type ProductSettings } from "../pkg/product-settings/contract";
-import {
-  routeReadiness,
-  setupStepStale,
-  type RouteReadinessState,
-} from "./setup";
+import type { RouteReadinessState } from "./readiness";
+import type { ProductSettings } from "../../../../src/pkg/product-settings/contract";
+import { routeReadiness, setupStepStale } from "./readiness";
 import { allFoldersChecked } from "./access";
+import { selectedConnectorApp } from "../../../../src/pkg/product-settings/connector-app-selection";
+import { connectorWorkspaceSelection } from "../../../../src/pkg/product-settings/choice";
 
 // A projection of the existing configuration, never another settings store.
 // In particular, neither visiting a step nor saving a key is verification.
@@ -117,17 +114,4 @@ export function onboardingFacts(
       settings.setup.connect.outcomeUnknown ||
       runtime?.state === "outcome_unknown",
   };
-}
-
-export function externalConnectorChallengeAllowed(
-  facts: OnboardingFacts,
-): boolean {
-  return (
-    facts.available &&
-    (!facts.hasFolder || facts.folder === "ready") &&
-    facts.runtimeCurrent &&
-    facts.verificationIdentity !== null &&
-    !facts.attachmentCurrent &&
-    !facts.outcomeUnknown
-  );
 }

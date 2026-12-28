@@ -1,7 +1,7 @@
 // What a Ping says, and what holds one back, without drawing.
 import { engineDown } from "../../../../../src/pkg/ipc/runtime";
 import type { WindowSnapshot } from "../../../../../src/ui/renderer/contract";
-import { chatGptPreSubmitRemedy } from "../../../../../src/ui/remedy";
+import { chatGptPreSubmitRemedy } from "./remedy";
 import type { State, Steps } from "./ping";
 
 // "Sent · temporary: yes · model: Instant · personalization: set". The Ping is

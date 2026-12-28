@@ -4,7 +4,7 @@ import {
   computerVerificationStale,
   routeReadiness,
   setupStepStale,
-} from "./setup";
+} from "./readiness";
 
 const readiness = {
   visited: true,

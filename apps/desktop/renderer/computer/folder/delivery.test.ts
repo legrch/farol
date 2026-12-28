@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { ProductConfigurationResultSchema } from "../pkg/product-settings/result";
-import type { ConfigurationOutcome } from "./outcome";
+import { ProductConfigurationResultSchema } from "../../../../../src/pkg/product-settings/result";
+import type { ConfigurationOutcome } from "../../command/outcome";
 import {
   workspaceEditRefusalMessage,
   workspaceEditToAcknowledge,
@@ -159,10 +159,7 @@ describe("A6 unknown guarded-edit outcome message", () => {
 // record answers. After a restart the answer comes from the stored record, and
 // each one is the outcome of the edit: the window must be able to record it.
 const storedRefusals = JSON.parse(
-  readFileSync(
-    new URL("../../tests/fixtures/stored-edit-refusals.json", import.meta.url),
-    "utf8",
-  ),
+  readFileSync("tests/fixtures/stored-edit-refusals.json", "utf8"),
 ) as Record<string, string>;
 
 describe("observing a stored refusal", () => {

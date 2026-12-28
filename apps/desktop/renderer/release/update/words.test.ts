@@ -3,15 +3,15 @@ import {
   updateBlockMessage,
   updateHoldMessage,
   updateResultMessage,
-} from "../../src/ui/update-block-message";
+} from "./words";
 import {
   unresolvedStageCodes,
   updateOutcomeUnresolved,
-} from "../../src/modules/release/contract/installed";
+} from "../../../../../src/modules/release/contract/installed";
 import {
   unresolvedStageCodes as domainStageCodes,
   updateOutcomeUnresolved as domainUnresolved,
-} from "../../src/modules/release/domain/installed";
+} from "../../../../../src/modules/release/domain/installed";
 
 describe("update block messages", () => {
   it("tells the owner a build without the Go core cannot update itself", () => {

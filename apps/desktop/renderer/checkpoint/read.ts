@@ -1,5 +1,5 @@
 // How a step is read from the window: its state, and what is behind it.
-import { setupCompletionChecks } from "../../../../src/ui/setup-completion";
+import { setupCompletionChecks } from "./completion";
 import {
   attemptOutgrown,
   deliveredUnknownEdit,

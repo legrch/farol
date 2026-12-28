@@ -10,10 +10,7 @@ import type {
   Intent,
   WindowSnapshot,
 } from "../../../../../src/ui/renderer/contract";
-import {
-  updateHoldMessage,
-  updateResultMessage,
-} from "../../../../../src/ui/update-block-message";
+import { updateHoldMessage, updateResultMessage } from "./words";
 import type { UpdatesState } from "../../../ipc/release/updates";
 
 const confirmedBrowserBlocks = new Set([

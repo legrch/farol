@@ -17,8 +17,8 @@ import {
 import {
   classifyConfigurationResponse,
   configurationEffectOutcome,
-} from "../../src/ui/outcome";
-import { chatGptPreSubmitRemedy } from "../../src/ui/remedy";
+} from "../../apps/desktop/renderer/command/outcome";
+import { chatGptPreSubmitRemedy } from "../../apps/desktop/renderer/computer/check/remedy";
 import {
   changeRefusal,
   writtenRefusal,

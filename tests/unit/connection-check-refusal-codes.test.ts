@@ -3,8 +3,8 @@ import { connectionCause } from "../../apps/desktop/connector/connection";
 import { mappedOperationOutcome } from "../../apps/desktop/ipc/operations/outcomes";
 import { ProductConfigurationResultSchema } from "../../src/pkg/product-settings/contract";
 import { readFileSync } from "node:fs";
-import { configurationEffectOutcome } from "../../src/ui/outcome";
-import { chatGptPreSubmitRemedy, generalCheckCodes } from "../../src/ui/remedy";
+import { configurationEffectOutcome } from "../../apps/desktop/renderer/command/outcome";
+import { chatGptPreSubmitRemedy } from "../../apps/desktop/renderer/computer/check/remedy";
 
 // The rule and its order are Go's, with its tests: CheckFacts in
 // apps/engine/modules/computer/domain/connector/begin.go.
@@ -53,6 +53,29 @@ describe("Ping refusal codes", () => {
     expect(messages[1]).toContain("open Setup");
   });
 });
+
+// Codes of the checks that have no text of their own here: each surface tells
+// them with its general sentence, or with its own wording before this is asked.
+const generalCheckCodes: readonly string[] = [
+  "CHATGPT_CONVERSATION_UNCONFIRMED",
+  "CHATGPT_TASK_JOURNAL_FAILED",
+  "CHATGPT_TASK_RESULT_NOT_FOUND",
+  "CHATGPT_TASK_RESULT_UNREAD",
+  "CONNECTION_CHECK_ALREADY_ATTEMPTED",
+  "CONNECTION_CHECK_BLOCKED",
+  "CONNECTION_CHECK_SETUP_UNRESOLVED",
+  "CONNECTOR_ALREADY_RUNNING",
+  "CONNECTOR_APP_VERIFICATION_ALREADY_ATTEMPTED",
+  "CONNECTOR_APP_VERIFICATION_BEFORE_SUBMIT_FAILED",
+  "CONNECTOR_APP_VERIFICATION_OWNER_CONSENT_REQUIRED",
+  "CONNECTOR_APP_VERIFICATION_STATE_CHANGED",
+  "CONNECTOR_APP_VERIFICATION_STATE_UNAVAILABLE",
+  "CONNECTOR_APP_VERIFICATION_UNAVAILABLE",
+  "CONNECTOR_ATTACHMENT_INVALID",
+  "SETTINGS_INPUT_INVALID",
+  "SETTINGS_NOT_SAVED",
+  "SETTINGS_UNAVAILABLE",
+];
 
 // Every refusal a check can answer is either told in its own words or listed
 // as one the general sentence serves.

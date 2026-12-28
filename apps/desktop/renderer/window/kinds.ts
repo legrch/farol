@@ -2,7 +2,7 @@
 // takes in it. A kind that is not here has none: it is sent and answered.
 import type { ProductConfigurationCommand } from "../../../../src/pkg/product-settings/contract";
 import type { Intent } from "../../../../src/ui/renderer/contract";
-import type { WorkspaceReadbackBinding } from "../../../../src/ui/workspace";
+import type { WorkspaceReadbackBinding } from "../computer/folder/access";
 import { converse } from "../chat/conversation/adopt";
 import { inspectAccount } from "../chat/direct/adopt";
 import { accountStep, cancelTask, prepareTask } from "../chat/readonly/adopt";

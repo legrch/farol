@@ -1,14 +1,17 @@
 import {
   workspaceReadbackBinding,
   workspaceReadbackConfirms,
-} from "../../src/ui/workspace";
+} from "../../apps/desktop/renderer/computer/folder/access";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ProductSettingsStore } from "../../apps/desktop/configuration/product";
 import { RuledConfigurationService as ProductConfigurationService } from "../support/rules";
 import { writeSettings, profileParent } from "../support/settings";
-import { allFoldersChecked, folderAccessChecked } from "../../src/ui/access";
+import {
+  allFoldersChecked,
+  folderAccessChecked,
+} from "../../apps/desktop/ipc/computer/access";
 import {
   fixtureBuildId,
   guidedSettingsFixture,

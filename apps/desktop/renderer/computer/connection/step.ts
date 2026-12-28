@@ -3,11 +3,10 @@ import type {
   Intent,
   WindowSnapshot,
 } from "../../../../../src/ui/renderer/contract";
-import { connectorRefusal } from "../../../../../src/ui/remedy";
+import { connectorRefusal, connectionRefusal } from "./refusals";
 import { savedSettings, type StepCheck } from "../../checkpoint/model";
 import { readStep } from "../../checkpoint/read";
 import { tellStep } from "../../checkpoint/tell";
-import { connectionRefusal } from "./refusals";
 
 /** The actions whose goal the passing step proves. */
 export const provenByConnection = [

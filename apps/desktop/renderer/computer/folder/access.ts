@@ -1,9 +1,9 @@
 import type {
   ProductConfigurationCommand,
   ProductSettings,
-} from "../pkg/product-settings/contract";
-import { folderAccessChecked } from "./access";
-import { onboardingFacts } from "./onboarding";
+} from "../../../../../src/pkg/product-settings/contract";
+import { folderAccessChecked } from "../../../ipc/computer/access";
+import { onboardingFacts } from "../../../ipc/computer/onboarding";
 
 export interface WorkspaceAccessPlan {
   readonly workspaceId: string;

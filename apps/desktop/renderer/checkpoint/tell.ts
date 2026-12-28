@@ -1,8 +1,18 @@
 // How the result of a step is told: in its entity's words, and in what every
 // step says.
-import { folderLimitRefusal } from "../../../../src/ui/access";
-import { connectorRefusal } from "../../../../src/ui/remedy";
-import { SETTINGS_UNUSABLE } from "../../../../src/ui/root";
+import { folderLimitRefusal } from "../computer/folder/limit";
+import {
+  connectorRefusal,
+  helperRefusal,
+  keyRejected,
+  startLimitRefusal,
+} from "../computer/connection/refusals";
+import {
+  SETTINGS_UNUSABLE,
+  everyStepRefusal,
+  NOT_SAVED,
+  refusedOverChange,
+} from "../computer/settings/refusals";
 import {
   commandAllowed,
   dependencyFences,
@@ -13,11 +23,6 @@ import {
 } from "../../../../src/ui/renderer/command-eligibility";
 import type { Intent } from "../../../../src/ui/renderer/contract";
 import {
-  helperRefusal,
-  keyRejected,
-  startLimitRefusal,
-} from "../computer/connection/refusals";
-import {
   changeHeld,
   HELD_CHANGE,
   heldSaid,
@@ -26,11 +31,6 @@ import {
   savedCaveat,
   WITHHELD_SINCE,
 } from "../computer/settings/held";
-import {
-  everyStepRefusal,
-  NOT_SAVED,
-  refusedOverChange,
-} from "../computer/settings/refusals";
 import {
   savedSettings,
   stepNames,

@@ -1,7 +1,8 @@
+import { limitEndTime } from "../../../ipc/release/limit";
 import {
   unresolvedStageCodes,
   updateOutcomeUnresolved,
-} from "../modules/release/contract/installed";
+} from "../../../../../src/modules/release/contract/installed";
 
 const messages: Readonly<Record<string, string>> = {
   UPDATE_CONNECTOR_ACTIVE:
@@ -79,15 +80,6 @@ const limited: Readonly<Record<string, string>> = {
   UPDATE_ADOPTION_RATE_LIMITED:
     "GitHub is limiting requests, so Farol couldn’t check its release.",
 };
-
-/** The clock time from which a limit that ends at `retryAt` no longer holds:
- * rounded up, since a request before the end does nothing. */
-export function limitEndTime(retryAt: number): string {
-  return new Date(Math.ceil(retryAt / 60_000) * 60_000).toLocaleTimeString([], {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
 
 function checkAgain(retryAt: number | undefined): string {
   if (retryAt === undefined) return "Check for updates again in a few minutes.";

@@ -4,7 +4,7 @@ import type {
   ProductConfigurationCommand,
   ProductConfigurationEvidence,
 } from "../../../../src/pkg/product-settings/contract";
-import type { ConfigurationOutcome } from "../../../../src/ui/outcome";
+import type { ConfigurationOutcome } from "../command/outcome";
 import type {
   Intent,
   WindowSnapshot,

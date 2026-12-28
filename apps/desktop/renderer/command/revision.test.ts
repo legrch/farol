@@ -1,41 +1,6 @@
-import { describe, expect, it } from "vitest";
-
-import {
-  ConfigurationRequestOrder,
-  shouldAdoptConfigurationSnapshot,
-  configurationEvidenceRevision,
-} from "./order";
-
-describe("configuration request order", () => {
-  it("keeps an older completion from owning feedback after a newer request starts", () => {
-    const order = new ConfigurationRequestOrder();
-    const backgroundDiscovery = order.begin();
-    const ownerAction = order.begin();
-
-    expect(order.isLatest(backgroundDiscovery)).toBe(false);
-    expect(order.isLatest(ownerAction)).toBe(true);
-  });
-
-  it("adopts only current-or-newer settings snapshots", () => {
-    const current = {
-      status: "ready" as const,
-      settings: { revision: 4 },
-    };
-
-    expect(
-      shouldAdoptConfigurationSnapshot(current, {
-        status: "ready",
-        settings: { revision: 3 },
-      }),
-    ).toBe(false);
-    expect(
-      shouldAdoptConfigurationSnapshot(current, {
-        status: "ready",
-        settings: { revision: 5 },
-      }),
-    ).toBe(true);
-  });
-});
+import { expect, it } from "vitest";
+import { ConfigurationRequestOrder } from "../window/order";
+import { configurationEvidenceRevision } from "./revision";
 
 it("does not label an older model refresh with a newer task configuration", async () => {
   const order = new ConfigurationRequestOrder();

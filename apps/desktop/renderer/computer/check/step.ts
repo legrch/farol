@@ -1,5 +1,5 @@
 // When the setup step "add to ChatGPT" is done, and what is said of it.
-import { chatGptPreSubmitRemedy } from "../../../../../src/ui/remedy";
+import { chatGptPreSubmitRemedy } from "./remedy";
 import { savedSettings, type StepCheck } from "../../checkpoint/model";
 import { readStep } from "../../checkpoint/read";
 import { tellStep } from "../../checkpoint/tell";

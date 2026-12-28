@@ -1,3 +1,5 @@
+import { SETTINGS_UNUSABLE } from "../settings/refusals";
+
 /**
  * Presentation-only guidance. A root refusal cannot authorize access, replay a
  * check, rebind a saved approval, or settle an unknown operation.
@@ -9,10 +11,6 @@ export function workspaceRootChangeRemedy(
     ? "Farol stopped this check because the workspace folder or its saved settings changed while it ran, so nothing continued against the changed state. Open Settings, check the folder, then try again. Resolve any unknown operation first, and do not repeat its effect."
     : null;
 }
-
-/** Said of every command that needed the settings: nothing is wrong with what it was for. */
-export const SETTINGS_UNUSABLE =
-  "Farol could not use its settings just now. Try again; if it keeps failing, quit and reopen Farol.";
 
 /**
  * The reason a refused workspace check gives, in plain words. Only a closed

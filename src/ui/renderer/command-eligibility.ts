@@ -1,4 +1,4 @@
-import { setupCompletionChecks } from "../setup-completion";
+import { setupCompletionChecks } from "../../../apps/desktop/renderer/checkpoint/completion";
 import {
   connectorRuntimeUncertain,
   credentialFenced,

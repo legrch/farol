@@ -1,5 +1,5 @@
-import { workspaceEditRefusalMessage } from "../../../src/ui/delivery";
-import { SETTINGS_UNUSABLE } from "../../../src/ui/root";
+import { workspaceEditRefusalMessage } from "./computer/folder/delivery";
+import { SETTINGS_UNUSABLE } from "./computer/settings/refusals";
 import { engineDown } from "../../../src/pkg/ipc/runtime";
 import type { Intent } from "../../../src/ui/renderer/contract";
 import { intention } from "./intents";

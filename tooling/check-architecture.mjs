@@ -78,10 +78,10 @@ const pageTree = /^apps\/desktop\/renderer\/pages\//u;
 const composedTree =
   /^apps\/desktop\/renderer\/(?!(?:pages|shell|window)\/)[^/]+\//u;
 // Plain schemas and types: they may lean on nothing a process owns. A module's
-// published contract is plain values too.
+// published contract and the product's settings are plain values too.
 const boundaryTree = /^apps\/desktop\/ipc\//u;
 const boundaryTargets =
-  /^(?:apps\/desktop\/ipc|src\/pkg\/ipc|src\/modules\/[a-z0-9]+\/contract)\//u;
+  /^(?:apps\/desktop\/ipc|src\/pkg\/ipc|src\/pkg\/product-settings|src\/modules\/[a-z0-9]+\/contract)\//u;
 const goModules = ["chat", "computer", "release", "task"];
 const bootLineBudget = 400;
 const word = /^[a-z][a-z0-9]*$/u;

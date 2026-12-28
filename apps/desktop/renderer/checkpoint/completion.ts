@@ -1,27 +1,9 @@
-import type { ProductSettings } from "../pkg/product-settings/contract";
-import { connectorRuntimeUncertain } from "../pkg/product-settings/uncertainty";
-import { selectedConnectorApp } from "../pkg/product-settings/connector-app-selection";
-import { allFoldersChecked } from "./access";
-import { onboardingFacts } from "./onboarding";
-
-type SignInBinding = Readonly<{
-  documentGeneration: number;
-  sequence: number;
-}>;
-export type SetupCompletionContext = Readonly<{
-  buildId: string;
-  current: boolean;
-  signInObservation: Readonly<{
-    buildId: string;
-    state: "authenticated" | "signed_out" | "unknown";
-    pending: boolean;
-    binding: SignInBinding | null;
-  }> | null;
-  signInCheck: Readonly<{
-    buildId: string;
-    binding: SignInBinding;
-  }> | null;
-}>;
+import type { ProductSettings } from "../../../../src/pkg/product-settings/contract";
+import type { SetupCompletionContext } from "../../ipc/computer/completion";
+import { onboardingFacts } from "../../ipc/computer/onboarding";
+import { connectorRuntimeUncertain } from "../../../../src/pkg/product-settings/uncertainty";
+import { allFoldersChecked } from "../../ipc/computer/access";
+import { selectedConnectorApp } from "../../../../src/pkg/product-settings/connector-app-selection";
 
 /**
  * The steps as the window shows them, over its own current state. It decides

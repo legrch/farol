@@ -5,7 +5,7 @@ import type {
   RendererFacade,
   WindowSnapshot,
 } from "../../../../../src/ui/renderer/contract";
-import { updateHoldMessage } from "../../../../../src/ui/update-block-message";
+import { updateHoldMessage } from "./words";
 import { isConfirmedBrowserBlock, updateVersionLabel } from "./model";
 
 // The shell can remount this component while an update changes phase. A
