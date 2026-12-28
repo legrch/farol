@@ -142,8 +142,10 @@ func (*racing) Resources(context.Context) (client.TunnelResources, error) {
 func (*racing) Reference(context.Context) (string, bool, error) {
 	return "file:/controlled/key", true, nil
 }
-func (*racing) Clear(context.Context) error           { return nil }
-func (*racing) Pending(context.Context) (bool, error) { return false, nil }
+func (*racing) Clear(context.Context) error { return nil }
+func (*racing) TransitionStatus(context.Context) (journal.Custody, error) {
+	return journal.Custody{Delivery: "not_recorded"}, nil
+}
 
 type idleJournal struct{ capability.OriginalStops }
 

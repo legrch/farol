@@ -152,7 +152,7 @@ type around struct {
 	capability.ExecutionConnector
 	capability.OriginalStops
 	capability.ExecutionLifecycle
-	capability.WorkspaceContinuity
+	repo.ContinuityCustody
 	service.Authorities
 	slot *admission.Slot
 }

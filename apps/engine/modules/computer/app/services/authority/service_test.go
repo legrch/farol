@@ -144,7 +144,9 @@ func (w *world) Advance(
 	return journal.StopEntry{Phase: phase}, w.reached(string(phase))
 }
 
-func (w *world) Pending(context.Context) (bool, error) { return w.continuity, w.reached("continuity") }
+func (w *world) TransitionStatus(context.Context) (journal.Custody, error) {
+	return journal.Custody{Restricted: w.continuity, Delivery: "not_recorded"}, w.reached("continuity")
+}
 
 func (w *world) HasUnconfirmedStop(context.Context) (bool, error) {
 	return w.unconfirmed, w.reached("unconfirmed")

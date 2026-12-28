@@ -14,7 +14,6 @@ import (
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	auditsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
-	continuitysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/continuity"
 	custodysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
 	deliverysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/delivery"
 	editsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/edit"
@@ -106,7 +105,7 @@ func (a *authorityArea) compose() {
 		}}
 	a.authority = authoritysvc.New(authoritysvc.Dependencies{
 		Records: settingssvc.Authorities{Settings: a.settings}, Stops: r.ingress.stopOwner,
-		Continuity: continuitysvc.Transitions{Continuity: r.ingress.continuityOwner}, Lifecycle: lifecycle,
+		Continuity: r.ingress.continuity, Lifecycle: lifecycle,
 		Connector: startsvc.Connector{Tunnel: a.tunnel, Slot: a.slot, Session: session, Starts: a.starts,
 			Ended: func(live bool) { a.resume.Ended(live) }},
 		Receipts: r.launch.receipts, Desktop: a.facts, Changes: settingssvc.Changes{Settings: a.settings}, Folders: foldersvc.Approvals{Folders: a.folders},

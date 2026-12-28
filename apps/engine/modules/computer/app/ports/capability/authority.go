@@ -110,11 +110,6 @@ type OriginalStops interface {
 	) (journal.StopEntry, error)
 }
 
-// WorkspaceContinuity says a change of a folder's identity is still recorded.
-type WorkspaceContinuity interface {
-	Pending(context.Context) (bool, error)
-}
-
 // ConfirmedStop names a stop the lifecycle confirmed in this lifetime.
 type ConfirmedStop struct{ LifecycleID, StopRevision, PreparationRevision string }
 
