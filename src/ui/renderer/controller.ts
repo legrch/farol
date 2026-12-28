@@ -16,7 +16,6 @@ import type { WorkspaceReadbackBinding } from "../workspace";
 import { workspaceEditToAcknowledge } from "../delivery";
 import { ConversationDraftStore } from "./conversation-draft";
 import { z } from "zod";
-import { type RetiredReplySend } from "../../../apps/desktop/ipc/chat/replies";
 import {
   ChatHistoryQuerySchema,
   ChatHistoryReplySchema,
@@ -35,14 +34,7 @@ import {
   sameOrBothAbsent,
 } from "./fence";
 import { immutable } from "./freeze";
-import {
-  list as listRetired,
-  type ArchivePage,
-} from "../../../apps/desktop/renderer/chat/archive/list";
-import {
-  read as readRetired,
-  type ArchiveCopy,
-} from "../../../apps/desktop/renderer/chat/archive/read";
+import { reads as archiveReads } from "../../../apps/desktop/renderer/chat/archive/reads";
 import type { ReadSession } from "../../../apps/desktop/renderer/kit/session";
 import {
   deepTestUnconfirmedPatch,
@@ -754,25 +746,21 @@ export class WindowController implements RendererFacade {
       return { ok: false, code: "SELF_TEST_UNAVAILABLE" };
     return this.api.selfTest(command);
   }
-  listRetiredReplies(after: string): Promise<ArchivePage> {
-    return listRetired(this.retiredSession(), this.retiredSend, after);
-  }
-  readRetiredReply(key: string, digest: string): Promise<ArchiveCopy> {
-    return readRetired(this.retiredSession(), this.retiredSend, key, digest);
-  }
   // Only a session that found the bridge method present lets a send happen.
-  private readonly retiredSend: RetiredReplySend = (request) =>
-    this.api.retiredReplies!(request);
-  private retiredSession(): ReadSession {
-    return this.readSession(Boolean(this.api.retiredReplies));
-  }
-  private readSession(hasTransport: boolean): ReadSession {
+  readonly archive = archiveReads(
+    this.readSession(() => this.api.retiredReplies),
+    (request) => this.api.retiredReplies!(request),
+  );
+  private readSession(transport: () => unknown): ReadSession {
     return {
       open: () => {
         const before = this.state;
         const context = before.chatHistoryContext;
         const captured = this.readRevisions();
-        if (readUnavailable(this.disposed, before, hasTransport) || !context)
+        if (
+          readUnavailable(this.disposed, before, Boolean(transport())) ||
+          !context
+        )
           return null;
         return {
           context,

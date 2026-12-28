@@ -1,9 +1,8 @@
-import { useMemo } from "react";
 import type {
   RendererFacade,
   WindowSnapshot,
 } from "../../../../../src/ui/renderer/contract";
-import { StoredReplies, type ArchiveReads } from "./archive";
+import { StoredReplies } from "./archive";
 
 /** Current session read authority only; remount on every context/epoch change. */
 export function RetiredReplies({
@@ -20,22 +19,11 @@ export function RetiredReplies({
     context?.profileId,
     context?.backendGeneration,
   ]);
-  const api = useMemo<ArchiveReads>(() => {
-    const absent = () => Promise.reject(new Error("RETIRED_REPLY_UNAVAILABLE"));
-    return {
-      list: (after) => facade.listRetiredReplies?.(after) ?? absent(),
-      read: (key, digest) => facade.readRetiredReply?.(key, digest) ?? absent(),
-    };
-  }, [facade]);
   return (
     <StoredReplies
       key={key}
-      api={api}
-      available={
-        snapshot.status === "current" &&
-        context !== null &&
-        facade.listRetiredReplies !== undefined
-      }
+      api={facade.archive}
+      available={snapshot.status === "current" && context !== null}
     />
   );
 }

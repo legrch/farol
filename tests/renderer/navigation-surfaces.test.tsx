@@ -369,8 +369,8 @@ describe("closed renderer destinations", () => {
     await act(async () => h.c.navigate({ area: "chatgpt" }));
     vi.mocked(h.f.api.configure).mockClear();
     const historyRead = vi.spyOn(h.c, "readChatHistory");
-    const retiredList = vi.spyOn(h.c, "listRetiredReplies");
-    const retiredRead = vi.spyOn(h.c, "readRetiredReply");
+    const retiredList = vi.spyOn(h.c.archive, "list");
+    const retiredRead = vi.spyOn(h.c.archive, "read");
     expect(h.button("Chat conversations")).toBeUndefined();
     const trigger = h.button("ChatGPT")!;
     trigger.focus();

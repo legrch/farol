@@ -1,14 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { RecoveryArchiveEntry } from "../../../ipc/chat/archive";
-import type { ArchivePage } from "./list";
 import { appendPage, checkCopy } from "./model";
 import type { ArchiveCopy } from "./read";
+import type { ArchiveReads } from "./reads";
 
-/** The two operations, already bound to the session that reads. */
-export type ArchiveReads = Readonly<{
-  list(after: string): Promise<ArchivePage>;
-  read(key: string, digest: string): Promise<ArchiveCopy>;
-}>;
 type Phase = "idle" | "loading" | "reading" | "ready" | "unknown";
 export function StoredReplies({
   api,
