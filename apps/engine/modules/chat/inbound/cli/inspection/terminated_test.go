@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/legrch/farol/pkg/ipc"
 	"io"
 	"reflect"
 	"strconv"
@@ -418,4 +419,34 @@ func TestNewTerminatedNamesTheCommand(t *testing.T) {
 	if command := NewTerminated(dependencies()); command.Name != TerminatedName || TerminatedName != "inspect-terminated-profile" {
 		t.Fatal(command.Name)
 	}
+}
+
+// requirePinned requires raw to be exactly the bytes of want, to be read back
+// by decode as want, and to be refused with one field more.
+func requirePinned[T any](t *testing.T, decode func([]byte, *T) bool, raw string, want T) {
+	t.Helper()
+	var got T
+	if !decode([]byte(raw), &got) || !reflect.DeepEqual(got, want) {
+		t.Fatalf("decoded %+v\nwant %+v", got, want)
+	}
+	if encoded, err := json.Marshal(want); err != nil || string(encoded) != raw {
+		t.Fatalf("changed bytes: %v\n got %s\nwant %s", err, encoded, raw)
+	}
+	var refused T
+	if decode([]byte(`{"Other":1,`+raw[1:]), &refused) {
+		t.Fatal("unknown field accepted")
+	}
+}
+
+// The selection inspect-terminated-profile reads from stdin, every field set.
+// Its names and order are input bytes.
+func TestTerminatedSelectionBytesArePinned(t *testing.T) {
+	requirePinned(t, ipc.Decode[store.TerminatedProfileInput], `{"Profile":{"ProfileID":"profile","Root":"/profile","Device":11,"Inode":12},"Publication":{"Binding":{"ProfileID":"b-profile","BackendGeneration":"b-backend","BuildID":"b-build","HostLifetimeID":"b-host","ChildLaunchID":"b-child","ParentRoot":{"Device":21,"Inode":22,"OwnerUID":23},"ChatRoot":{"Device":24,"Inode":25,"OwnerUID":26}},"HandoffID":"handoff","ReceiptDigest":[1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,101]},"KnownACKDigest":[2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,102],"OwnerID":"owner","ComputerID":"computer","AccessDigest":[3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,103],"Mutations":[{"Key":"key","SHA256":"sha","Binding":{"Identity":{"OperationID":"m-operation","OwnerID":"m-owner","SessionID":"m-session","TaskID":"m-task","TaskEpoch":71,"ParticipantID":"m-participant","Scope":"m-scope","ProfileID":"m-profile","ComputerID":"m-computer"},"WorkspaceID":"workspace","RequestDigest":"request","ComputerGeneration":72,"RelativePath":"note.md","Connector":{"BuildID":"c-build","BackendGeneration":"c-backend","RuntimeID":"c-runtime","ConnectorGeneration":73,"SessionID":"c-session","TaskID":"c-task","ParticipantID":"c-participant","TurnID":"c-turn","CallID":"c-call","TaskEpoch":74,"Generation":75,"Operation":"c-operation"},"Scratch":{"RunID":"run","Root":"/scratch","Leaf":"leaf","RootIdentity":{"Device":"76","Inode":"77"},"ExpectedInventory":"inventory"}}}]}`, store.TerminatedProfileInput{
+		Profile:        recovery.RecoveryProfile{ProfileID: "profile", Root: "/profile", Device: 11, Inode: 12},
+		Publication:    handoff.Publication{Binding: handoff.Binding{ProfileID: "b-profile", BackendGeneration: "b-backend", BuildID: "b-build", HostLifetimeID: "b-host", ChildLaunchID: "b-child", ParentRoot: journal.Root{Device: 21, Inode: 22, OwnerUID: 23}, ChatRoot: journal.Root{Device: 24, Inode: 25, OwnerUID: 26}}, HandoffID: "handoff", ReceiptDigest: [32]byte{0: 1, 31: 101}},
+		KnownACKDigest: [32]byte{0: 2, 31: 102}, OwnerID: "owner", ComputerID: "computer", AccessDigest: [32]byte{0: 3, 31: 103},
+		Mutations: []recovery.ComputerSettledRecord{recovery.ComputerSettledRecord{Key: "key", SHA256: "sha", Binding: recovery.ComputerMutationBinding{Identity: recovery.ComputerMutationIdentity{OperationID: "m-operation", OwnerID: "m-owner", SessionID: "m-session", TaskID: "m-task", TaskEpoch: 71, ParticipantID: "m-participant", Scope: "m-scope", ProfileID: "m-profile", ComputerID: "m-computer"}, WorkspaceID: "workspace", RequestDigest: "request", ComputerGeneration: 72, RelativePath: "note.md",
+			Connector: recovery.ComputerConnectorOrigin{BuildID: "c-build", BackendGeneration: "c-backend", RuntimeID: "c-runtime", ConnectorGeneration: 73, SessionID: "c-session", TaskID: "c-task", ParticipantID: "c-participant", TurnID: "c-turn", CallID: "c-call", TaskEpoch: 74, Generation: 75, Operation: "c-operation"},
+			Scratch:   recovery.ComputerScratchBinding{RunID: "run", Root: "/scratch", Leaf: "leaf", RootIdentity: recovery.ComputerDirectoryIdentity{Device: "76", Inode: "77"}, ExpectedInventory: "inventory"}}}},
+	})
 }
