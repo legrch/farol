@@ -1,0 +1,20 @@
+package folder
+
+import (
+	"reflect"
+	"testing"
+
+	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
+)
+
+func TestCheckNamesItsFolderAndCheck(t *testing.T) {
+	owner := &recorder{outcome: service.Outcome{Status: service.Done}, facts: told}
+	methods := served(t, owner)
+	answers(t, call(t, methods, "computer.folder.check", "one", `{"workspaceId":"w","checkId":"c"}`), `{"status":"done",`+shownState+`}`)
+	owner.outcome = service.Outcome{Status: service.Unknown, Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN"}
+	answers(t, call(t, methods, "computer.folder.check", "two", `{"workspaceId":"w","checkId":"c"}`), `{"status":"unknown","code":"WORKSPACE_MUTATION_OUTCOME_UNKNOWN",`+shownState+`}`)
+	want := service.CheckCommand{WorkspaceID: "w", CheckID: "c"}
+	if !reflect.DeepEqual(owner.calls, []any{want, want}) {
+		t.Fatalf("%#v", owner.calls)
+	}
+}

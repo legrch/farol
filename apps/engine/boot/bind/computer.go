@@ -6,11 +6,14 @@ import (
 	"connectrpc.com/connect/v2"
 	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 	custodyapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
+	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	hostapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/host"
 	checkrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/check"
 	custodyrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/custody"
 	evidencerpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/evidence"
+	folderrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/folder"
 	hostrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/host"
+	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -30,10 +33,16 @@ func Support(publisher evidencerpc.Publisher, claim func(string) error) invocati
 	}
 }
 
+// SettingsState is the settings as their owner shows them through read, for the
+// answers that carry them.
+func SettingsState(read func(context.Context) (wire.SettingsDocumentState, error)) func(context.Context) (*computerv1.SettingsState, error) {
+	return custodyrpc.State(read)
+}
+
 // Custody is the connector key and the app verification, where this launch has
 // their owner. Every answer carries what state reads; claim spends an effect's
 // operation ID.
-func Custody(custody *custodyapp.Service, state func(context.Context) (wire.SettingsDocumentState, error), claim func(string) error) invocation.Group {
+func Custody(custody *custodyapp.Service, state func(context.Context) (*computerv1.SettingsState, error), claim func(string) error) invocation.Group {
 	return invocation.Group{
 		Register: func(server *connect.Server) { custodyrpc.New(custody, state).Register(server) },
 		Procedures: []string{
@@ -46,6 +55,33 @@ func Custody(custody *custodyapp.Service, state func(context.Context) (wire.Sett
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{envelope.When(custody != nil, func() map[string]envelope.Method { return custodyrpc.Methods(opened, claim) })}
+		},
+	}
+}
+
+// Folders are the owner's folder commands, where this launch has their owner.
+// The answer of a command carries what state reads; claim spends an effect's
+// operation ID.
+func Folders(folders *foldersvc.Service, state func(context.Context) (*computerv1.SettingsState, error), admitted folderrpc.Admissions,
+	claim func(string) error) invocation.Group {
+	return invocation.Group{
+		Register: func(server *connect.Server) { folderrpc.New(folders, state, admitted).Register(server) },
+		Procedures: []string{
+			computerv1connect.FolderServiceDiscardProcedure,
+			computerv1connect.FolderServicePickProcedure,
+			computerv1connect.FolderServiceCheckProcedure,
+			computerv1connect.FolderServiceWithdrawProcedure,
+			computerv1connect.FolderServiceListProcedure,
+			computerv1connect.FolderServiceSearchProcedure,
+			computerv1connect.FolderServicePrepareProcedure,
+			computerv1connect.FolderServicePreviewProcedure,
+			computerv1connect.FolderServiceCancelProcedure,
+			computerv1connect.FolderServiceApplyProcedure,
+			computerv1connect.FolderServiceObserveProcedure,
+			computerv1connect.FolderServiceAcknowledgeProcedure,
+		},
+		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
+			return []map[string]envelope.Method{envelope.When(folders != nil, func() map[string]envelope.Method { return folderrpc.Methods(opened, claim) })}
 		},
 	}
 }

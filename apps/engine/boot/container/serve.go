@@ -29,9 +29,9 @@ import (
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	custodyapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/delivery"
+	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/command/launch"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
-	folderdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/folder"
 	memberdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/lifecycle"
 	policydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/policy"
 	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
@@ -41,6 +41,7 @@ import (
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
 	stageinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/stage"
 	evidencerpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/evidence"
+	folderrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/folder"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/registry"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
 	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
@@ -78,7 +79,8 @@ type owners struct {
 	measured                 *policydesktop.Measured
 	custody                  *custodyapp.Service
 	claims                   computercapability.CheckClaims
-	folders                  *folderdesktop.Wire
+	folders                  *foldersvc.Service
+	folderAdmissions         folderrpc.Admissions
 	tunnel                   *tunneldesktop.Adapter
 	mutationStore            *mutationrepo.Repository
 	stageOwner               *stageinfra.Owner
@@ -384,7 +386,6 @@ func (r *nativeRuntime) methods() (map[string]envelope.Method, error) {
 		}), r.browser.Methods(),
 		envelope.When(r.fresh != nil, r.freshSessionMethods),
 		envelope.When(r.document != nil, func() map[string]envelope.Method { return r.document.Methods() }),
-		envelope.When(r.folders != nil, func() map[string]envelope.Method { return r.folders.Methods() }),
 		envelope.When(r.updates != nil, r.updates.methods),
 		envelope.When(r.connection != nil, r.authority.Methods), envelope.When(r.connection != nil, r.connecting.Methods))...)
 	if err != nil {

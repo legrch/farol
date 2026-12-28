@@ -187,7 +187,8 @@ func newAdmissions(images *imagect.Contract) (*hostservice.Service, *admission.S
 func (r *nativeRuntime) startConnection(area *authorityArea) {
 	area.facts = hostdesktop.Desktop{Owner: r.desktopFacts, Notify: r.connectionMoved, Recovered: recoverypeer.New(r.contexts)}
 	area.compose()
-	r.reserving.Authority, r.client, r.folders = area.authority, area.tunnel, area.route()
+	r.reserving.Authority, r.client = area.authority, area.tunnel
+	r.folders, r.folderAdmissions = area.folders, area.folderAdmissions()
 	r.ingress.checkOwner.Holds(r.slot, systemclock.System{})
 	r.ingress.checkOwner.Judges(connectorsvc.CheckReadiness{
 		Records: startdesktop.Records{Settings: area.settings}, Process: custodydesktop.Process{Tunnel: area.tunnel.State, Starts: area.starts},
