@@ -10,6 +10,7 @@ import (
 	"net"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -35,8 +36,9 @@ func TestAReadThatFailedSaysNothing(t *testing.T) {
 func TestAMemberHearsAStopOverItsWireUnderACallThatRunsAlone(t *testing.T) {
 	p := compose(t)
 	p.prepare(t, a)
-	c := p.connect()
+	c := p.connect(t)
 	c.entered, c.held = make(chan struct{}), make(chan struct{})
+	release := sync.OnceFunc(func() { close(c.held) })
 	server, err := desktopserver.New(desktopserver.Config{BuildID: "build", ProfileID: "profile", Generation: "core", Methods: c.methods})
 	if err != nil {
 		t.Fatal(err)
@@ -45,9 +47,16 @@ func TestAMemberHearsAStopOverItsWireUnderACallThatRunsAlone(t *testing.T) {
 	served := make(chan error, 1)
 	go func() { served <- server.Serve(ctx, theirs, theirs) }()
 	defer func() {
+		// A test that failed under the held call lets the server end too.
+		release()
 		_ = ours.Close()
-		if err := <-served; err != nil {
-			t.Error(err)
+		select {
+		case err := <-served:
+			if err != nil {
+				t.Error(err)
+			}
+		case <-time.After(5 * time.Second):
+			t.Error("the server did not end")
 		}
 	}()
 	if err := ours.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
@@ -91,11 +100,15 @@ func TestAMemberHearsAStopOverItsWireUnderACallThatRunsAlone(t *testing.T) {
 	answered(send("core.handshake", "", fmt.Sprintf(`{"protocolMajor":%d,"protocolMinor":%d,"buildId":"build","profileId":"profile"}`, wire.ProtocolMajor, wire.ProtocolMinor), nil))
 	expect(t, answered(send("computer.member.join", "", `{"digest":"`+a+`"}`, bound)), "ok  {}")
 	write := send("computer.workspace.write", "operation-write", `{}`, bound)
-	<-c.entered
+	select {
+	case <-c.entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the write did not begin")
+	}
 	watch := send("computer.member.observe", "", `{}`, bound)
 	p.stop(t)
 	expect(t, answered(watch), `ok  {"stopping":true}`)
-	close(c.held)
+	release()
 	expect(t, answered(write), "unknown COMPUTER_MCP_STOPPING")
 	expect(t, answered(send("computer.member.leave", "", `{"effectsUnresolved":true}`, bound)), "ok  {}")
 	if err := p.confirm(); err != nil {
@@ -122,7 +135,7 @@ func TestAWaitingReadAnswersAStop(t *testing.T) {
 		t.Helper()
 		p := compose(t)
 		p.prepare(t, a)
-		c := over(owners{lifetime: p.lifetime, fence: fence.Borrow(p.fence), patience: wait})
+		c := over(t, owners{lifetime: p.lifetime, fence: fence.Borrow(p.fence), patience: wait})
 		expect(t, c.join(t, a), "ok")
 		return p, c
 	}

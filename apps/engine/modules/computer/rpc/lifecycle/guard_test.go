@@ -51,7 +51,7 @@ func TestTheRestOfAMethodStays(t *testing.T) {
 		return &envelope.Outcome{Status: "refused", Code: "CODE", RefusalReason: "reason"}, nil
 	}}}
 	c := &connection{}
-	c.methods, c.end = p.owners().Session(shared)
+	c.methods, c.end = p.owners().Session(t, shared)
 	defer c.end()
 	if len(shared) != 2 || len(c.methods) != 5 || !c.methods["computer.workspace.read"].Shared ||
 		!c.methods["computer.workspace.search"].Concurrent || c.methods["computer.workspace.search"].Lane.Name != "lane" {
@@ -80,7 +80,7 @@ func TestAConnectionWithoutAServerServesNothing(t *testing.T) {
 func TestEveryToolCallRunsInsideTheFence(t *testing.T) {
 	p := compose(t)
 	p.prepare(t, a)
-	c := p.connect()
+	c := p.connect(t)
 	expect(t, c.join(t, a), "ok")
 	done := c.hold(t)
 	if err := p.raise(); !errors.Is(err, execution.ErrBusy) {
@@ -111,7 +111,7 @@ func TestOnlyTheRecordsOfAMembersWorkPassTheFence(t *testing.T) {
 		}}
 	}
 	c := &connection{}
-	c.methods, c.end = p.owners().Session(shared)
+	c.methods, c.end = p.owners().Session(t, shared)
 	expect(t, c.join(t, a), "ok")
 	if err := p.raise(); err != nil {
 		t.Fatal(err)
@@ -135,7 +135,7 @@ func TestOnlyTheRecordsOfAMembersWorkPassTheFence(t *testing.T) {
 func TestAStopIsNotConfirmedUnderAnEffectAndIsAfterIt(t *testing.T) {
 	p := compose(t)
 	p.prepare(t, a)
-	c := p.connect()
+	c := p.connect(t)
 	expect(t, c.join(t, a), "ok")
 	done := c.hold(t)
 	p.stop(t)
@@ -169,7 +169,7 @@ func TestAHandlerSeesAStopRaisedUnderIt(t *testing.T) {
 	p.prepare(t, a)
 	var before, after bool
 	c := &connection{}
-	c.methods, c.end = p.owners().Session(map[string]envelope.Method{
+	c.methods, c.end = p.owners().Session(t, map[string]envelope.Method{
 		"computer.workspace.write": {Handle: func(ctx context.Context, _ envelope.Request) (*envelope.Outcome, error) {
 			stopped := envelope.StopOf(ctx)
 			before = stopped(ctx)
@@ -191,7 +191,7 @@ func held(t *testing.T, from owners) (*connection, <-chan string) {
 	t.Helper()
 	entered := make(chan struct{})
 	c := &connection{}
-	c.methods, c.end = from.Session(map[string]envelope.Method{
+	c.methods, c.end = from.Session(t, map[string]envelope.Method{
 		"computer.workspace.search": {Handle: func(call context.Context, _ envelope.Request) (*envelope.Outcome, error) {
 			close(entered)
 			<-call.Done()
@@ -236,7 +236,7 @@ func TestAStopIsToldToACallThatSettles(t *testing.T) {
 		p := compose(t)
 		p.prepare(t, a)
 		c, entered := &connection{}, make(chan struct{})
-		c.methods, c.end = p.owners().Session(map[string]envelope.Method{
+		c.methods, c.end = p.owners().Session(t, map[string]envelope.Method{
 			"task.handoff.create": {Settles: true, Handle: func(call context.Context, r envelope.Request) (*envelope.Outcome, error) {
 				close(entered)
 				<-r.Ending
@@ -314,7 +314,7 @@ func TestAMarkerThatCannotBeReadCountsAsAStop(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := over(owners{lifetime: lifetime, fence: fence.Borrow(p.fence)})
+	c := over(t, owners{lifetime: lifetime, fence: fence.Borrow(p.fence)})
 	expect(t, c.join(t, a), "ok")
 	lost = true
 	expect(t, c.write(t), "refused COMPUTER_MCP_STOPPING")
@@ -340,7 +340,7 @@ func TestAStopDuringTheWaitForTheFenceDispatchesNothing(t *testing.T) {
 	p := compose(t)
 	p.prepare(t, a)
 	admission := waited{fence.Borrow(p.fence), make(chan struct{}), make(chan struct{})}
-	c := over(owners{lifetime: p.lifetime, fence: admission})
+	c := over(t, owners{lifetime: p.lifetime, fence: admission})
 	expect(t, c.join(t, a), "ok")
 	answered := make(chan string, 1)
 	go func() { answered <- c.write(t) }()
@@ -370,7 +370,7 @@ func (unreleased) Admit(context.Context, func(error)) (repo.FenceLock, error) { 
 func TestAnAdmissionThatIsNotGivenUpLeavesTheOutcomeUnknown(t *testing.T) {
 	p := compose(t)
 	p.prepare(t, a)
-	c := over(owners{lifetime: p.lifetime, fence: unreleased{}})
+	c := over(t, owners{lifetime: p.lifetime, fence: unreleased{}})
 	expect(t, c.join(t, a), "ok")
 	expect(t, c.write(t), "unknown COMPUTER_EXECUTION_FENCE_RELEASE_FAILED")
 }
@@ -381,7 +381,7 @@ func TestAnUpdateKeepsChangesAndCommandsOut(t *testing.T) {
 	p := compose(t)
 	p.prepare(t, a)
 	under, held := 0, false
-	c := over(owners{lifetime: p.lifetime, fence: fence.Borrow(p.fence), work: func() (func(), bool) {
+	c := over(t, owners{lifetime: p.lifetime, fence: fence.Borrow(p.fence), work: func() (func(), bool) {
 		if held {
 			return nil, false
 		}

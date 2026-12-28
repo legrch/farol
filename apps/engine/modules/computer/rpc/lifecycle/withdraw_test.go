@@ -15,7 +15,7 @@ import (
 func TestAConnectionThatEndsWithoutLeavingKeepsItsMarker(t *testing.T) {
 	p := compose(t)
 	p.prepare(t, a)
-	c := p.connect()
+	c := p.connect(t)
 	expect(t, c.join(t, a), "ok")
 	p.stop(t)
 	if err := p.confirm(); err == nil {
@@ -29,7 +29,7 @@ func TestAConnectionThatEndsWithoutLeavingKeepsItsMarker(t *testing.T) {
 		t.Fatal("a member that crashed leaves its marker")
 	}
 	// A connection that never joined ends without one.
-	p.connect().end()
+	p.connect(t).end()
 	if p.instances(t) != 1 {
 		t.Fatal("an unjoined connection left a marker")
 	}
@@ -75,7 +75,7 @@ func TestAnEndedConnectionGivesTheLifetimeUpWhateverWasRecorded(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			c := over(owners{lifetime: lifetime, fence: fence.Borrow(p.fence)})
+			c := over(t, owners{lifetime: lifetime, fence: fence.Borrow(p.fence)})
 			expect(t, c.join(t, a), "ok")
 			p.stop(t)
 			if fail.leaves {

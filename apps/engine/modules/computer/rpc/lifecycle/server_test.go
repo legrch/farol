@@ -55,10 +55,14 @@ type owners struct {
 	patience time.Duration
 }
 
-func (o owners) Session(shared map[string]envelope.Method) (map[string]envelope.Method, func()) {
-	return Sessions(func() *app.Connection {
+// Session ends with the test where the test does not end it.
+func (o owners) Session(t *testing.T, shared map[string]envelope.Method) (map[string]envelope.Method, func()) {
+	t.Helper()
+	methods, end := Sessions(func() *app.Connection {
 		return app.Connect(o.lifetime, app.ConnectionDependencies{Gate: &sync.Mutex{}, Fence: o.fence, Timers: clock.System{}, Work: o.work, Patience: o.patience})
 	}, methodsOf)(shared)
+	t.Cleanup(end)
+	return methods, end
 }
 
 // product is the owners of one launch root as the core composes them.
@@ -150,7 +154,8 @@ type connection struct {
 	entered, held chan struct{}
 }
 
-func over(from owners) *connection {
+func over(t *testing.T, from owners) *connection {
+	t.Helper()
 	c := &connection{}
 	shared := map[string]envelope.Method{
 		"computer.workspace.write": {Handle: func(context.Context, envelope.Request) (*envelope.Outcome, error) {
@@ -169,7 +174,7 @@ func over(from owners) *connection {
 			return &envelope.Outcome{Status: "ok"}, nil
 		}},
 	}
-	c.methods, c.end = from.Session(shared)
+	c.methods, c.end = from.Session(t, shared)
 	return c
 }
 
@@ -177,8 +182,9 @@ func (p *product) owners() owners {
 	return owners{lifetime: p.lifetime, fence: fence.Borrow(p.fence)}
 }
 
-func (p *product) connect() *connection {
-	return over(p.owners())
+func (p *product) connect(t *testing.T) *connection {
+	t.Helper()
+	return over(t, p.owners())
 }
 
 // call answers "status code" of one call.
@@ -345,7 +351,7 @@ func TestAJoinOrAWaitThatEndedReachesNoMembership(t *testing.T) {
 func TestADepartureIsServedAfterItsCallerIsGone(t *testing.T) {
 	p := compose(t)
 	p.prepare(t, a)
-	c := p.connect()
+	c := p.connect(t)
 	expect(t, c.join(t, a), "ok")
 	gone, leave := context.WithCancel(ctx)
 	leave()

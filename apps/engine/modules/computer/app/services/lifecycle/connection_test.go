@@ -24,6 +24,8 @@ type open struct {
 	// admitting runs before an admission, and release is how each is given up.
 	admitting func()
 	release   error
+	// refusal, where set, is the answer of an admission.
+	refusal error
 	// giveWay is what the last admission was told.
 	giveWay func(error)
 }
@@ -36,6 +38,9 @@ type admitted struct {
 func (o *open) Admit(_ context.Context, giveWay func(error)) (repo.FenceLock, error) {
 	if o.admitting != nil {
 		o.admitting()
+	}
+	if o.refusal != nil {
+		return nil, o.refusal
 	}
 	o.mu.Lock()
 	defer o.mu.Unlock()
@@ -82,6 +87,7 @@ func connected(t *testing.T) membership {
 	}
 	m := membership{owner: s, files: repo, fence: &open{}, timers: &fake.Timers{}, root: root}
 	m.Connection = Connect(s, ConnectionDependencies{Gate: &sync.Mutex{}, Fence: m.fence, Timers: m.timers})
+	t.Cleanup(m.End)
 	return m
 }
 

@@ -6,7 +6,7 @@ import "testing"
 
 func TestAConnectionServesNothingBeforeItJoinedOrAfterItLeft(t *testing.T) {
 	p := compose(t)
-	c := p.connect()
+	c := p.connect(t)
 	unjoined := "refused COMPUTER_MCP_MEMBER_UNJOINED"
 	refused := func() {
 		t.Helper()
@@ -44,12 +44,12 @@ func TestAStaleDigestCannotJoin(t *testing.T) {
 	p := compose(t)
 	p.prepare(t, a)
 	p.prepare(t, b)
-	expect(t, p.connect().join(t, a), "refused COMPUTER_MCP_LIFECYCLE_REVOKED")
-	expect(t, p.connect().join(t, b), "ok")
+	expect(t, p.connect(t).join(t, a), "refused COMPUTER_MCP_LIFECYCLE_REVOKED")
+	expect(t, p.connect(t).join(t, b), "ok")
 }
 
 func TestACoreWithoutALaunchRootAdmitsNoMember(t *testing.T) {
-	c := over(owners{})
+	c := over(t, owners{})
 	expect(t, c.join(t, a), "unavailable COMPUTER_MCP_LIFECYCLE_UNAVAILABLE")
 	expect(t, c.write(t), "refused COMPUTER_MCP_MEMBER_UNJOINED")
 	c.end()

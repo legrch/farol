@@ -24,6 +24,7 @@ var ctx = context.Background()
 type faults struct {
 	*files.Repo
 	write, sync, release error
+	admission            error // answered by the release of an admission
 	removals             int   // how many removals succeed before one fails
 	writes               int   // how many writes succeed before one fails
 	closing              error // answered by a removal that was made
@@ -44,6 +45,14 @@ func (f *faults) Mutation(ctx context.Context, wait time.Duration) (repo.FenceLo
 		lock = broken{lock, f.release}
 	}
 	return lock, err
+}
+
+func (f *faults) Admission(ctx context.Context, exclusive bool) (repo.FenceLock, bool, error) {
+	lock, busy, err := f.Repo.Admission(ctx, exclusive)
+	if lock != nil && f.admission != nil {
+		lock = broken{lock, f.admission}
+	}
+	return lock, busy, err
 }
 
 func (f *faults) Write(record domain.Record) error {
@@ -351,6 +360,22 @@ func TestAFailureAfterAChangeIsUnknown(t *testing.T) {
 	}
 	_, err = s.Clear(ctx, ClearCommand{OperationID: "shell"})
 	unknown(err)
+}
+
+// A refused admission that could not be given up is told as that, and keeps why
+// it was refused.
+func TestARefusedAdmissionThatStaysHeldIsUnknown(t *testing.T) {
+	s, repo, _ := fixture(t)
+	if _, err := s.Raise(ctx, RaiseCommand{Operation: domain.Operation{ID: "summary", Task: "task"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Acquire(ctx, AcquireCommand{}); !errors.Is(err, domain.ErrActive) || errors.Is(err, domain.ErrRelease) || failure.Of(err) != failure.Refused {
+		t.Fatal(err)
+	}
+	repo.admission = errDisk
+	if _, err := s.Acquire(ctx, AcquireCommand{}); !errors.Is(err, domain.ErrRelease) || !errors.Is(err, domain.ErrActive) || !errors.Is(err, errDisk) || failure.Of(err) != failure.Unknown {
+		t.Fatal(err)
+	}
 }
 
 // An admission whose holder dropped it is still held: only Release or the end of

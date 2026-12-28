@@ -17,6 +17,33 @@ type unread struct{ *Service }
 
 func (unread) Observe(context.Context, ObserveQuery) (*ObserveResult, error) { return nil, errDisk }
 
+// looks tells of every finished look at the lifetime.
+type looks struct {
+	*Service
+	done chan struct{}
+}
+
+func (l looks) Observe(ctx context.Context, q ObserveQuery) (*ObserveResult, error) {
+	defer func() { l.done <- struct{}{} }()
+	return l.Service.Observe(ctx, q)
+}
+
+// looking tells the test of the looks of this connection from here on.
+func (m membership) looking() chan struct{} {
+	done := make(chan struct{}, 64)
+	m.lifetime = looks{m.owner, done}
+	return done
+}
+
+func (m membership) looked(t *testing.T, done <-chan struct{}) {
+	t.Helper()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("nobody looked for a Stop")
+	}
+}
+
 type watched struct {
 	*WatchResult
 	err error
@@ -74,7 +101,9 @@ func TestAStopAnswersAWaitingRead(t *testing.T) {
 	}
 	// That of another owner is found by the next look.
 	m = joined(t)
+	done := m.looking()
 	waiting = m.watching(ctx)
+	m.looked(t, done)
 	stop(t, m.other(t))
 	m.fire(t, 1)
 	if got := <-waiting; got.err != nil || !got.Stopping {

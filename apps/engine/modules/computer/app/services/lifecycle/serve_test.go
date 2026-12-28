@@ -103,9 +103,15 @@ func TestAStopUnderACall(t *testing.T) {
 func TestAnotherOwnersStopReachesACallUnderWay(t *testing.T) {
 	for class, want := range map[Class]error{Searching: domain.ErrStopping, Settling: domain.ErrOvertaken} {
 		m := joined(t)
+		done := m.looking()
 		if err := m.serve(ServeCommand{Class: class, Run: func(ctx context.Context, under Under) {
+			// The looks before the call are over.
+			for len(done) > 0 {
+				<-done
+			}
 			// Nothing stands yet, so this look changes nothing.
 			m.fire(t, 0)
+			m.looked(t, done)
 			stop(t, m.other(t))
 			m.fire(t, 0)
 			select {
@@ -142,6 +148,19 @@ func TestAFailedReleaseLeavesTheOutcomeUnknown(t *testing.T) {
 		m := joined(t)
 		m.fence.release = errDisk
 		if err := m.serve(ServeCommand{Class: class, Says: true, Run: func(context.Context, Under) { stop(t, m.owner) }}); !errors.Is(err, execution.ErrRelease) {
+			t.Fatal(class, err)
+		}
+	}
+}
+
+// So is that of an admission which was refused, although a Stop or whoever takes
+// the fence alone came meanwhile.
+func TestARefusedAdmissionThatStaysHeldIsSaidUnderAStop(t *testing.T) {
+	for _, class := range fencedClasses {
+		m := joined(t)
+		m.fence.refusal = errors.Join(execution.ErrRelease, execution.ErrActive, errDisk)
+		m.fence.admitting = func() { stop(t, m.owner) }
+		if err := m.serve(ServeCommand{Class: class, Run: never(t)}); !errors.Is(err, execution.ErrRelease) || failure.Of(err) != failure.Unknown {
 			t.Fatal(class, err)
 		}
 	}

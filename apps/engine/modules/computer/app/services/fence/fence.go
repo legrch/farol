@@ -107,7 +107,11 @@ func (s *Service) acquire(ctx context.Context) (*AcquireResult, error) {
 		return nil, s.holder()
 	}
 	if err := s.admit(); err != nil {
-		return nil, errors.Join(err, lock.Release())
+		// A refusal whose own admission stays held is no plain refusal.
+		if failed := lock.Release(); failed != nil {
+			return nil, errors.Join(domain.ErrRelease, err, failed)
+		}
+		return nil, err
 	}
 	return &AcquireResult{Lock: lock}, nil
 }
