@@ -199,7 +199,7 @@ func (d *disk) adoptEarlierAside(ctx context.Context) (result error) {
 			return err
 		}
 		for _, name := range names {
-			if moveAside(old, name, aside) != nil {
+			if descriptor.MoveNew(old, name, aside, name) != nil {
 				return unknown()
 			}
 		}
@@ -285,7 +285,7 @@ func (d *disk) setAside(found []leftover) (result error) {
 					return err
 				}
 			}
-			err = moveAside(d.dir, l.name, aside)
+			err = descriptor.MoveNew(d.dir, l.name, aside, l.name)
 		}
 		if err != nil {
 			return unknown()

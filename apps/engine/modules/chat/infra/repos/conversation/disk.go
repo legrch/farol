@@ -29,7 +29,7 @@ type system struct {
 // the drive cache, as the sync of the TypeScript store does.
 func native() system {
 	return system{
-		openat: unix.Openat, renameat: unix.Renameat, unlinkat: unix.Unlinkat, chmod: unix.Fchmod, moveAside: moveAside,
+		openat: unix.Openat, renameat: unix.Renameat, unlinkat: unix.Unlinkat, chmod: unix.Fchmod, moveAside: descriptor.RenameNew,
 		write: (*os.File).Write, sync: (*os.File).Sync, close: (*os.File).Close,
 	}
 }

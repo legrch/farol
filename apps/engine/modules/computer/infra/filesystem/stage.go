@@ -12,6 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
 )
 
@@ -107,7 +108,7 @@ func (m *Mutable) CreateStagedScratch(ctx context.Context, r store.MutationReque
 		if unix.Fstat(child, &pinned) != nil || unix.Fstatat(stageFD, name, &current, unix.AT_SYMLINK_NOFOLLOW) != nil || pinned.Dev != created.Dev || pinned.Ino != created.Ino || current.Dev != created.Dev || current.Ino != created.Ino || current.Mode != created.Mode || current.Uid != created.Uid {
 			return mutationError("MUTATION_OUTCOME_UNKNOWN")
 		}
-		return renameExclusive(stageFD, name, destination, op.Path())
+		return descriptor.MoveNew(stageFD, name, destination, op.Path())
 	})
 	if uncertain || err != nil {
 		return receipt, mutationError("MUTATION_OUTCOME_UNKNOWN")

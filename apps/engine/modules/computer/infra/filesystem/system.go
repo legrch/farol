@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 
+	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
 )
 
@@ -87,7 +88,7 @@ func (nativeMutation) swap(from int, name string, to int, target string) error {
 	return renameExchange(from, name, to, target)
 }
 func (nativeMutation) moveExclusive(from int, name string, to int, target string) error {
-	return renameExclusive(from, name, to, target)
+	return descriptor.MoveNew(from, name, to, target)
 }
 func (nativeMutation) unlink(parent int, name string, directory bool) error {
 	flags := 0

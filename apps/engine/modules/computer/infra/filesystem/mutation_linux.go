@@ -12,7 +12,3 @@ import (
 func renameExchange(from int, name string, to int, target string) error {
 	return descriptor.Rename(from, name, to, target, unix.RENAME_EXCHANGE)
 }
-
-func renameExclusive(from int, name string, to int, target string) error {
-	return descriptor.Rename(from, name, to, target, unix.RENAME_NOREPLACE)
-}
