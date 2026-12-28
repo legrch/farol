@@ -6,7 +6,7 @@ import type { ActivityFilter } from "../computer/activity/model";
 import type { useSetupIntents } from "../command/feedback";
 import { PanelBoundary } from "../kit/boundary";
 import { PageNoticeBar } from "./notice";
-import { Home } from "../pages/home/home";
+import { Home } from "../pages/homepage/home";
 import { Settings } from "../pages/settings/settings";
 import { Setup } from "../pages/setup/setup";
 import type { RendererFacade } from "../contract/facade";
