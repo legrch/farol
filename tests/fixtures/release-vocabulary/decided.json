@@ -1671,7 +1671,8 @@
         "WORKFLOW_INPUT_INVALID",
         "WORKFLOW_OUTCOME_UNKNOWN",
         "WORKFLOW_STATE_REFUSED",
-        "WORKFLOW_UNAVAILABLE"
+        "WORKFLOW_UNAVAILABLE",
+        "Withdrawing"
       ]
     },
     {

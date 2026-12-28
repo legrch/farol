@@ -103,6 +103,7 @@ func TestCurrentRefusesEachUnreadableVisit(t *testing.T) {
 		}, task.ErrUnknown},
 		"unknown-carried": {func(s *scripted) { s.current.Unknown = true }, task.ErrUnknown},
 		"exhausted":       {func(s *scripted) { s.current.Exhausted, s.current.Carried = true, nil }, task.ErrUnavailable},
+		"withdrawing":     {func(s *scripted) { s.current.Withdrawing = true }, task.ErrUnavailable},
 		"unpublished": {func(s *scripted) {
 			s.current = publicationct.Current{Revision: 3}
 		}, task.ErrUnavailable},

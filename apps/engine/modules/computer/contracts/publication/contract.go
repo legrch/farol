@@ -22,6 +22,9 @@ type Identity struct {
 // uncertainty and the publication the root holds.
 type Current struct {
 	Unknown, Exhausted, Active bool
+	// Withdrawing is a withdrawal under way, which waits for an admission: the
+	// publication is no longer current, though its fence still stands.
+	Withdrawing bool
 	// Published reports a publication; Fence is the fence it was published at
 	// and Revision the one held now.
 	Published bool
@@ -77,7 +80,7 @@ func (c *Contract) WithCurrent(ctx context.Context, inspect func(Current) error)
 			return ErrUnavailable
 		}
 		fence, published := held.Known.Fence()
-		inspected = inspect(Current{Unknown: held.Unknown, Exhausted: held.Exhausted, Active: held.Active,
+		inspected = inspect(Current{Unknown: held.Unknown, Exhausted: held.Exhausted, Active: held.Active, Withdrawing: held.Withdrawing,
 			Published: published, Fence: fence, Revision: held.Revision, Carried: held.Known.Carried()})
 		return inspected
 	}})

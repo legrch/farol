@@ -26,7 +26,8 @@ func cleanPath(p string) bool {
 
 // Visit is what one visit found under a publication's fence.
 type Visit struct {
-	Unknown, Exhausted bool
+	// Withdrawing is a withdrawal that waits with the fence still in place.
+	Unknown, Exhausted, Withdrawing bool
 	// Published and Selected report a publication and its Task selection.
 	Published, Selected bool
 	// Fence is the fence of that publication and Revision the one now held.
@@ -41,7 +42,7 @@ func Readable(v Visit) error {
 	if v.Unknown {
 		return ErrUnknown
 	}
-	if v.Exhausted || !v.Published || !v.Selected || v.Fence != strconv.FormatUint(v.Revision, 10) || v.Revision == 0 {
+	if v.Exhausted || v.Withdrawing || !v.Published || !v.Selected || v.Fence != strconv.FormatUint(v.Revision, 10) || v.Revision == 0 {
 		return ErrUnavailable
 	}
 	return nil

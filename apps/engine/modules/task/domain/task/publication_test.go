@@ -37,11 +37,12 @@ func TestReadableRefusesInDoubtWithdrawnAndSupersededVisits(t *testing.T) {
 		t.Fatal(err)
 	}
 	// In doubt outranks every other fact.
-	if err := Readable(Visit{Unknown: true, Exhausted: true}); err != ErrUnknown {
+	if err := Readable(Visit{Unknown: true, Exhausted: true, Withdrawing: true}); err != ErrUnknown {
 		t.Fatal(err)
 	}
 	for name, change := range map[string]func(*Visit){
 		"exhausted":   func(v *Visit) { v.Exhausted = true },
+		"withdrawing": func(v *Visit) { v.Withdrawing = true },
 		"unpublished": func(v *Visit) { v.Published = false },
 		"unselected":  func(v *Visit) { v.Selected = false },
 		"superseded":  func(v *Visit) { v.Revision-- },

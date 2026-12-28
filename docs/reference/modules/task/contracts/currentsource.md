@@ -30,9 +30,10 @@ visit, and only then binds the host, private scratch and nested follow-up
 selection. Whether the publication belongs to a Task backend and owner is
 compared from both identities on each selection, never stored.
 
-Electron parses/defaults ProductSettings and transports an immutable JSON facts
-snapshot with the same sampled millisecond clock used for approval mapping. This
-is its remaining schema/transport responsibility. Go owns workspace selection,
+The engine's settings writer makes the facts of a saved document: the snapshot
+of its settings and the one sampled millisecond clock that the approval is mapped
+with. The desktop sends the command that changes the document and the controls it
+measured, never the snapshot or the clock. Go owns workspace selection,
 provenance and schema joins, model/config identity, generation matching, excluded
 path and Git restrictions, grant eligibility, and optional exact-read selection.
 The former production TypeScript eligibility functions are retained only as a
