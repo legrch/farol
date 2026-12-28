@@ -450,7 +450,7 @@ func open(t *testing.T, given plan, text string) *bench {
 	at, err := time.Parse(time.RFC3339, "2026-10-04T09:00:00.000Z")
 	must(t, err)
 	deps := service.Dependencies{
-		Records: owner.Records{Settings: d.owner}, Stops: d, Continuity: d, Lifecycle: d,
+		Records: owner.Authorities{Settings: d.owner}, Stops: d, Continuity: d, Lifecycle: d,
 		Connector: over(d, d, tunnel{d: d}, session{d: d}),
 		Receipts:  d, Desktop: d, Now: func() time.Time { return at },
 		NewID: func() string { d.ids++; return id(fmt.Sprintf("%02d", d.ids)) },
@@ -770,7 +770,7 @@ func TestAnOwnerStopOverlappingAStoppedChange(t *testing.T) {
 		lifetime := &overlapped{Owner: launchRoot(t, d.root)}
 		idle := over(d, lifetime, tunnel{d: d}, session{d: d})
 		stops := idle.Starts.(starts).Service
-		changes := service.New(service.Dependencies{Records: owner.Records{Settings: d.owner}, Stops: d,
+		changes := service.New(service.Dependencies{Records: owner.Authorities{Settings: d.owner}, Stops: d,
 			Continuity: d, Lifecycle: lifetime, Connector: idle, Receipts: d, Desktop: d,
 			Now: clock{}.Now, NewID: func() string { return id("01") }})
 		d.service = changes

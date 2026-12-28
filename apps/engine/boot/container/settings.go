@@ -163,7 +163,7 @@ func (r *nativeRuntime) startCustody(area *settingsArea, directory string) error
 	}
 	r.claims = claims
 	r.custody = custodysvc.New(custodysvc.Dependencies{
-		Authority: &r.reserving, Records: custodydesktop.Records{Settings: area.writer}, Keys: keys, Claims: claims,
+		Authority: &r.reserving, Records: settingssvc.Credentials{Settings: area.writer}, Keys: keys, Claims: claims,
 		Process: custodydesktop.Process{Tunnel: r.tunnelState, Starts: &r.starting,
 			Left: func(ctx context.Context) error { return r.client.Left(ctx) }},
 		Proofs: connectordesktop.Proofs{Connector: r.connector}, BuildID: r.buildID, Now: time.Now, Slot: r.slot,
@@ -304,7 +304,7 @@ func (r *nativeRuntime) startFolders(area *settingsArea, directory string) error
 	}
 	r.settingsDelivery = edits.Delivery
 	commands := foldersvc.New(foldersvc.Dependencies{
-		Records: folderdesktop.Records{Settings: area.writer}, Roots: folderrepo.Roots{},
+		Records: settingssvc.Folders{Settings: area.writer}, Roots: folderrepo.Roots{},
 		Browser: folderdesktop.Browse{Open: published.Open}, Edits: edits,
 		// The desktop's own journal of the edits it admitted before this core did.
 		Journal:   folderrepo.Journal{Root: filepath.Join(directory, "workspace-mutations")},

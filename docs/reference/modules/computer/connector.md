@@ -451,7 +451,7 @@ effect goes under its own operation ID, a repeated one and a lost answer are unk
 carries the settings as they then stand. The key crosses the private pipe once,
 in the body of `configure`; no answer, record, log or receipt carries it.
 `rpc/custody` serves the calls over `api/proto/computer/v1/custody.proto`;
-`desktop/custody` answers the record port over `app/services/settings`, and the
+`app/services/settings` answers the record port as `Credentials`, and the
 package comment of the service states the lock order.
 
 `configure` holds the one [reservation](authority.md) of the authority in Go and
@@ -523,8 +523,8 @@ Where Go differs from what the desktop did, on purpose:
 `app/services/start` owns the start of the connector, its repair, the recovery of
 a lost transport, the supervision that decides one and
 [every stop](#one-owner-of-every-stop). Its ports are in
-`app/ports/capability/start.go`; `desktop/start` answers the record port over
-`app/services/settings`, the reservation port over `app/services/authority` and
+`app/ports/capability/start.go`; `app/services/settings` answers the record port
+as `Starts`. `desktop/start` answers the reservation port over `app/services/authority` and
 the key port over `app/services/custody`, which the tunnel's configuration already
 asks.
 `desktop/connector` answers the session port over `app/services/session` with
@@ -1063,12 +1063,12 @@ update that was called off.
   about to start it, a refused start is owed, or the check of a file mark keeps
   one back that Farol gives back after it. An owner's Stop ends it at once.
   [What the window says](#connected-means-observed-running) rests on it.
-- The ports are in `app/ports/capability/resume.go`; `desktop/resume` answers the
-  record port over `app/services/settings`. Its folder check is the owner's
+- The ports are in `app/ports/capability/resume.go`; `app/services/settings` answers the
+  record port as `Resumes`. Its folder check is the owner's
   ordinary `computer.verify-workspace`: admitted by the
   [authority's owner](authority.md) as every change that rebinds the authority,
-  then made by `app/services/folder`. `desktop/folder` records the withdrawal of
-  a check, `infra/repos/folder` measures the root and `pkg/clock` is the timer.
+  then made by `app/services/folder`. `app/services/settings` records the
+  withdrawal of a check as `Folders`, `infra/repos/folder` measures the root and `pkg/clock` is the timer.
   Its two holds are the start's reservation and slot: `desktop/start` answers the
   first over the authority's owner, `infra/admission` the second. Its connector is
   `app/services/start`: `State` from memory, a `Start` under its own admissions,

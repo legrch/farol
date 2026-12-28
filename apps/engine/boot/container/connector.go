@@ -21,6 +21,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	resumesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/resume"
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
+	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	auditdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/audit"
 	connectiondesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connection"
@@ -197,13 +198,13 @@ func (r *nativeRuntime) startConnection(area *authorityArea) {
 	r.folders, r.folderAdmissions = area.folders, area.folderAdmissions()
 	r.ingress.checkOwner.Holds(r.slot, systemclock.System{})
 	r.ingress.checkOwner.Judges(connectorsvc.CheckReadiness{
-		Records: startdesktop.Records{Settings: area.settings}, Process: custodydesktop.Process{Tunnel: area.tunnel.State, Starts: area.starts},
+		Records: settingssvc.Starts{Settings: area.settings}, Process: custodydesktop.Process{Tunnel: area.tunnel.State, Starts: area.starts},
 		Claims: r.claims, Recovered: area.facts, BuildID: r.buildID,
 	})
 	reservation, slot := startdesktop.Reservation{Authority: area.authority}, resumedesktop.Slot{Owner: area.slot}
 	owner := area.starts.Service
 	resume := resumesvc.New(resumesvc.Dependencies{
-		Records: resumedesktop.Records{Settings: area.settings, Now: time.Now}, Checks: folderdesktop.Records{Settings: area.settings},
+		Records: settingssvc.Resumes{Settings: area.settings, Now: time.Now}, Checks: settingssvc.Folders{Settings: area.settings},
 		Connector: resumedesktop.Connector{Owner: owner},
 		Folders:   resumedesktop.Folders{Authority: area.authority, Folders: area.folders, Desktop: area.facts, Slot: slot, Runtime: area.facts.Runtime},
 		Desktop:   area.facts, Authority: resumedesktop.Reservation{Owner: reservation}, Slot: slot,
@@ -211,7 +212,7 @@ func (r *nativeRuntime) startConnection(area *authorityArea) {
 	})
 	area.resume = connectiondesktop.Resume{Owner: resume}
 	r.connection = connectionsvc.New(connectionsvc.Dependencies{
-		Records: startdesktop.Records{Settings: area.settings}, Starts: connectiondesktop.Starts{Owner: owner},
+		Records: settingssvc.Starts{Settings: area.settings}, Starts: connectiondesktop.Starts{Owner: owner},
 		Resume: area.resume, Keys: connectiondesktop.Keys{Custody: r.custody},
 		Reservation: authoritysvc.Reservation{Authority: area.authority}, Slot: area.slot,
 		Taken: func() bool { return reservation.Held(context.Background()) }, Busy: area.slot.Busy,

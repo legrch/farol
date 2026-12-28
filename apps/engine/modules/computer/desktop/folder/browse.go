@@ -1,3 +1,5 @@
+// Package folder composes the owner's folder commands with what is around them:
+// the browsing contract and the delivery of a guarded edit.
 package folder
 
 import (

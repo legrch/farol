@@ -25,7 +25,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
 	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
-	adapter "github.com/legrch/farol/apps/engine/modules/computer/desktop/custody"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/policy"
@@ -132,7 +131,7 @@ func (s documents) Load() (*document.Object, error) {
 
 // records notes each change of the connector record and arms its fault.
 type records struct {
-	adapter.Records
+	owner.Credentials
 	d *desktop
 }
 
@@ -147,35 +146,35 @@ func (r records) note(event string) {
 
 func (r records) BeginCredential(ctx context.Context) capability.Recorded {
 	r.note("begin")
-	return r.Records.BeginCredential(ctx)
+	return r.Credentials.BeginCredential(ctx)
 }
 func (r records) CompleteCredential(ctx context.Context, tunnel string, generation, revision uint64) capability.Recorded {
 	r.note("complete")
-	return r.Records.CompleteCredential(ctx, tunnel, generation, revision)
+	return r.Credentials.CompleteCredential(ctx, tunnel, generation, revision)
 }
 func (r records) ReleaseCredential(ctx context.Context, generation, revision uint64) capability.Recorded {
 	r.note("release")
-	return r.Records.ReleaseCredential(ctx, generation, revision)
+	return r.Credentials.ReleaseCredential(ctx, generation, revision)
 }
 func (r records) SaveCredential(ctx context.Context, credential connector.Credential) capability.Recorded {
 	r.note("credential")
-	return r.Records.SaveCredential(ctx, credential)
+	return r.Credentials.SaveCredential(ctx, credential)
 }
 func (r records) SaveTunnel(ctx context.Context, tunnel string) capability.Recorded {
 	r.note("tunnel")
-	return r.Records.SaveTunnel(ctx, tunnel)
+	return r.Credentials.SaveTunnel(ctx, tunnel)
 }
 func (r records) MarkPending(ctx context.Context, scope connector.AppScope, separate *connector.SeparateScope) capability.Recorded {
 	r.note("pending")
-	return r.Records.MarkPending(ctx, scope, separate)
+	return r.Credentials.MarkPending(ctx, scope, separate)
 }
 func (r records) ClearPending(ctx context.Context, expected connector.PendingExpectation) capability.Recorded {
 	r.note("clear")
-	return r.Records.ClearPending(ctx, expected)
+	return r.Credentials.ClearPending(ctx, expected)
 }
 func (r records) Attach(ctx context.Context, proof connector.AttachmentProof, at time.Time) capability.Recorded {
 	r.note("attach")
-	return r.Records.Attach(ctx, proof, at)
+	return r.Credentials.Attach(ctx, proof, at)
 }
 
 // keys is the real key file with what a row did beside its replacement.
@@ -317,7 +316,7 @@ func (d *desktop) start() {
 	must(d.t, err)
 	d.service = service.New(service.Dependencies{
 		Authority: d,
-		Records:   records{adapter.Records{Settings: d.owner}, d}, Keys: keys{key, d}, Claims: claims{claimed, d},
+		Records:   records{owner.Credentials{Settings: d.owner}, d}, Keys: keys{key, d}, Claims: claims{claimed, d},
 		Process: d, Proofs: d, BuildID: buildID,
 		Now: func() time.Time { return at }, NewID: func() string { return attempt },
 	})
@@ -665,7 +664,7 @@ func TestTheNextProcessSettlesALostKeyChange(t *testing.T) {
 			}
 			d.step, d.save = row{}, false
 			d.start()
-			fence := adapter.Records{Settings: d.owner}.Current(context.Background())
+			fence := owner.Credentials{Settings: d.owner}.Current(context.Background())
 			named := &service.Setup{Recovery: &service.Recovery{Generation: fence.Count("connectors.secureMcp.generation"), Revision: fence.Count("revision")}}
 			if out := change(entered, nil); out.Status != service.Refused {
 				t.Fatal("a key that names no fence was taken", out.Code)
@@ -677,7 +676,7 @@ func TestTheNextProcessSettlesALostKeyChange(t *testing.T) {
 				t.Fatal("a second key over the same fence", out.Code)
 			}
 			d.start()
-			settled := adapter.Records{Settings: d.owner}.Current(context.Background())
+			settled := owner.Credentials{Settings: d.owner}.Current(context.Background())
 			if settled.Flag("setup.connect.outcomeUnknown") || settled.Text("connectors.secureMcp.tunnelId") != "tunnel_entered" {
 				t.Fatal("the fence came back")
 			}

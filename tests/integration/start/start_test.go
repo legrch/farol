@@ -27,7 +27,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
-	adapter "github.com/legrch/farol/apps/engine/modules/computer/desktop/start"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
@@ -207,7 +206,7 @@ func (s documents) Load() (*document.Object, error) {
 
 // records notes each change of the connector record and arms its fault.
 type records struct {
-	adapter.Records
+	owner.Starts
 	d *desktop
 }
 
@@ -229,22 +228,22 @@ func (r records) record(event, detail string, change func() capability.Recorded)
 }
 
 func (r records) Stopped(ctx context.Context, stop connector.Stop, at time.Time) capability.Recorded {
-	return r.record("stopped", string(stop.Refusal), func() capability.Recorded { return r.Records.Stopped(ctx, stop, at) })
+	return r.record("stopped", string(stop.Refusal), func() capability.Recorded { return r.Starts.Stopped(ctx, stop, at) })
 }
 func (r records) Runtime(ctx context.Context, seen connector.RuntimeObservation, at time.Time) capability.Recorded {
-	return r.record("runtime", string(seen.State), func() capability.Recorded { return r.Records.Runtime(ctx, seen, at) })
+	return r.record("runtime", string(seen.State), func() capability.Recorded { return r.Starts.Runtime(ctx, seen, at) })
 }
 func (r records) Challenge(ctx context.Context, request connector.ChallengeRequest, at time.Time) capability.Recorded {
-	return r.record("challenge", "", func() capability.Recorded { return r.Records.Challenge(ctx, request, at) })
+	return r.record("challenge", "", func() capability.Recorded { return r.Starts.Challenge(ctx, request, at) })
 }
 func (r records) CredentialMissing(ctx context.Context) capability.Recorded {
-	return r.record("credential", "", func() capability.Recorded { return r.Records.CredentialMissing(ctx) })
+	return r.record("credential", "", func() capability.Recorded { return r.Starts.CredentialMissing(ctx) })
 }
 func (r records) App(ctx context.Context, selection connector.AppSelection) capability.Recorded {
-	return r.record("app", "", func() capability.Recorded { return r.Records.App(ctx, selection) })
+	return r.record("app", "", func() capability.Recorded { return r.Starts.App(ctx, selection) })
 }
 func (r records) Client(ctx context.Context, selection connector.ClientSelection, at time.Time) capability.Recorded {
-	return r.record("client", "", func() capability.Recorded { return r.Records.Client(ctx, selection, at) })
+	return r.record("client", "", func() capability.Recorded { return r.Starts.Client(ctx, selection, at) })
 }
 
 // The reservation and the slot.
@@ -513,7 +512,7 @@ func compose(t *testing.T, root string, script row) *desktop {
 	must(t, err)
 	d.ids = 0
 	d.service = service.New(service.Dependencies{
-		Records:     records{adapter.Records{Settings: d.owner}, d},
+		Records:     records{owner.Starts{Settings: d.owner}, d},
 		Reservation: d, Slot: d, Stops: d, Lifecycle: d, Session: session{d}, Tunnel: tunnel{d},
 		Keys: d, Receipts: d, Desktop: d, Log: unlogged{},
 		Shipped: func() *client.TunnelExecutable {

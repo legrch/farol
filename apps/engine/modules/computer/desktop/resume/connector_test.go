@@ -140,13 +140,13 @@ func (c tunnel) State() client.TunnelState {
 
 // starts is the real start owner over the real settings owner and a stopped
 // connection of the desktop's rows.
-func starts(t *testing.T) (Connector, *outside, start.Records) {
+func starts(t *testing.T) (Connector, *outside, app.Starts) {
 	t.Helper()
 	return startsOver(t, "document stopped", strings.NewReplacer())
 }
 
 // startsOver is starts over another of the rows, rewritten by the test.
-func startsOver(t *testing.T, name string, edit *strings.Replacer) (Connector, *outside, start.Records) {
+func startsOver(t *testing.T, name string, edit *strings.Replacer) (Connector, *outside, app.Starts) {
 	t.Helper()
 	raw, err := os.ReadFile("../../../../../../tests/fixtures/connector-start-cases.json")
 	if err != nil {
@@ -170,7 +170,7 @@ func startsOver(t *testing.T, name string, edit *strings.Replacer) (Connector, *
 	if _, err := owner.Initialize(context.Background(), app.InitializeCommand{}); err != nil {
 		t.Fatal(err)
 	}
-	records := start.Records{Settings: owner}
+	records := app.Starts{Settings: owner}
 	around := &outside{reservation: start.Reservation{Authority: authorityapp.New(authorityapp.Dependencies{})},
 		slot: &admission.Slot{}}
 	service := startapp.New(startapp.Dependencies{Records: records, Reservation: around.reservation, Slot: around.slot,

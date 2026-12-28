@@ -89,7 +89,7 @@ func (a *authorityArea) compose() {
 			return tunnelinfra.Unowned(host.Root)
 		}}
 	a.authority = authoritysvc.New(authoritysvc.Dependencies{
-		Records: settingssvc.Records{Settings: a.settings}, Stops: r.ingress.stopOwner,
+		Records: settingssvc.Authorities{Settings: a.settings}, Stops: r.ingress.stopOwner,
 		Continuity: continuitysvc.Transitions{Continuity: r.ingress.continuityOwner}, Lifecycle: lifecycle,
 		Connector: startsvc.Connector{Tunnel: a.tunnel, Slot: a.slot, Session: session, Starts: a.starts,
 			Ended: func(live bool) { a.resume.Ended(live) }},
@@ -98,7 +98,7 @@ func (a *authorityArea) compose() {
 		Commanded: r.connectionCommanded, HandedOff: r.handedOff(), Now: time.Now, NewID: folderdesktop.NewID, AfterFunc: context.AfterFunc,
 	})
 	a.starts.Service = startsvc.New(startsvc.Dependencies{
-		Records: startdesktop.Records{Settings: a.settings}, Reservation: startdesktop.Reservation{Authority: a.authority},
+		Records: settingssvc.Starts{Settings: a.settings}, Reservation: startdesktop.Reservation{Authority: a.authority},
 		Slot: a.slot, Stops: r.ingress.stopOwner, Lifecycle: lifecycle, Session: session, Tunnel: a.tunnel, Samples: a.tunnel,
 		Keys: startdesktop.Keys{Custody: r.custody}, Receipts: r.launch.receipts, Desktop: a.facts,
 		MCP: connectorMCP(),

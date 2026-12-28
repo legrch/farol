@@ -155,7 +155,7 @@ func (idleJournal) ForgetReleasedStop(context.Context) error { return nil }
 type around struct {
 	*racing
 	saved   *owner.Service
-	records starting.Records
+	records owner.Starts
 	changes *service.Service
 	stops   lateStops
 }
@@ -191,10 +191,10 @@ func composed(t *testing.T) *around {
 
 	world, slot, lifecycle := a.racing, new(admission.Slot), launchRoot(t, root)
 	tunnel := racingTunnel{world}
-	a.changes = service.New(service.Dependencies{Records: owner.Records{Settings: a.saved}, Stops: idleJournal{}, Continuity: world,
+	a.changes = service.New(service.Dependencies{Records: owner.Authorities{Settings: a.saved}, Stops: idleJournal{}, Continuity: world,
 		Lifecycle: lifecycle, Connector: start.Connector{Tunnel: tunnel, Slot: slot, Session: world, Starts: &a.stops, Ended: func(bool) {}},
 		Receipts: world, Desktop: world, Changes: owner.Changes{Settings: a.saved}, Commanded: func(context.Context, bool) {}, Now: time.Now, NewID: name})
-	a.records = starting.Records{Settings: a.saved}
+	a.records = owner.Starts{Settings: a.saved}
 	a.stops.Service = start.New(start.Dependencies{Records: a.records, Reservation: starting.Reservation{Authority: a.changes}, Slot: slot,
 		Stops: idleJournal{}, Lifecycle: lifecycle, Session: world, Tunnel: tunnel, Keys: world, Receipts: world, Desktop: world,
 		Log: unlogged{}, BuildID: buildID, Now: time.Now, NewID: name})

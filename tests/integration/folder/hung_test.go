@@ -55,7 +55,7 @@ type quiet struct {
 	capability.ExecutionConnector
 	capability.ExecutionLifecycle
 	capability.OriginalStops
-	adapter.Records
+	owner.Folders
 	slot *slots.Slot
 }
 
@@ -93,7 +93,7 @@ func TestAFolderIsRemovedWhileItsCheckHangs(t *testing.T) {
 		NewID: func() string { return "00000000-0000-4000-8000-0000000000aa" }})
 	_, err = saved.Initialize(ctx, owner.InitializeCommand{})
 	must(t, err)
-	records := adapter.Records{Settings: saved}
+	records := owner.Folders{Settings: saved}
 	measured, err := measure.Roots{}.Identity(root)
 	must(t, err)
 	added := records.Add(ctx, settings.AddCommand{WorkspaceID: hungFolder, Root: root, Label: "Work",
@@ -116,7 +116,7 @@ func TestAFolderIsRemovedWhileItsCheckHangs(t *testing.T) {
 			bounds <- end
 			return bounded, end
 		}})
-	beside := quiet{Records: records, slot: slot}
+	beside := quiet{Folders: records, slot: slot}
 	route, err := invocation.Open(bind.Authority(authorityowner.New(authorityowner.Dependencies{Records: beside, Stops: beside, Lifecycle: beside,
 		Connector: beside, Desktop: beside, Changes: owner.Changes{Settings: saved}, Folders: service.Approvals{Folders: folders},
 		Commanded: func(context.Context, bool) {}}), settingsrpc.New(saved).Shown, settingsrpc.Claims()))

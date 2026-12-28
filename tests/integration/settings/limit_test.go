@@ -14,7 +14,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
-	folderroute "github.com/legrch/farol/apps/engine/modules/computer/desktop/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -56,7 +55,7 @@ func full(t *testing.T) (*composed, string) {
 	must(t, err)
 	for i := 2; i <= authority.ApprovedWorkspaces; i++ {
 		root, identity := another(t, base, i)
-		added := folderroute.Records{Settings: c.owner}.Add(context.Background(), settings.AddCommand{
+		added := service.Folders{Settings: c.owner}.Add(context.Background(), settings.AddCommand{
 			WorkspaceID: fmt.Sprintf("00000000-0000-4000-8000-%012d", i+100), Root: root, Label: "More", Home: "/nonexistent-home",
 			Access: authority.ReadAccess, RootIdentity: &identity})
 		if added.Status != capability.RecordDone {
@@ -130,7 +129,7 @@ func two(t *testing.T) (*composed, map[string]string) {
 	base, err := filepath.EvalSymlinks(t.TempDir())
 	must(t, err)
 	root, identity := another(t, base, 2)
-	added := folderroute.Records{Settings: c.owner}.Add(context.Background(), settings.AddCommand{WorkspaceID: secondFolder,
+	added := service.Folders{Settings: c.owner}.Add(context.Background(), settings.AddCommand{WorkspaceID: secondFolder,
 		Root: root, Label: "More", Home: "/nonexistent-home", Access: authority.ReadAccess, RootIdentity: &identity})
 	if added.Status != capability.RecordDone {
 		t.Fatal(added.Status, added.Code)

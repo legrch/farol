@@ -117,7 +117,7 @@ func route(t *testing.T) routed {
 }
 
 // over are the methods over records, opened as boot does.
-func over(t *testing.T, records adapter.Records, proofs capability.VerificationProofs) routed {
+func over(t *testing.T, records app.Credentials, proofs capability.VerificationProofs) routed {
 	t.Helper()
 	keys, claimed, ids, owned, reads, lost := &keyFile{}, claimFiles{}, fence.New(), &reservation{}, new(int), new(error)
 	tunnel := new(client.TunnelState)
@@ -222,11 +222,11 @@ func (m *memory) Room() error { return nil }
 // Approved says no approval was ever held: a first run.
 func (m *memory) Approved(context.Context) (bool, error) { return false, nil }
 
-func records(t *testing.T) (adapter.Records, *memory) {
+func records(t *testing.T) (app.Credentials, *memory) {
 	t.Helper()
 	file := &memory{}
 	owner := app.New(app.Dependencies{Documents: file, History: file, NewID: func() string { return "00000000-0000-4000-8000-000000000001" }})
-	out := adapter.Records{Settings: owner}
+	out := app.Credentials{Settings: owner}
 	if out.Current(context.Background()) != nil {
 		t.Fatal("nothing is shown before the owner read the file")
 	}
@@ -276,7 +276,7 @@ var (
 // waiting is a saved document whose ready runtime waits for one challenge, with
 // a connector generation and a Computer generation that no member can stand in
 // for, served by the real settings owner.
-func waiting(t *testing.T, pending bool) (adapter.Records, *memory) {
+func waiting(t *testing.T, pending bool) (app.Credentials, *memory) {
 	t.Helper()
 	held := challenged(t)
 	for path, generation := range map[string]uint64{
@@ -298,7 +298,7 @@ func waiting(t *testing.T, pending bool) (adapter.Records, *memory) {
 	if _, err := owner.Initialize(context.Background(), app.InitializeCommand{}); err != nil {
 		t.Fatal(err)
 	}
-	return adapter.Records{Settings: owner}, file
+	return app.Credentials{Settings: owner}, file
 }
 
 func waitingScope() wire.ComputerCustodyScope {
