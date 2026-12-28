@@ -1,6 +1,5 @@
 import {
   fencesNothing,
-  FLOW_STOP_INTENT,
   isStop,
   EARLIER_CLIENT_ENDING,
   unconfirmedStop,
@@ -106,63 +105,6 @@ export function releasesLatch(
     isStop(result.id) ||
     fencesNothing(result.id)
   );
-}
-
-/**
- * A confirmed Stop of the owner answers the folder flow's before it, whose own
- * end was not known: nothing of that one is left to say.
- */
-export function answeredFlowStopPatch(
-  state: WindowSnapshot,
-): Partial<WindowSnapshot> | null {
-  if (state.intents[FLOW_STOP_INTENT]?.state !== "unknown") return null;
-  const intents = { ...state.intents };
-  delete intents[FLOW_STOP_INTENT];
-  return { intents };
-}
-
-/** The unknown intent an acknowledged edit restores for its original submit. */
-export function settledOriginalPatch(
-  state: WindowSnapshot,
-  acknowledged: {
-    submitted: { intention: string };
-    state: Intent["state"];
-    code: string | null;
-  },
-): Partial<WindowSnapshot> | null {
-  const original = state.intents[acknowledged.submitted.intention];
-  if (original?.state !== "unknown") return null;
-  return {
-    intents: {
-      ...state.intents,
-      [original.id]: {
-        id: original.id,
-        state: acknowledged.state,
-        code: acknowledged.code,
-      },
-    },
-  };
-}
-
-/** The unknown intent for a deep test whose conversation is unconfirmed. */
-export function deepTestUnconfirmedPatch(
-  state: WindowSnapshot,
-  operationId: string,
-): Partial<WindowSnapshot> | null {
-  const key = `deep-test:run:${operationId}`;
-  const current = state.intents[key];
-  if (current && current.state !== "pending" && current.state !== "unknown")
-    return null;
-  return {
-    intents: {
-      ...state.intents,
-      [key]: {
-        id: key,
-        state: "unknown",
-        code: "CHATGPT_CONVERSATION_UNCONFIRMED",
-      },
-    },
-  };
 }
 
 /** A dispatcher result with its code made displayable; the state is kept. */

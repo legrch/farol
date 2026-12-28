@@ -16,7 +16,7 @@ import type {
   WindowSnapshot,
 } from "../../../../src/ui/renderer/contract";
 import type { Change } from "../kit/change";
-import type { SignIn } from "../signin";
+import type { SignIn } from "../chat/session/observation";
 import {
   browserPresentationDue,
   presentBrowserEarly,

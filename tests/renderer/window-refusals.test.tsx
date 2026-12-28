@@ -28,7 +28,7 @@ import {
   connectorSetupCodes,
   uncertainCodes,
 } from "../../src/pkg/product-settings/connector-setup-receipt";
-import { dismissedDialogs } from "../../apps/desktop/renderer/configure";
+import { dismissedDialogs } from "../../apps/desktop/renderer/window/configure";
 import { openHoles, unsent } from "./window-refusals-open";
 import { mount, readySettings, selectionId } from "./setup-fixture";
 import { settings } from "./fixture";

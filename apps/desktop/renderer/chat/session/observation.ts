@@ -2,19 +2,19 @@ import {
   ProductConfigurationCommandSchema,
   ProductConfigurationResultSchema,
   type ProductConfigurationCommand,
-} from "../../../src/pkg/product-settings/contract";
+} from "../../../../../src/pkg/product-settings/contract";
 import {
   commandAllowed,
   refusalAnswered,
-} from "../../../src/ui/renderer/command-eligibility";
-import { isConnectorVerifyKey, staleAutomaticSignInCheck } from "./configure";
-import type { Consequence } from "./kit/change";
+} from "../../../../../src/ui/renderer/command-eligibility";
+import { isConnectorVerifyKey } from "../../computer/connection/verifying";
+import type { Consequence } from "../../kit/change";
 import type {
   Destination,
   Intent,
   PreloadApi,
   WindowSnapshot,
-} from "../../../src/ui/renderer/contract";
+} from "../../../../../src/ui/renderer/contract";
 
 /*
  * The window's observation of ChatGPT sign-in. Two timers live here: the
@@ -88,6 +88,13 @@ export type SignIn = Readonly<{
   confirm: () => void;
   /** An owner sign-in attempt began: forget the previous document's proof. */
   startAttempt: () => void;
+  /** A verification was asked for: it is of the observation given back. */
+  startVerification: () => WindowSnapshot["signInObservation"];
+  /** It was answered: keep the check it proves, and read the page again. */
+  settleVerification: (
+    result: Intent,
+    observed: WindowSnapshot["signInObservation"],
+  ) => void;
   /** Remember the sign-in return a started attempt awaits, and read for it. */
   recordReturnAttempt: (destination: Destination, intention: string) => void;
   /** The owner returned to setup explicitly; consume the continuation. */
@@ -110,6 +117,46 @@ type ReturnAttempt = Readonly<{
 /** The 2.5 s host bound, and the delays between bounded passive reads. */
 const settleDelayMs = 2_500;
 const readDelaysMs = [500, 1_500, 3_000, 5_000, 8_000, 10_000];
+
+/**
+ * The automatic-check key a fresh sign-in attempt must forget: the previous
+ * check, only while it still belongs to this build and its verification was
+ * applied. Null when nothing is stale.
+ */
+export function staleAutomaticSignInCheck(
+  state: WindowSnapshot,
+): string | null {
+  const prior = state.setupSignInCheck;
+  if (
+    prior &&
+    prior.buildId === state.buildId &&
+    state.intents["settings:chatgpt.verify:"]?.state === "applied"
+  )
+    return `${prior.buildId}:${prior.binding.documentGeneration}`;
+  return null;
+}
+
+/**
+ * The sign-in check a settled verification may retain: only an applied,
+ * authenticated readiness that matches an authenticated, settled observation
+ * of this very build. Null retains nothing.
+ */
+export function signInCheckToRetain(
+  result: Intent,
+  observed: WindowSnapshot["signInObservation"],
+  buildId: string | null,
+): NonNullable<WindowSnapshot["setupSignInCheck"]> | null {
+  if (
+    result.state === "applied" &&
+    result.chatGptReadiness?.state === "authenticated" &&
+    observed?.state === "authenticated" &&
+    !observed.pending &&
+    observed.binding !== null &&
+    observed.buildId === buildId
+  )
+    return { buildId: observed.buildId, binding: observed.binding };
+  return null;
+}
 
 /**
  * General configuration publication cannot overwrite this independent read.
@@ -524,6 +571,21 @@ export function createSignIn(ports: SignInPorts): SignIn {
       // authenticated observation or its Settings verification correlation.
       ports.patch({ setupSignInCheck: null });
       invalidate();
+    },
+    startVerification() {
+      const observed = ports.snapshot().signInObservation;
+      ports.patch({ setupSignInCheck: null });
+      invalidate();
+      return observed;
+    },
+    settleVerification(result, observed) {
+      const check = signInCheckToRetain(
+        result,
+        observed,
+        ports.snapshot().buildId,
+      );
+      if (check) ports.patch({ setupSignInCheck: check });
+      observe();
     },
     recordReturnAttempt(destination, intention) {
       returnAttempt = {

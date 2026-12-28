@@ -1,16 +1,16 @@
-import { describe, expect, it } from "vitest";
-import { initial } from "../snapshot";
+import { describe, expect, it, vi } from "vitest";
 import type {
   Intent,
   WindowSnapshot,
-} from "../../../../src/ui/renderer/contract";
+} from "../../../../../src/ui/renderer/contract";
+import { initial } from "../../snapshot";
 import {
   followsSelectedTask,
-  rearmsSetupCompletion,
-  shortcutsReply,
+  sendTask,
   taskFailure,
   taskReceiptUnknown,
-} from "./outcome";
+  type TaskPorts,
+} from "./send";
 
 const intent = (state: Intent["state"], code: string | null): Intent => ({
   id: "k",
@@ -30,40 +30,9 @@ describe("outcome classification", () => {
       intent("refused", "TASK_REFUSED"),
     );
   });
-  it("a shortcut reply is unknown unless it is a closed reply", () => {
-    const bad = { success: false } as Parameters<typeof shortcutsReply>[0];
-    const refused = { success: true, data: { ok: false } } as Parameters<
-      typeof shortcutsReply
-    >[0];
-    const ok = { success: true, data: { ok: true } } as Parameters<
-      typeof shortcutsReply
-    >[0];
-    expect(shortcutsReply(bad).state).toBe("unknown");
-    expect(shortcutsReply(refused).code).toBe("SHORTCUTS_REFUSED");
-    expect(shortcutsReply(ok)).toEqual({
-      id: "shortcuts",
-      state: "applied",
-      code: null,
-    });
-  });
 });
 
-describe("setup completion rearming", () => {
-  it("only pre-transport refusals rearm", () => {
-    expect(rearmsSetupCompletion(intent("refused", "SETUP_INCOMPLETE"))).toBe(
-      true,
-    );
-    expect(
-      rearmsSetupCompletion(intent("refused", "CURRENT_STATE_REQUIRED")),
-    ).toBe(true);
-    expect(rearmsSetupCompletion(intent("refused", "OTHER"))).toBe(false);
-    expect(rearmsSetupCompletion(intent("unknown", "SETUP_INCOMPLETE"))).toBe(
-      false,
-    );
-  });
-});
-
-const ready = (patch: Partial<WindowSnapshot> = {}): WindowSnapshot => ({
+const readyState = (patch: Partial<WindowSnapshot> = {}): WindowSnapshot => ({
   ...initial,
   status: "current",
   runtime: "ready",
@@ -72,7 +41,7 @@ const ready = (patch: Partial<WindowSnapshot> = {}): WindowSnapshot => ({
 
 describe("followsSelectedTask", () => {
   const selected = { taskId: "t", sessionId: "s", turnId: "u" };
-  const state = ready({
+  const state = readyState({
     tasks: { revision: 1, tasks: [selected] },
     overlay: "none",
   } as Partial<WindowSnapshot>);
@@ -107,4 +76,15 @@ describe("followsSelectedTask", () => {
       }),
     ).toBe(false);
   });
+});
+
+it("refuses a command that is none, and sends nothing", async () => {
+  const dispatch = vi.fn();
+  const answer = await sendTask(
+    { dispatch } as unknown as TaskPorts,
+    {} as never,
+    "k",
+  );
+  expect(answer).toEqual(intent("refused", "TASK_COMMAND_INVALID"));
+  expect(dispatch).not.toHaveBeenCalled();
 });

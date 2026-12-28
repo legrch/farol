@@ -11,14 +11,12 @@ import {
   displayable,
   payloadConflict,
   staleAdmissionRefusal,
-  deepTestUnconfirmedPatch,
   fingerprint,
   intentPatch,
   ordersSetupCheck,
   pendingPatch,
   keepsUnconfirmedCancel,
   releasesLatch,
-  settledOriginalPatch,
 } from "./latch";
 
 const state = (patch: Partial<WindowSnapshot> = {}): WindowSnapshot => ({
@@ -146,54 +144,6 @@ describe("pending latch", () => {
       "TASK_CLOSE_OUTCOME_UNKNOWN",
     ])
       expect(releasesLatch(unknown(code), false)).toBe(false);
-  });
-});
-
-describe("settledOriginalPatch", () => {
-  const acknowledged = {
-    submitted: { intention: "orig" },
-    state: "applied" as const,
-    code: null,
-  };
-  it("settles only an original intent still unknown", () => {
-    const base = state({ intents: { orig: result("unknown") } as never });
-    const patch = settledOriginalPatch(base, acknowledged);
-    expect(patch?.intents?.k?.state).toBe("applied");
-    expect(
-      settledOriginalPatch(
-        state({ intents: { orig: result("applied") } as never }),
-        acknowledged,
-      ),
-    ).toBeNull();
-    expect(settledOriginalPatch(state(), acknowledged)).toBeNull();
-  });
-});
-
-describe("deepTestUnconfirmedPatch", () => {
-  it("marks a missing, pending or unknown run unknown", () => {
-    for (const intents of [
-      {},
-      { "deep-test:run:1": result("pending") },
-      { "deep-test:run:1": result("unknown") },
-    ]) {
-      const patch = deepTestUnconfirmedPatch(
-        state({ intents: intents as never }),
-        "1",
-      );
-      expect(patch?.intents?.["deep-test:run:1"]).toEqual({
-        id: "deep-test:run:1",
-        state: "unknown",
-        code: "CHATGPT_CONVERSATION_UNCONFIRMED",
-      });
-    }
-  });
-  it("never rewrites a settled run", () => {
-    expect(
-      deepTestUnconfirmedPatch(
-        state({ intents: { "deep-test:run:1": result("applied") } as never }),
-        "1",
-      ),
-    ).toBeNull();
   });
 });
 

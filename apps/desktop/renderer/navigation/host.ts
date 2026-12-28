@@ -6,7 +6,7 @@ import type {
   WindowSnapshot,
 } from "../../../../src/ui/renderer/contract";
 import type { Change } from "../kit/change";
-import type { SignIn } from "../signin";
+import type { SignIn } from "../chat/session/observation";
 import { sectionDestination, type SectionNavigationAction } from "./history";
 import { closedOverlayPatch, type Layout } from "./layout";
 import type { Visits } from "./visits";
