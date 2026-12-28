@@ -2,6 +2,7 @@ package process
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
@@ -38,13 +39,19 @@ func WriterOf[R interface {
 	return Writer{Records: records, Repository: repository}
 }
 
+var errNoView = errors.New("the ledger of the commands has no view")
+
 // view is the ledger of the commands, nil without an owner. An owner whose
-// ledger cannot be read may still hold attempts.
+// ledger cannot be read, or that answers without one, may still hold attempts.
 func (w Writer) view() (repo.Ledger[*Attempt], error) {
 	if w.Records == nil {
 		return nil, nil
 	}
-	return w.Records.Processes()
+	view, err := w.Records.Processes()
+	if err == nil && view == nil {
+		return nil, errNoView
+	}
+	return view, err
 }
 
 // Root is the owner of the commands over what one root holds. It answers the
@@ -83,12 +90,21 @@ func (r Root) writer() Writer {
 // Connector is the connector process operations over the root's current state.
 // Without a ledger the operations refuse, and a drain has nothing to do. A
 // ledger of another root still answers for the attempts it holds.
-func (r Root) Connector() *Connector { return NewConnector(r.dependencies()) }
+func (r Root) Connector() *Connector {
+	connector, _ := r.read()
+	return connector
+}
 
-func (r Root) dependencies() ConnectorDependencies {
+// read is the operations over one read of the ledger. Its error says that an
+// owner has a ledger nobody can read; the operations then refuse.
+func (r Root) read() (*Connector, error) {
 	w := r.writer()
 	view, err := w.view()
-	if view == nil || err != nil {
+	return NewConnector(r.dependencies(w, view)), err
+}
+
+func (r Root) dependencies(w Writer, view repo.Ledger[*Attempt]) ConnectorDependencies {
+	if view == nil {
 		return ConnectorDependencies{Valid: r.Valid}
 	}
 	reservations, _ := w.Repository.(Reservations)
@@ -107,22 +123,24 @@ func (r Root) dependencies() ConnectorDependencies {
 // retirement. Without a mutation owner there is nothing to drain; an owner
 // whose ledger cannot be read may still hold attempts, so it is unknown.
 func (r Root) DrainProcesses(ctx context.Context) error {
-	if _, err := r.writer().view(); err != nil {
+	connector, err := r.read()
+	if err != nil {
 		return r.Retirement()
 	}
-	_, err := r.Connector().Drain(ctx, DrainCommand{})
+	_, err = connector.Drain(ctx, DrainCommand{})
 	return err
 }
 
 // CommandsEnded reports whether every command of the connector has ended, and
 // waits for it within the given time. Commands that nobody can count have not.
 func (r Root) CommandsEnded(ctx context.Context, within time.Duration) bool {
-	if _, err := r.writer().view(); err != nil {
+	connector, err := r.read()
+	if err != nil {
 		return false
 	}
 	bounded, done := r.WithTimeout(ctx, within)
 	defer done()
-	ended, err := r.Connector().Ended(bounded, EndedQuery{Wait: within > 0})
+	ended, err := connector.Ended(bounded, EndedQuery{Wait: within > 0})
 	return err == nil && ended.Ended
 }
 

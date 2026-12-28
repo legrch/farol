@@ -1230,8 +1230,8 @@ decides what it may call, and
 says which rule each method falls under:
 
 Of the methods that all connections share, the core serves on this socket only
-those that a module publishes for it. `Published` of the module's desktop package
-names them, `boot` joins the lists, and a shared method on none of them opens no
+those that a module publishes for it. `Published` of `rpc/connector`, of
+`rpc/audit` and of the Task delegation names them, `boot` joins the lists, and a shared method on none of them opens no
 socket. Each connection also serves three methods of its own, which the lists do
 not check: `computer.member.join`, `computer.member.leave` and
 `computer.member.observe`. The names of the socket's folder

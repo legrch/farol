@@ -13,12 +13,20 @@ import (
 )
 
 // rootRecords is a ledger view of the root, or the refusal to read it.
+// once answers a second look with the refusal.
 type rootRecords struct {
 	view repo.Ledger[*Attempt]
 	err  error
+	once bool
+	seen int
 }
 
-func (r *rootRecords) Processes() (repo.Ledger[*Attempt], error) { return r.view, r.err }
+func (r *rootRecords) Processes() (repo.Ledger[*Attempt], error) {
+	if r.seen++; r.once && r.seen > 1 {
+		return nil, errors.New("a second look")
+	}
+	return r.view, r.err
+}
 
 func rootOver(h *connectorHarness, records *rootRecords) Root {
 	return Root{Writer: func() Writer { return WriterOf(records, nil) }, Identity: func() client.ConnectorIdentity { return client.ConnectorIdentity{OwnerID: "owner"} },
@@ -41,7 +49,7 @@ func TestDrainWithoutAnOwnerHasNothingToDo(t *testing.T) {
 	if err := root.DrainProcesses(context.Background()); err != nil {
 		t.Fatal("a composition without a ledger drained", err)
 	}
-	if d := root.dependencies(); d.Ledger != nil || d.Claim != nil || d.Valid == nil {
+	if d := root.dependencies(Writer{}, nil); d.Ledger != nil || d.Claim != nil || d.Valid == nil {
 		t.Fatal(d)
 	}
 	if !root.CommandsEnded(context.Background(), 0) {
@@ -51,12 +59,31 @@ func TestDrainWithoutAnOwnerHasNothingToDo(t *testing.T) {
 
 func TestAnUnreadableLedgerIsNeitherDrainedNorEnded(t *testing.T) {
 	h := newConnectorHarness(t)
-	root := rootOver(h, &rootRecords{err: errors.New("no view")})
-	if err := root.DrainProcesses(context.Background()); err == nil || err.Error() != "retired" {
-		t.Fatal("an unreadable ledger was reported drained", err)
+	for name, records := range map[string]*rootRecords{"refused": {err: errors.New("no view")}, "no view": {}} {
+		root := rootOver(h, records)
+		if err := root.DrainProcesses(context.Background()); err == nil || err.Error() != "retired" {
+			t.Fatal(name, "an unreadable ledger was reported drained", err)
+		}
+		if root.CommandsEnded(context.Background(), 0) {
+			t.Fatal(name, "commands nobody can count have ended")
+		}
 	}
-	if root.CommandsEnded(context.Background(), 0) {
-		t.Fatal("commands nobody can count have ended")
+}
+
+// The ledger that was judged is the one that is asked: a second look could
+// answer otherwise.
+func TestADrainAndAnEndReadTheLedgerOnce(t *testing.T) {
+	h := newConnectorHarness(t)
+	h.stage("operation", Fixture{CollectionDone: make(chan struct{})}.Attempt(), false)
+	records := &rootRecords{view: h.l, once: true}
+	if rootOver(h, records).CommandsEnded(context.Background(), 0) || records.seen != 1 {
+		t.Fatal("a running command has ended", records.seen)
+	}
+	bounded, cancel := context.WithTimeout(context.Background(), 10*time.Millisecond)
+	defer cancel()
+	records.seen = 0
+	if err := rootOver(h, records).DrainProcesses(bounded); err == nil || records.seen != 1 {
+		t.Fatal("a running command was drained", err, records.seen)
 	}
 }
 

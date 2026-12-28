@@ -121,7 +121,7 @@ func ComputerConnector(ctx context.Context, held rootinfra.Root, root *publicati
 			return codexMethods(connector.Lifetime, root, codex(), handoff(), slot)
 		},
 		Workspace: workspacerpc.Slot(typed), Verifies: bind.SlotConnector[*connectordesktop.Parts], Mutations: bind.SlotMutation, Processes: bind.SlotProcess, Journal: journal, Clock: clock, Dial: start, Admission: admission.New(), OriginalStop: originalStop, Restriction: restriction,
-		AuditFilter: processinfra.NewScalarFilter(), AuditCodec: processinfra.AuditCodec{}, Observe: processsvc.ObserveOver(processinfra.NewObservationWorkspace), Bound: connectorinfra.BindingToWire,
+		AuditFilter: processinfra.NewScalarFilter(), AuditCodec: connectorinfra.AuditCodec{}, Observe: processsvc.ObserveOver(processinfra.NewObservationWorkspace), Bound: connectorinfra.BindingToWire,
 		IDs: connectorrpc.IDs{}, Codec: connectorinfra.Codec{LifecycleRoot: profile.ValidPath}, Digests: connectorinfra.Digest{},
 	})
 	return connector, err
