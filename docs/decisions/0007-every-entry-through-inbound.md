@@ -49,6 +49,13 @@ apps/engine/modules/<module>/
 A kind of caller that does not exist yet, a schedule for example, gets its folder
 with its first adapter and a change of the checker.
 
+## Not taken over yet
+
+In Papersure a use case's command, query and result name no type of an outbound
+port. Farol does not hold that: on 2026-12-28 about 200 fields of them use types of
+`app/port` and `app/ports`, where [ADR-0004](0004-passive-ports-and-capabilities.md)
+puts such values. The checker does not refuse it. It is a change of its own.
+
 ## Rejected
 
 - **Calls between modules through the generated client.** Papersure tried it. Each
