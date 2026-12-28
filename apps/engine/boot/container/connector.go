@@ -107,7 +107,7 @@ func ComputerConnector(ctx context.Context, held rootinfra.Root, root *publicati
 	connector, err = connectorrpc.Compose(ctx, connectorrpc.Dependencies{
 		Publications: root, Claims: held.Claim,
 		Identify: sessionsvc.IdentityOf(func() string { return buildID }, held.Identity),
-		Native:   held.Native,
+		Native:   held.Workspace(),
 		Status: func(ctx context.Context) (uint64, bool, error) {
 			status, err := held.Store().Status(ctx)
 			return status.Generation, status.ApprovalPresent, err

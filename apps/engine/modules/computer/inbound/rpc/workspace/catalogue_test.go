@@ -25,6 +25,7 @@ import (
 	"github.com/legrch/farol/pkg/fake"
 	"github.com/legrch/farol/pkg/ipc"
 	desktopserver "github.com/legrch/farol/pkg/server"
+	"github.com/legrch/farol/tests/support/files"
 )
 
 // catalogues answers with what fill adds to the identity that was asked for.
@@ -224,7 +225,10 @@ type discoveryAccess struct {
 
 func (a discoveryAccess) Binding() peer.TaskBinding { return a.binding }
 
-type discoveryWorkspace struct{ reads, lists int }
+type discoveryWorkspace struct {
+	files.Unasked
+	reads, lists int
+}
 
 func (n *discoveryWorkspace) Inspect(ctx context.Context, r store.ListRequest) (*store.DirectoryBinding, error) {
 	out, err := n.List(ctx, r)

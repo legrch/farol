@@ -12,6 +12,7 @@ import (
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/pkg/fake"
+	"github.com/legrch/farol/tests/support/files"
 )
 
 // Contract/application collaboration with external policy/native doubles only.
@@ -28,6 +29,7 @@ func (a *searchContractAccess) WithSnapshot(_ context.Context, _ string, inspect
 }
 
 type searchContractNative struct {
+	files.Unasked
 	result  *store.SearchResponse
 	err     error
 	calls   int

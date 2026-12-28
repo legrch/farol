@@ -19,7 +19,7 @@ import (
 )
 
 type selfTestReadNative struct {
-	computerstore.Workspace
+	computerstore.Files
 	calls int
 	after func()
 }
@@ -72,8 +72,8 @@ func TestSelfTestReadKeepsCustodyUntilCancelledCallReturns(t *testing.T) {
 	editRun(run, func(f *selftestsvc.RunFixture) { f.FixtureFileHash = selfTestFileHash(selfTestFileAfter) })
 	editRun(run, func(f *selftestsvc.RunFixture) { f.FixtureEditStarted, f.FixtureOperation = true, "original-edit" })
 	entered, release := make(chan struct{}), make(chan struct{})
-	native := &selfTestReadNative{Workspace: connectorSlotHandle(t, s).Attachment().Route.Workspace, after: func() { close(entered); <-release }}
-	connectorSlotHandle(t, s).Attachment().Route.Workspace = native
+	native := &selfTestReadNative{Files: s.root.native, after: func() { close(entered); <-release }}
+	connectorSlotHandle(t, s).Attachment().Route.Workspace, s.root.native = native, native
 	readDone := make(chan struct{})
 	slot := connectorSlotHandle(t, s)
 	go func() {
@@ -125,8 +125,8 @@ func TestSelfTestReadUsesCurrentLeaseAndOriginalCustody(t *testing.T) {
 			editRun(run, func(f *selftestsvc.RunFixture) { f.FixtureCustody = &fileWorkspaceHold{} })
 			editRun(run, func(f *selftestsvc.RunFixture) { f.FixtureFileHash = selfTestFileHash(selfTestFileAfter) })
 			editRun(run, func(f *selftestsvc.RunFixture) { f.FixtureEditStarted, f.FixtureOperation = true, "original-edit" })
-			native := &selfTestReadNative{Workspace: connectorSlotHandle(t, s).Attachment().Route.Workspace}
-			connectorSlotHandle(t, s).Attachment().Route.Workspace = native
+			native := &selfTestReadNative{Files: s.root.native}
+			connectorSlotHandle(t, s).Attachment().Route.Workspace, s.root.native = native, native
 			if scenario == "withdraw" {
 				guard := connectorSlotHandle(t, s).Attachment().Guard
 				native.after = guard.Close

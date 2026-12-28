@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -289,3 +290,6 @@ func TestPrepareObserverDriftLatchesUnknownBeforeAnyStart(t *testing.T) {
 		t.Fatal("unknown preparation became execution")
 	}
 }
+
+// MatchesPolicy finds the policy of every snapshot unchanged.
+func (*selectedDouble) MatchesPolicy(port.AccessSnapshot) bool { return true }

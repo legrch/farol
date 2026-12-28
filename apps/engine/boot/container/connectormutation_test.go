@@ -20,6 +20,7 @@ import (
 	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/tests/support/files"
 )
 
 func connectorMutationFixture(t *testing.T) (*computerConnector, *connectorJournalFixture, *chatMutationJournal, *chatMutationNative, wire.ComputerConnectorOpen) {
@@ -119,6 +120,7 @@ func (j *chatMutationJournal) Load(_ context.Context, key mutation.Identity) (*m
 }
 
 type chatMutationNative struct {
+	files.Unasked
 	calls int
 	after func()
 	seen  computerstore.MutationRequest
@@ -168,7 +170,7 @@ func (n *chatMutationNative) Mutate(ctx context.Context, input computerstore.Mut
 func chatMutationDependencies() (computerMutationDependencies, *chatMutationJournal, *chatMutationNative) {
 	journal := &chatMutationJournal{records: map[mutation.Identity]mutation.State{}}
 	native := &chatMutationNative{}
-	return computerMutationDependencies{Repository: journal, Native: native, Digester: filesystem.Digester{}}, journal, native
+	return computerMutationDependencies{Repository: journal, Native: native, Scratch: native, Digester: filesystem.Digester{}}, journal, native
 }
 
 // Drop the receipt only after the fake workspace has checked its lease and

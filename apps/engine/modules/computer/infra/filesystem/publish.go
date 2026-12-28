@@ -101,14 +101,11 @@ func (m *Mutable) publish(ctx context.Context, request store.MutationRequest, wa
 	}
 	written, statErr := m.fs.stat(fd)
 	if err == nil && statErr == nil && request.HoldScratchFile {
-		holder, ok := m.fs.(interface {
-			holdScratchFile(int, fileVersion) (store.ScratchFileCustody, error)
-		})
-		if !ok || output == nil {
+		if output == nil {
 			m.fs.close(fd)
 			return mutationError("MUTATION_OUTCOME_UNKNOWN")
 		}
-		custody, err = holder.holdScratchFile(fd, written)
+		custody, err = m.fs.holdScratchFile(fd, written)
 		if err == nil && custody == nil {
 			err = mutationError("MUTATION_OUTCOME_UNKNOWN")
 		}

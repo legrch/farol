@@ -57,6 +57,7 @@ type Child interface {
 // executable/environment/root policy. It never persists command text itself.
 type Selected interface {
 	Prepared
+	PolicyBound
 	Invocation() process.Invocation
 }
 

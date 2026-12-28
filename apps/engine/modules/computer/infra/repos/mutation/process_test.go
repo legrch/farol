@@ -757,3 +757,6 @@ func TestLegacyTerminalEncodingDoesNotGainSupervisorMeaning(t *testing.T) {
 		t.Fatal("version bump invented supervisor proof")
 	}
 }
+
+// MatchesPolicy finds the policy of every snapshot unchanged.
+func (*processTestSelected) MatchesPolicy(port.AccessSnapshot) bool { return true }

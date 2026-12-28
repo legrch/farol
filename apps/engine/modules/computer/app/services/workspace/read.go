@@ -62,11 +62,7 @@ func (s *Service) AuthorizeReadDiagnostic(ctx context.Context, request Authorize
 	if err != nil {
 		return nil, err
 	}
-	policy, ok := s.workspace.(store.ReadDiagnosticPolicy)
-	if !ok {
-		return nil, authority.Fail("WORKSPACE_HELPER_FAILED", "native-workspace")
-	}
-	if err := policy.AuthorizeReadDiagnostic(ctx, store.ReadRequest{Workspace: cloneDescriptor(admitted.descriptor), RelativePath: request.RelativePath}); err != nil {
+	if err := s.workspace.AuthorizeReadDiagnostic(ctx, store.ReadRequest{Workspace: cloneDescriptor(admitted.descriptor), RelativePath: request.RelativePath}); err != nil {
 		return nil, nativeFailure(err)
 	}
 	var binding string
@@ -81,11 +77,7 @@ func (s *Service) AuthorizeReadDiagnostic(ctx context.Context, request Authorize
 }
 
 func (s *Service) readDiagnosticBinding(c caller, a admission) (string, error) {
-	policy, ok := s.workspace.(store.ReadDiagnosticPolicy)
-	if !ok {
-		return "", authority.Fail("WORKSPACE_HELPER_FAILED", "native-workspace")
-	}
-	binding, err := policy.BindReadDiagnostic(store.ReadRequest{Workspace: cloneDescriptor(a.descriptor), RelativePath: c.relativePath},
+	binding, err := s.workspace.BindReadDiagnostic(store.ReadRequest{Workspace: cloneDescriptor(a.descriptor), RelativePath: c.relativePath},
 		store.ReadDiagnosticSnapshot{WorkspaceID: c.workspaceID, RelativePath: c.relativePath, AuthorityID: a.authorityID, ComputerID: a.computerID,
 			Identity: c.identity, ParticipantID: c.participantID, ComputerGeneration: a.computerGeneration, Mode: a.mode, Descriptor: cloneDescriptor(a.descriptor)})
 	if err != nil || !digest.Valid(binding) {

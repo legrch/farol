@@ -34,6 +34,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
+	"github.com/legrch/farol/tests/support/files"
 	"github.com/legrch/farol/tests/support/mapping"
 )
 
@@ -54,6 +55,7 @@ func (s *settingsStoreFixture) WithOwnerApproval(ctx context.Context, inspect fu
 }
 
 type settingsNativeFixture struct {
+	files.Unasked
 	calls    int
 	writable bool
 	after    func()

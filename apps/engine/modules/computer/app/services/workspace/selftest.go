@@ -29,26 +29,20 @@ var (
 type SelfTest struct {
 	// Execution is the slot's current execution.
 	Execution func() connector.Execution
-	// Native is the route's workspace.
-	Native store.Workspace
-	Call   capability.SelfTestCalls
+	// Native is the route's workspace. Scratch reads the run's fixture in the
+	// same files; a root without a workspace has neither.
+	Native  store.Workspace
+	Scratch store.ScratchReader
+	Call    capability.SelfTestCalls
 }
 
 var _ capability.SelfTestChecks = SelfTest{}
 
-// Bound reports the route's workspace can serve kind over a run's fixture
-// custody.
+// Bound reports the workspace can serve kind over a run's fixture custody.
 func (w SelfTest) Bound(kind client.SelfTestCheckKind) bool {
 	switch kind {
-	case client.SelfTestRead:
-		native, ok := w.Native.(store.ScratchBoundWorkspace)
-		return ok && native != nil
-	case client.SelfTestList:
-		list, _ := w.Native.(store.ScratchBoundList)
-		return list != nil
-	case client.SelfTestSearch:
-		search, _ := w.Native.(store.ScratchBoundSearch)
-		return search != nil
+	case client.SelfTestRead, client.SelfTestList, client.SelfTestSearch:
+		return w.Scratch != nil
 	}
 	return true
 }
@@ -72,18 +66,15 @@ func (w SelfTest) Check(ctx context.Context, r client.SelfTestCheckInput) (*clie
 		Binding: peer.TaskBinding{Identity: authority.Identity{OwnerID: e.OwnerID, SessionID: e.SessionID, TaskID: e.TaskID, TaskEpoch: epoch}, ParticipantID: e.ParticipantID, TurnID: e.TurnID}}
 	switch r.Kind {
 	case client.SelfTestRead:
-		native, ok := w.Native.(store.ScratchBoundWorkspace)
-		if !ok || native == nil {
+		if w.Scratch == nil {
 			return nil, unknownCheck(r.Kind)
 		}
-		call.Workspace = &fixtureRead{native: native, workspace: r.WorkspaceID, binding: r.Binding}
+		call.Workspace = &fixtureRead{native: w.Scratch, workspace: r.WorkspaceID, binding: r.Binding}
 	case client.SelfTestList, client.SelfTestSearch:
-		list, _ := w.Native.(store.ScratchBoundList)
-		search, _ := w.Native.(store.ScratchBoundSearch)
-		if r.Kind == client.SelfTestList && list == nil || r.Kind == client.SelfTestSearch && search == nil {
+		if w.Scratch == nil {
 			return nil, errUnknown
 		}
-		call.Workspace = &fixtureScan{list: list, search: search, workspace: r.WorkspaceID, binding: r.Binding}
+		call.Workspace = &fixtureScan{native: w.Scratch, workspace: r.WorkspaceID, binding: r.Binding}
 		call.Capability = authority.List
 		if r.Kind == client.SelfTestSearch {
 			call.Capability = authority.Search
@@ -105,10 +96,39 @@ func unknownCheck(kind client.SelfTestCheckKind) error {
 	return errUnknown
 }
 
+// scratchOnly refuses every read of a workspace. Each check of the fixture
+// serves only its own and leaves the rest refused.
+type scratchOnly struct{}
+
+func (scratchOnly) Read(context.Context, store.ReadRequest) (*store.ReadResponse, error) {
+	return nil, errFixture
+}
+
+func (scratchOnly) List(context.Context, store.ListRequest) (*store.ListResponse, error) {
+	return nil, errFixture
+}
+
+func (scratchOnly) Inspect(context.Context, store.ListRequest) (*store.DirectoryBinding, error) {
+	return nil, errFixture
+}
+
+func (scratchOnly) Search(context.Context, store.SearchRequest) (*store.SearchResponse, error) {
+	return nil, errFixture
+}
+
+func (scratchOnly) AuthorizeReadDiagnostic(context.Context, store.ReadRequest) error {
+	return errFixture
+}
+
+func (scratchOnly) BindReadDiagnostic(store.ReadRequest, store.ReadDiagnosticSnapshot) (string, error) {
+	return "", errFixture
+}
+
 // fixtureRead is private to one admitted read; it cannot be selected by a
 // renderer or used to read a different file through the retained custody.
 type fixtureRead struct {
-	native    store.ScratchBoundWorkspace
+	scratchOnly
+	native    store.ScratchReader
 	workspace string
 	binding   store.ScratchReadBinding
 }
@@ -120,33 +140,25 @@ func (w *fixtureRead) Read(ctx context.Context, request store.ReadRequest) (*sto
 	return w.native.ReadScratch(ctx, request, w.binding)
 }
 
-func (*fixtureRead) List(context.Context, store.ListRequest) (*store.ListResponse, error) {
-	return nil, errFixture
-}
-
 // fixtureScan lists or searches only the run's fixture.
 type fixtureScan struct {
-	list      store.ScratchBoundList
-	search    store.ScratchBoundSearch
+	scratchOnly
+	native    store.ScratchReader
 	workspace string
 	binding   store.ScratchReadBinding
 }
 
-func (*fixtureScan) Read(context.Context, store.ReadRequest) (*store.ReadResponse, error) {
-	return nil, errFixture
-}
-
 func (w *fixtureScan) List(ctx context.Context, request store.ListRequest) (*store.ListResponse, error) {
-	if w.list == nil || request.Workspace.WorkspaceID != w.workspace || request.RelativePath != mutation.ScratchPath(w.binding.RunID) {
+	if w.native == nil || request.Workspace.WorkspaceID != w.workspace || request.RelativePath != mutation.ScratchPath(w.binding.RunID) {
 		return nil, errFixture
 	}
-	return w.list.ListScratch(ctx, request, w.binding)
+	return w.native.ListScratch(ctx, request, w.binding)
 }
 
 func (w *fixtureScan) Search(ctx context.Context, request store.SearchRequest) (*store.SearchResponse, error) {
 	leaf := mutation.ScratchPath(w.binding.RunID)
-	if w.search == nil || request.Workspace.WorkspaceID != w.workspace || (request.RelativePath != leaf+"/check.txt" && request.RelativePath != leaf) {
+	if w.native == nil || request.Workspace.WorkspaceID != w.workspace || (request.RelativePath != leaf+"/check.txt" && request.RelativePath != leaf) {
 		return nil, errFixture
 	}
-	return w.search.SearchScratch(ctx, request, w.binding)
+	return w.native.SearchScratch(ctx, request, w.binding)
 }

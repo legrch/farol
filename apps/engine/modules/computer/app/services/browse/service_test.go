@@ -8,6 +8,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/tests/support/files"
 )
 
 // These are pure port fixtures, not native filesystem or publication evidence.
@@ -22,6 +23,7 @@ func (f currentFunc) WithCurrent(ctx context.Context, cb func(*authority.Approva
 }
 
 type nativeFixture struct {
+	files.Unasked
 	calls int
 	list  func(context.Context, store.ListRequest) (*store.ListResponse, error)
 }

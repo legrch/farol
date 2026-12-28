@@ -122,7 +122,7 @@ func selfTestFileFixture(t *testing.T) (*computerConnector, *selfTestRunLease, *
 	t.Helper()
 	s, _, journal, rawNative, _ := connectorMutationFixture(t)
 	native := &selfTestFileNative{chatMutationNative: rawNative}
-	s.mutations().dependencies.Native = native
+	s.mutations().dependencies.Native, s.mutations().dependencies.Scratch = native, native
 	withStaging(s.mutations(), true, stageinfra.Fixture{}.Owner(), context.Background())
 	const id = "00000000-0000-4000-8000-000000000001"
 	run, err := s.mutations().beginSelfTestRun(context.Background(), id, "work")

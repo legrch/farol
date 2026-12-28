@@ -100,7 +100,7 @@ func (n *selfTestWorkspaceNative) Inspect(ctx context.Context, in computerstore.
 	if n.refuseRoot {
 		return nil, authority.Fail("WORKSPACE_PATH_REFUSED", "native-workspace")
 	}
-	return n.Workspace.(computerstore.DirectoryInspector).Inspect(ctx, in)
+	return n.Files.Inspect(ctx, in)
 }
 
 func (n *selfTestWorkspaceNative) List(_ context.Context, in computerstore.ListRequest) (*computerstore.ListResponse, error) {
@@ -137,8 +137,8 @@ func TestSelfTestWorkspaceCallsAreBoundToCurrentConnector(t *testing.T) {
 	editRun(run, func(f *selftestsvc.RunFixture) { f.FixtureCustody = &fileWorkspaceHold{} })
 	editRun(run, func(f *selftestsvc.RunFixture) { f.FixtureFileHash = selfTestFileHash(selfTestFileAfter) })
 	editRun(run, func(f *selftestsvc.RunFixture) { f.FixtureEditStarted, f.FixtureOperation = true, "original-edit" })
-	native := &selfTestWorkspaceNative{selfTestReadNative: &selfTestReadNative{Workspace: connectorSlotHandle(t, s).Attachment().Route.Workspace}}
-	connectorSlotHandle(t, s).Attachment().Route.Workspace = native
+	native := &selfTestWorkspaceNative{selfTestReadNative: &selfTestReadNative{Files: s.root.native}}
+	connectorSlotHandle(t, s).Attachment().Route.Workspace, s.root.native = native, native
 	ids, _ := selfTestIDsV2(run.Operation())
 	plan := selfTestPlanFor(s, connectorSlotHandle(t, s), run.Workspace(), ids, run)
 	for _, check := range []struct{ name, call string }{{"catalogue", ids.Catalogue}, {"bootstrap", ids.Bootstrap}, {"list", ids.List}, {"read", ids.Read}} {
@@ -166,8 +166,8 @@ func TestSelfTestCatalogueFailsWhenItsWorkspaceIsRefused(t *testing.T) {
 	editRun(run, func(f *selftestsvc.RunFixture) { f.FixtureCustody = &fileWorkspaceHold{} })
 	editRun(run, func(f *selftestsvc.RunFixture) { f.FixtureFileHash = selfTestFileHash(selfTestFileAfter) })
 	editRun(run, func(f *selftestsvc.RunFixture) { f.FixtureEditStarted, f.FixtureOperation = true, "original-edit" })
-	native := &selfTestWorkspaceNative{selfTestReadNative: &selfTestReadNative{Workspace: connectorSlotHandle(t, s).Attachment().Route.Workspace}, refuseRoot: true}
-	connectorSlotHandle(t, s).Attachment().Route.Workspace = native
+	native := &selfTestWorkspaceNative{selfTestReadNative: &selfTestReadNative{Files: s.root.native}, refuseRoot: true}
+	connectorSlotHandle(t, s).Attachment().Route.Workspace, s.root.native = native, native
 	ids, _ := selfTestIDsV2(run.Operation())
 	plan := selfTestPlanFor(s, connectorSlotHandle(t, s), run.Workspace(), ids, run)
 	out := plan.WorkspaceCheck(context.Background(), "catalogue", ids.Catalogue)
@@ -191,7 +191,7 @@ func TestSelfTestSearchRejectsLimitedAndRevokedResults(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				wrapper := &selfTestWorkspaceNative{selfTestReadNative: &selfTestReadNative{Workspace: native}, scanLimited: scenario == "limited"}
+				wrapper := &selfTestWorkspaceNative{selfTestReadNative: &selfTestReadNative{Files: native}, scanLimited: scenario == "limited"}
 				s.root.native = wrapper
 				if _, err := s.Open(context.Background(), "open", input); err != nil {
 					t.Fatal(err)

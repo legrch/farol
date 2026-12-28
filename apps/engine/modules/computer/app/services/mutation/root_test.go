@@ -29,7 +29,7 @@ func completeRoot() Root {
 			return nil, errors.New("authority")
 		},
 		Clock: func() port.Clock { return nil }, Fallback: &testClock{time.Unix(1, 0)}, Gate: func() Gate { return nil },
-		Writes: capability.MutationOwners{Repository: struct{ repo.MutationRepository }{}, Native: struct{ storeport.MutableWorkspace }{}, Digester: struct{ client.MutationDigester }{}}}
+		Writes: capability.MutationOwners{Repository: struct{ repo.MutationRepository }{}, Native: struct{ storeport.MutableWorkspace }{}, Scratch: struct{ storeport.ScratchWorkspace }{}, Digester: struct{ client.MutationDigester }{}}}
 }
 
 func named(id string) bool { return id != "" }
@@ -56,6 +56,7 @@ func TestRootNeedsAnIdentityEveryFunctionAndEveryWriteOwner(t *testing.T) {
 		"computer":   identity("profile", "owner", ""),
 		"repository": func(r *Root) { r.Writes.Repository = nil },
 		"native":     func(r *Root) { r.Writes.Native = nil },
+		"scratch":    func(r *Root) { r.Writes.Scratch = nil },
 		"digester":   func(r *Root) { r.Writes.Digester = nil },
 	} {
 		r := completeRoot()
@@ -71,6 +72,7 @@ func TestRootNeedsAnIdentityEveryFunctionAndEveryWriteOwner(t *testing.T) {
 	for name, edit := range map[string]func(*Root){
 		"repository": func(r *Root) { r.Writes.Repository = nil },
 		"native":     func(r *Root) { r.Writes.Native = nil },
+		"scratch":    func(r *Root) { r.Writes.Scratch = nil },
 		"digester":   func(r *Root) { r.Writes.Digester = nil },
 	} {
 		r := completeRoot()

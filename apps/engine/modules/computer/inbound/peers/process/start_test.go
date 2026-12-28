@@ -114,3 +114,6 @@ func TestPrepareContractMapsIndependentInputsToActualService(t *testing.T) {
 		t.Fatalf("%#v %v", started, err)
 	}
 }
+
+// MatchesPolicy finds the policy of every snapshot unchanged.
+func (*preparationNative) MatchesPolicy(port.AccessSnapshot) bool { return true }

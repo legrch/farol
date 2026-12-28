@@ -37,7 +37,7 @@ func (digested) ApprovalDigest(authority.Approval) (string, error) {
 // on disk.
 type publishing struct {
 	publicationsvc.Folders
-	native    store.Workspace
+	native    store.Folders
 	access    *accessrepo.Store
 	home      string
 	operation int

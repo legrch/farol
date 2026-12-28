@@ -25,6 +25,7 @@ import (
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
 	desktopserver "github.com/legrch/farol/pkg/server"
+	"github.com/legrch/farol/tests/support/files"
 	"github.com/legrch/farol/tests/support/mapping"
 )
 
@@ -173,6 +174,7 @@ func (j *chatMutationJournal) Load(_ context.Context, key mutation.Identity) (*m
 }
 
 type chatMutationNative struct {
+	files.Unasked
 	calls int
 	after func()
 	seen  computerstore.MutationRequest
@@ -222,7 +224,7 @@ func (n *chatMutationNative) Mutate(ctx context.Context, input computerstore.Mut
 func chatMutationDependencies() (computerMutationDependencies, *chatMutationJournal, *chatMutationNative) {
 	journal := &chatMutationJournal{records: map[mutation.Identity]mutation.State{}}
 	native := &chatMutationNative{}
-	return computerMutationDependencies{Repository: journal, Native: native, Digester: filesystem.Digester{}}, journal, native
+	return computerMutationDependencies{Repository: journal, Native: native, Scratch: native, Digester: filesystem.Digester{}}, journal, native
 }
 
 // BuildID is the build these tests compose under; a test that changes it

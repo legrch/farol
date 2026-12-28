@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/tests/support/files"
 )
 
 var errStore = errors.New("store unavailable")
@@ -18,6 +19,7 @@ func storeUnavailable() error { return errStore }
 // stagedNativeDouble creates one staged scratch; it returns receipt and
 // err, after cancel when set.
 type stagedNativeDouble struct {
+	files.Unasked
 	creates, mutates int
 	receipt          *store.MutationReceipt
 	err              error

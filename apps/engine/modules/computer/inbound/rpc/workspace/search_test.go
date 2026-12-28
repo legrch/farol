@@ -19,6 +19,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/fake"
+	"github.com/legrch/farol/tests/support/files"
 )
 
 var searchBody = naming(`"workspaceId":"workspace","relativePath":"folder","pattern":"<a> & 🌊"`)
@@ -138,6 +139,7 @@ func (s searchCurrentFixture) WithCurrent(_ context.Context, inspect func(*peer.
 }
 
 type searchNativeFixture struct {
+	files.Unasked
 	result store.SearchResponse
 	calls  int
 	after  func()

@@ -17,13 +17,13 @@ import (
 
 type Service struct {
 	current capability.CurrentOwnerApproval
-	native  store.Workspace
+	native  store.Folders
 	clock   port.Clock
 }
 
 // Composition supplies concrete nonnil dependencies. CurrentOwnerApproval owns
 // synchronization; its callback is synchronous and cannot escape to another goroutine.
-func New(current capability.CurrentOwnerApproval, native store.Workspace, clock port.Clock) *Service {
+func New(current capability.CurrentOwnerApproval, native store.Folders, clock port.Clock) *Service {
 	return &Service{current: current, native: native, clock: clock}
 }
 

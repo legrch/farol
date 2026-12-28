@@ -18,6 +18,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/tests/support/files"
 )
 
 // Offline policy fixtures only. No native filesystem, host, process, transport,
@@ -578,6 +579,7 @@ func TestImmutableSealAndTimeOnlyRenewalUseExistingLease(t *testing.T) {
 }
 
 type reader struct {
+	files.Unasked
 	hook  func()
 	reads int
 }

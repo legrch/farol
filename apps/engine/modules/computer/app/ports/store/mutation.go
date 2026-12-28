@@ -79,3 +79,15 @@ type MutableWorkspace interface {
 type ScratchBoundMutableWorkspace interface {
 	MutateScratch(context.Context, MutationRequest, mutation.ScratchCleanupBinding) (*MutationReceipt, error)
 }
+
+// ScratchWorkspace is what the self-test asks of the workspace it writes in: its
+// scratch directory, the one file in it, and the removal of both.
+type ScratchWorkspace interface {
+	MutableWorkspace
+	// CreateStagedScratch creates the scratch directory in the stage owner's
+	// borrowed descriptor of the given root.
+	CreateStagedScratch(context.Context, MutationRequest, int, port.Root) (*MutationReceipt, error)
+	ScratchBoundMutableWorkspace
+	ScratchCleanupWorkspace
+	ScratchFileCleanupWorkspace
+}

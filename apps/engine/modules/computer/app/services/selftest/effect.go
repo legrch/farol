@@ -20,7 +20,7 @@ type Scratch struct {
 	Identity   Owner
 	Engines    capability.SelfTestScratches
 	Repository repo.MutationRepository
-	Native     store.MutableWorkspace
+	Native     store.ScratchWorkspace
 }
 
 func (o Scratch) rooted() bool { return o.Service != nil && o.Engines != nil }
@@ -34,9 +34,8 @@ func (c Connector) CreateScratch(ctx context.Context, run *Run, operation, works
 	if !o.rooted() {
 		return nil, c.invalid()
 	}
-	native, _ := o.Native.(StagedNative)
 	out, err := o.Service.CreateScratch(ctx, CreateScratchCommand{Run: run, OperationID: operation, Workspace: workspace, Generation: publication.Generation,
-		Native: native, Invalid: c.invalid, Unavailable: c.unavailable,
+		Native: o.Native, Invalid: c.invalid, Unavailable: c.unavailable,
 		Authorize: func(ctx context.Context) (capability.SelfTestEngines, error) {
 			return o.Engines.Authorize(ctx, operation, publication)
 		}})
@@ -72,10 +71,8 @@ func (c Connector) CleanupScratch(ctx context.Context, run *Run, publication con
 	if !o.rooted() {
 		return nil, c.unavailable()
 	}
-	native, _ := o.Native.(store.ScratchCleanupWorkspace)
-	fileNative, _ := o.Native.(store.ScratchFileCleanupWorkspace)
 	out, err := o.Service.CleanupScratch(ctx, CleanupScratchCommand{Run: run, Generation: publication.Generation,
-		Owner: o.Identity, Native: native, FileNative: fileNative, Load: func(ctx context.Context, id mutation.Identity) (*mutation.State, error) {
+		Owner: o.Identity, Native: o.Native, FileNative: o.Native, Load: func(ctx context.Context, id mutation.Identity) (*mutation.State, error) {
 			return o.Repository.Load(ctx, id)
 		}, Invalid: c.invalid, Unavailable: c.unavailable,
 		Engine: func(ctx context.Context, generation uint64) (capability.SelfTestEngine, error) {
@@ -99,8 +96,7 @@ func (c Connector) MutateFixture(ctx context.Context, run *Run, operation, call 
 	if !o.rooted() || !c.present() {
 		return nil, c.invalid()
 	}
-	native, _ := o.Native.(store.ScratchBoundMutableWorkspace)
-	out, err := o.Service.MutateFile(ctx, MutateFileCommand{Run: run, OperationID: operation, CallID: call, Edit: edit, Valid: c.Valid, Native: native,
+	out, err := o.Service.MutateFile(ctx, MutateFileCommand{Run: run, OperationID: operation, CallID: call, Edit: edit, Valid: c.Valid, Native: o.Native,
 		Owner: o.Identity,
 		Load: func(ctx context.Context, id mutation.Identity) (*mutation.State, error) {
 			return o.Repository.Load(ctx, id)

@@ -391,7 +391,7 @@ func TestEntryUTF8ByteBound(t *testing.T) {
 // reaches no directory and answers no result at all.
 func TestInspectChecksWithoutListing(t *testing.T) {
 	f := newFixture()
-	native := &inspected{Workspace: f.native, approvals: &f.currentCalls}
+	native := &inspected{Folders: f.native, approvals: &f.currentCalls}
 	f.service.native = native
 	out, err := f.service.Inspect(context.Background(), InspectQuery(request()))
 	if err != nil || out == nil || out.Root != (port.Root{Path: "/work", Device: "56", Inode: "78"}) || len(out.Entries) != 0 || out.Truncated || f.native.calls != 0 || f.currentCalls != 3 {
@@ -401,7 +401,7 @@ func TestInspectChecksWithoutListing(t *testing.T) {
 		t.Fatal("approval reads before each inspection", native.at)
 	}
 	f = newFixture()
-	native = &inspected{Workspace: f.native, approvals: &f.currentCalls}
+	native = &inspected{Folders: f.native, approvals: &f.currentCalls}
 	f.service.native = native
 	f.approval.Capabilities = nil
 	out, err = f.service.Inspect(context.Background(), InspectQuery(request()))
@@ -433,7 +433,7 @@ func TestInspectDiscoversTheRootsGitLayout(t *testing.T) {
 	} {
 		f := newFixture()
 		f.approval.Workspaces[0].GitHistoryApproved = row.history
-		native := &inspected{Workspace: f.native, approvals: &f.currentCalls, git: row.found, gitErr: row.err}
+		native := &inspected{Folders: f.native, approvals: &f.currentCalls, git: row.found, gitErr: row.err}
 		f.service.native = native
 		out, err := f.service.Inspect(context.Background(), InspectQuery(request()))
 		want := gitAsk{root: port.Root{Path: "/work", Device: "56", Inode: "78"}, history: row.history}
@@ -458,7 +458,7 @@ func TestInspectDiscoversTheRootsGitLayout(t *testing.T) {
 // Neither a listing nor the inspection of a folder below the root reads Git.
 func TestOnlyTheRootInspectionReadsGit(t *testing.T) {
 	f := newFixture()
-	native := &inspected{Workspace: f.native, approvals: &f.currentCalls}
+	native := &inspected{Folders: f.native, approvals: &f.currentCalls}
 	f.service.native = native
 	if _, err := f.service.List(context.Background(), request()); err != nil {
 		t.Fatal(err)
@@ -475,7 +475,7 @@ func TestOnlyTheRootInspectionReadsGit(t *testing.T) {
 // notes how many approval reads preceded each inspection and scripts the Git
 // discovery.
 type inspected struct {
-	store.Workspace
+	store.Folders
 	approvals *int
 	at        []int
 	git       *store.GitMetadata
@@ -518,7 +518,7 @@ func TestInspectAsksAgainBeforeTheGitRead(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newFixture()
-			native := &inspected{Workspace: f.native, approvals: &f.currentCalls, during: func() { tc.change(f) }}
+			native := &inspected{Folders: f.native, approvals: &f.currentCalls, during: func() { tc.change(f) }}
 			f.service.native = native
 			out, err := f.service.Inspect(context.Background(), InspectQuery(request()))
 			if out != nil || len(native.asked) != 0 {

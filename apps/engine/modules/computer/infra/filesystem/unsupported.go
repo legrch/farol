@@ -16,6 +16,10 @@ func (*Mutable) RemoveEmptyScratch(context.Context, store.ScratchCleanupRequest)
 	return refusal("WORKSPACE_PATH_REFUSED")
 }
 
+func (*Mutable) RemoveScratchFile(context.Context, store.ScratchFileCleanupRequest) error {
+	return refusal("WORKSPACE_PATH_REFUSED")
+}
+
 // Unsupported platforms do not perform a staging effect.
 func (*Mutable) CreateStagedScratch(context.Context, store.MutationRequest, int, port.Root) (*store.MutationReceipt, error) {
 	return nil, refusal("WORKSPACE_PATH_REFUSED")

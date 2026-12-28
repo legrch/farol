@@ -78,7 +78,7 @@ type ComputerIngress struct {
 	checkOwner          *connectorsvc.ConnectionCheckOwner
 	continuityOwner     *continuitysvc.Service
 	intents             *intentsvc.Service // read intents over the root's gates
-	native              computerstore.Workspace
+	native              computerstore.Files
 	clock               computerport.Clock
 	peer                wire.Context
 	ownerID, computerID string
@@ -189,7 +189,7 @@ func (s *ComputerIngress) connection() *connectionpeer.Peer {
 // newComputerIngress composes one backend's root and attaches its Chat. Owner
 // Settings queries use a real current publication, independently of that Chat
 // membership.
-func newComputerIngress(store *accessrepo.Store, chat *chatlifecycle.Service, native computerstore.Workspace, peer wire.Context, ownerID, computerID string) (*ComputerIngress, error) {
+func newComputerIngress(store *accessrepo.Store, chat *chatlifecycle.Service, native computerstore.Files, peer wire.Context, ownerID, computerID string) (*ComputerIngress, error) {
 	if err := rootinfra.Composable(peer, ownerID, computerID, store != nil, chat != nil, native != nil); err != nil {
 		return nil, err
 	}
@@ -216,7 +216,7 @@ func newComputerIngress(store *accessrepo.Store, chat *chatlifecycle.Service, na
 // compose gives the root its locks and the owners that share them.
 func (s *ComputerIngress) compose() (err error) {
 	s.held = rootinfra.Root{Effects: &sync.Mutex{}, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{}, State: &sync.Mutex{},
-		Store: func() accessrepo.Held { return s.store }, Native: func() computerstore.Workspace { return s.native },
+		Store: func() accessrepo.Held { return s.store }, Native: func() computerstore.Files { return s.native },
 		Clock: s.publicationClock, Identity: s.publicationIdentity, Claim: s.claim}
 	s.root, s.operations, err = ComputerPublication(s.held)
 	if err != nil {
@@ -371,7 +371,7 @@ func ConnectorSelfTest(held rootinfra.Root, root *publication.Service, connector
 				}},
 			Checks: func() computercapability.SelfTestChecks {
 				native, route := connectorrpc.SlotRoute(slot)
-				return workspacesvc.SelfTest{Execution: port.Execution, Native: native, Call: selftestinfra.Calls(func() workspacerpc.Route { return workspacerpc.RouteOf(route()) })}
+				return workspacesvc.SelfTest{Execution: port.Execution, Native: native, Scratch: held.Native(), Call: selftestinfra.Calls(func() workspacerpc.Route { return workspacerpc.RouteOf(route()) })}
 			}}
 	}
 }

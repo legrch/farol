@@ -13,7 +13,7 @@ import (
 // reads them.
 type SettingsDependencies struct {
 	// Native is the workspace on the disk, nil where the root has none.
-	Native func() store.Workspace
+	Native func() store.Folders
 	// Renew refreshes the current approval. It alone knows whether the root is
 	// unknown.
 	Renew func(context.Context) error

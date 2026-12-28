@@ -11,6 +11,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	storeport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/tests/support/files"
 )
 
 // Test doubles prove policy/disclosure only, never native filesystem facts.
@@ -53,6 +54,7 @@ type clock struct{ now time.Time }
 func (c *clock) Now() time.Time { return c.now }
 
 type native struct {
+	files.Unasked
 	reads, lists int
 	readRequest  storeport.ReadRequest
 	listRequest  storeport.ListRequest
