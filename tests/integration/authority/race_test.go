@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
@@ -21,7 +22,6 @@ import (
 	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
 	adapter "github.com/legrch/farol/apps/engine/modules/computer/desktop/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/desktop/policy"
 	starting "github.com/legrch/farol/apps/engine/modules/computer/desktop/start"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -29,8 +29,10 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 	store "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
+	settingsrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/settings"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/invocation"
 )
 
 // racing is what serves the connector, as both owners reach it. It says so where
@@ -241,7 +243,10 @@ func TestAPreviewsPublicationAndAStartNeverCross(t *testing.T) {
 	if _, err := a.saved.Attach(ctx, owner.AttachCommand{Authority: served}); err != nil {
 		t.Fatal(err)
 	}
-	methods := policy.Document{Owner: a.saved, Claim: policy.Lifetime()}.Methods()
+	methods, err := invocation.Open(bind.Settings(a.saved, settingsrpc.Claims()))
+	if err != nil {
+		t.Fatal(err)
+	}
 	asked := 0
 	publishes := func() string {
 		t.Helper()

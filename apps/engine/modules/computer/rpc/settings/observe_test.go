@@ -1,0 +1,42 @@
+package settings
+
+import (
+	"strconv"
+	"testing"
+	"time"
+
+	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/pkg/exchange"
+)
+
+func TestTheNextStateIsAskedUntilTheDeadline(t *testing.T) {
+	owner := &recorder{next: service.NextResult{SnapshotResult: service.SnapshotResult{Document: small(), Sequence: 6, Served: none}}}
+	methods := served(t, owner)
+	until := time.Now().Add(10 * time.Second).UnixMilli()
+	deadline := strconv.FormatInt(until, 10)
+	answers(t, call(t, methods, observation, "", `{"after":"5","deadlineMillis":"`+deadline+`"}`), `{"sequence":"6","document":"`+encoded+`","served":"none"}`)
+	if owner.until.UnixMilli() != until || owner.asked[0] != (service.NextQuery{After: 5}) {
+		t.Fatal(owner.until, owner.asked)
+	}
+	owner.unproven = &settings.Codex{ExecutablePath: "/x/codex", ExecutableSHA256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
+	answers(t, call(t, methods, observation, "", `{"after":"5","settled":true,"deadlineMillis":"`+deadline+`"}`),
+		`{"sequence":"6","document":"`+encoded+`","served":"none","unproven":{"executablePath":"/x/codex","executableSha256":"`+owner.unproven.ExecutableSHA256+`"}}`)
+	if owner.asked[1] != (service.NextQuery{After: 5, Settled: true}) {
+		t.Fatal(owner.asked)
+	}
+	far := strconv.FormatInt(time.Now().Add(exchange.MaxWait+time.Minute).UnixMilli(), 10)
+	for _, odd := range []string{"1", far} {
+		if out := call(t, methods, observation, "", `{"after":"0","deadlineMillis":"`+odd+`"}`); out.Status != "refused" || out.Code != "invalid_ingress_request" || len(owner.asked) != 2 {
+			t.Fatal(odd, out)
+		}
+	}
+}
+
+func TestAStateThatThereIsNotIsSaidWithItsCode(t *testing.T) {
+	for code, next := range map[string]service.NextResult{"settings_document_quiet": {Quiet: true}, "settings_document_unsettled": {Unsettled: true}} {
+		if out := call(t, served(t, &recorder{next: next}), observation, "", bodies()[observation]); out.Status != "unavailable" || out.Code != code || out.Data != nil {
+			t.Error(code, out)
+		}
+	}
+}

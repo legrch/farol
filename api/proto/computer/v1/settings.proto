@@ -2,12 +2,66 @@ syntax = "proto3";
 
 package farol.computer.v1;
 
+import "method/v1/name.proto";
+
 option go_package = "github.com/legrch/farol/gen/computer/v1;computerv1";
 
-// The settings document as its owner shows it, for the answer of a call that may
-// have changed it. A message has the name of its shape in
-// api/desktop/v1/schema.json, shortened, and the same JSON fields. Its decimals
-// are the owner's own text.
+// The settings document over its one writer. Every answer carries the document as
+// it then stands, and other contracts carry it in theirs.
+//
+// api/desktop/v1/schema.json decides which bodies are admitted. A request has the
+// name of its shape there and any other message that name shortened, all with the
+// same JSON fields. The decimals of a publication are the owner's own text.
+//
+// Every method may wait: a change and a publication for the owner's turn, the next
+// state until the caller's deadline.
+service SettingsService {
+  // Makes one change that the desktop may ask for by itself.
+  rpc Change(SettingsDocumentChange) returns (SettingsAnswer) {
+    option (farol.method.v1.outer_name) = "computer.settings.document.change";
+  }
+  // Serves the approval of the saved document anew, or takes a measurement.
+  rpc Publish(SettingsDocumentPublish) returns (SettingsAnswer) {
+    option (farol.method.v1.outer_name) = "computer.settings.document.publish";
+  }
+  // Answers the state after the one the caller has, or a settled one.
+  rpc Next(SettingsDocumentNext) returns (SettingsState) {
+    option (farol.method.v1.outer_name) = "computer.settings.document.next";
+  }
+}
+
+// One change: its kind, the clock, the revision it was decided over where that
+// matters, and the raw JSON of its input.
+message SettingsDocumentChange {
+  string kind = 1;
+  string now = 2;
+  optional uint64 revision = 3;
+  string input = 4;
+}
+
+message SettingsDocumentPublish {
+  // The engine before this one withheld a change that nobody can name.
+  optional bool withheld = 1;
+  // The owner's changes that engine gave no answer to, or withheld.
+  repeated SettingsDocumentChange unanswered = 2;
+  // A check of the chosen Codex that the owner did not ask for. With it nothing is
+  // published.
+  optional string measured = 3;
+}
+
+message SettingsDocumentNext {
+  uint64 after = 1;
+  uint64 deadline_millis = 2;
+  // Asks for the state behind every change under way.
+  optional bool settled = 3;
+}
+
+message SettingsAnswer {
+  string status = 1;
+  optional string code = 2;
+  optional bool source_changed = 3;
+  SettingsState state = 4;
+}
 
 // The place of one publication of the authority.
 message AuthorityPublication {
@@ -25,6 +79,7 @@ message SettingsUnproven {
   string executable_sha256 = 2;
 }
 
+// The settings document as its owner shows it.
 message SettingsState {
   string sequence = 1;
   // The document's own bytes in base64.

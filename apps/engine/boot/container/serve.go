@@ -36,7 +36,6 @@ import (
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/command/launch"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
-	policydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/policy"
 	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
@@ -77,8 +76,8 @@ type owners struct {
 	connector                *connectordesktop.Connector
 	mutations                *settingsdesktop.Owner
 	settingsDelivery         *delivery.Delivery
-	document                 *policydesktop.Document
 	settings                 *settingssvc.Service
+	settingsClaim            func(string) error // of the document's own set, which outlives the root's
 	custody                  *custodyapp.Service
 	claims                   computercapability.CheckClaims
 	folders                  *foldersvc.Service
@@ -279,7 +278,7 @@ func (r *nativeRuntime) release() error {
 		r.lifetime.Cancel,
 		// Nothing is started or checked by itself any more.
 		desktoplifetime.Owned(r.connection, closeConnection),
-		desktoplifetime.Owned(r.document, (*policydesktop.Document).Retire),
+		desktoplifetime.Owned(r.settings, retireSettings),
 		// The updater ends its channel to the desktop and drains, so no effect
 		// of it leaves a closing core. An abandoned write makes this close fail.
 		desktoplifetime.Owned(r.updates, (*installedUpdates).shutdown),
@@ -357,7 +356,7 @@ func (r *nativeRuntime) freezeForRetirement(ctx context.Context) (repo.CleanReti
 	if err := r.browser.QuiescePolling(); err != nil {
 		return nil, err
 	}
-	retireDocument := desktoplifetime.Owned(r.document, (*policydesktop.Document).Retire)
+	retireDocument := desktoplifetime.Owned(r.settings, retireSettings)
 	if err := retireDocument(); err != nil {
 		return nil, err
 	}
@@ -386,7 +385,6 @@ func (r *nativeRuntime) methods() (map[string]envelope.Method, error) {
 		r.ingress.Methods(), r.handoff.OwnerMethods(),
 		envelope.When(r.connector != nil, func() map[string]envelope.Method { return r.connector.Methods() }),
 		envelope.When(r.fresh != nil, r.freshSessionMethods),
-		envelope.When(r.document != nil, func() map[string]envelope.Method { return r.document.Methods() }),
 		envelope.When(r.connection != nil, r.authority.Methods))
 	if err != nil {
 		return nil, errors.New("native_method_conflict")

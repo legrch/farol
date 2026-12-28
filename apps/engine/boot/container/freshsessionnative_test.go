@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/boot/bind"
 	computerpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/delivery"
@@ -24,6 +25,7 @@ import (
 	stageinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/stage"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/invocation"
 	"golang.org/x/sys/unix"
 )
 
@@ -129,7 +131,11 @@ func testFreshSessionWritableReopen(t *testing.T, interruptedProcess bool) {
 // documentNext is one host wait for a settings state later than any.
 func documentNext(ctx context.Context, r *nativeRuntime, wait time.Duration) (*envelope.Outcome, error) {
 	body := json.RawMessage(fmt.Sprintf(`{"after":"18446744073709551615","deadlineMillis":"%d"}`, time.Now().Add(wait).UnixMilli()))
-	return r.document.Methods()["computer.settings.document.next"].Handle(ctx, envelope.Request{Body: body})
+	methods, err := invocation.Open(bind.Settings(r.settings, r.settingsClaim))
+	if err != nil {
+		return nil, err
+	}
+	return methods["computer.settings.document.next"].Handle(ctx, envelope.Request{Body: body})
 }
 
 func TestFreshSessionRefusesIndependentChatOwnerAndLostClaim(t *testing.T) {

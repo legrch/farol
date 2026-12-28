@@ -27,7 +27,6 @@ import (
 	custodydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/custody"
 	folderdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/folder"
 	hostdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/host"
-	policydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/policy"
 	resumedesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/resume"
 	selftestdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/selftest"
 	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
@@ -328,7 +327,7 @@ func (r *nativeRuntime) closeOwnWork() error {
 	if err != nil {
 		return err
 	}
-	return lifetime.Owned(r.document, (*policydesktop.Document).StopRestores)()
+	return lifetime.Owned(r.settings, stopRestores)()
 }
 
 // settleStop releases the original Stop an earlier run left unfinished. The

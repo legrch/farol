@@ -2,6 +2,7 @@ package container
 
 import (
 	"context"
+	"log"
 	"path/filepath"
 	"sync"
 	"time"
@@ -12,10 +13,12 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/approval"
 	chatarchive "github.com/legrch/farol/apps/engine/modules/chat/app/services/archive"
+	chatsaved "github.com/legrch/farol/apps/engine/modules/chat/app/services/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/dispatch"
 	chathandoff "github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
 	chathistory "github.com/legrch/farol/apps/engine/modules/chat/app/services/history"
 	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
+	chatoperation "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
 	chatread "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/selection"
 	chatsession "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
@@ -25,8 +28,10 @@ import (
 	conversation "github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
 	sessiondesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/session"
 	turndesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/turn"
+	saved "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	domainowner "github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 	browser "github.com/legrch/farol/apps/engine/modules/chat/infra/browser"
 	turnclock "github.com/legrch/farol/apps/engine/modules/chat/infra/clock"
@@ -37,6 +42,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/model"
 	readintents "github.com/legrch/farol/apps/engine/modules/chat/infra/peer/intent"
 	contextrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session"
+	stagingrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/staging"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/result"
 	browserrpc "github.com/legrch/farol/apps/engine/modules/chat/rpc/browser"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
@@ -293,4 +299,59 @@ func sealContexts(tasks *registry.Service) desktoplifetime.Step {
 		_, err := tasks.SealContexts(ctx, registry.SealContextsCommand{})
 		return err
 	}
+}
+
+// taskLedger is the shared journal as the prepared task records its operation.
+type taskLedger struct{ ledger *chatoperation.Service }
+
+func (l taskLedger) Prepare(ctx context.Context, id string) error {
+	_, err := l.ledger.Prepare(ctx, chatoperation.PrepareCommand{ID: id, Kind: operation.Attachment})
+	return err
+}
+
+func (l taskLedger) Intent(ctx context.Context, id string) (bool, error) {
+	got, err := l.ledger.Intent(ctx, chatoperation.IntentCommand{ID: id})
+	if err != nil {
+		return false, err
+	}
+	return got.Granted, nil
+}
+
+func (l taskLedger) Discard(ctx context.Context, id string) error {
+	_, err := l.ledger.Discard(ctx, chatoperation.DiscardCommand{ID: id})
+	return err
+}
+
+func (l taskLedger) Retain(ctx context.Context, id string, result operation.Result) (operation.Record, error) {
+	got, err := l.ledger.Retain(ctx, chatoperation.RetainCommand{ID: id, Result: result})
+	if err != nil {
+		return operation.Record{}, err
+	}
+	return got.Record, nil
+}
+
+// taskSaved keeps the conversation that a finished task leaves.
+type taskSaved struct{ saved *chatsaved.Service }
+
+func (t taskSaved) Retain(ctx context.Context, id string, outcome saved.Outcome, page turnport.Shown) (turnport.Known, error) {
+	got, err := t.saved.Retain(ctx, chatsaved.RetainCommand{OperationID: id, Outcome: outcome, Routed: page.Routed, Address: page.Address})
+	if err != nil {
+		return turnport.Known{}, err
+	}
+	return got.Known, nil
+}
+
+// preparedTask is the one owner of the prepared ChatGPT task, with its private
+// copies in the state directory. It touches nothing until the host asks; a
+// launch without a state directory has none, and its calls are refused.
+func preparedTask(state func(func(string) error) error, ledger *chatoperation.Service, saved *chatsaved.Service) (owned *chattask.Service, err error) {
+	err = state(func(directory string) error {
+		copies, err := stagingrepo.New(directory)
+		if err != nil {
+			return err
+		}
+		owned, err = chattask.New(chattask.Dependencies{Gate: gate.New(), Ledger: taskLedger{ledger}, Saved: taskSaved{saved}, Files: copies, Clock: turnclock.System{}, Log: log.Default()})
+		return err
+	})
+	return owned, err
 }

@@ -21,6 +21,7 @@ import (
 	adapter "github.com/legrch/farol/apps/engine/modules/computer/desktop/custody"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -128,10 +129,10 @@ func over(t *testing.T, records adapter.Records, proofs capability.VerificationP
 		Now: time.Now, NewID: func() string { return "00000000-0000-4000-8000-000000000002" },
 	})
 	server := connect.NewServer()
-	typed := New(custody, State(func(context.Context) (wire.SettingsDocumentState, error) {
+	typed := New(custody, func(context.Context) (*computerv1.SettingsState, error) {
 		*reads++
-		return wire.SettingsDocumentState{Sequence: "1", Served: "none"}, *lost
-	}))
+		return &computerv1.SettingsState{Sequence: "1", Served: "none"}, *lost
+	})
 	typed.Register(server)
 	opened, err := rpc.Bind(server, invocation.Name, computerv1connect.CustodyServiceConfigureProcedure,
 		computerv1connect.CustodyServiceBeginProcedure, computerv1connect.CustodyServiceClaimProcedure,

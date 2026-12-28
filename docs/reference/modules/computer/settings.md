@@ -37,7 +37,8 @@ state directory, migrates it before the first command and attaches the authority
 of the approval it publishes; a launch without a state directory composes none.
 The desktop writes nothing and judges nothing about the file.
 
-`desktop/policy.Document` is the wire surface: `computer.settings.document.` +
+`rpc/settings` serves the calls over `api/proto/computer/v1/settings.proto`:
+`computer.settings.document.` +
 
 | Method    | What it asks                                                                                                                                                                           |
 | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -7,11 +7,12 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	adapter "github.com/legrch/farol/apps/engine/modules/computer/desktop/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/desktop/policy"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	settingsrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/settings"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/route"
 	domain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
@@ -78,9 +79,9 @@ func (r reading) Facts(ctx context.Context) (peer.RouteFacts, error) {
 
 // desktop is the wire's route of a change of the authority over these owners.
 func (a *approving) desktop() adapter.Calls {
-	shown := policy.Document{Owner: a.saved}
 	return adapter.Calls{Authority: a.changes, Settings: owner.Changes{Settings: a.saved},
-		Desktop: idle{a.racing}, Commanded: func(context.Context, bool) {}, State: shown.Shown, Claim: policy.Lifetime()}
+		Desktop: idle{a.racing}, Commanded: func(context.Context, bool) {},
+		State: bind.SettingsDocument(settingsrpc.New(a.saved).Shown), Claim: settingsrpc.Claims()}
 }
 
 // idle is a desktop with nothing under way.

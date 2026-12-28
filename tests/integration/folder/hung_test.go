@@ -11,19 +11,20 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	authorityowner "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	authorityroute "github.com/legrch/farol/apps/engine/modules/computer/desktop/authority"
 	adapter "github.com/legrch/farol/apps/engine/modules/computer/desktop/folder"
-	"github.com/legrch/farol/apps/engine/modules/computer/desktop/policy"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	slots "github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 	measure "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/folder"
 	store "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
+	settingsrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/settings"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )
@@ -117,12 +118,11 @@ func TestAFolderIsRemovedWhileItsCheckHangs(t *testing.T) {
 			return bounded, end
 		}})
 	beside := quiet{Records: records, slot: slot}
-	document := policy.Document{Owner: saved, Claim: policy.Lifetime()}
 	route := authorityroute.Calls{
 		Authority: authorityowner.New(authorityowner.Dependencies{Records: beside, Stops: beside, Lifecycle: beside,
 			Connector: beside, Desktop: beside}),
 		Folders: folders, Settings: owner.Changes{Settings: saved}, Desktop: beside, Slot: slot, Commanded: func(context.Context, bool) {},
-		Holds: authorityroute.NewHolds(), NewID: adapter.NewID, State: document.Shown, Claim: document.Claim,
+		Holds: authorityroute.NewHolds(), NewID: adapter.NewID, State: bind.SettingsDocument(settingsrpc.New(saved).Shown), Claim: settingsrpc.Claims(),
 	}
 	operations := 0
 	change := func(command map[string]any, rest map[string]any) <-chan wire.ComputerAuthorityChanged {

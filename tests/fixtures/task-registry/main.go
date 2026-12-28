@@ -30,13 +30,13 @@ import (
 	auditsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	auditdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/audit"
-	policydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/policy"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	auditrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/audit"
 	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
+	settingsrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/settings"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	owner "github.com/legrch/farol/apps/engine/modules/task/app/services/registry"
 	stored "github.com/legrch/farol/apps/engine/modules/task/domain/registry"
@@ -120,7 +120,7 @@ func settingsDocument(ctx context.Context, directory, computer string) (map[stri
 	if _, err := writer.Initialize(ctx, settingssvc.InitializeCommand{}); err != nil {
 		return nil, err
 	}
-	return policydesktop.Document{Owner: writer, Claim: policydesktop.Lifetime()}.Methods(), nil
+	return invocation.Open(bind.Settings(writer, settingsrpc.Claims()))
 }
 
 // operationsLog is the operations log of a state directory. No process runs
