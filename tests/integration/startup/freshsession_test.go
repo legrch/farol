@@ -24,7 +24,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
-	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
+	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/profile"
@@ -416,7 +416,7 @@ func TestFreshAdmissionRejectsContradictionsWithoutChangingHistory(t *testing.T)
 		"previous-drain": func(l *role.Launch) { l.PreviousHostDrainConfirmed = true },
 		"missing-host":   func(l *role.Launch) { l.HostLifetimeID = "" },
 		"missing-child":  func(l *role.Launch) { l.ChildLaunchID = "" },
-		"codex-read":     func(l *role.Launch) { l.CodexRead = &delegation.ReadLaunch{} },
+		"codex-read":     func(l *role.Launch) { l.CodexRead = &tasklaunch.Read{} },
 	} {
 		t.Run(name, func(t *testing.T) {
 			launch := abandonedRun(t)

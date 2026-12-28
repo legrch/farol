@@ -5,11 +5,13 @@ import (
 	handoffapp "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	registryapp "github.com/legrch/farol/apps/engine/modules/task/app/services/registry"
 	routeapp "github.com/legrch/farol/apps/engine/modules/task/app/services/route"
+	selectionapp "github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
 	codexrpc "github.com/legrch/farol/apps/engine/modules/task/rpc/codex"
 	handoffrpc "github.com/legrch/farol/apps/engine/modules/task/rpc/handoff"
 	policyrpc "github.com/legrch/farol/apps/engine/modules/task/rpc/policy"
 	registryrpc "github.com/legrch/farol/apps/engine/modules/task/rpc/registry"
 	routerpc "github.com/legrch/farol/apps/engine/modules/task/rpc/route"
+	selectionrpc "github.com/legrch/farol/apps/engine/modules/task/rpc/selection"
 	"github.com/legrch/farol/gen/task/v1/taskv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -65,6 +67,18 @@ func Registry(tasks *registryapp.Service) invocation.Group {
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{registryrpc.Methods(opened)}
+		},
+	}
+}
+
+// Selection is the selected Codex read of one connector slot, where the launch
+// has one that could be sealed and named.
+func Selection(slot *selectionapp.Slot) invocation.Group {
+	return invocation.Group{
+		Register:   func(server *connect.Server) { selectionrpc.New(slot).Register(server) },
+		Procedures: []string{taskv1connect.SelectionServiceReadProcedure},
+		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
+			return []map[string]envelope.Method{envelope.When(selectionrpc.Selection(slot) != nil, func() map[string]envelope.Method { return selectionrpc.Methods(opened) })}
 		},
 	}
 }

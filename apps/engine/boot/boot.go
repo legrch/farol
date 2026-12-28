@@ -26,7 +26,7 @@ import (
 	slotcommand "github.com/legrch/farol/apps/engine/modules/release/command/slot"
 	updatercommand "github.com/legrch/farol/apps/engine/modules/release/command/updater"
 	slotnative "github.com/legrch/farol/apps/engine/modules/release/infra/native/slot"
-	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
+	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
 	"github.com/legrch/farol/pkg/envelope"
 	desktopserver "github.com/legrch/farol/pkg/server"
 	"github.com/legrch/netgex/command"
@@ -44,7 +44,7 @@ func refuse(in io.Reader, out io.Writer, code string) error {
 	return desktopserver.Refuse(in, out, BuildID, code)
 }
 
-func serve(ctx context.Context, profileID string, launch *launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Config], in io.ReadCloser, out io.WriteCloser) (result error) {
+func serve(ctx context.Context, profileID string, launch *launchcommand.Launch[*tasklaunch.Read, *shellinfra.Config], in io.ReadCloser, out io.WriteCloser) (result error) {
 	var bytes [16]byte
 	if _, err := rand.Read(bytes[:]); err != nil {
 		return err
@@ -65,7 +65,7 @@ func serve(ctx context.Context, profileID string, launch *launchcommand.Launch[*
 		return err
 	}
 	// As NewNativeRuntime composes it, joined with the tunnel before it serves.
-	compose := func(ctx context.Context, launch launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Config], generation string) (launchcommand.Application[map[string]envelope.Method], error) {
+	compose := func(ctx context.Context, launch launchcommand.Launch[*tasklaunch.Read, *shellinfra.Config], generation string) (launchcommand.Application[map[string]envelope.Method], error) {
 		runtime, err := container.NewNativeRuntime(ctx, launch, generation, BuildID)
 		if err != nil {
 			return nil, err
@@ -138,7 +138,7 @@ func commandTable() (command.Table, error) {
 		command.Command{Name: fenceinfra.Command, Run: func(args []string, _ io.ReadCloser, _ io.WriteCloser, _ io.Writer) int {
 			return fenceinfra.Run(args)
 		}},
-		launchcommand.New(launchcommand.Dependencies[delegation.LaunchFlag, *delegation.LaunchFlag, *delegation.ReadLaunch, *shellinfra.Config]{DecodeRead: delegation.DecodeReadLaunch, DecodeShell: decodeShellLaunch, ShellLimit: shellinfra.LaunchMaximumBytes, Computer: settingsrepo.SavedComputer, Identifier: envelope.ValidID, Refuse: refuse, Serve: serve}),
+		launchcommand.New(launchcommand.Dependencies[tasklaunch.Flag, *tasklaunch.Flag, *tasklaunch.Read, *shellinfra.Config]{DecodeRead: tasklaunch.Decode, DecodeShell: decodeShellLaunch, ShellLimit: shellinfra.LaunchMaximumBytes, Computer: settingsrepo.SavedComputer, Identifier: envelope.ValidID, Refuse: refuse, Serve: serve}),
 	)
 }
 
@@ -167,14 +167,14 @@ func Run(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Wri
 
 // decodeShellLaunch decodes the inherited Shell metadata against what the host
 // already fixed about this child.
-func decodeShellLaunch(raw []byte, launch launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Config]) (*shellinfra.Config, error) {
+func decodeShellLaunch(raw []byte, launch launchcommand.Launch[*tasklaunch.Read, *shellinfra.Config]) (*shellinfra.Config, error) {
 	return shellinfra.DecodeLaunch(raw, shellinfra.Launch{BuildID: BuildID, HostLifetimeID: launch.HostLifetimeID,
 		ChildLaunchID: launch.ChildLaunchID, Home: launch.Home, SettingsMutations: launch.SettingsMutations}, envelope.ValidID)
 }
 
 // NewNativeRuntime composes the native application of one checked launch under
 // this build. A failed composition offers no application at all.
-func NewNativeRuntime(ctx context.Context, launch launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Config], generation string) (launchcommand.Application[map[string]envelope.Method], error) {
+func NewNativeRuntime(ctx context.Context, launch launchcommand.Launch[*tasklaunch.Read, *shellinfra.Config], generation string) (launchcommand.Application[map[string]envelope.Method], error) {
 	runtime, err := container.NewNativeRuntime(ctx, launch, generation, BuildID)
 	if err != nil {
 		return nil, err

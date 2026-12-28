@@ -10,10 +10,8 @@ import {
 import { disposeEach } from "../chat/dispose";
 import type { DesktopBrowserConnection } from "./host";
 import type { OperationsRecorder } from "../operations/recorder";
-import type {
-  ChatGptRoute,
-  ChatGptRouteOptions,
-} from "../../../src/apps/desktop/chatgpt/route";
+import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
+import type { ChatGptRouteOptions } from "../../../src/apps/desktop/chatgpt/options";
 
 // The chat browser the Go core is started with: one physical assignment table
 // per core connection, each worker view a dedicated hidden managed ChatGPT

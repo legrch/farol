@@ -11,10 +11,8 @@ vi.mock("electron", () => ({
   },
 }));
 
-import {
-  ChatGptRoute,
-  type ChatGptTaskObserver,
-} from "../../src/apps/desktop/chatgpt/route";
+import { ChatGptRoute } from "../../src/apps/desktop/chatgpt/route";
+import type { ChatGptTaskObserver } from "../../src/apps/desktop/chatgpt/observer";
 
 const HOME = "https://chatgpt.com/";
 const CONVERSATION = "https://chatgpt.com/c/turn-0000-aaaa";
@@ -72,7 +70,7 @@ function scripted(page: Page, trace: string[]) {
   });
   const sends = [...page.sends];
   vi.spyOn(route, "open").mockResolvedValue({ status: "opened" });
-  Reflect.set(route, "load", "loaded");
+  Reflect.set(Reflect.get(route, "document"), "load", "loaded");
   Reflect.set(route, "routeWindow", {
     isDestroyed: () => false,
     webContents: {

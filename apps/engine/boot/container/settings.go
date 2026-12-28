@@ -36,8 +36,8 @@ import (
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
 	evidencerpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/evidence"
 	settingsrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/settings"
-	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
 	taskid "github.com/legrch/farol/apps/engine/modules/task/infra/id"
+	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/assembly"
 	systemclock "github.com/legrch/farol/pkg/clock"
@@ -51,7 +51,7 @@ import (
 // mutation storage.
 type settingsArea struct {
 	lifetime  context.Context
-	launch    launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Config]
+	launch    launchcommand.Launch[*tasklaunch.Read, *shellinfra.Config]
 	peer      wire.Context
 	stores    *storageArea
 	computers *computerArea

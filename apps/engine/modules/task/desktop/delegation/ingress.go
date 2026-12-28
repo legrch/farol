@@ -7,6 +7,7 @@ import (
 	"errors"
 
 	delegationsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/delegation"
+	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	admissionct "github.com/legrch/farol/apps/engine/modules/task/contracts/admission"
 	controlct "github.com/legrch/farol/apps/engine/modules/task/contracts/control"
 	observationct "github.com/legrch/farol/apps/engine/modules/task/contracts/observation"
@@ -59,11 +60,9 @@ type DispatchResponse struct {
 	Delivery       string              `json:"delivery"`
 }
 
-// Failure carries a public task code. Composition uses it too, so a refusal
-// keeps its code and type through the adapter.
-type Failure struct{ Code string }
-
-func (e *Failure) Error() string { return e.Code }
+// Failure is the refusal of the profile lifetime: a turn is selected inside it, so
+// a refusal keeps its code and type through this adapter.
+type Failure = profilesvc.Failure
 
 // Selected is what trusted composition chose for one turn: the contracts of one
 // built runtime and the values no request can supply.
@@ -93,7 +92,7 @@ type Ingress struct {
 // builds a runtime.
 func CheckParent(parent controlct.Parent) error {
 	if !task.ID(parent.ThreadID) || !task.ID(parent.TurnID) {
-		return &Failure{"TASK_INPUT_INVALID"}
+		return &Failure{Code: "TASK_INPUT_INVALID"}
 	}
 	return nil
 }
@@ -143,14 +142,14 @@ func refusal(err error) error {
 	case errors.As(err, &own):
 		code = own.Code
 	}
-	return &Failure{code}
+	return &Failure{Code: code}
 }
 func (g *Ingress) ready(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return refusal(err)
 	}
 	if g == nil || g.control == nil || g.observation == nil || g.admission == nil {
-		return &Failure{"TASK_UNAVAILABLE"}
+		return &Failure{Code: "TASK_UNAVAILABLE"}
 	}
 	return nil
 }
@@ -163,9 +162,9 @@ func (g *Ingress) selectedAdmission(ctx context.Context, requireActive bool) err
 		_, err := g.judge.Admit(ctx, delegationsvc.AdmitQuery{Current: current, Active: requireActive})
 		switch {
 		case errors.Is(err, task.ErrState):
-			return &Failure{"TASK_STATE_REFUSED"}
+			return &Failure{Code: "TASK_STATE_REFUSED"}
 		case errors.Is(err, task.ErrIdentity):
-			return &Failure{"TASK_IDENTITY_MISMATCH"}
+			return &Failure{Code: "TASK_IDENTITY_MISMATCH"}
 		}
 		return err
 	})
@@ -191,7 +190,7 @@ func (g *Ingress) Resolve(ctx context.Context) (*controlct.ResolveResponse, erro
 		return nil, refusal(err)
 	}
 	if out.Binding != g.binding {
-		return nil, &Failure{"TASK_IDENTITY_MISMATCH"}
+		return nil, &Failure{Code: "TASK_IDENTITY_MISMATCH"}
 	}
 	return out, nil
 }
@@ -268,7 +267,7 @@ func (g *Ingress) Observe(ctx context.Context) (*controlct.StatusResponse, error
 		return nil, refusal(err)
 	}
 	if out.TaskID != g.scope.TaskID || out.Binding != g.binding {
-		return nil, &Failure{"TASK_IDENTITY_MISMATCH"}
+		return nil, &Failure{Code: "TASK_IDENTITY_MISMATCH"}
 	}
 	// A known terminal observation may close this admission. A different active
 	// turn is never returned as if it belonged to this selected facade.
@@ -290,7 +289,7 @@ func (g *Ingress) Observation(ctx context.Context, req ObservationRequest) (*obs
 		return nil, refusal(err)
 	}
 	if out.TaskID != g.scope.TaskID || out.DispatchID != req.DispatchID {
-		return nil, &Failure{"TASK_IDENTITY_MISMATCH"}
+		return nil, &Failure{Code: "TASK_IDENTITY_MISMATCH"}
 	}
 	return out, nil
 }
@@ -303,7 +302,7 @@ func (g *Ingress) dispatch(ctx context.Context, req DispatchRequest, includeResu
 	switch lifecycle {
 	case controlct.Unknown, controlct.Running, controlct.Completed, controlct.Failed, controlct.Interrupted, controlct.NeedsInput, controlct.Refused:
 	default:
-		return nil, &Failure{"TASK_OUTCOME_UNKNOWN"}
+		return nil, &Failure{Code: "TASK_OUTCOME_UNKNOWN"}
 	}
 	return &DispatchResponse{TaskID: out.TaskID, DispatchID: out.DispatchID, Reference: controlct.Reference{SessionID: out.Reference.SessionID, ThreadID: out.Reference.ThreadID, TurnID: out.Reference.TurnID, InvocationID: out.Reference.InvocationID}, Lifecycle: lifecycle, Pending: out.Pending, Retained: out.Retained, Text: out.Result, ResultEvidence: out.ResultEvidence, Delivery: out.Delivery}, nil
 }
@@ -322,7 +321,7 @@ func (g *Ingress) Operation(ctx context.Context, req OperationRequest) (*control
 		return nil, refusal(err)
 	}
 	if out.TaskID != g.scope.TaskID {
-		return nil, &Failure{"TASK_IDENTITY_MISMATCH"}
+		return nil, &Failure{Code: "TASK_IDENTITY_MISMATCH"}
 	}
 	return out, nil
 }
