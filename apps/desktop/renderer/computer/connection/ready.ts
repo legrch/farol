@@ -1,15 +1,15 @@
 import {
   onboardingFacts,
   externalConnectorChallengeAllowed,
-} from "../onboarding";
-import { routeReadiness } from "../setup";
-import type { WindowSnapshot } from "./contract";
-import { signInPresentation } from "./sign-in-presentation";
+} from "../../../../../src/ui/onboarding";
+import { routeReadiness } from "../../../../../src/ui/setup";
+import type { WindowSnapshot } from "../../../../../src/ui/renderer/contract";
+import { signInPresentation } from "../../../../../src/ui/renderer/sign-in-presentation";
 import {
   dependencyFences,
   folderCheck,
   onlyFileMark,
-} from "./command-eligibility";
+} from "../../../../../src/ui/renderer/command-eligibility";
 
 /** Read-only presentation of existing authority and receipts; never a grant. */
 export function computerSetup(snapshot: WindowSnapshot) {

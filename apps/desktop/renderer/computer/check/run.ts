@@ -4,7 +4,7 @@ import type {
   SeparateAppVerificationScope,
 } from "../../../../../src/pkg/product-settings/contract";
 import { separateAppVerificationScopeCurrent } from "../../../../../src/pkg/product-settings/verification";
-import { computerSetup } from "../../../../../src/ui/renderer/computer-setup";
+import { computerSetup } from "../connection/ready";
 import type {
   RendererFacade,
   WindowSnapshot,

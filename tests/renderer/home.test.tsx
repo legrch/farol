@@ -2,7 +2,7 @@ import { StrictMode, act, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import { Home } from "../../src/ui/renderer/home";
-import { computerSetup } from "../../src/ui/renderer/computer-setup";
+import { computerSetup } from "../../apps/desktop/renderer/computer/connection/ready";
 import { setupChecklist } from "../../src/ui/renderer/setup-navigation";
 import { WindowController } from "../../src/ui/renderer/controller";
 import type {

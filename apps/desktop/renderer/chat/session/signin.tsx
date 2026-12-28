@@ -1,10 +1,10 @@
 // The sign-in step of Setup and Settings.
 import { engineDown } from "../../../../../src/pkg/ipc/runtime";
-import { setupStepCheck } from "../../../../../src/ui/renderer/setup-gate";
 import { signInPresentation } from "../../../../../src/ui/renderer/sign-in-presentation";
 import { retainedSetupIntents } from "../../feedback";
 import { actionFeedback } from "../../intents";
 import { Command, GateNotice, type PageProps } from "../../page";
+import { signInStep } from "./step";
 
 export function SignInStep({ snapshot, facade, actions }: PageProps) {
   const opened = snapshot.intents["settings:chatgpt.open-browser:"];
@@ -20,9 +20,8 @@ export function SignInStep({ snapshot, facade, actions }: PageProps) {
     !(later?.state === "applied" && order(later.id) > order(opened.id))
       ? opened
       : null;
-  const verified = setupStepCheck(
+  const verified = signInStep(
     snapshot,
-    "signin",
     false,
     retainedSetupIntents(facade, snapshot),
   ).allowed;

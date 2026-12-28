@@ -12,21 +12,19 @@ import {
   dependencyFences,
   recoverableKeyFence,
 } from "../../../../../src/ui/renderer/command-eligibility";
-import { computerSetup } from "../../../../../src/ui/renderer/computer-setup";
 import type {
   Intent,
   WindowSnapshot,
 } from "../../../../../src/ui/renderer/contract";
-import {
-  connectorVerificationInFlight,
-  setupStepCheck,
-} from "../../../../../src/ui/renderer/setup-gate";
 import {
   connectionFacts,
   connectionState,
   connectionTone,
   connectionWords,
 } from "../../tone";
+import { computerSetup } from "./ready";
+import { connectionStep } from "./step";
+import { connectorVerificationInFlight } from "./verifying";
 
 // The fence the key settles, retained by Go or only shown by the settings, read
 // at the moment of sending. Go judges it.
@@ -118,12 +116,7 @@ export function connectPage({
     result?.state === "unknown";
   const changed = draftChanged(connector, tunnelId, keyTyped);
   const recovering = recoverableKeyFence(snapshot);
-  const connected = setupStepCheck(
-    snapshot,
-    "connection",
-    changed,
-    local,
-  ).allowed;
+  const connected = connectionStep(snapshot, changed, local).allowed;
   const starting = pendingStarts(snapshot, local).length > 0;
   // A Stop nobody confirmed stays offered, whatever the saved runtime says.
   const stopUnconfirmed = anyStopUnconfirmed(snapshot);

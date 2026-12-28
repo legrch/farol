@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import type { RendererFacade } from "../../../../../src/ui/renderer/contract";
 import type { Actions, PageProps } from "../../page";
-import { SignInStep } from "./step";
+import { SignInStep } from "./signin";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 

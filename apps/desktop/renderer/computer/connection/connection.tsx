@@ -2,7 +2,7 @@
 // the switch between the setup steps.
 import { useEffect, useRef, useState } from "react";
 import { ConnectorRuntimeKeySchema } from "../../../../../src/pkg/product-settings/contract";
-import { SignInStep } from "../../chat/session/step";
+import { SignInStep } from "../../chat/session/signin";
 import { retainedSetupIntents, useSettingsFeedback } from "../../feedback";
 import { Command, type PageProps } from "../../page";
 import { SetupWalkthrough } from "../../walkthrough";

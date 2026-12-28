@@ -5,7 +5,9 @@ import {
   onlyFileMark,
   refusalAnswered,
 } from "./command-eligibility";
-import { computerSetup } from "./computer-setup";
+import { computerSetup } from "../../../apps/desktop/renderer/computer/connection/ready";
+import { connectorVerificationInFlight } from "../../../apps/desktop/renderer/computer/connection/verifying";
+import { unknownOwner } from "../../../apps/desktop/renderer/checkpoint";
 import { connectionPresentation } from "../../../apps/desktop/renderer/computer/connection/model";
 import { setupChecklist } from "./setup-navigation";
 import {
@@ -19,12 +21,7 @@ import {
   KEEP_SETTINGS,
 } from "../../../apps/desktop/renderer/computer/settings/held";
 import { everyStepRefusal } from "../../../apps/desktop/renderer/computer/settings/refusals";
-import {
-  connectorVerificationInFlight,
-  setupProves,
-  setupStepCheck,
-  unknownOwner,
-} from "./setup-gate";
+import { setupProves, setupStepCheck } from "./setup-gate";
 import { writtenRefusal } from "../../../apps/desktop/renderer/intents";
 import { connectorRefusal } from "../remedy";
 import { signedOutPage } from "./sign-in-presentation";

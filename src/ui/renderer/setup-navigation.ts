@@ -1,9 +1,10 @@
-import { computerSetup } from "./computer-setup";
+import type { SetupCheckpoint } from "../../../apps/desktop/renderer/checkpoint";
+import { computerSetup } from "../../../apps/desktop/renderer/computer/connection/ready";
 import { setupCompletionChecks } from "../setup-completion";
 import { setupStepCheck } from "./setup-gate";
 import { signInPresentation } from "./sign-in-presentation";
 import { setupSections } from "./setup-checklist";
-import type { SetupCheckpoint, SetupChecklistEntry } from "./setup-checklist";
+import type { SetupChecklistEntry } from "./setup-checklist";
 import type { Intent, WindowSnapshot } from "./contract";
 
 export const setupSteps = setupSections;

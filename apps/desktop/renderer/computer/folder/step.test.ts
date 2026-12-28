@@ -1,0 +1,68 @@
+import { expect, it } from "vitest";
+import type {
+  Intent,
+  WindowSnapshot,
+} from "../../../../../src/ui/renderer/contract";
+import {
+  buildId,
+  readySettings,
+  workspaceId,
+} from "../../../../../tests/renderer/setup-fixture";
+import { foldersStep } from "./step";
+
+const binding = { documentGeneration: 1, sequence: 1 };
+const snapshot = (change = {}, value = readySettings(true)) =>
+  ({
+    status: "current",
+    runtime: "ready",
+    buildId,
+    activity: [],
+    update: { phase: "idle" },
+    intents: {},
+    connectionRuntime: "running",
+    signInObservation: {
+      buildId,
+      state: "authenticated",
+      pending: false,
+      binding,
+    },
+    setupSignInCheck: { buildId, binding },
+    configuration: { status: "ready", settings: value },
+    ...change,
+  }) as unknown as WindowSnapshot;
+const refused = (id: string, code: string): Intent => ({
+  id,
+  state: "refused",
+  code,
+});
+
+it("is done when every folder passed its check", () => {
+  expect(foldersStep(snapshot()).allowed).toBe(true);
+  const unchecked = readySettings(true);
+  unchecked.setup.computer.verified = null;
+  expect(foldersStep(snapshot({}, unchecked)).state).toBe("stale");
+  delete unchecked.computer.workspaces[0]!.accessCheck;
+  expect(foldersStep(snapshot({}, unchecked)).state).toBe("missing");
+});
+
+it("is held by a folder that changed under its check", () => {
+  const result = foldersStep(snapshot(), false, [
+    refused(
+      `settings:computer.verify-workspace:${workspaceId}`,
+      "WORKSPACE_ROOT_CHANGED",
+    ),
+  ]);
+  expect(result.state).toBe("refused");
+  expect(result.action?.label).toBe("Review workspace approval");
+});
+
+it("tells a refused change under the step that stays done", () => {
+  const result = foldersStep(snapshot(), false, [
+    refused(
+      `settings:computer.update-access:${workspaceId}`,
+      "CODEX_HOST_TASK_IN_PROGRESS",
+    ),
+  ]);
+  expect(result.allowed).toBe(true);
+  expect(result.actionError?.cause).toContain("an agent task is working");
+});

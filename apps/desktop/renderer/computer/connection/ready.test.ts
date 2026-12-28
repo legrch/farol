@@ -1,9 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
-import { commandAllowed } from "../../src/ui/renderer/command-eligibility";
-import { computerSetup } from "../../src/ui/renderer/computer-setup";
-import { WindowController } from "../../src/ui/renderer/controller";
-import { ProductSettingsSchema } from "../../src/pkg/product-settings/contract";
-import { bootstrap, fixture, settings, signInReply } from "./fixture";
+import { commandAllowed } from "../../../../../src/ui/renderer/command-eligibility";
+import { computerSetup } from "./ready";
+import { WindowController } from "../../../../../src/ui/renderer/controller";
+import { ProductSettingsSchema } from "../../../../../src/pkg/product-settings/contract";
+import {
+  bootstrap,
+  fixture,
+  settings,
+  signInReply,
+} from "../../../../../tests/renderer/fixture";
 
 // Pure projections over real controller doubles. No host/provider acceptance.
 const buildId = "3".repeat(64);

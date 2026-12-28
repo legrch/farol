@@ -1,13 +1,17 @@
+import {
+  stepNames,
+  type SetupCheckpoint,
+} from "../../../apps/desktop/renderer/checkpoint";
+
 /** Pure presentation of existing Setup evidence. No checks, grants or effects. */
 export const setupSections = [
   ["overview", "Overview"],
-  ["signin", "Sign in"],
-  ["folders", "Workspaces"],
-  ["connection", "Connect this Mac"],
-  ["attachment", "Add to ChatGPT"],
+  ["signin", stepNames.signin],
+  ["folders", stepNames.folders],
+  ["connection", stepNames.connection],
+  ["attachment", stepNames.attachment],
 ] as const;
 export type SetupSection = (typeof setupSections)[number][0];
-export type SetupCheckpoint = Exclude<SetupSection, "overview">;
 export type SetupCheckState =
   "verified" | "needed" | "pending" | "unknown" | "unavailable";
 export type SetupChecklistEntry = Readonly<{
