@@ -106,7 +106,10 @@ func NewRun(d RunDependencies) *Run {
 		if err != nil {
 			return nil, err
 		}
-		parts.Lifetime = patient{parts.Lifetime, d.Budget}
+		// New refuses a lifetime that is not there, which patient would hide.
+		if parts.Lifetime != nil {
+			parts.Lifetime = patient{parts.Lifetime, d.Budget}
+		}
 		return New(parts)
 	})
 	if d.Ways != nil {
