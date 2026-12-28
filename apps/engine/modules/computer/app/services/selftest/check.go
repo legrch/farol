@@ -41,14 +41,6 @@ type ShellProcess interface {
 	Cancel(context.Context) (*selftest.ShellCancelled, error)
 }
 
-// CheckShellCommand checks Process, of Kind, started as Operation; a cancel
-// check cancels it as CancelOperation.
-type CheckShellCommand struct {
-	Process                    ShellProcess
-	Kind                       ShellKind
-	Operation, CancelOperation string
-}
-
 // CheckShellResult reports only bounded facts; it retains no raw output and
 // creates no execution authority. A timeout after Start is always unknown.
 type CheckShellResult struct {
@@ -58,21 +50,16 @@ type CheckShellResult struct {
 	RootWaited, OutputDrained                        bool
 }
 
-// CheckShell starts the check's process once, cancels a cancel check's once
-// it runs, and reads it every 25 ms until it ends or ctx does. It passes
-// only on confirmed, bounded output; a refusal before Start fails; anything
+// checkShell starts the once-only process of one check of kind, started as
+// operation, cancels a cancel check's once it runs, as cancelOperation, and
+// reads it every 25 ms until it ends or ctx does. It passes only on
+// confirmed, bounded output; a refusal before Start fails; anything
 // uncertain is unknown. It never retries a call.
-func (v *Service) CheckShell(ctx context.Context, cmd CheckShellCommand) (*CheckShellResult, error) {
-	result := CheckShellResult{Status: "unknown", Operation: cmd.Operation}
-	if cmd.Process == nil {
-		return &result, nil
+func (v *Service) checkShell(ctx context.Context, s ShellProcess, kind ShellKind, operation, cancelOperation string) CheckShellResult {
+	result := CheckShellResult{Status: "unknown", Operation: operation}
+	if s == nil {
+		return result
 	}
-	out := v.checkShell(ctx, cmd, result)
-	return &out, nil
-}
-
-func (v *Service) checkShell(ctx context.Context, cmd CheckShellCommand, result CheckShellResult) CheckShellResult {
-	s := cmd.Process
 	recordTerminal := func(out *selftest.ShellRead) {
 		result.Supervisor = out.Supervisor
 		result.RootWaited = out.RootWaited
@@ -97,7 +84,7 @@ func (v *Service) checkShell(ctx context.Context, cmd CheckShellCommand, result 
 		return classify(err)
 	}
 	result.Handle = start.Handle
-	if cmd.Kind == ShellCancel {
+	if kind == ShellCancel {
 		read, err := s.Read(ctx)
 		if err != nil {
 			return classify(err)
@@ -115,7 +102,7 @@ func (v *Service) checkShell(ctx context.Context, cmd CheckShellCommand, result 
 			result.Status, result.Code = "fail", "SELF_TEST_PROCESS_NOT_RUNNING"
 			return result
 		}
-		result.CancelOperation = cmd.CancelOperation
+		result.CancelOperation = cancelOperation
 		ack, err := s.Cancel(ctx)
 		if err != nil {
 			return classify(err)
@@ -140,9 +127,9 @@ func (v *Service) checkShell(ctx context.Context, cmd CheckShellCommand, result 
 				result.Code = "PROCESS_OUTCOME_UNKNOWN"
 				return result
 			}
-			if cmd.Kind == ShellQuick || cmd.Kind == ShellGitVersion {
+			if kind == ShellQuick || kind == ShellGitVersion {
 				output, err := base64.StdEncoding.Strict().DecodeString(out.StdoutBase64)
-				validOutput := cmd.Kind == ShellQuick && string(output) == "farol self-test\n" || cmd.Kind == ShellGitVersion && validGitVersion(output)
+				validOutput := kind == ShellQuick && string(output) == "farol self-test\n" || kind == ShellGitVersion && validGitVersion(output)
 				if err != nil || out.StdoutOffset != 0 || out.StdoutNext != uint64(len(output)) || out.StdoutBytes != out.StdoutNext || out.StderrOffset != 0 || out.StderrNext != 0 || out.StderrBytes != 0 || out.StderrBase64 != "" || out.ExitCode == nil || *out.ExitCode != 0 || !validOutput {
 					result.Status, result.Code = "fail", "SELF_TEST_OUTPUT_MISMATCH"
 					return result

@@ -16,11 +16,11 @@ func executionFor(t *testing.T, h *harness, operation, workspace string, origin 
 	t.Helper()
 	binding := testBinding(4)
 	binding.Identity.OperationID, binding.WorkspaceID = operation, workspace
-	out, err := h.v.NewExecution(context.Background(), NewExecutionCommand{Binding: binding, Repository: &durableStore{}, Preflight: passing, Owner: &plannedOwner{}, Version: 4, Origin: origin})
+	out, err := h.v.newExecution(durableParent{binding: binding, repository: &durableStore{}, preflight: passing, owner: &plannedOwner{}, version: 4, origin: origin})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return out.Execution
+	return out
 }
 
 func (h *harness) selectExecution(x *Execution) (*Execution, error) {
@@ -88,27 +88,31 @@ func TestReservedExecutionReturnsOnlyTheOriginalSelection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	query := ReservedExecutionQuery{OperationID: original, Workspace: "work", Generation: "7", Origin: "origin"}
-	if out, err := h.v.ReservedExecution(context.Background(), query); err != nil || out.Execution != selected {
+	type reservation struct{ operation, workspace, generation, origin string }
+	reserved := func(q reservation) (*Execution, error) {
+		return h.v.reservedExecution(q.operation, q.workspace, q.generation, q.origin)
+	}
+	query := reservation{operation: original, workspace: "work", generation: "7", origin: "origin"}
+	if out, err := reserved(query); err != nil || out != selected {
 		t.Fatal("original selection not found", err)
 	}
-	for name, edit := range map[string]func(*ReservedExecutionQuery){
-		"operation":  func(q *ReservedExecutionQuery) { q.OperationID = other },
-		"workspace":  func(q *ReservedExecutionQuery) { q.Workspace = "other" },
-		"generation": func(q *ReservedExecutionQuery) { q.Generation = "07" },
-		"origin":     func(q *ReservedExecutionQuery) { q.Origin = "elsewhere" },
+	for name, edit := range map[string]func(*reservation){
+		"operation":  func(q *reservation) { q.operation = other },
+		"workspace":  func(q *reservation) { q.workspace = "other" },
+		"generation": func(q *reservation) { q.generation = "07" },
+		"origin":     func(q *reservation) { q.origin = "elsewhere" },
 	} {
 		q := query
 		edit(&q)
-		if out, err := h.v.ReservedExecution(context.Background(), q); out != nil || !errors.Is(err, ErrUnavailable) {
+		if out, err := reserved(q); out != nil || !errors.Is(err, ErrUnavailable) {
 			t.Fatal("reserved execution crossed its", name)
 		}
 	}
-	planless, _ := h.v.NewExecution(context.Background(), NewExecutionCommand{Binding: mutation.SelfTestBinding{Identity: mutation.Identity{OperationID: other}, WorkspaceID: "work", ComputerGeneration: 7}, Origin: "origin"})
-	if _, err := h.selectExecution(planless.Execution); err != nil {
+	planless, _ := h.v.newExecution(durableParent{binding: mutation.SelfTestBinding{Identity: mutation.Identity{OperationID: other}, WorkspaceID: "work", ComputerGeneration: 7}, origin: "origin"})
+	if _, err := h.selectExecution(planless); err != nil {
 		t.Fatal(err)
 	}
-	if out, err := h.v.ReservedExecution(context.Background(), ReservedExecutionQuery{OperationID: other, Workspace: "work", Generation: "7", Origin: "origin"}); out != nil || !errors.Is(err, ErrUnavailable) {
+	if out, err := h.v.reservedExecution(other, "work", "7", "origin"); out != nil || !errors.Is(err, ErrUnavailable) {
 		t.Fatal("reserved execution without a plan")
 	}
 }
@@ -125,7 +129,7 @@ func TestRegistryIsSharedByStateCopies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out, err := v.ReservedExecution(context.Background(), ReservedExecutionQuery{OperationID: original, Workspace: "work", Generation: "7", Origin: "origin"}); err != nil || out.Execution != selected {
+	if out, err := v.reservedExecution(original, "work", "7", "origin"); err != nil || out != selected {
 		t.Fatal("a copy of the State lost the registry")
 	}
 }
@@ -139,7 +143,7 @@ func TestSelectExecutionRefusesAForeignExecution(t *testing.T) {
 	if out, err := h.v.SelectExecution(context.Background(), SelectExecutionCommand{Execution: foreign}); out != nil || !errors.Is(err, ErrUnavailable) {
 		t.Fatal("a foreign execution was registered", out, err)
 	}
-	if out, err := h.v.ReservedExecution(context.Background(), ReservedExecutionQuery{OperationID: original, Workspace: "work", Generation: "7", Origin: "origin"}); out != nil || !errors.Is(err, ErrUnavailable) {
+	if out, err := h.v.reservedExecution(original, "work", "7", "origin"); out != nil || !errors.Is(err, ErrUnavailable) {
 		t.Fatal("a foreign execution was recovered", out, err)
 	}
 	if out, err := h.v.SelectExecution(context.Background(), SelectExecutionCommand{Execution: &Execution{e: &execution{binding: testBinding(4)}}}); out != nil || !errors.Is(err, ErrUnavailable) {
@@ -155,10 +159,10 @@ func TestSelectExecutionRefusesAForeignExecution(t *testing.T) {
 	if err != nil || selected.Execution != own {
 		t.Fatal("a service sharing the State refused its execution", err)
 	}
-	if out, err := h.v.ReservedExecution(context.Background(), ReservedExecutionQuery{OperationID: original, Workspace: "work", Generation: "7", Origin: "origin"}); err != nil || out.Execution != own {
+	if out, err := h.v.reservedExecution(original, "work", "7", "origin"); err != nil || out != own {
 		t.Fatal("the shared original was not recovered", err)
 	}
-	if out, err := other.v.ReservedExecution(context.Background(), ReservedExecutionQuery{OperationID: original, Workspace: "work", Generation: "7", Origin: "origin"}); out != nil || !errors.Is(err, ErrUnavailable) {
+	if out, err := other.v.reservedExecution(original, "work", "7", "origin"); out != nil || !errors.Is(err, ErrUnavailable) {
 		t.Fatal("another state recovered this original", out, err)
 	}
 }

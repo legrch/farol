@@ -16,7 +16,7 @@ import (
 type Attempt struct {
 	workspace, path string
 	generation      uint64
-	st              *attempt // nil for an Attempt not built by NewAttempt
+	st              *attempt // nil for an Attempt not built by newAttempt
 }
 
 // attempt is the original attempt's state. owner, the state of the service
@@ -32,19 +32,11 @@ type attempt struct {
 	engine any
 }
 
-// NewAttemptCommand is the edit identity of one scratch creation.
-type NewAttemptCommand struct {
-	Workspace, Path string
-	Generation      uint64
-}
-
-// NewAttemptResult is the new pending attempt.
-type NewAttemptResult struct{ Attempt *Attempt }
-
-// NewAttempt is the pending scratch attempt of one creation, bound to this
-// service: only this service admits it, at most once.
-func (v *Service) NewAttempt(_ context.Context, cmd NewAttemptCommand) (*NewAttemptResult, error) {
-	return &NewAttemptResult{Attempt: &Attempt{workspace: cmd.Workspace, path: cmd.Path, generation: cmd.Generation, st: &attempt{owner: v.s, done: make(chan struct{})}}}, nil
+// newAttempt is the pending scratch attempt of one creation, identified by its
+// edit identity and bound to this service: only this service admits it, at
+// most once.
+func (v *Service) newAttempt(workspace, path string, generation uint64) *Attempt {
+	return &Attempt{workspace: workspace, path: path, generation: generation, st: &attempt{owner: v.s, done: make(chan struct{})}}
 }
 
 // Workspace, Path and Generation are the attempt's edit identity.
@@ -52,24 +44,16 @@ func (a *Attempt) Workspace() string  { return a.workspace }
 func (a *Attempt) Path() string       { return a.path }
 func (a *Attempt) Generation() uint64 { return a.generation }
 
-// BeginScratchCommand enters one scratch creation: inside run's fence, or,
-// for a nil Run, as the standalone preflight.
-type BeginScratchCommand struct {
-	Run                    *Run
-	OperationID, Workspace string
-}
-
-// BeginScratchResult is the creation's call.
-type BeginScratchResult struct{ *Call }
-
-// BeginScratch enters a scratch creation before its approval refresh. A
+// beginScratch enters a scratch creation of operation in workspace before its
+// approval refresh: inside run's fence, or, for a nil run, as the standalone
+// preflight. A
 // standalone creation holds the preflight when staging is configured and
 // live and nothing else of the self-test is held; its call ends with the
 // stage lifetime. A run's creation holds the run's call when the run is
 // current, idle and live for exactly that operation and workspace; its call
 // ends with the run, and if the run ended, End abandons it.
-func (v *Service) BeginScratch(ctx context.Context, cmd BeginScratchCommand) (*BeginScratchResult, error) {
-	s, run := v.s, cmd.Run
+func (v *Service) beginScratch(ctx context.Context, run *Run, operation, workspace string) (*Call, error) {
+	s := v.s
 	var c *Call
 	v.ledger.With(func(h repo.LedgerHeld[*Attempt]) {
 		if run == nil {
@@ -81,7 +65,7 @@ func (v *Service) BeginScratch(ctx context.Context, cmd BeginScratchCommand) (*B
 			c = v.preflight(ctx, s.lifetime, done)
 			return
 		}
-		if s.run != run || run.state != s || run.operation != cmd.OperationID || run.workspace != cmd.Workspace || run.active || run.ctx.Err() != nil || s.closed(h.State()) {
+		if s.run != run || run.state != s || run.operation != operation || run.workspace != workspace || run.active || run.ctx.Err() != nil || s.closed(h.State()) {
 			return
 		}
 		c = v.call(ctx, run, run.enter(), false, func(h repo.LedgerHeld[*Attempt], _ bool) {
@@ -93,7 +77,7 @@ func (v *Service) BeginScratch(ctx context.Context, cmd BeginScratchCommand) (*B
 	if c == nil {
 		return nil, ErrUnavailable
 	}
-	return &BeginScratchResult{Call: c}, nil
+	return c, nil
 }
 
 // preflight bounds ctx by lifetime and clears the preflight under L at End.
@@ -115,52 +99,35 @@ func (v *Service) preflight(ctx, lifetime context.Context, done chan struct{}) *
 	}}
 }
 
-// ScratchReservedQuery asks about the creation of Run, nil for standalone.
-type ScratchReservedQuery struct{ Run *Run }
-
-// ScratchReservedResult reports the creation reserved away.
-type ScratchReservedResult struct{ Reserved bool }
-
-// ScratchReserved reports a recovery reservation, or, for a standalone
-// creation, a run that began after its preflight.
-func (v *Service) ScratchReserved(_ context.Context, q ScratchReservedQuery) (*ScratchReservedResult, error) {
+// scratchReserved reports a recovery reservation, or, for the standalone
+// creation of a nil run, a run that began after its preflight.
+func (v *Service) scratchReserved(run *Run) bool {
 	reserved := false
 	v.ledger.With(func(h repo.LedgerHeld[*Attempt]) {
-		reserved = h.State().Reserved || q.Run == nil && v.s.run != nil
+		reserved = h.State().Reserved || run == nil && v.s.run != nil
 	})
-	return &ScratchReservedResult{Reserved: reserved}, nil
+	return reserved
 }
 
-// AdmitScratchCommand admits the pending record of one scratch creation.
-type AdmitScratchCommand struct {
-	Run         *Run
-	OperationID string
-	Attempt     *Attempt
-}
-
-// AdmitScratchResult reports the pending record inserted.
-type AdmitScratchResult struct{ Admitted bool }
-
-// AdmitScratch rechecks every exclusion, the ledger ceiling included, and
+// admitScratch rechecks every exclusion, the ledger ceiling included, and
 // inserts the pending record in one critical section; the view claims the
 // operation ID after L is released. Any refusal returns ErrUnavailable and
-// inserts and claims nothing. An attempt this service's NewAttempt did not
+// inserts and claims nothing. An attempt this service's newAttempt did not
 // build is refused before any of its state is touched; one already admitted
 // once, under any ID, or one whose path is not the operation's scratch path
 // is refused under L. An admitted record whose claim was
 // refused is returned admitted with that refusal: the caller must finish it.
-func (v *Service) AdmitScratch(ctx context.Context, cmd AdmitScratchCommand) (*AdmitScratchResult, error) {
-	a := cmd.Attempt
+func (v *Service) admitScratch(ctx context.Context, run *Run, operation string, a *Attempt) (bool, error) {
 	if a == nil || a.st == nil || a.st.owner != v.s {
-		return &AdmitScratchResult{}, ErrUnavailable
+		return false, ErrUnavailable
 	}
-	s, run := v.s, cmd.Run
-	refusal, err := v.ledger.Admit(ctx, repo.LedgerAdmission[*Attempt]{OperationID: cmd.OperationID, Attempt: a, Owner: run.Owner(),
+	s := v.s
+	refusal, err := v.ledger.Admit(ctx, repo.LedgerAdmission[*Attempt]{OperationID: operation, Attempt: a, Owner: run.Owner(),
 		Decide: func(h repo.LedgerHeld[*Attempt]) ledger.Refusal {
-			if a.st.admitted || a.path != mutation.ScratchPath(cmd.OperationID) {
+			if a.st.admitted || a.path != mutation.ScratchPath(operation) {
 				return ledger.Staging
 			}
-			if !s.staging() || s.stageClosed || s.stagePending || s.closed(h.State()) || !h.Entry(cmd.OperationID).Missing || ledger.Full(h.Len()) || s.run != run || run != nil && (run.state != s || run.operation != cmd.OperationID || run.workspace != a.workspace || run.ctx.Err() != nil) {
+			if !s.staging() || s.stageClosed || s.stagePending || s.closed(h.State()) || !h.Entry(operation).Missing || ledger.Full(h.Len()) || s.run != run || run != nil && (run.state != s || run.operation != operation || run.workspace != a.workspace || run.ctx.Err() != nil) {
 				return ledger.Staging
 			}
 			if !priorsEligible(h, "") {
@@ -171,73 +138,58 @@ func (v *Service) AdmitScratch(ctx context.Context, cmd AdmitScratchCommand) (*A
 			return ledger.Admitted
 		}})
 	if refusal != ledger.Admitted {
-		return &AdmitScratchResult{}, ErrUnavailable
+		return false, ErrUnavailable
 	}
-	return &AdmitScratchResult{Admitted: true}, err
+	return true, err
 }
 
-// FinishScratchCommand ends one admitted scratch attempt: its owner engine,
-// if one was built, its error, whether its outcome is settled and whether
-// the creation completed durably.
-type FinishScratchCommand struct {
-	OperationID string
-	Engine      any
-	Failure     error
-	Settled     bool
-	Created     bool
+// scratchEnd ends one admitted scratch attempt: its owner engine, if one was
+// built, its error, whether its outcome is settled and whether the creation
+// completed durably.
+type scratchEnd struct {
+	engine  any
+	failure error
+	settled bool
+	created bool
 }
 
-// FinishScratchResult is empty: the attempt ended.
-type FinishScratchResult struct{}
-
-// FinishScratch ends the attempt in one critical section and closes its done
+// finishScratch ends the operation's attempt in one critical section and closes its done
 // channel. Only a scratch attempt still pending ends: a missing or already
 // finished one returns ErrUnavailable and keeps its original outcome.
-func (v *Service) FinishScratch(_ context.Context, cmd FinishScratchCommand) (*FinishScratchResult, error) {
+func (v *Service) finishScratch(operation string, end scratchEnd) error {
 	finished := false
 	v.ledger.With(func(h repo.LedgerHeld[*Attempt]) {
-		a, _ := h.Attempt(cmd.OperationID)
-		if a == nil || h.Entry(cmd.OperationID).Phase != ledger.Pending {
+		a, _ := h.Attempt(operation)
+		if a == nil || h.Entry(operation).Phase != ledger.Pending {
 			return
 		}
-		a.st.engine = cmd.Engine
-		h.Finish(cmd.OperationID, ledger.Outcome{Failure: cmd.Failure, Settled: cmd.Settled})
-		a.st.created = cmd.Created
+		a.st.engine = end.engine
+		h.Finish(operation, ledger.Outcome{Failure: end.failure, Settled: end.settled})
+		a.st.created = end.created
 		close(a.st.done)
 		finished = true
 	})
 	if !finished {
-		return nil, ErrUnavailable
+		return ErrUnavailable
 	}
-	return &FinishScratchResult{}, nil
+	return nil
 }
 
-// KeepScratchCustodyCommand keeps the created scratch directory's custody
-// and identity on Run.
-type KeepScratchCustodyCommand struct {
-	Run      *Run
-	Custody  store.ScratchDirectoryCustody
-	Identity mutation.DirectoryIdentity
-}
-
-// KeepScratchCustodyResult is empty: the custody is kept.
-type KeepScratchCustodyResult struct{}
-
-// KeepScratchCustody keeps the created scratch directory's custody and
+// keepScratchCustody keeps the created scratch directory's custody and
 // identity on the run, for its later checks and cleanup.
 // Only the current run keeps it: another Run, a copy or a released run is
 // refused with ErrUnavailable and its custody left as it was.
-func (v *Service) KeepScratchCustody(_ context.Context, cmd KeepScratchCustodyCommand) (*KeepScratchCustodyResult, error) {
+func (v *Service) keepScratchCustody(run *Run, custody store.ScratchDirectoryCustody, identity mutation.DirectoryIdentity) error {
 	kept := false
 	v.ledger.With(func(repo.LedgerHeld[*Attempt]) {
-		if kept = v.s.current(cmd.Run); kept {
-			cmd.Run.scratchCustody, cmd.Run.scratchIdentity = cmd.Custody, cmd.Identity
+		if kept = v.s.current(run); kept {
+			run.scratchCustody, run.scratchIdentity = custody, identity
 		}
 	})
 	if !kept {
-		return nil, ErrUnavailable
+		return ErrUnavailable
 	}
-	return &KeepScratchCustodyResult{}, nil
+	return nil
 }
 
 // ScratchRead is how an observation reads one scratch record.
@@ -254,39 +206,33 @@ const (
 	ScratchEnded
 )
 
-// ReadScratchQuery observes one scratch creation by its exact identity.
-type ReadScratchQuery struct {
-	OperationID, Workspace string
-	Generation             uint64
+// scratchReading is one scratch record's reading and, once ended, the
+// original attempt's engine and error.
+type scratchReading struct {
+	read    ScratchRead
+	engine  any
+	failure error
 }
 
-// ReadScratchResult is the record's reading and, once ended, the original
-// attempt's engine and error.
-type ReadScratchResult struct {
-	Read    ScratchRead
-	Engine  any
-	Failure error
-}
-
-// ReadScratch reads the original attempt only. It allocates no lease and
-// changes no record.
-func (v *Service) ReadScratch(_ context.Context, q ReadScratchQuery) (*ReadScratchResult, error) {
-	var out ReadScratchResult
+// readScratch reads the original attempt of one scratch creation by its exact
+// identity. It allocates no lease and changes no record.
+func (v *Service) readScratch(operation, workspace string, generation uint64) scratchReading {
+	var out scratchReading
 	v.ledger.With(func(h repo.LedgerHeld[*Attempt]) {
-		a, found := h.Attempt(q.OperationID)
+		a, found := h.Attempt(operation)
 		if !found {
 			return
 		}
-		e := h.Entry(q.OperationID)
-		if a == nil || e.Edit == nil || e.Edit.Workspace != q.Workspace || e.Edit.Path != mutation.ScratchPath(q.OperationID) || e.Edit.Generation != q.Generation {
-			out.Read = ScratchCrossed
+		e := h.Entry(operation)
+		if a == nil || e.Edit == nil || e.Edit.Workspace != workspace || e.Edit.Path != mutation.ScratchPath(operation) || e.Edit.Generation != generation {
+			out.read = ScratchCrossed
 			return
 		}
 		if e.Phase == ledger.Pending {
-			out.Read = ScratchPending
+			out.read = ScratchPending
 			return
 		}
-		out = ReadScratchResult{Read: ScratchEnded, Engine: a.st.engine, Failure: h.Failure(q.OperationID)}
+		out = scratchReading{read: ScratchEnded, engine: a.st.engine, failure: h.Failure(operation)}
 	})
-	return &out, nil
+	return out
 }

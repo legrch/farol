@@ -106,7 +106,7 @@ type FinishMarkerResult struct{ Published bool }
 
 // FinishMarker publishes a live marker permit only while it ends the
 // original parent. The cancellation and closed checks and the publication
-// are serialized with StopParent and FreezeParent.
+// are serialized with StopParent and freezeParent.
 func (v *Service) FinishMarker(ctx context.Context, cmd FinishMarkerCommand) (*FinishMarkerResult, error) {
 	if ctx == nil || cmd.Publish == nil {
 		return &FinishMarkerResult{}, nil
@@ -145,20 +145,14 @@ func (v *Service) StopParent(_ context.Context, _ StopParentCommand) (*StopParen
 	return &StopParentResult{}, nil
 }
 
-// FreezeParentCommand closes parent admission before retirement.
-type FreezeParentCommand struct{}
-
-// FreezeParentResult reports a parent still live or unconfirmed.
-type FreezeParentResult struct{ Busy bool }
-
-// FreezeParent closes parent admission before retirement judges the ledger,
+// freezeParent closes parent admission before retirement judges the ledger,
 // and reports a parent still live or unconfirmed, which cannot retire clean.
-func (v *Service) FreezeParent(_ context.Context, _ FreezeParentCommand) (*FreezeParentResult, error) {
+func (v *Service) freezeParent() (busy bool) {
 	g := v.s.parent
 	g.gate.Lock()
 	defer g.gate.Unlock()
 	g.closed = true
-	return &FreezeParentResult{Busy: g.active || g.blocked}, nil
+	return g.active || g.blocked
 }
 
 // WaitParentCommand joins the live parent.

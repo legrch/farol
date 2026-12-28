@@ -12,7 +12,6 @@ type Retirement struct{ SelfTest *Service }
 var _ capability.SelfTestParent = Retirement{}
 
 // CloseParent implements capability.SelfTestParent.
-func (r Retirement) CloseParent(ctx context.Context) (idle bool, err error) {
-	stopped, err := r.SelfTest.FreezeParent(ctx, FreezeParentCommand{})
-	return err == nil && !stopped.Busy, err
+func (r Retirement) CloseParent(context.Context) (idle bool, err error) {
+	return !r.SelfTest.freezeParent(), nil
 }

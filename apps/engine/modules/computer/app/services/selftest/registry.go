@@ -60,32 +60,22 @@ func (v *Service) SelectExecution(_ context.Context, cmd SelectExecutionCommand)
 	return &SelectExecutionResult{Execution: selected}, nil
 }
 
-// ReservedExecutionQuery names the retained durable parent of OperationID
-// in Workspace at Generation, a decimal computer generation, selected at
-// Origin.
-type ReservedExecutionQuery struct {
-	OperationID, Workspace, Generation string
-	Origin                             any
-}
-
-// ReservedExecutionResult is the retained durable parent.
-type ReservedExecutionResult struct{ Execution *Execution }
-
-// ReservedExecution returns only the parent this process's original
+// reservedExecution returns only the parent this process's original
 // selection retained, with a plan, for exactly that operation, workspace,
-// generation and origin; Origin compares with ==. A new selection never
-// reconstructs it: anything else is ErrUnavailable.
-func (v *Service) ReservedExecution(_ context.Context, q ReservedExecutionQuery) (*ReservedExecutionResult, error) {
+// generation (a decimal computer generation) and origin; origin compares with
+// ==. A new selection never reconstructs it: anything else is
+// ErrUnavailable.
+func (v *Service) reservedExecution(operation, workspace, generation string, origin any) (*Execution, error) {
 	r := v.s.registry
 	r.gate.Lock()
 	defer r.gate.Unlock()
-	x := r.entries[q.OperationID]
+	x := r.entries[operation]
 	if x == nil {
 		return nil, ErrUnavailable
 	}
 	e := x.e
-	if e.binding.Identity.OperationID != q.OperationID || e.binding.WorkspaceID != q.Workspace || strconv.FormatUint(e.binding.ComputerGeneration, 10) != q.Generation || e.plan == nil || e.origin != q.Origin {
+	if e.binding.Identity.OperationID != operation || e.binding.WorkspaceID != workspace || strconv.FormatUint(e.binding.ComputerGeneration, 10) != generation || e.plan == nil || e.origin != origin {
 		return nil, ErrUnavailable
 	}
-	return &ReservedExecutionResult{Execution: x}, nil
+	return x, nil
 }

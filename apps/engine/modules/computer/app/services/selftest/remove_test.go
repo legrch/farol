@@ -68,12 +68,12 @@ func (e *cleanupEngineDouble) engine(context.Context, uint64) (capability.SelfTe
 	}}, nil
 }
 
-func cleanupCommand(run *Run, native store.ScratchCleanupWorkspace, e *cleanupEngineDouble) CleanupScratchCommand {
-	return CleanupScratchCommand{Run: run, Generation: "1", Owner: Owner{OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}, Native: native,
-		Load: func(context.Context, mutation.Identity) (*mutation.State, error) {
+func cleanupCommand(run *Run, native store.ScratchCleanupWorkspace, e *cleanupEngineDouble) scratchCleanup {
+	return scratchCleanup{run: run, generation: "1", owner: Owner{OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}, native: native,
+		load: func(context.Context, mutation.Identity) (*mutation.State, error) {
 			return nil, errors.New("unexpected load")
 		},
-		Engine: e.engine, Invalid: invalid, Unavailable: storeUnavailable}
+		engine: e.engine, invalid: invalid, unavailable: storeUnavailable}
 }
 
 func released(run *Run) bool {
@@ -93,23 +93,23 @@ func TestCleanupScratchRefusesBeforeAnyEffect(t *testing.T) {
 	cancel()
 	for name, c := range map[string]struct {
 		ctx  context.Context
-		edit func(*CleanupScratchCommand)
+		edit func(*scratchCleanup)
 		want error
 	}{
-		"no run":             {context.Background(), func(c *CleanupScratchCommand) { c.Run = nil }, errStore},
-		"cancelled":          {cancelled, func(*CleanupScratchCommand) {}, errStore},
-		"generation":         {context.Background(), func(c *CleanupScratchCommand) { c.Generation = "01" }, errInvalid},
-		"generation too big": {context.Background(), func(c *CleanupScratchCommand) { c.Generation = "9007199254740992" }, errInvalid},
-		"no native":          {context.Background(), func(c *CleanupScratchCommand) { c.Native = nil }, errStore},
-		"another generation": {context.Background(), func(c *CleanupScratchCommand) { c.Generation = "2" }, errStore},
+		"no run":             {context.Background(), func(c *scratchCleanup) { c.run = nil }, errStore},
+		"cancelled":          {cancelled, func(*scratchCleanup) {}, errStore},
+		"generation":         {context.Background(), func(c *scratchCleanup) { c.generation = "01" }, errInvalid},
+		"generation too big": {context.Background(), func(c *scratchCleanup) { c.generation = "9007199254740992" }, errInvalid},
+		"no native":          {context.Background(), func(c *scratchCleanup) { c.native = nil }, errStore},
+		"another generation": {context.Background(), func(c *scratchCleanup) { c.generation = "2" }, errStore},
 	} {
 		cmd := cleanupCommand(run, native, e)
 		c.edit(&cmd)
-		if out, err := h.v.CleanupScratch(c.ctx, cmd); out != nil || !errors.Is(err, c.want) {
+		if out, err := h.v.cleanupScratch(c.ctx, cmd); out != nil || !errors.Is(err, c.want) {
 			t.Fatal(name, out, err)
 		}
 	}
-	if _, err := h.v.CleanupScratch(context.Background(), CleanupScratchCommand{Run: run}); !errors.Is(err, ErrUnavailable) {
+	if _, err := h.v.cleanupScratch(context.Background(), scratchCleanup{run: run}); !errors.Is(err, ErrUnavailable) {
 		t.Fatal("a command without its ports")
 	}
 	if e.builds != 0 || native.scratch != 0 || released(run) {
@@ -144,14 +144,14 @@ func TestCleanupScratchRunsOnceAndReleasesOnlyAConfirmedCompletion(t *testing.T)
 			custody := &closingCustody{closeErr: c.closeErr, checkErr: c.checkErr}
 			run := h.created(t, custody)
 			native, e := &removalNative{err: c.nativeErr}, &cleanupEngineDouble{phase: c.phase, buildErr: c.buildErr, err: c.engineErr}
-			out, err := h.v.CleanupScratch(context.Background(), cleanupCommand(run, native, e))
-			if !sameFailure(err, c.want) || (out != nil && out.Response != nil) != c.response || custody.closes != c.closes || released(run) != c.released {
+			out, err := h.v.cleanupScratch(context.Background(), cleanupCommand(run, native, e))
+			if !sameFailure(err, c.want) || (out != nil) != c.response || custody.closes != c.closes || released(run) != c.released {
 				t.Fatal("outcome", out, err, custody.closes, released(run))
 			}
 			if c.closes != 0 && RunFixtureOf(run).ScratchCustody != nil {
 				t.Fatal("a custody whose close was attempted stayed with the run")
 			}
-			again, err := h.v.CleanupScratch(context.Background(), cleanupCommand(run, native, e))
+			again, err := h.v.cleanupScratch(context.Background(), cleanupCommand(run, native, e))
 			if again != nil || !errors.Is(err, errStore) || e.calls > 1 || native.scratch > 1 || custody.closes != c.closes {
 				t.Fatal("cleanup repeated", again, err)
 			}
@@ -171,9 +171,9 @@ func sameFailure(err, want error) bool {
 }
 
 func TestCleanupScratchFileRefusesWithoutItsInventory(t *testing.T) {
-	for name, edit := range map[string]func(*CleanupScratchCommand){
-		"no file native": func(c *CleanupScratchCommand) { c.FileNative = nil },
-		"no record":      func(*CleanupScratchCommand) {},
+	for name, edit := range map[string]func(*scratchCleanup){
+		"no file native": func(c *scratchCleanup) { c.fileNative = nil },
+		"no record":      func(*scratchCleanup) {},
 	} {
 		h := newHarness(t, context.Background())
 		run := h.created(t, &closingCustody{})
@@ -183,9 +183,9 @@ func TestCleanupScratchFileRefusesWithoutItsInventory(t *testing.T) {
 		})
 		native, e := &removalNative{}, &cleanupEngineDouble{phase: "completed"}
 		cmd := cleanupCommand(run, native, e)
-		cmd.FileNative = native
+		cmd.fileNative = native
 		edit(&cmd)
-		if out, err := h.v.CleanupScratch(context.Background(), cmd); out == nil || out.Response != nil || !errors.Is(err, errStore) || native.files != 0 || file.closes != 0 || released(run) {
+		if out, err := h.v.cleanupScratch(context.Background(), cmd); out != nil || !errors.Is(err, errStore) || native.files != 0 || file.closes != 0 || released(run) {
 			t.Fatal(name, out, err)
 		}
 	}

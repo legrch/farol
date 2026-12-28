@@ -79,38 +79,38 @@ func (n *fileNative) MutateScratch(_ context.Context, r store.MutationRequest, _
 	return &store.MutationReceipt{ScratchFile: mutation.DirectoryIdentity{Device: "1", Inode: string(rune('0' + n.calls))}, ScratchFileHold: hold}, nil
 }
 
-func fileCommand(t *testing.T, run *Run, operation string, edit bool, native store.ScratchBoundMutableWorkspace, c *fileConnector) MutateFileCommand {
+func fileCommand(t *testing.T, run *Run, operation string, edit bool, native store.ScratchBoundMutableWorkspace, c *fileConnector) fileMutation {
 	record := creationRecord(t)
-	return MutateFileCommand{Run: run, OperationID: operation, CallID: operation + "-call", Edit: edit, Owner: fileOwner, Valid: func(id string) bool { return id != "" && id != "bad" }, Native: native,
-		Load: func(_ context.Context, id mutation.Identity) (*mutation.State, error) {
+	return fileMutation{run: run, operation: operation, call: operation + "-call", edit: edit, owner: fileOwner, valid: func(id string) bool { return id != "" && id != "bad" }, native: native,
+		load: func(_ context.Context, id mutation.Identity) (*mutation.State, error) {
 			if id != fileOwner.identity(mutation.ScopeOwnerSettings, original) {
 				return nil, errors.New("unexpected identity")
 			}
 			return record, nil
 		},
-		Mutate: c.mutate, Invalid: invalid, Unavailable: storeUnavailable}
+		mutate: c.mutate, invalid: invalid, unavailable: storeUnavailable}
 }
 
 func TestMutateFileRefusesBeforeAnyEffect(t *testing.T) {
 	for name, c := range map[string]struct {
-		edit func(*harness, *MutateFileCommand)
+		edit func(*harness, *fileMutation)
 		want error
 	}{
-		"no run":        {func(_ *harness, c *MutateFileCommand) { c.Run = nil }, errInvalid},
-		"operation":     {func(_ *harness, c *MutateFileCommand) { c.OperationID = "bad" }, errInvalid},
-		"call":          {func(_ *harness, c *MutateFileCommand) { c.CallID = "bad" }, errInvalid},
-		"the run's own": {func(_ *harness, c *MutateFileCommand) { c.OperationID = original }, errInvalid},
-		"no native":     {func(_ *harness, c *MutateFileCommand) { c.Native = nil }, errStore},
-		"edit first":    {func(_ *harness, c *MutateFileCommand) { c.Edit = true }, errStore},
-		"no record":     {func(_ *harness, c *MutateFileCommand) { c.Load = (&fileConnector{}).noRecord }, errStore},
-		"another owner": {func(_ *harness, c *MutateFileCommand) {
-			c.Owner.ProfileID = "other"
-			c.Load = func(context.Context, mutation.Identity) (*mutation.State, error) { return creationRecord(t), nil }
+		"no run":        {func(_ *harness, c *fileMutation) { c.run = nil }, errInvalid},
+		"operation":     {func(_ *harness, c *fileMutation) { c.operation = "bad" }, errInvalid},
+		"call":          {func(_ *harness, c *fileMutation) { c.call = "bad" }, errInvalid},
+		"the run's own": {func(_ *harness, c *fileMutation) { c.operation = original }, errInvalid},
+		"no native":     {func(_ *harness, c *fileMutation) { c.native = nil }, errStore},
+		"edit first":    {func(_ *harness, c *fileMutation) { c.edit = true }, errStore},
+		"no record":     {func(_ *harness, c *fileMutation) { c.load = (&fileConnector{}).noRecord }, errStore},
+		"another owner": {func(_ *harness, c *fileMutation) {
+			c.owner.ProfileID = "other"
+			c.load = func(context.Context, mutation.Identity) (*mutation.State, error) { return creationRecord(t), nil }
 		}, errStore},
-		"no ports":   {func(_ *harness, c *MutateFileCommand) { c.Mutate = nil }, ErrUnavailable},
-		"stage held": {func(h *harness, _ *MutateFileCommand) { h.v.s.stagePending = true }, errStore},
-		"another dir": {func(h *harness, c *MutateFileCommand) {
-			EditRun(c.Run, func(f *RunFixture) { f.ScratchIdentity = mutation.DirectoryIdentity{Device: "9", Inode: "9"} })
+		"no ports":   {func(_ *harness, c *fileMutation) { c.mutate = nil }, ErrUnavailable},
+		"stage held": {func(h *harness, _ *fileMutation) { h.v.s.stagePending = true }, errStore},
+		"another dir": {func(h *harness, c *fileMutation) {
+			EditRun(c.run, func(f *RunFixture) { f.ScratchIdentity = mutation.DirectoryIdentity{Device: "9", Inode: "9"} })
 		}, errStore},
 	} {
 		h := newHarness(t, context.Background())
@@ -118,7 +118,7 @@ func TestMutateFileRefusesBeforeAnyEffect(t *testing.T) {
 		native, connector := &fileNative{}, &fileConnector{outcome: durableFile}
 		cmd := fileCommand(t, run, "write-op", false, native, connector)
 		c.edit(h, &cmd)
-		if out, err := h.v.MutateFile(context.Background(), cmd); out != nil || !errors.Is(err, c.want) {
+		if out, err := h.v.mutateFile(context.Background(), cmd); out != nil || !errors.Is(err, c.want) {
 			t.Fatal(name, out, err)
 		}
 		if connector.calls != 0 || native.calls != 0 || RunFixtureOf(run).FixtureCustody != nil {
@@ -135,8 +135,8 @@ func TestMutateFileKeepsOnlyAConfirmedFileAndEditsItOnce(t *testing.T) {
 	h := newHarness(t, context.Background())
 	run := h.created(t, &boundHold{})
 	native, connector := &fileNative{}, &fileConnector{outcome: durableFile}
-	out, err := h.v.MutateFile(context.Background(), fileCommand(t, run, "write-op", false, native, connector))
-	if err != nil || out.Outcome == nil || out.Outcome.OperationID != "write-op" {
+	out, err := h.v.mutateFile(context.Background(), fileCommand(t, run, "write-op", false, native, connector))
+	if err != nil || out == nil || out.OperationID != "write-op" {
 		t.Fatal("write", out, err)
 	}
 	write := connector.requests[0]
@@ -147,8 +147,8 @@ func TestMutateFileKeepsOnlyAConfirmedFileAndEditsItOnce(t *testing.T) {
 	if got.FixtureCustody != native.holds[0] || got.FixtureOperation != "write-op" || got.FixtureFileHash != FileHash(FileBefore) || native.holds[0].closed != 0 {
 		t.Fatal("written file not kept", got)
 	}
-	out, err = h.v.MutateFile(context.Background(), fileCommand(t, run, "edit-op", true, native, connector))
-	if err != nil || out.Outcome == nil || out.Outcome.OperationID != "edit-op" {
+	out, err = h.v.mutateFile(context.Background(), fileCommand(t, run, "edit-op", true, native, connector))
+	if err != nil || out == nil || out.OperationID != "edit-op" {
 		t.Fatal("edit", out, err)
 	}
 	edit := connector.requests[1]
@@ -160,7 +160,7 @@ func TestMutateFileKeepsOnlyAConfirmedFileAndEditsItOnce(t *testing.T) {
 		t.Fatal("edited file not kept", got)
 	}
 	for _, edit := range []bool{false, true} {
-		if again, err := h.v.MutateFile(context.Background(), fileCommand(t, run, "again", edit, native, connector)); again != nil || !errors.Is(err, errStore) || connector.calls != 2 {
+		if again, err := h.v.mutateFile(context.Background(), fileCommand(t, run, "again", edit, native, connector)); again != nil || !errors.Is(err, errStore) || connector.calls != 2 {
 			t.Fatal("a fixture mutation repeated", edit, err)
 		}
 	}
@@ -176,7 +176,7 @@ func TestMutateFileHandsTheConnectorTheRunsOwnCheck(t *testing.T) {
 		operation string
 		edit      bool
 	}{{"write-op", false}, {"edit-op", true}} {
-		if _, err := h.v.MutateFile(context.Background(), fileCommand(t, run, c.operation, c.edit, native, connector)); err != nil {
+		if _, err := h.v.mutateFile(context.Background(), fileCommand(t, run, c.operation, c.edit, native, connector)); err != nil {
 			t.Fatal(c.operation, err)
 		}
 	}
@@ -273,7 +273,7 @@ func TestMutateFileClosesAnUnconfirmedFile(t *testing.T) {
 		h := newHarness(t, context.Background())
 		run := h.created(t, &boundHold{})
 		native, connector := &fileNative{}, &fileConnector{outcome: c.outcome, err: c.err}
-		out, err := h.v.MutateFile(context.Background(), fileCommand(t, run, "write-op", false, native, connector))
+		out, err := h.v.mutateFile(context.Background(), fileCommand(t, run, "write-op", false, native, connector))
 		if !errors.Is(err, c.want) || (out != nil) != c.reply {
 			t.Fatal(name, out, err)
 		}

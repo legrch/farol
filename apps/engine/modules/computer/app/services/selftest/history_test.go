@@ -93,8 +93,8 @@ func TestListMarkersDisclosesOnlyTheWorkspacesCheckedMarkers(t *testing.T) {
 		{Binding: parentBinding(parentV4, "other", 4), Phase: mutation.SelfTestMarkerSettled},
 		{Binding: parentBinding(parentV4, "work", 4), Phase: mutation.SelfTestMarkerSettling},
 	}}
-	out, err := h.v.ListMarkers(context.Background(), ListMarkersQuery{Workspace: "work", Repository: repo, Access: l.access()})
-	if err != nil || len(out.Entries) != 2 || out.Entries[0] != repo.markers[0] || out.Entries[1] != repo.markers[2] {
+	out, err := h.v.listMarkers(context.Background(), "work", repo, l.access())
+	if err != nil || len(out) != 2 || out[0] != repo.markers[0] || out[1] != repo.markers[2] {
 		t.Fatal(out, err)
 	}
 	want := []string{"confirm", disclosed(probeID, "-st2-write", "work"), disclosed(parentV2, "-st2-write", "work"), disclosed(parentV4, "-st4-write", "work"), disclosed(probeID, "-st2-write", "work"), "confirm"}
@@ -148,16 +148,16 @@ func TestHistoryRefusesAnIncompleteInventory(t *testing.T) {
 		h := newHarness(t, context.Background())
 		l, r := &historyLog{}, &historyRepo{entries: []selftest.HistoryEntry{{Binding: parentBinding(parentV2, "work", 2), Phase: mutation.Completed}}}
 		repo := c.edit(l, r)
-		if out, err := h.v.ListHistory(context.Background(), ListHistoryQuery{Workspace: c.workspace, Repository: repo, Access: l.access()}); out != nil || !errors.Is(err, c.want) || r.reads != c.reads {
+		if out, err := h.v.listHistory(context.Background(), c.workspace, repo, l.access()); out != nil || !errors.Is(err, c.want) || r.reads != c.reads {
 			t.Fatal(name, out, err, r.reads)
 		}
 	}
 	h := newHarness(t, context.Background())
 	l, r := &historyLog{}, &historyRepo{entries: []selftest.HistoryEntry{{Binding: parentBinding(parentV2, "work", 2), Phase: mutation.Prepared}}}
-	if out, err := h.v.ListHistory(context.Background(), ListHistoryQuery{Workspace: "work", Repository: r, Access: l.access()}); err != nil || len(out.Entries) != 1 || l.calls[len(l.calls)-1] != "confirm" {
+	if out, err := h.v.listHistory(context.Background(), "work", r, l.access()); err != nil || len(out) != 1 || l.calls[len(l.calls)-1] != "confirm" {
 		t.Fatal("a checked history refused", out, err)
 	}
-	if out, err := h.v.ListHistory(context.Background(), ListHistoryQuery{Workspace: "work", Repository: r}); out != nil || !errors.Is(err, ErrUnavailable) {
+	if out, err := h.v.listHistory(context.Background(), "work", r, HistoryAccess{}); out != nil || !errors.Is(err, ErrUnavailable) {
 		t.Fatal("a listing without its access", err)
 	}
 }
@@ -189,8 +189,8 @@ func TestObserveParentDisclosesOnlyTheOriginalRecord(t *testing.T) {
 	} {
 		h := newHarness(t, context.Background())
 		l, r := &historyLog{}, &historyRepo{record: c.record, err: c.repoErr}
-		out, err := h.v.ObserveParent(context.Background(), ObserveParentQuery{Binding: c.binding, Repository: r, Access: l.access()})
-		if !errors.Is(err, c.want) || out == nil || out.Report.Status != "unknown" || r.reads != c.reads {
+		out, err := h.v.observeParent(context.Background(), c.binding, r, l.access())
+		if !errors.Is(err, c.want) || out.Status != "unknown" || r.reads != c.reads {
 			t.Fatal(name, out, err)
 		}
 		if c.want == nil && (len(l.calls) != 3 || l.calls[1] != disclosed(parentV2, "-st2-write", "work") || l.calls[2] != l.calls[1]) {

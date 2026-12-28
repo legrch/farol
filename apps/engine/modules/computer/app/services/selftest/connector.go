@@ -107,14 +107,14 @@ func (c Connector) confirm(ctx context.Context) error { return c.Confirm(ctx, c.
 // opening wires one selection to the slot as it is now: its live check, the
 // requested publication's settings authority, the repository and the slot's
 // steps.
-func (c Connector) opening(owner Scratch, workspace, operation string, publication connector.Publication) OpenExecutionCommand {
-	return OpenExecutionCommand{OperationID: operation, Workspace: workspace, Generation: publication.Generation,
-		Ready: c.joined() && c.guarded(publication),
-		Owner: c.Identity(), Valid: c.Valid,
-		Confirm:    c.confirm,
-		Authority:  func(ctx context.Context) error { return c.Authority(ctx, publication) },
-		Repository: owner.Repository, Steps: c.Steps(publication),
-		Origin: origin{slot: c.Slot, publication: publication}, Invalid: c.invalid, Unavailable: c.unavailable}
+func (c Connector) opening(owner Scratch, workspace, operation string, publication connector.Publication) connectorOpening {
+	return connectorOpening{operation: operation, workspace: workspace, generation: publication.Generation,
+		ready: c.joined() && c.guarded(publication),
+		owner: c.Identity(), valid: c.Valid,
+		confirm:    c.confirm,
+		authority:  func(ctx context.Context) error { return c.Authority(ctx, publication) },
+		repository: owner.Repository, steps: c.Steps(publication),
+		origin: origin{slot: c.Slot, publication: publication}, invalid: c.invalid, unavailable: c.unavailable}
 }
 
 // Open selects only the current already-qualified connector. It performs no
@@ -125,11 +125,7 @@ func (c Connector) Open(ctx context.Context, workspace, operation string, public
 	if owner.Service == nil {
 		return nil, c.unavailable()
 	}
-	out, err := owner.Service.OpenExecution(ctx, c.opening(owner, workspace, operation, publication))
-	if err != nil {
-		return nil, err
-	}
-	return out.Execution, nil
+	return owner.Service.openExecution(ctx, c.opening(owner, workspace, operation, publication))
 }
 
 // Select retains the original in-memory owner across duplicate calls through
@@ -140,11 +136,7 @@ func (c Connector) Select(ctx context.Context, workspace, operation string, publ
 	if owner.Service == nil {
 		return nil, c.unavailable()
 	}
-	out, err := owner.Service.SelectConnector(ctx, SelectConnectorCommand{Open: c.opening(owner, workspace, operation, publication)})
-	if err != nil {
-		return nil, err
-	}
-	return out.Execution, nil
+	return owner.Service.selectConnector(ctx, c.opening(owner, workspace, operation, publication))
 }
 
 // Reserved returns only the parent this process's original reservation
@@ -157,12 +149,11 @@ func (c Connector) Reserved(workspace, operation string, publication connector.P
 	if owner.Service == nil {
 		return nil, c.unavailable()
 	}
-	out, err := owner.Service.ReservedExecution(context.Background(), ReservedExecutionQuery{OperationID: operation, Workspace: workspace, Generation: publication.Generation,
-		Origin: origin{slot: c.Slot, publication: publication}})
+	out, err := owner.Service.reservedExecution(operation, workspace, publication.Generation, origin{slot: c.Slot, publication: publication})
 	if err != nil {
 		return nil, c.unavailable()
 	}
-	return out.Execution, nil
+	return out, nil
 }
 
 // Markers lists the workspace's markers under the slot's read lease.
@@ -171,11 +162,7 @@ func (c Connector) Markers(ctx context.Context, workspace string) ([]selftest.Ma
 		return nil, c.invalid()
 	}
 	owner := c.scratch()
-	out, err := owner.Service.ListMarkers(ctx, ListMarkersQuery{Workspace: workspace, Repository: owner.Repository, Access: c.access()})
-	if err != nil {
-		return nil, err
-	}
-	return out.Entries, nil
+	return owner.Service.listMarkers(ctx, workspace, owner.Repository, c.access())
 }
 
 // History lists the workspace's durable parents under the slot's read lease.
@@ -184,11 +171,7 @@ func (c Connector) History(ctx context.Context, workspace string) ([]selftest.Hi
 		return nil, c.invalid()
 	}
 	owner := c.scratch()
-	out, err := owner.Service.ListHistory(ctx, ListHistoryQuery{Workspace: workspace, Repository: owner.Repository, Access: c.access()})
-	if err != nil {
-		return nil, err
-	}
-	return out.Entries, nil
+	return owner.Service.listHistory(ctx, workspace, owner.Repository, c.access())
 }
 
 // Observe reads the durable parent of binding under the slot's read lease.
@@ -197,8 +180,7 @@ func (c Connector) Observe(ctx context.Context, binding mutation.SelfTestBinding
 		return selftest.Report{Status: "unknown"}, c.invalid()
 	}
 	owner := c.scratch()
-	out, err := owner.Service.ObserveParent(ctx, ObserveParentQuery{Binding: binding, Repository: owner.Repository, Access: c.access()})
-	return out.Report, err
+	return owner.Service.observeParent(ctx, binding, owner.Repository, c.access())
 }
 
 // access is the observations' access over the slot: the slot as it is now,

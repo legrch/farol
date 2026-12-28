@@ -95,11 +95,7 @@ func cancelledRead() *selftest.ShellRead {
 }
 
 func (h *harness) check(ctx context.Context, p ShellProcess, kind ShellKind) CheckShellResult {
-	out, err := h.v.CheckShell(ctx, CheckShellCommand{Process: p, Kind: kind, Operation: "check", CancelOperation: "check-cancel"})
-	if err != nil || out == nil {
-		panic("shell check refused")
-	}
-	return *out
+	return h.v.checkShell(ctx, p, kind, "check", "check-cancel")
 }
 
 func TestCheckShellPassesOnlyConfirmedOutput(t *testing.T) {
@@ -186,9 +182,9 @@ func TestCheckShellClassifiesPortFailures(t *testing.T) {
 	if out := h.check(context.Background(), &processDouble{readErr: refused}, ShellQuick); out.Status != "unknown" || out.Code != "PROCESS_REFUSED" || out.Handle != "handle" {
 		t.Fatal("a refusal after start settled the process", out)
 	}
-	out, err := h.v.CheckShell(context.Background(), CheckShellCommand{Kind: ShellQuick, Operation: "check"})
-	if err != nil || out.Status != "unknown" || out.Operation != "check" {
-		t.Fatal("check without a process", out, err)
+	out := h.v.checkShell(context.Background(), nil, ShellQuick, "check", "")
+	if out.Status != "unknown" || out.Operation != "check" {
+		t.Fatal("check without a process", out)
 	}
 }
 

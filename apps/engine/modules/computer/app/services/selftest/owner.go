@@ -49,24 +49,14 @@ const (
 // mismatch is the code of a check whose result is not the fixture's.
 const mismatch = "SELF_TEST_RESULT_MISMATCH"
 
-// NewPlanOwnerCommand selects the plan owner of one original plan over its
-// IDs, workspace and the steps of its connector slot.
-type NewPlanOwnerCommand struct {
-	IDs       IDs
-	Workspace string
-	Steps     Steps
-}
-
-// NewPlanOwnerResult is the plan owner.
-type NewPlanOwnerResult struct{ Owner PlanOwner }
-
-// NewPlanOwner returns the owner of one plan's steps. It performs no
-// effect; each step decides its own status from its effect's outcome.
-func (v *Service) NewPlanOwner(_ context.Context, cmd NewPlanOwnerCommand) (*NewPlanOwnerResult, error) {
-	if cmd.Steps == nil {
+// newPlanOwner returns the owner of one original plan's steps over its IDs,
+// workspace and the steps of its connector slot. It performs no effect; each
+// step decides its own status from its effect's outcome.
+func (v *Service) newPlanOwner(ids IDs, workspace string, steps Steps) (PlanOwner, error) {
+	if steps == nil {
 		return nil, ErrUnavailable
 	}
-	return &NewPlanOwnerResult{Owner: &planOwner{v: v, steps: cmd.Steps, workspace: cmd.Workspace, ids: cmd.IDs}}, nil
+	return &planOwner{v: v, steps: steps, workspace: workspace, ids: ids}, nil
 }
 
 // planOwner performs each step of one plan at most once; the plan calls
@@ -211,13 +201,13 @@ func (p *planOwner) Shell(ctx context.Context, kind ShellKind) selftest.Step {
 	if err != nil || process == nil {
 		return step
 	}
-	result, _ := p.v.CheckShell(ctx, CheckShellCommand{Process: process, Kind: kind, Operation: operation, CancelOperation: cancel})
+	result := p.v.checkShell(ctx, process, kind, operation, cancel)
 	step.Status, step.Code, step.Handle, step.CancelOperation, step.DescendantCleanup = result.Status, result.Code, result.Handle, result.CancelOperation, string(result.DescendantCleanup)
 	if result.Handle == "" {
 		return step
 	}
-	collection, _ := p.v.ShellCollection(ctx, ShellCollectionQuery{OperationID: operation})
-	if collection.Done == nil {
+	collection := p.v.shellCollection(operation)
+	if collection == nil {
 		step.Status = "unknown"
 		return step
 	}
@@ -225,9 +215,9 @@ func (p *planOwner) Shell(ctx context.Context, kind ShellKind) selftest.Step {
 	case <-ctx.Done():
 		step.Status = "unknown"
 		return step
-	case <-collection.Done:
+	case <-collection:
 	}
-	if settled, _ := p.v.ShellSettled(ctx, ShellSettledQuery{OperationID: operation}); !settled.Settled {
+	if !p.v.shellSettled(operation) {
 		step.Status = "unknown"
 	}
 	return step
@@ -264,7 +254,7 @@ func (p *planOwner) WorkspaceCheck(ctx context.Context, name, call string) selft
 	if run.Operation() != p.ids.Run || run.Workspace() != p.workspace {
 		return step
 	}
-	read, err := p.v.BeginRead(ctx, BeginReadCommand{Run: run, EditHash: FileHash(FileAfter)})
+	read, binding, err := p.v.beginRead(ctx, run, FileHash(FileAfter))
 	if err != nil {
 		return step
 	}
@@ -274,7 +264,7 @@ func (p *planOwner) WorkspaceCheck(ctx context.Context, name, call string) selft
 		return readFailed(name, call, err)
 	}
 	leaf := mutation.ScratchPath(p.ids.Run)
-	request := client.SelfTestCheckInput{CallID: call, WorkspaceID: p.workspace, Mismatch: mismatch, Binding: read.Binding}
+	request := client.SelfTestCheckInput{CallID: call, WorkspaceID: p.workspace, Mismatch: mismatch, Binding: binding}
 	switch name {
 	case "catalogue":
 		request.Kind = selftest.Catalogue
@@ -336,7 +326,7 @@ func (p *planOwner) read(ctx context.Context, call string) selftest.Step {
 	if !p.steps.Bound(selftest.Read) {
 		return readFailed(step.Name, call, p.steps.Unavailable())
 	}
-	read, err := p.v.BeginRead(ctx, BeginReadCommand{Run: run, EditHash: FileHash(FileAfter)})
+	read, binding, err := p.v.beginRead(ctx, run, FileHash(FileAfter))
 	if err != nil {
 		return readFailed(step.Name, call, p.steps.Unavailable())
 	}
@@ -345,7 +335,7 @@ func (p *planOwner) read(ctx context.Context, call string) selftest.Step {
 	if err := p.steps.Confirm(bounded); err != nil {
 		return readFailed(step.Name, call, err)
 	}
-	out, err := p.steps.Check(bounded, client.SelfTestCheckInput{Kind: selftest.Read, CallID: call, WorkspaceID: run.Workspace(), RelativePath: mutation.ScratchPath(run.Operation()) + "/check.txt", Binding: read.Binding})
+	out, err := p.steps.Check(bounded, client.SelfTestCheckInput{Kind: selftest.Read, CallID: call, WorkspaceID: run.Workspace(), RelativePath: mutation.ScratchPath(run.Operation()) + "/check.txt", Binding: binding})
 	if err != nil {
 		return readFailed(step.Name, call, err)
 	}

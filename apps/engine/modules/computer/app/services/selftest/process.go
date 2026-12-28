@@ -152,8 +152,7 @@ func (s *ShellCheck) Check(ctx context.Context) CheckShellResult {
 	if service == nil {
 		return CheckShellResult{Status: "unknown", Operation: s.operation}
 	}
-	out, _ := service.CheckShell(ctx, CheckShellCommand{Process: s, Kind: s.kind, Operation: s.operation, CancelOperation: s.cancelOperation})
-	return *out
+	return service.checkShell(ctx, s, s.kind, s.operation, s.cancelOperation)
 }
 
 // CheckForRun reserves this check inside the original whole-run fence and
@@ -166,9 +165,9 @@ func (s *ShellCheck) CheckForRun(ctx context.Context, run *Run) CheckShellResult
 	if service == nil || run == nil || ctx == nil || ctx.Err() != nil || s.workspace != run.Workspace() || s.operation == run.Operation() {
 		return refused
 	}
-	call, err := service.BeginShell(ctx, BeginShellCommand{Run: run, Claim: func() bool {
+	call, err := service.beginShell(ctx, run, func() bool {
 		return s.bind(&capability.SelfTestRun{Workspace: run.Workspace(), OperationID: run.Operation(), Owner: run.Owner(), Owns: service.owns(run)})
-	}})
+	})
 	if err != nil {
 		return refused
 	}

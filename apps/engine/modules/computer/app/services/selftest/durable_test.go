@@ -96,11 +96,11 @@ var v1IDs, _ = DeriveIDs(original, 1, validID)
 // at version one.
 func (h *harness) execution(t *testing.T, repo repoport.SelfTestRepository, preflight func(context.Context) error, owner PlanOwner, budget time.Duration) *Execution {
 	t.Helper()
-	out, err := h.v.NewExecution(context.Background(), NewExecutionCommand{Binding: testBinding(1), Repository: repo, Preflight: preflight, Owner: owner, Version: 1, Origin: "origin", Budget: budget})
+	out, err := h.v.newExecution(durableParent{binding: testBinding(1), repository: repo, preflight: preflight, owner: owner, version: 1, origin: "origin", budget: budget})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return out.Execution
+	return out
 }
 
 func (h *harness) parent() string { return h.v.s.Parent() }
@@ -419,7 +419,7 @@ func TestDurableRefusesWithoutItsDependencies(t *testing.T) {
 func TestNewExecutionRefusesWithoutAGate(t *testing.T) {
 	h := newHarness(t, context.Background())
 	h.v.gate = func() Gate { return nil }
-	if out, err := h.v.NewExecution(context.Background(), NewExecutionCommand{Binding: testBinding(1)}); out != nil || !errors.Is(err, ErrUnavailable) {
+	if out, err := h.v.newExecution(durableParent{binding: testBinding(1)}); out != nil || !errors.Is(err, ErrUnavailable) {
 		t.Fatal("execution without a Gate", err)
 	}
 }

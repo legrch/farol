@@ -39,88 +39,84 @@ func (v *Service) owns(r *Run) func() bool {
 	}
 }
 
-// MutateFileCommand writes, or edits, Run's fixture file once under
-// OperationID and CallID. Valid is the operation ID syntax; Native is the
-// scratch-bound native workspace; Load reads the original creation; Mutate
-// is the connector mutation; Invalid and Unavailable are the boundary's
-// refusals.
-type MutateFileCommand struct {
-	Run                  *Run
-	OperationID, CallID  string
-	Edit                 bool
-	Owner                Owner
-	Valid                func(string) bool
-	Native               store.ScratchBoundMutableWorkspace
-	Load                 func(context.Context, mutation.Identity) (*mutation.State, error)
-	Mutate               FileMutate
-	Invalid, Unavailable func() error
+// fileMutation writes, or edits, run's fixture file once under operation and
+// call. valid is the operation ID syntax; native is the scratch-bound native
+// workspace; load reads the original creation; mutate is the connector
+// mutation; invalid and unavailable are the boundary's refusals.
+type fileMutation struct {
+	run                  *Run
+	operation, call      string
+	edit                 bool
+	owner                Owner
+	valid                func(string) bool
+	native               store.ScratchBoundMutableWorkspace
+	load                 func(context.Context, mutation.Identity) (*mutation.State, error)
+	mutate               FileMutate
+	invalid, unavailable func() error
 }
 
-// MutateFileResult is the connector's outcome, nil when none is reported.
-type MutateFileResult struct{ Outcome *selftest.Outcome }
-
-// MutateFile owns one fixed fixture operation under the same run fence. Its
+// mutateFile owns one fixed fixture operation under the same run fence. Its
 // new descriptor remains private until the original terminal is durably
 // saved: only a confirmed durable completion of the expected kind and
-// digest keeps it on the run. The result can carry an outcome beside its
-// error.
-func (v *Service) MutateFile(ctx context.Context, cmd MutateFileCommand) (*MutateFileResult, error) {
-	if cmd.Invalid == nil || cmd.Unavailable == nil || cmd.Valid == nil || cmd.Load == nil || cmd.Mutate == nil {
+// digest keeps it on the run. The connector's outcome, nil when none is
+// reported, can come beside an error.
+func (v *Service) mutateFile(ctx context.Context, cmd fileMutation) (*selftest.Outcome, error) {
+	if cmd.invalid == nil || cmd.unavailable == nil || cmd.valid == nil || cmd.load == nil || cmd.mutate == nil {
 		return nil, ErrUnavailable
 	}
-	r, operation := cmd.Run, cmd.OperationID
-	if r == nil || ctx == nil || ctx.Err() != nil || !cmd.Valid(operation) || !cmd.Valid(cmd.CallID) || operation == r.operation {
-		return nil, cmd.Invalid()
+	r, operation := cmd.run, cmd.operation
+	if r == nil || ctx == nil || ctx.Err() != nil || !cmd.valid(operation) || !cmd.valid(cmd.call) || operation == r.operation {
+		return nil, cmd.invalid()
 	}
-	if cmd.Native == nil {
-		return nil, cmd.Unavailable()
+	if cmd.native == nil {
+		return nil, cmd.unavailable()
 	}
-	file, err := v.BeginFile(ctx, BeginFileCommand{Run: r, Edit: cmd.Edit, WriteHash: FileHash(FileBefore)})
+	file, err := v.beginFile(ctx, r, cmd.edit, FileHash(FileBefore))
 	if err != nil {
-		return nil, cmd.Unavailable()
+		return nil, cmd.unavailable()
 	}
 	defer file.End()
 	bounded := file.Context()
-	creation, err := cmd.Load(bounded, cmd.Owner.identity(mutation.ScopeOwnerSettings, r.operation))
+	creation, err := cmd.load(bounded, cmd.owner.identity(mutation.ScopeOwnerSettings, r.operation))
 	if err != nil {
-		return nil, cmd.Unavailable()
+		return nil, cmd.unavailable()
 	}
 	prepared, err := mutation.NewScratchCleanup(creation)
 	if err != nil {
-		return nil, cmd.Unavailable()
+		return nil, cmd.unavailable()
 	}
 	binding := prepared.Binding()
-	if binding.Creation.Identity != cmd.Owner.identity(mutation.ScopeOwnerSettings, r.operation) || binding.Creation.ComputerGeneration != file.Generation || binding.Creation.WorkspaceID != r.workspace || binding.Creation.RelativePath != mutation.ScratchPath(r.operation) || binding.Directory != file.Identity {
-		return nil, cmd.Unavailable()
+	if binding.Creation.Identity != cmd.owner.identity(mutation.ScopeOwnerSettings, r.operation) || binding.Creation.ComputerGeneration != file.generation || binding.Creation.WorkspaceID != r.workspace || binding.Creation.RelativePath != mutation.ScratchPath(r.operation) || binding.Directory != file.identity {
+		return nil, cmd.unavailable()
 	}
 	path := binding.Creation.RelativePath + "/check.txt"
 	request := selftest.FileInput{WorkspaceID: r.workspace, RelativePath: path, Content: FileBefore}
-	bound := &boundWorkspace{native: cmd.Native, binding: binding, directory: file.Directory, unavailable: cmd.Unavailable}
-	if cmd.Edit {
+	bound := &boundWorkspace{native: cmd.native, binding: binding, directory: file.directory, unavailable: cmd.unavailable}
+	if cmd.edit {
 		request = selftest.FileInput{WorkspaceID: r.workspace, RelativePath: path, Edit: true, ExpectedSHA256: FileHash(FileBefore), OldText: FileBefore, NewText: FileAfter}
-		original := file.File
-		bound.previous, bound.expected = file.Previous, &original
+		original := file.file
+		bound.previous, bound.expected = file.previous, &original
 	}
-	out, callErr := cmd.Mutate(bounded, operation, cmd.CallID, request, v.fileRun(r, &BoundWorkspace{w: bound}, request))
+	out, callErr := cmd.mutate(bounded, operation, cmd.call, request, v.fileRun(r, &BoundWorkspace{w: bound}, request))
 	if bound.previousCloseAttempted {
-		_, _ = v.DropFileCustody(ctx, DropFileCustodyCommand{Run: r})
+		_ = v.dropFileCustody(r)
 	}
 	expectedKind, expectedHash := "write", FileHash(FileBefore)
-	if cmd.Edit {
+	if cmd.edit {
 		expectedKind, expectedHash = "edit", FileHash(FileAfter)
 	}
 	confirmed := callErr == nil && out != nil && out.Phase == "completed" && out.Publication == "durable" && out.OperationID == operation && out.RelativePath == path && out.Receipt && out.ReceiptKind == expectedKind && out.AfterSHA256 == expectedHash && bound.published.Valid() && bound.custody != nil
 	if confirmed {
-		_, _ = v.KeepFile(ctx, KeepFileCommand{Run: r, Custody: bound.custody, File: bound.published, Hash: expectedHash, Operation: operation, Write: !cmd.Edit})
+		_ = v.keepFile(r, keptFile{custody: bound.custody, file: bound.published, hash: expectedHash, operation: operation, write: !cmd.edit})
 		bound.custody = nil
 	}
 	if bound.custody != nil {
 		if err := bound.custody.Close(); err != nil {
-			return nil, cmd.Unavailable()
+			return nil, cmd.unavailable()
 		}
 	}
 	if !confirmed && callErr == nil && out != nil && out.Phase == "completed" {
-		return nil, cmd.Unavailable()
+		return nil, cmd.unavailable()
 	}
-	return &MutateFileResult{Outcome: out}, callErr
+	return out, callErr
 }

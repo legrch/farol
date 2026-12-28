@@ -810,11 +810,6 @@
     {
       "code": "GO_PORT_VALUE",
       "file": "apps/engine/modules/computer/app/services/mutation/mutate.go",
-      "detail": "MutateCommand publishes repo.RunToken: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/mutation/mutate.go",
       "detail": "MutateCommand publishes store.MutableWorkspace: keep facts in domain and live objects in the constructor"
     },
     {
@@ -829,18 +824,8 @@
     },
     {
       "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/process/cancel.go",
-      "detail": "StopResult publishes client.CancelStatus: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
       "file": "apps/engine/modules/computer/app/services/process/control.go",
       "detail": "CancelCommand publishes capability.Slot: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/process/control.go",
-      "detail": "CancelResult publishes client.CancelStatus: keep facts in domain and live objects in the constructor"
     },
     {
       "code": "GO_PORT_VALUE",
@@ -851,11 +836,6 @@
       "code": "GO_PORT_VALUE",
       "file": "apps/engine/modules/computer/app/services/process/launch.go",
       "detail": "ShellCommand publishes capability.Slot: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/process/launch.go",
-      "detail": "ShellCommand publishes repo.RunToken: keep facts in domain and live objects in the constructor"
     },
     {
       "code": "GO_PORT_VALUE",
@@ -876,11 +856,6 @@
       "code": "GO_PORT_VALUE",
       "file": "apps/engine/modules/computer/app/services/process/launch.go",
       "detail": "StartCommand publishes client.Prepared: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/process/launch.go",
-      "detail": "StartCommand publishes repo.RunToken: keep facts in domain and live objects in the constructor"
     },
     {
       "code": "GO_PORT_VALUE",
@@ -949,161 +924,6 @@
     },
     {
       "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/cleanup.go",
-      "detail": "BeginCleanupCommand publishes repo.RunToken: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/cleanup.go",
-      "detail": "BeginCleanupResult publishes port.Root: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/cleanup.go",
-      "detail": "BeginCleanupResult publishes store.ScratchDirectoryCustody: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/cleanup.go",
-      "detail": "BeginCleanupResult publishes store.ScratchFileCustody: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/cleanup.go",
-      "detail": "DropCustodyCommand publishes repo.RunToken: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/create.go",
-      "detail": "CreateScratchCommand publishes capability.SelfTestEngines: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/create.go",
-      "detail": "CreateScratchCommand publishes port.Root: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/create.go",
-      "detail": "CreateScratchCommand publishes repo.RunToken: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/create.go",
-      "detail": "CreateScratchCommand publishes store.MutableWorkspace: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/create.go",
-      "detail": "CreateScratchCommand publishes store.MutationReceipt: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/create.go",
-      "detail": "CreateScratchCommand publishes store.MutationRequest: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/durable.go",
-      "detail": "NewExecutionCommand publishes repo.SelfTestRepository: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/durable.go",
-      "detail": "NewExecutionResult publishes repo.SelfTestMarkerRepository: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/file.go",
-      "detail": "BeginFileCommand publishes repo.RunToken: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/file.go",
-      "detail": "BeginFileResult publishes store.ScratchDirectoryCustody: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/file.go",
-      "detail": "BeginFileResult publishes store.ScratchFileCustody: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/file.go",
-      "detail": "DropFileCustodyCommand publishes repo.RunToken: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/file.go",
-      "detail": "KeepFileCommand publishes repo.RunToken: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/file.go",
-      "detail": "KeepFileCommand publishes store.ScratchFileCustody: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/history.go",
-      "detail": "ListHistoryQuery publishes repo.SelfTestHistoryRepository: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/history.go",
-      "detail": "ListMarkersQuery publishes repo.SelfTestMarkerHistoryRepository: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/history.go",
-      "detail": "ObserveParentQuery publishes repo.SelfTestRepository: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/mutate.go",
-      "detail": "MutateFileCommand publishes capability.SelfTestRun: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/mutate.go",
-      "detail": "MutateFileCommand publishes repo.RunToken: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/mutate.go",
-      "detail": "MutateFileCommand publishes store.ScratchBoundMutableWorkspace: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/owner.go",
-      "detail": "NewPlanOwnerCommand publishes client.SelfTestCheck: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/owner.go",
-      "detail": "NewPlanOwnerCommand publishes client.SelfTestCheckInput: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/owner.go",
-      "detail": "NewPlanOwnerCommand publishes repo.RunToken: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/read.go",
-      "detail": "BeginReadCommand publishes repo.RunToken: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/read.go",
-      "detail": "BeginReadResult publishes store.ScratchReadBinding: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/registry.go",
-      "detail": "ReservedExecutionResult publishes repo.SelfTestMarkerRepository: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
       "file": "apps/engine/modules/computer/app/services/selftest/registry.go",
       "detail": "SelectExecutionCommand publishes repo.SelfTestMarkerRepository: keep facts in domain and live objects in the constructor"
     },
@@ -1114,123 +934,8 @@
     },
     {
       "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/remove.go",
-      "detail": "CleanupScratchCommand publishes capability.SelfTestEngine: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/remove.go",
-      "detail": "CleanupScratchCommand publishes repo.RunToken: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/remove.go",
-      "detail": "CleanupScratchCommand publishes store.ScratchCleanupWorkspace: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/remove.go",
-      "detail": "CleanupScratchCommand publishes store.ScratchFileCleanupWorkspace: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/run.go",
-      "detail": "AbandonRunCommand publishes repo.RunToken: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/run.go",
-      "detail": "BeginRunResult publishes repo.RunToken: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/scratch.go",
-      "detail": "AdmitScratchCommand publishes repo.RunToken: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/scratch.go",
-      "detail": "BeginScratchCommand publishes repo.RunToken: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/scratch.go",
-      "detail": "KeepScratchCustodyCommand publishes repo.RunToken: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/scratch.go",
-      "detail": "KeepScratchCustodyCommand publishes store.ScratchDirectoryCustody: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/scratch.go",
-      "detail": "ScratchReservedQuery publishes repo.RunToken: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/select.go",
-      "detail": "OpenExecutionCommand publishes client.SelfTestCheck: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/select.go",
-      "detail": "OpenExecutionCommand publishes client.SelfTestCheckInput: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/select.go",
-      "detail": "OpenExecutionCommand publishes repo.RunToken: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/select.go",
-      "detail": "OpenExecutionCommand publishes repo.SelfTestRepository: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/select.go",
-      "detail": "OpenExecutionResult publishes repo.SelfTestMarkerRepository: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/select.go",
-      "detail": "SelectConnectorCommand publishes client.SelfTestCheck: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/select.go",
-      "detail": "SelectConnectorCommand publishes client.SelfTestCheckInput: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/select.go",
-      "detail": "SelectConnectorCommand publishes repo.RunToken: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/select.go",
-      "detail": "SelectConnectorCommand publishes repo.SelfTestRepository: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/select.go",
-      "detail": "SelectConnectorResult publishes repo.SelfTestMarkerRepository: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
       "file": "apps/engine/modules/computer/app/services/selftest/service.go",
       "detail": "ConfigureCommand publishes port.Root: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/service.go",
-      "detail": "OwnsQuery publishes repo.RunToken: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/shell.go",
-      "detail": "BeginShellCommand publishes repo.RunToken: keep facts in domain and live objects in the constructor"
     },
     {
       "code": "GO_PORT_VALUE",
