@@ -21,7 +21,9 @@ type ShellCheck struct {
 var _ ShellProcess = (*ShellCheck)(nil)
 
 // shellState is one check's process behind every copy of it; its own Gate
-// guards every field but process and cancellable.
+// guards every field but process and cancellable. The Gate is never held over a
+// call of the process's owner: that takes the ledger, under which bind takes the
+// Gate.
 type shellState struct {
 	gate                       Gate
 	process                    capability.SelfTestProcess
@@ -68,18 +70,48 @@ func (s *ShellCheck) Start(ctx context.Context) (*ShellStarted, error) {
 	if c == nil {
 		return nil, refused("PROCESS_UNAVAILABLE")
 	}
-	c.gate.Lock()
-	defer c.gate.Unlock()
-	if c.attempted {
+	run, first := c.attempt()
+	if !first {
 		return nil, refused("PROCESS_SELF_TEST_ALREADY_ATTEMPTED")
 	}
-	c.attempted = true
-	out, err := c.process.Start(ctx, c.run)
+	out, err := c.process.Start(ctx, run)
 	if err != nil {
 		return nil, err
 	}
+	c.gate.Lock()
+	defer c.gate.Unlock()
 	c.handle = out.Handle
 	return out, nil
+}
+
+// attempt spends the check's one start and answers the run it is bound to.
+func (c *shellState) attempt() (run *capability.SelfTestRun, first bool) {
+	c.gate.Lock()
+	defer c.gate.Unlock()
+	if c.attempted {
+		return nil, false
+	}
+	c.attempted = true
+	return c.run, true
+}
+
+// started is the handle of the started process, empty before it is known.
+func (c *shellState) started() string {
+	c.gate.Lock()
+	defer c.gate.Unlock()
+	return c.handle
+}
+
+// cancel spends the check's one cancellation and answers the handle it is of,
+// empty where there is nothing to cancel.
+func (c *shellState) cancel() string {
+	c.gate.Lock()
+	defer c.gate.Unlock()
+	if !c.cancellable || c.handle == "" || c.cancelAttempted {
+		return ""
+	}
+	c.cancelAttempted = true
+	return c.handle
 }
 
 // Read reads the started process from offset zero of each stream, under
@@ -89,12 +121,11 @@ func (s *ShellCheck) Read(ctx context.Context) (*ShellRead, error) {
 	if c == nil {
 		return nil, refused("PROCESS_UNAVAILABLE")
 	}
-	c.gate.Lock()
-	defer c.gate.Unlock()
-	if c.handle == "" {
+	handle := c.started()
+	if handle == "" {
 		return nil, refused("PROCESS_UNAVAILABLE")
 	}
-	return c.process.Read(ctx, c.handle)
+	return c.process.Read(ctx, handle)
 }
 
 // Cancel cancels a cancellable check's started process at most once, under
@@ -105,13 +136,11 @@ func (s *ShellCheck) Cancel(ctx context.Context) (*ShellCancelled, error) {
 	if c == nil {
 		return nil, refused("PROCESS_UNAVAILABLE")
 	}
-	c.gate.Lock()
-	defer c.gate.Unlock()
-	if !c.cancellable || c.handle == "" || c.cancelAttempted {
+	handle := c.cancel()
+	if handle == "" {
 		return nil, refused("PROCESS_UNAVAILABLE")
 	}
-	c.cancelAttempted = true
-	return c.process.Cancel(ctx, c.handle)
+	return c.process.Cancel(ctx, handle)
 }
 
 // Check runs the service's shell check over this one process. A connector

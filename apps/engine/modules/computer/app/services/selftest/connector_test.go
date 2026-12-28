@@ -150,6 +150,32 @@ func TestConnectorWithoutItsBoundaryRefuses(t *testing.T) {
 	}
 }
 
+// One missing part of the boundary is no boundary: nothing of the root is read.
+func TestConnectorWithAPartOfItsBoundaryHasNoOwner(t *testing.T) {
+	whole := boundary()
+	for name, breaks := range map[string]func(*Boundary){
+		"valid":       func(b *Boundary) { b.Valid = nil },
+		"gate":        func(b *Boundary) { b.Gate = nil },
+		"invalid":     func(b *Boundary) { b.Invalid = nil },
+		"unavailable": func(b *Boundary) { b.Unavailable = nil },
+		"failure":     func(b *Boundary) { b.Failure = nil },
+	} {
+		part, reads := whole, 0
+		breaks(&part)
+		slot := guardedSlot()
+		c := Connector{Boundary: part, Slot: slot, Joined: func() bool { return true },
+			Scratch: func() Scratch { reads++; return Scratch{Service: &Service{}} }}
+		steps := c.Steps(slot.publication)
+		_, open := c.Open(context.Background(), "work", "op", slot.publication)
+		_, created := c.CreateScratch(context.Background(), nil, "op", "work", slot.publication)
+		_, cleaned := c.CleanupScratch(context.Background(), nil, slot.publication)
+		_, markers := c.Markers(context.Background(), "work")
+		if reads != 0 || steps.Selected() || steps.Routed() || open == nil || created == nil || cleaned == nil || markers == nil || steps.Unavailable() == nil {
+			t.Fatal(name, reads, open, created, cleaned, markers)
+		}
+	}
+}
+
 func TestSelectionTakesTheCurrentSlotOncePerCall(t *testing.T) {
 	var calls []string
 	refusal, held := errors.New("no slot"), guardedSlot()

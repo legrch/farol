@@ -29,15 +29,15 @@ func (s liveSteps) Routed() bool {
 }
 
 func (s liveSteps) Confirm(ctx context.Context) error {
-	return s.connector.Failure(s.connector.confirm(ctx))
+	return s.connector.failure(s.connector.confirm(ctx))
 }
 
-func (s liveSteps) Unavailable() error { return s.connector.Failure(s.connector.unavailable()) }
+func (s liveSteps) Unavailable() error { return s.connector.failure(s.connector.unavailable()) }
 
 func (s liveSteps) CreateScratch(ctx context.Context, run *Run, operation, workspace string) (*client.SelfTestOutcome, error) {
 	out, err := s.connector.CreateScratch(ctx, run, operation, workspace, s.publication)
 	if err != nil {
-		return nil, s.connector.Failure(err)
+		return nil, s.connector.failure(err)
 	}
 	if out == nil {
 		return nil, nil
@@ -48,7 +48,7 @@ func (s liveSteps) CreateScratch(ctx context.Context, run *Run, operation, works
 func (s liveSteps) Mutate(ctx context.Context, run *Run, operation, call string, edit bool) (*client.SelfTestOutcome, error) {
 	out, err := s.connector.MutateFixture(ctx, run, operation, call, edit)
 	if err != nil {
-		return nil, s.connector.Failure(err)
+		return nil, s.connector.failure(err)
 	}
 	return out, nil
 }
@@ -56,7 +56,7 @@ func (s liveSteps) Mutate(ctx context.Context, run *Run, operation, call string,
 func (s liveSteps) Observe(ctx context.Context, operation, workspace, path string) (*client.SelfTestOutcome, error) {
 	out, err := s.connector.Files.Observe(ctx, operation, workspace, path)
 	if err != nil {
-		return nil, s.connector.Failure(err)
+		return nil, s.connector.failure(err)
 	}
 	return out, nil
 }
@@ -64,7 +64,7 @@ func (s liveSteps) Observe(ctx context.Context, operation, workspace, path strin
 func (s liveSteps) Cleanup(ctx context.Context, run *Run) (*client.SelfTestOutcome, error) {
 	out, err := s.connector.CleanupScratch(ctx, run, s.publication)
 	if err != nil {
-		return nil, s.connector.Failure(err)
+		return nil, s.connector.failure(err)
 	}
 	if out == nil {
 		return nil, nil

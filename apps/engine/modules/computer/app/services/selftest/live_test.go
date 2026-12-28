@@ -15,7 +15,7 @@ func TestStepsSelectionAndRouteFollowTheSlot(t *testing.T) {
 	slot := guardedSlot()
 	publication := slot.publication
 	service := &Service{}
-	c := Connector{Slot: slot, Scratch: func() Scratch { return Scratch{Service: service} }}
+	c := Connector{Boundary: boundary(), Slot: slot, Scratch: func() Scratch { return Scratch{Service: service} }}
 	steps := c.Steps(publication)
 	if !steps.Selected() || !steps.Routed() {
 		t.Fatal("current slot refused")

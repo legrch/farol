@@ -66,10 +66,16 @@ func (v *Service) CleanupScratch(ctx context.Context, cmd CleanupScratchCommand)
 	}
 	var out *client.SelfTestRemoval
 	defer func() {
-		cleanup.Finish(out != nil && out.Phase == string(mutation.Completed) && out.Publication == "durable")
+		cleanup.Finish(removed(out, err))
 	}()
 	out, err = v.cleanup(ctx, cmd, cleanup, generation)
 	return &CleanupScratchResult{Response: out}, err
+}
+
+// removed reports a cleanup whose completed terminal is stored. A response beside
+// an error proves nothing.
+func removed(out *client.SelfTestRemoval, err error) bool {
+	return err == nil && out != nil && out.Phase == string(mutation.Completed) && out.Publication == "durable"
 }
 
 func (v *Service) cleanup(ctx context.Context, cmd CleanupScratchCommand, cleanup *BeginCleanupResult, generation uint64) (*client.SelfTestRemoval, error) {
@@ -80,9 +86,6 @@ func (v *Service) cleanup(ctx context.Context, cmd CleanupScratchCommand, cleanu
 	engine, err := cmd.Engine(bounded, generation)
 	if err != nil {
 		return nil, err
-	}
-	durable := func(out *client.SelfTestRemoval, err error) bool {
-		return err == nil && out != nil && out.Phase == string(mutation.Completed) && out.Publication == "durable"
 	}
 	if cleanup.HasFile {
 		if cmd.FileNative == nil {
@@ -102,7 +105,7 @@ func (v *Service) cleanup(ctx context.Context, cmd CleanupScratchCommand, cleanu
 		if worker.closeAttempted {
 			_, _ = v.DropCustody(ctx, DropCustodyCommand{Run: run, File: true})
 		}
-		if durable(out, err) && !worker.closed {
+		if removed(out, err) && !worker.closed {
 			return nil, cmd.Unavailable()
 		}
 		return out, err
@@ -114,7 +117,7 @@ func (v *Service) cleanup(ctx context.Context, cmd CleanupScratchCommand, cleanu
 		// unknown. Never close that same descriptor a second time at shutdown.
 		_, _ = v.DropCustody(ctx, DropCustodyCommand{Run: run})
 	}
-	if durable(out, err) && !worker.closed {
+	if removed(out, err) && !worker.closed {
 		return nil, cmd.Unavailable()
 	}
 	return out, err

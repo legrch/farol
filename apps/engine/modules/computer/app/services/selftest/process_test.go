@@ -3,6 +3,7 @@ package selftest
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
@@ -19,6 +20,8 @@ type commandsDouble struct {
 	runs                        []*capability.SelfTestRun
 	startErr, readErr, cancelEr error
 	handles                     []string
+	// during runs inside each call.
+	during func()
 }
 
 func (p *commandsDouble) Select(command client.SelfTestCommand) (capability.SelfTestProcess, bool) {
@@ -28,6 +31,7 @@ func (p *commandsDouble) Select(command client.SelfTestCommand) (capability.Self
 
 func (p *commandsDouble) Start(_ context.Context, run *capability.SelfTestRun) (*client.SelfTestShellStarted, error) {
 	p.starts++
+	p.inside()
 	p.runs = append(p.runs, run)
 	if p.startErr != nil {
 		return nil, p.startErr
@@ -37,6 +41,7 @@ func (p *commandsDouble) Start(_ context.Context, run *capability.SelfTestRun) (
 
 func (p *commandsDouble) Read(_ context.Context, handle string) (*client.SelfTestShellRead, error) {
 	p.reads++
+	p.inside()
 	p.handles = append(p.handles, handle)
 	if p.readErr != nil {
 		return nil, p.readErr
@@ -46,11 +51,18 @@ func (p *commandsDouble) Read(_ context.Context, handle string) (*client.SelfTes
 
 func (p *commandsDouble) Cancel(_ context.Context, handle string) (*client.SelfTestShellCancelled, error) {
 	p.cancels++
+	p.inside()
 	p.handles = append(p.handles, handle)
 	if p.cancelEr != nil {
 		return nil, p.cancelEr
 	}
 	return &client.SelfTestShellCancelled{Status: CancelRequested}, nil
+}
+
+func (p *commandsDouble) inside() {
+	if p.during != nil {
+		p.during()
+	}
 }
 
 func shellConnector(slot *slotFake, p *commandsDouble) Connector {
@@ -195,6 +207,27 @@ func TestShellStartsAndCancelsItsOriginalProcessOnce(t *testing.T) {
 		if shellCode(t, call()).Code != "PROCESS_UNAVAILABLE" {
 			t.Fatal("zero shell")
 		}
+	}
+}
+
+// The owner of the commands takes the ledger, and a check is bound to its run
+// under the ledger. Neither may wait for the other's lock.
+func TestShellHoldsNoLockOverItsOwner(t *testing.T) {
+	p := &commandsDouble{}
+	s := newShell(t, p, ShellCancel)
+	var bound []bool
+	p.during = func() { bound = append(bound, s.bind(&capability.SelfTestRun{})) }
+	if _, err := s.Start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Read(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Cancel(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(bound, []bool{false, false, false}) || p.starts != 1 || p.cancels != 1 {
+		t.Fatal("a started check was bound", bound, p.starts, p.cancels)
 	}
 }
 

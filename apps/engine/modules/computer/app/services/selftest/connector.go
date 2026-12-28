@@ -24,6 +24,20 @@ type Boundary struct {
 	Failure func(error) error
 }
 
+// complete reports a boundary that can judge every request. Without one a
+// Connector has no owners, so it refuses before any effect.
+func (b Boundary) complete() bool {
+	return b.Valid != nil && b.Gate != nil && b.Invalid != nil && b.Unavailable != nil && b.Failure != nil
+}
+
+// failure classifies err where there is a class for it.
+func (b Boundary) failure(err error) error {
+	if b.Failure == nil {
+		return err
+	}
+	return b.Failure(err)
+}
+
 func (b Boundary) invalid() error {
 	if b.Invalid == nil {
 		return ErrUnavailable
@@ -72,13 +86,13 @@ type origin struct {
 }
 
 func (c Connector) scratch() Scratch {
-	if c.Scratch == nil {
+	if c.Scratch == nil || !c.complete() {
 		return Scratch{}
 	}
 	return c.Scratch()
 }
 
-func (c Connector) joined() bool { return c.Joined != nil && c.Joined() }
+func (c Connector) joined() bool { return c.complete() && c.Joined != nil && c.Joined() }
 
 func (c Connector) present() bool { return c.Slot != nil && c.Slot.Present() }
 
