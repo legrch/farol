@@ -11,6 +11,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/store"
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/updater"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/move"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/route"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/repos/codec"
@@ -279,7 +280,7 @@ func (r *runtime) classify(err error, effected bool) error {
 		return nil
 	}
 	if f, ok := err.(*release.HelperRecoveryFailure); ok && f != nil {
-		if !boundedCode(f.Code) || f.Phase != "refused" {
+		if !updater.Code(f.Code) || f.Phase != "refused" {
 			return fail("internal", true, effected || f.Uncertain, err)
 		}
 		copy := *f
@@ -290,7 +291,7 @@ func (r *runtime) classify(err error, effected bool) error {
 		return fail("canceled", false, effected, err)
 	}
 	if f, ok := err.(*move.Failure); ok && f != nil {
-		if !boundedCode(f.Code) {
+		if !updater.Code(f.Code) {
 			return fail("internal", true, effected || f.Uncertain, err)
 		}
 		return fail(f.Code, f.Internal, f.Uncertain, err)
@@ -314,18 +315,6 @@ func (r *runtime) classify(err error, effected bool) error {
 	}
 	// An opaque wrapper/join never inherits a nested refusal classification.
 	return fail("internal", true, effected, err)
-}
-
-func boundedCode(code string) bool {
-	if len(code) == 0 || len(code) > 80 || code[0] < 'a' || code[0] > 'z' {
-		return false
-	}
-	for _, c := range code[1:] {
-		if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '_') {
-			return false
-		}
-	}
-	return true
 }
 
 func (r *runtime) fence(ctx context.Context) error {
