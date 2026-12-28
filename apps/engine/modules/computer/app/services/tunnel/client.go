@@ -10,45 +10,18 @@ import (
 )
 
 var (
-	_ capability.StartSamples = (*Adapter)(nil)
-	// The owner a start runs is the one owner of this adapter.
-	_ capability.StartTunnel = client.Tunnel(nil)
+	// The owner a start runs is the one owner of this service.
+	_ capability.StartTunnel  = client.Tunnel(nil)
+	_ capability.StartTunnel  = Client{}
+	_ capability.StartSamples = Client{}
 )
 
-// Owner is the one tunnel owner of this host, for a start in this process. It is
-// the owner the desktop's calls reach, so a backend never has two tunnels.
-func (a *Adapter) Owner(host Host) (client.Tunnel, error) {
-	owner, code := a.use(host)
-	if code != "" {
-		return nil, failure.New(failure.Refused, code)
-	}
-	return owner, nil
-}
-
-// Sample probes the running transport once and judges it as computer.tunnel.observe
-// does. No sample is taken for a caller that stopped waiting: a probe it cut
-// short says nothing about the runtime.
-func (a *Adapter) Sample(ctx context.Context, runtimeGeneration string) (connector.Verdict, bool) {
-	if ctx.Err() != nil {
-		return "", false
-	}
-	a.mutex.Lock()
-	owner := a.owner
-	a.mutex.Unlock()
-	ready := owner != nil && owner.Ready(ctx)
-	if ctx.Err() != nil {
-		return "", false
-	}
-	_, verdict := sampled(a.state(owner), runtimeGeneration, ready)
-	return connector.Verdict(value(verdict)), true
-}
-
-// Client is the tunnel as a start in this process runs it, over the adapter that
+// Client is the tunnel as a start in this process runs it, over the service that
 // the backend joins after its composition. Its owner is built by the first call
 // that needs one, for the host the desktop named; until then nothing runs.
 type Client struct {
-	// Adapter answers the backend's one adapter, nil where none was joined.
-	Adapter func() *Adapter
+	// Service answers the backend's one service, nil where none was joined.
+	Service func() *Service
 	// Host names the host; false until it is known.
 	Host func() (Host, bool)
 	// Unowned is the Stop before any owner was built: a client that was left may
@@ -56,18 +29,17 @@ type Client struct {
 	Unowned func() error
 }
 
-var (
-	_ capability.StartTunnel  = Client{}
-	_ capability.StartSamples = Client{}
-)
-
 func (c Client) owner() (client.Tunnel, error) {
-	adapter := c.Adapter()
+	service := c.Service()
 	host, known := c.Host()
-	if adapter == nil || !known {
+	if service == nil || !known {
 		return nil, failure.New(failure.Refused, unusable)
 	}
-	return adapter.Owner(host)
+	owner, code := service.use(host)
+	if code != "" {
+		return nil, failure.New(failure.Refused, code)
+	}
+	return owner, nil
 }
 
 // Probe asks a file for its version and command surface.
@@ -118,14 +90,14 @@ func (c Client) Start(ctx context.Context, start client.TunnelStart) (*client.Tu
 // Stop ends the tunnel. Without an owner there is none to end, and Unowned
 // answers for one that was left.
 func (c Client) Stop() error {
-	adapter := c.Adapter()
-	if adapter == nil {
+	service := c.Service()
+	if service == nil {
 		return nil
 	}
-	adapter.mutex.Lock()
-	adapter.stops++
-	owner := adapter.owner
-	adapter.mutex.Unlock()
+	service.mutex.lock()
+	service.stops++
+	owner := service.owner
+	service.mutex.unlock()
 	switch {
 	case owner != nil:
 		return owner.Stop()
@@ -151,26 +123,29 @@ func (c Client) Left(ctx context.Context) error {
 
 // Closing says that the tunnel is about to be ended, or is not after all.
 func (c Client) Closing(closing bool) {
-	adapter := c.Adapter()
-	if adapter == nil {
-		return
-	}
-	adapter.mutex.Lock()
-	owner := adapter.owner
-	adapter.mutex.Unlock()
-	if owner != nil {
+	if owner := c.Service().held(); owner != nil {
 		owner.Closing(closing)
 	}
 }
 
 // State is the owner's observation, from memory.
-func (c Client) State() client.TunnelState { return c.Adapter().State() }
+func (c Client) State() client.TunnelState {
+	owner := c.Service().held()
+	if owner == nil {
+		return client.TunnelState{}
+	}
+	return owner.State()
+}
 
 // Sample probes the running transport once.
 func (c Client) Sample(ctx context.Context, runtimeGeneration string) (connector.Verdict, bool) {
-	adapter := c.Adapter()
-	if adapter == nil {
+	service := c.Service()
+	if service == nil {
 		return "", false
 	}
-	return adapter.Sample(ctx, runtimeGeneration)
+	sample, err := service.Sample(ctx, SampleQuery{Runtime: runtimeGeneration})
+	if err != nil {
+		return "", false
+	}
+	return sample.Verdict, sample.Taken
 }

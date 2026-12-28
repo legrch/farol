@@ -1,0 +1,193 @@
+syntax = "proto3";
+
+package farol.computer.v1;
+
+import "method/v1/name.proto";
+
+option go_package = "github.com/legrch/farol/gen/computer/v1;computerv1";
+
+// The connector's tunnel client as the desktop reads it: a probe of a file that
+// may become the client, and the state of the running one. No method configures,
+// starts or stops a client.
+//
+// api/desktop/v1/schema.json decides which bodies are admitted. A message has
+// the name of its shape there, without "Computer", and the same JSON fields.
+//
+// Both methods are reads.
+service TunnelService {
+  // Asks a file for its version, for the choice of a new client. It answers with
+  // a job, whose end an observation takes.
+  rpc Probe(TunnelProbe) returns (TunnelJob) {
+    option (farol.method.v1.outer_name) = "computer.tunnel.probe";
+  }
+  // Answers the state with what was asked for. It may wait for the next item, so
+  // it is served beside the other calls.
+  rpc Observe(TunnelObserve) returns (TunnelObservation) {
+    option (farol.method.v1.outer_name) = "computer.tunnel.observe";
+  }
+}
+
+// Where the desktop keeps the connector, and what the client is given as HOME
+// and TMPDIR.
+message TunnelHost {
+  string root = 1;
+  string home = 2;
+  string temp = 3;
+}
+
+message TunnelProbe {
+  TunnelHost host = 1;
+  string executable_path = 2;
+  // The discovery the pick came from, which the file must still match.
+  optional string expected_path = 3;
+  optional string expected_sha256 = 4;
+}
+
+message TunnelJob {
+  uint64 job = 1;
+}
+
+message TunnelObserve {
+  // Takes the next item, the end of a job or a report, and waits a little for one.
+  optional bool next = 1;
+  // Names a runtime: the owner's health check of it, which is judged. Nothing
+  // else of the body then counts.
+  optional string ready = 2;
+  optional bool health = 3;
+  optional bool polling = 4;
+}
+
+// How the client itself ended. An exit that was not seen has neither a code nor
+// a signal.
+message TunnelExit {
+  bool exited = 1;
+  optional int32 code = 2;
+  optional string signal = 3;
+}
+
+// Of two states the higher revision is the later one.
+message TunnelState {
+  bool running = 1;
+  // An unknown effect now forbids to configure, start and stop.
+  bool unresolved = 2;
+  optional string runtime_generation = 3;
+  TunnelExit exit = 4;
+  // How many Stops were received.
+  uint64 stops = 5;
+  uint64 revision = 6;
+}
+
+message ConnectorControlHealthDetails {
+  optional uint64 last_attempt_millis = 1;
+  optional uint64 last_success_millis = 2;
+  optional uint64 last_error_millis = 3;
+  optional uint64 next_retry_millis = 4;
+  uint64 consecutive_failures = 5;
+  // Seconds are decimals of at most nine places, without an exponent.
+  string current_poll_age_seconds = 6;
+  string configured_wait_seconds = 7;
+  string effective_wait_seconds = 8;
+  string deadline_seconds = 9;
+  optional string failure_category = 10;
+  optional uint32 http_status = 11;
+}
+
+message ConnectorControlHealth {
+  string status = 1;
+  string state = 2;
+  bool limited = 3;
+  optional uint64 observed_at_millis = 4;
+  ConnectorControlHealthDetails details = 5;
+}
+
+message ConnectorDeliveryHealthDetails {
+  uint64 in_progress = 1;
+  uint64 attempts = 2;
+  uint64 retries = 3;
+  uint64 accepted = 4;
+  uint64 completed = 5;
+  uint64 terminal_failures = 6;
+  optional uint64 last_accepted_millis = 7;
+  optional uint64 last_completed_millis = 8;
+  optional uint64 last_failure_millis = 9;
+  string disposition = 10;
+  optional string failure_category = 11;
+  optional uint32 http_status = 12;
+}
+
+message ConnectorDeliveryHealth {
+  string status = 1;
+  string state = 2;
+  bool limited = 3;
+  optional uint64 observed_at_millis = 4;
+  ConnectorDeliveryHealthDetails details = 5;
+}
+
+// What the client says of its own health. It is never authority.
+message ConnectorHealthSnapshot {
+  uint64 snapshot_at_millis = 1;
+  string runtime_instance_id = 2;
+  uint64 runtime_started_at_millis = 3;
+  string runtime_lifecycle = 4;
+  bool runtime_limited = 5;
+  bool live = 6;
+  bool ready = 7;
+  bool truncated = 8;
+  ConnectorControlHealth control_plane = 9;
+  ConnectorDeliveryHealth response_delivery = 10;
+}
+
+// One health read of the running tunnel. Without a snapshot it says only which
+// instance it was for: the read gave nothing, or nothing that can be shown.
+message TunnelHealth {
+  string runtime_generation = 1;
+  string expected_instance_id = 2;
+  ConnectorHealthSnapshot snapshot = 3;
+}
+
+// The client's own poll counters. An absent one was not reported.
+message ConnectorPollingSamples {
+  optional uint64 cycles = 1;
+  optional uint64 errors = 2;
+  optional uint64 last_success_millis = 3;
+}
+
+message TunnelPolling {
+  string runtime_generation = 1;
+  ConnectorPollingSamples samples = 2;
+}
+
+// The end of one job. A probe that ended well names the client.
+message TunnelDone {
+  uint64 job = 1;
+  string status = 2;
+  optional string code = 3;
+  optional string canonical_path = 4;
+  optional string sha256 = 5;
+  optional string version = 6;
+}
+
+// One diagnostic of one tunnel's lifetime. It changes nothing.
+message TunnelReport {
+  string source = 1;
+  string event = 2;
+  string code = 3;
+  string state = 4;
+  string phase = 5;
+  string runtime_generation = 6;
+  optional int32 exit_code = 7;
+  optional string signal = 8;
+  bool forced = 9;
+}
+
+message TunnelObservation {
+  TunnelState state = 1;
+  // Ready and verdict are of a check alone.
+  optional bool ready = 2;
+  optional string verdict = 3;
+  TunnelHealth health = 4;
+  TunnelPolling polling = 5;
+  // The next item, one of the two at most.
+  TunnelDone done = 6;
+  TunnelReport report = 7;
+}

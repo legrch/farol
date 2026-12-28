@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -18,6 +19,10 @@ import (
 // with no profile, key or home.
 
 const probeCommandTimeout = 5 * time.Second
+
+// longestVersion is what an answer and the saved settings hold of a version. A
+// longer one is refused here: the end of a probe that no answer can carry is lost.
+const longestVersion = 256
 
 // probePath lets a script client find its interpreter where installers put it.
 const probePath = "/opt/homebrew/bin:/usr/local/bin:" + safePath
@@ -49,6 +54,9 @@ func (s *Supervisor) Probe(ctx context.Context, selected client.TunnelSelection)
 	canonical, digest, err := pin(selected.Path)
 	if err != nil {
 		return nil, err
+	}
+	if !utf8.ValidString(canonical) {
+		return nil, errSelectionInvalid
 	}
 	if expected := selected.Expected; expected != nil && (expected.Path != canonical || expected.SHA256 != digest) {
 		return nil, errSelectionStale
@@ -103,7 +111,7 @@ func parseVersion(stdout, stderr string) string {
 		return ""
 	}
 	found := versionText.FindStringSubmatch(said[0])
-	if found == nil {
+	if found == nil || len(found[1]) > longestVersion {
 		return ""
 	}
 	if _, build, ok := strings.Cut(found[1], "+"); ok && found[2] != "" && build != found[2] {

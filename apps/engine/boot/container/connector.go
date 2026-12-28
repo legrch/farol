@@ -18,6 +18,7 @@ import (
 	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	resumesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/resume"
+	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	auditdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/audit"
 	authoritydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/authority"
 	connectiondesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connection"
@@ -30,7 +31,6 @@ import (
 	selftestdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/selftest"
 	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
 	startdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/start"
-	tunneldesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/tunnel"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 	recoverypeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peer/continuity"
@@ -162,10 +162,10 @@ type connectionOwners struct {
 	// that was left.
 	reserving  authoritydesktop.Reservation
 	starting   lateStarts
-	client     tunneldesktop.Client
+	client     tunnelsvc.Client
 	connection *connectionsvc.Service
-	// judge is connection as the tunnel's route asks it, nil without one.
-	judge      tunneldesktop.Judge
+	// judge is connection as the tunnel's owner asks it, nil without one.
+	judge      computercapability.TunnelJudge
 	authority  authoritydesktop.Calls
 	codexRoute *routesvc.Service
 	// log is the operations log of this backend.
@@ -212,11 +212,29 @@ func (r *nativeRuntime) startConnection(area *authorityArea) {
 		Receipts: r.launch.receipts, Desktop: area.facts, Timers: systemclock.System{}, BuildID: r.buildID, Now: time.Now, NewID: folderdesktop.NewID,
 		CommandsEnded: func(ctx context.Context, within time.Duration) bool { return r.connector.CommandsEnded(ctx, within) },
 	})
-	r.judge = r.connection
+	r.judge = tunnelJudge{r.connection}
 	r.authority = area.calls(r.connectionCommanded)
 	r.codexRoute = area.codexRoutes(r.connectionCommanded)
 	// A settled read of the settings waits for a change under way too.
 	r.document.Changing = func() bool { return reservation.Held(context.Background()) }
+}
+
+// tunnelJudge is the connection's owner as the tunnel's asks it.
+type tunnelJudge struct{ connection *connectionsvc.Service }
+
+func (j tunnelJudge) Client(ctx context.Context, probed bool) (*computercapability.TunnelAdmission, error) {
+	answer, err := j.connection.Client(ctx, connectionsvc.ClientQuery{Probed: probed})
+	return (*computercapability.TunnelAdmission)(answer), err
+}
+
+func (j tunnelJudge) Admit(ctx context.Context, runtime string) (*computercapability.TunnelAdmission, error) {
+	answer, err := j.connection.Admit(ctx, connectionsvc.AdmitQuery{Runtime: runtime})
+	return (*computercapability.TunnelAdmission)(answer), err
+}
+
+func (j tunnelJudge) Judge(ctx context.Context, sample connectordomain.HealthSample) (*computercapability.TunnelJudgement, error) {
+	answer, err := j.connection.Judge(ctx, connectionsvc.JudgeCommand{Sample: sample})
+	return (*computercapability.TunnelJudgement)(answer), err
 }
 
 // connectionMoved ends the waits of the window: a file mark moved.
@@ -234,6 +252,12 @@ func (r *nativeRuntime) connectionCommanded(ctx context.Context, answered bool) 
 // no connector: the tunnel ends with its own owner.
 func closeConnection(s *connectionsvc.Service) error {
 	_, err := s.Close(context.Background(), connectionsvc.CloseCommand{})
+	return err
+}
+
+// closeTunnel ends the tunnel client and joins its calls.
+func closeTunnel(s *tunnelsvc.Service) error {
+	_, err := s.Close(context.Background(), tunnelsvc.CloseCommand{})
 	return err
 }
 
@@ -313,7 +337,7 @@ func (r *nativeRuntime) settleStop(ctx context.Context, proven bool) (bool, erro
 // left unknown. Where the client's end is not confirmed the store stays held
 // until this process ends, which also closes the pipe of the client's anchor.
 func (r *nativeRuntime) releaseStore() error {
-	err := lifetime.Owned(r.tunnel, (*tunneldesktop.Adapter).Close)()
+	err := lifetime.Owned(r.tunnel, closeTunnel)()
 	if err != nil {
 		return err
 	}

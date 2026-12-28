@@ -32,11 +32,11 @@ import (
 	fencesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/fence"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
+	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/command/launch"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	policydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/policy"
 	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
-	tunneldesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/tunnel"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
@@ -82,7 +82,7 @@ type owners struct {
 	claims                   computercapability.CheckClaims
 	folders                  *foldersvc.Service
 	folderAdmissions         folderrpc.Admissions
-	tunnel                   *tunneldesktop.Adapter
+	tunnel                   *tunnelsvc.Service
 	mutationStore            *mutationrepo.Repository
 	stageOwner               *stageinfra.Owner
 	handoffRepo              *handoffrepo.Repository

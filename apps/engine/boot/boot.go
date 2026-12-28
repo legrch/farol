@@ -11,6 +11,7 @@ import (
 	inspectioncommand "github.com/legrch/farol/apps/engine/modules/chat/command/inspection"
 	recoverycommand "github.com/legrch/farol/apps/engine/modules/chat/command/recovery"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/run"
+	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	evidencecommand "github.com/legrch/farol/apps/engine/modules/computer/command/evidence"
 	hostcommand "github.com/legrch/farol/apps/engine/modules/computer/command/host"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/command/launch"
@@ -49,19 +50,20 @@ func serve(ctx context.Context, profileID string, launch *launchcommand.Launch[*
 		return err
 	}
 	generation := hex.EncodeToString(bytes[:])
-	tasks, err := container.TaskMethods()
-	if err != nil {
-		return err
-	}
 	tunnel := container.Tunnel()
 	// The anchor ends the tunnel's group when this process ends, however it
 	// ends; closing also joins the calls under way.
 	defer func() {
 		// A failed close joins the result and hides nothing that came before.
-		if err := tunnel.Close(); err != nil {
+		_, err := tunnel.Close(context.Background(), tunnelsvc.CloseCommand{})
+		if err != nil {
 			result = errors.Join(result, err)
 		}
 	}()
+	own, err := container.ServeMethods(tunnel)
+	if err != nil {
+		return err
+	}
 	// As NewNativeRuntime composes it, joined with the tunnel before it serves.
 	compose := func(ctx context.Context, launch launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Config], generation string) (launchcommand.Application[map[string]envelope.Method], error) {
 		runtime, err := container.NewNativeRuntime(ctx, launch, generation, BuildID)
@@ -72,7 +74,7 @@ func serve(ctx context.Context, profileID string, launch *launchcommand.Launch[*
 		return runtime, nil
 	}
 	return launchcommand.Host(ctx, launch, generation, compose, func(native map[string]envelope.Method) error {
-		methods, err := envelope.Merge(tasks, tunnel.Methods(), native)
+		methods, err := envelope.Merge(own, native)
 		if err != nil {
 			return errors.New("native_method_conflict")
 		}

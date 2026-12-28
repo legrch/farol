@@ -1,0 +1,48 @@
+// Package tunnel is the typed inbound adapter of the connector's tunnel client:
+// the computer.tunnel.* methods over its one owner. The desktop reads the client
+// and probes a file. It configures, starts and stops none.
+//
+// A refused answer says that the call changed nothing. An unknown one says that
+// it may have.
+package tunnel
+
+import (
+	"context"
+
+	"connectrpc.com/connect/v2"
+	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
+	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
+	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/invocation"
+	"github.com/legrch/netgex/rpc"
+)
+
+// Owner is the owner of the tunnel as the desktop reaches it.
+type Owner interface {
+	Probe(context.Context, service.ProbeCommand) (*service.ProbeResult, error)
+	Observe(context.Context, service.ObserveQuery) (*service.ObserveResult, error)
+	Check(context.Context, service.CheckQuery) (*service.CheckResult, error)
+}
+
+var _ Owner = (*service.Service)(nil)
+
+// Server holds the one owner of the tunnel.
+type Server struct{ owner Owner }
+
+// New returns the server over owner.
+func New(owner Owner) *Server { return &Server{owner: owner} }
+
+// Register puts the methods on server. That publishes none: boot lists the
+// procedures it opens.
+func (s *Server) Register(server *connect.Server) {
+	computerv1connect.RegisterTunnelServiceHandler(server, s)
+}
+
+// Methods are the desktop methods of the opened ones. An observation may wait for
+// the next item, so it runs beside the other calls; probes keep their order.
+func Methods(opened map[string]rpc.Method) map[string]envelope.Method {
+	return invocation.Opened(opened, map[string]invocation.Served{
+		"computer.tunnel.probe":   probing.Read(refusal),
+		"computer.tunnel.observe": observing.Read(refusal).Beside(),
+	})
+}

@@ -11,6 +11,7 @@ import (
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	hostapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/host"
 	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
+	tunnelapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	checkrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/check"
 	connectionrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/connection"
 	custodyrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/custody"
@@ -18,6 +19,7 @@ import (
 	folderrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/folder"
 	hostrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/host"
 	launchrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/launch"
+	tunnelrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/tunnel"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -157,6 +159,21 @@ func Launch(lifetime *lifecyclesvc.Service, fence *fencesvc.Service, held *fence
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{envelope.When(held != nil, func() map[string]envelope.Method { return launchrpc.Methods(opened) })}
+		},
+	}
+}
+
+// Tunnel is the connector's tunnel client as the desktop reads it. Every serve
+// has it, one without a launch too.
+func Tunnel(tunnel *tunnelapp.Service) invocation.Group {
+	return invocation.Group{
+		Register: func(server *connect.Server) { tunnelrpc.New(tunnel).Register(server) },
+		Procedures: []string{
+			computerv1connect.TunnelServiceProbeProcedure,
+			computerv1connect.TunnelServiceObserveProcedure,
+		},
+		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
+			return []map[string]envelope.Method{tunnelrpc.Methods(opened)}
 		},
 	}
 }

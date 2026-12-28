@@ -17,6 +17,7 @@ import (
 	execution "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
+	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	processct "github.com/legrch/farol/apps/engine/modules/computer/contracts/process"
 	publicationct "github.com/legrch/farol/apps/engine/modules/computer/contracts/publication"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
@@ -74,14 +75,14 @@ import (
 	"github.com/legrch/farol/pkg/profile"
 )
 
-// TaskMethods is the Task half of the serve registry: model policy, model
-// catalogue and the search for Codex. They need no native runtime, so a
-// launch-less serve registers them too.
-func TaskMethods() (map[string]envelope.Method, error) {
+// ServeMethods is the part of the serve registry that needs no native runtime, so
+// a launch-less serve has it too: Task's model policy, model catalogue and search
+// for Codex, and the desktop's calls of tunnel.
+func ServeMethods(tunnel *tunnelsvc.Service) (map[string]envelope.Method, error) {
 	decoder := modelnative.JSONDecoder{}
 	service := modelapp.New(decoder, modelnative.SHA256Digester{}, []string{"codex"})
 	methods := model.Methods(modelct.New(service), modelct.NewCatalogue(modelapp.NewCatalogue(service, decoder)))
-	typed, err := invocation.Open(bind.Codex(codexDiscovery()))
+	typed, err := invocation.Open(bind.Codex(codexDiscovery()), bind.Tunnel(tunnel))
 	if err != nil {
 		return nil, err
 	}

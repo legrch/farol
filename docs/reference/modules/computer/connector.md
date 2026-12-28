@@ -533,9 +533,10 @@ Computer generation and the launch folder. Each
 call has its own bound, the publication and the closing included, and what is
 composed returns when its context ends. The one exception is the publication
 effects gate, whose wait no context ends.
-`desktop/tunnel` answers the tunnel and sample ports: `Owner` is the one tunnel
-owner its desktop calls reach, and `Sample` judges one probe as its observation
-does, taking none for a caller that stopped waiting. `desktop/lifecycle` answers
+`app/services/tunnel` holds the one tunnel owner and answers the tunnel and sample
+ports with `Client`: it reaches the owner that the desktop calls reach, and its
+`Sample` judges one probe as the health check does, taking none for a caller that
+stopped waiting. `desktop/lifecycle` answers
 the lifecycle port over `app/services/lifecycle` with `Owner`. The launch root's
 one [receipt store](#launch-root-owners) is the receipt port. The
 original Stop owner of `app/services/connector` is the record of stops, and
@@ -1450,7 +1451,8 @@ Open points, none guessed at meanwhile:
 
 ### The desktop calls
 
-`apps/engine/modules/computer/desktop/tunnel` serves `computer.tunnel.{observe,probe}`; the
+`apps/engine/modules/computer/rpc/tunnel` serves `computer.tunnel.{observe,probe}`
+over `app/services/tunnel`; the
 configuration, the check, the start and the stop of the client are Go's own, in
 process, and no wire method asks for them. A probe answers with a job; `observe` with `next`
 takes its result, or a lifecycle report, from a queue, and every answer carries the

@@ -211,3 +211,27 @@ type ConnectionKeys interface {
 	// slot, and runs to its end whatever becomes of ctx.
 	Configure(context.Context, KeyChange) KeyAnswer
 }
+
+// TunnelAdmission is the code that refuses what was asked of the tunnel, empty
+// where it is admitted.
+type TunnelAdmission struct{ Refused string }
+
+// TunnelJudgement is the code of what a sample found, empty for a healthy
+// transport. Evidence says that the sample is about the runtime: a refusal
+// without it says nothing.
+type TunnelJudgement struct {
+	Refused  string
+	Evidence bool
+}
+
+// TunnelJudge is the connection's owner as the tunnel's owner asks it. It decides
+// over the saved settings what the desktop may ask of the tunnel and what a
+// sample says.
+type TunnelJudge interface {
+	// Client judges the choice of a client. Probed says that its file was asked
+	// already.
+	Client(ctx context.Context, probed bool) (*TunnelAdmission, error)
+	// Admit judges a health check before anything is sampled.
+	Admit(ctx context.Context, runtime string) (*TunnelAdmission, error)
+	Judge(context.Context, connector.HealthSample) (*TunnelJudgement, error)
+}

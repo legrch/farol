@@ -1,0 +1,88 @@
+package tunnel
+
+import (
+	"errors"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+)
+
+// done waits for the result of the job a call answered.
+func (s *served) done(probed *ProbeResult) Done {
+	s.t.Helper()
+	if probed.Refused != "" || probed.Job == 0 {
+		s.t.Fatal(probed)
+	}
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); {
+		if got := s.observe(ObserveQuery{Next: true}).Done; got != nil {
+			if got.Job != probed.Job {
+				s.t.Fatal("another job", got.Job, probed.Job)
+			}
+			return *got
+		}
+	}
+	s.t.Fatal("no result")
+	return Done{}
+}
+
+func TestALongCallAnswersAJobAndDeliversThroughTheQueue(t *testing.T) {
+	s := serve(t)
+	probed := s.done(s.probe(ProbeCommand{Host: host, Selection: client.TunnelSelection{Path: "/picked"}}))
+	if probed.End != EndOK || probed.Probed.Executable.Path != "/client" || probed.Probed.Version != "1.0.0" || s.owner.selected[0].Expected != nil {
+		t.Fatal(probed)
+	}
+	expected := client.TunnelExecutable{Path: "/client", SHA256: "digest"}
+	s.done(s.probe(ProbeCommand{Host: host, Selection: client.TunnelSelection{Path: "/client", Expected: &expected}}))
+	if got := s.owner.selected[1].Expected; got == nil || *got != expected {
+		t.Fatal(got)
+	}
+	if calls := s.owner.said(); !slices.Equal(calls, []string{"probe", "probe"}) || s.builds != 1 {
+		t.Fatal(calls, s.builds)
+	}
+}
+
+// A client is chosen only where the connection's owner admits it: before its file
+// is run and once more after it. A lost answer admits nothing.
+func TestAChoiceOfAClientIsJudgedAroundItsProbe(t *testing.T) {
+	picked := ProbeCommand{Host: host, Selection: client.TunnelSelection{Path: "/picked"}}
+	for name, row := range map[string]struct {
+		judge judge
+		code  string
+	}{
+		"an unknown outcome": {judge{before: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN"}, "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN"},
+		"a lost answer":      {judge{fails: errors.New("lost")}, "SETTINGS_UNAVAILABLE"},
+	} {
+		s := serve(t)
+		*s.judge = row.judge
+		// It binds the backend to no host either: a start may still name another.
+		if got := s.probe(picked); got.Refused != row.code || got.Job != 0 || len(s.owner.said()) != 0 || s.builds != 0 {
+			t.Errorf("%s: %+v after %v, %d owners", name, got, s.owner.said(), s.builds)
+		}
+	}
+	s := serve(t)
+	s.judge.after = "CONNECTOR_STOP_REQUIRED"
+	if done := s.done(s.probe(picked)); done.End != EndRefused || done.Code != "CONNECTOR_STOP_REQUIRED" || done.Probed != (client.TunnelProbed{}) {
+		t.Fatalf("%+v", done)
+	}
+}
+
+func TestAFailureKeepsItsClass(t *testing.T) {
+	for _, c := range []struct {
+		err  error
+		end  End
+		code string
+	}{
+		{failure.New(failure.Refused, "CONNECTOR_ALREADY_RUNNING"), EndRefused, "CONNECTOR_ALREADY_RUNNING"},
+		{failure.New(failure.Unavailable, "CONNECTOR_BUSY"), EndRefused, "CONNECTOR_BUSY"},
+		{failure.New(failure.Unknown, "CONNECTOR_CONFIGURE_OUTCOME_UNKNOWN"), EndUnknown, "CONNECTOR_CONFIGURE_OUTCOME_UNKNOWN"},
+		{failure.New(failure.Failed, "CONNECTOR_DOCTOR_FAILED"), EndFailed, "CONNECTOR_DOCTOR_FAILED"},
+		{errors.New("unclassified /private/text"), EndUnknown, ""},
+	} {
+		if got := ended(c.err); got.End != c.end || got.Code != c.code {
+			t.Error(c.err, got)
+		}
+	}
+}

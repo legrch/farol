@@ -5,15 +5,16 @@ import (
 	"testing"
 	"time"
 
-	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/pkg/clock"
 )
 
 func TestQueueGivesItemsInOrderAndOnce(t *testing.T) {
-	q := newQueue()
+	q := newQueue(clock.System{})
 	if got := q.take(context.Background(), time.Millisecond); got != (item{}) {
 		t.Fatal("an item from an empty queue", got)
 	}
-	first, second := &wire.ComputerTunnelDone{Job: "1"}, &wire.ComputerTunnelReport{Source: "connector-tunnel"}
+	first, second := &Done{Job: 1}, &client.TunnelReport{Source: "connector-tunnel"}
 	q.push(item{done: first})
 	q.push(item{report: second})
 	for _, want := range []item{{done: first}, {report: second}, {}} {
@@ -24,10 +25,10 @@ func TestQueueGivesItemsInOrderAndOnce(t *testing.T) {
 }
 
 func TestQueueWakesAWaiter(t *testing.T) {
-	q := newQueue()
+	q := newQueue(clock.System{})
 	taken := make(chan item)
 	go func() { taken <- q.take(context.Background(), time.Minute) }()
-	done := &wire.ComputerTunnelDone{Job: "1"}
+	done := &Done{Job: 1}
 	q.push(item{done: done})
 	if got := <-taken; got.done != done {
 		t.Fatal(got)
