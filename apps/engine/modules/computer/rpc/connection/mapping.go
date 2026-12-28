@@ -1,0 +1,80 @@
+package connection
+
+import (
+	"strings"
+	"time"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
+	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	computerv1 "github.com/legrch/farol/gen/computer/v1"
+)
+
+var statuses = map[service.Status]string{service.Done: "done", service.Refused: "refused", service.Unknown: "unknown"}
+
+// text is a string of a file or a process as a message holds it.
+func text(held string) string { return strings.ToValidUTF8(held, "\uFFFD") }
+
+func optional(held string) *string {
+	if held == "" {
+		return nil
+	}
+	held = text(held)
+	return &held
+}
+
+// millis is a time as the wire spells it, absent where there is none.
+func millis(at time.Time) *int64 {
+	if at.IsZero() {
+		return nil
+	}
+	spelled := at.UnixMilli()
+	return &spelled
+}
+
+// proven is a flag the wire carries only where it holds.
+func proven(holds bool) *bool {
+	if !holds {
+		return nil
+	}
+	return &holds
+}
+
+func attempt(held *capability.ConnectionAttempt) *computerv1.ConnectorAttempt {
+	if held == nil {
+		return nil
+	}
+	return &computerv1.ConnectorAttempt{RequestId: text(held.RequestID), OperationId: text(held.OperationID), Unknown: held.Unknown}
+}
+
+func evidence(held *capability.ConnectionEvidence) *computerv1.ConnectorEvidence {
+	if held == nil {
+		return nil
+	}
+	return &computerv1.ConnectorEvidence{RuntimeGeneration: text(held.RuntimeGeneration),
+		ComputerGeneration: held.ComputerGeneration, BuildId: text(held.BuildID)}
+}
+
+func binding(held connector.Binding) *computerv1.ConnectorBinding {
+	return &computerv1.ConnectorBinding{BuildId: text(held.BuildID), ProfileId: text(held.ProfileID),
+		BackendGeneration: text(held.BackendGeneration), RuntimeId: text(held.RuntimeID),
+		ConnectorGeneration: text(held.ConnectorGeneration)}
+}
+
+// session is nil where none was opened in this run.
+func session(held connector.Session) *computerv1.ConnectorSession {
+	if held == (connector.Session{}) {
+		return nil
+	}
+	return &computerv1.ConnectorSession{Binding: binding(held.Binding), Open: held.Open, Ended: optional(string(held.Ended))}
+}
+
+func restarts(taken connector.Restarts) []*computerv1.ConnectorRestart {
+	told := make([]*computerv1.ConnectorRestart, 0, len(taken))
+	for _, at := range taken {
+		if at > 0 {
+			told = append(told, &computerv1.ConnectorRestart{AtMillis: uint64(at)})
+		}
+	}
+	return told
+}
