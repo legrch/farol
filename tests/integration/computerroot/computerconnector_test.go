@@ -7,6 +7,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/legrch/farol/apps/engine/boot/bind"
+	selftestdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/selftest"
+	"github.com/legrch/farol/pkg/invocation"
+	"maps"
 	"path/filepath"
 	"reflect"
 	"runtime"
@@ -60,7 +64,15 @@ func (s *computerConnector) Methods() map[string]envelope.Method {
 	if s == nil {
 		return nil
 	}
-	return s.root.selfTest(s.Connector).Beside(s.Connector.Methods())
+	typed, err := invocation.Open(bind.SelfTest(true, container.SelfTestSelection(func() selftestdesktop.Join[*connectordesktop.Slot, connectordesktop.SlotPort] {
+		return s.root.selfTest(s.Connector)
+	})))
+	if err != nil {
+		panic(err)
+	}
+	methods := s.Connector.Methods()
+	maps.Copy(methods, typed)
+	return methods
 }
 
 // mutations is the root's mutation owner as the connector reads it now.

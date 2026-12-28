@@ -18,6 +18,7 @@ import (
 	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	resumesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/resume"
+	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	auditdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/audit"
 	authoritydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/authority"
@@ -145,6 +146,12 @@ func ConnectorSelfTest(held rootinfra.Root, root *publication.Service, connector
 			Shell: func(config selftestdesktop.ShellConfig) selftestdesktop.Process {
 				return selftestinfra.NewShell(selftestinfra.ShellConfig(config))
 			}}}}
+}
+
+// SelfTestSelection selects the slot of one self-test request from the self-test
+// that join gives then.
+func SelfTestSelection(join func() selftestdesktop.Join[*connectordesktop.Slot, connectordesktop.SlotPort]) func(context.Context) (*selftestsvc.Slot, error) {
+	return func(ctx context.Context) (*selftestsvc.Slot, error) { return join().Select(ctx) }
 }
 
 // connectionOwners are the owners of the connection's life and of the

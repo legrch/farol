@@ -1,8 +1,11 @@
+// Package selftest is the Computer desktop side of the connector self-test:
+// it joins the self-test service to the current connector slot, its route, its
+// shell and its owner. The desktop methods are served by rpc/selftest, which
+// boot gives the slot selected here.
 package selftest
 
 import (
 	"context"
-	"maps"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
@@ -15,7 +18,6 @@ import (
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/pkg/envelope"
 )
 
 // Host is one connector as the self-test reads it over a slot of type S, whose
@@ -64,12 +66,6 @@ func IdentityOf(identity func() repo.PublicationIdentity) func() selftestsvc.Own
 	}
 }
 
-// Beside adds the self-test methods to the connector's own host-pipe methods.
-func (j Join[S, P]) Beside(methods map[string]envelope.Method) map[string]envelope.Method {
-	maps.Copy(methods, j.Methods())
-	return methods
-}
-
 // Over is the self-test over slot. Everything is read from the root when called;
 // a connector without its root has only the slot, which refuses.
 func (j Join[S, P]) Over(slot S) Connector {
@@ -90,17 +86,15 @@ func (j Join[S, P]) Over(slot S) Connector {
 	return c
 }
 
-// Methods are the six self-test methods over the connector's current slot,
-// selected once per request.
-func (j Join[S, P]) Methods() map[string]envelope.Method {
-	return SelfTest{Slot: func(ctx context.Context) (*Slot, error) {
-		out, err := j.Sessions.SelfTestSlot(ctx, session.SelfTestSlotQuery{})
-		if err != nil {
-			return nil, err
-		}
-		// The session service only ever hands out its own slots.
-		return j.Over(out.Slot.(S)).Operations(), nil
-	}}.Methods()
+// Select is the operations of the connector's current slot, selected for one
+// request.
+func (j Join[S, P]) Select(ctx context.Context) (*selftestsvc.Slot, error) {
+	out, err := j.Sessions.SelfTestSlot(ctx, session.SelfTestSlotQuery{})
+	if err != nil {
+		return nil, err
+	}
+	// The session service only ever hands out its own slots.
+	return j.Over(out.Slot.(S)).Operations(), nil
 }
 
 // Selectable is one slot's route as the workspace checks select over it.
