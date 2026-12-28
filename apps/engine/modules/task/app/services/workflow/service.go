@@ -70,30 +70,6 @@ type view struct {
 	records  map[string]wf.Record
 }
 
-func validRecord(r wf.Record, taskID, operationID, action string) bool {
-	if !r.Found {
-		return r == (wf.Record{})
-	}
-	if r.TaskID != taskID || r.OperationID != operationID || r.Action != action ||
-		(r.State != wf.ReceiptKnown && r.State != wf.ReceiptUnknown && r.State != wf.ReceiptRefused) {
-		return false
-	}
-	if r.State != wf.ReceiptKnown {
-		return true
-	}
-	codex := wf.ID(r.Reference.ThreadID) && wf.ID(r.Reference.TurnID) && r.Reference.SessionID == "" && r.Reference.InvocationID == ""
-	claude := wf.ID(r.Reference.SessionID) && wf.ID(r.Reference.InvocationID) && r.Reference.ThreadID == "" && r.Reference.TurnID == ""
-	if !codex && !claude {
-		return false
-	}
-	if action == "deliver" {
-		return true
-	}
-	if action == "cancel" {
-		return r.CancelRequested && r.Outcome == wf.Running
-	}
-	return r.Outcome == wf.Running || r.Outcome == wf.Completed || r.Outcome == wf.Failed || r.Outcome == wf.Cancelled || r.Outcome == wf.NeedsInput
-}
 func (s *Service) outcome(r wf.Record, expectation wf.Output) wf.Outcome {
 	o := wf.Outcome{State: wf.Unknown, CancelRequested: r.CancelRequested}
 	if r.State == wf.ReceiptUnknown {
@@ -121,7 +97,7 @@ func (s *Service) read(ctx context.Context, plan wf.Plan, mode wf.Mode) view {
 	v := view{map[string]wf.Outcome{}, map[string]string{}, map[string]wf.Record{}}
 	for _, step := range plan.Steps {
 		r, err := s.tasks.Read(ctx, step.TaskID, step.OperationID)
-		if err != nil || !validRecord(r, step.TaskID, step.OperationID, "create") {
+		if err != nil || !r.Answers(step.TaskID, step.OperationID, "create") {
 			v.outcomes[step.ID] = wf.Outcome{State: wf.Unknown}
 			continue
 		}
@@ -143,7 +119,7 @@ func (s *Service) read(ctx context.Context, plan wf.Plan, mode wf.Mode) view {
 			// Retained original operation, rather than provider ACK, is final evidence.
 			// Task's durable observation updates this operation before a successor runs.
 			latest, err := s.tasks.Read(ctx, step.TaskID, step.OperationID)
-			if err != nil || !validRecord(latest, step.TaskID, step.OperationID, "create") || !latest.Found || latest.State != wf.ReceiptKnown || latest.Reference != r.Reference || latest.Outcome != observed.Outcome || latest.Output != observed.Output {
+			if err != nil || !latest.Answers(step.TaskID, step.OperationID, "create") || !latest.Found || latest.State != wf.ReceiptKnown || latest.Reference != r.Reference || latest.Outcome != observed.Outcome || latest.Output != observed.Output {
 				v.outcomes[step.ID] = wf.Outcome{State: wf.Unknown}
 				continue
 			}
@@ -160,7 +136,7 @@ func (s *Service) read(ctx context.Context, plan wf.Plan, mode wf.Mode) view {
 		}
 		// Cancellation is a separate operation; a requested ACK isn't terminal.
 		cancellation, err := s.tasks.Read(ctx, step.TaskID, step.CancelOperationID)
-		if err != nil || !validRecord(cancellation, step.TaskID, step.CancelOperationID, "cancel") {
+		if err != nil || !cancellation.Answers(step.TaskID, step.CancelOperationID, "cancel") {
 			o := v.outcomes[step.ID]
 			o.CancelRequested = true
 			v.outcomes[step.ID] = o
@@ -179,7 +155,7 @@ func (s *Service) report(ctx context.Context, p wf.Plan, v view) wf.Report {
 		row := wf.WorkflowProgress{StepID: step.ID, TaskID: step.TaskID, OperationID: step.OperationID, State: o.State, Accepted: o.Accepted, CancelRequested: false, Cancellation: wf.CancellationPending, Delivery: wf.DeliveryPending}
 		cancel, cancelErr := s.tasks.Read(ctx, step.TaskID, step.CancelOperationID)
 		switch {
-		case cancelErr != nil || !validRecord(cancel, step.TaskID, step.CancelOperationID, "cancel"):
+		case cancelErr != nil || !cancel.Answers(step.TaskID, step.CancelOperationID, "cancel"):
 			row.Cancellation = wf.CancellationUnknown
 		case cancel.Found && cancel.State == wf.ReceiptKnown:
 			original, found := v.records[step.ID]
@@ -196,7 +172,7 @@ func (s *Service) report(ctx context.Context, p wf.Plan, v view) wf.Report {
 		}
 		r, err := s.tasks.Read(ctx, step.TaskID, step.DeliveryOperationID)
 		switch {
-		case err != nil || !validRecord(r, step.TaskID, step.DeliveryOperationID, "deliver"):
+		case err != nil || !r.Answers(step.TaskID, step.DeliveryOperationID, "deliver"):
 			row.Delivery = wf.DeliveryUnknown
 		case r.Found && r.State == wf.ReceiptKnown:
 			// A delivery receipt is independent from the child completion receipt.

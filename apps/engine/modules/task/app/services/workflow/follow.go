@@ -48,7 +48,7 @@ func (s *Service) Follow(ctx context.Context, req FollowCommand) (*FollowResult,
 	if request.Resume {
 		action = "resume"
 	}
-	if err != nil || !validRecord(prior, step.TaskID, request.OperationID, action) {
+	if err != nil || !prior.Answers(step.TaskID, request.OperationID, action) {
 		return nil, wf.ErrWorkflowUnknown
 	}
 	if prior.Found {
@@ -58,11 +58,11 @@ func (s *Service) Follow(ctx context.Context, req FollowCommand) (*FollowResult,
 		return &FollowResult{Record: prior}, wf.ErrWorkflowState
 	}
 	old, err := s.tasks.Read(ctx, step.TaskID, step.OperationID)
-	if err != nil || !validRecord(old, step.TaskID, step.OperationID, "create") || !old.Found || old.State != wf.ReceiptKnown || (old.Outcome != wf.Completed && old.Outcome != wf.Failed && old.Outcome != wf.Cancelled) {
+	if err != nil || !old.Answers(step.TaskID, step.OperationID, "create") || !old.Found || old.State != wf.ReceiptKnown || (old.Outcome != wf.Completed && old.Outcome != wf.Failed && old.Outcome != wf.Cancelled) {
 		return nil, wf.ErrWorkflowState
 	}
 	delivered, err := s.tasks.Read(ctx, step.TaskID, step.DeliveryOperationID)
-	if err != nil || !validRecord(delivered, step.TaskID, step.DeliveryOperationID, "deliver") || !delivered.Found || delivered.State != wf.ReceiptKnown || delivered.Reference != old.Reference {
+	if err != nil || !delivered.Answers(step.TaskID, step.DeliveryOperationID, "deliver") || !delivered.Found || delivered.State != wf.ReceiptKnown || delivered.Reference != old.Reference {
 		return nil, wf.ErrWorkflowState
 	}
 	called := false
@@ -76,7 +76,7 @@ func (s *Service) Follow(ctx context.Context, req FollowCommand) (*FollowResult,
 		result, effectErr = s.tasks.Followup(ctx, request)
 		return effectErr
 	})
-	if err != nil || !called || !result.Found || !validRecord(result, step.TaskID, request.OperationID, action) {
+	if err != nil || !called || !result.Found || !result.Answers(step.TaskID, request.OperationID, action) {
 		return nil, wf.ErrWorkflowUnknown
 	}
 	return &FollowResult{Record: result}, nil
@@ -121,7 +121,7 @@ func (s *Service) ReadFollowup(ctx context.Context, req ReadFollowupQuery) (*Rea
 		action = "resume"
 	}
 	r, err := s.tasks.Read(ctx, step.TaskID, operationID)
-	if err != nil || !validRecord(r, step.TaskID, operationID, action) {
+	if err != nil || !r.Answers(step.TaskID, operationID, action) {
 		return nil, wf.ErrWorkflowUnknown
 	}
 	return &ReadFollowupResult{Record: r}, nil

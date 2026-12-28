@@ -112,7 +112,7 @@ func (s *Service) Tick(ctx context.Context, req TickCommand) (*TickResult, error
 			}
 			remaining--
 			started = append(started, id)
-			if err != nil || !r.Found || !validRecord(r, step.TaskID, step.OperationID, "create") {
+			if err != nil || !r.Found || !r.Answers(step.TaskID, step.OperationID, "create") {
 				v.outcomes[id] = wf.Outcome{State: wf.Unknown}
 				continue
 			}
