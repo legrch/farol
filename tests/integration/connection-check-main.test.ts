@@ -38,25 +38,6 @@ import {
   guidedSettingsFixture,
 } from "../fixtures/guided-onboarding.ts";
 
-// These cases end when the page's wait does: the window that keeps reading the
-// receipt after it is covered by the runner's own tests, and here would only
-// make every unconfirmed case wait it out.
-vi.mock("../../apps/desktop/connector/connection.ts", async (original) => {
-  const actual =
-    await original<
-      typeof import("../../apps/desktop/connector/connection.ts")
-    >();
-  return {
-    ...actual,
-    runExplicitConnectionCheck: (
-      ...values: Parameters<typeof actual.runExplicitConnectionCheck>
-    ) =>
-      actual.runExplicitConnectionCheck(values[0], values[1], values[2], {
-        receiptWaitMs: 0,
-      }),
-  };
-});
-
 // Execute the ACTUAL connector check and verify modules, plus
 // actual coordinator/readiness/parser seams. Go IPC, Electron and Settings persistence are scripted ports here;
 // native Store and real public socket qualification remain separate gates.
@@ -102,6 +83,8 @@ function fixture(mode: "bootstrap" | "status" = "bootstrap", empty = false) {
   settings.setup.connect.outcomeUnknown = false;
   settings.setup.journey.dismissed = true; // historical setup completion is not current attachment
   const events: string[] = [];
+  // Without the connector's call the engine settles the check as unknown at the
+  // first read after the Send.
   let phase: ComputerCheckObserveResponse["phase"] = "claimed";
   let first = true,
     receiptAvailable = false;
@@ -238,39 +221,37 @@ function fixture(mode: "bootstrap" | "status" = "bootstrap", empty = false) {
             ? "dispatch_intent"
             : input.stage === "sent"
               ? "send_acknowledged"
-              : input.stage === "confirm"
-                ? "verified"
-                : input.stage === "refuse"
-                  ? "refused_before_send"
-                  : "outcome_unknown";
+              : "refused_before_send";
         if (input.stage === "dispatch" && mode === "status")
           armedCheckId = checkId;
         return {
           operationId: originalId,
           phase,
           sendAuthorized: input.stage === "dispatch",
-          ...(phase === "verified" ? { receiptDigest: digest } : {}),
-          ...(input.stage === "confirm"
-            ? { attachment: "recorded" as const }
-            : {}),
         };
       },
     ),
     observeConnectionCheck: vi.fn(
-      async (): Promise<ComputerCheckObserveResponse> => ({
-        operationId: originalId,
-        phase,
-        ...(phase === "claimed"
-          ? {}
-          : { mode, ...(mode === "status" ? { checkId } : {}) }),
-        ...(phase === "verified" ? { receiptDigest: digest } : {}),
-        delivery: "not_recorded",
-        receiptAvailable,
-      }),
+      async (): Promise<ComputerCheckObserveResponse> => {
+        if (phase === "send_acknowledged")
+          phase = receiptAvailable ? "verified" : "outcome_unknown";
+        return {
+          operationId: originalId,
+          phase,
+          ...(phase === "claimed"
+            ? {}
+            : { mode, ...(mode === "status" ? { checkId } : {}) }),
+          ...(phase === "verified"
+            ? { receiptDigest: digest, attachment: "recorded" }
+            : {}),
+          delivery: "not_recorded",
+          settling: phase === "dispatch_intent",
+        };
+      },
     ),
   };
   const snapshot = () => ({ status: "ready" as const, settings });
-  // Go records the attachment with the confirm; this process shows it.
+  // Go records the attachment before it ends the check; this process shows it.
   const refresh = vi.fn(async () => {
     events.push("settings");
     expect(phase).toBe("verified");
@@ -490,7 +471,7 @@ it("Setup verification keeps its main browser route while a task is selected", a
   // No task browser is available: Setup must retain its own route.
   expect(await f.runSetup()).toMatchObject({ ok: true });
   expect(f.sends()).toBe(1);
-  // Go recorded with its confirm: this process asks for no record.
+  // Go recorded the attachment itself: this process asks for no record.
   expect(f.published()).toBe(1);
   expect(f.custody).not.toHaveBeenCalledWith("attach", expect.anything());
 });
@@ -555,9 +536,7 @@ it.each([false, true])(
       f.events.indexOf("temporary-document"),
     );
     expect(f.events.indexOf("dispatch")).toBeLessThan(f.events.indexOf("send"));
-    expect(f.events.indexOf("confirm")).toBeLessThan(
-      f.events.indexOf("settings"),
-    );
+    expect(f.events.indexOf("sent")).toBeLessThan(f.events.indexOf("settings"));
     const input = f.core.prepareConnectionCheck.mock.calls[0]![0];
     expect(input.challenge).toBe(
       f.settings.connectors.secureMcp.challenge!.value,

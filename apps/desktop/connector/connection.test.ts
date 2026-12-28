@@ -4,7 +4,6 @@ import {
   runExplicitConnectionCheck,
   ConnectionCheckRefusal,
   connectionCheckDigest,
-  CONNECTION_CHECK_RECEIPT_WAIT_MS,
   type ConnectionCheckBrowser,
   type ConnectionCheckTiming,
 } from "./connection.ts";
@@ -30,7 +29,10 @@ function fixture(mode: "bootstrap" | "status" = "bootstrap") {
   const events: string[] = [];
   let phase: ComputerCheckObserveResponse["phase"] = "claimed";
   let fingerprint: string | null = null;
+  // The engine of the check: what it holds of the connector's receipt, and
+  // whether it gave the receipt up.
   let proof = false;
+  let gaveUp = false;
   let sends = 0;
   let lost = false;
   const prepared: ComputerCheckPrepareResponse = {
@@ -88,39 +90,33 @@ function fixture(mode: "bootstrap" | "status" = "bootstrap") {
             );
           phase = "dispatch_intent";
         } else if (input.stage === "sent") phase = "send_acknowledged";
-        else if (input.stage === "unknown") phase = "outcome_unknown";
-        else if (input.stage === "refuse") phase = "refused_before_send";
-        else {
-          if (!proof)
-            throw new BridgeError(
-              "unknown",
-              "computer_connection_check_unknown",
-            );
-          phase = "verified";
-        }
+        else phase = "refused_before_send";
         return {
           operationId: id,
           phase,
           sendAuthorized: input.stage === "dispatch",
-          ...(phase === "verified" ? { receiptDigest: digest } : {}),
-          ...(input.stage === "confirm"
-            ? { attachment: "recorded" as const }
-            : {}),
         };
       },
     ),
     observe: vi.fn(
       async (_operationId: string): Promise<ComputerCheckObserveResponse> => {
         events.push("observe");
+        const sent =
+          phase === "dispatch_intent" || phase === "send_acknowledged";
+        if (sent && proof) phase = "verified";
+        else if (sent && gaveUp) phase = "outcome_unknown";
         return {
           operationId: id,
           phase,
           ...(phase === "claimed"
             ? {}
             : { mode, ...(mode === "status" ? { checkId: nonce } : {}) }),
-          ...(phase === "verified" ? { receiptDigest: digest } : {}),
+          ...(phase === "verified"
+            ? { receiptDigest: digest, attachment: "recorded" }
+            : {}),
           delivery: "not_recorded",
-          receiptAvailable: proof,
+          settling:
+            phase === "dispatch_intent" || phase === "send_acknowledged",
         };
       },
     ),
@@ -154,9 +150,7 @@ function fixture(mode: "bootstrap" | "status" = "bootstrap") {
     events.push("capture");
     return browser;
   });
-  // The ordinary tests end the moment the browser's wait does; the window that
-  // keeps reading the receipt has its own tests below.
-  const run = (timing: Partial<ConnectionCheckTiming> = { receiptWaitMs: 0 }) =>
+  const run = (timing: Partial<ConnectionCheckTiming> = {}) =>
     runExplicitConnectionCheck(command, go, capture, timing);
   return {
     go,
@@ -171,6 +165,10 @@ function fixture(mode: "bootstrap" | "status" = "bootstrap") {
     proof: (value: boolean) => {
       proof = value;
     },
+    giveUp: () => {
+      gaveUp = true;
+    },
+    stages: () => go.advance.mock.calls.map(([x]) => x.stage),
     lose: () => {
       lost = true;
     },
@@ -227,7 +225,6 @@ it.each(["bootstrap", "status"] as const)(
       "sent",
       "observe",
       "observe",
-      "confirm",
     ]);
     expect(vi.mocked(f.browser.send).mock.calls[0]![0]).toContain(
       mode === "status" ? nonce : "original-challenge",
@@ -298,10 +295,11 @@ it("same UUID with changed caller input cannot select a new route", async () => 
   expect(f.capture).toHaveBeenCalledTimes(1);
   expect(f.sends()).toBe(1);
 });
-it.each(["claim", "prepare", "dispatch", "sent", "confirm"] as const)(
+it.each(["claim", "prepare", "dispatch", "sent"] as const)(
   "lost %s RPC reply is never retried",
   async (stage) => {
     const f = fixture("status");
+    f.giveUp();
     if (stage === "claim")
       f.go.claim.mockRejectedValueOnce(new BridgeError("unknown", "lost"));
     else if (stage === "prepare")
@@ -315,16 +313,14 @@ it.each(["claim", "prepare", "dispatch", "sent", "confirm"] as const)(
       });
     }
     expect((await f.run()).state).toBe("unknown");
-    expect(f.sends()).toBe(stage === "sent" || stage === "confirm" ? 1 : 0);
-    if (stage !== "claim" && stage !== "prepare")
-      expect(
-        f.go.advance.mock.calls.filter(([input]) => input.stage === stage),
-      ).toHaveLength(1);
-    // A lost acknowledgement after an authorized dispatch still waits out the
-    // window, so with no receipt it ends with the one unknown publication.
-    expect(
-      f.go.advance.mock.calls.filter(([input]) => input.stage === "unknown"),
-    ).toHaveLength(stage === "sent" ? 1 : 0);
+    expect(f.sends()).toBe(stage === "sent" ? 1 : 0);
+    expect(f.stages()).toEqual(
+      stage === "sent"
+        ? ["dispatch", "sent"]
+        : stage === "dispatch"
+          ? ["dispatch"]
+          : [],
+    );
   },
 );
 it("a lost browser Send ACK can be confirmed only by the exact original Go receipt", async () => {
@@ -337,15 +333,14 @@ it("a lost browser Send ACK can be confirmed only by the exact original Go recei
   });
   expect((await f.run()).state).toBe("verified");
   expect(f.sends()).toBe(1);
-  expect(f.go.advance.mock.calls.map(([x]) => x.stage)).toEqual([
-    "dispatch",
-    "confirm",
-  ]);
+  expect(f.stages()).toEqual(["dispatch"]);
 });
-it.each(["missing-id", "wrong-id", "no-proof"])(
-  "status %s cannot settle the original and never resends",
+it.each(["missing-id", "wrong-id"])(
+  "a verified read with %s is no read of this check, and never resends",
   async (kind) => {
+    vi.useFakeTimers();
     const f = fixture("status");
+    f.proof(true);
     vi.mocked(f.browser.send).mockImplementation(async (_text, observer) => {
       await observer.onDispatchIntent!();
       f.markSend();
@@ -353,21 +348,17 @@ it.each(["missing-id", "wrong-id", "no-proof"])(
     });
     const original = f.go.observe.getMockImplementation()!;
     f.go.observe.mockImplementation(async (operationId) => {
-      const value = await original(operationId);
-      const { checkId: _priorCheckId, ...withoutId } = value;
+      const { checkId: _priorCheckId, ...withoutId } =
+        await original(operationId);
       return {
         ...withoutId,
-        receiptAvailable: kind !== "no-proof",
-        ...(kind === "missing-id"
-          ? {}
-          : { checkId: kind === "wrong-id" ? id : nonce }),
+        ...(kind === "missing-id" ? {} : { checkId: id }),
       };
     });
-    expect((await f.run()).state).toBe("unknown");
+    const pending = f.run();
+    await vi.advanceTimersByTimeAsync(121_000);
+    expect((await pending).state).toBe("unknown");
     expect(f.sends()).toBe(1);
-    expect(f.go.advance.mock.calls.some(([x]) => x.stage === "confirm")).toBe(
-      false,
-    );
   },
 );
 it.each(["draft", "attachments", "active-generation", "unrecognized-layout"])(
@@ -381,7 +372,7 @@ it.each(["draft", "attachments", "active-generation", "unrecognized-layout"])(
     expect(f.sends()).toBe(0);
     expect(f.go.prepare).not.toHaveBeenCalled();
     expect(f.browser.send).not.toHaveBeenCalled();
-    expect(f.go.advance.mock.calls.map(([x]) => x.stage)).toEqual(["refuse"]);
+    expect(f.stages()).toEqual(["refuse"]);
   },
 );
 // Ping is Farol's own best-effort check: no document, owner or page identity
@@ -389,6 +380,7 @@ it.each(["draft", "attachments", "active-generation", "unrecognized-layout"])(
 // that used to fence it no longer exist.
 it("offers no preparation or Send fence to the browser", async () => {
   const f = fixture();
+  f.giveUp();
   vi.mocked(f.browser.send).mockImplementation(async (_text, observer) => {
     expect(observer).not.toHaveProperty("beforePrepare");
     expect(observer).not.toHaveProperty("beforeSend");
@@ -428,10 +420,11 @@ it("reports a draft found before navigation and sends nothing", async () => {
   });
   expect(f.sends()).toBe(0);
   expect(f.browser.send).not.toHaveBeenCalled();
-  expect(f.go.advance.mock.calls.map(([x]) => x.stage)).toEqual(["refuse"]);
+  expect(f.stages()).toEqual(["refuse"]);
 });
 it("repeated browser dispatch callbacks do not obtain a second Go permit", async () => {
   const f = fixture();
+  f.giveUp();
   vi.mocked(f.browser.send).mockImplementation(async (_text, observer) => {
     await observer.onDispatchIntent!();
     f.markSend();
@@ -441,15 +434,12 @@ it("repeated browser dispatch callbacks do not obtain a second Go permit", async
   });
   expect((await f.run()).state).toBe("unknown");
   expect(f.sends()).toBe(1);
-  // The Send rejected after a permit: the window closes with one unknown, and
-  // no second permit was ever taken.
-  expect(f.go.advance.mock.calls.map(([x]) => x.stage)).toEqual([
-    "dispatch",
-    "unknown",
-  ]);
+  // No second permit was ever taken.
+  expect(f.stages()).toEqual(["dispatch"]);
 });
 it("an unconfirmed original is observation-only after caller remount/recreation", async () => {
   const f = fixture();
+  f.giveUp();
   vi.mocked(f.browser.send).mockImplementation(async (_text, observer) => {
     await observer.onDispatchIntent!();
     f.markSend();
@@ -466,33 +456,64 @@ it("an unconfirmed original is observation-only after caller remount/recreation"
   expect(f.sends()).toBe(1);
 });
 
-// Ping keeps reading the connector receipt after the browser's own wait ends:
-// the model calls the connector some seconds after the prompt went out, and a
-// check that gave up when the page-side wait did reported "could not confirm"
-// for a connection that was working (0.5.32, 4.6 s after the send).
+it("answers a replay as verified only once the engine stopped settling", async () => {
+  const f = fixture();
+  await f.run();
+  const original = f.go.observe.getMockImplementation()!;
+  f.go.observe.mockImplementationOnce(async (operationId) => ({
+    ...(await original(operationId)),
+    settling: true,
+  }));
+  expect((await f.run()).state).toBe("unknown");
+  expect(await f.run()).toMatchObject({ state: "verified", retained: true });
+});
+
+// The model calls the connector some seconds after the prompt went out, so the
+// engine is read after the browser's own wait ends (0.5.32, 4.6 s after the
+// send). The engine alone says how the check ended.
 afterEach(() => {
   vi.useRealTimers();
 });
+const notConfirmed = {
+  state: "unknown",
+  operationId: id,
+  code: "CONNECTION_CHECK_OUTCOME_UNKNOWN",
+};
+/** A Send that was acknowledged and then ends as `end` says. */
+function sending(
+  end: () => Promise<
+    Readonly<{ state: string; code: string | null }>
+  > = async () => ({
+    state: "outcome_unknown",
+    code: "CHATGPT_TASK_PAGE_LOST",
+  }),
+  mode: "bootstrap" | "status" = "status",
+) {
+  vi.useFakeTimers();
+  const f = fixture(mode);
+  vi.mocked(f.browser.send).mockImplementation(async (_text, observer) => {
+    await observer.onDispatchIntent!();
+    f.markSend();
+    await observer.onSendAcknowledged!();
+    return end();
+  });
+  let settled: unknown;
+  return {
+    ...f,
+    settled: () => settled,
+    start: () => void f.run().then((value) => (settled = value)),
+  };
+}
 it.each(["bootstrap", "status"] as const)(
   "%s: a receipt that arrives after the browser's wait ended still verifies",
   async (mode) => {
-    vi.useFakeTimers();
-    const f = fixture(mode);
-    vi.mocked(f.browser.send).mockImplementation(async (_text, observer) => {
-      await observer.onDispatchIntent!();
-      f.markSend();
-      await observer.onSendAcknowledged!();
-      // The route gave up with no receipt yet, as the 0.5.32 Ping did.
-      return { state: "outcome_unknown", code: "CHATGPT_TASK_PAGE_LOST" };
-    });
-    let settled: unknown;
-    const pending = f.run({}).then((value) => (settled = value));
+    const f = sending(undefined, mode);
+    f.start();
     await vi.advanceTimersByTimeAsync(4_000);
-    expect(settled).toBeUndefined();
+    expect(f.settled()).toBeUndefined();
     f.proof(true);
     await vi.advanceTimersByTimeAsync(1_000);
-    await pending;
-    expect(settled).toEqual({
+    expect(f.settled()).toEqual({
       state: "verified",
       operationId: id,
       receiptDigest: digest,
@@ -500,405 +521,265 @@ it.each(["bootstrap", "status"] as const)(
       attachment: "recorded",
     });
     expect(f.sends()).toBe(1);
-    expect(f.go.advance.mock.calls.map(([x]) => x.stage)).toEqual([
-      "dispatch",
-      "sent",
-      "confirm",
-    ]);
+    expect(f.stages()).toEqual(["dispatch", "sent"]);
   },
 );
-it("ends not confirmed, with one unknown publication, once the window closes without a receipt", async () => {
-  vi.useFakeTimers();
-  const f = fixture("status");
-  vi.mocked(f.browser.send).mockImplementation(async (_text, observer) => {
-    await observer.onDispatchIntent!();
-    f.markSend();
-    await observer.onSendAcknowledged!();
-    return { state: "outcome_unknown", code: "CHATGPT_TASK_PAGE_LOST" };
-  });
-  let settled: unknown;
-  const pending = f.run({}).then((value) => (settled = value));
-  await vi.advanceTimersByTimeAsync(CONNECTION_CHECK_RECEIPT_WAIT_MS - 1_000);
-  expect(settled).toBeUndefined();
-  await vi.advanceTimersByTimeAsync(2_000);
-  await pending;
-  expect(settled).toEqual({
-    state: "unknown",
-    operationId: id,
-    code: "CONNECTION_CHECK_OUTCOME_UNKNOWN",
-  });
-  expect(f.sends()).toBe(1);
-  expect(f.go.advance.mock.calls.map(([x]) => x.stage)).toEqual([
-    "dispatch",
-    "sent",
-    "unknown",
-  ]);
-});
-
-// A failed read of the receipt is "not yet", never the end of the wait: only the
-// final state decides.
-it("keeps polling when a receipt read is rejected, and verifies on the next one", async () => {
-  vi.useFakeTimers();
-  const f = fixture("status");
-  vi.mocked(f.browser.send).mockImplementation(async (_text, observer) => {
-    await observer.onDispatchIntent!();
-    f.markSend();
-    await observer.onSendAcknowledged!();
-    return { state: "outcome_unknown", code: "CHATGPT_TASK_PAGE_LOST" };
-  });
-  f.proof(true);
-  f.go.observe.mockRejectedValueOnce(new BridgeError("unknown", "lost"));
-  let settled: unknown;
-  const pending = f.run({}).then((value) => (settled = value));
-  await vi.advanceTimersByTimeAsync(100);
-  expect(settled).toBeUndefined();
+it("ends not confirmed once the engine settles the check as unknown, and publishes nothing", async () => {
+  const f = sending();
+  f.start();
+  await vi.advanceTimersByTimeAsync(89_000);
+  expect(f.settled()).toBeUndefined();
+  f.giveUp();
   await vi.advanceTimersByTimeAsync(1_000);
-  await pending;
-  expect(settled).toMatchObject({ state: "verified", retained: false });
-  expect(f.go.advance.mock.calls.map(([x]) => x.stage)).toEqual([
-    "dispatch",
-    "sent",
-    "confirm",
-  ]);
+  expect(f.settled()).toEqual(notConfirmed);
+  expect(f.sends()).toBe(1);
+  expect(f.stages()).toEqual(["dispatch", "sent"]);
 });
+it("does not take a verified phase for the answer while the engine still settles", async () => {
+  const f = sending();
+  f.proof(true);
+  const original = f.go.observe.getMockImplementation()!;
+  let settling = true;
+  f.go.observe.mockImplementation(async (operationId) => {
+    const { attachment, ...value } = await original(operationId);
+    return settling
+      ? { ...value, settling }
+      : { ...value, ...(attachment ? { attachment } : {}) };
+  });
+  f.start();
+  await vi.advanceTimersByTimeAsync(2_000);
+  expect(f.settled()).toBeUndefined();
+  settling = false;
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(f.settled()).toMatchObject({
+    state: "verified",
+    attachment: "recorded",
+  });
+});
+it("keeps reading for as long as the engine says it is settling", async () => {
+  const f = sending();
+  f.start();
+  await vi.advanceTimersByTimeAsync(600_000);
+  expect(f.settled()).toBeUndefined();
+  f.proof(true);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(f.settled()).toMatchObject({ state: "verified" });
+});
+it("keeps polling when reads are rejected, and verifies on the next good one", async () => {
+  const f = sending();
+  f.proof(true);
+  f.go.observe
+    .mockRejectedValueOnce(new BridgeError("unknown", "lost"))
+    .mockRejectedValueOnce(new BridgeError("unknown", "lost"));
+  f.start();
+  await vi.advanceTimersByTimeAsync(100);
+  expect(f.settled()).toBeUndefined();
+  await vi.advanceTimersByTimeAsync(2_000);
+  expect(f.settled()).toMatchObject({ state: "verified", retained: false });
+  expect(f.stages()).toEqual(["dispatch", "sent"]);
+});
+it.each([0, 60_000])(
+  "gives up 120 s after the last good read (%i ms after the dispatch)",
+  async (answered) => {
+    const f = sending();
+    const original = f.go.observe.getMockImplementation()!;
+    const silent = async () => {
+      throw new BridgeError("unknown", "lost");
+    };
+    if (answered === 0) f.go.observe.mockImplementation(silent);
+    f.start();
+    await vi.advanceTimersByTimeAsync(answered);
+    f.go.observe.mockImplementation(silent);
+    await vi.advanceTimersByTimeAsync(119_000);
+    expect(f.settled()).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(f.settled()).toEqual(notConfirmed);
+    const reads = f.go.observe.mock.calls.length;
+    f.go.observe.mockImplementation(original);
+    f.proof(true);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(f.go.observe).toHaveBeenCalledTimes(reads);
+    expect(f.stages()).toEqual(["dispatch", "sent"]);
+  },
+);
 it("ends not confirmed at once, and asks nothing more, where its engine was lost", async () => {
-  vi.useFakeTimers();
-  const f = fixture("status");
-  vi.mocked(f.browser.send).mockImplementation(async (_text, observer) => {
-    await observer.onDispatchIntent!();
-    f.markSend();
-    await observer.onSendAcknowledged!();
+  const f = sending(async () => {
     throw new BridgeError("unknown", "lost");
   });
-  let settled: unknown;
-  const pending = f.run({}).then((value) => (settled = value));
+  f.start();
   await vi.advanceTimersByTimeAsync(2_000);
-  expect(settled).toBeUndefined();
+  expect(f.settled()).toBeUndefined();
   f.lose();
   const reads = f.go.observe.mock.calls.length;
   await vi.advanceTimersByTimeAsync(1_000);
-  expect(settled).toEqual({
-    state: "unknown",
-    operationId: id,
-    code: "CONNECTION_CHECK_OUTCOME_UNKNOWN",
-  });
-  await pending;
+  expect(f.settled()).toEqual(notConfirmed);
   expect(f.go.observe).toHaveBeenCalledTimes(reads);
-  expect(f.go.advance.mock.calls.map(([x]) => x.stage)).toEqual([
-    "dispatch",
-    "sent",
-  ]);
+  expect(f.stages()).toEqual(["dispatch", "sent"]);
   expect(f.sends()).toBe(1);
 });
-it.each(["confirm", "unknown"] as const)(
-  "ends the Send too where its engine was lost in %s",
-  async (stage) => {
-    vi.useFakeTimers();
-    const f = fixture("status");
-    f.proof(stage === "confirm");
-    const advance = f.go.advance.getMockImplementation()!;
-    f.go.advance.mockImplementation(async (input) => {
-      if (input.stage !== stage) return advance(input);
-      f.lose();
-      throw new BridgeError("unknown", "lost");
-    });
-    const ended = vi.fn();
-    vi.mocked(f.browser.send).mockImplementation(async (_text, observer) => {
-      await observer.onDispatchIntent!();
-      f.markSend();
-      await observer.onSendAcknowledged!();
-      try {
-        // The page asks later than the check itself, and until it has an answer.
-        do await new Promise((resolve) => setTimeout(resolve, 1_000));
-        while (!(await observer.readConnectorReceipt()));
-      } finally {
-        ended();
-      }
-      return { state: "receipt_confirmed", code: null };
-    });
-    const pending = f.run({ receiptWaitMs: 600 });
-    await vi.advanceTimersByTimeAsync(3_000);
-    expect(await pending).toMatchObject({ state: "unknown" });
-    expect(ended).toHaveBeenCalledOnce();
-    expect(f.sends()).toBe(1);
-  },
-);
-it("verifies as soon as the receipt exists while the Send is still pending, and never cancels or repeats it", async () => {
-  vi.useFakeTimers();
-  const f = fixture("bootstrap");
-  let finishSend!: () => void;
-  let sendSettled = false;
+it("ends a Send that still waits for the receipt where its engine was lost", async () => {
+  const f = sending();
+  const ended = vi.fn();
   vi.mocked(f.browser.send).mockImplementation(async (_text, observer) => {
     await observer.onDispatchIntent!();
     f.markSend();
-    await observer.onSendAcknowledged!();
+    try {
+      // The page asks later than the check itself, and until it has an answer.
+      do await new Promise((resolve) => setTimeout(resolve, 1_000));
+      while (!(await observer.readConnectorReceipt()));
+    } finally {
+      ended();
+    }
+    return { state: "receipt_confirmed", code: null };
+  });
+  f.start();
+  await vi.advanceTimersByTimeAsync(2_000);
+  f.lose();
+  await vi.advanceTimersByTimeAsync(2_000);
+  expect(f.settled()).toEqual(notConfirmed);
+  expect(ended).toHaveBeenCalledOnce();
+  expect(f.sends()).toBe(1);
+});
+it("tells the page of a verified phase, settling or not, also after the check returned", async () => {
+  const f = sending();
+  const answers: boolean[] = [];
+  let ask!: () => Promise<boolean>;
+  vi.mocked(f.browser.send).mockImplementation(async (_text, observer) => {
+    ask = () => observer.readConnectorReceipt();
+    await observer.onDispatchIntent!();
+    f.markSend();
+    answers.push(await ask());
+    f.proof(true);
+    answers.push(await ask());
+    return new Promise(() => {});
+  });
+  const original = f.go.observe.getMockImplementation()!;
+  let settling = true;
+  f.go.observe.mockImplementation(async (operationId) => ({
+    ...(await original(operationId)),
+    settling,
+  }));
+  f.start();
+  await vi.advanceTimersByTimeAsync(2_000);
+  expect(f.settled()).toBeUndefined();
+  expect(answers).toEqual([false, true]);
+  settling = false;
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(f.settled()).toMatchObject({ state: "verified" });
+  expect(await ask()).toBe(true);
+});
+it("verifies while the Send is still pending, and never cancels or repeats it", async () => {
+  let finishSend!: () => void;
+  let sendSettled = false;
+  const f = sending(async () => {
     // ChatGPT is still "Thinking" when it calls the connector.
     await new Promise<void>((resolve) => (finishSend = resolve));
     sendSettled = true;
     return { state: "completed", code: null };
-  });
-  let settled: unknown;
-  const pending = f.run({}).then((value) => (settled = value));
+  }, "bootstrap");
+  f.start();
   await vi.advanceTimersByTimeAsync(20_000);
-  expect(settled).toBeUndefined();
+  expect(f.settled()).toBeUndefined();
   f.proof(true);
   await vi.advanceTimersByTimeAsync(1_000);
-  await pending;
-  // Published before the Send settled.
-  expect(settled).toMatchObject({ state: "verified", retained: false });
+  // Returned before the Send settled.
+  expect(f.settled()).toMatchObject({ state: "verified", retained: false });
   expect(sendSettled).toBe(false);
   finishSend();
   await vi.advanceTimersByTimeAsync(10);
   expect(sendSettled).toBe(true);
   expect(f.sends()).toBe(1);
-  expect(f.go.advance.mock.calls.map(([x]) => x.stage)).toEqual([
-    "dispatch",
-    "sent",
-    "confirm",
-  ]);
-});
-it("publishes one unknown 90 s after the dispatch with the Send still pending, then ignores a late receipt", async () => {
-  vi.useFakeTimers();
-  const f = fixture("status");
-  let sendSettled = false;
-  vi.mocked(f.browser.send).mockImplementation(async (_text, observer) => {
-    await observer.onDispatchIntent!();
-    f.markSend();
-    await observer.onSendAcknowledged!();
-    await new Promise<void>(() => {});
-    sendSettled = true;
-    return { state: "completed", code: null };
-  });
-  let settled: unknown;
-  const pending = f.run({}).then((value) => (settled = value));
-  await vi.advanceTimersByTimeAsync(CONNECTION_CHECK_RECEIPT_WAIT_MS - 1_000);
-  expect(settled).toBeUndefined();
-  await vi.advanceTimersByTimeAsync(2_000);
-  await pending;
-  expect(settled).toEqual({
-    state: "unknown",
-    operationId: id,
-    code: "CONNECTION_CHECK_OUTCOME_UNKNOWN",
-  });
-  expect(sendSettled).toBe(false);
-  // The window bounds the waiting; a receipt after the one terminal
-  // publication publishes nothing further.
-  f.proof(true);
-  await vi.advanceTimersByTimeAsync(10_000);
-  expect(f.go.advance.mock.calls.map(([x]) => x.stage)).toEqual([
-    "dispatch",
-    "sent",
-    "unknown",
-  ]);
-  expect(f.sends()).toBe(1);
+  expect(f.stages()).toEqual(["dispatch", "sent"]);
 });
 
 // A Send that rejects after an authorized dispatch has settled; it does not end
-// the wait for the connector receipt.
-it("keeps reading the receipt after the Send rejected, and verifies when it appears", async () => {
-  vi.useFakeTimers();
-  const f = fixture("bootstrap");
-  vi.mocked(f.browser.send).mockImplementation(async (_text, observer) => {
-    await observer.onDispatchIntent!();
-    f.markSend();
-    await observer.onSendAcknowledged!();
-    await new Promise((resolve) => setTimeout(resolve, 1_000));
-    throw new Error("PAGE_GONE");
-  });
-  let settled: unknown;
-  const pending = f.run({}).then((value) => (settled = value));
-  await vi.advanceTimersByTimeAsync(3_000);
-  expect(settled).toBeUndefined();
-  f.proof(true);
-  await vi.advanceTimersByTimeAsync(2_000);
-  await pending;
-  expect(settled).toMatchObject({ state: "verified", retained: false });
-  expect(f.sends()).toBe(1);
-  expect(f.go.advance.mock.calls.map(([x]) => x.stage)).toEqual([
-    "dispatch",
-    "sent",
-    "confirm",
-  ]);
-});
-it("publishes one unknown 90 s after the dispatch when the Send rejected and no receipt came", async () => {
-  vi.useFakeTimers();
-  const f = fixture("status");
-  vi.mocked(f.browser.send).mockImplementation(async (_text, observer) => {
-    await observer.onDispatchIntent!();
-    f.markSend();
-    await observer.onSendAcknowledged!();
-    throw new Error("PAGE_GONE");
-  });
-  let settled: unknown;
-  const pending = f.run({}).then((value) => (settled = value));
-  await vi.advanceTimersByTimeAsync(CONNECTION_CHECK_RECEIPT_WAIT_MS - 1_000);
-  expect(settled).toBeUndefined();
-  await vi.advanceTimersByTimeAsync(2_000);
-  await pending;
-  expect(settled).toEqual({
-    state: "unknown",
-    operationId: id,
-    code: "CONNECTION_CHECK_OUTCOME_UNKNOWN",
-  });
-  expect(f.go.advance.mock.calls.map(([x]) => x.stage)).toEqual([
-    "dispatch",
-    "sent",
-    "unknown",
-  ]);
-});
+// the wait for the engine.
+it.each([
+  ["verified", "proof"],
+  ["unknown", "giveUp"],
+] as const)(
+  "keeps reading after the Send rejected, until the engine says %s",
+  async (state, end) => {
+    const f = sending(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 1_000));
+      throw new Error("PAGE_GONE");
+    });
+    f.start();
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(f.settled()).toBeUndefined();
+    if (end === "proof") f.proof(true);
+    else f.giveUp();
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(f.settled()).toMatchObject({ state });
+    expect(f.sends()).toBe(1);
+    expect(f.stages()).toEqual(["dispatch", "sent"]);
+  },
+);
 
-// A lost Send acknowledgement is not the end of the wait either.
-function lostAcknowledgementFixture() {
-  const f = fixture("status");
+/** A check whose Send acknowledgement is answered with `code`. */
+function unacknowledged(code: string) {
+  const f = sending(async () => ({ state: "completed", code: null }));
   const original = f.go.advance.getMockImplementation()!;
   f.go.advance.mockImplementation(async (input) => {
     const result = await original(input);
-    if (input.stage === "sent") throw new BridgeError("unknown", "lost");
+    if (input.stage === "sent") throw new BridgeError("unknown", code);
     return result;
-  });
-  vi.mocked(f.browser.send).mockImplementation(async (_text, observer) => {
-    await observer.onDispatchIntent!();
-    f.markSend();
-    await observer.onSendAcknowledged!();
-    return { state: "completed", code: null };
   });
   return f;
 }
-it("keeps reading the receipt after a lost Send acknowledgement, never re-advancing it, and verifies at 5 s", async () => {
-  vi.useFakeTimers();
-  const f = lostAcknowledgementFixture();
-  let settled: unknown;
-  const pending = f.run({}).then((value) => (settled = value));
+it("keeps reading after a lost Send acknowledgement, never repeating it, and verifies", async () => {
+  const f = unacknowledged("lost");
+  f.start();
   await vi.advanceTimersByTimeAsync(4_000);
-  expect(settled).toBeUndefined();
+  expect(f.settled()).toBeUndefined();
   f.proof(true);
   await vi.advanceTimersByTimeAsync(2_000);
-  await pending;
-  expect(settled).toMatchObject({ state: "verified", retained: false });
+  expect(f.settled()).toMatchObject({ state: "verified", retained: false });
   expect(f.sends()).toBe(1);
-  expect(f.go.advance.mock.calls.map(([x]) => x.stage)).toEqual([
-    "dispatch",
-    "sent",
-    "confirm",
-  ]);
+  expect(f.stages()).toEqual(["dispatch", "sent"]);
 });
-it("publishes one unknown 90 s after the dispatch when the Send acknowledgement was lost and no receipt came", async () => {
-  vi.useFakeTimers();
-  const f = lostAcknowledgementFixture();
-  let settled: unknown;
-  const pending = f.run({}).then((value) => (settled = value));
-  await vi.advanceTimersByTimeAsync(CONNECTION_CHECK_RECEIPT_WAIT_MS - 1_000);
-  expect(settled).toBeUndefined();
-  await vi.advanceTimersByTimeAsync(2_000);
-  await pending;
-  expect(settled).toEqual({
-    state: "unknown",
-    operationId: id,
-    code: "CONNECTION_CHECK_OUTCOME_UNKNOWN",
-  });
-  expect(f.sends()).toBe(1);
-  expect(f.go.advance.mock.calls.map(([x]) => x.stage)).toEqual([
-    "dispatch",
-    "sent",
-    "unknown",
-  ]);
-});
-
-it("ends at once, with no further publication, on Go's classified send_unrecorded answer to the acknowledgement", async () => {
-  vi.useFakeTimers();
-  const f = fixture("status");
-  const original = f.go.advance.getMockImplementation()!;
-  f.go.advance.mockImplementation(async (input) => {
-    const result = await original(input);
-    if (input.stage === "sent")
-      throw new BridgeError(
-        "unknown",
-        "computer_connection_check_send_unrecorded",
-      );
-    return result;
-  });
-  vi.mocked(f.browser.send).mockImplementation(async (_text, observer) => {
-    await observer.onDispatchIntent!();
-    f.markSend();
-    await observer.onSendAcknowledged!();
-    return { state: "completed", code: null };
-  });
-  let settled: unknown;
-  const pending = f.run({}).then((value) => (settled = value));
+it("ends at once on Go's classified send_unrecorded answer to the acknowledgement", async () => {
+  const f = unacknowledged("computer_connection_check_send_unrecorded");
+  f.start();
   await vi.advanceTimersByTimeAsync(10);
-  await pending;
-  expect(settled).toEqual({
-    state: "unknown",
-    operationId: id,
-    code: "CONNECTION_CHECK_OUTCOME_UNKNOWN",
-  });
-  // A receipt after that, or the window closing, publishes nothing further.
-  f.proof(true);
-  await vi.advanceTimersByTimeAsync(CONNECTION_CHECK_RECEIPT_WAIT_MS);
-  expect(f.go.advance.mock.calls.map(([x]) => x.stage)).toEqual([
-    "dispatch",
-    "sent",
-  ]);
+  expect(f.settled()).toEqual(notConfirmed);
+  expect(f.go.observe).not.toHaveBeenCalled();
+  expect(f.stages()).toEqual(["dispatch", "sent"]);
   expect(f.sends()).toBe(1);
 });
-
-it("lets a classified send_unrecorded win over a receipt read that was already in flight", async () => {
-  vi.useFakeTimers();
-  const f = fixture("status");
-  const originalObserve = f.go.observe.getMockImplementation()!;
+it("lets a classified send_unrecorded win over a read that was already in flight", async () => {
+  const f = sending(async () => ({ state: "completed", code: null }));
   let releaseAnswer!: () => void;
   const answer = new Promise<void>((resolve) => (releaseAnswer = resolve));
   let releaseRead!: () => void;
   const read = new Promise<void>((resolve) => (releaseRead = resolve));
+  const advance = f.go.advance.getMockImplementation()!;
   f.go.advance.mockImplementation(async (input) => {
-    if (input.stage === "dispatch")
-      return {
-        operationId: id,
-        phase: "dispatch_intent" as const,
-        sendAuthorized: true,
-      };
-    // The "sent" answer is held until a receipt read is already in flight.
+    if (input.stage === "dispatch") return advance(input);
+    // The "sent" answer is held until a read is already in flight.
     await answer;
     throw new BridgeError(
       "unknown",
       "computer_connection_check_send_unrecorded",
     );
   });
-  vi.mocked(f.browser.send).mockImplementation(async (_text, observer) => {
-    await observer.onDispatchIntent!();
-    f.markSend();
-    await observer.onSendAcknowledged!();
-    return { state: "completed", code: null };
-  });
-  let phaseObserved = false;
+  const observe = f.go.observe.getMockImplementation()!;
+  let reading = false;
   f.go.observe.mockImplementation(async (operationId) => {
-    // Phase is dispatch_intent here; the receipt exists but the read is held.
     f.proof(true);
-    const value = await originalObserve(operationId);
-    phaseObserved = true;
+    const value = await observe(operationId);
+    reading = true;
     await read;
-    return { ...value, phase: "dispatch_intent" as const };
+    return value;
   });
-  let settled: unknown;
-  const pending = f.run({}).then((value) => (settled = value));
+  f.start();
   await vi.advanceTimersByTimeAsync(700);
-  expect(phaseObserved).toBe(true);
-  // Go answers the acknowledgement with the classified failure, then the held
-  // read resolves with a receipt.
+  expect(reading).toBe(true);
   releaseAnswer();
   await vi.advanceTimersByTimeAsync(10);
   releaseRead();
   await vi.advanceTimersByTimeAsync(10);
-  await pending;
-  expect(settled).toEqual({
-    state: "unknown",
-    operationId: id,
-    code: "CONNECTION_CHECK_OUTCOME_UNKNOWN",
-  });
-  expect(f.go.advance.mock.calls.map(([x]) => x.stage)).toEqual([
-    "dispatch",
-    "sent",
-  ]);
+  expect(f.settled()).toEqual(notConfirmed);
 });
 
 // What the owner's page says before any Send keeps its own reason, so the
@@ -924,5 +805,5 @@ it.each([
     code: said,
   });
   expect(f.sends()).toBe(0);
-  expect(f.go.advance.mock.calls.map(([x]) => x.stage)).toEqual(["refuse"]);
+  expect(f.stages()).toEqual(["refuse"]);
 });

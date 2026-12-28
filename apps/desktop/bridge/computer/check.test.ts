@@ -54,7 +54,7 @@ const observed = {
   mode: "bootstrap",
   receiptDigest: digest,
   delivery: "not_recorded",
-  receiptAvailable: true,
+  settling: false,
 };
 
 describe("connection check replies", () => {
@@ -155,41 +155,18 @@ describe("connection check replies", () => {
   });
 
   it.each([
-    ["dispatch", "dispatch_intent", true, undefined, true],
-    ["dispatch", "dispatch_intent", false, undefined, false],
-    ["sent", "send_acknowledged", false, undefined, true],
-    ["sent", "send_acknowledged", true, undefined, false],
-    ["confirm", "verified", false, digest, true, "recorded"],
-    ["confirm", "verified", false, digest, true, "unverified"],
-    ["confirm", "verified", false, digest, true, "changed"],
-    ["confirm", "verified", false, digest, true, "unsaved"],
-    ["confirm", "verified", false, digest, false],
-    ["confirm", "verified", false, undefined, false, "recorded"],
-    ["dispatch", "dispatch_intent", true, undefined, false, "recorded"],
-    ["sent", "send_acknowledged", false, undefined, false, "recorded"],
-    ["refuse", "refused_before_send", false, undefined, false, "recorded"],
-    ["unknown", "outcome_unknown", false, undefined, false, "recorded"],
-    ["refuse", "refused_before_send", false, undefined, true],
-    ["refuse", "outcome_unknown", false, undefined, false],
-    ["unknown", "outcome_unknown", false, undefined, true],
-    ["unknown", "send_acknowledged", false, undefined, false],
+    ["dispatch", "dispatch_intent", true, true],
+    ["dispatch", "dispatch_intent", false, false],
+    ["dispatch", "prepared", true, false],
+    ["sent", "send_acknowledged", false, true],
+    ["sent", "send_acknowledged", true, false],
+    ["sent", "dispatch_intent", false, false],
+    ["refuse", "refused_before_send", false, true],
+    ["refuse", "outcome_unknown", false, false],
   ] as const)(
     "correlates stage %s with phase %s (authorized %s)",
-    async (
-      stage,
-      phase,
-      sendAuthorized,
-      receiptDigest,
-      accepted,
-      attachment?: string,
-    ) => {
-      const f = fixture({
-        operationId: "check",
-        phase,
-        sendAuthorized,
-        ...(receiptDigest ? { receiptDigest } : {}),
-        ...(attachment ? { attachment } : {}),
-      });
+    async (stage, phase, sendAuthorized, accepted) => {
+      const f = fixture({ operationId: "check", phase, sendAuthorized });
       const result = f.bridge.advance({ operationId: "check", stage });
       if (accepted) await expect(result).resolves.toMatchObject({ phase });
       else
@@ -198,20 +175,43 @@ describe("connection check replies", () => {
           code: "connection_check_phase_crossed",
         });
       expect(f.request).toHaveBeenCalledTimes(1);
-      // Only a confirm waits for Go's record of the attachment.
-      expect(f.request.mock.calls[0]![2]?.timeoutMs).toBe(
-        stage === "confirm" ? 23_000 : 8_000,
-      );
+      expect(f.request.mock.calls[0]![2]?.timeoutMs).toBe(8_000);
     },
   );
 
   it.each([
+    { settling: true },
+    { attachment: "recorded" },
+    { attachment: "unsaved" },
+    { phase: "outcome_unknown", receiptDigest: undefined },
+    { phase: "dispatch_intent", receiptDigest: undefined, settling: true },
+  ])("accepts the observation %o", async (part) => {
+    const data = JSON.parse(
+      JSON.stringify({ ...observed, ...part }),
+    ) as unknown;
+    await expect(fixture(data).bridge.observe("check")).resolves.toEqual(data);
+  });
+
+  it.each([
     { operationId: "other" },
     { receiptDigest: undefined },
-    { receiptAvailable: false },
     { mode: undefined },
-    { phase: "claimed", receiptDigest: undefined, receiptAvailable: false },
-    { phase: "prepared", receiptDigest: undefined },
+    { phase: "outcome_unknown" },
+    { phase: "claimed", receiptDigest: undefined },
+    { settling: true, attachment: "recorded" },
+    {
+      phase: "outcome_unknown",
+      receiptDigest: undefined,
+      attachment: "recorded",
+    },
+    {
+      phase: "claimed",
+      mode: undefined,
+      receiptDigest: undefined,
+      settling: true,
+    },
+    { phase: "prepared", receiptDigest: undefined, settling: true },
+    { phase: "refused_before_send", receiptDigest: undefined, settling: true },
   ])("keeps the inconsistent observation %o unknown", async (wrong) => {
     const data = JSON.parse(
       JSON.stringify({ ...observed, ...wrong }),

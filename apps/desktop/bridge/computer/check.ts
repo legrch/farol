@@ -111,20 +111,14 @@ export class ConnectionCheckBridge {
       input as unknown as Json,
       "ComputerCheckAdvanceResponse",
       randomUUID(),
-      // Go records the attachment before it answers a confirm.
-      input.stage === "confirm" ? behindSaveMillis + 8_000 : undefined,
     );
     if (
       value.operationId !== input.operationId ||
       (input.stage === "dispatch" &&
         (value.phase !== "dispatch_intent" || value.sendAuthorized !== true)) ||
       (input.stage !== "dispatch" && value.sendAuthorized !== false) ||
-      (input.stage === "confirm" &&
-        (value.phase !== "verified" || value.receiptDigest === undefined)) ||
-      (input.stage === "confirm") !== (value.attachment !== undefined) ||
       (input.stage === "refuse" && value.phase !== "refused_before_send") ||
-      (input.stage === "sent" && value.phase !== "send_acknowledged") ||
-      (input.stage === "unknown" && value.phase !== "outcome_unknown")
+      (input.stage === "sent" && value.phase !== "send_acknowledged")
     )
       throw new BridgeError("unknown", "connection_check_phase_crossed");
     return Object.freeze({ ...value });
@@ -149,11 +143,12 @@ export class ConnectionCheckBridge {
       (value.phase !== "claimed" &&
         value.phase !== "refused_before_send" &&
         value.mode === undefined) ||
-      (value.phase === "verified" && !value.receiptAvailable) ||
-      ((value.phase === "claimed" ||
-        value.phase === "prepared" ||
-        value.phase === "refused_before_send") &&
-        value.receiptAvailable)
+      (value.attachment !== undefined &&
+        (value.phase !== "verified" || value.settling)) ||
+      (value.settling &&
+        (value.phase === "claimed" ||
+          value.phase === "prepared" ||
+          value.phase === "refused_before_send"))
     )
       throw new BridgeError("unknown", "connection_check_observation_crossed");
     return Object.freeze({ ...value });
