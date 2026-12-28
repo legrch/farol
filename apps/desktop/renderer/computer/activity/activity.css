@@ -1,3 +1,20 @@
+.work-row,
+.activity-row {
+  display: flex;
+  text-align: left;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  padding: 19px 0;
+  background: transparent;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+}
+.work-label small,
+.activity-row small {
+  margin-top: 4px;
+}
+
 .activity-row time {
   width: 35px;
   flex: none;

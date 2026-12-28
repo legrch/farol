@@ -1,0 +1,56 @@
+.section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.sheet {
+  color: var(--fg);
+  background: var(--sheet);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  max-width: min(590px, calc(100vw - 32px));
+  width: 590px;
+  max-height: calc(100vh - 48px);
+  padding: 0;
+  box-shadow: 0 20px 70px #0003;
+}
+.sheet::backdrop {
+  background: #0004;
+}
+.sheet-content {
+  padding: 24px;
+  overflow: auto;
+  max-height: calc(100vh - 48px);
+}
+.sheet-content input,
+.sheet-content textarea {
+  width: 100%;
+}
+.sheet-content .section-heading button {
+  background: transparent;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 8px;
+}
+.sheet dt {
+  font-size: 0.75rem;
+  color: var(--muted);
+  width: 115px;
+  flex: none;
+}
+.sheet dl > div {
+  display: flex;
+  gap: 10px;
+  margin: 12px 0;
+}
+.sheet dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 650px) {
+  .sheet-content {
+    padding: 20px;
+  }
+}
