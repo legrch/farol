@@ -135,7 +135,7 @@ func (fx *fixture) another(t *testing.T) wire.ComputerAuthorityChange {
 	root, label, access := filepath.Join(filepath.Dir(fx.workspace), "another"), "Another", "read"
 	must(t, os.MkdirAll(root, 0700))
 	device, inode := identity(t, root)
-	return wire.ComputerAuthorityChange{Command: `{"kind":"computer.add-workspace"}`,
+	return wire.ComputerAuthorityChange{Command: `{"kind":"computer.add-workspace","access":"` + access + `"}`,
 		Add: &wire.ComputerAuthorityAdd{Access: &access, Picked: &wire.FolderPicked{Answer: "chosen", Root: &root, Label: &label,
 			Identity: &wire.FolderRootIdentity{Device: strconv.FormatUint(device, 10), Inode: strconv.FormatUint(inode, 10)}}}}
 }

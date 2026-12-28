@@ -20,9 +20,11 @@
 // the holder alone and is held across no call but the write to memory that
 // records what an Agent admission left. Because nothing waits for the
 // reservation, an owner that asks for it under a lock of its own cannot
-// deadlock; the connector key owner asks for it before its gate. Inside the
-// settings turn this service is called back only to record the intent and to
-// say whether the stop may write, and neither takes the reservation or mu.
+// deadlock; the connector key owner asks for it before its gate. names guards
+// the holds that the desktop keeps by name, and is let go before one of them is
+// given back. Inside the settings turn this service is called back only to
+// record the intent and to say whether the stop may write, and neither takes the
+// reservation or mu.
 package authority
 
 import (
@@ -55,6 +57,8 @@ const (
 	// An original stop that this core could not finish restricts it. Waiting
 	// changes nothing: the next core is not bound by it.
 	codeStopUnfinished = "AUTHORITY_STOP_UNFINISHED"
+	// codeWork refuses an update over work that is under way.
+	codeWork = "UPDATE_WORK_PENDING"
 )
 
 // gate is a lock held by filling it.
@@ -78,10 +82,26 @@ type Dependencies struct {
 	Lifecycle  capability.ExecutionLifecycle
 	Connector  capability.ExecutionConnector
 	Receipts   repo.VerificationReceipt
-	Desktop    capability.Admissions
-	Now        func() time.Time
-	// NewID names an original stop and each of its effects.
+	Desktop    capability.AuthorityDesktop
+	// Changes and Folders make what an admitted command of the owner asks for.
+	Changes capability.AuthorityChanges
+	Folders capability.AuthorityFolders
+	// Slot is the connector's one task as a check holds it.
+	Slot capability.CheckSlot
+	// Executing reports a command of the connector that runs on after its start was
+	// answered, or whose end is not known.
+	Executing func() bool
+	// Commanded is told as a command of the owner begins, and as it was answered.
+	Commanded func(ctx context.Context, answered bool)
+	// HandedOff says whether a handed-off task is unfinished: none, some or
+	// unknown. It is nil in a launch that cannot tell.
+	HandedOff func() string
+	Now       func() time.Time
+	// NewID names an original stop, each of its effects and a hold.
 	NewID func() string
+	// AfterFunc is the context function of that name, injected because this layer
+	// may not reach it. It ends a hold with its connection.
+	AfterFunc func(context.Context, func()) (stop func() bool)
 }
 
 // Service is the one owner of a change of the Computer's authority.
@@ -93,10 +113,15 @@ type Service struct {
 	current, holds uint64
 	holder         Holder
 	running        admission.Command
+	// names guards the holds given out by name.
+	names gate
+	named map[string]*named
 }
 
 // New composes the owner. Nothing is read or written.
-func New(deps Dependencies) *Service { return &Service{deps: deps, mu: make(gate, 1)} }
+func New(deps Dependencies) *Service {
+	return &Service{deps: deps, mu: make(gate, 1), names: make(gate, 1), named: map[string]*named{}}
+}
 
 func (s *Service) answer(ctx context.Context, status Status, code string) Outcome {
 	var shown *document.Object

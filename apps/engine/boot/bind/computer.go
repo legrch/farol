@@ -2,10 +2,10 @@ package bind
 
 import (
 	"context"
-	"encoding/json"
 
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	connectionapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
 	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 	custodyapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
@@ -19,6 +19,7 @@ import (
 	settingsapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	tunnelapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	authorityrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/authority"
 	checkrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/check"
 	connectionrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/connection"
 	custodyrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/custody"
@@ -33,11 +34,9 @@ import (
 	tunnelrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/tunnel"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
-	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 	"github.com/legrch/netgex/rpc"
-	"google.golang.org/protobuf/encoding/protojson"
 )
 
 // Support is the support report, where this launch has a publisher of it. claim
@@ -68,20 +67,20 @@ func Settings(settings *settingsapp.Service, claim func(string) error) invocatio
 	}
 }
 
-// SettingsDocument is what shown reads in the shape of the wire, for the calls that
-// have no contract of their own yet.
-func SettingsDocument(shown func(context.Context) (*computerv1.SettingsState, error)) func(context.Context) (wire.SettingsDocumentState, error) {
-	return func(ctx context.Context) (wire.SettingsDocumentState, error) {
-		state, err := shown(ctx)
-		if err != nil {
-			return wire.SettingsDocumentState{}, err
-		}
-		raw, err := protojson.MarshalOptions{EmitDefaultValues: true}.Marshal(state)
-		if err != nil {
-			return wire.SettingsDocumentState{}, err
-		}
-		var out wire.SettingsDocumentState
-		return out, json.Unmarshal(raw, &out)
+// Authority is the change of the Computer's authority and the holds that exclude
+// one, where this launch has their owner. An answer carries what state reads; claim
+// spends an effect's operation ID.
+func Authority(authority *authoritysvc.Service, state func(context.Context) (*computerv1.SettingsState, error), claim func(string) error) invocation.Group {
+	return invocation.Group{
+		Register: func(server *connect.Server) { authorityrpc.New(authority, state).Register(server) },
+		Procedures: []string{
+			computerv1connect.AuthorityServiceChangeAuthorityProcedure,
+			computerv1connect.AuthorityServiceHoldAuthorityProcedure,
+			computerv1connect.AuthorityServiceReleaseAuthorityProcedure,
+		},
+		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
+			return []map[string]envelope.Method{envelope.When(authority != nil, func() map[string]envelope.Method { return authorityrpc.Methods(opened, claim) })}
+		},
 	}
 }
 

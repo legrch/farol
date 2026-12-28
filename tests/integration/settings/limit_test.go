@@ -40,7 +40,7 @@ func (c *composed) add(operation, root string, identity authority.RootIdentity) 
 		"add": map[string]any{"access": "read", "picked": map[string]any{"answer": "chosen", "root": root, "label": "More",
 			"identity": map[string]any{"device": identity.Device, "inode": identity.Inode}}}})
 	must(c.t, err)
-	outcome, err := c.change.Methods()["computer.authority.change"].Handle(context.Background(),
+	outcome, err := c.change["computer.authority.change"].Handle(context.Background(),
 		envelope.Request{OperationID: operation, Body: body})
 	must(c.t, err)
 	var changed wire.ComputerAuthorityChanged
@@ -156,7 +156,7 @@ func (c *composed) exclude(operation, id string, paths []string) wire.ComputerAu
 	body, err := json.Marshal(map[string]any{"command": string(command),
 		"change": map[string]any{"kind": "exclude", "now": "2026-12-24T09:00:00.000Z", "input": string(input)}})
 	must(c.t, err)
-	outcome, err := c.change.Methods()["computer.authority.change"].Handle(context.Background(),
+	outcome, err := c.change["computer.authority.change"].Handle(context.Background(),
 		envelope.Request{OperationID: operation, Body: body})
 	must(c.t, err)
 	var changed wire.ComputerAuthorityChanged
@@ -225,7 +225,7 @@ func (c *composed) verify(operation, id string) wire.ComputerAuthorityChanged {
 	body, err := json.Marshal(map[string]any{"command": `{"kind":"computer.verify-workspace","workspaceId":"` + id + `"}`,
 		"verify": map[string]any{"workspaceId": id}})
 	must(c.t, err)
-	outcome, err := c.change.Methods()["computer.authority.change"].Handle(context.Background(),
+	outcome, err := c.change["computer.authority.change"].Handle(context.Background(),
 		envelope.Request{OperationID: operation, Body: body})
 	must(c.t, err)
 	var changed wire.ComputerAuthorityChanged

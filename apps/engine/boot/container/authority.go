@@ -7,9 +7,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/boot/bind"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
+	continuitysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/continuity"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
@@ -19,7 +19,6 @@ import (
 	approvalct "github.com/legrch/farol/apps/engine/modules/computer/contracts/approval"
 	routect "github.com/legrch/farol/apps/engine/modules/computer/contracts/route"
 	auditdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/audit"
-	authoritydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/authority"
 	connectiondesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connection"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	folderdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/folder"
@@ -32,7 +31,6 @@ import (
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	tunnelinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/tunnel"
 	folderrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/folder"
-	settingsrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/settings"
 	modelapp "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
 	routesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/route"
 	taskpublication "github.com/legrch/farol/apps/engine/modules/task/desktop/publication"
@@ -91,11 +89,13 @@ func (a *authorityArea) compose() {
 			return tunnelinfra.Unowned(host.Root)
 		}}
 	a.authority = authoritysvc.New(authoritysvc.Dependencies{
-		Records: authoritydesktop.Records{Settings: a.settings}, Stops: r.ingress.stopOwner,
-		Continuity: authoritydesktop.Continuity{Continuity: r.ingress.continuityOwner}, Lifecycle: lifecycle,
-		Connector: authoritydesktop.Connector{Tunnel: a.tunnel, Slot: a.slot, Session: session, Starts: a.starts,
+		Records: settingssvc.Records{Settings: a.settings}, Stops: r.ingress.stopOwner,
+		Continuity: continuitysvc.Transitions{Continuity: r.ingress.continuityOwner}, Lifecycle: lifecycle,
+		Connector: startsvc.Connector{Tunnel: a.tunnel, Slot: a.slot, Session: session, Starts: a.starts,
 			Ended: func(live bool) { a.resume.Ended(live) }},
-		Receipts: r.launch.receipts, Desktop: a.facts, Now: time.Now, NewID: folderdesktop.NewID,
+		Receipts: r.launch.receipts, Desktop: a.facts, Changes: settingssvc.Changes{Settings: a.settings}, Folders: foldersvc.Approvals{Folders: a.folders},
+		Slot: a.slot, Executing: func() bool { return !r.connector.CommandsEnded(context.Background(), 0) },
+		Commanded: r.connectionCommanded, HandedOff: r.handedOff(), Now: time.Now, NewID: folderdesktop.NewID, AfterFunc: context.AfterFunc,
 	})
 	a.starts.Service = startsvc.New(startsvc.Dependencies{
 		Records: startdesktop.Records{Settings: a.settings}, Reservation: startdesktop.Reservation{Authority: a.authority},
@@ -158,15 +158,7 @@ func (a *authorityArea) admissions() foldersvc.Facts {
 // that changes what is approved holds the one authority.
 func (a *authorityArea) folderAdmissions() folderrpc.Admissions {
 	return folderrpc.Admissions{Facts: a.admissions,
-		Reserve: authoritydesktop.Reservation{Authority: a.authority}.HoldChange, Enter: a.facts.EnterEdit}
-}
-
-// calls is the desktop route of a change and of the holds that exclude one.
-func (a *authorityArea) calls(commanded func(context.Context, bool)) authoritydesktop.Calls {
-	return authoritydesktop.Calls{Authority: a.authority, Folders: a.folders, Settings: settingssvc.Changes{Settings: a.settings}, Desktop: a.facts,
-		Slot: a.slot, Commanded: commanded, HandedOff: a.runtime.handedOff(), Holds: authoritydesktop.NewHolds(), NewID: folderdesktop.NewID,
-		Running: func() bool { return !a.runtime.connector.CommandsEnded(context.Background(), 0) },
-		State:   bind.SettingsDocument(settingsrpc.New(a.settings).Shown), Claim: a.runtime.settingsClaim}
+		Reserve: authoritysvc.Reservation{Authority: a.authority}.HoldChange, Enter: a.facts.EnterEdit}
 }
 
 // codexRoutes approves the one route to the Codex of this account over the

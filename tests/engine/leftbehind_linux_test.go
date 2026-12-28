@@ -114,7 +114,7 @@ func TestGitReadsAWorktreesRepositoryOnlyFromAnApprovedFolder(t *testing.T) {
 		if row.access != "" {
 			device, inode := identity(t, repository)
 			root, label, access := repository, "Library", row.access
-			added := value(e.authority("approve-repository", wire.ComputerAuthorityChange{Command: `{"kind":"computer.add-workspace"}`,
+			added := value(e.authority("approve-repository", wire.ComputerAuthorityChange{Command: `{"kind":"computer.add-workspace","access":"` + access + `"}`,
 				Add: &wire.ComputerAuthorityAdd{Access: &access, Picked: &wire.FolderPicked{Answer: "chosen", Root: &root, Label: &label,
 					Identity: &wire.FolderRootIdentity{Device: strconv.FormatUint(device, 10), Inode: strconv.FormatUint(inode, 10)}}}}).WorkspaceId)
 			for _, id := range []string{workspace, added} {

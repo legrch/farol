@@ -24,7 +24,6 @@ import (
 	hostservice "github.com/legrch/farol/apps/engine/modules/computer/app/services/host"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
-	authoritydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/authority"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	policydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/policy"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -178,7 +177,7 @@ func writtenRoot(t *testing.T) (*ComputerIngress, *accessrepo.Store, func(string
 
 // unconnected is the owner of the authority over a connector that neither runs
 // nor starts.
-var unconnected = authoritydesktop.Reservation{Authority: authoritysvc.New(authoritysvc.Dependencies{Connector: idleConnector{}})}
+var unconnected = authoritysvc.Reservation{Authority: authoritysvc.New(authoritysvc.Dependencies{Connector: idleConnector{}})}
 
 type idleConnector struct{ capability.ExecutionConnector }
 

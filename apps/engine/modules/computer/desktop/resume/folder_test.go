@@ -106,7 +106,10 @@ func (c connectorOwner) StopIdle(context.Context) (bool, error) {
 	return true, nil
 }
 
-type admissions struct{ a *around }
+type admissions struct {
+	capability.AuthorityDesktop
+	a *around
+}
 
 func (d admissions) Closed() bool      { return false }
 func (d admissions) AgentActive() bool { return d.a.agent }
@@ -173,7 +176,7 @@ func foldersOver(a *around, changes ...func(*folderapp.Dependencies)) (Folders, 
 	}
 	folders := folderapp.New(deps)
 	admit := authorityapp.New(authorityapp.Dependencies{Records: a, Stops: a, Lifecycle: lifecycle{a},
-		Connector: connectorOwner{a: a}, Desktop: admissions{a}})
+		Connector: connectorOwner{a: a}, Desktop: admissions{a: a}})
 	return Folders{Authority: admit, Folders: folders, Desktop: a, Slot: Slot{Owner: a.slot}}, admit
 }
 

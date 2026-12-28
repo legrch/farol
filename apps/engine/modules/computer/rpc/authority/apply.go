@@ -1,0 +1,32 @@
+package authority
+
+import (
+	"context"
+
+	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/invocation"
+)
+
+var changing = invocation.Call[wire.ComputerAuthorityChange, *computerv1.AuthorityChanged]{
+	Request: "ComputerAuthorityChange", Response: "ComputerAuthorityChanged", Ended: ended[wire.ComputerAuthorityChange],
+}
+
+// ChangeAuthority makes the change of one command of the owner.
+func (s *Server) ChangeAuthority(ctx context.Context, in *computerv1.AuthorityChange) (*computerv1.AuthorityChanged, error) {
+	result, err := s.authority.Apply(ctx, asked(in))
+	if err != nil {
+		return nil, err
+	}
+	state, err := s.shown(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := &computerv1.AuthorityChanged{Status: statuses[result.Status], Code: optional(result.Code),
+		Stopped: result.ConnectorStopped, Recorded: result.SettingsStopped, State: state,
+		HeldBy: optional(string(result.HeldBy)), Running: optional(string(result.Running)), WorkspaceId: optional(result.WorkspaceID)}
+	if verified := result.Verified; verified != nil {
+		out.WritableByOthers, out.Drift = &verified.WritableByOthers, optional(string(verified.Drift))
+	}
+	return out, nil
+}

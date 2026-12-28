@@ -1,4 +1,4 @@
-package authority
+package start
 
 import (
 	"context"
@@ -9,8 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
-	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
@@ -19,10 +18,10 @@ import (
 // owners are the tunnel, the session and the start owner of a connector.
 type owners struct {
 	tunnel client.TunnelState
-	state  app.StateResult
-	halted app.HaltResult
-	asked  app.HaltCommand
-	idle   app.StopIdleResult
+	state  StateResult
+	halted HaltResult
+	asked  HaltCommand
+	idle   StopIdleResult
 	err    error
 	// unbound: no session is open.
 	unbound bool
@@ -30,21 +29,21 @@ type owners struct {
 	idling func()
 }
 
-func (o *owners) State(context.Context, app.StateQuery) (*app.StateResult, error) {
+func (o *owners) State(context.Context, StateQuery) (*StateResult, error) {
 	return &o.state, o.err
 }
-func (o *owners) Halt(_ context.Context, command app.HaltCommand) (*app.HaltResult, error) {
+func (o *owners) Halt(_ context.Context, command HaltCommand) (*HaltResult, error) {
 	o.asked = command
 	return &o.halted, o.err
 }
-func (o *owners) StopIdle(context.Context, app.StopIdleCommand) (*app.StopIdleResult, error) {
+func (o *owners) StopIdle(context.Context, StopIdleCommand) (*StopIdleResult, error) {
 	if o.idling != nil {
 		o.idling()
 	}
 	return &o.idle, o.err
 }
-func (o *owners) Binding() (domain.Binding, bool) {
-	return domain.Binding{RuntimeID: "runtime"}, !o.unbound
+func (o *owners) Binding() (connector.Binding, bool) {
+	return connector.Binding{RuntimeID: "runtime"}, !o.unbound
 }
 
 type running struct{ o *owners }
@@ -70,7 +69,7 @@ func TestTheConnectorIsAskedOfItsOwners(t *testing.T) {
 		t.Fatal(binding, bound)
 	}
 	// An owner that cannot say is busy and unresolved.
-	o.state, o.err = app.StateResult{}, errors.New("unknown")
+	o.state, o.err = StateResult{}, errors.New("unknown")
 	if !c.Starting() || !c.Unresolved() {
 		t.Fatal("silence read as idle")
 	}
@@ -78,9 +77,9 @@ func TestTheConnectorIsAskedOfItsOwners(t *testing.T) {
 
 func TestAHaltIsConfirmedOrAnError(t *testing.T) {
 	revision := capability.StartRevision{Lifetime: "host", Stop: 2}
-	o := &owners{halted: app.HaltResult{Revision: revision, Closure: capability.SessionClosure{Closed: true,
+	o := &owners{halted: HaltResult{Revision: revision, Closure: capability.SessionClosure{Closed: true,
 		OperationID: "close", Digest: "digest", Recovery: "settled",
-		Binding: domain.Binding{BackendGeneration: "backend", RuntimeID: "runtime"}}}}
+		Binding: connector.Binding{BackendGeneration: "backend", RuntimeID: "runtime"}}}}
 	ended := 0
 	c := Connector{Starts: o, Ended: func(live bool) {
 		if live {
@@ -109,7 +108,7 @@ func TestAnIdleStopIsNotAskedConfirmedOrAnError(t *testing.T) {
 	o := &owners{}
 	var ended []bool
 	c := Connector{Starts: o, Session: o, Ended: func(live bool) { ended = append(ended, live) }}
-	for answer, want := range map[app.StopIdleResult]struct{ asked, failed bool }{
+	for answer, want := range map[StopIdleResult]struct{ asked, failed bool }{
 		{}:                             {},
 		{Asked: true}:                  {asked: true, failed: true},
 		{Asked: true, Confirmed: true}: {asked: true},
@@ -123,7 +122,7 @@ func TestAnIdleStopIsNotAskedConfirmedOrAnError(t *testing.T) {
 	if !slices.Equal(ended, []bool{true}) {
 		t.Fatal(ended)
 	}
-	o.idle, ended = app.StopIdleResult{Asked: true, Confirmed: true}, nil
+	o.idle, ended = StopIdleResult{Asked: true, Confirmed: true}, nil
 	for _, o.unbound = range []bool{false, true} {
 		if _, err := c.StopIdle(context.Background()); err != nil {
 			t.Fatal(err)
@@ -137,6 +136,7 @@ func TestAnIdleStopIsNotAskedConfirmedOrAnError(t *testing.T) {
 // around is what else a change over an idle connector asks.
 type around struct {
 	capability.OriginalStops
+	capability.AuthorityDesktop
 	capability.ExecutionLifecycle
 	capability.AuthorityRecords
 }
@@ -159,7 +159,7 @@ func TestNoCheckBeginsBesideAChangeOverAnIdleConnector(t *testing.T) {
 			}
 			seen[at] = ok
 		}
-		o := &owners{idle: app.StopIdleResult{Asked: true, Confirmed: true}, idling: func() { check("stop") }}
+		o := &owners{idle: StopIdleResult{Asked: true, Confirmed: true}, idling: func() { check("stop") }}
 		changes := service.New(service.Dependencies{Records: around{}, Stops: around{}, Lifecycle: around{}, Desktop: around{},
 			Connector: Connector{Tunnel: running{o}, Slot: slot, Session: o, Starts: o, Ended: func(bool) {}}})
 		result, err := changes.Change(context.Background(), service.ChangeCommand{Command: document.New(document.Pair{Key: "kind", Value: kind}),

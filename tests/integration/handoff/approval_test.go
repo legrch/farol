@@ -72,7 +72,7 @@ func (m *machine) approve() {
 	device, inode := identity(m)
 	root, label, access := m.project, "Project", "write"
 	added := ok[wire.ComputerAuthorityChanged](m.engine.line, "computer.authority.change", "ComputerAuthorityChanged",
-		wire.ComputerAuthorityChange{Command: `{"kind":"computer.add-workspace"}`, Add: &wire.ComputerAuthorityAdd{Access: &access,
+		wire.ComputerAuthorityChange{Command: `{"kind":"computer.add-workspace","access":"` + access + `"}`, Add: &wire.ComputerAuthorityAdd{Access: &access,
 			Picked: &wire.FolderPicked{Answer: "chosen", Root: &root, Label: &label, Identity: &wire.FolderRootIdentity{Device: device, Inode: inode}}}}, "add-folder")
 	if m.folder = text(added.WorkspaceId); added.Status != "done" || m.folder == "" {
 		t.Fatal("the folder ", added.Status, " ", text(added.Code))

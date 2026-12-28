@@ -6,7 +6,8 @@
 connector where the change needs it, records each durable step, writes the
 stopped settings and applies the change. The desktop asks it over
 `computer.authority.change`, `hold` and `release` and does none of this itself:
-see [what the desktop does](#what-the-desktop-does).
+see [what the desktop does](#what-the-desktop-does). `rpc/authority` serves the
+calls over `api/proto/computer/v1/authority.proto`.
 
 - `Change` takes the parsed command and the function that applies it. It answers
   done, refused (the change is not applied and nothing of the change itself was
@@ -28,8 +29,8 @@ see [what the desktop does](#what-the-desktop-does).
   `prerequisite_complete`, then the change. Whether the drain is still current is
   asked at the desktop's places.
 - The launch root's one store in `infra/repos/receipt` removes the receipt,
-  `desktop/authority` answers the settings and continuity ports, and the package
-  comment of the service states the lock order.
+  the settings and continuity services answer their ports themselves, and the
+  package comment of the service states the lock order.
 
 `tests/fixtures/authority-change-cases.json` holds each path of the desktop's
 former route with its answer, the order of its calls, what the stop journal was
@@ -268,7 +269,7 @@ No step of a drain may call back into the desktop, so the facts are pushed.
 
 Two adapters of the composition are there. `Owner` of `desktop/lifecycle` answers
 `ExecutionLifecycle` over the Go lifecycle owner: a proof counts only where it is
-of the revision the asker's own Stop answered. `Connector` of `desktop/authority`
+of the revision the asker's own Stop answered. `Connector` of `app/services/start`
 answers `ExecutionConnector` over the tunnel owner, the slot, `StartSession` and
 the start owner, whose [one halt](connector.md#one-owner-of-every-stop) stops the
 connector under the original stop. `Admissions` is answered by the
@@ -277,7 +278,7 @@ connector under the original stop. `Admissions` is answered by the
 The key change has one owner of its reservation: `Configure` of the custody
 service asks `Reserve` before its gate, for the settings command and for
 save-and-connect alike, and releases it after the settlement
-(`desktop/authority` answers that port). `Change` only applies the command. The
+(`Reservation` of this service answers that port). `Change` only applies the command. The
 folder commands that change what is approved run under the same reservation: an
 approval and a verification are a `computer.authority.change` with `add` or
 `verify`, and `computer.folder.withdraw` holds it for the call.

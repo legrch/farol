@@ -43,7 +43,7 @@ func (fx *fixture) adds(t *testing.T, name string) wire.ComputerAuthorityChange 
 	must(t, os.MkdirAll(folder, 0o700))
 	device, inode := identity(t, folder)
 	access, root, label := "write", folder, name
-	return wire.ComputerAuthorityChange{Command: `{"kind":"computer.add-workspace"}`,
+	return wire.ComputerAuthorityChange{Command: `{"kind":"computer.add-workspace","access":"` + access + `"}`,
 		Add: &wire.ComputerAuthorityAdd{Access: &access, Picked: &wire.FolderPicked{Answer: "chosen", Root: &root, Label: &label,
 			Identity: &wire.FolderRootIdentity{Device: strconv.FormatUint(device, 10), Inode: strconv.FormatUint(inode, 10)}}}}
 }

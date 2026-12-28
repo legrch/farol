@@ -380,8 +380,7 @@ func (r *nativeRuntime) methods() (map[string]envelope.Method, error) {
 	// only through Go delivery policy: no second public edit/ACK path avoids it.
 	merged, err := envelope.Merge(typed,
 		r.ingress.Methods(),
-		envelope.When(r.connector != nil, func() map[string]envelope.Method { return r.connector.Methods() }),
-		envelope.When(r.connection != nil, r.authority.Methods))
+		envelope.When(r.connector != nil, func() map[string]envelope.Method { return r.connector.Methods() }))
 	if err != nil {
 		return nil, errors.New("native_method_conflict")
 	}
