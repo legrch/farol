@@ -6,8 +6,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"github.com/legrch/farol/apps/engine/boot/bind"
-	"github.com/legrch/farol/pkg/invocation"
 	"maps"
 	"path/filepath"
 	"reflect"
@@ -17,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -29,6 +28,7 @@ import (
 	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/invocation"
 	"github.com/legrch/farol/pkg/socket"
 	"github.com/legrch/farol/tests/support/mapping"
 )

@@ -9,9 +9,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -65,38 +65,18 @@ func TestGuardAndStartUseTheSlotParts(t *testing.T) {
 	}
 }
 
-// A slot lends another module its gate and one lease per call: without a live
-// owner the gate runs nothing, and a refused admission lends no lease.
-func TestPartsLendTheirGateAndLeaseOnlyWhenLive(t *testing.T) {
-	ran := false
-	if err := (&Parts{}).WithPublication(context.Background(), func(bool) error { ran = true; return nil }); err == nil || ran {
-		t.Fatal("a slot without an owner ran under its gate", err)
-	}
-	refusal := errors.New("refresh refused")
-	parts := &Parts{Route: &Route{BeforeAdmission: func(context.Context) error { return refusal }}}
-	if deadline, current, err := parts.ReadLease(context.Background()); err != refusal || current != nil || !deadline.IsZero() {
-		t.Fatal("refused admission lent a lease", deadline, err)
-	}
-	if deadline, current, err := parts.Lease(context.Background(), authority.Write); err != refusal || current != nil || !deadline.IsZero() {
-		t.Fatal("refused admission lent a write lease", deadline, err)
-	}
-	if err := (&Parts{}).Published(context.Background()); err == nil {
-		t.Fatal("a slot without an owner is published")
-	}
-}
-
 type attachedSlot struct{ parts *Parts }
 
 func (s attachedSlot) Attachment() *Parts { return s.parts }
 
 func TestSlotRouteReadsTheSlotsRouteOfTheMoment(t *testing.T) {
-	native := &routeWorkspace{}
-	parts := &Parts{Route: &Route{Workspace: native}}
+	native := &struct{ store.Workspace }{}
+	parts := &Parts{Route: &execution.Route{Workspace: native}}
 	over, selected := SlotRoute(attachedSlot{parts})
 	if over != store.Workspace(native) || selected() != parts.Route {
 		t.Fatal("route", over)
 	}
-	parts.Route = &Route{}
+	parts.Route = &execution.Route{}
 	if selected() != parts.Route {
 		t.Fatal("a stale route")
 	}

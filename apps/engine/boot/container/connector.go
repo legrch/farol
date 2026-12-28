@@ -71,7 +71,7 @@ import (
 // listener, and opens the listed procedures for the desktop. A procedure that is
 // registered and not listed here is served nowhere. An interceptor given to the
 // server runs once around each call.
-func TypedCalls() (connectordesktop.Typed, error) {
+func TypedCalls() (workspacerpc.Typed, error) {
 	server := connect.NewServer()
 	workspacerpc.New().Register(server)
 	opened, err := rpc.Bind(server, workspacerpc.OuterName,
@@ -82,9 +82,9 @@ func TypedCalls() (connectordesktop.Typed, error) {
 		computerv1connect.WorkspaceServiceBootstrapProcedure,
 	)
 	if err != nil {
-		return connectordesktop.Typed{}, err
+		return workspacerpc.Typed{}, err
 	}
-	return connectordesktop.Typed{Read: workspacerpc.Read(opened), List: workspacerpc.List(opened), Search: workspacerpc.Search(opened),
+	return workspacerpc.Typed{Read: workspacerpc.Read(opened), List: workspacerpc.List(opened), Search: workspacerpc.Search(opened),
 		Catalogue: workspacerpc.Catalogue(opened), Bootstrap: workspacerpc.Bootstrap(opened),
 		ReadAuthorization: workspacerpc.ReadAuthorization}, nil
 }
@@ -99,7 +99,7 @@ func (s *ComputerIngress) connector(ctx context.Context, buildID string, journal
 // ComputerConnector composes the one connector of a root. Its admission is
 // constructed here, once per backend lifetime. writer, shell, codex and handoff
 // answer with what the root has when the connector is called.
-func ComputerConnector(ctx context.Context, held rootinfra.Root, root *publication.Service, typed connectordesktop.Typed,
+func ComputerConnector(ctx context.Context, held rootinfra.Root, root *publication.Service, typed workspacerpc.Typed,
 	writer func() connectordesktop.Writer, shell func() computercapability.ShellSelection, codex func() *delegation.HostRead, handoff func() *handoffsvc.Run,
 	buildID string, journal computerrepo.ConnectorJournal, clock computerport.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error),
 	originalStop computerrepo.OriginalStopValidator, restriction computerrepo.StopRestriction) (connector *connectordesktop.Connector, err error) {
@@ -120,7 +120,7 @@ func ComputerConnector(ctx context.Context, held rootinfra.Root, root *publicati
 		Reads: func(slot *connectordesktop.Slot) (map[string]envelope.Method, *connectordomain.CodexRead, error) {
 			return codexMethods(connector.Lifetime, root, codex(), handoff(), slot)
 		},
-		Typed: typed, Verifies: bind.SlotConnector[*connectordesktop.Parts], Mutations: bind.SlotMutation, Processes: bind.SlotProcess, Journal: journal, Clock: clock, Dial: start, Admission: admission.New(), OriginalStop: originalStop, Restriction: restriction,
+		Workspace: workspacerpc.Slot(typed), Verifies: bind.SlotConnector[*connectordesktop.Parts], Mutations: bind.SlotMutation, Processes: bind.SlotProcess, Journal: journal, Clock: clock, Dial: start, Admission: admission.New(), OriginalStop: originalStop, Restriction: restriction,
 		AuditFilter: processinfra.NewScalarFilter(), AuditCodec: processinfra.AuditCodec{}, Observe: processsvc.ObserveOver(processinfra.NewObservationWorkspace), Bound: connectorinfra.BindingToWire,
 		IDs: connectorrpc.IDs{}, Codec: connectorinfra.Codec{LifecycleRoot: profile.ValidPath}, Digests: connectorinfra.Digest{},
 	})

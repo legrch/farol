@@ -5,6 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 )
 
 // Session is the participant owner of the slot whose attachment is A, as the
@@ -79,4 +80,27 @@ func (s Session[A]) VerificationOwner(attachment A) capability.VerificationOwner
 		return nil
 	}
 	return Borrow(owner)
+}
+
+// Lent is the owner of one slot as another module's operations on it ask for
+// its current publication. A nil Owner has none.
+type Lent struct {
+	Owner       *Service
+	Unavailable func() error
+}
+
+// WithPublication runs inspect under the slot owner's current-publication gate;
+// bound reports a slot with a task binding. inspect copies values only.
+func (l Lent) WithPublication(ctx context.Context, inspect func(bound bool) error) error {
+	return Borrow(l.Owner).WithCurrent(ctx, func(binding *peer.TaskBinding) error { return inspect(binding != nil) })
+}
+
+// Published refuses a slot whose owner has no task binding now.
+func (l Lent) Published(ctx context.Context) error {
+	return l.WithPublication(ctx, func(bound bool) error {
+		if !bound {
+			return l.Unavailable()
+		}
+		return nil
+	})
 }

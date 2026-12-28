@@ -18,14 +18,15 @@ import (
 	documentpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	publicationct "github.com/legrch/farol/apps/engine/modules/computer/contracts/publication"
-	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
+	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/workspace"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
@@ -50,8 +51,8 @@ type ComputerIngress struct {
 	published  *publicationct.Contract
 	intents    *intentsvc.Service
 	operations *operationsvc.Service
-	route      *connectordesktop.Holder
-	typed      connectordesktop.Typed
+	route      *execution.Holder
+	typed      workspacerpc.Typed
 
 	store               accessrepo.Held
 	native              computerstore.Workspace

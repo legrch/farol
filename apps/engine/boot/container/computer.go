@@ -41,6 +41,7 @@ import (
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	selftestinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/selftest"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
+	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/workspace"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
@@ -81,8 +82,8 @@ type ComputerIngress struct {
 	peer                wire.Context
 	ownerID, computerID string
 	operations          *operationsvc.Service // claim set of this lifetime over the state lock
-	route               *connectordesktop.Holder
-	typed               connectordesktop.Typed // the calls of the typed contract
+	route               *execution.Holder
+	typed               workspacerpc.Typed // the calls of the typed contract
 	taskCurrentSource   publicationpeer.Resolver
 	// The late parts: trusted composition assigns them after the connector is
 	// built, and the connector reads them when it calls.
@@ -293,16 +294,16 @@ func (s *ComputerIngress) freezeForRetirement(ctx context.Context) error {
 // ComputerIntents builds a root's read intent owner over the root's own effects
 // and state gates, publication service, claim set and Store, with the holder of
 // the route that an admission installs inside its commit.
-func ComputerIntents(held rootinfra.Root, root *publication.Service) (*intentsvc.Service, *connectordesktop.Holder, error) {
-	holder := connectordesktop.NewHolder(held.State, publication.Borrow(root).Unknown)
+func ComputerIntents(held rootinfra.Root, root *publication.Service) (*intentsvc.Service, *execution.Holder, error) {
+	holder := execution.NewHolder(held.State, publication.Borrow(root).Unknown)
 	intents, err := intentsvc.New(intentsvc.Dependencies{Effects: held.Effects, State: held.State, Root: publication.Borrow(root), Claim: held.Claim,
 		Store: heldStore(held), Identity: held.Identity, Clock: accessrepo.Clock{}, Approvals: systemclock.System{},
 		NewID: envelope.NewID, ValidID: envelope.ValidID, Unavailable: workspacect.StoreUnavailable, Issue: execution.Issue,
 		Route: func(current computerpeer.CurrentTaskAdmission, participant authority.Participant, approval authority.Approval) (computercapability.IntentRoute, error) {
 			store := held.Store()
-			route, err := connectordesktop.NewRoute(store, current, execution.Ceiling{Participant: participant, Approval: approval}, held.Native(), accessrepo.Clock{})
+			route, err := execution.NewRoute(store, current, execution.Ceiling{Participant: participant, Approval: approval}, held.Native(), accessrepo.Clock{})
 			if err != nil {
-				return computercapability.IntentRoute{}, err
+				return computercapability.IntentRoute{}, workspacerpc.RouteFailure(err)
 			}
 			return computercapability.IntentRoute{Access: store, Issuer: execution.Borrow(route.Issuer), Clock: route.Clock, Install: func() { holder.Install(route) }}, nil
 		}})
@@ -318,8 +319,8 @@ func (s *ComputerIngress) Methods() map[string]envelope.Method {
 // published and withdrawn in process only, by the settings' writer. The holder
 // selects only a route minted by this root's known publication+actual admission;
 // body IDs and the presence of a registered read capability create no authority.
-func ComputerMethods(held rootinfra.Root, route *connectordesktop.Holder, typed connectordesktop.Typed) map[string]envelope.Method {
-	return connectordesktop.Selected(peerOf(held), typed, route.Selected)
+func ComputerMethods(held rootinfra.Root, route *execution.Holder, typed workspacerpc.Typed) map[string]envelope.Method {
+	return workspacerpc.Selected(peerOf(held), typed, route.Selected)
 }
 
 // peerOf is the desktop peer a root serves.
@@ -331,9 +332,9 @@ func peerOf(held rootinfra.Root) wire.Context {
 // handoffMethods are those of the handoff for one connector slot, where the launch
 // turned it on.
 func handoffMethods(handoff *handoffsvc.Run, parts *connectordesktop.Parts) (map[string]envelope.Method, error) {
-	return invocation.Open(bind.Handoff(handoff.Over(capability.HandoffSlot{Read: parts.ReadLease, Published: parts.Published, Stopped: envelope.StopOf,
+	return invocation.Open(bind.Handoff(handoff.Over(capability.HandoffSlot{Read: parts.Route.LendRead, Published: connectorsvc.Lent{Owner: parts.Owner, Unavailable: workspacect.StoreUnavailable}.Published, Stopped: envelope.StopOf,
 		Write: func(ctx context.Context) (time.Time, func(context.Context) error, error) {
-			return parts.Lease(ctx, authority.Write)
+			return parts.Route.Lend(ctx, authority.Write)
 		}})))
 }
 
@@ -369,7 +370,7 @@ func ConnectorSelfTest(held rootinfra.Root, root *publication.Service, connector
 				}},
 			Checks: func() computercapability.SelfTestChecks {
 				native, route := connectordesktop.SlotRoute(slot)
-				return workspacesvc.SelfTest{Execution: port.Execution, Native: native, Call: selftestinfra.Calls(route)}
+				return workspacesvc.SelfTest{Execution: port.Execution, Native: native, Call: selftestinfra.Calls(func() workspacerpc.Route { return workspacerpc.RouteOf(route()) })}
 			}}
 	}
 }

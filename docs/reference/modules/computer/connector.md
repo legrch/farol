@@ -46,11 +46,16 @@ participant and unchanged approval policy through the optional
 is not compared. A revoked, missing or differently sealed participant leaves
 the new owner unavailable; nothing is re-admitted or restored.
 
-The session service's ports over one root (slot parts, execution route,
-verification, renewal, polling, health and the connector mutation and process
-operations) are implemented by `desktop/connector`. Boot constructs it with the
-root's parts, reads of which happen when used, and wires the self-test and the
-selected Codex read, which the adapter cannot import. The writes and commands a
+What the session service asks of its neighbours over one root, each answers in
+its own service, in the type `Session` of the package: `publication` the gate, the
+approval and the renewal, `connector` the health, the polling and the owner of a
+verification, `execution` the lease of a verification and `workspace` its
+inspection, `mutation` the ledger and the edits. `process.Root` is the owner of
+the commands; the operations log asks it how one ended. `desktop/connector` joins
+them for one slot. Boot constructs it with the root's parts, reads of which happen
+when used, and wires the self-test and the selected Codex read, which the adapter
+cannot import. `execution.Route` takes the one lease of each operation, and
+`rpc/workspace` serves the workspace over it. The writes and commands a
 slot serves on its socket are `rpc/mutation` and `rpc/process`, which boot opens
 for each slot over the contracts `MutationService` and `ProcessService`.
 `rpc/connector` serves the session itself over `ConnectorService`: the health, the

@@ -12,6 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
@@ -70,8 +71,9 @@ type Dependencies struct {
 	// selection the Open reports. It runs under the connector owner's current
 	// publication and nil adds nothing.
 	Reads func(*Slot) (map[string]envelope.Method, *domain.CodexRead, error)
-	// Typed are the calls of a slot's socket that the typed contract serves.
-	Typed Typed
+	// Workspace serves the workspace of one route to a peer: the methods of a
+	// slot's socket, and the check of one read that the operations log asks for.
+	Workspace func(*execution.Route, wire.Context) (map[string]envelope.Method, envelope.Method)
 	// Verifies serves the verification of one slot on the slot's own socket, over
 	// the session that owns the slot.
 	Verifies func(*session.Service[*Parts], session.SlotHandle) (map[string]envelope.Method, error)
@@ -113,6 +115,7 @@ type Connector struct {
 	publications
 	owners
 	checks
+	routes
 	// Service is the session of the one slot.
 	Service    *session.Service[*Parts]
 	auditSlots chan struct{}
@@ -123,20 +126,22 @@ type (
 	publications = publication.Session[*Parts]
 	owners       = connectorsvc.Session[*Parts]
 	checks       = workspacesvc.Session[*Parts]
+	routes       = execution.Session[*Parts]
 )
 
 // New composes the connector and its one session. A nil OriginalStop or
 // Restriction refuses the Close that needs it.
 func New(ctx context.Context, d Dependencies) (*Connector, error) {
 	if ctx == nil || ctx.Err() != nil || d.Publications == nil || d.Claims == nil || d.Identify == nil || d.Native == nil ||
-		d.Status == nil || d.Authority == nil || d.Writer == nil || d.Shell == nil || d.Journal == nil || d.Clock == nil || d.Dial == nil || d.Observe == nil || d.Bound == nil || d.IDs == nil || d.Codec == nil || d.Verifies == nil {
+		d.Status == nil || d.Authority == nil || d.Writer == nil || d.Shell == nil || d.Journal == nil || d.Clock == nil || d.Dial == nil || d.Observe == nil || d.Bound == nil || d.IDs == nil || d.Codec == nil || d.Verifies == nil || d.Workspace == nil {
 		return nil, workspacect.StoreUnavailable()
 	}
 	d.Lifetime, d.Cancel = context.WithCancel(ctx)
 	c := &Connector{Dependencies: d, auditSlots: make(chan struct{}, 2),
 		publications: publications{Publications: d.Publications, Authority: d.Authority, Slot: func(p *Parts) *publication.Renewals { return &p.Renewals }},
 		owners:       owners{Owner: func(p *Parts) *connectorsvc.Service { return p.Owner }, Unavailable: workspacect.StoreUnavailable},
-		checks:       checks{Route: func(p *Parts) (store.Workspace, port.Clock) { return p.Route.Workspace, p.Route.Clock }, Refusal: workspacect.Refusal}}
+		checks:       checks{Route: func(p *Parts) (store.Workspace, port.Clock) { return p.Route.Workspace, p.Route.Clock }, Refusal: workspacect.Refusal},
+		routes:       routes{Route: func(p *Parts) *execution.Route { return p.Route }}}
 	var err error
 	c.Service, err = session.New(session.Dependencies[*Parts]{Lifetime: d.Lifetime, Cancel: d.Cancel, Admission: d.Admission, Clock: d.Clock,
 		Timers: systemclock.System{}, Root: c, OriginalStop: d.OriginalStop, Restriction: d.Restriction, Unavailable: workspacect.StoreUnavailable,

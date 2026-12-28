@@ -12,6 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
@@ -55,6 +56,9 @@ func connectorDependencies(t *testing.T) Dependencies {
 			return wire.ComputerConnectorBinding{RuntimeId: b.RuntimeID, ConnectorGeneration: b.ConnectorGeneration}
 		},
 		IDs: idsDouble{}, Codec: codecDouble{}, Digests: digestDouble{},
+		Workspace: func(*execution.Route, wire.Context) (map[string]envelope.Method, envelope.Method) {
+			return map[string]envelope.Method{}, envelope.Method{}
+		},
 		Verifies: func(*session.Service[*Parts], session.SlotHandle) (map[string]envelope.Method, error) {
 			return nil, nil
 		}}
@@ -87,6 +91,7 @@ func TestNewRefusesAnIncompleteComposition(t *testing.T) {
 		"codec":        func(d *Dependencies) { d.Codec = nil },
 		"digests":      func(d *Dependencies) { d.Digests = nil },
 		"verifies":     func(d *Dependencies) { d.Verifies = nil },
+		"workspace":    func(d *Dependencies) { d.Workspace = nil },
 		"admission":    func(d *Dependencies) { d.Admission = nil },
 	} {
 		d := connectorDependencies(t)

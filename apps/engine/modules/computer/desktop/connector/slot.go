@@ -4,12 +4,9 @@ import (
 	"context"
 	"maps"
 	"sync"
-	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
@@ -32,48 +29,15 @@ import (
 type Parts struct {
 	Guard   *publication.Guard
 	Owner   *connectorsvc.Service
-	Route   *Route
+	Route   *execution.Route
 	Methods map[string]envelope.Method
 	publication.Renewals
 }
 
-// WithPublication runs inspect under the slot owner's current-publication gate;
-// bound reports a slot with a task binding. inspect copies values only.
-func (p *Parts) WithPublication(ctx context.Context, inspect func(bound bool) error) error {
-	return connectorsvc.Borrow(p.Owner).WithCurrent(ctx, func(binding *peer.TaskBinding) error { return inspect(binding != nil) })
-}
-
-// Published refuses a slot whose owner has no task binding now.
-func (p *Parts) Published(ctx context.Context) error {
-	return p.WithPublication(ctx, func(bound bool) error {
-		if !bound {
-			return workspacect.StoreUnavailable()
-		}
-		return nil
-	})
-}
-
-// ReadLease is Lease for a read.
-func (p *Parts) ReadLease(ctx context.Context) (time.Time, func(context.Context) error, error) {
-	return p.Lease(ctx, authority.Read)
-}
-
-// Lease admits one lease of kind on the slot's route for one socket operation
-// of another module: its deadline, and a check that it still holds.
-func (p *Parts) Lease(ctx context.Context, kind authority.Capability) (time.Time, func(context.Context) error, error) {
-	lease, err := p.Route.Admit(ctx, kind)
-	if err != nil {
-		return time.Time{}, nil, err
-	}
-	return lease.Deadline(), func(ctx context.Context) error {
-		return lease.WithSnapshot(ctx, lease.Binding().ParticipantID, func(port.AccessSnapshot) error { return nil })
-	}, nil
-}
-
 // SlotRoute is the native workspace a slot's route serves now, and the read of
 // that route.
-func SlotRoute[S interface{ Attachment() *Parts }](slot S) (store.Workspace, func() *Route) {
-	return slot.Attachment().Route.Workspace, func() *Route { return slot.Attachment().Route }
+func SlotRoute[S interface{ Attachment() *Parts }](slot S) (store.Workspace, func() *execution.Route) {
+	return slot.Attachment().Route.Workspace, func() *execution.Route { return slot.Attachment().Route }
 }
 
 // Slot is one connector incarnation. Its pointer is its identity.
@@ -128,19 +92,6 @@ func (p SlotPort) Admit(ctx context.Context, kind authority.Capability) (capabil
 	return lease, nil
 }
 
-// AdmitVerification admits the one lease of a verification on the slot's route.
-func (c *Connector) AdmitVerification(ctx context.Context, parts *Parts, catalogue bool) (capability.VerificationLease, error) {
-	admit := func(ctx context.Context) (*execution.Lease, error) { return parts.Route.Admit(ctx, authority.List) }
-	if catalogue {
-		admit = parts.Route.AdmitCatalogue
-	}
-	lease, err := admit(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return lease, nil
-}
-
 // Current runs inspect while the slot's host is current.
 func (p SlotPort) Current(ctx context.Context, inspect func(bool) error) error {
 	return p.slot.Attachment().Guard.WithConnectorCurrent(ctx, p.slot.Host(), inspect)
@@ -165,13 +116,13 @@ func (c *Connector) Owner(parts *Parts, launch repo.ConnectorLaunch) (capability
 // Route builds the slot's execution route and socket methods. The handlers are
 // bound to the slot.
 func (c *Connector) Route(parts *Parts, slot *Slot, ceiling capability.ConnectorExecutionCeiling) (*domain.CodexRead, error) {
-	route, err := NewRoute(c.Journal, connectorsvc.Borrow(parts.Owner), execution.Ceiling{Participant: ceiling.Participant, Approval: ceiling.Approval}, c.Native(), c.Clock)
+	route, err := execution.NewRoute(c.Journal, connectorsvc.Borrow(parts.Owner), execution.Ceiling{Participant: ceiling.Participant, Approval: ceiling.Approval}, c.Native(), c.Clock)
 	if err != nil {
-		return nil, err
+		return nil, workspacect.StoreUnavailable()
 	}
 	parts.Route = route
 	id := c.Identify()
-	methods := route.Methods(peerOf(id), c.Typed)
+	methods, authorize := c.Workspace(route, peerOf(id))
 	renewal := &publication.Renewal{Owner: connectorsvc.Borrow(parts.Owner), Publication: slot.Publication(), Host: slot.Host(), Seal: ceiling}
 	route.BeforeAdmission = func(ctx context.Context) error {
 		_, err := c.Dependencies.Publications.Refresh(ctx, publication.RefreshCommand{Renewal: renewal})
@@ -206,7 +157,7 @@ func (c *Connector) Route(parts *Parts, slot *Slot, ceiling capability.Connector
 		}
 	}
 	if c.Log != nil {
-		maps.Copy(methods, c.Log.Socket(route.ReadAuthorization(c.Typed)))
+		maps.Copy(methods, c.Log.Socket(authorize))
 	}
 	parts.Methods, parts.Built = methods, renewal
 	return read, nil
