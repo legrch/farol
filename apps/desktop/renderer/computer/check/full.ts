@@ -14,6 +14,12 @@ export function useFullCheck(facade: RendererFacade, snapshot: WindowSnapshot) {
     .filter((entry) => entry.id.startsWith("deep-test:run:"))
     .at(-1);
   const busy = useRef(false);
+  // The chat each Full check was asked in, by operation ID. A chat with no task
+  // is "", which the window keeps showing until the owner leaves it.
+  const [askedIn] = useState(() => new Map<string, string>());
+  const asked = intent && askedIn.get(intent.id.slice("deep-test:run:".length));
+  const elsewhere =
+    asked !== undefined && asked !== snapshot.destination.taskId;
   const [earlierResult, setEarlierResult] = useState<{
     refusal: string;
     state: "clearing" | "cleared" | "kept";
@@ -27,8 +33,12 @@ export function useFullCheck(facade: RendererFacade, snapshot: WindowSnapshot) {
   };
   return {
     intent,
-    run: () => runFullCheck({ busy, facade }, snapshot.destination.taskId),
-    said: fullCheckSaid(intent, earlier),
+    run: () => {
+      const { taskId } = snapshot.destination;
+      const operationId = runFullCheck({ busy, facade }, taskId);
+      if (operationId) askedIn.set(operationId, taskId);
+    },
+    said: fullCheckSaid(intent, earlier, elsewhere),
     step:
       intent && clearOffered(intent, earlier)
         ? {
