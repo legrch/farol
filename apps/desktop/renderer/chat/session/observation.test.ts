@@ -77,6 +77,7 @@ function harness(start: WindowSnapshot = baseState()) {
     replies: [] as ((value: unknown) => void)[],
     holds: [] as ((error: unknown) => void)[],
     answer: null as null | ((request: Observe) => unknown),
+    told: null as null | (() => void),
   };
   const sign = createSignIn({
     api: {
@@ -95,6 +96,7 @@ function harness(start: WindowSnapshot = baseState()) {
       world.patches.push(value);
       sign.supersedeReturnAttempt(value);
       world.state = { ...world.state, ...value };
+      world.told?.();
     },
     configure: async (command, key) => {
       world.configured.push({ command, key });
@@ -546,8 +548,10 @@ describe("automatic verification", () => {
       },
     };
     sign.startAttempt(sign.capture());
-    expect(world.patches.at(-2)).toEqual({ setupSignInCheck: null });
-    expect(world.patches.at(-1)).toEqual({ signInObservation: null });
+    expect(world.patches.at(-1)).toEqual({
+      setupSignInCheck: null,
+      signInObservation: null,
+    });
     world.state = { ...world.state, signInObservation: authenticated(2) };
     sign.confirm();
     expect(world.configured).toHaveLength(2);
@@ -600,6 +604,25 @@ describe("a command asked over an observation", () => {
     sign.startAttempt(asked);
     expect(lastObservation()?.pending).toBe(true);
     expect(world.state.setupSignInCheck).toBe(later);
+  });
+
+  it("a read begun on hearing that the old one ended is kept and settles", async () => {
+    const { world, sign, reply, lastObservation } = harness(
+      baseState({ signInObservation: seen, setupSignInCheck: check }),
+    );
+    world.told = () => {
+      world.told = null;
+      sign.observe();
+    };
+    sign.startVerification(sign.capture());
+    expect(world.state.setupSignInCheck).toBeNull();
+    expect(lastObservation()?.pending).toBe(true);
+    reply(0, "signed_out");
+    await flush();
+    expect(lastObservation()).toMatchObject({
+      pending: false,
+      state: "signed_out",
+    });
   });
 });
 

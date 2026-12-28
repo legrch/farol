@@ -262,9 +262,13 @@ export function createSignIn(ports: SignInPorts): SignIn {
   // over and stays.
   function supersede(asked: Asked): void {
     const latest = counter === asked.generation;
-    if (ports.snapshot().setupSignInCheck === asked.check)
-      ports.patch({ setupSignInCheck: null });
-    if (latest) invalidate();
+    const kept = ports.snapshot().setupSignInCheck !== asked.check;
+    if (latest) retire();
+    // Told in one step: a read begun on hearing of it is a later one too.
+    ports.patch({
+      ...(kept ? {} : { setupSignInCheck: null }),
+      ...(latest ? { signInObservation: null } : {}),
+    });
   }
 
   function observe(): void {
