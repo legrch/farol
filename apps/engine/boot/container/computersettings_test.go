@@ -15,11 +15,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
+	hostservice "github.com/legrch/farol/apps/engine/modules/computer/app/services/host"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	authoritydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/authority"
@@ -31,8 +33,10 @@ import (
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	folderrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/folder"
 	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
+	settingsrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/settings"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/invocation"
 )
 
 // Real root/application/contract with controlled authority and native ports.
@@ -195,7 +199,7 @@ func TestStartedDocumentWithdrawalWaitsForTheAdmission(t *testing.T) {
 		t.Fatal(err)
 	}
 	publish := func(operation string) {
-		out, err := runtime.document.Methods()["computer.settings.document.publish"].Handle(ctx, envelope.Request{OperationID: operation, Body: json.RawMessage(`{}`)})
+		out, err := settingsMethods(t, runtime.settings, runtime.settingsClaim)["computer.settings.document.publish"].Handle(ctx, envelope.Request{OperationID: operation, Body: json.RawMessage(`{}`)})
 		if err != nil || out == nil || out.Status != "ok" || !strings.Contains(string(out.Data), `"status":"done"`) {
 			t.Error("publication", out, err)
 		}
@@ -238,7 +242,7 @@ func TestANarrowingNeverReadBackServesNothingOlder(t *testing.T) {
 		t.Fatal(err)
 	}
 	tasks, models := taskReaders()
-	writer := settingssvc.New(settingssvc.Dependencies{Documents: files, History: store, Tasks: tasks, Models: models, NewID: func() string { return writtenComputer }, Delivery: true, WithTimeout: context.WithTimeout})
+	writer := settingssvc.New(settingssvc.Dependencies{Documents: files, History: store, Tasks: tasks, Models: models, NewID: func() string { return writtenComputer }, Delivery: true, WithTimeout: context.WithTimeout, Publication: unconnected.HoldPublication})
 	if out, err := writer.Initialize(ctx, settingssvc.InitializeCommand{}); err != nil || out.Status != settingssvc.Done {
 		t.Fatal(out, err)
 	}
@@ -246,8 +250,7 @@ func TestANarrowingNeverReadBackServesNothingOlder(t *testing.T) {
 	if out, err := writer.Attach(ctx, settingssvc.AttachCommand{Authority: served}); err != nil || out.Status != settingssvc.Done {
 		t.Fatal(out, err)
 	}
-	owned := policydesktop.Document{Owner: writer, Claim: policydesktop.Lifetime(), Hold: unconnected.HoldPublication}
-	methods := owned.Methods()
+	methods := settingsMethods(t, writer, settingsrpc.Claims())
 	// answer is one publication asked over the wire, window what the window is
 	// shown after it.
 	operations := 0
@@ -294,8 +297,8 @@ func TestANarrowingNeverReadBackServesNothingOlder(t *testing.T) {
 	// The narrowing: its write lands and both readings after it fail.
 	files.fail = 2
 	// It is an exclusion of a path, as the owner of the authority makes it.
-	narrow, err := owned.Applied(wire.SettingsDocumentChange{Kind: "exclude", Now: "2026-10-04T09:00:00.000Z",
-		Input: `{"workspaceId":"` + writtenFolder + `","excludedPaths":["/a/b"]}`})
+	narrow, err := settingssvc.Changes{Settings: writer}.Applied(capability.AuthorityChange{Kind: "exclude", Now: "2026-10-04T09:00:00.000Z",
+		Input: []byte(`{"workspaceId":"` + writtenFolder + `","excludedPaths":["/a/b"]}`)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -360,7 +363,7 @@ func TestARemovedFolderEndsAReadUnderWayAtOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	tasks, models := taskReaders()
-	writer := settingssvc.New(settingssvc.Dependencies{Documents: files, History: store, Tasks: tasks, Models: models, NewID: func() string { return writtenComputer }, Delivery: true, WithTimeout: context.WithTimeout})
+	writer := settingssvc.New(settingssvc.Dependencies{Documents: files, History: store, Tasks: tasks, Models: models, NewID: func() string { return writtenComputer }, Delivery: true, WithTimeout: context.WithTimeout, Publication: unconnected.HoldPublication})
 	if out, err := writer.Initialize(ctx, settingssvc.InitializeCommand{}); err != nil || out.Status != settingssvc.Done {
 		t.Fatal(out, err)
 	}
@@ -368,8 +371,7 @@ func TestARemovedFolderEndsAReadUnderWayAtOnce(t *testing.T) {
 	if out, err := writer.Attach(ctx, settingssvc.AttachCommand{Authority: served}); err != nil || out.Status != settingssvc.Done {
 		t.Fatal(out, err)
 	}
-	owned := policydesktop.Document{Owner: writer, Claim: policydesktop.Lifetime(), Hold: unconnected.HoldPublication}
-	methods := owned.Methods()
+	methods := settingsMethods(t, writer, settingsrpc.Claims())
 	ask := func(method, operation string, body []byte) wire.SettingsDocumentAnswer {
 		out, err := methods["computer.settings.document."+method].Handle(ctx, envelope.Request{OperationID: operation, Body: body})
 		var answer wire.SettingsDocumentAnswer
@@ -420,7 +422,7 @@ func TestARemovedFolderEndsAReadUnderWayAtOnce(t *testing.T) {
 	admitted := make(chan error, 1)
 	go func() { admitted <- admit("claimed", *first) }()
 	<-blocked
-	remove, err := owned.Applied(wire.SettingsDocumentChange{Kind: "remove", Now: "2026-10-04T09:00:00.000Z", Input: `{"workspaceId":"` + writtenFolder + `"}`})
+	remove, err := settingssvc.Changes{Settings: writer}.Applied(capability.AuthorityChange{Kind: "remove", Now: "2026-10-04T09:00:00.000Z", Input: []byte(`{"workspaceId":"` + writtenFolder + `"}`)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -468,6 +470,54 @@ func TestARemovedFolderEndsAReadUnderWayAtOnce(t *testing.T) {
 	if err := reader(*next)(); err != nil || renewable() != nil {
 		t.Fatal("the next publication does not serve", err)
 	}
+}
+
+// A Quit still writes the settings after the root closed: the document spends its
+// operation IDs in a set of its own.
+func TestTheSettingsAreServedAfterTheRootClosed(t *testing.T) {
+	ctx := context.Background()
+	ingress, store, directory, _ := writtenRoot(t)
+	runtime := &nativeRuntime{}
+	runtime.ingress, runtime.store, runtime.reserving = ingress, store, unconnected
+	runtime.desktopFacts = hostservice.New(hostservice.Dependencies{})
+	area := &settingsArea{launch: NativeLaunch{ComputerID: writtenComputer, SettingsMutations: true}, stores: &storageArea{buildID: strings.Repeat("c", 64)}}
+	if err := runtime.startDocument(ctx, area, directory("state")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ingress.root.Poison(ctx, publication.PoisonCommand{}); err != nil {
+		t.Fatal(err)
+	}
+	if ingress.claim("root") == nil {
+		t.Fatal("the closed root still claims")
+	}
+	methods := settingsMethods(t, runtime.settings, runtime.settingsClaim)
+	for method, body := range map[string]string{
+		"change":  `{"kind":"visitStep","now":"","input":"{\"step\":\"chatgpt\"}"}`,
+		"publish": `{}`,
+	} {
+		request := envelope.Request{OperationID: "quit-" + method, Body: json.RawMessage(body)}
+		out, err := methods["computer.settings.document."+method].Handle(ctx, request)
+		var answer wire.SettingsDocumentAnswer
+		if err != nil || out.Status != "ok" || json.Unmarshal(out.Data, &answer) != nil || answer.State.Document == nil || method == "change" && answer.Status != "done" {
+			t.Fatal(method, out, err)
+		}
+		if out, err := methods["computer.settings.document."+method].Handle(ctx, request); err != nil || out.Code != "settings_document_repeated" {
+			t.Fatal("repeated", method, out, err)
+		}
+	}
+	if shown := shownState(t, methods); shown.Document == nil {
+		t.Fatal(shown)
+	}
+}
+
+// settingsMethods are the settings methods over owner as boot opens them.
+func settingsMethods(t *testing.T, owner *settingssvc.Service, claim func(string) error) map[string]envelope.Method {
+	t.Helper()
+	methods, err := invocation.Open(bind.Settings(owner, claim))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return methods
 }
 
 // shownState is what the window is shown now.
@@ -523,7 +573,7 @@ func TestAnEstablishedProfileWithoutItsDocumentIsNotGivenADefault(t *testing.T) 
 	}
 	call := func(runtime *nativeRuntime, operation string) wire.SettingsDocumentAnswer {
 		t.Helper()
-		out, err := runtime.document.Methods()["computer.settings.document.publish"].Handle(ctx, envelope.Request{OperationID: operation, Body: json.RawMessage(`{}`)})
+		out, err := settingsMethods(t, runtime.settings, runtime.settingsClaim)["computer.settings.document.publish"].Handle(ctx, envelope.Request{OperationID: operation, Body: json.RawMessage(`{}`)})
 		if err != nil || out.Status != "ok" {
 			t.Fatal(out, err)
 		}
@@ -575,10 +625,7 @@ func owedApproval(t *testing.T) (*nativeRuntime, *settingssvc.Service) {
 	if err != nil || pushed.Status != "ok" {
 		t.Fatal(pushed, err)
 	}
-	writer, ok := runtime.document.Owner.(*settingssvc.Service)
-	if !ok {
-		t.Fatal("another writer")
-	}
+	writer := runtime.settings
 	folder, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)

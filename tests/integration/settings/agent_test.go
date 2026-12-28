@@ -1,10 +1,7 @@
 package settings_test
 
 import (
-	"context"
-
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
-	"github.com/legrch/farol/apps/engine/modules/computer/desktop/policy"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
@@ -50,7 +47,7 @@ var retired = map[string]func(*document.Object, string) service.ChangeCommand{
 func hasHost(held *document.Object) bool { return held.At("nativeHosts.codex") != nil }
 
 // retiredRun makes a retired change, or answers that the kind is not one.
-func (d *desktop) retiredRun(kind string, input []byte, now string) (policy.Run, bool) {
+func (d *desktop) retiredRun(kind string, input []byte, now string) (run, bool) {
 	change := retired[kind]
 	if change == nil {
 		return nil, false
@@ -60,13 +57,7 @@ func (d *desktop) retiredRun(kind string, input []byte, now string) (policy.Run,
 	if err != nil || read == nil {
 		d.t.Fatalf("%s: %v", kind, err)
 	}
-	return func(ctx context.Context, owner policy.Writes) (service.Outcome, error) {
-		result, err := owner.Change(ctx, change(read, now))
-		if err != nil {
-			return service.Outcome{}, err
-		}
-		return result.Outcome, nil
-	}, true
+	return makes(change(read, now)), true
 }
 
 // agentAgrees reports a check that agrees with the selected host, its live

@@ -5,6 +5,7 @@ import (
 
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
 // What a change of the settings document asks of the owners around it.
@@ -21,13 +22,10 @@ type DocumentAuthority interface {
 	Hold(context.Context) error
 	// Served is the last acknowledged publication. It waits for no one.
 	Served() Served
-	// Behind reports that the publication of the same document would now say
-	// more. It waits for no one.
-	Behind() bool
-	// Amend has the publication that serves this saved document say that, in
-	// place: whoever is bound to it stays bound. Where none serves it, nothing
-	// is done and the next publication says it.
-	Amend(context.Context, *document.Object) error
+	// Amend has the publication that serves this saved document say what was
+	// measured since, in place: whoever is bound to it stays bound. Where none
+	// serves it, nothing is done, which is false, and the next publication says it.
+	Amend(ctx context.Context, saved *document.Object, measured *settings.Controls) (amended bool, err error)
 }
 
 // The kinds of what a publication of the saved settings serves.
@@ -45,9 +43,11 @@ type Served struct {
 }
 
 // DocumentPublisher serves the approval of the exact document read back after
-// the write.
+// the write, with what was measured of its Codex; nil measured travels as nothing.
+// A document that nothing may be served of is published to nobody: that is neither
+// acknowledged nor an error.
 type DocumentPublisher interface {
-	Publish(context.Context, *document.Object) error
+	Publish(ctx context.Context, saved *document.Object, measured *settings.Controls) (acknowledged bool, err error)
 }
 
 // DocumentTasks says whether a change moves what running Tasks were given.

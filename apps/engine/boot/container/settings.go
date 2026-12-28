@@ -2,20 +2,11 @@ package container
 
 import (
 	"context"
-	"log"
+	"errors"
 	"path/filepath"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	chatsaved "github.com/legrch/farol/apps/engine/modules/chat/app/services/conversation"
-	chatoperation "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
-	chattask "github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
-	saved "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
-	turnclock "github.com/legrch/farol/apps/engine/modules/chat/infra/clock"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
-	stagingrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/staging"
 
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -35,6 +26,7 @@ import (
 	policydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/policy"
 	selftestdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/selftest"
 	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
+	startdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/start"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
 	computerlease "github.com/legrch/farol/apps/engine/modules/computer/infra/lease"
@@ -46,6 +38,7 @@ import (
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
 	evidencerpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/evidence"
+	settingsrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/settings"
 	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
 	taskid "github.com/legrch/farol/apps/engine/modules/task/infra/id"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -53,6 +46,7 @@ import (
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
+	"github.com/legrch/farol/pkg/lifetime"
 	"github.com/legrch/farol/pkg/progress"
 )
 
@@ -119,16 +113,18 @@ func (r *nativeRuntime) startDocument(ctx context.Context, area *settingsArea, d
 		NewID: func() string { return area.launch.ComputerID }, Delivery: area.launch.SettingsMutations, WithTimeout: context.WithTimeout,
 		// An owed publication is made under the reservation, which the owner of
 		// the authority takes once it is composed; before that it is refused.
-		Hold: func(ctx context.Context) (func(), bool) { return r.reserving.HoldSettled(ctx) }, Now: time.Now})
+		Hold: func(ctx context.Context) (func(), bool) { return r.reserving.HoldSettled(ctx) }, Now: time.Now,
+		BuildID: r.buildID, Work: hostdesktop.Desktop{Owner: r.desktopFacts}.Work,
+		Publication: func(ctx context.Context) (func(), string) { return r.reserving.HoldPublication(ctx) },
+		// A settled read of the settings waits for a change under way too.
+		Changing: func() bool { return startdesktop.Reservation(r.reserving).Held(context.Background()) }})
 	// start: the reading, with what an older file needs.
 	if _, err := area.writer.Initialize(ctx, settingssvc.InitializeCommand{Fresh: area.launch.StartupMode == "fresh"}); err != nil {
 		return err
 	}
 	// connect: the authority of the approval the writer publishes.
-	// What the desktop measures of its Codex travels beside the saved facts.
-	r.measured = new(policydesktop.Measured)
 	served := &policydesktop.Authority{Deactivate: r.ingress.publisher().DeactivateAfterAdmission, Publish: r.ingress.publisher().Approved, Replace: r.ingress.publisher().Amend,
-		NewID: envelope.NewID, Now: time.Now, Measured: r.measured,
+		NewID: envelope.NewID, Now: time.Now,
 		Cut: func(ctx context.Context) error {
 			_, err := r.ingress.root.Withdraw(ctx, publication.WithdrawCommand{})
 			return err
@@ -136,11 +132,20 @@ func (r *nativeRuntime) startDocument(ctx context.Context, area *settingsArea, d
 	if _, err := area.writer.Attach(ctx, settingssvc.AttachCommand{Authority: served}); err != nil {
 		return err
 	}
-	r.document = &policydesktop.Document{Owner: area.writer, BuildID: r.buildID, Claim: policydesktop.Lifetime(), Measured: r.measured,
-		Hold: func(ctx context.Context) (func(), string) { return r.reserving.HoldPublication(ctx) },
-		Work: hostdesktop.Desktop{Owner: r.desktopFacts}.Work}
+	r.settings, r.settingsClaim = area.writer, settingsrpc.Claims()
 	// wire: the owner of the connector key, over that writer.
 	return r.startCustody(area, directory)
+}
+
+// measures lets what the desktop measures of its Codex travel beside the saved
+// facts where the launch may control tasks. One that may not still asks for it while
+// unfinished says that the owner may have to stop a task an earlier one made.
+func (r *nativeRuntime) measures(control bool, unfinished func() bool) {
+	_ = lifetime.Owned(r.settings, func(s *settingssvc.Service) error {
+		_, enabled := s.Enable(context.Background(), settingssvc.EnableCommand{On: control})
+		_, owed := s.Owe(context.Background(), settingssvc.OweCommand{Unfinished: unfinished})
+		return errors.Join(enabled, owed)
+	})()
 }
 
 // startCustody composes the one owner of the connector key and the app
@@ -310,66 +315,27 @@ func (r *nativeRuntime) startFolders(area *settingsArea, directory string) error
 	return nil
 }
 
-// taskLedger is the shared journal as the prepared task records its operation.
-type taskLedger struct{ ledger *chatoperation.Service }
-
-func (l taskLedger) Prepare(ctx context.Context, id string) error {
-	_, err := l.ledger.Prepare(ctx, chatoperation.PrepareCommand{ID: id, Kind: operation.Attachment})
+// stopRestores ends what the writer publishes by itself, before the publication is
+// closed: a Restore that met it closed would lose the writer.
+func stopRestores(s *settingssvc.Service) error {
+	_, err := s.StopRestores(context.Background(), settingssvc.StopRestoresCommand{})
 	return err
 }
 
-func (l taskLedger) Intent(ctx context.Context, id string) (bool, error) {
-	got, err := l.ledger.Intent(ctx, chatoperation.IntentCommand{ID: id})
-	if err != nil {
-		return false, err
-	}
-	return got.Granted, nil
-}
-
-func (l taskLedger) Discard(ctx context.Context, id string) error {
-	_, err := l.ledger.Discard(ctx, chatoperation.DiscardCommand{ID: id})
-	return err
-}
-
-func (l taskLedger) Retain(ctx context.Context, id string, result operation.Result) (operation.Record, error) {
-	got, err := l.ledger.Retain(ctx, chatoperation.RetainCommand{ID: id, Result: result})
-	if err != nil {
-		return operation.Record{}, err
-	}
-	return got.Record, nil
-}
-
-// taskSaved keeps the conversation that a finished task leaves.
-type taskSaved struct{ saved *chatsaved.Service }
-
-func (t taskSaved) Retain(ctx context.Context, id string, outcome saved.Outcome, page client.Shown) (client.Known, error) {
-	got, err := t.saved.Retain(ctx, chatsaved.RetainCommand{OperationID: id, Outcome: outcome, Routed: page.Routed, Address: page.Address})
-	if err != nil {
-		return client.Known{}, err
-	}
-	return got.Known, nil
-}
-
-// preparedTask is the one owner of the prepared ChatGPT task, with its private
-// copies in the state directory. It touches nothing until the host asks; a
-// launch without a state directory has none, and its calls are refused.
-func preparedTask(state func(func(string) error) error, ledger *chatoperation.Service, saved *chatsaved.Service) (owned *chattask.Service, err error) {
-	err = state(func(directory string) error {
-		copies, err := stagingrepo.New(directory)
-		if err != nil {
-			return err
-		}
-		owned, err = chattask.New(chattask.Dependencies{Gate: gate.New(), Ledger: taskLedger{ledger}, Saved: taskSaved{saved}, Files: copies, Clock: turnclock.System{}, Log: log.Default()})
+// retireSettings ends the restoring and the waiting of the desktop for the next
+// state, for a runtime that retires or closes.
+func retireSettings(s *settingssvc.Service) error {
+	if err := stopRestores(s); err != nil {
 		return err
-	})
-	return owned, err
+	}
+	_, err := s.Quiesce(context.Background(), settingssvc.QuiesceCommand{})
+	return err
 }
 
 // typed are the methods of the typed contracts, as far as this launch has their
 // services.
 func (r *nativeRuntime) typed() (map[string]envelope.Method, error) {
-	claim := func(id string) error { return r.document.Claim(id) }
-	state := bind.SettingsState(func(ctx context.Context) (wire.SettingsDocumentState, error) { return r.document.Shown(ctx) })
+	claim, state := r.settingsClaim, settingsrpc.New(r.settings).Shown
 	return invocation.Open(
 		bind.Chat(bind.ChatServices{
 			Archive: r.retiredArchive, Operations: r.operations, Saved: r.savedChat, Checks: r.checks,
@@ -381,6 +347,7 @@ func (r *nativeRuntime) typed() (map[string]envelope.Method, error) {
 		bind.Launch(r.launch.lifetime, r.launch.fence, r.launch.kept),
 		bind.Check(r.ingress.checkOwner),
 		bind.Host(r.desktopFacts),
+		bind.Settings(r.settings, claim),
 		// A launch without a settings document has no owner of the key either.
 		bind.Custody(r.custody, state, claim),
 		bind.Folders(r.folders, state, r.folderAdmissions, claim),
@@ -390,6 +357,6 @@ func (r *nativeRuntime) typed() (map[string]envelope.Method, error) {
 			return r.ingress.selfTest(r.connector)
 		})),
 		bind.Update(r.updater),
-		bind.Support(evidencerpc.Where(r.document != nil && r.support != nil, r.support), claim),
+		bind.Support(evidencerpc.Where(r.settings != nil && r.support != nil, r.support), claim),
 	)
 }

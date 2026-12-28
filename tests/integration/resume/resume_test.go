@@ -20,10 +20,10 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/resume"
-	"github.com/legrch/farol/apps/engine/modules/computer/desktop/policy"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/policy"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -762,16 +762,27 @@ func TestTheResumeAnswersAsTheDesktopDid(t *testing.T) {
 	}
 }
 
+// ruled is the change of one recorded command by the rule it names.
+func ruled(t *testing.T, command string) settings.Change {
+	t.Helper()
+	value, err := document.Decode([]byte(command))
+	read, _ := value.(*document.Object)
+	if err != nil || read == nil {
+		t.Fatal(command, err)
+	}
+	change, err := policy.Change(read.Text("kind"), read.Text("now"), read.At("input"))
+	if err != nil {
+		t.Fatal(command, err)
+	}
+	return change
+}
+
 // rule is one change of the saved document by the rules its owner applies.
 func rule(t *testing.T, commands ...string) func(*document.Object) *document.Object {
 	return func(held *document.Object) *document.Object {
 		t.Helper()
 		for _, command := range commands {
-			change, err := policy.Change([]byte(command))
-			if err != nil {
-				t.Fatal(err)
-			}
-			next, err := change(held)
+			next, err := ruled(t, command)(held)
 			if err != nil || next.Count("revision") == held.Count("revision") {
 				t.Fatal(command, "changed nothing", err)
 			}

@@ -9,7 +9,7 @@ import (
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
-// widen spells the facts of a connector row as the adapter reads them.
+// widen spells the facts of a connector row as the table reads them.
 func widen(row map[string]any) map[string]any {
 	computer := row["computer"].(map[string]any)
 	return map[string]any{
@@ -20,9 +20,9 @@ func widen(row map[string]any) map[string]any {
 	}
 }
 
-// The desktop rows through the adapter's own decoding and spelling. The rows
+// The desktop rows through the table's own decoding and spelling. The rows
 // where Go answers otherwise on purpose are replayed by the domain.
-func TestConnectorRowsThroughTheAdapter(t *testing.T) {
+func TestConnectorRowsThroughTheTable(t *testing.T) {
 	var table struct {
 		Cases []struct {
 			Name     string         `json:"name"`

@@ -14,8 +14,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
-	"github.com/legrch/farol/apps/engine/modules/computer/desktop/policy"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	store "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 )
 
@@ -23,11 +23,14 @@ import (
 type alone struct{}
 
 func (alone) Withdraw(context.Context) (peer.DocumentPublisher, error) { return alone{}, nil }
-func (alone) Publish(context.Context, *document.Object) error          { return nil }
-func (alone) Served() peer.Served                                      { return peer.Served{Kind: peer.ServedNone} }
-func (alone) Behind() bool                                             { return false }
-func (alone) Amend(context.Context, *document.Object) error            { return nil }
-func (alone) Hold(context.Context) error                               { return nil }
+func (alone) Publish(context.Context, *document.Object, *settings.Controls) (bool, error) {
+	return true, nil
+}
+func (alone) Served() peer.Served { return peer.Served{Kind: peer.ServedNone} }
+func (alone) Amend(context.Context, *document.Object, *settings.Controls) (bool, error) {
+	return false, nil
+}
+func (alone) Hold(context.Context) error { return nil }
 func (alone) Changed(context.Context, *document.Object, *document.Object) (bool, error) {
 	return false, nil
 }
@@ -54,9 +57,19 @@ var statuses = map[service.Status]string{service.Done: "done", service.Refused: 
 // proves it first, so this takes the owner's write itself.
 const routeKind = "codexRoute"
 
-func command(in asked) (policy.Run, error) {
+// run makes one change that was read.
+type run func(context.Context, *service.Service) (service.Outcome, error)
+
+func command(in asked) (run, error) {
 	if in.Kind != routeKind {
-		return policy.Command(policy.Asked{Kind: in.Kind, Now: in.Now, Revision: in.Revision, Input: []byte(in.Input)})
+		command, err := (service.Asked{Kind: in.Kind, Now: in.Now, Revision: in.Revision, Input: []byte(in.Input)}).Command("")
+		return func(ctx context.Context, owner *service.Service) (service.Outcome, error) {
+			result, err := owner.Change(ctx, command)
+			if err != nil {
+				return service.Outcome{}, err
+			}
+			return result.Outcome, nil
+		}, err
 	}
 	value, err := document.Decode([]byte(in.Input))
 	if err != nil {
@@ -66,11 +79,7 @@ func command(in asked) (policy.Run, error) {
 	if err != nil {
 		return nil, err
 	}
-	return func(ctx context.Context, writes policy.Writes) (service.Outcome, error) {
-		owner, ok := writes.(*service.Service)
-		if !ok {
-			return service.Outcome{}, errors.New("a route is saved by the owner")
-		}
+	return func(ctx context.Context, owner *service.Service) (service.Outcome, error) {
 		result, err := owner.Route(ctx, service.RouteCommand{Route: route, Revision: in.Revision, Now: in.Now})
 		if err != nil {
 			return service.Outcome{}, err
@@ -80,7 +89,7 @@ func command(in asked) (policy.Run, error) {
 }
 
 func change(ctx context.Context, root string, in asked) (answer, error) {
-	run, err := command(in)
+	made, err := command(in)
 	if err != nil {
 		return answer{Status: "refused", Code: "SETTINGS_INPUT_INVALID"}, nil
 	}
@@ -96,7 +105,7 @@ func change(ctx context.Context, root string, in asked) (answer, error) {
 	if _, err := owner.Initialize(ctx, service.InitializeCommand{}); err != nil {
 		return answer{}, err
 	}
-	outcome, err := run(ctx, owner)
+	outcome, err := made(ctx, owner)
 	if err != nil {
 		return answer{}, err
 	}

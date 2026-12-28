@@ -2,6 +2,7 @@ package bind
 
 import (
 	"context"
+	"encoding/json"
 
 	"connectrpc.com/connect/v2"
 	connectionapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
@@ -12,6 +13,7 @@ import (
 	hostapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/host"
 	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	selftestapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
+	settingsapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	tunnelapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	checkrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/check"
 	connectionrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/connection"
@@ -21,6 +23,7 @@ import (
 	hostrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/host"
 	launchrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/launch"
 	selftestrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/selftest"
+	settingsrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/settings"
 	tunnelrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/tunnel"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
@@ -28,6 +31,7 @@ import (
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 	"github.com/legrch/netgex/rpc"
+	"google.golang.org/protobuf/encoding/protojson"
 )
 
 // Support is the support report, where this launch has a publisher of it. claim
@@ -42,10 +46,37 @@ func Support(publisher evidencerpc.Publisher, claim func(string) error) invocati
 	}
 }
 
-// SettingsState is the settings as their owner shows them through read, for the
-// answers that carry them.
-func SettingsState(read func(context.Context) (wire.SettingsDocumentState, error)) func(context.Context) (*computerv1.SettingsState, error) {
-	return custodyrpc.State(read)
+// Settings is the settings document, where this launch has its owner. claim spends
+// an effect's operation ID in the document's own set.
+func Settings(settings *settingsapp.Service, claim func(string) error) invocation.Group {
+	return invocation.Group{
+		Register: func(server *connect.Server) { settingsrpc.New(settings).Register(server) },
+		Procedures: []string{
+			computerv1connect.SettingsServiceChangeProcedure,
+			computerv1connect.SettingsServicePublishProcedure,
+			computerv1connect.SettingsServiceNextProcedure,
+		},
+		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
+			return []map[string]envelope.Method{envelope.When(settings != nil, func() map[string]envelope.Method { return settingsrpc.Methods(opened, claim) })}
+		},
+	}
+}
+
+// SettingsDocument is what shown reads in the shape of the wire, for the calls that
+// have no contract of their own yet.
+func SettingsDocument(shown func(context.Context) (*computerv1.SettingsState, error)) func(context.Context) (wire.SettingsDocumentState, error) {
+	return func(ctx context.Context) (wire.SettingsDocumentState, error) {
+		state, err := shown(ctx)
+		if err != nil {
+			return wire.SettingsDocumentState{}, err
+		}
+		raw, err := protojson.MarshalOptions{EmitDefaultValues: true}.Marshal(state)
+		if err != nil {
+			return wire.SettingsDocumentState{}, err
+		}
+		var out wire.SettingsDocumentState
+		return out, json.Unmarshal(raw, &out)
+	}
 }
 
 // Custody is the connector key and the app verification, where this launch has

@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -42,9 +43,11 @@ import (
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	folderrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/folder"
 	store "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
+	settingsrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/settings"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/invocation"
 )
 
 const (
@@ -190,7 +193,7 @@ type composed struct {
 	folders   *foldersvc.Service
 	browser   folderroute.Browse
 	slot      *admission.Slot
-	window    *policy.Document
+	window    map[string]envelope.Method
 	change    authorityroute.Calls
 	resume    *resumesvc.Service
 }
@@ -248,8 +251,9 @@ func compose(t *testing.T) *composed {
 	var reservation authorityroute.Reservation
 	c.owner = service.New(service.Dependencies{Documents: c.file, Held: file.Held(), Timers: systemclock.System{}, History: d, Tasks: d, Models: d, Delivery: true,
 		WithTimeout: context.WithTimeout, NewID: func() string { return composedComputer },
-		Hold: func(ctx context.Context) (func(), bool) { return reservation.HoldSettled(ctx) },
-		Now:  func() time.Time { return time.Now().Add(c.later) }})
+		Hold:        func(ctx context.Context) (func(), bool) { return reservation.HoldSettled(ctx) },
+		Publication: func(ctx context.Context) (func(), string) { return reservation.HoldPublication(ctx) },
+		Now:         func() time.Time { return time.Now().Add(c.later) }})
 	answered(c.owner.Initialize(ctx, service.InitializeCommand{}))
 	answered(c.owner.Attach(ctx, service.AttachCommand{Authority: &policy.Authority{Deactivate: publisher.DeactivateAfterAdmission,
 		Publish: func(ctx context.Context, operation string, approval authority.Approval,
@@ -292,10 +296,12 @@ func compose(t *testing.T) *composed {
 	c.authority = authoritysvc.New(authoritysvc.Dependencies{Records: beside, Stops: beside, Continuity: beside,
 		Lifecycle: beside, Connector: beside, Desktop: beside, Now: time.Now, NewID: folderroute.NewID})
 	reservation = authorityroute.Reservation{Authority: c.authority}
-	c.window = &policy.Document{Owner: c.owner, Claim: policy.Lifetime(), Hold: reservation.HoldPublication}
-	c.change = authorityroute.Calls{Authority: c.authority, Folders: c.folders, Settings: c.window.Applied, Announced: c.window.Announced, Unchanged: c.window.Unchanged, Desktop: beside,
+	claim := settingsrpc.Claims()
+	c.window, err = invocation.Open(bind.Settings(c.owner, claim))
+	must(t, err)
+	c.change = authorityroute.Calls{Authority: c.authority, Folders: c.folders, Settings: service.Changes{Settings: c.owner}, Desktop: beside,
 		Slot: c.slot, Commanded: func(context.Context, bool) {}, Holds: authorityroute.NewHolds(), NewID: folderroute.NewID,
-		State: c.window.Shown, Claim: c.window.Claim}
+		State: bind.SettingsDocument(settingsrpc.New(c.owner).Shown), Claim: claim}
 	c.resume = resumesvc.New(resumesvc.Dependencies{
 		Records: resumeroute.Records{Settings: c.owner, Now: time.Now}, Checks: records,
 		Connector: unconnected{}, Desktop: beside,
@@ -314,7 +320,7 @@ func compose(t *testing.T) *composed {
 func (c *composed) ask(after string, wait time.Duration) wire.SettingsDocumentState {
 	c.t.Helper()
 	deadline := strconv.FormatInt(time.Now().Add(wait).UnixMilli(), 10)
-	outcome, err := c.window.Methods()["computer.settings.document.next"].Handle(context.Background(),
+	outcome, err := c.window["computer.settings.document.next"].Handle(context.Background(),
 		envelope.Request{Body: []byte(`{"after":"` + after + `","deadlineMillis":"` + deadline + `"}`)})
 	must(c.t, err)
 	var state wire.SettingsDocumentState

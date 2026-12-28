@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/boot/bind"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
@@ -31,6 +32,7 @@ import (
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	tunnelinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/tunnel"
 	folderrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/folder"
+	settingsrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/settings"
 	modelapp "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
 	routesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/route"
 	taskpublication "github.com/legrch/farol/apps/engine/modules/task/desktop/publication"
@@ -161,11 +163,10 @@ func (a *authorityArea) folderAdmissions() folderrpc.Admissions {
 
 // calls is the desktop route of a change and of the holds that exclude one.
 func (a *authorityArea) calls(commanded func(context.Context, bool)) authoritydesktop.Calls {
-	document := a.runtime.document
-	return authoritydesktop.Calls{Authority: a.authority, Folders: a.folders, Settings: document.Applied, Announced: document.Announced, Unchanged: document.Unchanged, Desktop: a.facts,
+	return authoritydesktop.Calls{Authority: a.authority, Folders: a.folders, Settings: settingssvc.Changes{Settings: a.settings}, Desktop: a.facts,
 		Slot: a.slot, Commanded: commanded, HandedOff: a.runtime.handedOff(), Holds: authoritydesktop.NewHolds(), NewID: folderdesktop.NewID,
 		Running: func() bool { return !a.runtime.connector.CommandsEnded(context.Background(), 0) },
-		State:   document.Shown, Claim: document.Claim}
+		State:   bind.SettingsDocument(settingsrpc.New(a.settings).Shown), Claim: a.runtime.settingsClaim}
 }
 
 // codexRoutes approves the one route to the Codex of this account over the

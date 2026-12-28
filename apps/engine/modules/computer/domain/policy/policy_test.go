@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
 const saved = `{"revision":7,"computer":{"computerId":"computer","generation":3,"name":"Mac","commands":"none","workspaces":[]},"step":{"configured":false,"reachable":"unknown","verified":null,"needsAction":null,"unavailable":null,"outcomeUnknown":false},"connector":{"generation":1,"profile":"farol","tunnelId":null,"tunnelClient":null,"credential":"missing","runtime":null,"challenge":null,"attachment":null,"lastVerifiedAttachment":null},"connect":{"visited":false,"skipped":false,"configured":false,"reachable":"unknown","verified":null,"needsAction":null,"unavailable":null,"outcomeUnknown":false}}`
@@ -15,7 +17,7 @@ func ask(document, command string) (any, error) {
 		return nil, err
 	}
 	var asked change
-	if err := strict([]byte(command), &asked); err != nil {
+	if err := json.Unmarshal([]byte(command), &asked); err != nil {
 		return nil, err
 	}
 	return run(read, asked)
@@ -58,8 +60,6 @@ func TestADocumentOutsideTheClosedShapeReachesNoRule(t *testing.T) {
 		"unknown kind":    {saved, `{"kind":"confirm","now":"","input":{}}`},
 		"unknown input":   {saved, `{"kind":"rename","now":"","input":{"name":"a","more":1}}`},
 		"unknown fact":    {`{"revision":7,"more":true}`, `{"kind":"rename","now":"","input":{"name":"a"}}`},
-		"duplicate key":   {saved, `{"kind":"rename","kind":"rename","now":"","input":{"name":"a"}}`},
-		"two documents":   {saved, `{"kind":"rename","now":"","input":{"name":"a"}} {}`},
 		"no input":        {saved, `{"kind":"rename","now":""}`},
 		"connector input": {saved, `{"kind":"selectTunnel","now":"","input":{"tunnelId":1}}`},
 	} {
@@ -67,4 +67,73 @@ func TestADocumentOutsideTheClosedShapeReachesNoRule(t *testing.T) {
 			t.Error(name, answer, err)
 		}
 	}
+}
+
+func TestChangeAppliesARuleToTheDocument(t *testing.T) {
+	before, err := document.Default("00000000-0000-4000-8000-000000000001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rename, err := Change("rename", "", object(t, `{"name":"Desk"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	after, err := rename(before)
+	if err != nil || after.Text("computer.name") != "Desk" || after.Count("revision") != 2 || before.Text("computer.name") != "This Mac" {
+		t.Fatalf("%v %s", err, document.Compact(after))
+	}
+	same, _ := Change("commands", "", object(t, `{"commands":"none"}`))
+	if got, err := same(before); err != nil || got != before {
+		t.Fatalf("an unchanged choice must answer the given document: %v", err)
+	}
+}
+
+// A change that no rule can decide is refused as it is read, before any document
+// is asked for.
+func TestAChangeOutsideTheSetIsNotRead(t *testing.T) {
+	for name, c := range map[string]struct {
+		kind  string
+		input *document.Object
+	}{
+		"no kind":           {"", object(t, `{}`)},
+		"unknown kind":      {"confirm", object(t, `{}`)},
+		"no input":          {"rename", nil},
+		"half of a pair":    {"rename", object(t, `{"name":"a\\\ud83d"}`)},
+		"half in an object": {"rename", object(t, `{"name":{"\udc00":1}}`)},
+	} {
+		if read, err := Change(c.kind, "", c.input); read != nil || !errors.Is(err, errInput) {
+			t.Error(name, err)
+		}
+	}
+	for _, name := range []string{`\\ud83d`, `\ud83d\ude00`} {
+		if _, err := Change("rename", "", object(t, `{"name":"`+name+`"}`)); err != nil {
+			t.Error(name, err)
+		}
+	}
+}
+
+// Nothing is decided over a document with text that the rules cannot carry: the
+// answer would save another text in its place.
+func TestADocumentWithHalfOfAPairReachesNoRule(t *testing.T) {
+	before, err := document.Default("00000000-0000-4000-8000-000000000001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	change, err := Change("commands", "", object(t, `{"commands":"workspace"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if next, err := change(before.With("computer.name", object(t, `{"a":"\ud83d"}`).Get("a"))); next != nil || !errors.Is(err, errInput) {
+		t.Fatal(next, err)
+	}
+}
+
+func object(t *testing.T, raw string) *document.Object {
+	t.Helper()
+	value, err := document.Decode([]byte(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	read, _ := value.(*document.Object)
+	return read
 }

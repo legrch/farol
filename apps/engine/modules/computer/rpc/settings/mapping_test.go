@@ -1,0 +1,45 @@
+package settings
+
+import (
+	"encoding/json"
+	"reflect"
+	"testing"
+
+	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	wire "github.com/legrch/farol/gen/desktop/v1"
+	"google.golang.org/protobuf/encoding/protojson"
+)
+
+// The answers of other owners carry the settings as they are shown, member for
+// member, and only what is held where anything is.
+func TestTheSettingsAreShownWhole(t *testing.T) {
+	owner := &recorder{unproven: &settings.Codex{ExecutablePath: "/codex", ExecutableSHA256: "sha"}}
+	shown := func() (out wire.SettingsDocumentState) {
+		t.Helper()
+		state, err := New(owner).Shown(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, err := protojson.MarshalOptions{EmitDefaultValues: true}.Marshal(state)
+		if err != nil || json.Unmarshal(raw, &out) != nil {
+			t.Fatal(string(raw), err)
+		}
+		return out
+	}
+	held, withheld, content := "SETTINGS_SAVED_ACCESS_HELD", true, encoded
+	owner.shown = service.SnapshotResult{Document: small(), Sequence: 18446744073709551615, Held: held, Withheld: true, Served: granted()}
+	p := granted().Publication
+	want := wire.SettingsDocumentState{Sequence: "18446744073709551615", Document: &content, Held: &held, Withheld: &withheld, Served: "granted",
+		Publication: &wire.ComputerAuthorityPublication{Fence: p.Fence, StoreRevision: p.StoreRevision, SettingsRevision: p.SettingsRevision,
+			Generation: p.Generation, ApprovalDigest: p.ApprovalDigest, PublishOperationId: p.PublishOperationID},
+		Unproven: &wire.SettingsDocumentUnproven{ExecutablePath: "/codex", ExecutableSha256: "sha"}}
+	if got := shown(); !reflect.DeepEqual(got, want) {
+		t.Errorf("%+v", got)
+	}
+	owner.unproven, owner.shown = nil, service.SnapshotResult{Error: "bad \xff text", Served: none}
+	fault := "bad \uFFFD text"
+	if got := shown(); !reflect.DeepEqual(got, wire.SettingsDocumentState{Sequence: "0", Error: &fault, Served: "none"}) {
+		t.Errorf("%+v", got)
+	}
+}

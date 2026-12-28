@@ -126,6 +126,6 @@ func ComputerServer() *dispatch.Service {
 func (o *owners) supportOver(log *auditsvc.Service) func() evidencerpc.Publisher {
 	return func() evidencerpc.Publisher {
 		return evidencesvc.New(evidencesvc.Dependencies{Log: evidencerpc.Log{Service: log},
-			Settings: evidencerpc.Settings{Owner: o.document.Owner}, Files: evidencerepo.File{}, Timers: systemclock.System{}})
+			Settings: evidencerpc.Settings{Owner: o.settings}, Files: evidencerepo.File{}, Timers: systemclock.System{}})
 	}
 }

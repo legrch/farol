@@ -4,6 +4,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
 func TestObserve(t *testing.T) {
@@ -25,5 +27,16 @@ func TestObserve(t *testing.T) {
 	}
 	if _, err := Observe(Sighting{State: "other"}, docTime, false)(d); !errors.Is(err, InputInvalid) {
 		t.Fatal(err)
+	}
+}
+
+func TestAStatedObservationIsRead(t *testing.T) {
+	seen, err := SightingOf(document.New(document.Pair{Key: "state", Value: "authenticated"}, document.Pair{Key: "profile", Value: "p"},
+		document.Pair{Key: "runtimeGeneration", Value: "r"}, document.Pair{Key: "buildId", Value: "b"}, document.Pair{Key: "protocol", Value: "v"}))
+	if err != nil || seen != (Sighting{State: "authenticated", Profile: "p", RuntimeGeneration: "r", BuildID: "b", Protocol: "v"}) {
+		t.Fatal(seen, err)
+	}
+	if _, err := SightingOf(nil); err == nil {
+		t.Fatal("something was seen in nothing")
 	}
 }

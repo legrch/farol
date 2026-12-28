@@ -30,12 +30,13 @@ import (
 	auditsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	auditdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/audit"
-	policydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/policy"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	auditrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/audit"
 	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
+	settingsrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/settings"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	owner "github.com/legrch/farol/apps/engine/modules/task/app/services/registry"
 	stored "github.com/legrch/farol/apps/engine/modules/task/domain/registry"
@@ -89,10 +90,13 @@ type alone struct{}
 
 func (alone) Withdraw(context.Context) (peer.DocumentPublisher, error) { return alone{}, nil }
 func (alone) Hold(context.Context) error                               { return nil }
-func (alone) Publish(context.Context, *document.Object) error          { return nil }
-func (alone) Behind() bool                                             { return false }
-func (alone) Amend(context.Context, *document.Object) error            { return nil }
-func (alone) Served() peer.Served                                      { return peer.Served{Kind: peer.ServedNone} }
+func (alone) Publish(context.Context, *document.Object, *domain.Controls) (bool, error) {
+	return true, nil
+}
+func (alone) Amend(context.Context, *document.Object, *domain.Controls) (bool, error) {
+	return false, nil
+}
+func (alone) Served() peer.Served { return peer.Served{Kind: peer.ServedNone} }
 func (alone) Changed(context.Context, *document.Object, *document.Object) (bool, error) {
 	return false, nil
 }
@@ -116,7 +120,7 @@ func settingsDocument(ctx context.Context, directory, computer string) (map[stri
 	if _, err := writer.Initialize(ctx, settingssvc.InitializeCommand{}); err != nil {
 		return nil, err
 	}
-	return policydesktop.Document{Owner: writer, Claim: policydesktop.Lifetime()}.Methods(), nil
+	return invocation.Open(bind.Settings(writer, settingsrpc.Claims()))
 }
 
 // operationsLog is the operations log of a state directory. No process runs

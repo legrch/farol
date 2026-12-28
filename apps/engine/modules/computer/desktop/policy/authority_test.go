@@ -9,9 +9,11 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
@@ -60,6 +62,8 @@ func TestAuthorityPublishesTheSavedApproval(t *testing.T) {
 	if a.Served().Kind != "none" {
 		t.Fatal("something is served before a publication")
 	}
+	// What was measured travels as it is given, and nothing where nothing is.
+	var measured *settings.Controls
 	serve := func(d *document.Object) peer.Served {
 		publisher, err := a.Withdraw(t.Context())
 		if err != nil {
@@ -68,8 +72,9 @@ func TestAuthorityPublishesTheSavedApproval(t *testing.T) {
 		if a.Served().Kind != "none" {
 			t.Fatal("a withdrawn approval is still served")
 		}
-		if err := publisher.Publish(t.Context(), d); err != nil {
-			t.Fatal(err)
+		acknowledged, err := publisher.Publish(t.Context(), d, measured)
+		if err != nil || acknowledged != (a.Served().Publication != nil) {
+			t.Fatal(acknowledged, err)
 		}
 		return a.Served()
 	}
@@ -85,8 +90,17 @@ func TestAuthorityPublishesTheSavedApproval(t *testing.T) {
 	if got := serve(kept(t, unbound)); got.Kind != "none" || len(published) != 1 {
 		t.Fatalf("unbound folders: %+v %d", got, len(published))
 	}
+	if request.TaskCurrentSettings.Controls != nil {
+		t.Fatal("a measurement was invented")
+	}
+	measured = &settings.Controls{ExecutableSHA256: "x", MessageLacking: true, Interrupt: &settings.Control{Kind: "k", Protocol: "p", BaseSchemaSHA256: "b", SchemaSHA256: "s"}}
 	if got := serve(kept(t, bound)); got.Kind != "granted" || len(approvals[1].Workspaces) != 1 || approvals[1].ComputerID != computerID {
 		t.Fatalf("a verified folder: %+v", got)
+	}
+
+	if got := published[1].TaskCurrentSettings.Controls; got == nil || got.ExecutableSha256 != "x" || got.MessageLacking == nil || !*got.MessageLacking || got.Message != nil ||
+		got.Interrupt == nil || *got.Interrupt != (wire.TaskSourceControl{Kind: "k", Protocol: "p", BaseSchemaSha256: "b", SchemaSha256: "s"}) {
+		t.Fatalf("the measurement: %+v", got)
 	}
 
 	// A longer list than an approval holds is published to nobody.
@@ -119,41 +133,47 @@ func TestAuthorityPublishesTheSavedApproval(t *testing.T) {
 // An amendment tells the publication that serves the document what was measured
 // since, and nothing is withdrawn or published for it.
 func TestAnAmendmentTellsTheServingPublication(t *testing.T) {
-	m := new(Measured)
-	m.Enable(true)
 	var told []wire.ComputerAuthorityPublishRequest
 	var named []connector.Publication
-	amended, fail := true, error(nil)
+	takes, fail := true, error(nil)
 	a := &Authority{
 		Replace: func(_ context.Context, served connector.Publication, request wire.ComputerAuthorityPublishRequest) (bool, error) {
 			named, told = append(named, served), append(told, request)
-			return amended, fail
+			return takes, fail
 		},
-		Now: func() time.Time { return time.UnixMilli(2000) }, Measured: m,
+		Now: func() time.Time { return time.UnixMilli(2000) },
 	}
-	saved := kept(t, "")
-	m.read(checked("/bin/codex", strings.Repeat("a", 64)))
-	if err := a.Amend(t.Context(), saved); err != nil || len(told) != 0 || !m.behind() {
-		t.Fatal("nothing is served", err, len(told))
+	saved, measured := kept(t, ""), &settings.Controls{ExecutableSHA256: "x"}
+	if amended, err := a.Amend(t.Context(), saved, measured); err != nil || amended || len(told) != 0 {
+		t.Fatal("nothing is served", amended, err, len(told))
 	}
 	// Writes that moved nothing left it serving a later revision of the document.
 	a.serve(peer.Served{Kind: peer.ServedEmpty, Publication: &connector.Publication{Fence: "3", SettingsRevision: "0"}})
-	fail = errors.New("lost")
-	if err := a.Amend(t.Context(), saved); !errors.Is(err, fail) || !m.behind() {
+	takes, fail = false, errors.New("lost")
+	if amended, err := a.Amend(t.Context(), saved, measured); !errors.Is(err, fail) || amended {
 		t.Fatal("a failed amendment", err)
 	}
-	fail, amended = nil, false
-	if err := a.Amend(t.Context(), saved); err != nil || !m.behind() {
+	fail = nil
+	if amended, err := a.Amend(t.Context(), saved, measured); err != nil || amended {
 		t.Fatal("a publication that is gone", err)
 	}
-	amended = true
-	if err := a.Amend(t.Context(), saved); err != nil || m.behind() {
+	takes = true
+	if amended, err := a.Amend(t.Context(), saved, measured); err != nil || !amended {
 		t.Fatal("an amendment", err)
 	}
 	last := told[len(told)-1]
-	if named[len(named)-1].Fence != "3" || last.TaskCurrentSettings.NowMillis != "2000" ||
-		last.TaskCurrentSettings.Controls == nil || !strings.HasPrefix(last.TaskCurrentSettings.Snapshot, `{"status":"parsed"`) {
+	if named[len(named)-1].Fence != "3" || a.Served().Publication.Fence != "3" || last.TaskCurrentSettings.NowMillis != "2000" ||
+		last.TaskCurrentSettings.Controls == nil || last.TaskCurrentSettings.Controls.ExecutableSha256 != "x" ||
+		!strings.HasPrefix(last.TaskCurrentSettings.Snapshot, `{"status":"parsed"`) {
 		t.Fatalf("told %+v %+v", named, last)
+	}
+}
+
+// The owner of the tasks reads the last measurement on the wire, in a launch without
+// settings too.
+func TestTheOwnerOfTheTasksReadsTheMeasurement(t *testing.T) {
+	if Measured(nil)() != nil || Measured(service.New(service.Dependencies{}))() != nil {
+		t.Fatal("something was invented")
 	}
 }
 
@@ -172,17 +192,5 @@ func TestAuthorityHoldsWithoutTheStore(t *testing.T) {
 	a.Cut = func(context.Context) error { return errors.New("exhausted") }
 	if err := a.Hold(t.Context()); err == nil {
 		t.Fatal("a failed hold reads as proven")
-	}
-}
-
-// What the owner holds travels with its state, and only where it holds anything.
-func TestAStateCarriesWhatIsHeld(t *testing.T) {
-	none := peer.Served{Kind: peer.ServedNone}
-	held := "SETTINGS_SAVED_ACCESS_HELD"
-	if got := (Document{}).state(1, nil, "", held, false, none); got.Held == nil || *got.Held != held {
-		t.Fatal(got.Held)
-	}
-	if got := (Document{}).state(1, nil, "", "", false, none); got.Held != nil {
-		t.Fatal(*got.Held)
 	}
 }

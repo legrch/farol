@@ -40,6 +40,10 @@ type route struct {
 	quiets  int
 	// running has a command of the connector run on.
 	running bool
+	// changes are those the owner of the settings read, and announced what it was told.
+	changes   []capability.AuthorityChange
+	announced []string
+	unchanged bool
 }
 
 func (r *route) Facts() capability.ResumeFacts { return r.facts }
@@ -83,18 +87,30 @@ func (r *route) Verify(_ context.Context, command folder.VerifyCommand) (*folder
 	return out, nil
 }
 
+func (r *route) Applied(change capability.AuthorityChange) (func(context.Context) (capability.Recorded, error), error) {
+	r.changes = append(r.changes, change)
+	if change.Kind != "rename" && change.Kind != "codexHost" && change.Kind != "codexHostFailure" {
+		return nil, errors.New("none")
+	}
+	return func(context.Context) (capability.Recorded, error) {
+		return capability.Recorded{Status: capability.RecordUnknown, Code: "LOST"}, nil
+	}, nil
+}
+
+func (r *route) Announced(change capability.AuthorityChange) func(context.Context) func(bool) string {
+	return func(context.Context) func(bool) string {
+		r.announced = append(r.announced, change.Kind)
+		return func(bool) string { r.announced = append(r.announced, "retracted"); return "" }
+	}
+}
+
+func (r *route) Unchanged(context.Context, capability.AuthorityChange) bool { return r.unchanged }
+
 func (r *route) calls() Calls {
 	return Calls{Authority: r, Folders: r, Desktop: r, Slot: &r.slot, Holds: NewHolds(), NewID: func() string { return "hold" },
 		Running:   func() bool { return r.running },
 		Commanded: func(_ context.Context, answered bool) { r.commanded = append(r.commanded, answered) },
-		Settings: func(body wire.SettingsDocumentChange) (func(context.Context) (capability.Recorded, error), error) {
-			if body.Kind != "rename" {
-				return nil, errors.New("none")
-			}
-			return func(context.Context) (capability.Recorded, error) {
-				return capability.Recorded{Status: capability.RecordUnknown, Code: "LOST"}, nil
-			}, nil
-		},
+		Settings:  r,
 		State: func(context.Context) (wire.SettingsDocumentState, error) {
 			return wire.SettingsDocumentState{Sequence: "1", Served: "none"}, nil
 		},
@@ -148,21 +164,29 @@ func TestAChangeCarriesWhatItsOwnerSaid(t *testing.T) {
 func TestOnlyAChangeOfTheSettingsIsAnnounced(t *testing.T) {
 	r := &route{announces: true}
 	calls := r.calls()
-	announced := []string{}
-	calls.Announced = func(body wire.SettingsDocumentChange) func(context.Context) func(bool) string {
-		return func(context.Context) func(bool) string {
-			announced = append(announced, body.Kind)
-			return func(bool) string { announced = append(announced, "retracted"); return "" }
-		}
-	}
 	for _, body := range []string{
 		`{"command":"{\"kind\":\"computer.rename\"}","change":{"kind":"rename","now":"n","input":"{\"name\":\"a\"}"}}`,
 		`{"command":"{\"kind\":\"computer.add-workspace\",\"access\":\"read\"}","add":{"selectionId":"s","access":"read"}}`,
 	} {
 		ask[wire.ComputerAuthorityChanged](t, calls, "computer.authority.change", body)
 	}
-	if strings.Join(announced, " ") != "rename retracted" {
-		t.Fatal(announced)
+	if strings.Join(r.announced, " ") != "rename retracted" {
+		t.Fatal(r.announced)
+	}
+}
+
+// The owner of the settings reads a change as it was asked for, and is not asked
+// where its revision is none.
+func TestAChangeReachesTheOwnerOfTheSettingsAsAsked(t *testing.T) {
+	r := &route{}
+	const request = `{"command":"{\"kind\":\"computer.rename\"}","change":{"kind":"rename","now":"n","revision":"REVISION","input":"{\"name\":\"a\"}"}}`
+	ask[wire.ComputerAuthorityChanged](t, r.calls(), "computer.authority.change", strings.Replace(request, "REVISION", "7", 1))
+	if len(r.changes) != 1 || r.changes[0].Kind != "rename" || r.changes[0].Now != "n" || *r.changes[0].Revision != 7 || string(r.changes[0].Input) != `{"name":"a"}` {
+		t.Fatalf("%+v", r.changes)
+	}
+	odd := "x"
+	if change, read := changing(wire.SettingsDocumentChange{Kind: "rename", Revision: &odd}); read {
+		t.Fatalf("read as asked over a revision: %+v", change)
 	}
 }
 
@@ -182,14 +206,8 @@ func TestAFailedCheckThatChangesNothingAsksForNoAdmission(t *testing.T) {
 		"the saved file as Farol quits": {"codexHostFailure", "host.verify-codex", false, true, "refused", 0},
 		"a checked Codex":               {"codexHost", "host.select-codex", true, false, "unknown", 1},
 	} {
-		r := &route{facts: capability.ResumeFacts{Closed: row.closed}}
+		r := &route{facts: capability.ResumeFacts{Closed: row.closed}, unchanged: row.unchanged}
 		calls := r.calls()
-		calls.Settings = func(wire.SettingsDocumentChange) (func(context.Context) (capability.Recorded, error), error) {
-			return func(context.Context) (capability.Recorded, error) {
-				return capability.Recorded{Status: capability.RecordUnknown, Code: "LOST"}, nil
-			}, nil
-		}
-		calls.Unchanged = func(context.Context, wire.SettingsDocumentChange) bool { return row.unchanged }
 		got := ask[wire.ComputerAuthorityChanged](t, calls, "computer.authority.change",
 			`{"command":"{\"kind\":\"`+row.command+`\"}","change":{"kind":"`+row.kind+`","now":"n","input":"{}"}}`)
 		if got.Status != row.status || r.asked != row.asked || len(r.commanded) != 2*row.asked || got.Stopped != (row.asked > 0) || got.State.Sequence != "1" {

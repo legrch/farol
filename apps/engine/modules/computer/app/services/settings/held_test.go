@@ -461,8 +461,8 @@ func TestAllowingTheCommandsOnAnEarlierPolicyRaisesNoMark(t *testing.T) {
 	}
 }
 
-// policy chooses the owner's file policy.
-func policy(policy authority.FilePolicy) ChangeCommand {
+// filePolicy chooses the owner's file policy.
+func filePolicy(policy authority.FilePolicy) ChangeCommand {
 	return ChangeCommand{Rule: rules.Ruled(func(s rules.State) (rules.Delta, error) { return rules.SetPolicy(s, policy) })}
 }
 
@@ -474,7 +474,7 @@ func TestAnAnnouncedChangeOfUnknownEndIsHeld(t *testing.T) {
 			s, w := open(t, verified(t))
 			mine := ByOwner(t.Context())
 			answer(t)(s.Publish(mine, PublishCommand{}))
-			answer(t)(s.Announce(mine, AnnounceCommand{Change: policy(authority.LegacyProtectedFiles).Rule}))
+			answer(t)(s.Announce(mine, AnnounceCommand{Change: filePolicy(authority.LegacyProtectedFiles).Rule}))
 			if !w.served || w.mark.held.None() {
 				t.Fatal(w.served, w.mark.held)
 			}
@@ -490,7 +490,7 @@ func TestAnAnnouncedChangeOfUnknownEndIsHeld(t *testing.T) {
 			}
 			s = relaunch(t, w)
 			withheld(t, s, w, true)
-			outcome(t, owned(t, s, policy(authority.LegacyProtectedFiles)), Done, "")
+			outcome(t, owned(t, s, filePolicy(authority.LegacyProtectedFiles)), Done, "")
 			withheld(t, s, w, false)
 		})
 	}

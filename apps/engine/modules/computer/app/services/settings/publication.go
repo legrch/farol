@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -72,7 +73,7 @@ func (s *Service) moves(ctx context.Context, before, candidate, original *docume
 // tellable reports a measurement that no publication has carried, where one could
 // carry it now.
 func (s *Service) tellable(ctx context.Context) bool {
-	return s.authority != nil && s.authority.Behind() && !s.lost() && s.doubted == nil && !s.restricted(ctx)
+	return s.authority != nil && s.behind() && !s.lost() && s.doubted == nil && !s.restricted(ctx)
 }
 
 // amend tells the publication that serves the saved document what was measured
@@ -80,7 +81,7 @@ func (s *Service) tellable(ctx context.Context) bool {
 // failure changes nothing in its answer, and the next write tries again.
 func (s *Service) amend(ctx context.Context) {
 	if s.tellable(ctx) {
-		_ = s.authority.Amend(ctx, s.floored(s.current()))
+		_ = s.amending(ctx)
 	}
 }
 
@@ -163,41 +164,87 @@ func (s *Service) doubt(err error) {
 	}
 }
 
-// PublishCommand serves the approval of the document as it stands.
+// PublishCommand is what the desktop's call for a publication carries.
 type PublishCommand struct {
-	// Takes is given the saved document under the turn and takes what was found
-	// of it that no document saves. With it nothing is withdrawn or published:
-	// the publication that serves the document is told what it now says more.
-	Takes func(saved *document.Object) bool
+	// Withheld says that the engine before this one withheld a change which nobody
+	// can name, and Unanswered are the owner's changes it gave no answer to.
+	Withheld   bool
+	Unanswered []Asked
+	// Measured is the input of a check the desktop made by itself, nil where it
+	// made none. With it nothing is withdrawn or published: the publication that
+	// serves the document is told what it now says more.
+	Measured []byte
+}
+
+// left is what the engine before this one left open. A change that cannot be read
+// counts as one that nobody can name.
+func (c PublishCommand) left() WithholdCommand {
+	left := WithholdCommand{Unknown: c.Withheld}
+	for _, open := range c.Unanswered {
+		change, err := open.Decided()
+		if err != nil || !admission.Applied(open.Kind) {
+			left.Unknown = true
+			continue
+		}
+		left.Changes = append(left.Changes, change)
+	}
+	return left
 }
 
 // PublishResult is its answer.
 type PublishResult struct{ Outcome }
 
 // Publish withdraws the served approval and publishes the current one: what a
-// new host does before anything may use it. A command that takes does neither.
+// new host does before anything may use it. A command with a measurement only
+// takes that.
+//
+// What was left open is withheld before anything that can refuse the publication:
+// a later one is made without it.
 func (s *Service) Publish(ctx context.Context, command PublishCommand) (*PublishResult, error) {
+	if left := command.left(); left.Unknown || len(left.Changes) > 0 {
+		if _, err := s.Withhold(ctx, left); err != nil {
+			return nil, err
+		}
+	}
+	if command.Measured != nil {
+		return &PublishResult{s.remeasure(ctx, command.Measured)}, nil
+	}
+	// Only a publication withdraws what a connector that runs is bound to.
+	if s.deps.Publication != nil {
+		release, code := s.deps.Publication(ctx)
+		if release == nil {
+			return &PublishResult{s.refused(code)}, nil
+		}
+		defer release()
+	}
 	s.turn.lock()
 	defer s.turn.unlock()
 	if !s.readable() {
 		return &PublishResult{s.refused(codeReadFailed)}, nil
 	}
-	if command.Takes != nil {
-		if current := s.current(); current == nil || !command.Takes(current) {
-			return &PublishResult{s.refused(codeInvalid)}, nil
-		}
-		if s.authority != nil && !s.lost() && s.authority.Behind() {
-			if s.authority.Amend(ctx, s.floored(s.current())) != nil {
-				return &PublishResult{s.refused(codeUnavailable)}, nil
-			}
-		}
-		// A state is shown all the same: what is wanted of the desktop changed.
-		s.mu.lock()
-		s.mark()
-		s.mu.unlock()
-		return &PublishResult{s.judged(s.done())}, nil
-	}
 	return &PublishResult{s.judged(s.serve(ctx))}, nil
+}
+
+// remeasure takes a check nobody asked for, and tells the publication in force
+// where that is to carry it.
+func (s *Service) remeasure(ctx context.Context, checked []byte) Outcome {
+	s.turn.lock()
+	defer s.turn.unlock()
+	if !s.readable() {
+		return s.refused(codeReadFailed)
+	}
+	if current := s.current(); current == nil || !s.recheck(current, checked) {
+		return s.refused(codeInvalid)
+	}
+	untold := s.authority != nil && !s.lost() && s.behind() && s.amending(ctx) != nil
+	// A state is shown all the same: what is wanted of the desktop changed.
+	s.mu.lock()
+	s.mark()
+	s.mu.unlock()
+	if untold {
+		return s.judged(s.refused(codeUnavailable))
+	}
+	return s.judged(s.done())
 }
 
 // serve is Publish over a readable document, for a caller that holds the turn.
@@ -226,7 +273,7 @@ func (s *Service) serve(ctx context.Context) Outcome {
 	}
 	if err == nil {
 		s.serving()
-		err = publisher.Publish(ctx, s.floored(current))
+		err = s.publishing(ctx, publisher, s.floored(current))
 		if s.unwritten(err) {
 			s.unserved()
 			return s.refused(codeAuthority)
@@ -404,7 +451,7 @@ func (s *Service) store(ctx context.Context, w writing) Outcome {
 			return nil
 		}
 		s.serving()
-		err := publisher.Publish(ctx, saved)
+		err := s.publishing(ctx, publisher, saved)
 		if err != nil && !s.unwritten(err) && s.deps.Delivery {
 			s.distrust(err)
 			if w.keep {

@@ -172,7 +172,7 @@ func (s *Service) replace(ctx context.Context, command ReplaceCommand) *ReplaceR
 		if publisher != nil && s.covered(written.Document) {
 			s.drop(written.Document)
 			s.serving()
-			if err := publisher.Publish(ctx, written.Document); err != nil {
+			if err := s.publishing(ctx, publisher, written.Document); err != nil {
 				if s.unwritten(err) {
 					s.adopt(written.Document)
 				} else {

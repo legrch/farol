@@ -152,3 +152,19 @@ func TestCompleteNeedsACurrentCheckOfEveryFolder(t *testing.T) {
 		t.Error("a folder without a check of its own")
 	}
 }
+
+// What the desktop states of the sign-in is read by its names, and nothing stated
+// saw nothing.
+func TestAStatedSignInIsRead(t *testing.T) {
+	stated, err := document.Decode([]byte(`{"state":"authenticated","binding":{"documentGeneration":3,"sequence":5},"check":{"buildId":"b","binding":{"documentGeneration":3,"sequence":4}}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	object, _ := stated.(*document.Object)
+	if seen, err := SignInOf(object); err != nil || !seen.stands("b") || seen.Binding.Sequence != 5 {
+		t.Fatal(seen, err)
+	}
+	if seen, err := SignInOf(nil); err != nil || seen != (SignIn{}) {
+		t.Fatal(seen, err)
+	}
+}

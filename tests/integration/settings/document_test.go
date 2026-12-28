@@ -48,10 +48,10 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
-	"github.com/legrch/farol/apps/engine/modules/computer/desktop/policy"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/policy"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	store "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 	systemclock "github.com/legrch/farol/pkg/clock"
@@ -220,18 +220,19 @@ func (d *desktop) Withdraw(context.Context) (peer.DocumentPublisher, error) {
 // Served is not part of the recorded calls.
 func (d *desktop) Served() peer.Served        { return peer.Served{Kind: peer.ServedNone} }
 func (d *desktop) Hold(context.Context) error { return nil }
-func (d *desktop) Behind() bool               { return false }
 
-func (d *desktop) Amend(context.Context, *document.Object) error { return nil }
+func (d *desktop) Amend(context.Context, *document.Object, *settings.Controls) (bool, error) {
+	return false, nil
+}
 
-func (d *desktop) Publish(_ context.Context, saved *document.Object) error {
+func (d *desktop) Publish(_ context.Context, saved *document.Object, _ *settings.Controls) (bool, error) {
 	if d.step.Fault == "publish" {
 		d.told("publish-failed", "publish-failed")
-		return errSynthetic
+		return false, errSynthetic
 	}
 	d.told("publish:"+d.fileDigest()+":"+digest(document.Compact(saved)),
 		"publish:"+d.undoneFile()+":"+digest(document.Compact(d.undone(saved))))
-	return nil
+	return true, nil
 }
 
 func (d *desktop) Changed(context.Context, *document.Object, *document.Object) (bool, error) {
@@ -317,9 +318,20 @@ func (d *desktop) rule() settings.Change {
 	if d.step.C == "" {
 		return func(*document.Object) (*document.Object, error) { return nil, errSynthetic }
 	}
-	change, err := policy.Change([]byte(d.step.C))
+	return ruled(d.t, d.step.C)
+}
+
+// ruled is the change of one recorded command by the rule it names.
+func ruled(t *testing.T, command string) settings.Change {
+	t.Helper()
+	value, err := document.Decode([]byte(command))
+	read, _ := value.(*document.Object)
+	if err != nil || read == nil {
+		t.Fatal(command, err)
+	}
+	change, err := policy.Change(read.Text("kind"), read.Text("now"), read.At("input"))
 	if err != nil {
-		d.t.Fatal(err)
+		t.Fatal(command, err)
 	}
 	return change
 }
@@ -392,9 +404,28 @@ func (d *desktop) shape() (kind string, input []byte, revision *uint64) {
 	return rule.Kind, rule.Input, revision
 }
 
+// writes is the owner of the document as a replayed change reaches it.
+type writes interface {
+	Change(context.Context, service.ChangeCommand) (*service.ChangeResult, error)
+}
+
+// run makes one change that was read.
+type run func(context.Context, writes) (service.Outcome, error)
+
+// makes is the run of one change.
+func makes(command service.ChangeCommand) run {
+	return func(ctx context.Context, owner writes) (service.Outcome, error) {
+		result, err := owner.Change(ctx, command)
+		if err != nil {
+			return service.Outcome{}, err
+		}
+		return result.Outcome, nil
+	}
+}
+
 // command reads the change at the boundary; a row the desktop refused before it
 // asked any rule has nothing to send.
-func (d *desktop) command() policy.Run {
+func (d *desktop) command() run {
 	kind, input, revision := d.shape()
 	if kind == "" {
 		return nil
@@ -412,11 +443,11 @@ func (d *desktop) command() policy.Run {
 	if kind == routeRow {
 		return d.routed(input, revision, now)
 	}
-	run, err := policy.Command(policy.Asked{Kind: kind, Now: now, Revision: revision, Input: input})
+	command, err := (service.Asked{Kind: kind, Now: now, Revision: revision, Input: input}).Command("")
 	if err != nil {
 		return nil
 	}
-	return run
+	return makes(command)
 }
 
 type journalEntry struct {
@@ -597,21 +628,21 @@ func (d *desktop) run(ctx context.Context) (string, service.Status) {
 		ctx = service.ByOwner(ctx)
 		d.keeps(ctx)
 	}
-	run := d.command()
-	if run == nil {
+	change := d.command()
+	if change == nil {
 		// The desktop refused before it asked any rule: the row holds no
 		// command to send, and the owner answers for its own state.
 		_, _, revision := d.shape()
 		return word(answered(d.service.Change(ctx, service.ChangeCommand{Rule: d.rule(), Revision: revision})).Outcome)
 	}
-	var writes policy.Writes = d.service
+	var owner writes = d.service
 	switch d.step.M {
 	case "setSetupJourney":
-		writes = judged{d}
+		owner = judged{d}
 	case "clearCodexTaskRoute":
-		writes = unsuperseding{d}
+		owner = unsuperseding{d}
 	}
-	outcome, err := run(ctx, writes)
+	outcome, err := change(ctx, owner)
 	if err != nil {
 		d.t.Fatal(err)
 	}

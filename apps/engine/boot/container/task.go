@@ -324,12 +324,11 @@ func (a *taskArea) compose(r *nativeRuntime, read delegation.ReadLaunch) {
 	a.read = read
 	r.codexRead = a.codexRead()
 	r.ingress.codexRead = selectedRead(read.HostID, thread.ReaderFunc(r.ReadSelectedCodex))
-	r.handoff = a.handoff(r.measured)
+	r.handoff = a.handoff(policydesktop.Measured(r.settings))
 	r.ingress.handoff = r.handoff
 	// Only a launch that may control tasks publishes the proofs that offer it.
 	// Without that the owner may still have to stop a task an earlier one made.
-	r.measured.Enable(read.Handoff.Control)
-	r.measured.Owe(delegation.Owed(a.owned.profile, taskrepo.Unfinished))
+	r.measures(read.Handoff.Control, delegation.Owed(a.owned.profile, taskrepo.Unfinished))
 }
 
 // handedOff looks for an unfinished task of the handoff in the journal, also in a

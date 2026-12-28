@@ -7,6 +7,7 @@
 package computerv1
 
 import (
+	_ "github.com/legrch/farol/gen/method/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
@@ -20,6 +21,269 @@ const (
 	// Verify that runtime/protoimpl is sufficiently up-to-date.
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
+
+// One change: its kind, the clock, the revision it was decided over where that
+// matters, and the raw JSON of its input.
+type SettingsDocumentChange struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Kind          string                 `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
+	Now           string                 `protobuf:"bytes,2,opt,name=now,proto3" json:"now,omitempty"`
+	Revision      *uint64                `protobuf:"varint,3,opt,name=revision,proto3,oneof" json:"revision,omitempty"`
+	Input         string                 `protobuf:"bytes,4,opt,name=input,proto3" json:"input,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SettingsDocumentChange) Reset() {
+	*x = SettingsDocumentChange{}
+	mi := &file_computer_v1_settings_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SettingsDocumentChange) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SettingsDocumentChange) ProtoMessage() {}
+
+func (x *SettingsDocumentChange) ProtoReflect() protoreflect.Message {
+	mi := &file_computer_v1_settings_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SettingsDocumentChange.ProtoReflect.Descriptor instead.
+func (*SettingsDocumentChange) Descriptor() ([]byte, []int) {
+	return file_computer_v1_settings_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *SettingsDocumentChange) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *SettingsDocumentChange) GetNow() string {
+	if x != nil {
+		return x.Now
+	}
+	return ""
+}
+
+func (x *SettingsDocumentChange) GetRevision() uint64 {
+	if x != nil && x.Revision != nil {
+		return *x.Revision
+	}
+	return 0
+}
+
+func (x *SettingsDocumentChange) GetInput() string {
+	if x != nil {
+		return x.Input
+	}
+	return ""
+}
+
+type SettingsDocumentPublish struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The engine before this one withheld a change that nobody can name.
+	Withheld *bool `protobuf:"varint,1,opt,name=withheld,proto3,oneof" json:"withheld,omitempty"`
+	// The owner's changes that engine gave no answer to, or withheld.
+	Unanswered []*SettingsDocumentChange `protobuf:"bytes,2,rep,name=unanswered,proto3" json:"unanswered,omitempty"`
+	// A check of the chosen Codex that the owner did not ask for. With it nothing is
+	// published.
+	Measured      *string `protobuf:"bytes,3,opt,name=measured,proto3,oneof" json:"measured,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SettingsDocumentPublish) Reset() {
+	*x = SettingsDocumentPublish{}
+	mi := &file_computer_v1_settings_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SettingsDocumentPublish) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SettingsDocumentPublish) ProtoMessage() {}
+
+func (x *SettingsDocumentPublish) ProtoReflect() protoreflect.Message {
+	mi := &file_computer_v1_settings_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SettingsDocumentPublish.ProtoReflect.Descriptor instead.
+func (*SettingsDocumentPublish) Descriptor() ([]byte, []int) {
+	return file_computer_v1_settings_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *SettingsDocumentPublish) GetWithheld() bool {
+	if x != nil && x.Withheld != nil {
+		return *x.Withheld
+	}
+	return false
+}
+
+func (x *SettingsDocumentPublish) GetUnanswered() []*SettingsDocumentChange {
+	if x != nil {
+		return x.Unanswered
+	}
+	return nil
+}
+
+func (x *SettingsDocumentPublish) GetMeasured() string {
+	if x != nil && x.Measured != nil {
+		return *x.Measured
+	}
+	return ""
+}
+
+type SettingsDocumentNext struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	After          uint64                 `protobuf:"varint,1,opt,name=after,proto3" json:"after,omitempty"`
+	DeadlineMillis uint64                 `protobuf:"varint,2,opt,name=deadline_millis,json=deadlineMillis,proto3" json:"deadline_millis,omitempty"`
+	// Asks for the state behind every change under way.
+	Settled       *bool `protobuf:"varint,3,opt,name=settled,proto3,oneof" json:"settled,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SettingsDocumentNext) Reset() {
+	*x = SettingsDocumentNext{}
+	mi := &file_computer_v1_settings_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SettingsDocumentNext) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SettingsDocumentNext) ProtoMessage() {}
+
+func (x *SettingsDocumentNext) ProtoReflect() protoreflect.Message {
+	mi := &file_computer_v1_settings_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SettingsDocumentNext.ProtoReflect.Descriptor instead.
+func (*SettingsDocumentNext) Descriptor() ([]byte, []int) {
+	return file_computer_v1_settings_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *SettingsDocumentNext) GetAfter() uint64 {
+	if x != nil {
+		return x.After
+	}
+	return 0
+}
+
+func (x *SettingsDocumentNext) GetDeadlineMillis() uint64 {
+	if x != nil {
+		return x.DeadlineMillis
+	}
+	return 0
+}
+
+func (x *SettingsDocumentNext) GetSettled() bool {
+	if x != nil && x.Settled != nil {
+		return *x.Settled
+	}
+	return false
+}
+
+type SettingsAnswer struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Status        string                 `protobuf:"bytes,1,opt,name=status,proto3" json:"status,omitempty"`
+	Code          *string                `protobuf:"bytes,2,opt,name=code,proto3,oneof" json:"code,omitempty"`
+	SourceChanged *bool                  `protobuf:"varint,3,opt,name=source_changed,json=sourceChanged,proto3,oneof" json:"source_changed,omitempty"`
+	State         *SettingsState         `protobuf:"bytes,4,opt,name=state,proto3" json:"state,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SettingsAnswer) Reset() {
+	*x = SettingsAnswer{}
+	mi := &file_computer_v1_settings_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SettingsAnswer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SettingsAnswer) ProtoMessage() {}
+
+func (x *SettingsAnswer) ProtoReflect() protoreflect.Message {
+	mi := &file_computer_v1_settings_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SettingsAnswer.ProtoReflect.Descriptor instead.
+func (*SettingsAnswer) Descriptor() ([]byte, []int) {
+	return file_computer_v1_settings_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *SettingsAnswer) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *SettingsAnswer) GetCode() string {
+	if x != nil && x.Code != nil {
+		return *x.Code
+	}
+	return ""
+}
+
+func (x *SettingsAnswer) GetSourceChanged() bool {
+	if x != nil && x.SourceChanged != nil {
+		return *x.SourceChanged
+	}
+	return false
+}
+
+func (x *SettingsAnswer) GetState() *SettingsState {
+	if x != nil {
+		return x.State
+	}
+	return nil
+}
 
 // The place of one publication of the authority.
 type AuthorityPublication struct {
@@ -36,7 +300,7 @@ type AuthorityPublication struct {
 
 func (x *AuthorityPublication) Reset() {
 	*x = AuthorityPublication{}
-	mi := &file_computer_v1_settings_proto_msgTypes[0]
+	mi := &file_computer_v1_settings_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -48,7 +312,7 @@ func (x *AuthorityPublication) String() string {
 func (*AuthorityPublication) ProtoMessage() {}
 
 func (x *AuthorityPublication) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_settings_proto_msgTypes[0]
+	mi := &file_computer_v1_settings_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -61,7 +325,7 @@ func (x *AuthorityPublication) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuthorityPublication.ProtoReflect.Descriptor instead.
 func (*AuthorityPublication) Descriptor() ([]byte, []int) {
-	return file_computer_v1_settings_proto_rawDescGZIP(), []int{0}
+	return file_computer_v1_settings_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *AuthorityPublication) GetFence() string {
@@ -117,7 +381,7 @@ type SettingsUnproven struct {
 
 func (x *SettingsUnproven) Reset() {
 	*x = SettingsUnproven{}
-	mi := &file_computer_v1_settings_proto_msgTypes[1]
+	mi := &file_computer_v1_settings_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -129,7 +393,7 @@ func (x *SettingsUnproven) String() string {
 func (*SettingsUnproven) ProtoMessage() {}
 
 func (x *SettingsUnproven) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_settings_proto_msgTypes[1]
+	mi := &file_computer_v1_settings_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -142,7 +406,7 @@ func (x *SettingsUnproven) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SettingsUnproven.ProtoReflect.Descriptor instead.
 func (*SettingsUnproven) Descriptor() ([]byte, []int) {
-	return file_computer_v1_settings_proto_rawDescGZIP(), []int{1}
+	return file_computer_v1_settings_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *SettingsUnproven) GetExecutablePath() string {
@@ -159,6 +423,7 @@ func (x *SettingsUnproven) GetExecutableSha256() string {
 	return ""
 }
 
+// The settings document as its owner shows it.
 type SettingsState struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	Sequence string                 `protobuf:"bytes,1,opt,name=sequence,proto3" json:"sequence,omitempty"`
@@ -176,7 +441,7 @@ type SettingsState struct {
 
 func (x *SettingsState) Reset() {
 	*x = SettingsState{}
-	mi := &file_computer_v1_settings_proto_msgTypes[2]
+	mi := &file_computer_v1_settings_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -188,7 +453,7 @@ func (x *SettingsState) String() string {
 func (*SettingsState) ProtoMessage() {}
 
 func (x *SettingsState) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_settings_proto_msgTypes[2]
+	mi := &file_computer_v1_settings_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -201,7 +466,7 @@ func (x *SettingsState) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SettingsState.ProtoReflect.Descriptor instead.
 func (*SettingsState) Descriptor() ([]byte, []int) {
-	return file_computer_v1_settings_proto_rawDescGZIP(), []int{2}
+	return file_computer_v1_settings_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *SettingsState) GetSequence() string {
@@ -264,7 +529,34 @@ var File_computer_v1_settings_proto protoreflect.FileDescriptor
 
 const file_computer_v1_settings_proto_rawDesc = "" +
 	"\n" +
-	"\x1acomputer/v1/settings.proto\x12\x11farol.computer.v1\"\xfb\x01\n" +
+	"\x1acomputer/v1/settings.proto\x12\x11farol.computer.v1\x1a\x14method/v1/name.proto\"\x82\x01\n" +
+	"\x16SettingsDocumentChange\x12\x12\n" +
+	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x10\n" +
+	"\x03now\x18\x02 \x01(\tR\x03now\x12\x1f\n" +
+	"\brevision\x18\x03 \x01(\x04H\x00R\brevision\x88\x01\x01\x12\x14\n" +
+	"\x05input\x18\x04 \x01(\tR\x05inputB\v\n" +
+	"\t_revision\"\xc0\x01\n" +
+	"\x17SettingsDocumentPublish\x12\x1f\n" +
+	"\bwithheld\x18\x01 \x01(\bH\x00R\bwithheld\x88\x01\x01\x12I\n" +
+	"\n" +
+	"unanswered\x18\x02 \x03(\v2).farol.computer.v1.SettingsDocumentChangeR\n" +
+	"unanswered\x12\x1f\n" +
+	"\bmeasured\x18\x03 \x01(\tH\x01R\bmeasured\x88\x01\x01B\v\n" +
+	"\t_withheldB\v\n" +
+	"\t_measured\"\x80\x01\n" +
+	"\x14SettingsDocumentNext\x12\x14\n" +
+	"\x05after\x18\x01 \x01(\x04R\x05after\x12'\n" +
+	"\x0fdeadline_millis\x18\x02 \x01(\x04R\x0edeadlineMillis\x12\x1d\n" +
+	"\asettled\x18\x03 \x01(\bH\x00R\asettled\x88\x01\x01B\n" +
+	"\n" +
+	"\b_settled\"\xc1\x01\n" +
+	"\x0eSettingsAnswer\x12\x16\n" +
+	"\x06status\x18\x01 \x01(\tR\x06status\x12\x17\n" +
+	"\x04code\x18\x02 \x01(\tH\x00R\x04code\x88\x01\x01\x12*\n" +
+	"\x0esource_changed\x18\x03 \x01(\bH\x01R\rsourceChanged\x88\x01\x01\x126\n" +
+	"\x05state\x18\x04 \x01(\v2 .farol.computer.v1.SettingsStateR\x05stateB\a\n" +
+	"\x05_codeB\x11\n" +
+	"\x0f_source_changed\"\xfb\x01\n" +
 	"\x14AuthorityPublication\x12\x14\n" +
 	"\x05fence\x18\x01 \x01(\tR\x05fence\x12%\n" +
 	"\x0estore_revision\x18\x02 \x01(\tR\rstoreRevision\x12+\n" +
@@ -289,7 +581,11 @@ const file_computer_v1_settings_proto_rawDesc = "" +
 	"\t_documentB\b\n" +
 	"\x06_errorB\a\n" +
 	"\x05_heldB\v\n" +
-	"\t_withheldB4Z2github.com/legrch/farol/gen/computer/v1;computerv1b\x06proto3"
+	"\t_withheld2\x8b\x03\n" +
+	"\x0fSettingsService\x12}\n" +
+	"\x06Change\x12).farol.computer.v1.SettingsDocumentChange\x1a!.farol.computer.v1.SettingsAnswer\"%\xca\xf3\x18!computer.settings.document.change\x12\x80\x01\n" +
+	"\aPublish\x12*.farol.computer.v1.SettingsDocumentPublish\x1a!.farol.computer.v1.SettingsAnswer\"&\xca\xf3\x18\"computer.settings.document.publish\x12v\n" +
+	"\x04Next\x12'.farol.computer.v1.SettingsDocumentNext\x1a .farol.computer.v1.SettingsState\"#\xca\xf3\x18\x1fcomputer.settings.document.nextB4Z2github.com/legrch/farol/gen/computer/v1;computerv1b\x06proto3"
 
 var (
 	file_computer_v1_settings_proto_rawDescOnce sync.Once
@@ -303,20 +599,32 @@ func file_computer_v1_settings_proto_rawDescGZIP() []byte {
 	return file_computer_v1_settings_proto_rawDescData
 }
 
-var file_computer_v1_settings_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
+var file_computer_v1_settings_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_computer_v1_settings_proto_goTypes = []any{
-	(*AuthorityPublication)(nil), // 0: farol.computer.v1.AuthorityPublication
-	(*SettingsUnproven)(nil),     // 1: farol.computer.v1.SettingsUnproven
-	(*SettingsState)(nil),        // 2: farol.computer.v1.SettingsState
+	(*SettingsDocumentChange)(nil),  // 0: farol.computer.v1.SettingsDocumentChange
+	(*SettingsDocumentPublish)(nil), // 1: farol.computer.v1.SettingsDocumentPublish
+	(*SettingsDocumentNext)(nil),    // 2: farol.computer.v1.SettingsDocumentNext
+	(*SettingsAnswer)(nil),          // 3: farol.computer.v1.SettingsAnswer
+	(*AuthorityPublication)(nil),    // 4: farol.computer.v1.AuthorityPublication
+	(*SettingsUnproven)(nil),        // 5: farol.computer.v1.SettingsUnproven
+	(*SettingsState)(nil),           // 6: farol.computer.v1.SettingsState
 }
 var file_computer_v1_settings_proto_depIdxs = []int32{
-	0, // 0: farol.computer.v1.SettingsState.publication:type_name -> farol.computer.v1.AuthorityPublication
-	1, // 1: farol.computer.v1.SettingsState.unproven:type_name -> farol.computer.v1.SettingsUnproven
-	2, // [2:2] is the sub-list for method output_type
-	2, // [2:2] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	2, // [2:2] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	0, // 0: farol.computer.v1.SettingsDocumentPublish.unanswered:type_name -> farol.computer.v1.SettingsDocumentChange
+	6, // 1: farol.computer.v1.SettingsAnswer.state:type_name -> farol.computer.v1.SettingsState
+	4, // 2: farol.computer.v1.SettingsState.publication:type_name -> farol.computer.v1.AuthorityPublication
+	5, // 3: farol.computer.v1.SettingsState.unproven:type_name -> farol.computer.v1.SettingsUnproven
+	0, // 4: farol.computer.v1.SettingsService.Change:input_type -> farol.computer.v1.SettingsDocumentChange
+	1, // 5: farol.computer.v1.SettingsService.Publish:input_type -> farol.computer.v1.SettingsDocumentPublish
+	2, // 6: farol.computer.v1.SettingsService.Next:input_type -> farol.computer.v1.SettingsDocumentNext
+	3, // 7: farol.computer.v1.SettingsService.Change:output_type -> farol.computer.v1.SettingsAnswer
+	3, // 8: farol.computer.v1.SettingsService.Publish:output_type -> farol.computer.v1.SettingsAnswer
+	6, // 9: farol.computer.v1.SettingsService.Next:output_type -> farol.computer.v1.SettingsState
+	7, // [7:10] is the sub-list for method output_type
+	4, // [4:7] is the sub-list for method input_type
+	4, // [4:4] is the sub-list for extension type_name
+	4, // [4:4] is the sub-list for extension extendee
+	0, // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_computer_v1_settings_proto_init() }
@@ -324,16 +632,20 @@ func file_computer_v1_settings_proto_init() {
 	if File_computer_v1_settings_proto != nil {
 		return
 	}
+	file_computer_v1_settings_proto_msgTypes[0].OneofWrappers = []any{}
+	file_computer_v1_settings_proto_msgTypes[1].OneofWrappers = []any{}
 	file_computer_v1_settings_proto_msgTypes[2].OneofWrappers = []any{}
+	file_computer_v1_settings_proto_msgTypes[3].OneofWrappers = []any{}
+	file_computer_v1_settings_proto_msgTypes[6].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_computer_v1_settings_proto_rawDesc), len(file_computer_v1_settings_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   3,
+			NumMessages:   7,
 			NumExtensions: 0,
-			NumServices:   0,
+			NumServices:   1,
 		},
 		GoTypes:           file_computer_v1_settings_proto_goTypes,
 		DependencyIndexes: file_computer_v1_settings_proto_depIdxs,
