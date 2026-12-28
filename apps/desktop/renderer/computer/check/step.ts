@@ -1,11 +1,8 @@
 // When the setup step "add to ChatGPT" is done, and what is said of it.
 import { chatGptPreSubmitRemedy } from "../../../../../src/ui/remedy";
-import {
-  readStep,
-  savedSettings,
-  tellStep,
-  type StepCheck,
-} from "../../checkpoint";
+import { savedSettings, type StepCheck } from "../../checkpoint/model";
+import { readStep } from "../../checkpoint/read";
+import { tellStep } from "../../checkpoint/tell";
 
 /** The actions whose goal the passing step proves. */
 export const provenByCheck = [

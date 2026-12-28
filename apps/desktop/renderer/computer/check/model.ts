@@ -18,11 +18,8 @@ import type {
   WindowSnapshot,
 } from "../../../../../src/ui/renderer/contract";
 import { signInStep } from "../../chat/session/step";
-import {
-  stepNames,
-  unknownOwner,
-  type SetupCheckResult,
-} from "../../checkpoint";
+import { stepNames, type SetupCheckResult } from "../../checkpoint/model";
+import { unknownOwner } from "../../checkpoint/unknown";
 import { actionFeedback, intention } from "../../intents";
 import type { Actions } from "../../page";
 import { computerSetup } from "../connection/ready";

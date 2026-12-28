@@ -4,12 +4,9 @@ import type {
   WindowSnapshot,
 } from "../../../../../src/ui/renderer/contract";
 import { connectorRefusal } from "../../../../../src/ui/remedy";
-import {
-  readStep,
-  savedSettings,
-  tellStep,
-  type StepCheck,
-} from "../../checkpoint";
+import { savedSettings, type StepCheck } from "../../checkpoint/model";
+import { readStep } from "../../checkpoint/read";
+import { tellStep } from "../../checkpoint/tell";
 import { connectionRefusal } from "./refusals";
 
 /** The actions whose goal the passing step proves. */

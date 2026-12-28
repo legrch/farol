@@ -6,7 +6,7 @@ import type {
   WindowSnapshot,
 } from "../../../../../src/ui/renderer/contract";
 import { signInPresentation } from "../../../../../src/ui/renderer/sign-in-presentation";
-import type { SetupCheckpoint } from "../../checkpoint";
+import type { SetupCheckpoint } from "../../checkpoint/model";
 import { connectionPresentation } from "../../computer/connection/model";
 import { setupChecklist } from "./checklist";
 import { setupStepCheck, stepInputsChanged } from "./gate";

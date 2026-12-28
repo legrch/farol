@@ -12,7 +12,7 @@ import type {
 } from "../../src/ui/renderer/contract";
 import type { ProductSettings } from "../../src/pkg/product-settings/contract";
 import { setupStepCheck } from "../../apps/desktop/renderer/pages/setup/gate";
-import type { SetupCheckpoint } from "../../apps/desktop/renderer/checkpoint";
+import type { SetupCheckpoint } from "../../apps/desktop/renderer/checkpoint/model";
 import {
   buildId,
   change,

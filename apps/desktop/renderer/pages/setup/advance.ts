@@ -3,7 +3,7 @@ import type {
   RendererFacade,
   WindowSnapshot,
 } from "../../../../../src/ui/renderer/contract";
-import type { SetupCheckpoint } from "../../checkpoint";
+import type { SetupCheckpoint } from "../../checkpoint/model";
 import { setupChecklist } from "./checklist";
 import { setupStepCheck, stepInputsChanged } from "./gate";
 import {

@@ -5,7 +5,7 @@ import type {
   RendererFacade,
   WindowSnapshot,
 } from "../../src/ui/renderer/contract";
-import type { SetupCheckpoint } from "../../apps/desktop/renderer/checkpoint";
+import type { SetupCheckpoint } from "../../apps/desktop/renderer/checkpoint/model";
 import { buildId, mount, readySettings, workspaceId } from "./setup-fixture";
 
 // Every end of the four Setup steps has to offer a way on: something to press

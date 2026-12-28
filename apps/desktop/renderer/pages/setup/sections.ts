@@ -1,4 +1,4 @@
-import { stepNames, type SetupCheckpoint } from "../../checkpoint";
+import { stepNames, type SetupCheckpoint } from "../../checkpoint/model";
 
 /** Pure presentation of existing Setup evidence. No checks, grants or effects. */
 export const setupSections = [

@@ -3,7 +3,7 @@
 import type { ComponentType } from "react";
 import { engineDown } from "../../../../../src/pkg/ipc/runtime";
 import { SignInStep } from "../../chat/session/signin";
-import type { SetupCheckpoint } from "../../checkpoint";
+import type { SetupCheckpoint } from "../../checkpoint/model";
 import { AddToChatGPT } from "../../computer/check/check";
 import { Connection } from "../../computer/connection/connection";
 import { connectionPresentation } from "../../computer/connection/model";

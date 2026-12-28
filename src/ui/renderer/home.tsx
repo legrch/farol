@@ -7,7 +7,7 @@ import {
 } from "./command-eligibility";
 import { computerSetup } from "../../../apps/desktop/renderer/computer/connection/ready";
 import { connectorVerificationInFlight } from "../../../apps/desktop/renderer/computer/connection/verifying";
-import { unknownOwner } from "../../../apps/desktop/renderer/checkpoint";
+import { unknownOwner } from "../../../apps/desktop/renderer/checkpoint/unknown";
 import { connectionPresentation } from "../../../apps/desktop/renderer/computer/connection/model";
 import { setupChecklist } from "../../../apps/desktop/renderer/pages/setup/checklist";
 import {

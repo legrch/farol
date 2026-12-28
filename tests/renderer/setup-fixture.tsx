@@ -112,6 +112,28 @@ export function readySettings(attachment = false) {
   }
   return ProductSettingsSchema.parse(value);
 }
+const binding = { documentGeneration: 1, sequence: 1 };
+/** A window whose four steps are done, with what a test changes. */
+export const stepWindow = (change = {}, value = readySettings(true)) =>
+  ({
+    status: "current",
+    runtime: "ready",
+    buildId,
+    activity: [],
+    update: { phase: "idle" },
+    intents: {},
+    connectionRuntime: "running",
+    signInObservation: {
+      buildId,
+      state: "authenticated",
+      pending: false,
+      binding,
+    },
+    setupSignInCheck: { buildId, binding },
+    configuration: { status: "ready", settings: value },
+    ...change,
+  }) as unknown as WindowSnapshot;
+
 export async function mount({
   step = "overview",
   page,

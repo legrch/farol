@@ -1,4 +1,4 @@
-import type { SetupCheckpoint } from "../../checkpoint";
+import type { SetupCheckpoint } from "../../checkpoint/model";
 import { computerSetup } from "../../computer/connection/ready";
 import { setupCompletionChecks } from "../../../../../src/ui/setup-completion";
 import { setupStepCheck, stepInputsChanged } from "./gate";
