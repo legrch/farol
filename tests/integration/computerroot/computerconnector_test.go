@@ -64,7 +64,7 @@ func (s *computerConnector) Methods() map[string]envelope.Method {
 	if s == nil {
 		return nil
 	}
-	typed, err := invocation.Open(bind.SelfTest(true, container.SelfTestSelection(func() selftestdesktop.Join[*connectordesktop.Slot, connectordesktop.SlotPort] {
+	typed, err := invocation.Open(bind.Connector(s.Service), bind.SelfTest(true, container.SelfTestSelection(func() selftestdesktop.Join[*connectordesktop.Slot, connectordesktop.SlotPort] {
 		return s.root.selfTest(s.Connector)
 	})))
 	if err != nil {

@@ -120,7 +120,7 @@ func ComputerConnector(ctx context.Context, held rootinfra.Root, root *publicati
 		Reads: func(slot *connectordesktop.Slot) (map[string]envelope.Method, *connectordomain.CodexRead, error) {
 			return codexMethods(connector.Lifetime, root, codex(), handoff(), slot)
 		},
-		Typed: typed, Mutations: bind.SlotMutation, Processes: bind.SlotProcess, Journal: journal, Clock: clock, Dial: start, Admission: admission.New(), OriginalStop: originalStop, Restriction: restriction,
+		Typed: typed, Verifies: bind.SlotConnector[*connectordesktop.Parts], Mutations: bind.SlotMutation, Processes: bind.SlotProcess, Journal: journal, Clock: clock, Dial: start, Admission: admission.New(), OriginalStop: originalStop, Restriction: restriction,
 		AuditFilter: processinfra.NewScalarFilter(), Observe: connectordesktop.Observer(processinfra.NewObservationWorkspace), ValidRoot: profile.ValidPath, Digests: connectorinfra.Digest{},
 	})
 	return connector, err

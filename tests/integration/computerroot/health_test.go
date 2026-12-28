@@ -12,11 +12,16 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/connector"
+	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
+	"google.golang.org/protobuf/encoding/protojson"
 )
 
 // Aggregate source fixtures only: real boot mapping and owner policy with an
@@ -48,7 +53,17 @@ func healthString(value string) *string { return &value }
 
 // healthSnapshot is the adapter's snapshot conversion, exercised directly
 // without the closed wire schema.
-var healthSnapshot = connectordesktop.HealthSnapshotFromWire
+func healthSnapshot(input *wire.ComputerConnectorHealthSnapshot) (*domain.ConnectionHealthSnapshot, error) {
+	raw, err := json.Marshal(input)
+	if err != nil {
+		return nil, err
+	}
+	message := new(computerv1.ConnectorHealthSnapshot)
+	if err := protojson.Unmarshal(raw, message); err != nil {
+		return nil, err
+	}
+	return connectorrpc.Snapshot(message)
+}
 
 func healthTestStatus(value uint32) *uint32 { return &value }
 
@@ -61,6 +76,11 @@ func healthCall(t *testing.T, s *computerConnector, ctx context.Context, query w
 	method, ok := s.Methods()["computer.connector.health"]
 	if !ok {
 		t.Fatal("inherited health method is absent")
+	}
+	if ctx == nil {
+		// No pipe has a call without a context: the session itself refuses it.
+		_, err := s.Service.Health(ctx, session.HealthQuery{Binding: connectordesktop.BindingFromWire(query.Binding)})
+		return nil, err
 	}
 	return method.Handle(ctx, envelope.Request{Body: raw, OperationID: operation})
 }

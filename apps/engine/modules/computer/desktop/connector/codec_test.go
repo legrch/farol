@@ -6,9 +6,13 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
 var _ client.ConnectorCodec = Codec{}
+
+// sessionBinding is a well-formed connector binding.
+var sessionBinding = wire.ComputerConnectorBinding{BuildId: "build", ProfileId: "profile", BackendGeneration: "backend", RuntimeId: "runtime", ConnectorGeneration: "9007199254740993"}
 
 // codecOpened is a report the wire schema accepts.
 func codecOpened() domain.Opened {

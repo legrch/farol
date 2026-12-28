@@ -53,6 +53,9 @@ root's parts, reads of which happen when used, and wires the self-test and the
 selected Codex read, which the adapter cannot import. The writes and commands a
 slot serves on its socket are `rpc/mutation` and `rpc/process`, which boot opens
 for each slot over the contracts `MutationService` and `ProcessService`.
+`rpc/connector` serves the session itself over `ConnectorService`: the health, the
+polling and the verification of whatever slot is current on the desktop's own
+pipe, and the verification of exactly one slot on that slot's socket.
 
 A started connector's proactive renewal is one refresh per minute, bounded to
 five seconds. It shares the effects gate and then the approval projection with

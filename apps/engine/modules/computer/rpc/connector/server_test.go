@@ -1,0 +1,152 @@
+package connector
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	"connectrpc.com/connect/v2"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
+	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
+	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
+	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/invocation"
+	"github.com/legrch/netgex/rpc"
+)
+
+// sessionBinding is a well-formed connector binding.
+var sessionBinding = wire.ComputerConnectorBinding{BuildId: "build", ProfileId: "profile", BackendGeneration: "backend", RuntimeId: "runtime", ConnectorGeneration: "9007199254740993"}
+
+// sessionJSON marshals one well-formed request body of shape.
+func sessionJSON(t *testing.T, shape string, value any) []byte {
+	t.Helper()
+	raw, err := json.Marshal(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := wire.Validate(shape, raw); err != nil {
+		t.Fatal(shape, err)
+	}
+	return raw
+}
+
+// sessionUnknown adds an unknown top-level field to a well-formed body.
+func sessionUnknown(body []byte) []byte {
+	return append([]byte(`{"pinUnknown":true,`), body[1:]...)
+}
+
+// requireInvalid requires exactly the invalid-request outcome.
+func requireInvalid(t *testing.T, name string, out *envelope.Outcome, err error) {
+	t.Helper()
+	if want, _ := envelope.InvalidRequest(); err != nil || !reflect.DeepEqual(out, want) {
+		t.Fatalf("%s = %+v, %v", name, out, err)
+	}
+}
+
+// slotHandle is a connector socket's own slot.
+type slotHandle struct{ name string }
+
+func (slotHandle) Binding() domain.Binding     { return domain.Binding{} }
+func (slotHandle) Execution() domain.Execution { return domain.Execution{} }
+
+// registry lists each method's name and Concurrent flag.
+func registry(methods map[string]envelope.Method) []string {
+	var out []string
+	for name, method := range methods {
+		if method.Handle == nil {
+			out = append(out, name+" handle=nil")
+		}
+		out = append(out, fmt.Sprintf("%s concurrent=%t", name, method.Concurrent))
+	}
+	slices.Sort(out)
+	return out
+}
+
+// sessionDouble answers what a test gives it; a call it was given no answer for
+// panics.
+type sessionDouble struct {
+	health  func(context.Context, session.HealthQuery) (*session.HealthResult, error)
+	polling func(context.Context, session.PollingQuery) (*session.PollingResult, error)
+	verify  func(context.Context, session.VerifyCommand) (*session.VerifyResult, error)
+	observe func(context.Context, session.ObserveVerificationQuery) (*session.ObserveVerificationResult, error)
+}
+
+func (s sessionDouble) Health(ctx context.Context, q session.HealthQuery) (*session.HealthResult, error) {
+	return s.health(ctx, q)
+}
+func (s sessionDouble) Polling(ctx context.Context, q session.PollingQuery) (*session.PollingResult, error) {
+	return s.polling(ctx, q)
+}
+func (s sessionDouble) Verify(ctx context.Context, c session.VerifyCommand) (*session.VerifyResult, error) {
+	return s.verify(ctx, c)
+}
+func (s sessionDouble) ObserveVerification(ctx context.Context, q session.ObserveVerificationQuery) (*session.ObserveVerificationResult, error) {
+	return s.observe(ctx, q)
+}
+
+// served are all the methods of the server of slot.
+func served(t *testing.T, owner Session, slot session.SlotHandle) map[string]envelope.Method {
+	t.Helper()
+	server := connect.NewServer()
+	New(owner, slot).Register(server)
+	opened, err := rpc.Bind(server, invocation.Name, computerv1connect.ConnectorServiceHealthProcedure, computerv1connect.ConnectorServicePollingProcedure,
+		computerv1connect.ConnectorServiceVerifyProcedure, computerv1connect.ConnectorServiceVerifyCatalogueProcedure, computerv1connect.ConnectorServiceObserveVerificationProcedure)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return Methods(opened)
+}
+
+// The methods keep their exact names, and none runs beside the other calls.
+func TestSessionRegistryParity(t *testing.T) {
+	want := []string{
+		"computer.connector.catalogueverify concurrent=false",
+		"computer.connector.health concurrent=false",
+		"computer.connector.polling concurrent=false",
+		"computer.connector.verification concurrent=false",
+		"computer.connector.verify concurrent=false",
+	}
+	methods := served(t, sessionDouble{}, nil)
+	if got := registry(methods); !slices.Equal(got, want) {
+		t.Fatalf("registry changed:\n%s", strings.Join(got, "\n"))
+	}
+	for name, method := range methods {
+		if name != "computer.connector.health" && method.Lane != (envelope.Lane{}) || method.Shared || wire.RequiresOperationID(name) {
+			t.Error(name, method.Lane)
+		}
+	}
+}
+
+// A call whose caller left before the session was asked is answered as the
+// session answers one that has not had its turn, and does not reach it.
+func TestACallThatEndedDoesNotReachTheSession(t *testing.T) {
+	ctx, leave := context.WithCancel(t.Context())
+	leave()
+	methods := served(t, sessionDouble{}, slotHandle{})
+	for name, body := range map[string][]byte{
+		"computer.connector.health":          sessionJSON(t, "ComputerConnectorHealthRequest", healthWireQuery(200_000, sessionBinding)),
+		"computer.connector.polling":         sessionJSON(t, "ComputerConnectorPollingRequest", wire.ComputerConnectorPollingRequest{Binding: sessionBinding}),
+		"computer.connector.verify":          sessionJSON(t, "ComputerConnectorVerify", wire.ComputerConnectorVerify{Challenge: "challenge", WorkspaceId: "work", CallId: "call"}),
+		"computer.connector.catalogueverify": sessionJSON(t, "ComputerConnectorCatalogueVerify", wire.ComputerConnectorCatalogueVerify{Challenge: "challenge", CallId: "call"}),
+		"computer.connector.verification":    sessionJSON(t, "ComputerConnectorVerificationQuery", wire.ComputerConnectorVerificationQuery{Binding: sessionBinding}),
+	} {
+		out, err := methods[name].Handle(ctx, envelope.Request{Body: body})
+		if name == "computer.connector.health" || name == "computer.connector.polling" {
+			var failure *workspacect.Failure
+			if out != nil || !errors.As(err, &failure) {
+				t.Error(name, out, err)
+			}
+			continue
+		}
+		if err != nil || out.Status != "refused" || out.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" {
+			t.Error(name, out, err)
+		}
+	}
+}

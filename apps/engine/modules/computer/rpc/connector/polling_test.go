@@ -24,10 +24,10 @@ func TestPollingValidatesTheWireAndMapsTheObservation(t *testing.T) {
 	body := sessionJSON(t, "ComputerConnectorPollingRequest", request)
 	var got []session.PollingQuery
 	var refuse error
-	method := Session{Polling: func(_ context.Context, q session.PollingQuery) (*session.PollingResult, error) {
+	method := served(t, sessionDouble{polling: func(_ context.Context, q session.PollingQuery) (*session.PollingResult, error) {
 		got = append(got, q)
 		return &session.PollingResult{State: "recent", ObservedAtMillis: 200_000, Cycles: pollingNumber(7), Errors: pollingNumber(0), AgeSeconds: pollingNumber(1)}, refuse
-	}}.Methods()["computer.connector.polling"]
+	}}, nil)["computer.connector.polling"]
 	for name, request := range map[string]envelope.Request{
 		"malformed body": {Body: []byte("{")},
 		"unknown field":  {Body: sessionUnknown(body)},
@@ -52,7 +52,7 @@ func TestPollingValidatesTheWireAndMapsTheObservation(t *testing.T) {
 	if !reflect.DeepEqual(state, want) {
 		t.Fatalf("polling state = %+v; want %+v", state, want)
 	}
-	query := session.PollingQuery{Binding: BindingFromWire(sessionBinding), Cycles: pollingNumber(7), Errors: pollingNumber(0), LastSuccessMillis: pollingNumber(199_000)}
+	query := session.PollingQuery{Binding: heldBinding, Cycles: pollingNumber(7), Errors: pollingNumber(0), LastSuccessMillis: pollingNumber(199_000)}
 	if len(got) != 1 || !reflect.DeepEqual(got[0], query) {
 		t.Fatal("polling query", got)
 	}
@@ -68,15 +68,30 @@ func TestPollingValidatesTheWireAndMapsTheObservation(t *testing.T) {
 }
 
 // Absent samples stay absent; a decimal past uint64 is refused.
-func TestPollingValueAndDecimal(t *testing.T) {
-	if got, err := pollingValue(nil); got != nil || err != nil {
-		t.Fatal("absent sample", got, err)
+func TestAnAbsentSampleStaysAbsent(t *testing.T) {
+	asked := 0
+	method := served(t, sessionDouble{polling: func(_ context.Context, q session.PollingQuery) (*session.PollingResult, error) {
+		asked++
+		if q.Cycles != nil || q.Errors == nil || *q.Errors != 18446744073709551615 || q.LastSuccessMillis != nil {
+			t.Fatal("absent sample", q)
+		}
+		return &session.PollingResult{State: "unknown", ObservedAtMillis: 1, Errors: q.Errors}, nil
+	}}, nil)["computer.connector.polling"]
+	call := func(errs string) (*envelope.Outcome, error) {
+		raw, err := json.Marshal(wire.ComputerConnectorPollingRequest{Binding: sessionBinding, Samples: wire.ComputerConnectorPollingSamples{Errors: &errs}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return method.Handle(context.Background(), envelope.Request{Body: raw})
 	}
-	overflow := "18446744073709551616"
-	if got, err := pollingValue(&overflow); got != nil || err == nil {
-		t.Fatal("overflow", got, err)
+	out, err := call("18446744073709551615")
+	var state wire.ComputerConnectorPollingState
+	if err != nil || json.Unmarshal(out.Data, &state) != nil || state.Cycles != nil || state.AgeSeconds != nil || state.Errors == nil || *state.Errors != "18446744073709551615" {
+		t.Fatal(out, err)
 	}
-	if pollingDecimal(nil) != nil || *pollingDecimal(pollingNumber(18446744073709551615)) != "18446744073709551615" {
-		t.Fatal("decimal")
+	out, err = call("18446744073709551616")
+	requireInvalid(t, "overflow", out, err)
+	if asked != 1 {
+		t.Fatal("an overflowing sample reached the session")
 	}
 }

@@ -22,12 +22,6 @@ func TestPublishedNamesTheSocketMethodsAndTheWholeProcessSlice(t *testing.T) {
 			t.Error("unknown method or another requirement", name, required)
 		}
 	}
-	// The socket serves what a slot has of this package, and no more.
-	for name := range (Session{}).SlotMethods(slotHandle{}) {
-		if _, ok := published[name]; !ok {
-			t.Error("a slot's method is not published", name)
-		}
-	}
 	for _, name := range []string{"computer.connector.health", "computer.connector.polling", "computer.settings.document.publish"} {
 		if _, ok := published[name]; ok {
 			t.Error("a method of the host pipe is published", name)

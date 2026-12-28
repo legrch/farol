@@ -162,7 +162,11 @@ func (c *Connector) Route(parts *Parts, slot *Slot, ceiling capability.Connector
 	route.BeforeAdmission = func(ctx context.Context) error {
 		return c.refresh(ctx, publication.RefreshCommand{Renewal: renewal})
 	}
-	maps.Copy(methods, c.sessionMethods().SlotMethods(slot))
+	verifies, err := c.Verifies(c.Service, slot)
+	if err != nil {
+		return nil, err
+	}
+	maps.Copy(methods, verifies)
 	var read *domain.CodexRead
 	if c.Reads != nil {
 		added, selection, err := c.Reads(slot)

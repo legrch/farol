@@ -55,7 +55,7 @@ func (s *computerConnector) Methods() map[string]envelope.Method {
 	if s == nil {
 		return nil
 	}
-	typed, err := invocation.Open(bind.SelfTest(true, SelfTestSelection(func() selftestdesktop.Join[*connectordesktop.Slot, connectordesktop.SlotPort] {
+	typed, err := invocation.Open(bind.Connector(s.Service), bind.SelfTest(true, SelfTestSelection(func() selftestdesktop.Join[*connectordesktop.Slot, connectordesktop.SlotPort] {
 		return s.root.selfTest(s.Connector)
 	})))
 	if err != nil {
@@ -106,6 +106,16 @@ func TestTheSocketServesExactlyThesePublishedMethods(t *testing.T) {
 	got, err := publishedMethods()
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("published methods = %v, %v", got, err)
+	}
+	// The socket serves what a slot has of the connector's session, and no more.
+	slot, err := bind.SlotConnector[*connectordesktop.Parts](nil, nil)
+	if err != nil || len(slot) != 3 {
+		t.Fatal(slot, err)
+	}
+	for name := range slot {
+		if _, ok := got[name]; !ok {
+			t.Error("a slot's method is not published", name)
+		}
 	}
 	for name := range got {
 		if !wire.KnownMethod(name) {
