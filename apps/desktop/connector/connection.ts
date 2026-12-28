@@ -1,7 +1,10 @@
 import { createHash } from "node:crypto";
 import { BridgeError } from "../bridge/errors.ts";
 import type { ConnectionCheckBridge } from "../bridge/computer/check.ts";
-import type { ComputerCheckPrepareRequest } from "../bridge/wire.ts";
+import type {
+  ComputerCheckAdvanceResponse,
+  ComputerCheckPrepareRequest,
+} from "../bridge/wire.ts";
 import type { ChatGptTaskObserver } from "../chatgpt/observer.ts";
 import type { ConnectionCheckSteps } from "../ipc/configuration/evidence.ts";
 
@@ -38,16 +41,22 @@ export class ConnectionCheckRefusal extends Error {
     super(code);
   }
 }
+type VerifiedConnectionCheck = Readonly<{
+  state: "verified";
+  operationId: string;
+  receiptDigest: string;
+  // What this check did at each best-effort preparation step; absent for a
+  // replayed historical result.
+  steps?: ConnectionCheckSteps;
+}>;
 export type ConnectionCheckCommandResult =
-  | Readonly<{
-      state: "verified";
-      operationId: string;
-      receiptDigest: string;
-      retained: boolean;
-      // What this check did at each best-effort preparation step; absent for a
-      // replayed historical result.
-      steps?: ConnectionCheckSteps;
-    }>
+  // Only the check that was confirmed now says what became of the record.
+  | (VerifiedConnectionCheck &
+      Readonly<{
+        retained: false;
+        attachment: NonNullable<ComputerCheckAdvanceResponse["attachment"]>;
+      }>)
+  | (VerifiedConnectionCheck & Readonly<{ retained: true }>)
   | Readonly<{
       state: "refused" | "unknown";
       operationId: string;
@@ -368,12 +377,17 @@ export async function runExplicitConnectionCheck(
     if (seen) {
       try {
         const confirmed = await advance("confirm");
-        if (confirmed.phase === "verified" && confirmed.receiptDigest)
+        if (
+          confirmed.phase === "verified" &&
+          confirmed.receiptDigest &&
+          confirmed.attachment
+        )
           return {
             state: "verified",
             operationId,
             receiptDigest: confirmed.receiptDigest,
             retained: false,
+            attachment: confirmed.attachment,
             ...(steps ? { steps } : {}),
           };
       } catch {

@@ -1,11 +1,9 @@
 import type { BrowserWindow } from "electron";
 import type { ChatGptRoute } from "../chatgpt/route";
-import { currentConnectorAttachment } from "./wait";
 import type { connectorVerificationProof as connectorVerificationProofReader } from "./proof";
 import type { ProductConfigurationService } from "../configuration/product";
 import type { SecureMcpConnectorRuntime } from "./remote";
 import { selectedConnectorApp } from "../ipc/configuration/selected";
-import { connectorWorkspaceSelection } from "../ipc/configuration/choice";
 import {
   ProductConfigurationResultSchema,
   type ProductConfigurationResult,
@@ -98,42 +96,6 @@ export function connectorAttached(
   });
 }
 
-// `workspaceId` is the strict selection unless the caller names a folder: only
-// the explicit connection check does, which Go may make over an unverified one.
-export function connectorAppBindingCurrent(
-  settings: ProductSettings,
-  expected: ConnectorAppVerificationBinding,
-  workspaceId: string | null | undefined = connectorWorkspaceSelection(
-    settings,
-  ),
-): boolean {
-  const connector = settings.connectors.secureMcp;
-  return (
-    settings.computer.generation === expected.computerGeneration &&
-    workspaceId === expected.workspaceId &&
-    connector.tunnelId === expected.tunnelId &&
-    connector.generation === expected.connectorGeneration &&
-    connector.runtime?.runtimeGeneration === expected.runtimeGeneration &&
-    connector.runtime?.buildId === expected.buildId &&
-    (connector.challenge?.challengeSha256 ??
-      currentConnectorAttachment(
-        settings,
-        expected.buildId,
-        expected.workspaceId,
-      )?.challengeSha256) === expected.challengeSha256 &&
-    (expected.appName === undefined ||
-      selectedConnectorApp(connector) === expected.appName)
-  );
-}
-
-// The configured folders in their order and the one verified last: Go chooses the
-// folder of a check from these, so it chose among others once they moved.
-const folders = (settings: ProductSettings) =>
-  JSON.stringify([
-    settings.setup.computer.verified?.workspaceId ?? null,
-    ...settings.computer.workspaces.map(({ workspaceId }) => workspaceId),
-  ]);
-
 export type ConnectorCheckPorts = Readonly<{
   configuration: () => ProductConfigurationService | null;
   secureMcpConnectorRuntime: () => SecureMcpConnectorRuntime | null;
@@ -178,10 +140,9 @@ export function createConnectorCheck(ports: ConnectorCheckPorts) {
     currentConnectionStatus,
   } = ports;
 
-  async function checkSecureMcpAttachment(
-    expectedWorkspaceId?: string | null,
-    expectedBinding?: ConnectorAppVerificationBinding,
-  ): Promise<ProductConfigurationResult> {
+  // The command `connector.check-attachment`. Go records the attachment: it
+  // reads the current slot's proof and writes the one change under its own rules.
+  async function checkSecureMcpAttachment(): Promise<ProductConfigurationResult> {
     if (!configuration() || !secureMcpConnectorRuntime()) {
       return configurationFailure("SETTINGS_UNAVAILABLE");
     }
@@ -191,39 +152,19 @@ export function createConnectorCheck(ports: ConnectorCheckPorts) {
     const connectorAdmission =
       desktopAdmission.reserveAdmitted("connector-task");
     try {
-      return await recordSecureMcpAttachment(
-        expectedWorkspaceId,
-        expectedBinding,
-      );
+      return await recordSecureMcpAttachment();
     } finally {
       connectorAdmission.release();
     }
   }
 
-  // Go records the attachment: it reads the current slot's proof and writes the
-  // one change under its own rules. The caller holds connector admission:
-  // checkSecureMcpAttachment reserves its own, and an explicit connection check
-  // already holds the one its Send runs under.
-  async function recordSecureMcpAttachment(
-    expectedWorkspaceId?: string | null,
-    expectedBinding?: ConnectorAppVerificationBinding,
-  ): Promise<ProductConfigurationResult> {
+  async function recordSecureMcpAttachment(): Promise<ProductConfigurationResult> {
     const config = configuration();
     const runtime = secureMcpConnectorRuntime();
     if (!config || !runtime) {
       return configurationFailure("SETTINGS_UNAVAILABLE");
     }
-    const { result, answer } = await config.custody("attach", {
-      ...(expectedWorkspaceId === undefined
-        ? {}
-        : {
-            wanted:
-              expectedWorkspaceId === null
-                ? {}
-                : { workspaceId: expectedWorkspaceId },
-          }),
-      ...(expectedBinding ? { scope: connectorAppScope(expectedBinding) } : {}),
-    });
+    const { result, answer } = await config.custody("attach", {});
     if (!result.ok) return ProductConfigurationResultSchema.parse(result);
     const attached = answer.evidence;
     if (!attached) return configurationFailure("CONNECTOR_ATTACHMENT_INVALID");
@@ -291,17 +232,6 @@ export function createConnectorCheck(ports: ConnectorCheckPorts) {
   ): Promise<ProductConfigurationResult> {
     // An owner's own toolbar check is a manual diagnostic: it must not
     // flip the sidebar to "Checking connection…". Setup keeps its state.
-    // What the check is over, for what may be published after it. One holder,
-    // since the callbacks below fill it.
-    const over: {
-      binding: Omit<ConnectorAppVerificationBinding, "workspaceId"> | null;
-      /** The folder Go chose. Stale access to a folder must not block a check,
-       * so it may be one that is not verified now. */
-      workspaceId: string | null | undefined;
-      /** The configured folders where none is verified now: a tunnel check that
-       * records no attachment, and holds only while these stay as they are. */
-      unverified: string | null;
-    } = { binding: null, workspaceId: undefined, unverified: null };
     let outcome: ConnectionCheckCommandResult;
     function refusePrerequisites(
       reason: string,
@@ -367,11 +297,7 @@ export function createConnectorCheck(ports: ConnectorCheckPorts) {
               throw error;
             }
           },
-          prepare: async (input) => {
-            const prepared = await core.prepareConnectionCheck(input);
-            over.workspaceId = prepared.workspaceId ?? null;
-            return prepared;
-          },
+          prepare: (input) => core.prepareConnectionCheck(input),
           advance: (input) => core.advanceConnectionCheck(input),
           observe: (id) => core.observeConnectionCheck(id),
           lost: () => !core.backendAvailable,
@@ -387,8 +313,6 @@ export function createConnectorCheck(ports: ConnectorCheckPorts) {
           const connector = settings.connectors.secureMcp;
           const { runtime, tunnelId } = connector;
           const appName = selectedConnectorApp(connector);
-          if (connectorWorkspaceSelection(settings) === undefined)
-            over.unverified = folders(settings);
           const observed = await core.observeComputerConnectorVerification();
           const proof = connectorVerificationProof(observed);
           const { challenge } = connector;
@@ -406,15 +330,6 @@ export function createConnectorCheck(ports: ConnectorCheckPorts) {
             );
           const challengeSha256 =
             proof?.receipt.challengeSha256 ?? challenge!.challengeSha256;
-          over.binding = {
-            tunnelId,
-            connectorGeneration: connector.generation,
-            computerGeneration: settings.computer.generation,
-            runtimeGeneration: runtime.runtimeGeneration,
-            buildId: runtime.buildId,
-            challengeSha256,
-            appName,
-          };
           return {
             selection: {
               mode: proof ? ("status" as const) : ("bootstrap" as const),
@@ -470,64 +385,21 @@ export function createConnectorCheck(ports: ConnectorCheckPorts) {
       );
     }
     if (outcome.state !== "verified") return configurationFailure(outcome.code);
+    let unverified = false;
     if (!outcome.retained) {
+      // Go recorded the attachment, or did not, with the confirm: what it wrote
+      // is shown first.
+      await config.refresh();
       if (
-        !over.binding ||
-        over.workspaceId === undefined ||
         desktopGoCore() !== core ||
-        configuration() !== config
+        configuration() !== config ||
+        outcome.attachment === "changed"
       )
         return configurationFailure("CONNECTION_CHECK_OUTCOME_UNKNOWN");
-      const binding: ConnectorAppVerificationBinding = {
-        ...over.binding,
-        workspaceId: over.workspaceId,
-      };
-      if (over.unverified !== null) {
-        const latest = config.snapshot();
-        // Still the same owner: no folder was verified, the folders are the ones
-        // of the check and every other binding field is unchanged. Anything else
-        // (including a verification that now selects a folder) is not this
-        // check's owner.
-        if (
-          latest.status !== "ready" ||
-          connectorWorkspaceSelection(latest.settings) !== undefined ||
-          folders(latest.settings) !== over.unverified ||
-          !connectorAppBindingCurrent(
-            latest.settings,
-            binding,
-            binding.workspaceId,
-          )
-        )
-          return configurationFailure("CONNECTION_CHECK_OUTCOME_UNKNOWN");
-        // The tunnel check succeeded, but the attachment is recorded only for
-        // the strict selection, never for a folder that is not verified.
-        return ProductConfigurationResultSchema.parse({
-          ok: true,
-          snapshot: latest,
-          evidence: {
-            kind: "connector.connection-check",
-            operationId: command.operationId,
-            receiptSha256: outcome.receiptDigest,
-            retained: false,
-            attachmentRecorded: false,
-            ...(outcome.steps ? { steps: outcome.steps } : {}),
-          },
-        });
-      }
-      // Only the existing sole Settings writer publishes attachment/setup state.
-      // A historical replay never repeats this possibly unacknowledged write.
-      const published = await recordSecureMcpAttachment(
-        binding.workspaceId,
-        binding,
-      );
-      if (!published.ok)
-        return configurationFailure(
-          // The test ran, so a record that was not saved is no refusal of it.
-          published.error === "SETTINGS_WRITE_FAILED" ||
-            published.error === "SETTINGS_NOT_SAVED"
-            ? "SETTINGS_WRITE_FAILED"
-            : "CONNECTION_CHECK_OUTCOME_UNKNOWN",
-        );
+      // The test ran, so a record that was not saved is no refusal of it.
+      if (outcome.attachment === "unsaved")
+        return configurationFailure("SETTINGS_WRITE_FAILED");
+      unverified = outcome.attachment === "unverified";
     }
     return ProductConfigurationResultSchema.parse({
       ok: true,
@@ -537,6 +409,7 @@ export function createConnectorCheck(ports: ConnectorCheckPorts) {
         operationId: command.operationId,
         receiptSha256: outcome.receiptDigest,
         retained: outcome.retained,
+        ...(unverified ? { attachmentRecorded: false } : {}),
         ...(outcome.steps ? { steps: outcome.steps } : {}),
       },
     });

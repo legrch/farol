@@ -159,20 +159,36 @@ describe("connection check replies", () => {
     ["dispatch", "dispatch_intent", false, undefined, false],
     ["sent", "send_acknowledged", false, undefined, true],
     ["sent", "send_acknowledged", true, undefined, false],
-    ["confirm", "verified", false, digest, true],
-    ["confirm", "verified", false, undefined, false],
+    ["confirm", "verified", false, digest, true, "recorded"],
+    ["confirm", "verified", false, digest, true, "unverified"],
+    ["confirm", "verified", false, digest, true, "changed"],
+    ["confirm", "verified", false, digest, true, "unsaved"],
+    ["confirm", "verified", false, digest, false],
+    ["confirm", "verified", false, undefined, false, "recorded"],
+    ["dispatch", "dispatch_intent", true, undefined, false, "recorded"],
+    ["sent", "send_acknowledged", false, undefined, false, "recorded"],
+    ["refuse", "refused_before_send", false, undefined, false, "recorded"],
+    ["unknown", "outcome_unknown", false, undefined, false, "recorded"],
     ["refuse", "refused_before_send", false, undefined, true],
     ["refuse", "outcome_unknown", false, undefined, false],
     ["unknown", "outcome_unknown", false, undefined, true],
     ["unknown", "send_acknowledged", false, undefined, false],
   ] as const)(
     "correlates stage %s with phase %s (authorized %s)",
-    async (stage, phase, sendAuthorized, receiptDigest, accepted) => {
+    async (
+      stage,
+      phase,
+      sendAuthorized,
+      receiptDigest,
+      accepted,
+      attachment?: string,
+    ) => {
       const f = fixture({
         operationId: "check",
         phase,
         sendAuthorized,
         ...(receiptDigest ? { receiptDigest } : {}),
+        ...(attachment ? { attachment } : {}),
       });
       const result = f.bridge.advance({ operationId: "check", stage });
       if (accepted) await expect(result).resolves.toMatchObject({ phase });
@@ -182,6 +198,10 @@ describe("connection check replies", () => {
           code: "connection_check_phase_crossed",
         });
       expect(f.request).toHaveBeenCalledTimes(1);
+      // Only a confirm waits for Go's record of the attachment.
+      expect(f.request.mock.calls[0]![2]?.timeoutMs).toBe(
+        stage === "confirm" ? 23_000 : 8_000,
+      );
     },
   );
 

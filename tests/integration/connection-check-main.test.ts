@@ -11,10 +11,7 @@ import {
   type ExplicitConnectionCheck,
 } from "../../apps/desktop/connector/connection.ts";
 import { prepareConnectorCheckDocument } from "../../apps/desktop/browser/readiness.ts";
-import {
-  connectorAppBindingCurrent,
-  createConnectorCheck,
-} from "../../apps/desktop/connector/check.ts";
+import { createConnectorCheck } from "../../apps/desktop/connector/check.ts";
 import { createConnectorVerify } from "../../apps/desktop/connector/verify.ts";
 import { connectorCheckHost } from "../support/connector-check-ports.ts";
 import { connectorVerifyHost } from "../support/connector-verify-ports.ts";
@@ -253,6 +250,9 @@ function fixture(mode: "bootstrap" | "status" = "bootstrap", empty = false) {
           phase,
           sendAuthorized: input.stage === "dispatch",
           ...(phase === "verified" ? { receiptDigest: digest } : {}),
+          ...(input.stage === "confirm"
+            ? { attachment: "recorded" as const }
+            : {}),
         };
       },
     ),
@@ -270,19 +270,16 @@ function fixture(mode: "bootstrap" | "status" = "bootstrap", empty = false) {
     ),
   };
   const snapshot = () => ({ status: "ready" as const, settings });
-  const recordSecureMcpAttachment = vi.fn(async () => {
+  // Go records the attachment with the confirm; this process shows it.
+  const refresh = vi.fn(async () => {
     events.push("settings");
     expect(phase).toBe("verified");
-    return { ok: true, snapshot: snapshot() };
   });
-  // Whether Go was asked about an app check, and its attachment record.
+  // Whether Go was asked about an app check.
   const beginAsked = vi.fn();
-  const custody = async (call: string) => ({
+  const custody = vi.fn(async (call: string) => ({
     ...(call === "begin" && beginAsked()),
-    result:
-      call === "attach"
-        ? await recordSecureMcpAttachment()
-        : { ok: true, snapshot: snapshot() },
+    result: { ok: true, snapshot: snapshot() },
     answer: {
       status: "done",
       evidence: {
@@ -293,7 +290,7 @@ function fixture(mode: "bootstrap" | "status" = "bootstrap", empty = false) {
         receiptSha256: digest,
       },
     },
-  });
+  }));
   const context = vm.createContext(
     admissionFixture({
       runExplicitConnectionCheck,
@@ -307,7 +304,7 @@ function fixture(mode: "bootstrap" | "status" = "bootstrap", empty = false) {
       connectorWorkspaceSelection,
       ProductConfigurationResultSchema,
       desktopGoCore: core,
-      configuration: { snapshot, custody },
+      configuration: { snapshot, custody, refresh },
       chatGptRoute: route,
       window: { isDestroyed: () => false },
       selectedTaskId: "",
@@ -349,7 +346,6 @@ function fixture(mode: "bootstrap" | "status" = "bootstrap", empty = false) {
     return reserve(kind, purpose);
   };
   const check = createConnectorCheck(connectorCheckHost(context));
-  context.connectorAppBindingCurrent = connectorAppBindingCurrent;
   context.connectorCheck = () => check;
   const verify = createConnectorVerify(connectorVerifyHost(context));
   const run = check.testConnectionCommand as (
@@ -362,10 +358,9 @@ function fixture(mode: "bootstrap" | "status" = "bootstrap", empty = false) {
     core,
     settings,
     events,
-    // A check publishes under the connector admission it already holds for its
-    // Send, so the publications are the Settings writes themselves.
-    published: () => recordSecureMcpAttachment.mock.calls.length,
-    recordSecureMcpAttachment,
+    // Each verified check shows the settings Go wrote, once.
+    published: () => refresh.mock.calls.length,
+    custody,
     beginAsked,
     sends: () => sends,
     runSetup: () =>
@@ -453,8 +448,7 @@ it.each(["exact", "wrong", "missing"] as const)(
           : { ok: false, error: "CONNECTION_CHECK_OUTCOME_UNKNOWN" },
       );
       expect(sends).toBe(1);
-      // A verified check asks Go once; Go answers a current attachment and
-      // writes nothing again.
+      // A verified check shows Go's record once and asks for none.
       expect(f.published()).toBe(correlation === "exact" ? 1 : 0);
       expect(f.core.prepareConnectionCheck).toHaveBeenCalledWith(
         expect.objectContaining({ mode: "status" }),
@@ -496,8 +490,9 @@ it("Setup verification keeps its main browser route while a task is selected", a
   // No task browser is available: Setup must retain its own route.
   expect(await f.runSetup()).toMatchObject({ ok: true });
   expect(f.sends()).toBe(1);
-  // Go is asked once: a current attachment is answered, not written again.
+  // Go recorded with its confirm: this process asks for no record.
   expect(f.published()).toBe(1);
+  expect(f.custody).not.toHaveBeenCalledWith("attach", expect.anything());
 });
 it("real Main dispatch selects the new explicit handler, not Deep Test or repair", () => {
   // The dispatcher lives in apps/desktop/configuration/dispatch.ts, inside its

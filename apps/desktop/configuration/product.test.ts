@@ -60,6 +60,7 @@ function core(answer: () => SettingsReply | Promise<SettingsReply>) {
     change: vi.fn<SettingsLink["change"]>(async () => answer()),
     custody: vi.fn(async (): Promise<CustodyReply> => answer()),
     settled: vi.fn(async () => true),
+    refresh: vi.fn(async () => {}),
     follow: ((follower: typeof show, told = () => {}) => {
       show = follower;
       announce = told;
@@ -273,6 +274,14 @@ describe("what Go answers", () => {
     expect(h.view.snapshot()).toMatchObject({ status: "error" });
     h.show({ document: { schema: 99 } });
     expect(h.view.snapshot()).toMatchObject({ status: "error" });
+  });
+
+  it("has Go show what it wrote, and nothing to show before a core", async () => {
+    const { view } = await service();
+    await expect(view.refresh()).resolves.toBeUndefined();
+    const h = await attached();
+    await h.view.refresh();
+    expect(h.link.refresh).toHaveBeenCalledOnce();
   });
 
   it("asks Go for the settled state, and has none before a core", async () => {
