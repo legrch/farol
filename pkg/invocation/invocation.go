@@ -51,6 +51,16 @@ func Operation(ctx context.Context) string {
 	return info.RequestHeader().Get(operationHeader)
 }
 
+type endingKey struct{}
+
+// Ending is closed when the connection that the call of ctx came over is being
+// stopped. It is nil, which never ends, for a method that is not served with
+// Settles.
+func Ending(ctx context.Context) <-chan struct{} {
+	ending, _ := ctx.Value(endingKey{}).(<-chan struct{})
+	return ending
+}
+
 // Call is one method as the wire of the desktop knows it. Body is its request
 // there and Out its answer in the contract. Serving a method whose messages do
 // not have the members of Request and Response, or that answers another message,
@@ -64,6 +74,10 @@ type Call[Body any, Out proto.Message] struct {
 	// Result is an answer as the wire spells it. It is left out where the
 	// message has the members of Response, and then it spells itself.
 	Result func(Out) (any, error)
+	// Status names the outcome of an answer that is not a plain success: the
+	// answer goes with it. It is left out, or answers "", where the outcome is ok.
+	// Only a served call has an outcome: Ask returns the answer without it.
+	Status func(Out) (status, code string)
 }
 
 // Admit is the body of request, which is ErrBody unless it is strict JSON of the
@@ -81,20 +95,23 @@ func (c Call[Body, Out]) Admit(request envelope.Request) (*Body, error) {
 
 // Ask calls method once with an admitted body and returns its answer in the
 // shape of the wire. No error starts a second call. An error of the method comes
-// back as it is. A body may carry a secret: never log it or its bytes.
+// back as it is. It does not tell what Status names: whoever asks a call that has
+// one reads the outcome from the answer. A body may carry a secret: never log it
+// or its bytes.
 func (c Call[Body, Out]) Ask(ctx context.Context, method rpc.Method, body *Body) (json.RawMessage, error) {
-	return c.ask(ctx, method, "", body)
+	_, data, err := c.ask(ctx, method, "", body)
+	return data, err
 }
 
-func (c Call[Body, Out]) ask(ctx context.Context, method rpc.Method, operation string, body *Body) (json.RawMessage, error) {
+func (c Call[Body, Out]) ask(ctx context.Context, method rpc.Method, operation string, body *Body) (none Out, _ json.RawMessage, _ error) {
 	// The admitted values are decoded, not the bytes they came in: protobuf JSON
 	// refuses spellings of a number that the schema admits.
 	admitted, err := plain(body)
 	if err != nil {
-		return nil, err
+		return none, nil, err
 	}
 	if admitted, err = carried(c.Request, admitted); err != nil {
-		return nil, err
+		return none, nil, err
 	}
 	// The method starts when it has its request. A call that ended before that
 	// acted on nothing; after that the method's own answer stands. Call decodes
@@ -116,22 +133,22 @@ func (c Call[Body, Out]) ask(ctx context.Context, method rpc.Method, operation s
 	})
 	if err != nil {
 		if !started && (ctx.Err() != nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)) {
-			return nil, c.Ended(body)
+			return none, nil, c.Ended(body)
 		}
-		return nil, err
+		return none, nil, err
 	}
 	out, ok := message.(Out)
 	if !ok {
-		return nil, ErrAnswer
+		return none, nil, ErrAnswer
 	}
 	data, err := c.spell(out)
 	if err != nil {
-		return nil, err
+		return none, nil, err
 	}
 	if wire.Validate(c.Response, data) != nil {
-		return nil, ErrAnswer
+		return none, nil, ErrAnswer
 	}
-	return data, nil
+	return out, data, nil
 }
 
 // plain is the JSON of value with the characters of its text as they are, so raw
@@ -258,6 +275,46 @@ func (s Served) Beside() Served {
 	}
 }
 
+// Shared serves a read beside the other shared calls of its connection, up to the
+// number the server allows. A call that is served alone, or that has an operation
+// ID, waits for them to end; a read served Beside does not.
+func (s Served) Shared() Served {
+	return func(method rpc.Method) envelope.Method {
+		served := s(method)
+		served.Shared = true
+		return served
+	}
+}
+
+// Settles serves a method that may wait long for another program and ends that wait
+// by itself once Ending of its context is closed.
+func (s Served) Settles() Served {
+	return func(method rpc.Method) envelope.Method {
+		served := s(method)
+		handle := served.Handle
+		served.Settles = true
+		served.Handle = func(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
+			return handle(context.WithValue(ctx, endingKey{}, request.Ending), request)
+		}
+		return served
+	}
+}
+
+// Within refuses a request whose body is longer than limit bytes as an invalid one.
+func (s Served) Within(limit int) Served {
+	return func(method rpc.Method) envelope.Method {
+		served := s(method)
+		handle := served.Handle
+		served.Handle = func(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
+			if len(request.Body) > limit {
+				return envelope.InvalidRequest()
+			}
+			return handle(ctx, request)
+		}
+		return served
+	}
+}
+
 // Gone calls left once when the peer that could ask the method has gone.
 func (s Served) Gone(left func()) Served {
 	return func(method rpc.Method) envelope.Method {
@@ -331,9 +388,15 @@ func (c Call[Body, Out]) served(effect bool, failed Failed) Served {
 }
 
 func (c Call[Body, Out]) answer(ctx context.Context, method rpc.Method, operation string, body *Body, failed Failed) (*envelope.Outcome, error) {
-	data, err := c.ask(ctx, method, operation, body)
+	out, data, err := c.ask(ctx, method, operation, body)
 	if err != nil {
 		return failed(err)
 	}
-	return &envelope.Outcome{Status: "ok", Data: data}, nil
+	outcome := &envelope.Outcome{Status: "ok", Data: data}
+	if c.Status != nil {
+		if status, code := c.Status(out); status != "" {
+			outcome.Status, outcome.Code = status, code
+		}
+	}
+	return outcome, nil
 }

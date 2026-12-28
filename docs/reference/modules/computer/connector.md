@@ -50,7 +50,9 @@ The session service's ports over one root (slot parts, execution route,
 verification, renewal, polling, health and the connector mutation and process
 operations) are implemented by `desktop/connector`. Boot constructs it with the
 root's parts, reads of which happen when used, and wires the self-test and the
-selected Codex read, which the adapter cannot import.
+selected Codex read, which the adapter cannot import. The writes and commands a
+slot serves on its socket are `rpc/mutation` and `rpc/process`, which boot opens
+for each slot over the contracts `MutationService` and `ProcessService`.
 
 A started connector's proactive renewal is one refresh per minute, bounded to
 five seconds. It shares the effects gate and then the approval projection with

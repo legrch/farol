@@ -82,7 +82,7 @@ func TestScratchFileCleanupOneAttempt(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			file, err := prepared.Complete(state.Receipt{Operation: state.WriteKind, RelativePath: b.RelativePath, AfterSHA256: strings.Repeat("c", 64)})
+			file, err := prepared.Complete(state.Receipt{Operation: state.WriteKind, RelativePath: b.RelativePath, AfterSHA256: writtenHash})
 			if err != nil {
 				t.Fatal(err)
 			}

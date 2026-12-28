@@ -451,7 +451,8 @@ func (n *cpuNative) Mutate(ctx context.Context, r store.MutationRequest) (*store
 	if err := r.BeforePublish(ctx); err != nil {
 		return nil, err
 	}
-	return &store.MutationReceipt{Operation: "write", RelativePath: r.Operation.Path(), Bytes: 3, AfterSHA256: strings.Repeat("c", 64)}, nil
+	// The hash is that of the text "new", which the tests write.
+	return &store.MutationReceipt{Operation: "write", RelativePath: r.Operation.Path(), Bytes: 3, AfterSHA256: "11507a0e2f5e69d5dfa40a62a1bd7b6ee57e6bcd85c67c9b8431b36fff21c437"}, nil
 }
 func appFixture(t *testing.T) (*mutationsvc.Service, *Repository, *memory, *cpuNative, *cpuLease, fake.Clock, mutationsvc.ExecuteCommand) {
 	t.Helper()

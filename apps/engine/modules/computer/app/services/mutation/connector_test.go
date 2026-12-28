@@ -81,7 +81,7 @@ func connectorPreparedRecord(t *testing.T, f connectorFixture) *state.State {
 
 func connectorCompletedRecord(t *testing.T, f connectorFixture) *state.State {
 	t.Helper()
-	s, err := connectorPreparedRecord(t, f).Complete(state.Receipt{Operation: state.WriteKind, RelativePath: "note.md", Bytes: 3, AfterSHA256: strings.Repeat("c", 64)})
+	s, err := connectorPreparedRecord(t, f).Complete(state.Receipt{Operation: state.WriteKind, RelativePath: "note.md", Bytes: 3, AfterSHA256: writtenHash})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +92,7 @@ func TestConnectorMutationAtMostOnceAndOriginalOrigin(t *testing.T) {
 	f := newConnectorFixture(t)
 	for i := 0; i < 2; i++ {
 		out, err := f.connector.Execute(context.Background(), f.request)
-		if err != nil || out == nil || out.Phase != "completed" || out.Publication != "durable" || out.Origin != f.selection.Origin || out.ComputerGeneration != 7 || out.RelativePath != "note.md" || out.WorkspaceID != "work" || out.OperationID != "op" || out.Receipt == nil || out.Receipt.AfterSHA256 != strings.Repeat("c", 64) {
+		if err != nil || out == nil || out.Phase != "completed" || out.Publication != "durable" || out.Origin != f.selection.Origin || out.ComputerGeneration != 7 || out.RelativePath != "note.md" || out.WorkspaceID != "work" || out.OperationID != "op" || out.Receipt == nil || out.Receipt.AfterSHA256 != writtenHash {
 			t.Fatalf("original result lost: %#v %v", out, err)
 		}
 		out.Origin.CallID = "changed"
@@ -264,7 +264,7 @@ func TestConnectorMutationComputerGuardsBeforeAdmissionPublicationDisclosure(t *
 						if stage == "disclosure" {
 							change(f.lease)
 						}
-						return &store.MutationReceipt{Operation: "write", RelativePath: "note.md", Bytes: 3, AfterSHA256: strings.Repeat("c", 64)}, nil
+						return &store.MutationReceipt{Operation: "write", RelativePath: "note.md", Bytes: 3, AfterSHA256: writtenHash}, nil
 					}
 				}
 				out, err := f.connector.Execute(context.Background(), f.request)
@@ -423,7 +423,7 @@ func TestConnectorObservationAfterLeaseExpiryPreservesOriginalOrigin(t *testing.
 			leaseCalls := f.lease.calls
 			for i := 0; i < 2; i++ {
 				out, err = observer.Observe(context.Background(), ConnectorObservation{"work", "note.md"})
-				if err != nil || out == nil || out.Origin != f.selection.Origin || out.Phase != "completed" || out.Publication != "durable" || out.Receipt == nil || out.Receipt.AfterSHA256 != strings.Repeat("c", 64) {
+				if err != nil || out == nil || out.Origin != f.selection.Origin || out.Phase != "completed" || out.Publication != "durable" || out.Receipt == nil || out.Receipt.AfterSHA256 != writtenHash {
 					t.Fatalf("metadata lost original origin/result: %#v %v", out, err)
 				}
 				out.Origin.CallID = "observer-call"
@@ -559,7 +559,7 @@ func TestConnectorObservationRetainedFencesBeatDisk(t *testing.T) {
 					if err := r.BeforePublish(ctx); err != nil {
 						return nil, err
 					}
-					return &store.MutationReceipt{Operation: "write", RelativePath: "note.md", Bytes: 3, AfterSHA256: strings.Repeat("c", 64)}, nil
+					return &store.MutationReceipt{Operation: "write", RelativePath: "note.md", Bytes: 3, AfterSHA256: writtenHash}, nil
 				}
 			case "lost-admit":
 				f.store.admitErr = errors.New("lost admission ACK")
@@ -760,7 +760,7 @@ func TestConnectorObservationPreparedPeerLaterCompletionRequiresOriginalBinding(
 			if err != nil {
 				t.Fatal(err)
 			}
-			terminal, err := changed.Complete(state.Receipt{Operation: state.WriteKind, RelativePath: "note.md", Bytes: 3, AfterSHA256: strings.Repeat("c", 64)})
+			terminal, err := changed.Complete(state.Receipt{Operation: state.WriteKind, RelativePath: "note.md", Bytes: 3, AfterSHA256: writtenHash})
 			if err != nil {
 				t.Fatal(err)
 			}

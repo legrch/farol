@@ -2,6 +2,7 @@ package computerroot_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -13,7 +14,9 @@ import (
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	mutationrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/mutation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"google.golang.org/protobuf/encoding/protojson"
 )
 
 // This aggregate joins existing real owners with injected storage, endpoint and
@@ -24,7 +27,16 @@ type connectorMutationUnsettled = mutationsvc.Unsettled
 type connectorMutationObservation = mutationsvc.Observation
 
 func connectorMutationWireResult(slot *connectordesktop.Slot, call, operation, workspace, path string, input mutationct.Operation, out *mutationct.ConnectorResponse) (*wire.ComputerConnectorMutationResponse, error) {
-	return connectordesktop.MutationResult((*connectordesktop.Connector)(nil).SlotPort(slot), call, operation, workspace, path, input, out)
+	result, err := mutationrpc.MutationResult((*connectordesktop.Connector)(nil).SlotPort(slot), call, operation, workspace, path, input, out)
+	if err != nil {
+		return nil, err
+	}
+	var spelled wire.ComputerConnectorMutationResponse
+	data, err := protojson.MarshalOptions{EmitDefaultValues: true}.Marshal(result)
+	if err == nil {
+		err = json.Unmarshal(data, &spelled)
+	}
+	return &spelled, err
 }
 
 func connectorMutationFixture(t *testing.T) (*computerConnector, *connectorJournalFixture, *chatMutationJournal, *chatMutationNative, wire.ComputerConnectorOpen) {

@@ -2,6 +2,8 @@ package mutation
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -177,7 +179,7 @@ func (s *Service) terminalNative(ctx context.Context, op state.Operation, record
 	var terminal *state.State
 	if err == nil && native != nil {
 		receipt := state.Receipt{Operation: state.Kind(native.Operation), RelativePath: native.RelativePath, Bytes: native.Bytes, Replacements: native.Replacements, BeforeSHA256: cloneHash(native.BeforeSHA256), AfterSHA256: native.AfterSHA256, Directory: native.Directory}
-		if state.ValidNativeReceipt(receipt, op) && preimageMatches(op, receipt.BeforeSHA256) {
+		if state.ValidNativeReceipt(receipt, op) && preimageMatches(op, receipt.BeforeSHA256) && resultMatches(op, receipt) {
 			terminal, err = record.Complete(receipt)
 		} else {
 			err = unknown("native-workspace")
@@ -230,6 +232,20 @@ func preimageMatches(op state.Operation, observed *string) bool {
 		return observed != nil && v.ExpectedSHA256 == *observed
 	}
 	return false
+}
+
+// resultMatches says whether the receipt tells of the file that the operation asked
+// for: a later read has the receipt alone and cannot tell. What an edit left is known
+// to the native side only, except how many texts it replaced.
+func resultMatches(op state.Operation, receipt state.Receipt) bool {
+	switch v := op.(type) {
+	case state.Write:
+		sum := sha256.Sum256([]byte(v.Content))
+		return receipt.Bytes == uint64(len(v.Content)) && receipt.AfterSHA256 == hex.EncodeToString(sum[:])
+	case state.Edit:
+		return receipt.Replacements == uint32(len(v.Edits))
+	}
+	return true
 }
 
 type attemptResult struct {

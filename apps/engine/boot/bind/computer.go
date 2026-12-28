@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 
 	"connectrpc.com/connect/v2"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	connectionapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
 	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 	custodyapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
@@ -12,9 +13,12 @@ import (
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	hostapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/host"
 	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
+	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
+	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	selftestapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	settingsapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	tunnelapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
+	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	checkrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/check"
 	connectionrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/connection"
 	custodyrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/custody"
@@ -22,6 +26,8 @@ import (
 	folderrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/folder"
 	hostrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/host"
 	launchrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/launch"
+	mutationrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/mutation"
+	processrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/process"
 	selftestrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/selftest"
 	settingsrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/settings"
 	tunnelrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/tunnel"
@@ -228,4 +234,47 @@ func SelfTest(served bool, slot func(context.Context) (*selftestapp.Slot, error)
 			return []map[string]envelope.Method{envelope.When(served, func() map[string]envelope.Method { return selftestrpc.Methods(opened) })}
 		},
 	}
+}
+
+// Mutation is the writes of one connector slot.
+func Mutation(owner func() *mutationsvc.Connector, slot capability.Slot, check func(context.Context, connector.Execution) error) invocation.Group {
+	return invocation.Group{
+		Register: func(server *connect.Server) { mutationrpc.New(owner, slot, check).Register(server) },
+		Procedures: []string{
+			computerv1connect.MutationServiceWriteProcedure,
+			computerv1connect.MutationServiceEditProcedure,
+			computerv1connect.MutationServiceRemoveProcedure,
+			computerv1connect.MutationServiceReadProcedure,
+		},
+		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
+			return []map[string]envelope.Method{mutationrpc.Methods(opened)}
+		},
+	}
+}
+
+// SlotMutation opens the writes of one slot on a registry of their own, which
+// lives as long as the slot.
+func SlotMutation(owner func() *mutationsvc.Connector, slot capability.Slot, check func(context.Context, connector.Execution) error) (map[string]envelope.Method, error) {
+	return invocation.Open(Mutation(owner, slot, check))
+}
+
+// Process is the commands of one connector slot over its selected shell.
+func Process(owner func() *processsvc.Connector, slot capability.Slot, check func(context.Context, connector.Execution) error, selected capability.ShellSelection) invocation.Group {
+	return invocation.Group{
+		Register: func(server *connect.Server) { processrpc.New(owner, slot, check, selected).Register(server) },
+		Procedures: []string{
+			computerv1connect.ProcessServiceStartProcedure,
+			computerv1connect.ProcessServiceReadProcedure,
+			computerv1connect.ProcessServiceCancelProcedure,
+		},
+		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
+			return []map[string]envelope.Method{processrpc.Methods(opened)}
+		},
+	}
+}
+
+// SlotProcess opens the commands of one slot on a registry of their own, which
+// lives as long as the slot.
+func SlotProcess(owner func() *processsvc.Connector, slot capability.Slot, check func(context.Context, connector.Execution) error, selected capability.ShellSelection) (map[string]envelope.Method, error) {
+	return invocation.Open(Process(owner, slot, check, selected))
 }

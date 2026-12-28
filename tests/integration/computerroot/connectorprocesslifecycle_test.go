@@ -12,7 +12,7 @@ import (
 
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	processct "github.com/legrch/farol/apps/engine/modules/computer/contracts/process"
-	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
+	processrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/process"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )
@@ -107,9 +107,9 @@ func TestConnectorProcessLifecycleLostStartDisclosureRetainsOriginal(t *testing.
 	if !errors.As(err, &failure) || failure.Code != "PROCESS_OUTCOME_UNKNOWN" || failure.Outcome != "outcome_unknown" || failure.Retry != "never" {
 		t.Fatal("dispatched process was classified as refused", err)
 	}
-	outcome, outcomeErr := connectordesktop.ProcessOutcome(nil, err)
-	if outcomeErr != nil || outcome.Status != "unknown" || outcome.Code != "PROCESS_OUTCOME_UNKNOWN" {
-		t.Fatal("wire lost the original execution uncertainty", outcome, outcomeErr)
+	outcome := processrpc.ProcessOutcome(err)
+	if outcome.Status != "unknown" || outcome.Code != "PROCESS_OUTCOME_UNKNOWN" {
+		t.Fatal("wire lost the original execution uncertainty", outcome)
 	}
 	child.terminal = true
 	collectionDone := processCollectionDone(s, "process-operation")
