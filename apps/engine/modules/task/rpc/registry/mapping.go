@@ -5,9 +5,7 @@ import (
 
 	owner "github.com/legrch/farol/apps/engine/modules/task/app/services/registry"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/registry"
-	wire "github.com/legrch/farol/gen/desktop/v1"
 	taskv1 "github.com/legrch/farol/gen/task/v1"
-	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 )
 
@@ -15,13 +13,6 @@ import (
 func stated[Body any](request string) invocation.Call[Body, *taskv1.RegistryState] {
 	return invocation.Call[Body, *taskv1.RegistryState]{
 		Request: request, Response: "TaskRegistryState", Ended: ended[Body],
-		Result: func(out *taskv1.RegistryState) (any, error) {
-			tasks := make([]wire.TaskRegistryTask, len(out.GetTasks()))
-			for i, each := range out.GetTasks() {
-				tasks[i] = shown(each)
-			}
-			return wire.TaskRegistryState{Revision: envelope.Decimal(out.GetRevision()), Tasks: tasks}, nil
-		},
 	}
 }
 
@@ -29,41 +20,7 @@ func stated[Body any](request string) invocation.Call[Body, *taskv1.RegistryStat
 func altered[Body any](request string) invocation.Call[Body, *taskv1.RegistryChange] {
 	return invocation.Call[Body, *taskv1.RegistryChange]{
 		Request: request, Response: "TaskRegistryChange", Ended: ended[Body],
-		Result: func(out *taskv1.RegistryChange) (any, error) {
-			answer := wire.TaskRegistryChange{Revision: envelope.Decimal(out.GetRevision())}
-			if each := out.GetTask(); each != nil {
-				changed := shown(each)
-				answer.Task = &changed
-			}
-			return answer, nil
-		},
 	}
-}
-
-// shown is a task as the wire spells it.
-func shown(t *taskv1.RegistryTask) wire.TaskRegistryTask {
-	result := wire.TaskRegistryTask{
-		TaskId: t.GetTaskId(), SessionId: t.GetSessionId(), TurnId: t.GetTurnId(), Label: t.GetLabel(),
-		RequestedModel: t.RequestedModel, ObservedModel: t.ObservedModel,
-		RequestedMode: t.RequestedMode, ObservedMode: t.ObservedMode,
-		HasComputer: t.GetHasComputer(), Pinned: t.GetPinned(), Lifecycle: t.GetLifecycle(),
-		ConversationUrl: t.ConversationUrl,
-	}
-	if agent := t.GetAgent(); agent != nil {
-		result.Agent = &wire.TaskRegistryAgent{
-			AssignmentBindingSha256: agent.AssignmentBindingSha256, Phase: agent.GetPhase(),
-			WorkspaceId: agent.GetWorkspaceId(), ParentDelivery: agent.GetParentDelivery(),
-			WorkspaceEnforcement: agent.GetWorkspaceEnforcement(), ResultAvailable: agent.GetResultAvailable(),
-			Observation: agent.Observation,
-		}
-	}
-	if context := t.GetContext(); context != nil {
-		result.Context = &wire.TaskRegistryContext{
-			Epoch: envelope.Decimal(context.GetEpoch()), Phase: context.GetPhase(),
-			Source: context.Source, Code: context.Code,
-		}
-	}
-	return result
 }
 
 // text is a stored string that is only shown, as the wire can carry it: the file

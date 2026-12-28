@@ -11,17 +11,6 @@ import (
 
 var submitting = invocation.Call[wire.ChatTaskSubmit, *chatv1.TaskSubmitted]{
 	Request: "ChatTaskSubmit", Response: "ChatTaskSubmitted", Ended: left[wire.ChatTaskSubmit],
-	Result: func(out *chatv1.TaskSubmitted) (any, error) {
-		answer := wire.ChatTaskSubmitted{Granted: out.GetGranted(), Code: out.Code}
-		if send := out.GetSend(); send != nil {
-			answer.Send = &wire.ChatTaskSend{Prompt: send.GetPrompt(), Files: shownFiles(send.GetFiles())}
-		}
-		if out.GetDropped() != nil {
-			dropped := shownCancelled(out.GetDropped())
-			answer.Dropped = &dropped
-		}
-		return answer, nil
-	},
 }
 
 // Submit is the call a Send of attachments waits for.

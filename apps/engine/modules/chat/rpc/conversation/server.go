@@ -18,7 +18,6 @@ import (
 	saved "github.com/legrch/farol/apps/engine/modules/chat/app/services/conversation"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
-	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 	"github.com/legrch/netgex/rpc"
@@ -48,17 +47,6 @@ func Methods(opened map[string]rpc.Method) map[string]envelope.Method {
 // task answers with it too.
 func Message(known client.Known) *chatv1.Saved {
 	return &chatv1.Saved{View: string(known.State), Continuity: string(known.Continuity), Refusal: optional(string(known.Refusal))}
-}
-
-func answered(out *chatv1.Saved) (any, error) { return Shown(out), nil }
-
-// Shown is what is known of the conversation as the wire spells it.
-func Shown(out *chatv1.Saved) wire.ChatSaved {
-	answer := wire.ChatSaved{View: out.GetView(), Continuity: out.GetContinuity(), Refusal: out.Refusal, Address: out.Address, Dismissed: out.Dismissed}
-	if out.GetSetAside() {
-		answer.SetAside = &out.SetAside
-	}
-	return answer
 }
 
 func optional(text string) *string {

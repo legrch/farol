@@ -38,14 +38,13 @@ type ChatServices struct {
 
 // Chat is the calls of services.
 func Chat(services ChatServices) invocation.Group {
-	records := checkrpc.Mapping{Record: operationrpc.Message, Shown: operationrpc.Shown}
-	tasks := taskrpc.Mapping{Record: operationrpc.Message, ShownRecord: operationrpc.Shown, Saved: conversationrpc.Message, ShownSaved: conversationrpc.Shown}
+	tasks := taskrpc.Mapping{Record: operationrpc.Message, Saved: conversationrpc.Message}
 	return invocation.Group{
 		Register: func(server *connect.Server) {
 			archiverpc.New(services.Archive).Register(server)
 			operationrpc.New(services.Operations).Register(server)
 			conversationrpc.New(services.Saved).Register(server)
-			checkrpc.New(services.Checks, records).Register(server)
+			checkrpc.New(services.Checks, operationrpc.Message).Register(server)
 			dispatchrpc.New(services.Sender).Register(server)
 			taskrpc.New(services.Tasks, tasks).Register(server)
 			retirementrpc.New(services.Retirement).Register(server)
@@ -76,9 +75,9 @@ func Chat(services ChatServices) invocation.Group {
 				envelope.When(services.Archive != nil, func() map[string]envelope.Method { return archiverpc.Methods(opened) }),
 				envelope.When(services.Operations != nil, func() map[string]envelope.Method { return operationrpc.Methods(opened) }),
 				envelope.When(services.Saved != nil, func() map[string]envelope.Method { return conversationrpc.Methods(opened) }),
-				envelope.When(services.Checks != nil, func() map[string]envelope.Method { return checkrpc.Methods(opened, records) }),
+				envelope.When(services.Checks != nil, func() map[string]envelope.Method { return checkrpc.Methods(opened) }),
 				envelope.When(services.Sender != nil, func() map[string]envelope.Method { return dispatchrpc.Methods(opened) }),
-				envelope.When(services.Tasks != nil, func() map[string]envelope.Method { return taskrpc.Methods(opened, tasks) }),
+				envelope.When(services.Tasks != nil, func() map[string]envelope.Method { return taskrpc.Methods(opened) }),
 				envelope.When(services.Retirement != nil, func() map[string]envelope.Method { return retirementrpc.Methods(opened) }),
 			}
 		},

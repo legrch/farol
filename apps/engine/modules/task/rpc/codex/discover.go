@@ -8,7 +8,6 @@ import (
 	app "github.com/legrch/farol/apps/engine/modules/task/app/services/discover"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	taskv1 "github.com/legrch/farol/gen/task/v1"
-	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 )
 
@@ -16,7 +15,7 @@ import (
 var errText = errors.New("a path that no answer can carry")
 
 var discovering = invocation.Call[wire.Empty, *taskv1.CodexDiscovered]{
-	Request: "Empty", Response: "TaskCodexDiscoverResponse", Result: shown,
+	Request: "Empty", Response: "TaskCodexDiscoverResponse",
 	Ended: func(*wire.Empty) error { return context.Canceled },
 }
 
@@ -29,7 +28,10 @@ func (s *Server) Discover(ctx context.Context, _ *taskv1.CodexDiscover) (*taskv1
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	out := &taskv1.CodexDiscovered{Searched: result.Searched, Incomplete: result.Incomplete}
+	out := &taskv1.CodexDiscovered{Searched: result.Searched}
+	if result.Incomplete {
+		out.Incomplete = &result.Incomplete
+	}
 	for _, c := range result.Candidates {
 		if !utf8.ValidString(c.Requested) || !utf8.ValidString(c.Path) {
 			return nil, errText
@@ -48,24 +50,6 @@ func (s *Server) Discover(ctx context.Context, _ *taskv1.CodexDiscover) (*taskv1
 		}
 	}
 	return out, nil
-}
-
-// shown is an answer as the wire spells it, where an empty list is written.
-func shown(out *taskv1.CodexDiscovered) (any, error) {
-	answer := wire.TaskCodexDiscoverResponse{Candidates: []wire.TaskCodexCandidate{}, Searched: append([]string{}, out.GetSearched()...)}
-	if out.GetIncomplete() {
-		answer.Incomplete = &out.Incomplete
-	}
-	for _, c := range out.GetCandidates() {
-		candidate := wire.TaskCodexCandidate{RequestedPath: c.GetRequestedPath(), Path: c.GetPath(), Source: c.GetSource(), Origin: c.GetOrigin(), Verdict: c.GetVerdict(),
-			Sha256: c.Sha256, RefusalReason: c.RefusalReason}
-		if c.Bytes != nil {
-			size := envelope.Decimal(c.GetBytes())
-			candidate.Bytes = &size
-		}
-		answer.Candidates = append(answer.Candidates, candidate)
-	}
-	return answer, nil
 }
 
 func optional(text string) *string {

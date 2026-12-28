@@ -10,7 +10,7 @@ import (
 )
 
 var recovering = invocation.Call[wire.ChatSavedRecover, *chatv1.Saved]{
-	Request: "ChatSavedRecover", Response: "ChatSaved", Ended: ended[wire.ChatSavedRecover], Result: answered,
+	Request: "ChatSavedRecover", Response: "ChatSaved", Ended: ended[wire.ChatSavedRecover],
 }
 
 // Recover is asked at the start of the app, and once more after the window has the
@@ -21,6 +21,9 @@ func (s *Server) Recover(ctx context.Context, in *chatv1.SavedRecover) (*chatv1.
 		return nil, err
 	}
 	out := Message(answer.Known)
-	out.Address, out.SetAside = optional(answer.Address), answer.SetAside
+	out.Address = optional(answer.Address)
+	if answer.SetAside {
+		out.SetAside = &answer.SetAside
+	}
 	return out, nil
 }

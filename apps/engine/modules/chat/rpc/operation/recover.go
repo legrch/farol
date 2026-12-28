@@ -11,13 +11,6 @@ import (
 
 var recovering = invocation.Call[wire.ChatOperationRecover, *chatv1.OperationRecovered]{
 	Request: "ChatOperationRecover", Response: "ChatOperationRecovered", Ended: ended[wire.ChatOperationRecover],
-	Result: func(out *chatv1.OperationRecovered) (any, error) {
-		records := make([]wire.ChatOperationRecord, len(out.GetRecords()))
-		for i, each := range out.GetRecords() {
-			records[i] = Shown(each)
-		}
-		return wire.ChatOperationRecovered{Records: records}, nil
-	},
 }
 
 // Recover is asked once for the shared journal and once for the deep tests at

@@ -12,10 +12,6 @@ import (
 
 var judging = invocation.Call[wire.TaskRegistryCommand, *taskv1.RegistrySteps]{
 	Request: "TaskRegistryCommand", Response: "TaskRegistrySteps", Ended: ended[wire.TaskRegistryCommand],
-	Result: func(out *taskv1.RegistrySteps) (any, error) {
-		// No step is an empty list on the wire, not an absent one.
-		return wire.TaskRegistrySteps{Steps: append([]string{}, out.GetSteps()...)}, nil
-	},
 }
 
 // Steps says what the desktop does for a command, or why it does nothing. It

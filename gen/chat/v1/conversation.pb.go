@@ -111,7 +111,7 @@ type Saved struct {
 	// Only from Recover.
 	Address *string `protobuf:"bytes,4,opt,name=address,proto3,oneof" json:"address,omitempty"`
 	// Only from Recover: the record could not be read and was set aside.
-	SetAside bool `protobuf:"varint,5,opt,name=set_aside,json=setAside,proto3" json:"set_aside,omitempty"`
+	SetAside *bool `protobuf:"varint,5,opt,name=set_aside,json=setAside,proto3,oneof" json:"set_aside,omitempty"`
 	// Only from Remove: the operation that the reset dismissed.
 	Dismissed     *string `protobuf:"bytes,6,opt,name=dismissed,proto3,oneof" json:"dismissed,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -177,8 +177,8 @@ func (x *Saved) GetAddress() string {
 }
 
 func (x *Saved) GetSetAside() bool {
-	if x != nil {
-		return x.SetAside
+	if x != nil && x.SetAside != nil {
+		return *x.SetAside
 	}
 	return false
 }
@@ -198,20 +198,22 @@ const file_chat_v1_conversation_proto_rawDesc = "" +
 	"\fSavedRecover\x12*\n" +
 	"\x0efixture_origin\x18\x01 \x01(\tH\x00R\rfixtureOrigin\x88\x01\x01B\x11\n" +
 	"\x0f_fixture_origin\"\r\n" +
-	"\vSavedRemove\"\xdf\x01\n" +
+	"\vSavedRemove\"\xf2\x01\n" +
 	"\x05Saved\x12\x12\n" +
 	"\x04view\x18\x01 \x01(\tR\x04view\x12\x1e\n" +
 	"\n" +
 	"continuity\x18\x02 \x01(\tR\n" +
 	"continuity\x12\x1d\n" +
 	"\arefusal\x18\x03 \x01(\tH\x00R\arefusal\x88\x01\x01\x12\x1d\n" +
-	"\aaddress\x18\x04 \x01(\tH\x01R\aaddress\x88\x01\x01\x12\x1b\n" +
-	"\tset_aside\x18\x05 \x01(\bR\bsetAside\x12!\n" +
-	"\tdismissed\x18\x06 \x01(\tH\x02R\tdismissed\x88\x01\x01B\n" +
+	"\aaddress\x18\x04 \x01(\tH\x01R\aaddress\x88\x01\x01\x12 \n" +
+	"\tset_aside\x18\x05 \x01(\bH\x02R\bsetAside\x88\x01\x01\x12!\n" +
+	"\tdismissed\x18\x06 \x01(\tH\x03R\tdismissed\x88\x01\x01B\n" +
 	"\n" +
 	"\b_refusalB\n" +
 	"\n" +
 	"\b_addressB\f\n" +
+	"\n" +
+	"_set_asideB\f\n" +
 	"\n" +
 	"_dismissed2\xcc\x01\n" +
 	"\x13ConversationService\x12[\n" +

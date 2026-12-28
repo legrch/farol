@@ -13,11 +13,6 @@ import (
 
 var preparing = invocation.Call[wire.ComputerCheckPrepareRequest, *computerv1.CheckPrepareResponse]{
 	Request: "ComputerCheckPrepareRequest", Response: "ComputerCheckPrepareResponse", Ended: ended[wire.ComputerCheckPrepareRequest],
-	Result: func(out *computerv1.CheckPrepareResponse) (any, error) {
-		return wire.ComputerCheckPrepareResponse{OperationId: out.GetOperationId(), Phase: out.GetPhase(), Mode: out.GetMode(),
-			CheckId: out.CheckId, WorkspaceId: out.WorkspaceId, Prompt: out.GetPrompt(), PromptDigest: out.GetPromptDigest(),
-			ScopeDigest: out.GetScopeDigest(), DocumentDigest: out.GetDocumentDigest()}, nil
-	},
 }
 
 // Prepare asks the owner for the exact prompt and fresh status nonce of a

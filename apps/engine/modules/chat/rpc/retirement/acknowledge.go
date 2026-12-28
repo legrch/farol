@@ -12,9 +12,6 @@ import (
 
 var acknowledging = invocation.Call[wire.CoreRetirementACK, *chatv1.RetirementAcknowledged]{
 	Request: "CoreRetirementACK", Response: "CoreRetirementAcknowledged", Ended: ended[wire.CoreRetirementACK],
-	Result: func(out *chatv1.RetirementAcknowledged) (any, error) {
-		return wire.CoreRetirementAcknowledged{HandoffId: out.GetHandoffId(), ReceiptDigest: out.GetReceiptDigest(), AckDigest: out.GetAckDigest()}, nil
-	},
 }
 
 // Acknowledge acknowledges the publication the request names.

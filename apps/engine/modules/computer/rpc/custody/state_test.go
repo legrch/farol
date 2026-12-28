@@ -2,11 +2,14 @@ package custody
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"reflect"
 	"testing"
 
+	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"google.golang.org/protobuf/encoding/protojson"
 )
 
 func full() wire.SettingsDocumentState {
@@ -31,9 +34,19 @@ func TestTheFullStateHasEveryMember(t *testing.T) {
 	}
 }
 
+// spelled is a message as the desktop reads it.
+func spelled(t *testing.T, state *computerv1.SettingsState) (out wire.SettingsDocumentState) {
+	t.Helper()
+	raw, err := protojson.Marshal(state)
+	if err != nil || json.Unmarshal(raw, &out) != nil {
+		t.Fatal(string(raw), err)
+	}
+	return out
+}
+
 func TestAStateSurvivesBothWaysUnchanged(t *testing.T) {
 	for name, state := range map[string]wire.SettingsDocumentState{"full": full(), "minimal": {Sequence: "0", Served: "none"}} {
-		if got := shownState(message(state)); !reflect.DeepEqual(got, state) {
+		if got := spelled(t, message(state)); !reflect.DeepEqual(got, state) {
 			t.Errorf("%s: %+v", name, got)
 		}
 	}
@@ -41,7 +54,7 @@ func TestAStateSurvivesBothWaysUnchanged(t *testing.T) {
 
 func TestAReadIsGivenAsItCame(t *testing.T) {
 	got, err := reading(func(context.Context) (wire.SettingsDocumentState, error) { return full(), nil })(t.Context())
-	if err != nil || !reflect.DeepEqual(shownState(got), full()) {
+	if err != nil || !reflect.DeepEqual(spelled(t, got), full()) {
 		t.Fatal(got, err)
 	}
 	lost := errors.New("lost")

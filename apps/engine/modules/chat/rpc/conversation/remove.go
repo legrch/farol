@@ -10,7 +10,7 @@ import (
 )
 
 var removing = invocation.Call[wire.Empty, *chatv1.Saved]{
-	Request: "Empty", Response: "ChatSaved", Ended: ended[wire.Empty], Result: answered,
+	Request: "Empty", Response: "ChatSaved", Ended: ended[wire.Empty],
 }
 
 // Remove is the owner's reset.

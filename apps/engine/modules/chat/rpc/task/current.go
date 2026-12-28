@@ -12,12 +12,6 @@ import (
 
 var reading = invocation.Call[wire.ChatTaskCurrent, *chatv1.TaskVerdict]{
 	Request: "ChatTaskCurrent", Response: "ChatTaskVerdict", Ended: left[wire.ChatTaskCurrent],
-	Result: func(out *chatv1.TaskVerdict) (any, error) {
-		return wire.ChatTaskVerdict{
-			Refusal: out.Refusal, Code: out.Code,
-			Drop: out.GetDrop(), Stands: out.GetStands(), Confirmable: out.GetConfirmable(),
-		}, nil
-	},
 }
 
 // Current is a read: it gives nothing up.

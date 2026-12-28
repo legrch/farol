@@ -13,9 +13,6 @@ import (
 
 var preparing = invocation.Call[wire.ChatTaskPrepare, *chatv1.TaskPrepared]{
 	Request: "ChatTaskPrepare", Response: "ChatTaskPrepared", Ended: left[wire.ChatTaskPrepare],
-	Result: func(out *chatv1.TaskPrepared) (any, error) {
-		return wire.ChatTaskPrepared{ExpiresAt: out.GetExpiresAt(), Files: shownFiles(out.GetFiles())}, nil
-	},
 }
 
 // Prepare is the one call that takes the selected paths. It runs beside the

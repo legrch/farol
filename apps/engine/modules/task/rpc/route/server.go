@@ -8,7 +8,6 @@ import (
 
 	"connectrpc.com/connect/v2"
 	app "github.com/legrch/farol/apps/engine/modules/task/app/services/route"
-	wire "github.com/legrch/farol/gen/desktop/v1"
 	taskv1 "github.com/legrch/farol/gen/task/v1"
 	"github.com/legrch/farol/gen/task/v1/taskv1connect"
 	"github.com/legrch/farol/pkg/envelope"
@@ -57,16 +56,6 @@ var names = map[app.Status]string{app.Done: "done", app.Refused: "refused", app.
 
 func said(outcome app.Outcome) *taskv1.CodexRouteAnswer {
 	return &taskv1.CodexRouteAnswer{Status: names[outcome.Status], Code: optional(outcome.Code), Detail: optional(outcome.Detail)}
-}
-
-// shown is an answer as the wire spells it.
-func shown(out *taskv1.CodexRouteAnswer) (any, error) {
-	answer := wire.TaskCodexRouteAnswer{Status: out.GetStatus(), Code: out.Code, Detail: out.Detail, ProjectId: out.ProjectId, ProjectRoot: out.ProjectRoot}
-	if out.ExpiresAtMillis != nil {
-		expires := envelope.Decimal(uint64(out.GetExpiresAtMillis()))
-		answer.ExpiresAtMillis = &expires
-	}
-	return answer, nil
 }
 
 func optional(text string) *string {

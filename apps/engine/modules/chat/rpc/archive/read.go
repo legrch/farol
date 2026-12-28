@@ -13,9 +13,6 @@ import (
 var reading = invocation.Call[wire.ChatArchiveReadRequest, *chatv1.ArchiveReply]{
 	Request: "ChatArchiveReadRequest", Response: "ChatArchiveReply",
 	Ended: func(*wire.ChatArchiveReadRequest) error { return app.Unavailable },
-	Result: func(out *chatv1.ArchiveReply) (any, error) {
-		return wire.ChatArchiveReply{Observation: out.GetObservation(), Summary: summaryResult(out.GetSummary()), Text: out.GetText()}, nil
-	},
 }
 
 func (s *Server) Read(ctx context.Context, in *chatv1.ArchiveReadRequest) (*chatv1.ArchiveReply, error) {

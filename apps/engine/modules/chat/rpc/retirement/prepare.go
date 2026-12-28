@@ -12,9 +12,6 @@ import (
 
 var preparing = invocation.Call[wire.CoreRetirementPrepare, *chatv1.RetirementPrepared]{
 	Request: "CoreRetirementPrepare", Response: "CoreRetirementPrepared", Ended: ended[wire.CoreRetirementPrepare],
-	Result: func(out *chatv1.RetirementPrepared) (any, error) {
-		return wire.CoreRetirementPrepared{HandoffId: out.GetHandoffId(), ReceiptDigest: out.GetReceiptDigest()}, nil
-	},
 }
 
 // Prepare retires this backend and answers with the publication of it.

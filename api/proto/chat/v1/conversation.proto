@@ -34,7 +34,7 @@ message Saved {
   // Only from Recover.
   optional string address = 4;
   // Only from Recover: the record could not be read and was set aside.
-  bool set_aside = 5;
+  optional bool set_aside = 5;
   // Only from Remove: the operation that the reset dismissed.
   optional string dismissed = 6;
 }

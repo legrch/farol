@@ -11,10 +11,6 @@ import (
 
 var observing = invocation.Call[wire.ComputerCheckObserveRequest, *computerv1.CheckObserveResponse]{
 	Request: "ComputerCheckObserveRequest", Response: "ComputerCheckObserveResponse", Ended: ended[wire.ComputerCheckObserveRequest],
-	Result: func(out *computerv1.CheckObserveResponse) (any, error) {
-		return wire.ComputerCheckObserveResponse{OperationId: out.GetOperationId(), Phase: out.GetPhase(), Mode: out.Mode,
-			CheckId: out.CheckId, ReceiptDigest: out.ReceiptDigest, Delivery: out.GetDelivery(), ReceiptAvailable: out.GetReceiptAvailable()}, nil
-	},
 }
 
 // Observe is the read-only view of one original attempt. Polling it never

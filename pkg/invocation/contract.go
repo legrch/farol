@@ -28,8 +28,9 @@ var shapes = func() map[string]shape {
 	return schema.Definitions
 }()
 
-// kinds are the scalars of a contract that are spelled as a scalar of the wire.
-// Raw JSON and a nullable ID have none.
+// kinds are the scalars of a contract that are spelled as a scalar of the wire:
+// protobuf JSON writes a 64-bit number as a string. Raw JSON and a nullable ID
+// have none.
 var kinds = map[string][]protoreflect.Kind{
 	"boolean": {protoreflect.BoolKind},
 	"int32":   {protoreflect.Int32Kind},
@@ -37,7 +38,7 @@ var kinds = map[string][]protoreflect.Kind{
 	"decimal": {protoreflect.Uint64Kind, protoreflect.StringKind},
 	"id":      {protoreflect.StringKind},
 	"string":  {protoreflect.StringKind},
-	"text":    {protoreflect.StringKind},
+	"text":    {protoreflect.StringKind, protoreflect.Int64Kind},
 	"utc":     {protoreflect.StringKind},
 }
 

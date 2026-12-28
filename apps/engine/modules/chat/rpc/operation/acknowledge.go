@@ -11,7 +11,6 @@ import (
 
 var acknowledging = invocation.Call[wire.ChatOperationKey, *chatv1.OperationRecord]{
 	Request: "ChatOperationKey", Response: "ChatOperationRecord", Ended: ended[wire.ChatOperationKey],
-	Result: func(out *chatv1.OperationRecord) (any, error) { return Shown(out), nil },
 }
 
 // Acknowledge ends an operation whose retained result was delivered.

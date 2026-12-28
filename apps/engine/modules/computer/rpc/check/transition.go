@@ -12,10 +12,6 @@ import (
 
 var advancing = invocation.Call[wire.ComputerCheckAdvanceRequest, *computerv1.CheckAdvanceResponse]{
 	Request: "ComputerCheckAdvanceRequest", Response: "ComputerCheckAdvanceResponse", Ended: ended[wire.ComputerCheckAdvanceRequest],
-	Result: func(out *computerv1.CheckAdvanceResponse) (any, error) {
-		return wire.ComputerCheckAdvanceResponse{OperationId: out.GetOperationId(), Phase: out.GetPhase(),
-			SendAuthorized: out.GetSendAuthorized(), ReceiptDigest: out.ReceiptDigest}, nil
-	},
 }
 
 // dispatch is the one stage that can authorize a Send.

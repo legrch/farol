@@ -11,22 +11,8 @@ import (
 	"github.com/legrch/farol/pkg/invocation"
 )
 
-func finishing(mapping Mapping) invocation.Call[wire.ChatTaskFinish, *chatv1.TaskFinished] {
-	return invocation.Call[wire.ChatTaskFinish, *chatv1.TaskFinished]{
-		Request: "ChatTaskFinish", Response: "ChatTaskFinished", Ended: left[wire.ChatTaskFinish],
-		Result: func(out *chatv1.TaskFinished) (any, error) {
-			answer := wire.ChatTaskFinished{Removed: out.GetRemoved(), SavedFailure: out.SavedFailure, RecordFailure: out.RecordFailure}
-			if out.GetSaved() != nil {
-				saved := mapping.ShownSaved(out.GetSaved())
-				answer.Saved = &saved
-			}
-			if out.GetRecord() != nil {
-				record := mapping.ShownRecord(out.GetRecord())
-				answer.Record = &record
-			}
-			return answer, nil
-		},
-	}
+var finishing = invocation.Call[wire.ChatTaskFinish, *chatv1.TaskFinished]{
+	Request: "ChatTaskFinish", Response: "ChatTaskFinished", Ended: left[wire.ChatTaskFinish],
 }
 
 // Finish keeps how the page of a granted Send ended. Each of the three things it

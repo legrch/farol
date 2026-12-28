@@ -6,15 +6,11 @@ import (
 	owner "github.com/legrch/farol/apps/engine/modules/task/app/services/registry"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	taskv1 "github.com/legrch/farol/gen/task/v1"
-	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 )
 
 var cancelling = invocation.Call[wire.TaskRegistryRef, *taskv1.RegistryTicket]{
 	Request: "TaskRegistryRef", Response: "TaskRegistryTicket", Ended: ended[wire.TaskRegistryRef],
-	Result: func(out *taskv1.RegistryTicket) (any, error) {
-		return wire.TaskRegistryTicket{Revision: envelope.Decimal(out.GetRevision()), Ticket: out.GetTicket()}, nil
-	},
 }
 
 // Cancel issues the ticket a Cancel needs before it touches the page.

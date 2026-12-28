@@ -11,7 +11,6 @@ import (
 
 var leaving = invocation.Call[wire.ComputerDesktopLeaveRequest, *computerv1.DesktopLeaveResponse]{
 	Request: "ComputerDesktopLeaveRequest", Response: "Empty", Ended: ended[wire.ComputerDesktopLeaveRequest],
-	Result: func(*computerv1.DesktopLeaveResponse) (any, error) { return wire.Empty{}, nil },
 }
 
 // Leave ends a task or an edit.

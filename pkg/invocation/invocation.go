@@ -4,7 +4,6 @@
 package invocation
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -125,6 +124,7 @@ func (c Call[Body, Out]) ask(ctx context.Context, method rpc.Method, operation s
 
 // spell is the JSON of an answer. In that of a message a 64-bit number is a
 // decimal, an absent optional field is left out and any other empty one is there.
+// A message holds only valid text: its owner has replaced or refused any other.
 func (c Call[Body, Out]) spell(out Out) (json.RawMessage, error) {
 	if c.Result != nil {
 		shown, err := c.Result(out)
@@ -137,12 +137,8 @@ func (c Call[Body, Out]) spell(out Out) (json.RawMessage, error) {
 	if err != nil {
 		return nil, err
 	}
-	// protojson varies its spaces on purpose.
-	var plain bytes.Buffer
-	if err := json.Compact(&plain, data); err != nil {
-		return nil, err
-	}
-	return plain.Bytes(), nil
+	// protojson varies its spaces on purpose; this leaves none.
+	return json.Marshal(json.RawMessage(data))
 }
 
 // mustFit ends the program over a contract that the wire has outgrown, as a bad

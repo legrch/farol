@@ -11,9 +11,6 @@ import (
 
 var deleting = invocation.Call[wire.TaskContextDelete, *taskv1.ContextDeletion]{
 	Request: "TaskContextDelete", Response: "TaskContextDeletion", Ended: ended[wire.TaskContextDelete],
-	Result: func(out *taskv1.ContextDeletion) (any, error) {
-		return wire.TaskContextDeletion{Status: out.GetStatus()}, nil
-	},
 }
 
 // DeleteContext removes the context of a task that is gone. It may wait as

@@ -11,9 +11,6 @@ import (
 
 var claiming = invocation.Call[wire.ComputerCheckClaimRequest, *computerv1.CheckClaimResponse]{
 	Request: "ComputerCheckClaimRequest", Response: "ComputerCheckClaimResponse", Ended: ended[wire.ComputerCheckClaimRequest],
-	Result: func(out *computerv1.CheckClaimResponse) (any, error) {
-		return wire.ComputerCheckClaimResponse{OperationId: out.GetOperationId(), Phase: out.GetPhase(), First: out.GetFirst()}, nil
-	},
 }
 
 // Claim captures the original attempt before any scope is resolved. Only the

@@ -11,7 +11,6 @@ import (
 
 var cancelling = invocation.Call[wire.ChatTaskCancel, *chatv1.TaskCancelled]{
 	Request: "ChatTaskCancel", Response: "ChatTaskCancelled", Ended: left[wire.ChatTaskCancel],
-	Result: func(out *chatv1.TaskCancelled) (any, error) { return shownCancelled(out), nil },
 }
 
 // Cancel gives a preview up.
@@ -30,8 +29,4 @@ func cancelled(answer *service.CancelResult) *chatv1.TaskCancelled {
 		out.Discard, out.Code = &status, &code
 	}
 	return out
-}
-
-func shownCancelled(out *chatv1.TaskCancelled) wire.ChatTaskCancelled {
-	return wire.ChatTaskCancelled{Removed: out.GetRemoved(), Discard: out.Discard, Code: out.Code}
 }

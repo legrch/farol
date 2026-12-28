@@ -11,7 +11,6 @@ import (
 
 var recovery = invocation.Call[wire.ChatTaskRecover, *chatv1.TaskRecovered]{
 	Request: "ChatTaskRecover", Response: "ChatTaskRecovered", Ended: left[wire.ChatTaskRecover],
-	Result: func(*chatv1.TaskRecovered) (any, error) { return wire.ChatTaskRecovered{}, nil },
 }
 
 // Recover is asked once at the start of the app.

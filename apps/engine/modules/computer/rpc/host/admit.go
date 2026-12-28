@@ -11,9 +11,6 @@ import (
 
 var entering = invocation.Call[wire.ComputerDesktopEnterRequest, *computerv1.DesktopEnterResponse]{
 	Request: "ComputerDesktopEnterRequest", Response: "ComputerDesktopEnterResponse", Ended: ended[wire.ComputerDesktopEnterRequest],
-	Result: func(out *computerv1.DesktopEnterResponse) (any, error) {
-		return wire.ComputerDesktopEnterResponse{Admission: out.GetAdmission()}, nil
-	},
 }
 
 // Enter begins a task or an edit. One operation under two kinds is no request.

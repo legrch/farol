@@ -10,11 +10,8 @@ import (
 	"github.com/legrch/farol/pkg/invocation"
 )
 
-func finishing(mapping Mapping) invocation.Call[wire.ChatCheckFinish, *chatv1.OperationRecord] {
-	return invocation.Call[wire.ChatCheckFinish, *chatv1.OperationRecord]{
-		Request: "ChatCheckFinish", Response: "ChatOperationRecord", Ended: left[wire.ChatCheckFinish],
-		Result: func(out *chatv1.OperationRecord) (any, error) { return mapping.Shown(out), nil },
-	}
+var finishing = invocation.Call[wire.ChatCheckFinish, *chatv1.OperationRecord]{
+	Request: "ChatCheckFinish", Response: "ChatOperationRecord", Ended: left[wire.ChatCheckFinish],
 }
 
 // Finish keeps how the page of the check ended. A count too large for int64
@@ -25,5 +22,5 @@ func (s *Server) Finish(ctx context.Context, in *chatv1.CheckFinish) (*chatv1.Op
 	if err != nil {
 		return nil, err
 	}
-	return s.mapping.Record(answer.Record), nil
+	return s.record(answer.Record), nil
 }

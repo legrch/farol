@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
-	"unicode/utf8"
 
 	owner "github.com/legrch/farol/apps/engine/modules/task/app/services/registry"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/registry"
@@ -17,25 +16,9 @@ func TestAHalfSurrogateLeavesAsAReplacementAndNothingAbsentIsSent(t *testing.T) 
 		Agent:   registry.AgentSummary{Presence: registry.Cleared},
 		Context: registry.ContextSummary{Presence: registry.Cleared},
 	}}}})
-	// A message holds only valid text.
-	if !utf8.ValidString(message.Tasks[0].Label) {
-		t.Fatal(message.Tasks[0].Label)
-	}
-	answer, err := stated[wire.Empty]("Empty").Result(message)
-	if err != nil {
-		t.Fatal(err)
-	}
-	data, err := json.Marshal(answer)
-	if err != nil || wire.Validate("TaskRegistryState", data) != nil {
-		t.Fatal(string(data), err)
-	}
-	var got wire.TaskRegistryState
-	if err := json.Unmarshal(data, &got); err != nil {
-		t.Fatal(err)
-	}
-	if got.Tasks[0].Label != "cut \uFFFD" || strings.Contains(string(data), "agent") ||
-		strings.Contains(string(data), "context") || strings.Contains(string(data), "requestedModel") {
-		t.Fatal(string(data))
+	task := message.Tasks[0]
+	if task.Label != "cut \uFFFD" || task.Agent != nil || task.Context != nil || task.RequestedModel != nil {
+		t.Fatal(task)
 	}
 }
 

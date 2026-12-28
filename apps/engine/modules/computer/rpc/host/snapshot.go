@@ -12,9 +12,6 @@ import (
 
 var pushing = invocation.Call[wire.ComputerDesktopFactsRequest, *computerv1.DesktopFactsResponse]{
 	Request: "ComputerDesktopFactsRequest", Response: "ComputerDesktopFactsResponse", Ended: ended[wire.ComputerDesktopFactsRequest],
-	Result: func(out *computerv1.DesktopFactsResponse) (any, error) {
-		return wire.ComputerDesktopFactsResponse{Applied: out.GetApplied()}, nil
-	},
 }
 
 // Push replaces the facts with the ones the desktop now measures.

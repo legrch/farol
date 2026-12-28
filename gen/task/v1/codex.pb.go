@@ -62,8 +62,8 @@ type CodexDiscovered struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	Candidates []*CodexCandidate      `protobuf:"bytes,1,rep,name=candidates,proto3" json:"candidates,omitempty"`
 	Searched   []string               `protobuf:"bytes,2,rep,name=searched,proto3" json:"searched,omitempty"`
-	// The search ended before every place was looked at.
-	Incomplete    bool `protobuf:"varint,3,opt,name=incomplete,proto3" json:"incomplete,omitempty"`
+	// Only true: the search ended before every place was looked at.
+	Incomplete    *bool `protobuf:"varint,3,opt,name=incomplete,proto3,oneof" json:"incomplete,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -113,8 +113,8 @@ func (x *CodexDiscovered) GetSearched() []string {
 }
 
 func (x *CodexDiscovered) GetIncomplete() bool {
-	if x != nil {
-		return x.Incomplete
+	if x != nil && x.Incomplete != nil {
+		return *x.Incomplete
 	}
 	return false
 }
@@ -423,15 +423,16 @@ var File_task_v1_codex_proto protoreflect.FileDescriptor
 const file_task_v1_codex_proto_rawDesc = "" +
 	"\n" +
 	"\x13task/v1/codex.proto\x12\rfarol.task.v1\x1a\x14method/v1/name.proto\"\x0f\n" +
-	"\rCodexDiscover\"\x8c\x01\n" +
+	"\rCodexDiscover\"\xa0\x01\n" +
 	"\x0fCodexDiscovered\x12=\n" +
 	"\n" +
 	"candidates\x18\x01 \x03(\v2\x1d.farol.task.v1.CodexCandidateR\n" +
 	"candidates\x12\x1a\n" +
-	"\bsearched\x18\x02 \x03(\tR\bsearched\x12\x1e\n" +
+	"\bsearched\x18\x02 \x03(\tR\bsearched\x12#\n" +
 	"\n" +
-	"incomplete\x18\x03 \x01(\bR\n" +
-	"incomplete\"\xa1\x02\n" +
+	"incomplete\x18\x03 \x01(\bH\x00R\n" +
+	"incomplete\x88\x01\x01B\r\n" +
+	"\v_incomplete\"\xa1\x02\n" +
 	"\x0eCodexCandidate\x12%\n" +
 	"\x0erequested_path\x18\x01 \x01(\tR\rrequestedPath\x12\x12\n" +
 	"\x04path\x18\x02 \x01(\tR\x04path\x12\x16\n" +
@@ -517,6 +518,7 @@ func file_task_v1_codex_proto_init() {
 	if File_task_v1_codex_proto != nil {
 		return
 	}
+	file_task_v1_codex_proto_msgTypes[1].OneofWrappers = []any{}
 	file_task_v1_codex_proto_msgTypes[2].OneofWrappers = []any{}
 	file_task_v1_codex_proto_msgTypes[3].OneofWrappers = []any{}
 	file_task_v1_codex_proto_msgTypes[5].OneofWrappers = []any{}
