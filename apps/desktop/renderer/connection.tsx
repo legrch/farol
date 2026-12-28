@@ -8,12 +8,10 @@ import { pendingStarts } from "../../../src/ui/renderer/cancel";
 import {
   anyStopUnconfirmed,
   recoverableKeyFence,
-  STOP_INTENT,
 } from "../../../src/ui/renderer/command-eligibility";
-import type { WindowSnapshot } from "../../../src/ui/renderer/contract";
-import { computerSetup } from "../../../src/ui/renderer/computer-setup";
 import { setupStepCheck } from "../../../src/ui/renderer/setup-gate";
 import { signInPresentation } from "../../../src/ui/renderer/sign-in-presentation";
+import { connectMac } from "./computer/connection/connect";
 import { AddToChatGPT } from "./computer/check/check";
 import { connectionPresentation } from "./connection-presentation";
 import { flowResumes } from "./computer/folder/flow";
@@ -30,12 +28,6 @@ export function Connection(props: PageProps) {
   if (props.setupStep === "signin") return <SignInStep {...props} />;
   if (props.setupStep === "attachment") return <AddToChatGPT {...props} />;
   return <ConnectMac {...props} />;
-}
-// The fence the key settles, retained by Go or only shown by the settings, read
-// at the moment of sending. Go judges it.
-function recoveryClaim(snapshot: WindowSnapshot) {
-  const recovery = recoverableKeyFence(snapshot);
-  return recovery ? ({ recovery } as const) : {};
 }
 function ConnectMac({
   settings,
@@ -109,78 +101,16 @@ function ConnectMac({
     if (running.current || composing.current || !valid || connected) return;
     running.current = true;
     setBusy(true);
-    const origin = facade.getSnapshot();
-    const stillHere = () => {
-      const latest = facade.getSnapshot();
-      return (
-        latest.destination === origin.destination &&
-        latest.buildId === origin.buildId &&
-        latest.configuration?.status === "ready" &&
-        origin.configuration?.status === "ready" &&
-        latest.configuration.settings.computer.computerId ===
-          origin.configuration.settings.computer.computerId
-      );
-    };
     const secret = key;
     setKey("");
-    // A Stop the owner sends from here on ends the flow before its next step,
-    // so that no start follows it.
-    let stop = facade.getSnapshot().intents[STOP_INTENT];
-    const stopped = () => facade.getSnapshot().intents[STOP_INTENT] !== stop;
     try {
-      let current = facade.getSnapshot();
-      if (current.configuration?.status !== "ready") return;
-      // A recovery retry settles the credential fence first. Discovery is
-      // refused over that fence, and the save step does not need the client;
-      // the Start step reports a missing one as an ordinary known refusal.
-      const recovering = secret !== "" && recoverableKeyFence(current) !== null;
-      if (
-        !recovering &&
-        !current.configuration.settings.connectors.secureMcp.tunnelClient
-      ) {
-        if (
-          (await actions.run({ kind: "connector.discover-client" }))?.state !==
-          "applied"
-        )
-          return;
-        current = facade.getSnapshot();
-        if (
-          !stillHere() ||
-          stopped() ||
-          current.configuration?.status !== "ready" ||
-          !current.configuration.settings.connectors.secureMcp.tunnelClient
-        )
-          return;
-      }
-      if (secret) {
-        if (
-          current.configuration.settings.connectors.secureMcp.runtime !== null
-        ) {
-          const own = await actions.run({ kind: "connector.stop" });
-          if (own?.state !== "applied") return;
-          stop = facade.getSnapshot().intents[STOP_INTENT];
-        }
-        if (!stillHere()) return;
-        const saved = await actions.run({
-          kind: "connector.save-and-connect",
-          operationId: crypto.randomUUID(),
-          buildId: current.buildId ?? "",
-          tunnelId,
-          runtimeKey: secret,
-          // Only a key entered over a standing fence names one.
-          ...recoveryClaim(facade.getSnapshot()),
-        });
-        if (saved?.state !== "applied" || saved.cancelled) return;
-      } else if (!computerSetup(current).localConnectionCurrent) {
-        const kind =
-          current.configuration.settings.connectors.secureMcp.runtime === null
-            ? "connector.start"
-            : "connector.repair";
-        const started = await actions.run({ kind });
-        if (started?.state !== "applied" || started.cancelled) return;
-      }
-      if (stillHere() && !stopped())
-        await actions.run({ kind: "connector.check-health" });
+      await connectMac(
+        {
+          snapshot: () => facade.getSnapshot(),
+          run: (...args) => actions.run(...args),
+        },
+        { tunnelId, secret },
+      );
     } finally {
       running.current = false;
       setBusy(false);
