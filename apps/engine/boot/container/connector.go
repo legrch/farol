@@ -15,6 +15,7 @@ import (
 	connectionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
 	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 	hostservice "github.com/legrch/farol/apps/engine/modules/computer/app/services/host"
+	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	resumesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/resume"
 	auditdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/audit"
@@ -24,7 +25,6 @@ import (
 	custodydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/custody"
 	folderdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/folder"
 	hostdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/host"
-	memberdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/lifecycle"
 	policydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/policy"
 	resumedesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/resume"
 	selftestdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/selftest"
@@ -337,7 +337,7 @@ const another = "another Farol is running with this profile"
 // start holds the launch root alone while it runs, and the predecessor needs
 // that root to confirm its halt: waiting for the store while holding it would
 // have each wait for the other.
-func (r *nativeRuntime) begin(ctx context.Context, earlier memberdesktop.Earlier, start func(context.Context) error) error {
+func (r *nativeRuntime) begin(ctx context.Context, earlier lifecyclesvc.BeginCommand, start func(context.Context) error) error {
 	computer, _, err := r.profile.Roots()
 	if err != nil {
 		return err
@@ -347,7 +347,9 @@ func (r *nativeRuntime) begin(ctx context.Context, earlier memberdesktop.Earlier
 	if err != nil {
 		return descriptor.HeldBy(err, another)
 	}
-	return descriptor.HeldBy(r.launch.pipe.Begin(ctx, earlier, start), another)
+	earlier.Start = start
+	_, err = r.launch.lifetime.Begin(ctx, earlier)
+	return descriptor.HeldBy(err, another)
 }
 
 // handOver gives up what a successor asks for, in the order it asks. It waits at

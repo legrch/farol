@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/check"
@@ -31,7 +32,6 @@ import (
 	auditsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
 	fencesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/fence"
 	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
-	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/command/launch"
 	fencect "github.com/legrch/farol/apps/engine/modules/computer/contracts/fence"
 	auditdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/audit"
@@ -50,6 +50,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/assembly"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/invocation"
 	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/pkg/socket"
 )
@@ -67,8 +68,8 @@ func computerAuthority(directory string) string {
 type launchOwners struct {
 	fence    *fencesvc.Service
 	lifetime *lifecyclesvc.Service
-	// pipe is what the desktop asks of the same owners.
-	pipe *memberdesktop.Pipe
+	// kept holds the drain the desktop takes of the same fence.
+	kept *fencesvc.Kept
 	// receipts is the one store of the root's verification receipt: whatever is
 	// composed over that file takes this one, and with it its lock.
 	receipts computerrepo.VerificationReceipt
@@ -99,7 +100,7 @@ func newLaunchOwners(directory string) (launchOwners, error) {
 	if err != nil {
 		return launchOwners{}, err
 	}
-	return launchOwners{fence, lifetime, memberdesktop.NewPipe(lifetime, fence, mutationsvc.Retired{Records: mutationrepo.Retired{Root: computerAuthority(directory)}}), receipts}, nil
+	return launchOwners{fence, lifetime, fencesvc.Keep(fence, mutationrepo.Retired{Root: computerAuthority(directory)}), receipts}, nil
 }
 
 func (r *owners) openLaunchRoot(directory string) (err error) {
@@ -142,7 +143,8 @@ func LaunchRoot(directory string) (memberdesktop.Owner, socket.Sessions, map[str
 	if err != nil {
 		return memberdesktop.Owner{}, nil, nil, err
 	}
-	return memberdesktop.Owner{Custody: launch.lifetime}, launch.members().Session, launch.pipe.Methods(), nil
+	asked, err := invocation.Open(bind.Launch(launch.lifetime, launch.fence, launch.kept))
+	return memberdesktop.Owner{Custody: launch.lifetime}, launch.members().Session, asked, err
 }
 
 // ContextFences is the execution fence of one state directory as the context

@@ -29,10 +29,11 @@ import (
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	custodyapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/delivery"
+	fencesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/fence"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
+	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/command/launch"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
-	memberdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/lifecycle"
 	policydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/policy"
 	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
 	tunneldesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/tunnel"
@@ -147,7 +148,7 @@ func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*
 	}
 	// verify: a fresh session goes past an inherited Stop of the launch root
 	// before anything below creates a thing, and holds it until all of it ran.
-	return r.begin(ctx, memberdesktop.Earlier{Fresh: launch.StartupMode == "fresh", Drained: launch.PreviousHostDrainConfirmed, Stop: r.settleStop}, func(ctx context.Context) error {
+	return r.begin(ctx, lifecyclesvc.BeginCommand{Fresh: launch.StartupMode == "fresh", Drained: launch.PreviousHostDrainConfirmed, Stop: r.settleStop}, func(ctx context.Context) error {
 		lifetime := r.lifetime.Context()
 		scope := journal.Scope{ProfileID: launch.Profile.ProfileID, BackendGeneration: generation}
 		peer := wire.Context{ProfileId: launch.Profile.ProfileID, BackendGeneration: generation}
@@ -288,7 +289,7 @@ func (r *nativeRuntime) release() error {
 		r.withdrawAndCloseRead,
 		desktoplifetime.Owned(r.connector, (*connectordesktop.Connector).Shutdown),
 		// The desktop is gone: a drain it held is given up.
-		desktoplifetime.Owned(r.launch.pipe, (*memberdesktop.Pipe).Close),
+		desktoplifetime.Owned(r.launch.kept, (*fencesvc.Kept).Close),
 		desktoplifetime.Owned(r.mutations, (*settingsdesktop.Owner).JoinCollectors),
 		desktoplifetime.Owned(r.chat, func(s *chatlifecycle.Service) error {
 			_, err := s.FreezeAdmissions(context.Background(), chatlifecycle.FreezeAdmissionsCommand{})
@@ -381,7 +382,7 @@ func (r *nativeRuntime) methods() (map[string]envelope.Method, error) {
 	// only through Go delivery policy: no second public edit/ACK path avoids it.
 	merged, err := envelope.Merge(append(r.oneShots(), typed,
 		envelope.When(r.history != nil, func() map[string]envelope.Method { return conversation.Methods(conversationct.NewHistory(r.history)) }),
-		envelope.When(r.launch.pipe != nil, r.launch.pipe.Methods), r.ingress.Methods(), r.handoff.OwnerMethods(), envelope.When(r.connector != nil, func() map[string]envelope.Method {
+		r.ingress.Methods(), r.handoff.OwnerMethods(), envelope.When(r.connector != nil, func() map[string]envelope.Method {
 			return r.ingress.selfTest(r.connector).Beside(r.connector.Methods())
 		}), r.browser.Methods(),
 		envelope.When(r.fresh != nil, r.freshSessionMethods),

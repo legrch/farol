@@ -8,6 +8,16 @@ import (
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 )
 
+// Custody is the owner of the launch root as Owner asks it.
+type Custody interface {
+	Prepare(context.Context, app.PrepareCommand) (*app.PrepareResult, error)
+	Stop(context.Context, app.StopCommand) (*app.StopResult, error)
+	Wait(context.Context, app.WaitCommand) (*app.WaitResult, error)
+	Confirm(context.Context, app.ConfirmCommand) (*app.ConfirmResult, error)
+	Observe(context.Context, app.ObserveQuery) (*app.ObserveResult, error)
+	Proof(context.Context, app.ProofQuery) (*app.ProofResult, error)
+}
+
 // Owner is the launch root's owner as a start of the connector and a change of
 // the authority ask it, inside this process. It keeps nothing: every proof is
 // asked of the owner under the revision its asker carries.
