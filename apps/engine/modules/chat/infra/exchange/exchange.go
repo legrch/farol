@@ -9,7 +9,6 @@ import (
 	"sync"
 	"time"
 
-	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
 	"github.com/legrch/farol/pkg/exchange"
@@ -47,6 +46,8 @@ func (unsent) Is(target error) bool { return target == client.ErrNotHandedOut }
 type Config struct {
 	// The one backend whose commands are taken.
 	ProfileID, BackendGeneration string
+	// ValidID reports whether the page's wire can name a backend so.
+	ValidID func(string) bool
 	// Encode spells a command as the page reads it, or refuses it. It runs before
 	// the command is queued.
 	Encode func(bridge.Command) (kind string, body []byte, err error)
@@ -58,7 +59,7 @@ type Config struct {
 }
 
 func (c Config) valid() bool {
-	return opaque.Valid(c.ProfileID) && opaque.Valid(c.BackendGeneration) && c.Encode != nil && c.Decode != nil && c.NewID != nil
+	return c.ValidID != nil && c.ValidID(c.ProfileID) && c.ValidID(c.BackendGeneration) && c.Encode != nil && c.Decode != nil && c.NewID != nil
 }
 
 // Exchange is transport correlation for one inherited host pipe, not a
@@ -75,6 +76,9 @@ type Exchange struct {
 	// the desktop.
 	pipe context.Context
 	end  context.CancelFunc
+	// ending puts the end of the pipe before or after the queueing of a command,
+	// never into it.
+	ending sync.Mutex
 	// attached is closed by the first poll: until then no desktop drives a page.
 	attached chan struct{}
 	attach   sync.Once
@@ -103,7 +107,11 @@ func New(ctx context.Context, config Config) (*Exchange, error) {
 // now, not at its deadline, and no later command is queued. It settles nothing:
 // each owner treats the call as one that was not answered. It cannot be
 // reversed.
-func (b *Exchange) Disconnect() { b.end() }
+func (b *Exchange) Disconnect() {
+	b.ending.Lock()
+	defer b.ending.Unlock()
+	b.end()
+}
 
 // gone reports that the pipe ended while the runtime goes on.
 func (b *Exchange) gone() bool { return b.pipe.Err() != nil && b.ctx.Err() == nil }
@@ -180,12 +188,14 @@ func (b *Exchange) submit(ctx context.Context, command bridge.Command) (*exchang
 	if err != nil {
 		return nil, err
 	}
-	if b.gone() {
-		return nil, client.ErrPageGone
-	}
 	id, err := b.config.NewID()
 	if err != nil {
 		return nil, err
+	}
+	b.ending.Lock()
+	defer b.ending.Unlock()
+	if b.gone() {
+		return nil, client.ErrPageGone
 	}
 	call, err := b.queue.Submit(ctx, until, exchange.Command{ID: id, Kind: kind, Body: body})
 	if err != nil {
@@ -227,7 +237,12 @@ func (b *Exchange) Complete(id, kind string, body []byte) error {
 		if kind != sent.Kind {
 			return nil, errReplyKindMismatch
 		}
-		return b.config.Decode(kind, body)
+		reply, err := b.config.Decode(kind, body)
+		// Only the exchange proves that a command was not handed out, and this one was.
+		if errors.Is(err, client.ErrNotHandedOut) {
+			return nil, errReplyInvalid
+		}
+		return reply, err
 	})
 	if errors.Is(err, exchange.ErrNotCurrent) {
 		return errReplyNotCurrent

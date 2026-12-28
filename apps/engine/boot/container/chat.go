@@ -118,7 +118,7 @@ func (a *chatArea) exchange() (*exchange.Exchange, error) {
 // drives, in the bytes of the desktop's calls.
 func BrowserExchange(lifetime context.Context, peer wire.Context) (*exchange.Exchange, error) {
 	return exchange.New(lifetime, exchange.Config{ProfileID: peer.ProfileId, BackendGeneration: peer.BackendGeneration,
-		Encode: browserrpc.Encode, Decode: browserrpc.Decode, NewID: envelope.NewID})
+		ValidID: envelope.ValidID, Encode: browserrpc.Encode, Decode: browserrpc.Decode, NewID: envelope.NewID})
 }
 
 // physical is Chat's browser over that exchange.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"runtime"
 	"strings"
 	"sync/atomic"
@@ -26,7 +27,7 @@ type browserReplyResult struct {
 // configured is the exchange of one backend with the codec it has in the engine, so
 // these cases run over the bytes of the page.
 func configured() Config {
-	return Config{ProfileID: "profile", BackendGeneration: "backend", Encode: browserrpc.Encode, Decode: browserrpc.Decode, NewID: envelope.NewID}
+	return Config{ProfileID: "profile", BackendGeneration: "backend", ValidID: envelope.ValidID, Encode: browserrpc.Encode, Decode: browserrpc.Decode, NewID: envelope.NewID}
 }
 
 func exchangeFixture(t *testing.T) (*Exchange, context.CancelFunc, bridge.SendCommand) {
@@ -373,6 +374,11 @@ func TestBrowserExchangeClassifiesRefusals(t *testing.T) {
 		{canceled, configured()},
 		{context.Background(), without(func(c *Config) { c.ProfileID = "" })},
 		{context.Background(), without(func(c *Config) { c.BackendGeneration = "" })},
+		// Names that the page's wire cannot spell.
+		{context.Background(), without(func(c *Config) { c.ProfileID = "profile@other" })},
+		{context.Background(), without(func(c *Config) { c.ProfileID = "-profile" })},
+		{context.Background(), without(func(c *Config) { c.BackendGeneration = "généré" })},
+		{context.Background(), without(func(c *Config) { c.ValidID = nil })},
 		{context.Background(), without(func(c *Config) { c.Encode = nil })},
 		{context.Background(), without(func(c *Config) { c.Decode = nil })},
 		{context.Background(), without(func(c *Config) { c.NewID = nil })},
@@ -505,6 +511,45 @@ func TestBrowserExchangeEndsItsWaitsWithThePipe(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A command whose name was still being made when the pipe ended is not queued.
+func TestNoCommandIsQueuedAfterThePipeEnded(t *testing.T) {
+	asked, named := make(chan struct{}), make(chan struct{})
+	config := configured()
+	config.NewID = func() (string, error) { close(asked); <-named; return envelope.NewID() }
+	_, _, command := exchangeFixture(t)
+	b, err := New(t.Context(), config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := beginBrowserCall(b, context.Background(), command)
+	<-asked
+	b.Disconnect()
+	close(named)
+	if result := awaitBrowserCall(t, done); !errors.Is(result.err, client.ErrPageGone) || !errors.Is(result.err, client.ErrNotHandedOut) {
+		t.Fatal(result.reply, result.err)
+	}
+	if issued := b.State().Issued; issued != 0 {
+		t.Fatal("queued after the pipe ended:", issued)
+	}
+}
+
+// Whatever the codec says of a reply, the command it answers was handed out.
+func TestACodecProvesNothingAboutTheDelivery(t *testing.T) {
+	config := configured()
+	config.Decode = func(string, []byte) (bridge.Reply, error) {
+		return nil, fmt.Errorf("codec: %w", client.ErrNotHandedOut)
+	}
+	_, _, command := exchangeFixture(t)
+	b, err := New(t.Context(), config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := beginBrowserCall(b, context.Background(), command)
+	call := nextBrowserCall(t, b)
+	browserError(t, complete(b, wire.BrowserReply{CommandId: call.ID, Kind: "send", Body: json.RawMessage(`{}`)}), "browser_reply_invalid")
+	browserError(t, awaitBrowserCall(t, done).err, "browser_reply_invalid")
 }
 
 // A runtime that closes is not a pipe that ended.
