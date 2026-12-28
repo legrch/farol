@@ -142,9 +142,8 @@ func (r Route) Methods(peer wire.Context, typed Typed) map[string]envelope.Metho
 
 // Slot serves the workspace of the route of one connector slot: the methods of
 // its socket, and the check of one read that the operations log asks for.
-func Slot(typed Typed) func(*execution.Route, wire.Context) (map[string]envelope.Method, func(context.Context, workspacect.ReadRequest) string) {
-	return func(route *execution.Route, peer wire.Context) (map[string]envelope.Method, func(context.Context, workspacect.ReadRequest) string) {
-		served := RouteOf(route)
+func Slot(typed Typed) func(Route, wire.Context) (map[string]envelope.Method, func(context.Context, workspacect.ReadRequest) string) {
+	return func(served Route, peer wire.Context) (map[string]envelope.Method, func(context.Context, workspacect.ReadRequest) string) {
 		return served.Methods(peer, typed), served.Authorize
 	}
 }

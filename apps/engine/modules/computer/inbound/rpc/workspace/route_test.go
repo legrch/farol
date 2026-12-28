@@ -121,7 +121,7 @@ func TestSlotServesItsRoute(t *testing.T) {
 	asked := errors.New("this route was asked")
 	reached := 0
 	route := &execution.Route{Issuer: &execution.Service{}, BeforeAdmission: func(context.Context) error { reached++; return asked }}
-	methods, authorize := Slot(Typed{Read: asking[workspacect.ReadRequest]})(route, wire.Context{})
+	methods, authorize := Slot(Typed{Read: asking[workspacect.ReadRequest]})(RouteOf(route), wire.Context{})
 	if len(methods) != 1 || !methods["computer.workspace.read"].Shared {
 		t.Fatal("socket methods", methods)
 	}
