@@ -165,7 +165,10 @@ func (c *Connector) Route(parts *Parts, slot *Slot, ceiling capability.Connector
 	maps.Copy(methods, c.sessionMethods().SlotMethods(slot))
 	var read *domain.CodexRead
 	if c.Reads != nil {
-		added, selection := c.Reads(slot)
+		added, selection, err := c.Reads(slot)
+		if err != nil {
+			return nil, err
+		}
 		maps.Copy(methods, added)
 		read = selection
 	}

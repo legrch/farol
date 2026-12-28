@@ -17,18 +17,20 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/boot/bind"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	storeport "github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
+	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	"github.com/legrch/farol/apps/engine/modules/task/contracts/thread"
 	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
-	handoffdesktop "github.com/legrch/farol/apps/engine/modules/task/desktop/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/invocation"
 	"github.com/legrch/farol/pkg/ipc"
 	desktoplifetime "github.com/legrch/farol/pkg/lifetime"
 	desktopserver "github.com/legrch/farol/pkg/server"
@@ -507,7 +509,10 @@ func TestTaskOwnerMethodsNeedNoRightOfTheConnector(t *testing.T) {
 			if got, want := h.run.handedOff()(), map[bool]string{false: "none", true: "unknown"}[rights.See]; got != want {
 				t.Fatal("an unfinished task", got)
 			}
-			methods := h.run.handoff.OwnerMethods()
+			methods, err := invocation.Open(bind.HandoffOwner(h.run.handoff.Owner()))
+			if err != nil {
+				t.Fatal(err)
+			}
 			if names := slices.Sorted(maps.Keys(methods)); !slices.Equal(names, []string{"task.owner.list", "task.owner.stop"}) {
 				t.Fatal("host pipe", names)
 			}
@@ -649,14 +654,14 @@ func composeHandoff(t *testing.T, prepare func(*handoffRun)) *handoffRun {
 			return taskCodex{codexclient.ProfileRead{HostID: "codex", Verifier: f.verifier, Now: f.input.Now},
 				&codexclient.Native{Verifier: f.verifier, Clients: f.publication.f.clients}}
 		})
-		area.shared.Get(func() *handoffdesktop.Shared[*TaskProfile] {
-			return handoffdesktop.NewShared(h.directory, func() (*TaskProfile, error) {
+		area.shared.Get(func() *profilesvc.Shared[*TaskProfile] {
+			return profilesvc.NewShared(h.directory, func() (*TaskProfile, error) {
 				h.openings.Add(1)
 				if h.opening != nil {
 					return nil, h.opening
 				}
 				return profile, nil
-			})
+			}, context.WithTimeout)
 		})
 		if prepare != nil {
 			prepare(h)

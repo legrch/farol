@@ -7,6 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/pkg/invocation"
 )
 
 func TestFailuresKeepTheirCertainty(t *testing.T) {
@@ -27,10 +28,11 @@ func TestFailuresKeepTheirCertainty(t *testing.T) {
 		{task.ErrUnavailable, "unavailable", "TASK_UNAVAILABLE"},
 		{task.ErrUnknown, "unknown", "TASK_OUTCOME_UNKNOWN"},
 		{errors.Join(task.ErrNotFound, task.ErrUnknown), "unknown", "TASK_OUTCOME_UNKNOWN"},
+		{invocation.ErrAnswer, "unknown", "TASK_OUTCOME_UNKNOWN"},
 		{errors.New("a path /private/journal"), "unknown", "TASK_OUTCOME_UNKNOWN"},
 		{errors.Join(errors.New("detail"), task.ErrBusy), "refused", "TASK_PROJECT_BUSY"},
 	} {
-		out, err := failure(c.err)
+		out, err := refusal(c.err)
 		if err != nil || out.Status != c.status || out.Code != c.code || out.Data != nil {
 			t.Fatal(c.err, out, err)
 		}

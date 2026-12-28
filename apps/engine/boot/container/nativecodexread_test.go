@@ -32,13 +32,15 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	storeport "github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
+	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	"github.com/legrch/farol/apps/engine/modules/task/contracts/thread"
 	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
-	handoffdesktop "github.com/legrch/farol/apps/engine/modules/task/desktop/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/scratch"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	systemclock "github.com/legrch/farol/pkg/clock"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/profile"
 )
 
@@ -296,16 +298,16 @@ func TestNativeLaunchWithoutACodexReadComposesNoHandoff(t *testing.T) {
 	if r.codexRead != nil || r.handoff != nil || r.ingress.codexRead != nil || r.ingress.handoff != nil {
 		t.Fatal("composed without a selection")
 	}
-	if methods := r.handoff.OwnerMethods(); len(methods) != 0 {
-		t.Fatal("host pipe", methods)
+	if r.handoff.Owner() != nil {
+		t.Fatal("host pipe")
 	}
 	used := func(context.Context) (time.Time, func(context.Context) error, error) {
 		t.Error("a lease was asked for")
 		return time.Time{}, nil, task.ErrUnavailable
 	}
 	methods, selected := r.ingress.codexRead.Methods(context.Background(), nil, used)
-	methods = r.ingress.handoff.Methods(methods, handoffdesktop.Slot{Read: used, Write: used, Published: func(context.Context) error { return nil }})
-	if len(methods) != 0 || selected != nil {
+	served := r.ingress.handoff.Over(capability.HandoffSlot{Read: used, Write: used, Published: func(context.Context) error { return nil }, Stopped: envelope.StopOf})
+	if len(methods) != 0 || selected != nil || served.Sees() || served.Controls() {
 		t.Fatal("connector", methods, selected)
 	}
 	chosen, err := document.Decode([]byte(`{"nativeHosts":{"taskRoute":{},"codex":{"localVerification":{}}}}`))
@@ -330,9 +332,9 @@ func TestNativeCodexReadCloseTellsEveryFailure(t *testing.T) {
 	out, err := f.run.ReadSelectedCodex(context.Background(), thread.Request{})
 	nativeReadCode(t, out, err, "TASK_OBSERVATION_UNKNOWN")
 	left := errors.New("the handoff left a call")
-	f.run.handoff = handoffdesktop.New(handoffdesktop.Config{Rights: handoffdesktop.Rights{See: true},
+	f.run.handoff = handoffsvc.NewRun(handoffsvc.RunDependencies{Rights: handoffsvc.Rights{See: true}, Clock: systemclock.System{}, WithDeadline: context.WithDeadline,
 		Grants: struct{ capability.HandoffGrants }{}, Budget: budget.New(time.Now, context.WithDeadline),
-		Tasks:  func() (handoffdesktop.Tasks, error) { return nil, task.ErrUnavailable },
+		Open:   func() (handoffsvc.Dependencies, error) { return handoffsvc.Dependencies{}, task.ErrUnavailable },
 		Retire: func(context.Context, func(context.Context) bool) error { return left }})
 	if err := f.close(); !errors.Is(err, left) || !errors.Is(err, task.ErrUnknown) {
 		t.Fatal("a failure of the end was lost", err)

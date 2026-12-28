@@ -111,6 +111,8 @@ func (o *Owner) open(ctx context.Context, binding task.Binding) bool {
 // OwnerStop names the turn to stop. OperationID is a new one for every press.
 type OwnerStop struct {
 	OperationID, TaskID, DispatchID string
+	// DeadlineMillis is that of StopCommand.
+	DeadlineMillis string
 }
 
 // Stop is always admitted: it needs no grant, lease or switch. It is Service.Stop

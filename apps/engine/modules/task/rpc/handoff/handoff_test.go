@@ -3,7 +3,7 @@
 package handoff
 
 // The journal, the profile lifetime, the Task service, the handoff service and
-// this ingress are the real ones. The Codex client, the publication, the lease
+// this server are the real ones. The Codex client, the publication, the lease
 // and the revision reader are scripted, so nothing here says anything about a
 // real Codex or a real connector.
 import (
@@ -21,6 +21,7 @@ import (
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
+	tasksvc "github.com/legrch/farol/apps/engine/modules/task/app/services/task"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	providerclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/id"
@@ -192,12 +193,12 @@ func journal(t *testing.T) *taskrepo.Profile {
 	return &taskrepo.Profile{Journal: store, Retire: store.Close}
 }
 
-// engine is one run over the real journal, lifetime, services and ingress.
+// engine is one run over the real journal, lifetime, services and server.
 type engine struct {
 	codex       *server
 	publication *approved
-	shared      *Shared[*owned]
-	ingress     *Ingress
+	shared      *profile.Shared[*owned]
+	run         *handoffsvc.Run
 	methods     map[string]envelope.Method
 	opens       int
 	// writes has the kind of each lease a call took, and lease the end of the last.
@@ -216,26 +217,31 @@ func running(t *testing.T) *engine {
 		Capabilities: task.Capabilities{Create: true, Continue: true, Message: true, Cancel: true},
 	}}
 	var kept *taskrepo.Profile
-	e.shared = NewShared(nil, func() (*owned, error) {
+	e.shared = profile.NewShared(nil, func() (*owned, error) {
 		e.opens++
 		kept = journal(t)
 		return &owned{profile.New(profile.Dependencies{OwnerID: "owner", ProfileID: "profile", BackendGeneration: "generation",
 			Bound: func() bool { return true }, Journal: kept, Clients: e.publication, Gate: &sync.Mutex{}, Closed: &atomic.Bool{}, Missing: func(v any) bool { return v == nil }})}, nil
-	})
+	}, context.WithTimeout)
 	leased := func(write bool) func(context.Context) (time.Time, func(context.Context) error, error) {
 		return func(context.Context) (time.Time, func(context.Context) error, error) {
 			e.writes, e.lease = append(e.writes, write), time.Now().Add(20*time.Second)
 			return e.lease, func(context.Context) error { return nil }, nil
 		}
 	}
-	e.ingress = New(Config{Rights: Rights{See: true, Control: true}, Grants: e.publication, Budget: deadlines(), Retire: e.shared.Retire,
-		Tasks: func() (Tasks, error) {
+	e.run = handoffsvc.NewRun(handoffsvc.RunDependencies{Rights: handoffsvc.Rights{See: true, Control: true}, Grants: e.publication, Budget: deadlines(), Retire: e.shared.Retire,
+		Clock: e.publication, WithDeadline: context.WithDeadline,
+		Open: func() (none handoffsvc.Dependencies, err error) {
 			lifetime, err := e.shared.Open()
-			return Served(lifetime.service, err, Turns{Fingerprint: intent.Fingerprint, Progress: providerclient.NewProgress, Budget: deadlines()},
-				handoffsvc.Dependencies{Origin: e.publication.grant.Origin, Journal: kept, Grants: e.publication, Revisions: e.publication, IDs: id.Random{}, Clock: e.publication})
+			if err != nil {
+				return none, err
+			}
+			served, err := profile.NewHandoff(lifetime.service, tasksvc.Turns{Fingerprint: intent.Fingerprint, Progress: providerclient.NewProgress, Budget: deadlines()}.Build)
+			return handoffsvc.Dependencies{Origin: e.publication.grant.Origin, Journal: kept, Lifetime: served,
+				Grants: e.publication, Revisions: e.publication, IDs: id.Random{}, Clock: e.publication}, err
 		}})
-	e.methods = e.ingress.Methods(nil, Slot{Read: leased(false), Write: leased(true), Published: func(context.Context) error { return nil }})
-	t.Cleanup(func() { _ = e.ingress.Retire(context.Background()) })
+	e.methods = methods(e.run.Over(capability.HandoffSlot{Read: leased(false), Write: leased(true), Published: func(context.Context) error { return nil }, Stopped: envelope.StopOf}))
+	t.Cleanup(func() { _ = e.run.Retire(context.Background()) })
 	return e
 }
 
@@ -255,7 +261,7 @@ func (e *engine) start(t *testing.T) (made wire.TaskHandoffMutation) {
 	return made
 }
 
-func TestATaskIsSteeredStoppedAndFollowedUpThroughTheIngress(t *testing.T) {
+func TestATaskIsSteeredStoppedAndFollowedUpThroughTheServer(t *testing.T) {
 	e := running(t)
 	made := e.start(t)
 	follow := func(dispatch, message string) wire.TaskHandoffFollow {
@@ -348,41 +354,47 @@ func TestALookTakesOnlyTheExecutionPartOfACall(t *testing.T) {
 	}
 }
 
-// The owner's own stop of a task may be inside and wait for Codex. A Stop of the
-// connector does not reach it, and a change that waits behind it is over.
-func TestAChangeThatWaitsForItsTurnEndsWithItsConnector(t *testing.T) {
-	e := running(t)
+// waited begins a create behind another change that has its turn. It answers only
+// once ending is closed or the other change gives its turn back.
+func (e *engine) waited(t *testing.T, ctx context.Context, ending <-chan struct{}) (release func(), answered <-chan *envelope.Outcome) {
+	t.Helper()
 	lifetime, err := e.shared.Open()
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, err := profile.NewHandoff(lifetime.service, Turns{Budget: deadlines()}.Build)
+	other, err := profile.NewHandoff(lifetime.service, tasksvc.Turns{Budget: deadlines()}.Build)
 	if err != nil {
 		t.Fatal(err)
 	}
-	release, err := other.Hold(context.Background())
+	turn, err := other.Hold(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer release()
+	release = sync.OnceFunc(turn)
+	t.Cleanup(release)
 	raw, err := json.Marshal(wire.TaskHandoffCreate{DeadlineMillis: deadline(), ProjectId: "project", ExpectedRevision: head, Message: "do the work"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	over, answered := make(chan struct{}), make(chan *envelope.Outcome, 1)
+	out := make(chan *envelope.Outcome, 1)
 	go func() {
-		out, _ := e.methods["task.handoff.create"].Handle(context.Background(), envelope.Request{OperationID: "operation-one", Body: raw, Ending: over})
-		answered <- out
+		got, _ := e.methods["task.handoff.create"].Handle(ctx, envelope.Request{OperationID: "operation-one", Body: raw, Ending: ending})
+		out <- got
 	}()
 	select {
-	case out := <-answered:
-		t.Fatal("the change did not wait", out)
+	case got := <-out:
+		t.Fatal("the change did not wait", got)
 	case <-time.After(50 * time.Millisecond):
 	}
-	close(over)
+	return release, out
+}
+
+// unsent is a change that a Stop ended before anything was sent.
+func (e *engine) unsent(t *testing.T, answered <-chan *envelope.Outcome) {
+	t.Helper()
 	select {
 	case out := <-answered:
-		if out.Status != "unavailable" || out.Data != nil || e.codex.sent != 0 {
+		if out.Status != "unavailable" || out.Code != "TASK_UNAVAILABLE" || out.Data != nil || e.codex.sent != 0 {
 			t.Fatal(out.Status, out.Code, e.codex.sent)
 		}
 	case <-time.After(5 * time.Second):
@@ -390,9 +402,29 @@ func TestAChangeThatWaitsForItsTurnEndsWithItsConnector(t *testing.T) {
 	}
 }
 
+// The owner's own stop of a task may be inside and wait for Codex. A Stop of the
+// connector does not reach it, and a change that waits behind it is over.
+func TestAChangeThatWaitsForItsTurnEndsWithItsConnector(t *testing.T) {
+	e, over := running(t), make(chan struct{})
+	_, answered := e.waited(t, context.Background(), over)
+	close(over)
+	e.unsent(t, answered)
+}
+
+// A Stop that stands against the connection of a call is asked of the call itself,
+// as the transport carries it: also one that began while the change waited and that
+// has not reached its end.
+func TestAChangeSendsNothingWhileAStopStandsAgainstItsConnection(t *testing.T) {
+	e, stands := running(t), &atomic.Bool{}
+	release, answered := e.waited(t, envelope.WithStop(context.Background(), func(context.Context) bool { return stands.Load() }), make(chan struct{}))
+	stands.Store(true)
+	release()
+	e.unsent(t, answered)
+}
+
 func TestATaskIsCreatedAndReadThroughTheSharedLifetime(t *testing.T) {
 	e := running(t)
-	codex, publication, shared, ingress, methods := e.codex, e.publication, e.shared, e.ingress, e.methods
+	codex, publication, shared, run, methods := e.codex, e.publication, e.shared, e.run, e.methods
 
 	var catalogued wire.TaskHandoffCatalogue
 	call(t, methods, "task.handoff.catalogue", "", struct{}{}, &catalogued)
@@ -449,7 +481,7 @@ func TestATaskIsCreatedAndReadThroughTheSharedLifetime(t *testing.T) {
 	}
 
 	// The run ends once: every client is closed and nothing is served after.
-	if err := ingress.Retire(context.Background()); err != nil || e.opens != 1 {
+	if err := run.Retire(context.Background()); err != nil || e.opens != 1 {
 		t.Fatal(err, e.opens)
 	}
 	for _, client := range publication.clients {
@@ -462,50 +494,5 @@ func TestATaskIsCreatedAndReadThroughTheSharedLifetime(t *testing.T) {
 	}
 	if _, err := shared.Open(); err != task.ErrUnavailable {
 		t.Fatal("the lifetime reopened", err)
-	}
-}
-
-// blind cannot look for the turn of a lost start.
-type blind struct {
-	clientport.ProfileClient
-	clientport.Provider
-}
-
-func (blind) Observe(context.Context, task.Binding, task.Reference) (clientport.Observation, error) {
-	return clientport.Observation{}, nil
-}
-
-func TestBuildNeedsTheOriginalClientAndResumesNothing(t *testing.T) {
-	turns := Turns{Fingerprint: intent.Fingerprint, Progress: providerclient.NewProgress, Budget: deadlines()}
-	for name, build := range map[string]func() (capability.HandoffTurn, error){
-		"a client that cannot read a turn": func() (capability.HandoffTurn, error) {
-			return turns.Build(nil, &struct{ clientport.ProfileClient }{}, nil, false)
-		},
-		"a client that cannot find a lost turn": func() (capability.HandoffTurn, error) {
-			return turns.Build(nil, blind{}, nil, false)
-		},
-		"no budget": func() (capability.HandoffTurn, error) {
-			return Turns{}.Build(nil, &providerStub{}, nil, false)
-		},
-		"no route": func() (capability.HandoffTurn, error) { return turns.Build(nil, &providerStub{}, nil, true) },
-	} {
-		if built, err := build(); built != nil || err == nil {
-			t.Fatal(name, built, err)
-		}
-	}
-	if receipt, err := (turn{}).Apply(context.Background(), capability.HandoffEffect{Action: task.Resume}); err != task.ErrUnsupported || receipt != (task.Receipt{}) {
-		t.Fatal(receipt, err)
-	}
-}
-
-func TestServedKeepsTheFailureOfTheOpening(t *testing.T) {
-	if tasks, err := Served(nil, task.ErrState, Turns{}, handoffsvc.Dependencies{}); tasks != nil || err != task.ErrState {
-		t.Fatal(tasks, err)
-	}
-	if tasks, err := Served(nil, nil, Turns{}, handoffsvc.Dependencies{}); tasks != nil || err == nil {
-		t.Fatal("a service without a lifetime", tasks, err)
-	}
-	if tasks, err := Served(&profile.Service{}, nil, Turns{}, handoffsvc.Dependencies{}); tasks != nil || err == nil {
-		t.Fatal("a service without its ports", tasks, err)
 	}
 }
