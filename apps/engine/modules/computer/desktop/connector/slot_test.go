@@ -10,6 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
+	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -113,6 +114,26 @@ func TestSlotWritesAreThoseOfTheSlot(t *testing.T) {
 		return map[string]envelope.Method{"one": {}}, errRouteDial
 	}
 	if methods, err := c.mutationMethods(slot); len(methods) != 1 || err != errRouteDial || served != capability.Slot(c.SlotPort(slot)) {
+		t.Fatal(methods, err)
+	}
+}
+
+// The commands of a slot are composition's, over the selected shell.
+func TestSlotCommandsAreThoseOfTheSlot(t *testing.T) {
+	c, slot := &Connector{}, &Slot{}
+	if methods, err := c.processMethods(slot, nil); methods != nil || err != nil {
+		t.Fatal("commands without a composition", err)
+	}
+	var served capability.Slot
+	var selected capability.ShellSelection
+	c.Processes = func(_ func() *processsvc.Connector, over capability.Slot, _ func(context.Context, domain.Execution) error, shell capability.ShellSelection) (map[string]envelope.Method, error) {
+		served, selected = over, shell
+		return map[string]envelope.Method{"one": {}}, errRouteDial
+	}
+	shell := func(context.Context, capability.Execution, client.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
+		return nil, nil, nil
+	}
+	if methods, err := c.processMethods(slot, shell); len(methods) != 1 || err != errRouteDial || served != capability.Slot(c.SlotPort(slot)) || selected == nil {
 		t.Fatal(methods, err)
 	}
 }

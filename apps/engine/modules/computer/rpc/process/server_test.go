@@ -1,0 +1,192 @@
+package process
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+
+	"connectrpc.com/connect/v2"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
+	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/invocation"
+	"github.com/legrch/netgex/rpc"
+)
+
+// An invented text in the place of a command and its input.
+const private = "fixture-private-command"
+
+type slotStub struct{}
+
+func (slotStub) Host() repo.ConnectorHost        { return repo.ConnectorHost{} }
+func (slotStub) Publication() domain.Publication { return domain.Publication{} }
+func (slotStub) Execution() domain.Execution {
+	return domain.Execution{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "participant", TurnID: "turn", Generation: "2"}
+}
+func (slotStub) Binding() domain.Binding                         { return domain.Binding{} }
+func (slotStub) Sealed() authority.Approval                      { return authority.Approval{} }
+func (slotStub) Routed() bool                                    { return false }
+func (slotStub) Ready() bool                                     { return false }
+func (slotStub) Current(context.Context, func(bool) error) error { return nil }
+func (slotStub) Admit(context.Context, authority.Capability) (capability.Execution, error) {
+	return nil, errors.New("unused")
+}
+
+type routed struct {
+	methods map[string]envelope.Method
+	// built and checked count the owners and the checks that were asked.
+	built, checked int
+	// fails is what the check of the slot answers.
+	fails error
+}
+
+// route are the methods over a root without a command ledger, opened as boot
+// does.
+func route(t *testing.T) *routed {
+	t.Helper()
+	r := &routed{}
+	server := connect.NewServer()
+	New(func() *service.Connector {
+		r.built++
+		return service.NewConnector(service.ConnectorDependencies{Valid: envelope.ValidID})
+	}, slotStub{}, func(context.Context, domain.Execution) error {
+		r.checked++
+		return r.fails
+	}, func(context.Context, capability.Execution, client.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
+		t.Fatal("a command was prepared")
+		return nil, nil, nil
+	}).Register(server)
+	opened, err := rpc.Bind(server, invocation.Name, computerv1connect.ProcessServiceStartProcedure,
+		computerv1connect.ProcessServiceReadProcedure, computerv1connect.ProcessServiceCancelProcedure)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.methods = Methods(opened)
+	return r
+}
+
+var effects = []string{"computer.process.start", "computer.process.cancel"}
+
+var current = wire.ComputerConnectorExecution{OwnerId: "owner", SessionId: "session", TaskId: "task", TaskEpoch: "1", ParticipantId: "participant", TurnId: "turn", Generation: "2"}
+
+func startBody() wire.ComputerConnectorProcessStart {
+	input := private
+	return wire.ComputerConnectorProcessStart{Execution: current, CallId: "call", WorkspaceId: "work", RelativeCwd: ".", Command: private, Stdin: &input}
+}
+
+func readBody() wire.ComputerConnectorProcessRead {
+	return wire.ComputerConnectorProcessRead{Execution: current, CallId: "call", OperationId: "original", Handle: "handle", StdoutOffset: "0", StderrOffset: "0"}
+}
+
+func cancelBody() wire.ComputerConnectorProcessCancel {
+	return wire.ComputerConnectorProcessCancel{Execution: current, CallId: "call", OperationId: "original", Handle: "handle"}
+}
+
+// bodies is one admitted body of every method.
+func bodies() map[string]any {
+	return map[string]any{"computer.process.start": startBody(), "computer.process.read": readBody(), "computer.process.cancel": cancelBody()}
+}
+
+func (r *routed) call(t *testing.T, ctx context.Context, name, operation string, body []byte) (*envelope.Outcome, error) {
+	t.Helper()
+	out, err := r.methods[name].Handle(ctx, envelope.Request{RequestID: "request", OperationID: operation, Body: body})
+	if said, _ := json.Marshal(out); strings.Contains(string(said), private) || err != nil && strings.Contains(err.Error(), private) {
+		t.Fatal(name, "names a command")
+	}
+	return out, err
+}
+
+func encoded(t *testing.T, value any) []byte {
+	t.Helper()
+	raw, err := json.Marshal(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return raw
+}
+
+func operationOf(name string) string {
+	if slices.Contains(effects, name) {
+		return "operation"
+	}
+	return ""
+}
+
+func TestEveryMethodIsServedBesideTheOthers(t *testing.T) {
+	r := route(t)
+	if len(r.methods) != len(bodies()) {
+		t.Fatal(r.methods)
+	}
+	for name := range bodies() {
+		if method := r.methods[name]; !method.Concurrent || wire.RequiresOperationID(name) != slices.Contains(effects, name) {
+			t.Error(name)
+		}
+	}
+}
+
+func TestAnInvalidBodyReachesNoOwner(t *testing.T) {
+	r := route(t)
+	for name, body := range bodies() {
+		other := "operation"
+		if operationOf(name) != "" {
+			other = ""
+		}
+		long := append(encoded(t, body), strings.Repeat(" ", limit)...)
+		for _, tc := range []struct {
+			operation string
+			body      []byte
+		}{{operationOf(name), []byte("{")}, {operationOf(name), []byte(`{}`)}, {operationOf(name), []byte(`[]`)}, {operationOf(name), long}, {other, encoded(t, body)}} {
+			out, err := r.call(t, t.Context(), name, tc.operation, tc.body)
+			if err != nil || out.Status != "refused" || out.Code != "invalid_ingress_request" || r.built != 0 || r.checked != 0 {
+				t.Fatal(name, out, err)
+			}
+		}
+	}
+}
+
+func TestACallerThatLeftReachesNoOwner(t *testing.T) {
+	r := route(t)
+	gone, leave := context.WithCancel(t.Context())
+	leave()
+	for name, body := range bodies() {
+		out, err := r.call(t, gone, name, operationOf(name), encoded(t, body))
+		if out != nil || err != context.Canceled || r.built != 0 || r.checked != 0 {
+			t.Fatal(name, out, err)
+		}
+	}
+}
+
+// The reads and the cancel are checked before their owner; the start hands its
+// check to the owner, which refuses without a ledger before it asks.
+func TestAStaleSlotAndAnUnownedRootRunNothing(t *testing.T) {
+	for _, name := range []string{"computer.process.read", "computer.process.cancel"} {
+		r := route(t)
+		r.fails = authority.Fail("AUTHORITY_EXPIRED", "task-grant")
+		out, err := r.call(t, t.Context(), name, operationOf(name), encoded(t, bodies()[name]))
+		if err != nil || out.Status != "refused" || out.Code != "AUTHORITY_EXPIRED" || r.built != 0 || r.checked != 1 {
+			t.Fatal(name, out, err)
+		}
+		// A method's own cancellation is an unknown outcome of a command.
+		r.fails = context.Canceled
+		out, err = r.call(t, t.Context(), name, operationOf(name), encoded(t, bodies()[name]))
+		if err != nil || out.Status != "unknown" || out.Code != "PROCESS_OUTCOME_UNKNOWN" || r.built != 0 {
+			t.Fatal(name, out, err)
+		}
+	}
+	for name, body := range bodies() {
+		r := route(t)
+		out, err := r.call(t, t.Context(), name, operationOf(name), encoded(t, body))
+		if err != nil || out.Status == "ok" || out.Code == "" || r.built != 1 {
+			t.Fatal(name, out, err)
+		}
+	}
+}

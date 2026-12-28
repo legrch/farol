@@ -1,0 +1,106 @@
+syntax = "proto3";
+
+package farol.computer.v1;
+
+import "computer/v1/mutation.proto";
+import "method/v1/name.proto";
+
+option go_package = "github.com/legrch/farol/gen/computer/v1;computerv1";
+
+// The commands a connector slot serves on its socket, where the launch selected
+// a shell. A command is recorded under its operation ID in the commands' own
+// durable ledger.
+//
+// api/desktop/v1/schema.json decides which bodies are admitted. A message has
+// the name of its shape there, without "Computer", and the same JSON fields.
+//
+// Every method waits for the root and the command's owner.
+service ProcessService {
+  // Starts a command and names the handle its output is read by.
+  rpc Start(ConnectorProcessStart) returns (ConnectorProcessStarted) {
+    option (farol.method.v1.outer_name) = "computer.process.start";
+  }
+  // Reads one window of each output with the state of the command.
+  rpc Read(ConnectorProcessRead) returns (ConnectorProcessResult) {
+    option (farol.method.v1.outer_name) = "computer.process.read";
+  }
+  // Asks a command to end.
+  rpc Cancel(ConnectorProcessCancel) returns (ConnectorProcessCancelled) {
+    option (farol.method.v1.outer_name) = "computer.process.cancel";
+  }
+}
+
+message ConnectorProcessStart {
+  ConnectorExecution execution = 1;
+  string call_id = 2;
+  string workspace_id = 3;
+  string relative_cwd = 4;
+  // Private to the caller: no error or log repeats it, or the input.
+  string command = 5;
+  optional string stdin = 6;
+  bool write = 7;
+}
+
+message ConnectorProcessStarted {
+  ConnectorExecution execution = 1;
+  string call_id = 2;
+  string operation_id = 3;
+  string handle = 4;
+}
+
+message ConnectorProcessRead {
+  ConnectorExecution execution = 1;
+  string call_id = 2;
+  // The operation ID of the start.
+  string operation_id = 3;
+  string handle = 4;
+  // Canonical decimals within the output limit.
+  string stdout_offset = 5;
+  string stderr_offset = 6;
+}
+
+message ConnectorProcessResult {
+  ConnectorExecution execution = 1;
+  string call_id = 2;
+  string operation_id = 3;
+  string handle = 4;
+  string state = 5;
+  optional string supervisor_state = 6;
+  string root_state = 7;
+  bool root_waited = 8;
+  optional uint32 exit_code = 9;
+  uint32 exit_signal = 10;
+  string group_cleanup = 11;
+  string descendant_cleanup = 12;
+  string stdout_base64 = 13;
+  string stderr_base64 = 14;
+  uint64 stdout_offset = 15;
+  uint64 stderr_offset = 16;
+  uint64 stdout_next = 17;
+  uint64 stderr_next = 18;
+  uint64 stdout_bytes = 19;
+  uint64 stderr_bytes = 20;
+  bool output_limit_reached = 21;
+  bool output_drained = 22;
+  bool cancel_requested = 23;
+  bool timed_out = 24;
+  bool authority_lost = 25;
+  optional bool ended_left_running = 26;
+}
+
+message ConnectorProcessCancel {
+  ConnectorExecution execution = 1;
+  string call_id = 2;
+  // The operation ID of the start.
+  string operation_id = 3;
+  string handle = 4;
+}
+
+message ConnectorProcessCancelled {
+  ConnectorExecution execution = 1;
+  string call_id = 2;
+  string operation_id = 3;
+  string handle = 4;
+  string cancel_operation_id = 5;
+  string status = 6;
+}

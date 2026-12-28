@@ -19,6 +19,7 @@ import (
 	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	nativeprocess "github.com/legrch/farol/apps/engine/modules/computer/infra/process"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
+	processrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/process"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )
@@ -503,9 +504,9 @@ func TestConnectorNativeRefusalWirePreservesOnlyClosedReason(t *testing.T) {
 			&processct.Failure{Code: "PROCESS_NATIVE_REFUSED", Outcome: "refused", Retry: "never", NativeRefusalReason: reason},
 			&processsvc.Failure{Code: "PROCESS_NATIVE_REFUSED", NativeRefusalReason: processsvc.NativeRefusalReason(reason)},
 		} {
-			out, e := connectordesktop.ProcessOutcome(nil, err)
-			if e != nil || out.Status != "refused" || out.Code != "PROCESS_NATIVE_REFUSED" || out.NativeRefusalReason != want {
-				t.Fatal(out, e)
+			out := processrpc.ProcessOutcome(err)
+			if out.Status != "refused" || out.Code != "PROCESS_NATIVE_REFUSED" || out.NativeRefusalReason != want {
+				t.Fatal(out)
 			}
 			encoded, _ := json.Marshal(wire.Outcome{Status: out.Status, RequestId: "call", Context: wire.Context{ProfileId: "profile", BackendGeneration: "generation"}, Code: &out.Code, NativeRefusalReason: &out.NativeRefusalReason})
 			if wire.Validate("Outcome", encoded) != nil || strings.Contains(string(encoded), "token=") {
@@ -831,10 +832,7 @@ func TestConnectorProcessWireConstructorFailureBytes(t *testing.T) {
 			tc.lease.Execution = current.Execution
 			lease.Execution = tc.lease
 			_, err := readStoredFixture(s, &lease, physical, request)
-			out, outErr := connectordesktop.ProcessOutcome(nil, err)
-			if outErr != nil {
-				t.Fatal(outErr)
-			}
+			out := processrpc.ProcessOutcome(err)
 			if got := processWireBytes(t, "", out); got != tc.want || store.loads != tc.loads || physical.reads != 0 {
 				t.Fatalf("wire bytes\n got %s\nwant %s (loads %d, reads %d)", got, tc.want, store.loads, physical.reads)
 			}

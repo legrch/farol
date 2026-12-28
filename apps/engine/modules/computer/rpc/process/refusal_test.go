@@ -1,0 +1,35 @@
+package process
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	processct "github.com/legrch/farol/apps/engine/modules/computer/contracts/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+)
+
+func TestProcessOutcomeKeepsClosedCodes(t *testing.T) {
+	for name, tc := range map[string]struct {
+		err                  error
+		status, code, reason string
+	}{
+		"contract":      {&processct.Failure{Code: "PROCESS_HANDLE_MISMATCH", Outcome: "refused"}, "refused", "PROCESS_HANDLE_MISMATCH", ""},
+		"contract-lost": {&processct.Failure{Code: "PROCESS_OUTCOME_UNKNOWN", Outcome: "outcome_unknown"}, "unknown", "PROCESS_OUTCOME_UNKNOWN", ""},
+		"service":       {&service.Failure{Code: "PROCESS_NATIVE_REFUSED", NativeRefusalReason: "bogus"}, "refused", "PROCESS_NATIVE_REFUSED", "unclassified"},
+		"authority":     {authority.Fail("AUTHORITY_EXPIRED", "task-grant"), "refused", "AUTHORITY_EXPIRED", ""},
+		"raw":           {errors.New("raw /private"), "unknown", "PROCESS_OUTCOME_UNKNOWN", ""},
+	} {
+		out, err := refusal(tc.err)
+		if err != nil || out.Status != tc.status || out.Code != tc.code || out.NativeRefusalReason != tc.reason {
+			t.Fatal(name, out, err)
+		}
+	}
+	if out, err := refusal(errRequest); err != nil || out.Code != "invalid_ingress_request" {
+		t.Fatal(out, err)
+	}
+	if out, err := refusal(ended(&struct{}{})); out != nil || err != context.Canceled {
+		t.Fatal(out, err)
+	}
+}
