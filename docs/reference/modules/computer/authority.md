@@ -287,9 +287,9 @@ Go, and a restart reads the stop from the same journal.
 
 ## The desktop's facts
 
-`app/services/host` holds, in memory, what only the desktop knows, and
-`desktop/host` serves it and answers `Admissions`, `StartDesktop` and
-`ResumeDesktop` from it. `serve` composes it. `host/facts.ts` of the desktop is the
+`app/services/host` holds, in memory, what only the desktop knows,
+`rpc/host` serves it, and `desktop/host` answers `Admissions`, `StartDesktop`
+and `ResumeDesktop` from it. `serve` composes it. `host/facts.ts` of the desktop is the
 one place that measures and pushes: before the first owner's command, on each
 change, and at Quit and before an installed update goes on, where it waits for
 the answer. Quit waits at most two seconds and then stops the connector all the

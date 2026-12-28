@@ -6,9 +6,11 @@ import (
 	"connectrpc.com/connect/v2"
 	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 	custodyapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
+	hostapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/host"
 	checkrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/check"
 	custodyrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/custody"
 	evidencerpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/evidence"
+	hostrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/host"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -61,6 +63,21 @@ func Check(owner *connectorsvc.ConnectionCheckOwner) invocation.Group {
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{checkrpc.Methods(opened)}
+		},
+	}
+}
+
+// Host is the facts the desktop pushes, where this launch has their owner.
+func Host(facts *hostapp.Service) invocation.Group {
+	return invocation.Group{
+		Register: func(server *connect.Server) { hostrpc.New(facts).Register(server) },
+		Procedures: []string{
+			computerv1connect.HostServicePushProcedure,
+			computerv1connect.HostServiceEnterProcedure,
+			computerv1connect.HostServiceLeaveProcedure,
+		},
+		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
+			return []map[string]envelope.Method{envelope.When(facts != nil, func() map[string]envelope.Method { return hostrpc.Methods(opened) })}
 		},
 	}
 }

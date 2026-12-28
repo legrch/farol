@@ -1,3 +1,5 @@
+// Package host is what the Computer module's own owners ask of the facts that
+// only the desktop knows.
 package host
 
 import (

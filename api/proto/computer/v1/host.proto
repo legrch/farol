@@ -1,0 +1,80 @@
+syntax = "proto3";
+
+package farol.computer.v1;
+
+import "method/v1/name.proto";
+
+option go_package = "github.com/legrch/farol/gen/computer/v1;computerv1";
+
+// The facts only the desktop knows: one call pushes them whole, two enter and
+// leave a task or an edit. Each effect is made once for its operation ID.
+//
+// api/desktop/v1/schema.json decides which bodies are admitted. A message has
+// the name of its shape there, without "Computer", and the same JSON fields.
+//
+// The calls are served one after another.
+service HostService {
+  // Replaces the facts, unless their counter is not newer.
+  rpc Push(DesktopFactsRequest) returns (DesktopFactsResponse) {
+    option (farol.method.v1.outer_name) = "computer.desktop.facts";
+  }
+  // Begins a task or an edit under its operation.
+  rpc Enter(DesktopEnterRequest) returns (DesktopEnterResponse) {
+    option (farol.method.v1.outer_name) = "computer.desktop.enter";
+  }
+  // Ends one. Leaving an unknown one is no error.
+  rpc Leave(DesktopLeaveRequest) returns (DesktopLeaveResponse) {
+    option (farol.method.v1.outer_name) = "computer.desktop.leave";
+  }
+}
+
+message DesktopTunnelExecutable {
+  string path = 1;
+  string sha256 = 2;
+}
+
+message DesktopResources {
+  string executable = 1;
+  string directory = 2;
+  // A private copy of the installed image, checked again before each use.
+  bool pinned = 3;
+  optional string digest = 4;
+  // HOME of the tunnel client. Without it and temp nothing is started.
+  optional string home = 5;
+  // TMPDIR of the tunnel client.
+  optional string temp = 6;
+  // The tunnel client this app carries, absent only where a test fixture
+  // chooses one.
+  DesktopTunnelExecutable client = 7;
+  // The runtime identity a folder check records, absent for an offline one.
+  optional string runtime = 8;
+}
+
+message DesktopFactsRequest {
+  uint64 counter = 1;
+  bool quit = 2;
+  bool update = 3;
+  bool agent = 4;
+  bool configuring = 5;
+  bool fresh = 6;
+  DesktopResources resources = 7;
+}
+
+message DesktopFactsResponse {
+  bool applied = 1;
+}
+
+message DesktopEnterRequest {
+  string kind = 1;
+  string operation_id = 2;
+}
+
+message DesktopEnterResponse {
+  string admission = 1;
+}
+
+message DesktopLeaveRequest {
+  string operation_id = 1;
+}
+
+message DesktopLeaveResponse {}

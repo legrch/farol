@@ -321,11 +321,6 @@ func (r *nativeRuntime) releaseStore() error {
 	return lifetime.Owned(r.store, (*accessrepo.Store).Close)()
 }
 
-// factsMethods is the route of the facts the desktop pushes.
-func (r *connectionOwners) factsMethods() map[string]envelope.Method {
-	return envelope.When(r.desktopFacts != nil, func() map[string]envelope.Method { return hostdesktop.Methods(r.desktopFacts) })
-}
-
 // An update and a relaunch start an engine while the one before still ends.
 
 // predecessorPatience is how long a start waits for the engine before it, for

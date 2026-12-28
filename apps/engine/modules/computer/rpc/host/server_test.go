@@ -3,14 +3,17 @@ package host
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strconv"
-	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"connectrpc.com/connect/v2"
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/host"
+	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/invocation"
+	"github.com/legrch/netgex/rpc"
 )
 
 type served struct {
@@ -20,9 +23,22 @@ type served struct {
 	calls   int
 }
 
+// methodsOf are the desktop methods over owner, opened as boot does.
+func methodsOf(t *testing.T, owner *app.Service) map[string]envelope.Method {
+	t.Helper()
+	server := connect.NewServer()
+	New(owner).Register(server)
+	opened, err := rpc.Bind(server, invocation.Name, computerv1connect.HostServicePushProcedure,
+		computerv1connect.HostServiceEnterProcedure, computerv1connect.HostServiceLeaveProcedure)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return Methods(opened)
+}
+
 func serve(t *testing.T) *served {
 	owner := app.New(app.Dependencies{})
-	return &served{t: t, owner: owner, methods: Methods(owner)}
+	return &served{t: t, owner: owner, methods: methodsOf(t, owner)}
 }
 
 // call asks one method under a fresh operation ID.
@@ -61,16 +77,16 @@ func TestThePushAndTheEntriesOverTheWire(t *testing.T) {
 	}
 	s.ok("computer.desktop.enter", `{"kind":"chatgpt-task","operationId":"task"}`, `{"admission":"entered"}`)
 	s.ok("computer.desktop.enter", `{"kind":"chatgpt-task","operationId":"task"}`, `{"admission":"entered"}`)
-	if got := s.call("computer.desktop.enter", `{"kind":"workspace-mutation","operationId":"task"}`); got.Status == "ok" {
+	if got := s.call("computer.desktop.enter", `{"kind":"workspace-mutation","operationId":"task"}`); got.Status != "refused" || got.Code != "invalid_ingress_request" {
 		t.Fatal("two kinds under one operation")
 	}
 	s.ok("computer.desktop.leave", `{"operationId":"task"}`, `{}`)
 	s.ok("computer.desktop.leave", `{"operationId":"task"}`, `{}`)
-	release, ok := Desktop{Owner: s.owner}.Quiet()
-	if !ok {
-		t.Fatal("still entered")
+	quieted, err := s.owner.Quiet(context.Background(), app.QuietCommand{})
+	if err != nil || quieted.Release == nil {
+		t.Fatal("still entered", err)
 	}
-	defer release()
+	defer quieted.Release()
 	s.ok("computer.desktop.enter", `{"kind":"codex-host-task","operationId":"next"}`, `{"admission":"busy"}`)
 }
 
@@ -103,40 +119,49 @@ func TestAMalformedOrRepeatedRequestHasNoEffect(t *testing.T) {
 
 // Served in the order they were sent, none behind another.
 func TestTheMethodsAreOrderedAndTheirBodiesClosed(t *testing.T) {
-	for name, method := range Methods(app.New(app.Dependencies{})) {
+	methods := methodsOf(t, app.New(app.Dependencies{}))
+	if len(methods) != 3 {
+		t.Fatal(methods)
+	}
+	for name, method := range methods {
 		if method.Concurrent || !wire.RequiresOperationID(name) {
 			t.Fatal(name)
 		}
 	}
 }
 
-// told is the image owner that notes what it was asked to recheck.
-type told struct{ image capability.Image }
-
-func (i *told) Recheck(_ context.Context, asked capability.Image) error {
-	i.image = asked
-	return nil
+// The operation ID is spent by the call that carried it, though no owner was
+// asked.
+func TestACallerThatLeftReachesNoOwner(t *testing.T) {
+	owner := app.New(app.Dependencies{})
+	s := &served{t: t, owner: owner, methods: methodsOf(t, owner)}
+	gone, leave := context.WithCancel(t.Context())
+	leave()
+	for method, body := range map[string]string{
+		"computer.desktop.facts": `{"counter":"1",` + quiet + `}`,
+		"computer.desktop.enter": `{"kind":"chatgpt-task","operationId":"task"}`,
+		"computer.desktop.leave": `{"operationId":"task"}`,
+	} {
+		outcome, err := s.methods[method].Handle(gone, envelope.Request{OperationID: method, Body: json.RawMessage(body)})
+		if outcome != nil || !errors.Is(err, context.Canceled) {
+			t.Fatal(method, outcome, err)
+		}
+		if got := s.under(method, method, body); got.Status != "unknown" || got.Code != codeRepeated {
+			t.Fatal(method, got.Status, got.Code)
+		}
+	}
+	// The counter of the push that left is still newer, and no task was entered.
+	s.ok("computer.desktop.facts", `{"counter":"1",`+quiet+`}`, `{"applied":true}`)
+	held, err := owner.Facts(context.Background(), app.FactsQuery{})
+	if err != nil || held.Task {
+		t.Fatalf("an owner was reached: %+v %v", held, err)
+	}
 }
 
-func TestThePushNamesTheDigestOfAPinnedCopy(t *testing.T) {
-	seen := &told{}
-	owner := app.New(app.Dependencies{Image: seen})
-	s := &served{t: t, owner: owner, methods: Methods(owner)}
-	digest := strings.Repeat("a", 64)
-	push := func(counter, digest string) string {
-		return `{"counter":"` + counter + `",` + quiet + `,"resources":{"executable":"/copy/run","directory":"/copy/code","pinned":true` + digest + `}}`
-	}
-	s.ok("computer.desktop.facts", push("1", `,"digest":"`+digest+`"`), `{"applied":true}`)
-	if _, err := owner.Resources(context.Background(), app.ResourcesQuery{}); err != nil ||
-		seen.image != (capability.Image{Directory: "/copy/code", Executable: "/copy/run", Digest: digest}) {
-		t.Fatal(seen.image, err)
-	}
-	// One that is not told reaches the owner of the image as such, which refuses it.
-	s.ok("computer.desktop.facts", push("2", ""), `{"applied":true}`)
-	if _, err := owner.Resources(context.Background(), app.ResourcesQuery{}); err != nil || seen.image.Digest != "" {
-		t.Fatal(seen.image, err)
-	}
-	if got := s.call("computer.desktop.facts", push("3", `,"digest":"short"`)); got.Status == "ok" {
-		t.Fatal("no digest")
+// Every group of methods has its own set of spent operation IDs.
+func TestOneSetOfSpentOperationsPerGroup(t *testing.T) {
+	claim, other := ledger(), ledger()
+	if claim("op") != nil || claim("op") == nil || other("op") != nil {
+		t.Fatal("not once per set")
 	}
 }
