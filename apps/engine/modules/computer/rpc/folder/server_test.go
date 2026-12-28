@@ -108,18 +108,25 @@ const shownState = `"state":{"sequence":"4","served":"none"}`
 // served are the methods over owner, opened as boot does.
 func served(t *testing.T, owner *recorder) map[string]envelope.Method {
 	t.Helper()
+	return servedOver(t, owner, owner, owner.enter)
+}
+
+// servedOver has its commands and its entry of an edit apart from what else
+// owner holds.
+func servedOver(t *testing.T, folders Commands, owner *recorder, enter func(string) (func(), bool)) map[string]envelope.Method {
+	t.Helper()
 	// An answer has one of the three statuses.
 	if owner.outcome == (service.Outcome{}) {
 		owner.outcome.Status = service.Done
 	}
 	server := connect.NewServer()
-	New(owner, func(ctx context.Context) (*computerv1.SettingsState, error) {
+	New(folders, func(ctx context.Context) (*computerv1.SettingsState, error) {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
 		owner.reads++
 		return &computerv1.SettingsState{Sequence: "4", Served: "none"}, owner.lost
-	}, Admissions{Facts: func() service.Facts { return owner.facts }, Reserve: owner.reserve, Enter: owner.enter}).Register(server)
+	}, Admissions{Facts: func() service.Facts { return owner.facts }, Reserve: owner.reserve, Enter: enter}).Register(server)
 	opened, err := rpc.Bind(server, invocation.Name,
 		computerv1connect.FolderServiceDiscardProcedure, computerv1connect.FolderServicePickProcedure,
 		computerv1connect.FolderServiceCheckProcedure, computerv1connect.FolderServiceWithdrawProcedure,

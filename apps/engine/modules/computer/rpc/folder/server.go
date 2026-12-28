@@ -6,6 +6,7 @@ package folder
 
 import (
 	"context"
+	"sync"
 
 	"connectrpc.com/connect/v2"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
@@ -55,11 +56,13 @@ type Server struct {
 	// state is the settings document as its owner now shows it.
 	state    func(context.Context) (*computerv1.SettingsState, error)
 	admitted Admissions
+	// editing is held by the one edit that may be entered.
+	editing sync.Mutex
 }
 
 // New returns the server over folders, whose answers carry what state reads.
 func New(folders Commands, state func(context.Context) (*computerv1.SettingsState, error), admitted Admissions) *Server {
-	return &Server{folders, state, admitted}
+	return &Server{folders: folders, state: state, admitted: admitted}
 }
 
 // Register puts the methods on server. That publishes none: boot lists the

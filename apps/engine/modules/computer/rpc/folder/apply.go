@@ -15,16 +15,23 @@ var applying = invocation.Call[wire.FolderApplyRequest, *computerv1.FolderMutati
 }
 
 // Apply makes the previewed edit, entered beside the desktop's tasks. Where it
-// is not entered nothing is asked of the owner of the folders.
+// is not entered nothing is asked of the owner of the folders. A second edit is
+// refused before it is entered, as its owner would refuse it: one operation is
+// one entry, so a repeated request would end the entry of the edit under way.
 func (s *Server) Apply(ctx context.Context, in *computerv1.FolderApplyRequest) (*computerv1.FolderMutationAnswer, error) {
 	call, done, err := bounded(ctx, in.GetDeadlineMillis())
 	if err != nil {
 		return nil, err
 	}
 	defer done()
+	busy := service.Outcome{Status: service.Refused, Code: rules.CodeInProgress}
+	if !s.editing.TryLock() {
+		return s.mutated(ctx, busy, nil)
+	}
+	defer s.editing.Unlock()
 	leave, entered := s.admitted.Enter(in.GetOperationId())
 	if !entered {
-		return s.mutated(ctx, service.Outcome{Status: service.Refused, Code: rules.CodeInProgress}, nil)
+		return s.mutated(ctx, busy, nil)
 	}
 	defer leave()
 	result, err := s.folders.Apply(call, service.ApplyCommand{Facts: s.admitted.Facts(), OperationID: in.GetOperationId(),
