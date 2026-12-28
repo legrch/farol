@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
+	hostsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/host"
 	startsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
 	"github.com/legrch/farol/pkg/profile"
 
@@ -14,6 +15,7 @@ import (
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	browsesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
 	custodysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
+	deliverysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/delivery"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
@@ -22,8 +24,6 @@ import (
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/command/launch"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
-	folderdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/folder"
-	hostdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/host"
 	policydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/policy"
 	selftestdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/selftest"
 	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
@@ -115,7 +115,7 @@ func (r *nativeRuntime) startDocument(ctx context.Context, area *settingsArea, d
 		// An owed publication is made under the reservation, which the owner of
 		// the authority takes once it is composed; before that it is refused.
 		Hold: func(ctx context.Context) (func(), bool) { return r.reserving.HoldSettled(ctx) }, Now: time.Now,
-		BuildID: r.buildID, Work: hostdesktop.Desktop{Owner: r.desktopFacts}.Work,
+		BuildID: r.buildID, Work: hostsvc.Desktop{Owner: r.desktopFacts}.Work,
 		Publication: func(ctx context.Context) (func(), string) { return r.reserving.HoldPublication(ctx) },
 		// A settled read of the settings waits for a change under way too.
 		Changing: func() bool { return r.reserving.Held(context.Background()) }})
@@ -298,8 +298,8 @@ func (c folderConnector) Running() bool {
 // takes their edit, and retirement freezes it; elsewhere an edit is refused
 // before anything is saved.
 func (r *nativeRuntime) startFolders(area *settingsArea, directory string) error {
-	published := folderdesktop.Published{Root: r.ingress.root, Native: r.ingress.native, Clock: r.ingress.publicationClock}
-	edits, err := folderdesktop.EditsOf(r.mutations, folderdesktop.Slots{Settings: area.writer,
+	published := publication.Folders{Root: r.ingress.root}
+	edits, err := deliverysvc.NewFolders(r.mutations, settingssvc.Deliveries{Settings: area.writer,
 		Scope: settings.Scope{ProfileID: area.launch.Profile.ProfileID, OwnerID: area.launch.OwnerID}}, published)
 	if err != nil {
 		return err
@@ -307,7 +307,7 @@ func (r *nativeRuntime) startFolders(area *settingsArea, directory string) error
 	r.settingsDelivery = edits.Delivery
 	commands := foldersvc.New(foldersvc.Dependencies{
 		Records: settingssvc.Folders{Settings: area.writer}, Roots: folderrepo.Roots{},
-		Browser: folderdesktop.Browse{Open: published.Open}, Edits: edits,
+		Browser: browsesvc.Folders{Publication: published, Native: r.ingress.native, Clock: r.ingress.publicationClock}, Edits: edits,
 		// The desktop's own journal of the edits it admitted before this core did.
 		Journal:   folderrepo.Journal{Root: filepath.Join(directory, "workspace-mutations")},
 		Connector: folderConnector{r}, BuildID: r.buildID, Home: area.launch.Home, Now: time.Now,

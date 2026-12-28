@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 	markers "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
 )
@@ -17,27 +16,27 @@ type noHistory struct{}
 func (noHistory) Preserve(context.Context) (bool, error) { return false, nil }
 
 // lifetimes are two owners of one launch root, as two lifetimes of the core.
-func lifetimes(t *testing.T) (first, second Owner) {
+func lifetimes(t *testing.T) (first, second Launch) {
 	t.Helper()
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	owner := func() Owner {
+	owner := func() Launch {
 		files, err := markers.New(filepath.Join(root, "launch"))
 		if err != nil {
 			t.Fatal(err)
 		}
-		service, err := app.New(files, noHistory{})
+		service, err := New(files, noHistory{})
 		if err != nil {
 			t.Fatal(err)
 		}
-		return Owner{Custody: service}
+		return Launch{Owner: service}
 	}
 	return owner(), owner()
 }
 
-func begin(t *testing.T, o Owner) capability.StartRevision {
+func begin(t *testing.T, o Launch) capability.StartRevision {
 	t.Helper()
 	revision, err := o.BeginStop(context.Background())
 	if err != nil {

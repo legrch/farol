@@ -16,12 +16,12 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	ports "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	authorityapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
+	browseapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
 	folderapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	publicationapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	resumeapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/resume"
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
-	"github.com/legrch/farol/apps/engine/modules/computer/desktop/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -334,7 +334,7 @@ func (digested) ApprovalDigest(authority.Approval) (string, error) {
 
 // expiring publishes the approval of the folder, a minute from its end, so that
 // the next read renews it.
-func expiring(t *testing.T, a *around, generation uint64) (folder.Published, *lossy) {
+func expiring(t *testing.T, a *around, generation uint64) (browseapp.Folders, *lossy) {
 	t.Helper()
 	ctx := context.Background()
 	base, err := filepath.EvalSymlinks(t.TempDir())
@@ -380,7 +380,8 @@ func expiring(t *testing.T, a *around, generation uint64) (folder.Published, *lo
 		}}); err != nil {
 		t.Fatal(err)
 	}
-	return folder.Published{Root: root, Native: filesystem.New(a.root), Clock: func() port.Clock { return accessrepo.Clock{} }}, store
+	return browseapp.Folders{Publication: publicationapp.Folders{Root: root}, Native: filesystem.New(a.root),
+		Clock: func() port.Clock { return accessrepo.Clock{} }}, store
 }
 
 // counted is the folder check with what it answered.
@@ -433,9 +434,9 @@ func TestARenewalThatWasNotReadBackIsUnknownToTheResume(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			published, store := expiring(t, a, state.Computer.Generation)
+			browser, store := expiring(t, a, state.Computer.Generation)
 			folders, _ = foldersOver(a, func(deps *folderapp.Dependencies) {
-				*deps = folderapp.Dependencies{Records: records, Roots: repo.Roots{}, Browser: folder.Browse{Open: published.Open},
+				*deps = folderapp.Dependencies{Records: records, Roots: repo.Roots{}, Browser: browser,
 					Connector: unused{}, BuildID: strings.Repeat("a", 64), Home: "/nonexistent-home", Now: time.Now, WithTimeout: context.WithTimeout}
 			})
 			check, timer := &counted{ResumeFolders: folders}, manual{make(chan time.Time)}

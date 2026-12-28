@@ -267,8 +267,8 @@ No step of a drain may call back into the desktop, so the facts are pushed.
 - `Closed`, `AgentActive` and the connector's `Unresolved` answer from memory,
   without a lock: a drain asks them inside the settings turn.
 
-Two adapters of the composition are there. `Owner` of `desktop/lifecycle` answers
-`ExecutionLifecycle` over the Go lifecycle owner: a proof counts only where it is
+Two adapters of the composition are there. `Launch` of `app/services/lifecycle`
+answers `ExecutionLifecycle` over the Go lifecycle owner: a proof counts only where it is
 of the revision the asker's own Stop answered. `Connector` of `app/services/start`
 answers `ExecutionConnector` over the tunnel owner, the slot, `StartSession` and
 the start owner, whose [one halt](connector.md#one-owner-of-every-stop) stops the
@@ -289,7 +289,7 @@ Go, and a restart reads the stop from the same journal.
 ## The desktop's facts
 
 `app/services/host` holds, in memory, what only the desktop knows,
-`rpc/host` serves it, and `desktop/host` answers `Admissions`, `StartDesktop`
+`rpc/host` serves it, and `Desktop` of that package answers `Admissions`, `StartDesktop`
 and `ResumeDesktop` from it. `serve` composes it. `host/facts.ts` of the desktop is the
 one place that measures and pushes: before the first owner's command, on each
 change, and at Quit and before an installed update goes on, where it waits for

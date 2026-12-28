@@ -1,4 +1,4 @@
-package folder
+package publication_test
 
 import (
 	"context"
@@ -15,9 +15,10 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	browse "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/delivery"
 	publicationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
-	browsect "github.com/legrch/farol/apps/engine/modules/computer/contracts/browse"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
@@ -35,8 +36,9 @@ func (digested) ApprovalDigest(authority.Approval) (string, error) {
 // publishing is one root's publication over a real access store and one folder
 // on disk.
 type publishing struct {
-	Published
-	store     *accessrepo.Store
+	publicationsvc.Folders
+	native    store.Workspace
+	access    *accessrepo.Store
 	home      string
 	operation int
 }
@@ -78,8 +80,14 @@ func publisher(t *testing.T) *publishing {
 		t.Fatal(err)
 	}
 	native := filesystem.New(home)
-	return &publishing{store: store, home: home,
-		Published: Published{Root: root, Native: native, Clock: func() port.Clock { return accessrepo.Clock{} }}}
+	return &publishing{access: store, home: home, native: native, Folders: publicationsvc.Folders{Root: root}}
+}
+
+var ticking = func() port.Clock { return accessrepo.Clock{} }
+
+// browser is the folder commands' reading over this publication.
+func (p *publishing) browser() browse.Folders {
+	return browse.Folders{Publication: p.Folders, Native: p.native, Clock: ticking}
 }
 
 // publish withdraws the fence and publishes the folder at generation, for life.
@@ -124,12 +132,17 @@ func (p *publishing) withdraw(t *testing.T) {
 
 func (p *publishing) revision(t *testing.T) uint64 {
 	t.Helper()
-	status, err := p.store.Status(context.Background())
+	status, err := p.access.Status(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
 	return status.Revision
 }
+
+const (
+	folderA = "00000000-0000-4000-8000-000000000001"
+	edited  = "00000000-0000-4000-8000-0000000000ee"
+)
 
 func code(err error) string {
 	var failure *rules.Failure
@@ -149,7 +162,7 @@ var listing = capability.FolderScope{Generation: 7, WorkspaceID: folderA, Relati
 func TestAFolderIsReadUnderThePublicationOfItsGeneration(t *testing.T) {
 	ctx := context.Background()
 	p := publisher(t)
-	browse := Browse{Open: p.Open}
+	browse := p.browser()
 	if _, err := browse.List(ctx, listing); code(err) != unavailable {
 		t.Fatal("nothing published", err)
 	}
@@ -158,7 +171,7 @@ func TestAFolderIsReadUnderThePublicationOfItsGeneration(t *testing.T) {
 	if err != nil || len(found.Entries) == 0 {
 		t.Fatal(found, err)
 	}
-	receipt, err := p.Publication(ctx, 7)
+	receipt, err := p.Published(ctx, 7)
 	if err != nil || receipt.Generation != "7" || receipt.PublishOperationID != "publish-1" {
 		t.Fatal(receipt, err)
 	}
@@ -176,13 +189,20 @@ func TestAFolderIsReadUnderThePublicationOfItsGeneration(t *testing.T) {
 	if _, err := browse.List(ctx, other); code(err) != unavailable {
 		t.Fatal("withdrawn", err)
 	}
-	if receipt, err := p.Publication(ctx, 8); !errors.Is(err, capability.EditUnsent) {
+	if receipt, err := p.Published(ctx, 8); !refusal(err) {
 		t.Fatal("a withdrawn receipt for an edit", receipt, err)
 	}
 }
 
-// The contract is of the receipt it was opened for, not of whatever is
-// published when it is used.
+// refusal reports the proof that nothing happened, on which an edit is told as
+// unsent.
+func refusal(err error) bool {
+	var failure *rules.Failure
+	return errors.As(err, &failure) && !failure.Unknown
+}
+
+// The lease is of the receipt it was taken for, not of whatever is published
+// when it is used.
 func TestAPublicationWithdrawnAfterTheOpenReadsNothing(t *testing.T) {
 	ctx := context.Background()
 	for name, change := range map[string]func(*publishing){
@@ -191,13 +211,17 @@ func TestAPublicationWithdrawnAfterTheOpenReadsNothing(t *testing.T) {
 	} {
 		p := publisher(t)
 		p.publish(t, 7, time.Hour)
-		contract, err := p.Open(ctx, 7)
+		receipt, err := p.Published(ctx, 7)
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		lease, err := p.Lease(ctx, receipt)
 		if err != nil {
 			t.Fatal(name, err)
 		}
 		change(p)
-		same := Browse{Open: func(context.Context, uint64) (*browsect.Contract, error) { return contract, nil }}
-		if found, err := same.List(ctx, listing); err == nil {
+		same := browse.New(lease, p.native, ticking())
+		if found, err := same.List(ctx, browse.ListQuery{WorkspaceID: folderA, RelativePath: "."}); err == nil {
 			t.Error(name, found.Entries)
 		}
 	}
@@ -209,15 +233,15 @@ func TestAnExpiringApprovalIsRenewedBeforeTheRead(t *testing.T) {
 	p.publish(t, 7, time.Minute)
 	before := p.revision(t)
 	// A look for an edit renews nothing: the mutation owner renews itself.
-	if _, err := p.Publication(ctx, 7); err != nil || p.revision(t) != before {
+	if _, err := p.Published(ctx, 7); err != nil || p.revision(t) != before {
 		t.Fatal(err, p.revision(t))
 	}
 	other := listing
 	other.Generation = 6
-	if _, err := (Browse{Open: p.Open}).List(ctx, other); code(err) != unavailable || p.revision(t) != before {
+	if _, err := p.browser().List(ctx, other); code(err) != unavailable || p.revision(t) != before {
 		t.Fatal("renewed for a generation nobody published", err, p.revision(t))
 	}
-	if _, err := (Browse{Open: p.Open}).List(ctx, listing); err != nil || p.revision(t) != before+1 {
+	if _, err := p.browser().List(ctx, listing); err != nil || p.revision(t) != before+1 {
 		t.Fatal(err, p.revision(t))
 	}
 }
@@ -227,15 +251,16 @@ func TestWhatTheOwnerCannotSayStaysUnknown(t *testing.T) {
 	ctx := context.Background()
 	p := publisher(t)
 	p.publish(t, 7, time.Hour)
-	dispatched := Edits{Delivery: &delivery.Delivery{}, Publication: p.Publication}
+	dispatched := delivery.Folders{Delivery: &delivery.Delivery{}, Publication: p.Folders}
 	edit := capability.FolderEdit{OperationID: edited, Generation: 6, WorkspaceID: folderA}
 	if _, err := dispatched.Apply(ctx, edit); !errors.Is(err, capability.EditUnsent) {
 		t.Fatal("refused before anything was saved", err)
 	}
-	if _, err := (Published{}).Publication(ctx, 7); !errors.Is(err, capability.EditUnsent) {
+	absent := delivery.Folders{Delivery: &delivery.Delivery{}, Publication: publicationsvc.Folders{}}
+	if _, err := absent.Apply(ctx, edit); !errors.Is(err, capability.EditUnsent) {
 		t.Fatal(err)
 	}
-	if _, err := (Browse{Open: Published{}.Open}).List(ctx, listing); code(err) != unavailable {
+	if _, err := (browse.Folders{Publication: publicationsvc.Folders{}, Native: p.native, Clock: ticking}).List(ctx, listing); code(err) != unavailable {
 		t.Fatal(err)
 	}
 	if _, err := p.Root.Poison(ctx, publicationsvc.PoisonCommand{}); err != nil {
@@ -245,7 +270,7 @@ func TestWhatTheOwnerCannotSayStaysUnknown(t *testing.T) {
 	if _, err := dispatched.Apply(ctx, edit); err == nil || errors.Is(err, capability.EditUnsent) {
 		t.Fatal("an unknown root", err)
 	}
-	if _, err := (Browse{Open: p.Open}).List(ctx, listing); code(err) != "unknown "+rules.CodeReadFailed {
+	if _, err := p.browser().List(ctx, listing); code(err) != "unknown "+rules.CodeReadFailed {
 		t.Fatal(err)
 	}
 }
@@ -256,7 +281,7 @@ func TestAnExcludedPathIsToldAsOne(t *testing.T) {
 	ctx := context.Background()
 	p := publisher(t)
 	p.publish(t, 7, time.Hour, "private")
-	browse := Browse{Open: p.Open}
+	browse := p.browser()
 	read := func(at capability.FolderScope) map[string]error {
 		_, inspected := browse.Inspect(ctx, at)
 		_, listed := browse.List(ctx, at)

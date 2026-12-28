@@ -2368,7 +2368,7 @@ async function native(selected, inputs, report, save) {
                 "apps/engine/modules/computer/rpc/folder/server.go",
                 "apps/engine/modules/computer/rpc/folder/apply.go",
                 "apps/engine/modules/computer/rpc/folder/observe.go",
-                "apps/engine/modules/computer/desktop/folder/delivery.go",
+                "apps/engine/modules/computer/app/services/settings/slot.go",
                 "apps/engine/modules/computer/app/services/folder/edit.go",
                 "apps/engine/modules/computer/app/services/folder/observe.go",
                 "apps/engine/modules/computer/app/services/edit/bound.go",

@@ -30,9 +30,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
-	launch "github.com/legrch/farol/apps/engine/modules/computer/desktop/lifecycle"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
@@ -744,12 +744,12 @@ func spelled(t *testing.T, approval any) map[string]any {
 // overlapped is the launch root's owner; begun runs once a change's Stop of the
 // lifecycle has answered, and only the first time.
 type overlapped struct {
-	launch.Owner
+	lifecycle.Launch
 	begun func()
 }
 
 func (o *overlapped) BeginStop(ctx context.Context) (capability.StartRevision, error) {
-	revision, err := o.Owner.BeginStop(ctx)
+	revision, err := o.Launch.BeginStop(ctx)
 	if begun := o.begun; begun != nil {
 		o.begun = nil
 		begun()
@@ -769,7 +769,7 @@ func TestAnOwnerStopOverlappingAStoppedChange(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ctx := context.Background()
 		d := open(t, plan{}, text)
-		lifetime := &overlapped{Owner: launchRoot(t, d.root)}
+		lifetime := &overlapped{Launch: launchRoot(t, d.root)}
 		idle := over(d, lifetime, tunnel{d: d}, session{d: d})
 		stops := idle.Starts.(starts).Service
 		changes := service.New(service.Dependencies{Records: owner.Authorities{Settings: d.owner}, Stops: d,
