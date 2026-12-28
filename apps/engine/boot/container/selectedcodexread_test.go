@@ -31,6 +31,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -465,18 +466,18 @@ func TestSelectedCodexReadRouteDoesNotRaceTheOpenTail(t *testing.T) {
 func TestTaskHandoffIsRegisteredOnlyWhereTheLaunchTurnedItOn(t *testing.T) {
 	reads := []string{"task.handoff.catalogue", "task.handoff.list", "task.handoff.operation", "task.handoff.result", "task.handoff.status"}
 	for name, c := range map[string]struct {
-		rights delegation.HandoffRights
+		rights tasklaunch.HandoffRights
 		want   []string
 	}{
 		"off":           {},
-		"control alone": {rights: delegation.HandoffRights{Control: true}},
-		"see":           {delegation.HandoffRights{See: true}, reads},
-		"control":       {delegation.HandoffRights{See: true, Control: true}, slices.Sorted(slices.Values(append([]string{"task.handoff.create", "task.handoff.message", "task.handoff.continue", "task.handoff.stop"}, reads...)))},
+		"control alone": {rights: tasklaunch.HandoffRights{Control: true}},
+		"see":           {tasklaunch.HandoffRights{See: true}, reads},
+		"control":       {tasklaunch.HandoffRights{See: true, Control: true}, slices.Sorted(slices.Values(append([]string{"task.handoff.create", "task.handoff.message", "task.handoff.continue", "task.handoff.stop"}, reads...)))},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s, _, endpoint, opened := selectedReadConnectorWith(t, func(s *computerConnector, _ *taskReadSourceFixture) {
 				tasks := &taskArea{lifetime: context.Background(), owned: &owners{ingress: s.root},
-					read: delegation.ReadLaunch{HostID: "codex", TrustedTemp: t.TempDir(), Handoff: c.rights}}
+					read: tasklaunch.Read{HostID: "codex", TrustedTemp: t.TempDir(), Handoff: c.rights}}
 				s.root.handoff = tasks.handoff(nil)
 			})
 			handoff := func(methods map[string]envelope.Method) (named []string) {
@@ -507,7 +508,7 @@ func TestTaskHandoffIsRegisteredOnlyWhereTheLaunchTurnedItOn(t *testing.T) {
 // connector, the connector has neither method, and the end of the run ends what
 // only the owner opened.
 func TestTaskOwnerMethodsNeedNoRightOfTheConnector(t *testing.T) {
-	for name, rights := range map[string]delegation.HandoffRights{"off": {}, "see": {See: true}, "control": {See: true, Control: true}} {
+	for name, rights := range map[string]tasklaunch.HandoffRights{"off": {}, "see": {See: true}, "control": {See: true, Control: true}} {
 		t.Run(name, func(t *testing.T) {
 			h := composeHandoff(t, func(h *handoffRun) { h.rights = &rights })
 			// With no child to look at, only a launch that turned it on is unsure.
@@ -631,7 +632,7 @@ type handoffRun struct {
 	// opening, when set, answers instead of the one profile.
 	opening error
 	// rights are the launch's; nil is both.
-	rights *delegation.HandoffRights
+	rights *tasklaunch.HandoffRights
 }
 
 // composeHandoff composes the read and the handoff through the task area, over
@@ -671,11 +672,11 @@ func composeHandoff(t *testing.T, prepare func(*handoffRun)) *handoffRun {
 		if prepare != nil {
 			prepare(h)
 		}
-		rights := delegation.HandoffRights{See: true, Control: true}
+		rights := tasklaunch.HandoffRights{See: true, Control: true}
 		if h.rights != nil {
 			rights = *h.rights
 		}
-		area.compose(h.run, delegation.ReadLaunch{HostID: "codex", TrustedTemp: t.TempDir(), Handoff: rights})
+		area.compose(h.run, tasklaunch.Read{HostID: "codex", TrustedTemp: t.TempDir(), Handoff: rights})
 	})
 	h.source, h.endpoint = f, endpoint
 	h.call = selectedReadTransport(t, endpoint)

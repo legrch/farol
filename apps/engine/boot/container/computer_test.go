@@ -28,7 +28,7 @@ import (
 	updatesvc "github.com/legrch/farol/apps/engine/modules/release/app/services/update"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
 	taskct "github.com/legrch/farol/apps/engine/modules/task/contracts/admission"
-	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
+	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/profile"
 )
@@ -209,7 +209,7 @@ func TestServeAreaGettersKeepOneComponent(t *testing.T) {
 	chats := &chatArea{lifetime: ctx, launch: launch, scope: journal.Scope{ProfileID: peer.ProfileId, BackendGeneration: peer.BackendGeneration}, peer: peer, stores: stores, owned: owned}
 	computers := &computerArea{lifetime: ctx, buildID: "build", launch: launch, peer: peer, stores: stores, owned: owned, files: &filesystem.Policies{}}
 	settings := &settingsArea{lifetime: ctx, launch: launch, peer: peer, stores: stores, computers: computers, owned: owned}
-	tasks := &taskArea{lifetime: ctx, owned: owned, read: delegation.ReadLaunch{HostID: "codex", TrustedTemp: t.TempDir()}}
+	tasks := &taskArea{lifetime: ctx, owned: owned, read: tasklaunch.Read{HostID: "codex", TrustedTemp: t.TempDir()}}
 
 	keptOnce(t, "session", func() (*chatsession.Service, error) { return chats.session(), nil })
 	keptOnce(t, "retirement", func() (*chathandoff.Retirement, error) { return chats.retirement(), nil })

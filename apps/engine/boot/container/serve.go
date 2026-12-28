@@ -43,7 +43,7 @@ import (
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/registry"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
-	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
+	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	desktoplifetime "github.com/legrch/farol/pkg/lifetime"
@@ -109,7 +109,7 @@ type owners struct {
 // NewNativeRuntime composes the native application of one checked launch over
 // its qualified profile, under the build that runs it. A failed composition
 // closes everything it built.
-func NewNativeRuntime(ctx context.Context, launch launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Config], generation, buildID string) (*nativeRuntime, error) {
+func NewNativeRuntime(ctx context.Context, launch launchcommand.Launch[*tasklaunch.Read, *shellinfra.Config], generation, buildID string) (*nativeRuntime, error) {
 	if err := launch.Check(ctx, generation, envelope.ValidID); err != nil {
 		return nil, err
 	}
@@ -131,7 +131,7 @@ func NewNativeRuntime(ctx context.Context, launch launchcommand.Launch[*delegati
 // resource, verifies, wires, starts work or connects two parts; what a step
 // opened is in owners before the next step that can fail. The areas exist only
 // while this runs.
-func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Config], generation string) error {
+func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*tasklaunch.Read, *shellinfra.Config], generation string) error {
 	// wire: the owners of the launch root that the connector and the context
 	// owner share.
 	err := launch.State(r.openLaunchRoot)
@@ -241,7 +241,7 @@ func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*
 		}
 		// wire and connect: the selected Codex read and its offer to the connector,
 		// when the launch selected one.
-		launch.CodexRead.Compose(func(read delegation.ReadLaunch) {
+		launch.CodexRead.Compose(func(read tasklaunch.Read) {
 			tasks.compose(r, read)
 		})
 		// wire: the owner of the live tasks. Nothing is opened until the host asks.

@@ -54,6 +54,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/signature"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/id"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/intent"
+	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/lease"
 	parentpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peer/parent"
 	processpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peer/process"
@@ -294,7 +295,7 @@ type taskArea struct {
 	lifetime context.Context
 	owned    *owners
 	// read is the launch's selection; only a launch that made one asks for it.
-	read delegation.ReadLaunch
+	read tasklaunch.Read
 
 	codex  assembly.Once[taskCodex]
 	shared assembly.Once[*profilesvc.Shared[*TaskProfile]]
@@ -310,7 +311,7 @@ func SelectedCodex(hostID string) (codexclient.ProfileRead, *codexclient.Native)
 
 // compose wires the selected read of a launch and, where it turned it on, the
 // handoff beside it, over one lifetime.
-func (a *taskArea) compose(r *nativeRuntime, read delegation.ReadLaunch) {
+func (a *taskArea) compose(r *nativeRuntime, read tasklaunch.Read) {
 	a.read = read
 	r.codexRead = a.codexRead()
 	r.ingress.codexRead = selectedRead(read.HostID, thread.ReaderFunc(r.ReadSelectedCodex))

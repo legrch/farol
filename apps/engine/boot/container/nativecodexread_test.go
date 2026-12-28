@@ -37,8 +37,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
 	sourcect "github.com/legrch/farol/apps/engine/modules/task/contracts/source"
 	"github.com/legrch/farol/apps/engine/modules/task/contracts/thread"
-	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/scratch"
 	selectionrpc "github.com/legrch/farol/apps/engine/modules/task/rpc/selection"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -154,7 +154,7 @@ func (d *taskScratchDouble) Empty(int) error {
 	return nil
 }
 
-type NativeCodexReadSelection = delegation.ReadLaunch
+type NativeCodexReadSelection = tasklaunch.Read
 
 // codexReadProfiles is the composed selected-read source with its opening
 // scripted and the lifetime it opened observed.
@@ -295,7 +295,7 @@ func TestNativeCodexReadTrustedSelectionAndNilRemainInert(t *testing.T) {
 func TestNativeLaunchWithoutACodexReadComposesNoHandoff(t *testing.T) {
 	r := &nativeRuntime{owners: owners{ingress: &ComputerIngress{}, settings: settingssvc.New(settingssvc.Dependencies{})}}
 	tasks := &taskArea{lifetime: context.Background(), owned: &r.owners}
-	NativeLaunch{}.CodexRead.Compose(func(read delegation.ReadLaunch) {
+	NativeLaunch{}.CodexRead.Compose(func(read tasklaunch.Read) {
 		t.Error("a launch without a selection composed one", read)
 		tasks.compose(r, read)
 	})

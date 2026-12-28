@@ -32,14 +32,14 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/command/launch"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
-	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
+	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/profile"
 )
 
 // Launch is the trusted launch a runtime is composed from.
-type Launch = launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Config]
+type Launch = launchcommand.Launch[*tasklaunch.Read, *shellinfra.Config]
 
 const (
 	// Generation, Host and Child name the first run over a profile.

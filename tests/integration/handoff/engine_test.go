@@ -47,8 +47,8 @@ const (
 // gives. Only these lines differ between the engine of the journeys and the
 // released one.
 var switched = []struct{ file, line, instead string }{
-	{"apps/engine/modules/task/desktop/delegation/launch.go", "import (\n", "import (\n\t\"os\"\n"},
-	{"apps/engine/modules/task/desktop/delegation/launch.go", "TrustedTemp: temp.Value}",
+	{"apps/engine/modules/task/infra/launch/launch.go", "import (\n", "import (\n\t\"os\"\n"},
+	{"apps/engine/modules/task/infra/launch/launch.go", "TrustedTemp: temp.Value}",
 		`TrustedTemp: temp.Value, Handoff: HandoffRights{See: os.Getenv("` + rightsName + `") != "", Control: os.Getenv("` + rightsName + `") == "control"}}`},
 }
 

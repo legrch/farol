@@ -45,7 +45,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
-	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
+	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peer/publication"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/assembly"
@@ -99,7 +99,7 @@ type ComputerIngress struct {
 type computerArea struct {
 	lifetime context.Context
 	buildID  string
-	launch   launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Config]
+	launch   launchcommand.Launch[*tasklaunch.Read, *shellinfra.Config]
 	peer     wire.Context
 	stores   *storageArea
 	owned    *owners
