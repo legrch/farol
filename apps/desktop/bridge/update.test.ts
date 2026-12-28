@@ -567,6 +567,7 @@ type Request = {
   method: string;
   body: Fields;
   timeoutMs: number;
+  operationId: string | undefined;
   reply(value: Outcome): void;
   fail(error: Error): void;
 };
@@ -626,6 +627,7 @@ function pipe(chosen: Fields = {}) {
             method: name.slice("release.update.".length),
             body: body as Fields,
             timeoutMs: options?.timeoutMs ?? 0,
+            operationId: options?.operationId,
             reply,
             fail,
           };
@@ -2091,6 +2093,392 @@ describe("release update driver over a pipe", () => {
     await wire.take("quit");
     await wire.lose();
     await expect(receipt).resolves.toStrictEqual(quitUnknown);
+  });
+
+  const notOpen = outcome({ status: "refused", code: "update_not_open" });
+  const closedThere = outcome({
+    status: "unavailable",
+    code: "update_closed",
+  });
+
+  // The order in which an effect passes: the state it moved, the port, the
+  // question what Go shows since, its answer, and that question again.
+  it("performs an effect before it asks what Go shows, and answers after", async () => {
+    const passed: string[] = [];
+    const wire = pipe({
+      publish: vi.fn(() => {
+        passed.push(`publish, safe ${wire.driver.ownerHandoffSafe()}`);
+      }),
+      skip: vi.fn(async () => {
+        passed.push(`skip, safe ${wire.driver.ownerHandoffSafe()}`);
+        return { ok: true };
+      }),
+    });
+    await wire.ready(choices);
+    expect(wire.driver.ownerHandoffSafe()).toBe(true);
+    const request = wire.client.request;
+    vi.spyOn(wire.client, "request").mockImplementation((name, ...rest) => {
+      passed.push(name.slice("release.update.".length));
+      return request(name, ...rest);
+    });
+    await wire.effect({ effect: "1", kind: "skip", buildId: hex("a") });
+    expect(passed).toStrictEqual([
+      "skip, safe false",
+      "status",
+      "next",
+      "answer",
+    ]);
+    passed.length = 0;
+    await wire.answered("1");
+    expect(passed).toStrictEqual(["status"]);
+    passed.length = 0;
+    await wire.effect({ effect: "2", kind: "publish", view: offered });
+    expect(passed).toStrictEqual([
+      "publish, safe false",
+      "answer",
+      "status",
+      "next",
+    ]);
+  });
+
+  it("keeps a published view over an older answer of what Go shows", async () => {
+    const wire = pipe();
+    await wire.ready(choices);
+    wire.silent = true;
+    void wire.driver.check(true);
+    (await wire.take("check")).reply(ok());
+    await settle();
+    const asked = wire.log.filter((item) => item.method === "status").at(-1)!;
+    await wire.publish("1", offered);
+    asked.reply(ok(atRest(choices)));
+    await settle();
+    expect(wire.driver.snapshot()).toMatchObject(offered);
+  });
+
+  it("takes no rest seen before a move for the present one", async () => {
+    const wire = pipe();
+    await wire.ready(choices);
+    wire.silent = true;
+    void wire.driver.check(true);
+    (await wire.take("check")).reply(ok());
+    await settle();
+    const asked = wire.log.filter((item) => item.method === "status").at(-1)!;
+    // Another command came and went while that question was out.
+    void wire.driver.check(true);
+    (await wire.take("check")).reply(ok());
+    await settle();
+    asked.reply(ok(atRest(choices)));
+    await settle();
+    expect(wire.driver.ownerHandoffSafe()).toBe(false);
+    expect(wire.sent("status").at(-1)).not.toBe(asked);
+    wire
+      .sent("status")
+      .at(-1)!
+      .reply(ok(atRest(choices)));
+    await settle();
+    expect(wire.driver.ownerHandoffSafe()).toBe(true);
+  });
+
+  it("ends where Go says that its updater is lost", async () => {
+    const wire = pipe();
+    await wire.ready(choices);
+    wire.state = atRest({ ...choices, lost: true });
+    void wire.driver.check(true).catch(() => undefined);
+    (await wire.take("check")).reply(ok());
+    await settle();
+    expect(wire.driver.snapshot()).toMatchObject(restart);
+  });
+
+  it("ends a pending command once Go is twice seen at rest, half a second apart", async () => {
+    const wire = pipe();
+    await wire.ready(choices);
+    let ended = false;
+    void wire.driver.check(true).then(() => {
+      ended = true;
+    });
+    const before = wire.sent("status").length;
+    (await wire.take("check")).reply(commandPending);
+    await settle();
+    expect(wire.sent("status")).toHaveLength(before + 1);
+    await vi.advanceTimersByTimeAsync(499);
+    await settle();
+    expect(ended).toBe(false);
+    expect(wire.sent("status")).toHaveLength(before + 1);
+    await vi.advanceTimersByTimeAsync(1);
+    await settle();
+    expect(ended).toBe(true);
+    // The second rest, and what Go shows after the command.
+    expect(wire.sent("status")).toHaveLength(before + 3);
+  });
+
+  it("waits longer after each refusal for backpressure, and gives a command up after five", async () => {
+    const wire = pipe();
+    await wire.ready(choices);
+    const running = wire.driver.check(true);
+    for (const wait of [50, 100, 150, 200]) {
+      const sent = wire.sent("check").length;
+      (await wire.take("check")).reply(refusedForBackpressure);
+      await settle();
+      await vi.advanceTimersByTimeAsync(wait - 1);
+      expect(wire.sent("check")).toHaveLength(sent);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(wire.sent("check")).toHaveLength(sent + 1);
+    }
+    (await wire.take("check")).reply(refusedForBackpressure);
+    await running;
+    expect(wire.sent("check")).toHaveLength(5);
+    // One request asked five times, not five commands.
+    const ids = wire.sent("check").map((item) => item.operationId);
+    expect(ids[0]).toEqual(expect.any(String));
+    expect(new Set(ids).size).toBe(1);
+  });
+
+  it("does not send a command the wire cannot carry", async () => {
+    const wire = pipe();
+    await wire.ready(choices);
+    await wire.driver.restartConfirmed("");
+    expect(wire.sent("confirm")).toHaveLength(0);
+  });
+
+  it("sends the confirmed version, and restarts for the one Go names", async () => {
+    const wire = await holding({
+      restart: vi.fn(async () => ({ status: "accepted" })),
+    });
+    void wire.driver.restartConfirmed("2.0.0");
+    expect((await wire.take("confirm")).body.version).toBe("2.0.0");
+    await wire.effect({
+      effect: "3",
+      kind: "restart",
+      package: named,
+      confirmedVersion: "2.0.0",
+    });
+    expect(wire.ports.restart!.mock.calls).toStrictEqual([
+      [ready, { kind: "interrupt-browser", version: "2.0.0" }],
+    ]);
+  });
+
+  it("rejects a command whose outcome Go does not know, and sends it once", async () => {
+    const wire = pipe();
+    await wire.ready(choices);
+    const rejected = expect(wire.driver.check(true)).rejects.toMatchObject({
+      state: "unknown",
+      code: "update_outcome_unknown",
+    });
+    (await wire.take("check")).reply(
+      outcome({ status: "unknown", code: "update_outcome_unknown" }),
+    );
+    await rejected;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(wire.sent("check")).toHaveLength(1);
+  });
+
+  // Refused, nothing was written; any other end leaves the choice unknown.
+  it.each([
+    [notOpen, "refused", "UNAVAILABLE"],
+    [closedThere, "refused", "UNAVAILABLE"],
+    [
+      outcome({ status: "unavailable", code: "update_busy" }),
+      "unknown",
+      "OUTCOME_UNKNOWN",
+    ],
+    [
+      outcome({ status: "unknown", code: "update_outcome_unknown" }),
+      "unknown",
+      "OUTCOME_UNKNOWN",
+    ],
+    [ok({ status: "other" }), "unknown", "OUTCOME_UNKNOWN"],
+  ])("says what became of a choice from Go's reply, %#", async (...row) => {
+    const [reply, status, code] = row;
+    const wire = pipe();
+    await wire.ready(choices);
+    const automatic = wire.driver.setAutomaticUpdatePreference(true);
+    (await wire.take("automatic")).reply(reply);
+    expect(await automatic).toStrictEqual({
+      status,
+      code: `UPDATE_AUTOMATIC_PREFERENCE_${code}`,
+    });
+    const onQuit = wire.driver.setInstallOnQuitPreference(true);
+    (await wire.take("onquit")).reply(reply);
+    expect(await onQuit).toStrictEqual({
+      status,
+      code: `UPDATE_QUIT_PREFERENCE_${code}`,
+    });
+  });
+
+  it("reads an initialization that outlives its request from what Go shows", async () => {
+    const wire = pipe();
+    wire.state = atRest({ ...choices, initializing: true });
+    let initialized = false;
+    void wire.driver.initialize().then(() => {
+      initialized = true;
+    });
+    (await wire.take("open")).reply(commandPending);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(initialized).toBe(false);
+    await wire.driver.check(true);
+    expect(wire.sent("check")).toHaveLength(0);
+    wire.state = atRest({ ...choices, view: offered });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(initialized).toBe(true);
+    expect(wire.driver.snapshot()).toMatchObject(offered);
+    expect(wire.sent("open")).toHaveLength(1);
+  });
+
+  it("asks five times for effects of an updater that is not open yet", async () => {
+    const wire = pipe();
+    void wire.driver.initialize();
+    for (let refusal = 1; refusal < 5; refusal++) {
+      (await wire.take("next")).reply(notOpen);
+      await settle();
+      expect(wire.sent("next")).toHaveLength(refusal);
+      await vi.advanceTimersByTimeAsync(50);
+    }
+    expect(wire.driver.snapshot()).toMatchObject({ phase: "idle" });
+    (await wire.take("next")).reply(notOpen);
+    await settle();
+    expect(wire.driver.snapshot()).toMatchObject(restart);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(wire.sent("next")).toHaveLength(5);
+  });
+
+  it("stops the progress of a download Go refuses to hear of, not the download", async () => {
+    let report!: (value: unknown) => void;
+    let finish!: (value: unknown) => void;
+    const wire = pipe({
+      download: vi.fn((_build: string, progress: typeof report) => {
+        report = progress;
+        return new Promise((resolve) => (finish = resolve));
+      }),
+    });
+    await wire.ready(choices);
+    await wire.effect({ effect: "1", kind: "download", buildId: hex("a") });
+    report({ stage: "transferring", receivedBytes: 1, totalBytes: 10 });
+    report({ stage: "transferring", receivedBytes: 2, totalBytes: 10 });
+    (await wire.take("progress")).reply(
+      outcome({ status: "refused", code: "update_effect_not_outstanding" }),
+    );
+    await settle();
+    expect(wire.sent("progress")).toHaveLength(1);
+    finish({ ok: true, update: ready });
+    expect(await wire.answered("1")).toStrictEqual({
+      result: "staged",
+      package: named,
+    });
+  });
+
+  it("gives a close five refusals, 50 ms apart, and confirms none", async () => {
+    const wire = pipe();
+    await wire.ready(choices);
+    const rejected = expect(wire.driver.close()).rejects.toThrow(
+      "UPDATE_NOTICE_OUTCOME_UNKNOWN",
+    );
+    for (let refusal = 1; refusal < 5; refusal++) {
+      (await wire.take("close")).reply(notOpen);
+      await settle();
+      await vi.advanceTimersByTimeAsync(49);
+      expect(wire.sent("close")).toHaveLength(refusal);
+      await vi.advanceTimersByTimeAsync(1);
+    }
+    (await wire.take("close")).reply(notOpen);
+    await rejected;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(wire.sent("close")).toHaveLength(5);
+  });
+
+  it("takes the end of Go's effects after a close for no loss", async () => {
+    const wire = pipe();
+    await wire.ready({ ...choices, view: offered });
+    const next = await wire.take("next");
+    const closing = wire.driver.close();
+    next.reply(closedThere);
+    (await wire.take("close")).reply(ok());
+    await closing;
+    expect(wire.driver.snapshot()).toMatchObject(offered);
+    expect(wire.ports.cancelPending).not.toHaveBeenCalled();
+  });
+
+  // Go starts nothing more, and may not apply; nobody waits for its reply.
+  it.each([
+    ["before the first state", false, 3_000, "UPDATE_QUIT_OWNER_UNAVAILABLE"],
+    ["past its deadline", true, 1_000, "UPDATE_QUIT_DEADLINE_EXPIRED"],
+  ])("tells Go of a Quit that comes %s", async (_when, open, at, code) => {
+    const wire = pipe();
+    if (open) await wire.ready(choices);
+    else void wire.driver.initialize();
+    expect(
+      await wire.driver.applyOnNormalQuit({
+        kind: "ordinary-quit",
+        deadlineAt: at,
+      }),
+    ).toStrictEqual({ status: "skipped", code });
+    expect(wire.sent("quit").map(({ body }) => body)).toMatchObject([
+      {
+        kind: "ordinary-quit",
+        deadlineAt: String(at),
+        eligibility: "unconfirmed",
+      },
+    ]);
+  });
+
+  // A first ask that Go refused ran nothing; one it held may have.
+  it("calls a refused Quit skipped only where Go never held it", async () => {
+    const wire = pipe();
+    await wire.ready(choices);
+    const receipt = wire.driver.applyOnNormalQuit(quit);
+    expect(wire.driver.applyOnNormalQuit(quit)).toBe(receipt);
+    (await wire.take("quit")).reply(notOpen);
+    await expect(receipt).resolves.toStrictEqual({
+      status: "skipped",
+      code: "UPDATE_QUIT_OWNER_UNAVAILABLE",
+    });
+    expect(wire.sent("quit")).toHaveLength(1);
+
+    const held = pipe();
+    await held.ready(choices);
+    const later = held.driver.applyOnNormalQuit(quit);
+    (await held.take("quit")).reply(commandPending);
+    await settle();
+    await vi.advanceTimersByTimeAsync(49);
+    expect(held.sent("quit")).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    (await held.take("quit")).reply(notOpen);
+    await expect(later).resolves.toStrictEqual(quitUnknown);
+  });
+
+  it("shows what Go shows after a Quit before it gives the receipt", async () => {
+    const wire = pipe();
+    await wire.ready(choices);
+    const receipt = wire.driver.applyOnNormalQuit(quit).then((value) => ({
+      value,
+      view: wire.driver.snapshot(),
+    }));
+    wire.state = atRest({ ...choices, view: offered });
+    (await wire.take("quit")).reply(
+      ok({ status: "skipped", code: "UPDATE_QUIT_NOT_READY" }),
+    );
+    expect(await receipt).toMatchObject({
+      value: { status: "skipped", code: "UPDATE_QUIT_NOT_READY" },
+      view: offered,
+    });
+  });
+
+  it("gives a Quit after a loss the outcome the loss left unknown", async () => {
+    const wire = await holding();
+    await wire.effect({ effect: "3", kind: "restart", package: named });
+    await wire.lose();
+    const asked = wire.log.length;
+    expect(await wire.driver.applyOnNormalQuit(quit)).toStrictEqual({
+      status: "unknown",
+      code: "UPDATE_HANDOFF_UNKNOWN",
+    });
+    const rested = pipe();
+    await rested.ready(choices);
+    await rested.lose();
+    expect(await rested.driver.applyOnNormalQuit(quit)).toStrictEqual({
+      status: "skipped",
+      code: "UPDATE_QUIT_OWNER_UNAVAILABLE",
+    });
+    expect(wire.log).toHaveLength(asked);
   });
 });
 
