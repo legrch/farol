@@ -46,40 +46,37 @@ type execution struct {
 	uncertain bool
 }
 
-// NewExecutionCommand describes one original durable parent: its binding,
-// the repository that records it, the preflight that rechecks the caller's
-// authority, the plan owner and version it runs once, and Origin, the
-// caller's opaque identity of where it was selected. ReservedExecution
-// compares Origin with ==, so it must be comparable. Budget bounds a
+// durableParent describes one original durable parent: its binding, the
+// repository that records it, the preflight that rechecks the caller's
+// authority, the plan owner and version it runs once, and origin, the
+// caller's opaque identity of where it was selected. reservedExecution
+// compares origin with ==, so it must be comparable. budget bounds a
 // reservation's hold; zero, negative or over 30 s means 30 s.
-type NewExecutionCommand struct {
-	Binding    mutation.SelfTestBinding
-	Repository repoport.SelfTestRepository
-	Preflight  func(context.Context) error
-	Owner      PlanOwner
-	Version    uint8
-	Origin     any
-	Budget     time.Duration
+type durableParent struct {
+	binding    mutation.SelfTestBinding
+	repository repoport.SelfTestRepository
+	preflight  func(context.Context) error
+	owner      PlanOwner
+	version    uint8
+	origin     any
+	budget     time.Duration
 }
 
-// NewExecutionResult is the new execution.
-type NewExecutionResult struct{ Execution *Execution }
-
-// NewExecution builds one durable parent. It performs no effect; its
+// newExecution builds one durable parent. It performs no effect; its
 // operations check their own dependencies, so it is refused only without a
-// Gate. A nil Owner leaves it without a plan, which it never executes.
-func (v *Service) NewExecution(_ context.Context, cmd NewExecutionCommand) (*NewExecutionResult, error) {
-	e := &execution{v: v, gate: v.gate(), binding: cmd.Binding, repository: cmd.Repository, preflight: cmd.Preflight, origin: cmd.Origin, budget: cmd.Budget}
+// Gate. A nil owner leaves it without a plan, which it never executes.
+func (v *Service) newExecution(parent durableParent) (*Execution, error) {
+	e := &execution{v: v, gate: v.gate(), binding: parent.binding, repository: parent.repository, preflight: parent.preflight, origin: parent.origin, budget: parent.budget}
 	if e.gate == nil {
 		return nil, ErrUnavailable
 	}
-	if cmd.Owner != nil {
-		e.plan = &plan{gate: v.gate(), owner: cmd.Owner, version: cmd.Version}
+	if parent.owner != nil {
+		e.plan = &plan{gate: v.gate(), owner: parent.owner, version: parent.version}
 		if e.plan.gate == nil {
 			return nil, ErrUnavailable
 		}
 	}
-	return &NewExecutionResult{Execution: &Execution{e: e}}, nil
+	return &Execution{e: e}, nil
 }
 
 // Binding is the durable parent's binding.

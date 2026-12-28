@@ -27,18 +27,13 @@ type Ledger[A comparable] interface {
 	With(fn func(LedgerHeld[A]))
 }
 
-// RunToken identifies one self-test run on the records it admits. Only its
-// address is compared; it carries no authority and no state. It has a field
-// so that two tokens never share an address.
-type RunToken struct{ _ byte }
-
 // LedgerAdmission is one attempt to admit. Decide runs with the Gate held
 // and returns the refusal; ledger.Admitted inserts. Owner is the self-test
 // run the new record keeps, or nil.
 type LedgerAdmission[A comparable] struct {
 	OperationID string
 	Attempt     A
-	Owner       *RunToken
+	Owner       *ledger.RunToken
 	Decide      func(LedgerHeld[A]) ledger.Refusal
 }
 
@@ -71,5 +66,5 @@ type LedgerHeld[A comparable] interface {
 	Attempts() func(yield func(string, A) bool)
 	// Records yields every operation ID with its entry and the self-test run
 	// its record keeps, nil for none, in no fixed order.
-	Records() func(yield func(string, ledger.Entry, *RunToken) bool)
+	Records() func(yield func(string, ledger.Entry, *ledger.RunToken) bool)
 }

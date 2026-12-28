@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/consent"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 )
@@ -47,7 +48,7 @@ func (s *steps) Resolve(selection.TaskPolicy, selection.ModelRequest, []selectio
 	return &selection.Capture{Selection: selection.Selection{AccountID: "account", ModelID: "model"}, Resolution: selection.ModelResolution{TranslationID: "translation", Resolved: selection.Selection{ModelID: "stale"}}, Required: selection.RequiredControls{Model: true}}, nil
 }
 
-func (s *steps) Open(client.AccountScope, client.AccountClock) (client.AccountOwner, error) {
+func (s *steps) Open(account.Scope, client.AccountClock) (client.AccountOwner, error) {
 	if err := s.enter("open"); err != nil || s.empty == "open" {
 		return nil, err
 	}
@@ -64,11 +65,11 @@ func (s *steps) Approve(_ context.Context, id string, revision uint64, _ approva
 	return s, nil
 }
 
-func (s *steps) WithCurrent(_ context.Context, _ client.AccountScope, _ string, _ approval.AccountObservation, inspect func(client.AccountApproval) error) error {
-	return inspect(client.AccountApproval{})
+func (s *steps) WithCurrent(_ context.Context, _ account.Scope, _ string, _ approval.AccountObservation, inspect func(account.Approval) error) error {
+	return inspect(account.Approval{})
 }
 
-func (s *steps) Correlate(selection.Capture, client.AccountApproval, approval.AccountObservation, uint64) (client.BrowserModel, error) {
+func (s *steps) Correlate(selection.Capture, account.Approval, approval.AccountObservation, uint64) (client.BrowserModel, error) {
 	if err := s.enter("capture"); err != nil || s.empty == "capture" {
 		return nil, err
 	}
@@ -194,7 +195,7 @@ func TestStartNeverAdmitsAConversationItGotNoCaptureFor(t *testing.T) {
 	}
 	// The capture is asked under the approval just minted and the facts it was
 	// minted on.
-	asked, scope := consents.asked, client.AccountScope{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session"}
+	asked, scope := consents.asked, account.Scope{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session"}
 	if asked.Account == nil || asked.Account.ApprovalID != "approval" || asked.Account.Grant != client.AccountGrant(s) || asked.Capture.Selection.ModelID != "model" || asked.Scope != scope || asked.Observation != cmd.Observation || asked.Clock != client.AccountClock(s) {
 		t.Fatal("capture left the approved admission", asked)
 	}

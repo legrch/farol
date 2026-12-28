@@ -14,9 +14,9 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot"
-	archivepolicy "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/archive"
 	chatcapability "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/preservation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
@@ -95,7 +95,7 @@ func TestPreservedProfileDiscoveryNativeRetiredEmptyDailyHistory(t *testing.T) {
 		if len(base.Incarnations) != 33 || v.Lifecycle.Retirement == nil || v.Handoff.HeadStage != handoff.Terminated {
 			t.Fatal("daily fixture lost original retired history")
 		}
-		if plan, err := archivepolicy.New().Select(v.Plan.Selection, base); plan != nil || err == nil {
+		if plan, err := preservation.SelectNonempty(v.Plan.Selection, base); plan != nil || err == nil {
 			t.Fatal("ordinary nonempty policy started accepting empty observations")
 		}
 		for _, fault := range []string{"missing-head", "not-empty-chain", "missing-ack", "missing-terminal", "bad-exit", "ack-digest", "head-digest", "missing-retirement", "retirement-revision", "retirement-turns", "retirement-absent", "root", "results-root", "lifecycle-digest", "scope", "reuse-generation", "reuse-host", "reuse-child", "writes", "unknown"} {
@@ -149,7 +149,7 @@ func TestPreservedProfileDiscoveryNativeRetiredEmptyDailyHistory(t *testing.T) {
 				case "unknown":
 					o.ResultsUnresolved = true
 				}
-				if p, err := archivepolicy.New().SelectRetiredEmpty(s, o, head, retired, emptyRecoveryRecordValidator{}); p != nil || err == nil {
+				if p, err := preservation.SelectRetiredEmpty(s, o, head, retired, emptyRecoveryRecordValidator{}); p != nil || err == nil {
 					t.Fatal("invalid retired selection admitted", fault, err)
 				}
 			})

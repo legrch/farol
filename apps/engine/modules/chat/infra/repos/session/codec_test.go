@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 )
 
@@ -20,7 +21,7 @@ func rows(t *testing.T, name string) map[string]any {
 	if err != nil {
 		t.Fatal(err)
 	}
-	value, ok := session.Parse(data)
+	value, ok := codec.Parse(data)
 	if !ok {
 		t.Fatalf("%s rows do not parse", name)
 	}
@@ -29,7 +30,7 @@ func rows(t *testing.T, name string) map[string]any {
 
 func members(value any) map[string]any {
 	out := map[string]any{}
-	object, _ := value.(session.Object)
+	object, _ := value.(codec.Object)
 	for _, member := range object {
 		out[member.Name] = member.Value
 	}
@@ -63,7 +64,7 @@ func optional(value any) *string {
 
 func parsed(t *testing.T, text any) any {
 	t.Helper()
-	value, ok := session.Parse([]byte(str(text)))
+	value, ok := codec.Parse([]byte(str(text)))
 	if !ok {
 		t.Fatalf("row input does not parse: %.200v", text)
 	}
@@ -199,9 +200,9 @@ func TestDecodingRows(t *testing.T) {
 func TestTaskBindingRows(t *testing.T) {
 	for i, row := range section(t, rows(t, "record"), "tasks") {
 		entry := DecodeTaskBinding(parsed(t, row["value"]), str(row["session"]))
-		want := session.Object{{Name: "readable", Value: entry.Readable}, {Name: "key", Value: entry.Key}}
+		want := codec.Object{{Name: "readable", Value: entry.Readable}, {Name: "key", Value: entry.Key}}
 		if entry.Readable {
-			want[1] = session.Member{Name: "binding", Value: entry.Binding.Value()}
+			want[1] = codec.Member{Name: "binding", Value: entry.Binding.Value()}
 		}
 		if got := string(session.Encode(want)); got != str(row["entry"]) {
 			t.Errorf("%d: %s want %s", i, got, row["entry"])
@@ -241,8 +242,8 @@ func looseSession(value any) session.Session {
 func looseContent(t *testing.T, value any) session.Content {
 	t.Helper()
 	f := members(value)
-	out := session.Object{}
-	for _, member := range value.(session.Object) {
+	out := codec.Object{}
+	for _, member := range value.(codec.Object) {
 		if member.Name == "goal" {
 			member.Value = "placeholder"
 		}
@@ -335,7 +336,7 @@ func TestWritingRows(t *testing.T) {
 }
 
 func TestCheckPublicationRefusesAShapeItCannotRead(t *testing.T) {
-	for _, value := range []any{nil, session.Object{}, session.Object{{Name: "checkpoint", Value: nil}, {Name: "expected", Value: nil}}} {
+	for _, value := range []any{nil, codec.Object{}, codec.Object{{Name: "checkpoint", Value: nil}, {Name: "expected", Value: nil}}} {
 		if _, err := CheckPublication(value, contentBudget); err != publicationInvalid {
 			t.Errorf("%s: %v", session.Encode(value), err)
 		}
@@ -388,7 +389,7 @@ func TestARecordNestsNoDeeperThanItIsRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	value, ok := session.Parse(data)
+	value, ok := codec.Parse(data)
 	if !ok {
 		t.Fatal("a record at the bound does not read")
 	}
@@ -412,7 +413,7 @@ func TestARecordNestsNoDeeperThanItIsRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := session.Parse(data); !ok {
+	if _, ok := codec.Parse(data); !ok {
 		t.Fatal("a publication at the bound does not read")
 	}
 	if data, _, err := EncodePublication(publication(deep(bound-1)), contentBudget); err != publicationInvalid || data != nil {
@@ -442,12 +443,12 @@ func TestOnlyTheOrderedRepresentationIsWritten(t *testing.T) {
 		"int": 1, "int64": int64(1), "pointer": &text, "nil pointer": (*string)(nil), "map": map[string]any{},
 		"not a number": math.NaN(), "infinity": math.Inf(1), "strings": []string{"a"},
 		"bytes that are not text": "\xff", "a pair held in halves": "\xed\xa0\xbd\xed\xb8\x80",
-		"a repeated name":      session.Object{{Name: "a", Value: 1.0}, {Name: "a", Value: 2.0}},
-		"a name out of order":  session.Object{{Name: "b", Value: 1.0}, {Name: "1", Value: 2.0}},
-		"a name that is bytes": session.Object{{Name: "\xff", Value: 1.0}},
+		"a repeated name":      codec.Object{{Name: "a", Value: 1.0}, {Name: "a", Value: 2.0}},
+		"a name out of order":  codec.Object{{Name: "b", Value: 1.0}, {Name: "1", Value: 2.0}},
+		"a name that is bytes": codec.Object{{Name: "\xff", Value: 1.0}},
 		"a cycle":              cycle,
 	} {
-		history := []any{session.Object{{Name: "nested", Value: []any{value}}}}
+		history := []any{codec.Object{{Name: "nested", Value: []any{value}}}}
 		if data, err := EncodeOriginal(deepOriginal(t, history)); data != nil || err == nil || err.Error() != "CONTEXT_SOURCE_INVALID" {
 			t.Errorf("source %s: %s %v", name, data, err)
 		}
@@ -463,7 +464,7 @@ func TestOnlyTheOrderedRepresentationIsWritten(t *testing.T) {
 			t.Errorf("check %s: %v", name, err)
 		}
 	}
-	legitimate := []any{nil, "\xed\xa0\x80", session.Object{{Name: "1", Value: nil}, {Name: "a", Value: false}}, []any(nil)}
+	legitimate := []any{nil, "\xed\xa0\x80", codec.Object{{Name: "1", Value: nil}, {Name: "a", Value: false}}, []any(nil)}
 	data, err := EncodeOriginal(deepOriginal(t, legitimate))
 	if err != nil || !strings.Contains(string(data), `"history":[null,"\ud800",{"1":null,"a":false},[]]`) {
 		t.Errorf("legitimate: %s %v", data, err)
@@ -484,11 +485,11 @@ func decodedPublication(t *testing.T) Publication {
 func TestDecodedRecordsOwnTheirHistory(t *testing.T) {
 	binding := recordBinding(t)
 	history := func() []any {
-		return []any{session.Object{{Name: "role", Value: "user"}, {Name: "parts", Value: []any{"one"}}}}
+		return []any{codec.Object{{Name: "role", Value: "user"}, {Name: "parts", Value: []any{"one"}}}}
 	}
 	change := func(list []any) {
-		list[0].(session.Object)[1].Value.([]any)[0] = "changed"
-		list[0].(session.Object)[0].Value = "changed"
+		list[0].(codec.Object)[1].Value.([]any)[0] = "changed"
+		list[0].(codec.Object)[0].Value = "changed"
 	}
 	const stored = `[{"role":"user","parts":["one"]}]`
 

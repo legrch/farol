@@ -13,6 +13,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
+	domainaccount "github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	domainapproval "github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
 	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
@@ -52,8 +53,8 @@ func chatAccountAuthorizationInput() domainconversation.Input {
 	}
 }
 
-func chatAccountAuthorizationScope(b turn.TurnBinding) client.AccountScope {
-	return client.AccountScope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID}
+func chatAccountAuthorizationScope(b turn.TurnBinding) domainaccount.Scope {
+	return domainaccount.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID}
 }
 
 func chatAccountAuthorizationObservation() domainapproval.AccountObservation {
@@ -61,7 +62,7 @@ func chatAccountAuthorizationObservation() domainapproval.AccountObservation {
 	return domainapproval.AccountObservation{State: s.State, Source: s.Source, PrincipalKey: s.PrincipalKey, ObservedAtMillis: s.ObservedAtMillis, ExpiresAtMillis: s.ExpiresAtMillis}
 }
 
-func chatAccountAuthorizationApproval(t *testing.T, scope client.AccountScope) (*client.ApprovedAccount, *approval.Service, *accountClock) {
+func chatAccountAuthorizationApproval(t *testing.T, scope domainaccount.Scope) (*client.ApprovedAccount, *approval.Service, *accountClock) {
 	t.Helper()
 	clock := &accountClock{now: 1}
 	owner, err := approval.New(scope, &gate.Mutex{}, clock)

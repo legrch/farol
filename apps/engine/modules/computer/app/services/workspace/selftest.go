@@ -11,6 +11,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 )
 
 var (
@@ -38,9 +39,9 @@ type SelfTest struct {
 var _ capability.SelfTestChecks = SelfTest{}
 
 // Bound reports the workspace can serve kind over a run's fixture custody.
-func (w SelfTest) Bound(kind client.SelfTestCheckKind) bool {
+func (w SelfTest) Bound(kind selftest.CheckKind) bool {
 	switch kind {
-	case client.SelfTestRead, client.SelfTestList, client.SelfTestSearch:
+	case selftest.Read, selftest.List, selftest.Search:
 		return w.Scratch != nil
 	}
 	return true
@@ -64,21 +65,21 @@ func (w SelfTest) Check(ctx context.Context, r client.SelfTestCheckInput) (*clie
 	call := capability.SelfTestCall{Workspace: w.Native, Generation: generation, Capability: authority.Read, Input: r,
 		Binding: authority.Binding{Identity: authority.Identity{OwnerID: e.OwnerID, SessionID: e.SessionID, TaskID: e.TaskID, TaskEpoch: epoch}, ParticipantID: e.ParticipantID, TurnID: e.TurnID}}
 	switch r.Kind {
-	case client.SelfTestRead:
+	case selftest.Read:
 		if w.Scratch == nil {
 			return nil, unknownCheck(r.Kind)
 		}
 		call.Workspace = &fixtureRead{native: w.Scratch, workspace: r.WorkspaceID, binding: r.Binding}
-	case client.SelfTestList, client.SelfTestSearch:
+	case selftest.List, selftest.Search:
 		if w.Scratch == nil {
 			return nil, errUnknown
 		}
 		call.Workspace = &fixtureScan{native: w.Scratch, workspace: r.WorkspaceID, binding: r.Binding}
 		call.Capability = authority.List
-		if r.Kind == client.SelfTestSearch {
+		if r.Kind == selftest.Search {
 			call.Capability = authority.Search
 		}
-	case client.SelfTestCatalogue, client.SelfTestBootstrap:
+	case selftest.Catalogue, selftest.Bootstrap:
 	default:
 		return nil, errUnknown
 	}
@@ -88,8 +89,8 @@ func (w SelfTest) Check(ctx context.Context, r client.SelfTestCheckInput) (*clie
 // unknownCheck is a check whose execution or workspace cannot serve it: for a
 // read the store's refusal, as the read always answered it; any other check is
 // unknown.
-func unknownCheck(kind client.SelfTestCheckKind) error {
-	if kind == client.SelfTestRead {
+func unknownCheck(kind selftest.CheckKind) error {
+	if kind == selftest.Read {
 		return &mutation.SelfTestFailure{Workspace: &mutation.SelfTestCode{Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", Retry: "never"}}
 	}
 	return errUnknown

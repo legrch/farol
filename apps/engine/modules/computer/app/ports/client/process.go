@@ -33,17 +33,9 @@ type Prepared interface {
 
 type Window struct{ StdoutOffset, StderrOffset uint64 }
 
-type CancelStatus string
-
-const (
-	CancelRequested CancelStatus = "requested"
-	AlreadyTerminal CancelStatus = "already_terminal"
-	CancelUnknown   CancelStatus = "unknown"
-)
-
 type CancelReceipt struct {
 	Handle string
-	Status CancelStatus
+	Status process.CancelStatus
 }
 
 type Child interface {

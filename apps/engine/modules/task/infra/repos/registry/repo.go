@@ -28,9 +28,9 @@ const (
 )
 
 var (
-	// ErrDirectory refuses a directory that would depend on where the process
+	// errDirectory refuses a directory that would depend on where the process
 	// runs.
-	ErrDirectory = errors.New("live task directory is not absolute")
+	errDirectory = errors.New("live task directory is not absolute")
 	errClosed    = errors.New("live task ownership was given up")
 )
 
@@ -79,7 +79,7 @@ var _ repo.Registry = (*Repository)(nil)
 // New takes the directory that holds the file.
 func New(directory string) (*Repository, error) {
 	if !filepath.IsAbs(directory) {
-		return nil, ErrDirectory
+		return nil, errDirectory
 	}
 	return &Repository{directory: directory, open: openFolder}, nil
 }

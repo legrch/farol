@@ -1,7 +1,10 @@
 package handoff
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/binary"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -157,5 +160,28 @@ func TestLegacyTasksRechecksRouteAndRecords(t *testing.T) {
 				t.Fatal("unstable observation", changed, count, newest, err)
 			}
 		})
+	}
+}
+
+// The observation of a profile is a hash over these bytes: the order and the
+// width of every fingerprint field are part of it.
+func TestFingerprintNameHashesEveryFieldInOrder(t *testing.T) {
+	stream := sha256.New()
+	fingerprintName(stream, "a", fingerprint{Device: 2, Inode: 3, Mode: unix.S_IFDIR, UID: 6, GID: 7, Links: 5, Size: 8, MtimeSec: 9, MtimeNano: 10, CtimeSec: 11, CtimeNano: 12})
+	want := []byte{0, 0, 0, 1, 'a'}
+	for _, wide := range []uint64{2, 3} {
+		want = binary.BigEndian.AppendUint64(want, wide)
+	}
+	for _, narrow := range []uint32{unix.S_IFDIR, 6, 7} {
+		want = binary.BigEndian.AppendUint32(want, narrow)
+	}
+	for _, wide := range []uint64{5, 8, 9, 10, 11, 12} {
+		want = binary.BigEndian.AppendUint64(want, wide)
+	}
+	if got := sha256.Sum256(want); !bytes.Equal(stream.Sum(nil), got[:]) {
+		t.Fatal("the hashed bytes changed")
+	}
+	if !(fingerprint{Mode: unix.S_IFDIR | 0o700}).directory() {
+		t.Fatal("a directory mode was not reported as a directory")
 	}
 }

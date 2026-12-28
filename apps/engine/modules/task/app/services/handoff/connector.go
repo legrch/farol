@@ -10,7 +10,7 @@ import (
 
 // Connector are the operations as the participant of one connector slot asks for
 // them. The lease and the publication of the slot are asked before each operation,
-// by it, and again before anything is told. Whoever asks names no Caller: the call
+// by it, and again before anything is told. Whoever asks names no caller: the call
 // is its own.
 type Connector struct {
 	run  *Run
@@ -34,71 +34,62 @@ func (c *Connector) Sees() bool { return c != nil }
 func (c *Connector) Controls() bool { return c != nil && c.run.rights.Control }
 
 func (c *Connector) Catalogue(ctx context.Context, q CatalogueQuery) (*CatalogueResult, error) {
-	return seen(ctx, c, func(ctx context.Context, tasks tasks, caller capability.HandoffCaller) (*CatalogueResult, error) {
-		q.Caller = caller
-		return tasks.Catalogue(ctx, q)
+	return seen(ctx, c, func(ctx context.Context, calls calls) (*CatalogueResult, error) {
+		return calls.Catalogue(ctx, q)
 	})
 }
 
 func (c *Connector) List(ctx context.Context, q ListQuery) (*ListResult, error) {
-	return seen(ctx, c, func(ctx context.Context, tasks tasks, caller capability.HandoffCaller) (*ListResult, error) {
-		q.Caller = caller
-		return tasks.List(ctx, q)
+	return seen(ctx, c, func(ctx context.Context, calls calls) (*ListResult, error) {
+		return calls.List(ctx, q)
 	})
 }
 
 func (c *Connector) Status(ctx context.Context, q StatusQuery) (*StatusResult, error) {
-	return seen(ctx, c, func(ctx context.Context, tasks tasks, caller capability.HandoffCaller) (*StatusResult, error) {
-		q.Caller = caller
-		return tasks.Status(ctx, q)
+	return seen(ctx, c, func(ctx context.Context, calls calls) (*StatusResult, error) {
+		return calls.Status(ctx, q)
 	})
 }
 
 func (c *Connector) Result(ctx context.Context, q ResultQuery) (*ResultResult, error) {
-	return seen(ctx, c, func(ctx context.Context, tasks tasks, caller capability.HandoffCaller) (*ResultResult, error) {
-		q.Caller = caller
-		return tasks.Result(ctx, q)
+	return seen(ctx, c, func(ctx context.Context, calls calls) (*ResultResult, error) {
+		return calls.Result(ctx, q)
 	})
 }
 
 func (c *Connector) Operation(ctx context.Context, q OperationQuery) (*OperationResult, error) {
-	return seen(ctx, c, func(ctx context.Context, tasks tasks, caller capability.HandoffCaller) (*OperationResult, error) {
-		q.Caller = caller
-		return tasks.Operation(ctx, q)
+	return seen(ctx, c, func(ctx context.Context, calls calls) (*OperationResult, error) {
+		return calls.Operation(ctx, q)
 	})
 }
 
 func (c *Connector) Create(ctx context.Context, d CreateCommand) (*CreateResult, error) {
-	return changed(ctx, c, d.DeadlineMillis, true, func(ctx context.Context, tasks tasks, caller capability.HandoffCaller) (*CreateResult, error) {
-		d.Caller = caller
-		return tasks.Create(ctx, d)
+	return changed(ctx, c, d.DeadlineMillis, true, func(ctx context.Context, calls calls) (*CreateResult, error) {
+		return calls.Create(ctx, d)
 	})
 }
 
 func (c *Connector) Message(ctx context.Context, d MessageCommand) (*MessageResult, error) {
-	return changed(ctx, c, d.DeadlineMillis, true, func(ctx context.Context, tasks tasks, caller capability.HandoffCaller) (*MessageResult, error) {
-		d.Caller = caller
-		return tasks.Message(ctx, d)
+	return changed(ctx, c, d.DeadlineMillis, true, func(ctx context.Context, calls calls) (*MessageResult, error) {
+		return calls.Message(ctx, d)
 	})
 }
 
 func (c *Connector) Continue(ctx context.Context, d ContinueCommand) (*ContinueResult, error) {
-	return changed(ctx, c, d.DeadlineMillis, true, func(ctx context.Context, tasks tasks, caller capability.HandoffCaller) (*ContinueResult, error) {
-		d.Caller = caller
-		return tasks.Continue(ctx, d)
+	return changed(ctx, c, d.DeadlineMillis, true, func(ctx context.Context, calls calls) (*ContinueResult, error) {
+		return calls.Continue(ctx, d)
 	})
 }
 
 // Stop ends work, so it may still be sent while the run retires.
 func (c *Connector) Stop(ctx context.Context, d StopCommand) (*StopResult, error) {
-	return changed(ctx, c, d.DeadlineMillis, false, func(ctx context.Context, tasks tasks, caller capability.HandoffCaller) (*StopResult, error) {
-		d.Caller = caller
-		return tasks.Stop(ctx, d)
+	return changed(ctx, c, d.DeadlineMillis, false, func(ctx context.Context, calls calls) (*StopResult, error) {
+		return calls.Stop(ctx, d)
 	})
 }
 
-// operation asks one operation of the lifetime for a caller.
-type operation[Out any] func(context.Context, tasks, capability.HandoffCaller) (*Out, error)
+// operation asks one operation of the lifetime, bound to its caller.
+type operation[Out any] func(context.Context, calls) (*Out, error)
 
 // seen admits one read.
 func seen[Out any](ctx context.Context, c *Connector, ask operation[Out]) (*Out, error) {
@@ -178,7 +169,7 @@ func leased[Out any](ctx context.Context, c *Connector, lease capability.Handoff
 	if err := failed(err, tasks == nil); err != nil {
 		return nil, err
 	}
-	out, err := ask(bounded, tasks, caller)
+	out, err := ask(bounded, tasks(caller))
 	// A Stop alone withholds nothing here. The operation answered under it: a
 	// change it did not store as unavailable, a stored one as unknown.
 	if granted(bounded) != nil {

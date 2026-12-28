@@ -167,7 +167,7 @@ func TestProfileReadSealsOneQualifiedPublication(t *testing.T) {
 		t.Fatal(err)
 	}
 	qualified := snapshot.WithScratchIdentity(4, 5)
-	selected := ReadSelection(snapshot.Selection.Binding, ref)
+	selected := readSelection(snapshot.Selection.Binding, ref)
 	if reads != 1 || seal.Source != any("publication") || seal.Snapshot != any(qualified.sealed()) || seal.Selected != any(selected) || SelectedProfile(seal.Selection).Selection != qualified.Selection || SelectedProfile(seal.Selection).Interrupt != qualified.Interrupt {
 		t.Fatal("publication sealed differently", seal)
 	}
@@ -192,7 +192,7 @@ func TestProfileReadSealsOneQualifiedPublication(t *testing.T) {
 
 	// The reader is bound to the sealed selection and the lifetime's grant.
 	client, _ := newFixture(t)
-	own := ReadSelection(client.selection.Binding, ref)
+	own := readSelection(client.selection.Binding, ref)
 	read.Current = func(context.Context, string, string) (AuthoritySnapshot, control.Reference, error) {
 		s := snapshot
 		s.Selection = client.selection
@@ -234,23 +234,23 @@ func TestPublishedReadNeedsACurrentOwnerAndACopiedGrant(t *testing.T) {
 		current bool
 		granted *AuthoritySnapshot
 	}{{false, granted}, {true, nil}} {
-		if out, err := PublishedRead(c.current, c.granted, ref); err != task.ErrUnavailable || out != (peer.SelectedPublication{}) {
+		if out, err := publishedRead(c.current, c.granted, ref); err != task.ErrUnavailable || out != (peer.SelectedPublication{}) {
 			t.Fatal(out, err)
 		}
 	}
-	out, err := PublishedRead(true, granted, ref)
+	out, err := publishedRead(true, granted, ref)
 	if err != nil || out.Binding != s.Binding || out.Reference != (task.Reference{ThreadID: "thread", TurnID: "turn"}) || out.Authority != any(*granted) {
 		t.Fatal(out, err)
 	}
 	// The fence of a selected read compares this value: proofs that join the
 	// publication leave it as it was.
 	granted.Message, granted.Interrupt, granted.Measured = messageQualification(s), authorityInterrupt(s), true
-	proven, err := PublishedRead(true, granted, ref)
+	proven, err := publishedRead(true, granted, ref)
 	if err != nil || proven.Authority != out.Authority {
 		t.Fatal("proofs changed what the read is sealed to", proven, err)
 	}
 	granted.HostGeneration++
-	if moved, err := PublishedRead(true, granted, ref); err != nil || moved.Authority == out.Authority {
+	if moved, err := publishedRead(true, granted, ref); err != nil || moved.Authority == out.Authority {
 		t.Fatal("a later grant compares equal to the published one", moved, err)
 	}
 }

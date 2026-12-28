@@ -10,6 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // rootRecords is a ledger view of the root, or the refusal to read it.
@@ -148,10 +149,10 @@ func TestProcessEndIsReadOnlyInItsLifetimeAndWhereItWasObserved(t *testing.T) {
 
 func TestAnObservedEndKeepsItsFactsAndReadableExcerpts(t *testing.T) {
 	code := 2
-	excerpt := AuditExcerpt{State: "filtered", Text: "out"}
+	excerpt := processdomain.AuditExcerpt{State: "filtered", Text: "out"}
 	end := TerminalAudit{OperationID: "op", BuildID: "b", RuntimeID: "r", ExitCode: &code, ExitSignal: 9, RootWaited: true, OutputDrained: true,
 		GroupCleanup: "confirmed", DescendantCleanup: "unknown", TimedOut: true, AuthorityLost: true}
-	found := DetailsResult{Details: AuditDetails{Command: excerpt, Stdout: excerpt, Stderr: excerpt}, Available: true}
+	found := DetailsResult{Details: processdomain.AuditDetails{Command: excerpt, Stdout: excerpt, Stderr: excerpt}, Available: true}
 	fact := factOf(end, found)
 	want := audit.Facts{RootWaited: true, OutputDrained: true, GroupCleanup: "confirmed", DescendantCleanup: "unknown", TimedOut: true, AuthorityLost: true}
 	if fact.OperationID != "op" || fact.BuildID != "b" || fact.RuntimeID != "r" || fact.Facts != want || *fact.ExitCode != 2 || fact.ExitSignal != 9 || fact.Damaged || fact.Details == nil || *fact.Details.Stdout.Text != "out" {
@@ -174,7 +175,7 @@ func TestAnObservedEndKeepsItsFactsAndReadableExcerpts(t *testing.T) {
 }
 
 func TestAnExcerptOmitsEmptyFields(t *testing.T) {
-	got := excerptOf(AuditExcerpt{State: "available", Text: "x"})
+	got := excerptOf(processdomain.AuditExcerpt{State: "available", Text: "x"})
 	if got.State != "available" || got.Reason != nil || got.Text == nil || *got.Text != "x" {
 		t.Fatal("excerpt", got)
 	}

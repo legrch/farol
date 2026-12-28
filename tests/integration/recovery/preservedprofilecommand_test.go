@@ -9,7 +9,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot"
 	"github.com/legrch/farol/apps/engine/boot/container"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/archive"
 	chatcapability "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
@@ -110,7 +109,7 @@ func bindPreservedProfileContext(ctx context.Context) (context.Context, error) {
 // preparation go through the preservation role.
 func chatPreservation() *preservation.Service {
 	computers := inspectionpeer.New(inspectionct.New(computerinspection.New(accessrepo.Inspector{}, mutationrepo.Inspector{})))
-	return preservation.New(preservation.Dependencies{Profiles: recoverynative.Profiles{}, Namespaces: recoverynative.Inventory{}, Journals: recoverynative.NewPreservedJournals(handoff.RecordValidator{}), Inventory: recoverynative.PreservedInventory{}, Archive: recoverynative.PreservedArchive{}, Stores: recoverynative.NewStores(handoff.RecordValidator{}), Retirement: chatlifecycle.Retirer{}, Handoffs: handoff.Opener{}, Empty: recovery.Planner{}, Records: handoff.RecordValidator{}, Policy: archive.New(), Computers: computers, ValidID: envelope.ValidID, BuildID: boot.BuildID, Now: time.Now})
+	return preservation.New(preservation.Dependencies{Profiles: recoverynative.Profiles{}, Namespaces: recoverynative.Inventory{}, Journals: recoverynative.NewPreservedJournals(handoff.RecordValidator{}), Inventory: recoverynative.PreservedInventory{}, Archive: recoverynative.PreservedArchive{}, Stores: recoverynative.NewStores(handoff.RecordValidator{}), Retirement: chatlifecycle.Retirer{}, Handoffs: handoff.Opener{}, Empty: recovery.Planner{}, Records: handoff.RecordValidator{}, Computers: computers, ValidID: envelope.ValidID, BuildID: boot.BuildID, Now: time.Now})
 }
 
 func inspectPreservedProfile(ctx context.Context, in preservedProfileInspectionInput, visit func(preservedProfileInspection) error) error {
@@ -144,7 +143,7 @@ func preparePreservedProfileRecovery(ctx context.Context, in preservedProfileIns
 }
 
 func selectPreservedProfilePlan(s domainrecovery.PreservedRecoverySelection, o store.PreservedRecoveryObservation, head *domainhandoff.Head, retired *chatcapability.RecordedEmptyRetirement) (*domainrecovery.PreservedRecoveryPlan, error) {
-	return preservation.Select(s, o, head, retired, handoff.RecordValidator{}, recovery.Planner{}, archive.New())
+	return preservation.Select(s, o, head, retired, handoff.RecordValidator{}, recovery.Planner{})
 }
 
 type preservedCommandInput struct {

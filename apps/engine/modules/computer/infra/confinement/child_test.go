@@ -73,7 +73,7 @@ func TestFencedChildKeepsTheProcessContract(t *testing.T) {
 			t.Fatal(name, out, err)
 		}
 		receipt, err := child.Cancel(context.Background())
-		if err != nil || receipt.Status != client.CancelRequested {
+		if err != nil || receipt.Status != process.CancelStatusRequested {
 			t.Fatal(name, receipt, err)
 		}
 		if err := child.(completion).WaitForCompletion(context.Background()); err != nil {
@@ -140,7 +140,7 @@ func TestALostStopStaysUnknown(t *testing.T) {
 	c := newChild("process-1", filepath.Join(t.TempDir(), "scratch"))
 	c.own(double, context.Background(), systemClock{}, client.Spawn{Deadline: time.Now().Add(time.Minute), Check: func(context.Context) error { return nil }})
 	for range 2 {
-		if receipt, err := c.Cancel(context.Background()); err != nil || receipt.Status != client.CancelUnknown || receipt.Handle != "process-1" {
+		if receipt, err := c.Cancel(context.Background()); err != nil || receipt.Status != process.CancelStatusUnknown || receipt.Handle != "process-1" {
 			t.Fatal(receipt, err)
 		}
 	}
@@ -156,7 +156,7 @@ func TestAStopAfterTheEndSendsNothing(t *testing.T) {
 	c := newChild("process-1", filepath.Join(t.TempDir(), "scratch"))
 	c.own(double, context.Background(), systemClock{}, client.Spawn{Deadline: time.Now().Add(time.Minute), Check: func(context.Context) error { return nil }})
 	<-c.done
-	if receipt, err := c.Cancel(context.Background()); err != nil || receipt.Status != client.AlreadyTerminal {
+	if receipt, err := c.Cancel(context.Background()); err != nil || receipt.Status != process.CancelStatusAlreadyTerminal {
 		t.Fatal(receipt, err)
 	}
 	if out := observed(t, c); out.CancelRequested || out.Completed() != process.Exited {
@@ -166,7 +166,7 @@ func TestAStopAfterTheEndSendsNothing(t *testing.T) {
 	double = &fencedDouble{result: ended(), kill: os.ErrProcessDone, ended: make(chan struct{})}
 	c = newChild("process-1", filepath.Join(t.TempDir(), "scratch"))
 	c.own(double, context.Background(), systemClock{}, client.Spawn{Deadline: time.Now().Add(time.Minute), Check: func(context.Context) error { return nil }})
-	if receipt, err := c.Cancel(context.Background()); err != nil || receipt.Status != client.AlreadyTerminal {
+	if receipt, err := c.Cancel(context.Background()); err != nil || receipt.Status != process.CancelStatusAlreadyTerminal {
 		t.Fatal(receipt, err)
 	}
 	cancelled, cancel := context.WithCancel(context.Background())
@@ -229,7 +229,7 @@ func TestTheEndIsKnownBeforeTheDirectoryIsGone(t *testing.T) {
 		unproven(t, c)
 		revoked.Store(true)
 		time.Sleep(2 * time.Minute)
-		answer := make(chan client.CancelStatus, 1)
+		answer := make(chan process.CancelStatus, 1)
 		go func() {
 			receipt, err := c.Cancel(context.Background())
 			if err != nil {
@@ -239,7 +239,7 @@ func TestTheEndIsKnownBeforeTheDirectoryIsGone(t *testing.T) {
 		}()
 		synctest.Wait()
 		release()
-		if status := <-answer; status != client.AlreadyTerminal {
+		if status := <-answer; status != process.CancelStatusAlreadyTerminal {
 			t.Fatal(status)
 		}
 		if out := observed(t, c); out.TimedOut || out.CancelRequested || out.AuthorityLost || out.Completed() != process.Exited {

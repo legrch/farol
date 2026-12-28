@@ -54,7 +54,7 @@ func fileIdentity(t *testing.T, f *os.File) Identity {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return Identity{Device: fmt.Sprint(s.device), Inode: fmt.Sprint(s.inode)}
+	return Identity{Device: fmt.Sprint(s.Device), Inode: fmt.Sprint(s.Inode)}
 }
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
@@ -731,13 +731,13 @@ func TestQuitSnapshotDetectsReplacementAndMetadataChanges(t *testing.T) {
 				// snapshot when the kernel change timestamp has advanced.
 				must(t, os.Chmod(path, 0400))
 				must(t, os.Chmod(path, 0600))
-				must(t, unix.UtimesNanoAt(int(f.state.Fd()), "last-quit.json", []unix.Timespec{{Sec: 1}, {Sec: before.mtimeSec, Nsec: before.mtimeNano}}, unix.AT_SYMLINK_NOFOLLOW))
+				must(t, unix.UtimesNanoAt(int(f.state.Fd()), "last-quit.json", []unix.Timespec{{Sec: 1}, {Sec: before.MtimeSec, Nsec: before.MtimeNano}}, unix.AT_SYMLINK_NOFOLLOW))
 				current, _, err := named(context.Background(), int(f.state.Fd()), "last-quit.json", ErrQuitChanged)
 				must(t, err)
-				if current.ctimeSec == before.ctimeSec && current.ctimeNano == before.ctimeNano {
+				if current.CtimeSec == before.CtimeSec && current.CtimeNano == before.CtimeNano {
 					t.Fatal("fixture did not advance ctime")
 				}
-				if current.size != before.size || current.mode != before.mode || current.mtimeSec != before.mtimeSec || current.mtimeNano != before.mtimeNano {
+				if current.Size != before.Size || current.Mode != before.Mode || current.MtimeSec != before.MtimeSec || current.MtimeNano != before.MtimeNano {
 					t.Fatal("fixture changed more than the ctime binding")
 				}
 			}

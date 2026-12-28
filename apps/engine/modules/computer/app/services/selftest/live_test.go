@@ -47,7 +47,7 @@ func TestStepsSelectionAndRouteFollowTheSlot(t *testing.T) {
 // checksDouble records each check it is asked for.
 type checksDouble struct{ asked *[]string }
 
-func (c checksDouble) Bound(kind client.SelfTestCheckKind) bool {
+func (c checksDouble) Bound(kind selftest.CheckKind) bool {
 	*c.asked = append(*c.asked, "bound "+string(kind))
 	return true
 }
@@ -108,10 +108,10 @@ func TestStepsClassifyAndCheckThroughTheSlot(t *testing.T) {
 	if !invalidFailure(errs[0]) || !invalidFailure(errs[1]) || errs[2] != cause || !unavailableFailure(errs[3]) {
 		t.Fatal(errs)
 	}
-	if read != 0 || !steps.Bound(client.SelfTestRead) || read != 1 {
+	if read != 0 || !steps.Bound(selftest.Read) || read != 1 {
 		t.Fatal("bound", read)
 	}
-	if _, err := steps.Check(context.Background(), client.SelfTestCheckInput{Kind: client.SelfTestCatalogue}); err != nil || read != 2 || !slices.Equal(asked, []string{"bound read", "check catalogue"}) {
+	if _, err := steps.Check(context.Background(), client.SelfTestCheckInput{Kind: selftest.Catalogue}); err != nil || read != 2 || !slices.Equal(asked, []string{"bound read", "check catalogue"}) {
 		t.Fatal(err, read, asked)
 	}
 }

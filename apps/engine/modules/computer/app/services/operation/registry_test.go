@@ -91,7 +91,7 @@ func TestRecordsKeepEveryAttemptKindInOneLedger(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	run := new(repo.RunToken)
+	run := new(ledger.RunToken)
 	decide := func(h repo.LedgerHeld[*fileAttempt]) ledger.Refusal { return admitting(*h.State()) }
 	mutation := &fileAttempt{workspace: "work", path: "a", generation: 3}
 	if refusal, err := mutations.Admit(context.Background(), repo.LedgerAdmission[*fileAttempt]{OperationID: "mutation", Attempt: mutation, Owner: run, Decide: decide}); refusal != ledger.Admitted || err != nil {
@@ -233,7 +233,7 @@ func TestRecordsNeedEveryPort(t *testing.T) {
 }
 
 // mutate admits one connector mutation as its service does and ends it.
-func mutate(t *testing.T, view repo.Ledger[*fileAttempt], id string, attempt *fileAttempt, owner *repo.RunToken, outcome ledger.Outcome) ledger.Refusal {
+func mutate(t *testing.T, view repo.Ledger[*fileAttempt], id string, attempt *fileAttempt, owner *ledger.RunToken, outcome ledger.Outcome) ledger.Refusal {
 	t.Helper()
 	refusal, err := view.Admit(context.Background(), repo.LedgerAdmission[*fileAttempt]{OperationID: id, Attempt: attempt, Owner: owner,
 		Decide: func(h repo.LedgerHeld[*fileAttempt]) ledger.Refusal {
@@ -258,7 +258,7 @@ func TestASettledRecordLeavesAFullLedger(t *testing.T) {
 		t.Fatal(err)
 	}
 	refused := errors.New("refused before the engine")
-	run := new(repo.RunToken)
+	run := new(ledger.RunToken)
 	// The oldest may not go: its outcome is unknown, or a self-test run owns it.
 	mutate(t, view, "unknown", &fileAttempt{}, nil, ledger.Outcome{})
 	mutate(t, view, "run", &fileAttempt{}, run, done)
@@ -338,7 +338,7 @@ func TestARestedCommandStillWithholdsTheSelfTest(t *testing.T) {
 			t.Fatal("the oldest command stayed")
 		}
 		withheld := 0
-		h.Records()(func(id string, e ledger.Entry, _ *repo.RunToken) bool {
+		h.Records()(func(id string, e ledger.Entry, _ *ledger.RunToken) bool {
 			if !ledger.StagingEligible(e) {
 				withheld++
 				if id != "loose" {

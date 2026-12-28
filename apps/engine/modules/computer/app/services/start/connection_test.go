@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
@@ -58,8 +59,8 @@ func TestTheConnectionIsAnsweredByTheStartOwner(t *testing.T) {
 	}
 	got := answered(Outcome{Status: Unknown, Code: "C", Attempt: &Attempt{RequestID: "a", OperationID: "b", Unknown: true},
 		Evidence: &Evidence{RuntimeGeneration: "r", ComputerGeneration: 2, BuildID: "d"}})
-	if got.Status != connector.RecordUnknown || got.Code != "C" || *got.Attempt != (capability.ConnectionAttempt{RequestID: "a", OperationID: "b", Unknown: true}) ||
-		*got.Evidence != (capability.ConnectionEvidence{RuntimeGeneration: "r", ComputerGeneration: 2, BuildID: "d"}) {
+	if got.Status != connector.RecordUnknown || got.Code != "C" || *got.Attempt != (connection.Attempt{RequestID: "a", OperationID: "b", Unknown: true}) ||
+		*got.Evidence != (connection.Evidence{RuntimeGeneration: "r", ComputerGeneration: 2, BuildID: "d"}) {
 		t.Fatalf("%+v", got)
 	}
 	if none := silent(connector.RefusedUnknown); none.Status != connector.RecordUnknown || none.Code != "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN" {

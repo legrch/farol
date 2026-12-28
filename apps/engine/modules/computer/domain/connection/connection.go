@@ -1,6 +1,9 @@
 // Package connection judges the health of the control plane connection and
-// says what is told about it.
+// says what is told about it, and holds the facts of one open and of one
+// recovery of the connection.
 package connection
+
+import "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 
 // Sample contains detached, normalized observations, not authority.
 type Sample struct {
@@ -155,4 +158,25 @@ func pending(observation Observation, facts Facts, reason Reason) Observation {
 		state = StateReconnecting
 	}
 	return withState(observation, state, reason)
+}
+
+// Attempt names an open whose answer was lost, or said that nothing
+// was published. It is never permission to open again.
+type Attempt struct {
+	RequestID, OperationID string
+	Unknown                bool
+}
+
+// Evidence is the runtime a done start left ready.
+type Evidence struct {
+	RuntimeGeneration  string
+	ComputerGeneration uint64
+	BuildID            string
+}
+
+// Report is the content-free account of one recovery.
+type Report struct {
+	Binding                                 connector.Binding
+	ComputerGeneration, ConnectorGeneration uint64
+	Code, Disposition                       string
 }

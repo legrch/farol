@@ -12,6 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
 	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
@@ -157,14 +158,14 @@ type willing struct{}
 func (willing) Resolve(_ selection.TaskPolicy, _ selection.ModelRequest, _ []selection.BrowserProfile, principal string) (*selection.Capture, error) {
 	return &selection.Capture{Selection: selection.Selection{AccountID: principal, ModelID: "model"}, Resolution: selection.ModelResolution{TranslationID: "translation"}, Required: selection.RequiredControls{Model: true}}, nil
 }
-func (willing) Open(client.AccountScope, client.AccountClock) (client.AccountOwner, error) {
+func (willing) Open(account.Scope, client.AccountClock) (client.AccountOwner, error) {
 	return willing{}, nil
 }
 func (willing) Approve(context.Context, string, uint64, approval.AccountObservation) (client.AccountGrant, error) {
 	return willing{}, nil
 }
-func (willing) WithCurrent(_ context.Context, _ client.AccountScope, _ string, _ approval.AccountObservation, inspect func(client.AccountApproval) error) error {
-	return inspect(client.AccountApproval{})
+func (willing) WithCurrent(_ context.Context, _ account.Scope, _ string, _ approval.AccountObservation, inspect func(account.Approval) error) error {
+	return inspect(account.Approval{})
 }
 
 // triedGate is a gate that a test can try.

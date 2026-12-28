@@ -98,7 +98,7 @@ func TestAdmittedRunKeepsItsFence(t *testing.T) {
 			t.Fatal(err)
 		}
 		run := out.Run
-		call, err := h.v.BeginScratch(context.Background(), BeginScratchCommand{Run: run, OperationID: original, Workspace: "work"})
+		call, err := h.v.beginScratch(context.Background(), run, original, "work")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -126,11 +126,11 @@ func TestCallEndsWithTheRunAndLeavesItIdle(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := newHarness(t, context.Background())
 		run := h.begin(t)
-		call, err := h.v.BeginScratch(context.Background(), BeginScratchCommand{Run: run, OperationID: original, Workspace: "work"})
+		call, err := h.v.beginScratch(context.Background(), run, original, "work")
 		if err != nil {
 			t.Fatal(err)
 		}
-		if again, err := h.v.BeginScratch(context.Background(), BeginScratchCommand{Run: run, OperationID: original, Workspace: "work"}); again != nil || !errors.Is(err, ErrUnavailable) {
+		if again, err := h.v.beginScratch(context.Background(), run, original, "work"); again != nil || !errors.Is(err, ErrUnavailable) {
 			t.Fatal("second call entered an active run")
 		}
 		_, _ = h.v.CloseStageAdmission(context.Background(), CloseStageAdmissionCommand{})
@@ -155,32 +155,32 @@ func TestCallEndsWithTheRunAndLeavesItIdle(t *testing.T) {
 func TestCallCopiesEndOnce(t *testing.T) {
 	h := newHarness(t, context.Background())
 	run := h.begin(t)
-	out, err := h.v.BeginScratch(context.Background(), BeginScratchCommand{Run: run, OperationID: original, Workspace: "work"})
+	out, err := h.v.beginScratch(context.Background(), run, original, "work")
 	if err != nil {
 		t.Fatal(err)
 	}
-	copied := *out.Call
+	copied := *out
 	copied.End()
 	out.End()
 	if h.owns(run) || RunFixtureOf(run).Active {
 		t.Fatal("ended call left the run active")
 	}
-	again, err := h.v.BeginScratch(context.Background(), BeginScratchCommand{Run: run, OperationID: original, Workspace: "work"})
+	again, err := h.v.beginScratch(context.Background(), run, original, "work")
 	if err != nil {
 		t.Fatal("run refused a new call after its call ended", err)
 	}
 	again.End()
 
-	standalone, err := h.v.BeginScratch(context.Background(), BeginScratchCommand{OperationID: other, Workspace: "work"})
+	standalone, err := h.v.beginScratch(context.Background(), nil, other, "work")
 	if err == nil {
 		t.Fatal("preflight admitted beside a run", standalone)
 	}
 	h = newHarness(t, context.Background())
-	preflight, err := h.v.BeginScratch(context.Background(), BeginScratchCommand{OperationID: original, Workspace: "work"})
+	preflight, err := h.v.beginScratch(context.Background(), nil, original, "work")
 	if err != nil {
 		t.Fatal(err)
 	}
-	copiedPreflight := *preflight.Call
+	copiedPreflight := *preflight
 	copiedPreflight.End()
 	preflight.End()
 	if h.v.s.preflight != nil {
@@ -192,13 +192,13 @@ func TestRunCopiesAreRefused(t *testing.T) {
 	h := newHarness(t, context.Background())
 	run := h.begin(t)
 	copied := *run
-	if out, err := h.v.BeginScratch(context.Background(), BeginScratchCommand{Run: &copied, OperationID: original, Workspace: "work"}); !errors.Is(err, ErrUnavailable) || out != nil {
+	if out, err := h.v.beginScratch(context.Background(), &copied, original, "work"); !errors.Is(err, ErrUnavailable) || out != nil {
 		t.Fatal("a copied run entered a call", out, err)
 	}
-	if out, err := h.v.AdmitScratch(context.Background(), AdmitScratchCommand{Run: &copied, OperationID: original, Attempt: h.attempt(original)}); !errors.Is(err, ErrUnavailable) || out.Admitted {
+	if out, err := h.v.admitScratch(context.Background(), &copied, original, h.attempt(original)); !errors.Is(err, ErrUnavailable) || out {
 		t.Fatal("a copied run admitted scratch", out, err)
 	}
-	call, err := h.v.BeginScratch(context.Background(), BeginScratchCommand{Run: run, OperationID: original, Workspace: "work"})
+	call, err := h.v.beginScratch(context.Background(), run, original, "work")
 	if err != nil {
 		t.Fatal(err)
 	}

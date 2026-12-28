@@ -76,8 +76,8 @@ func (e *scratchEngineDouble) authorize(context.Context) (capability.SelfTestEng
 	}, nil
 }
 
-func createCommand(run *Run, native StagedNative, e *scratchEngineDouble) CreateScratchCommand {
-	return CreateScratchCommand{Run: run, OperationID: original, Workspace: "work", Generation: "1", Native: native, Authorize: e.authorize, Invalid: invalid, Unavailable: storeUnavailable}
+func createCommand(run *Run, native StagedNative, e *scratchEngineDouble) scratchCreation {
+	return scratchCreation{run: run, operation: original, workspace: "work", generation: "1", native: native, authorize: e.authorize, invalid: invalid, unavailable: storeUnavailable}
 }
 
 func heldNative(hold *closingCustody) *stagedNativeDouble {
@@ -89,32 +89,32 @@ func TestCreateScratchRefusesBeforeAnyEffect(t *testing.T) {
 	cancel()
 	for name, c := range map[string]struct {
 		ctx  context.Context
-		edit func(*harness, *CreateScratchCommand)
+		edit func(*harness, *scratchCreation)
 		want error
 	}{
-		"cancelled":  {cancelled, func(*harness, *CreateScratchCommand) {}, errInvalid},
-		"operation":  {context.Background(), func(_ *harness, c *CreateScratchCommand) { c.OperationID = "../x" }, errInvalid},
-		"workspace":  {context.Background(), func(_ *harness, c *CreateScratchCommand) { c.Workspace = "" }, errInvalid},
-		"generation": {context.Background(), func(_ *harness, c *CreateScratchCommand) { c.Generation = "x" }, errInvalid},
-		"no native":  {context.Background(), func(_ *harness, c *CreateScratchCommand) { c.Native = nil }, errStore},
-		"reserved":   {context.Background(), func(h *harness, _ *CreateScratchCommand) { h.l.state.Reserved = true }, errStore},
-		"run beside": {context.Background(), func(h *harness, _ *CreateScratchCommand) { h.begin(t) }, errStore},
-		"stage held": {context.Background(), func(h *harness, _ *CreateScratchCommand) { h.v.s.stagePending = true }, errStore},
-		"no ports":   {context.Background(), func(_ *harness, c *CreateScratchCommand) { c.Authorize = nil }, ErrUnavailable},
-		"ceiling": {context.Background(), func(h *harness, _ *CreateScratchCommand) {
+		"cancelled":  {cancelled, func(*harness, *scratchCreation) {}, errInvalid},
+		"operation":  {context.Background(), func(_ *harness, c *scratchCreation) { c.operation = "../x" }, errInvalid},
+		"workspace":  {context.Background(), func(_ *harness, c *scratchCreation) { c.workspace = "" }, errInvalid},
+		"generation": {context.Background(), func(_ *harness, c *scratchCreation) { c.generation = "x" }, errInvalid},
+		"no native":  {context.Background(), func(_ *harness, c *scratchCreation) { c.native = nil }, errStore},
+		"reserved":   {context.Background(), func(h *harness, _ *scratchCreation) { h.l.state.Reserved = true }, errStore},
+		"run beside": {context.Background(), func(h *harness, _ *scratchCreation) { h.begin(t) }, errStore},
+		"stage held": {context.Background(), func(h *harness, _ *scratchCreation) { h.v.s.stagePending = true }, errStore},
+		"no ports":   {context.Background(), func(_ *harness, c *scratchCreation) { c.authorize = nil }, ErrUnavailable},
+		"ceiling": {context.Background(), func(h *harness, _ *scratchCreation) {
 			for i := 0; i < ledger.Capacity; i++ {
 				h.l.records[string(rune('a'+i%26))+string(rune('a'+i/26%26))+string(rune('a'+i/676))] = &recordDouble{settled: true}
 			}
 		}, errStore},
-		"authorization": {context.Background(), func(_ *harness, c *CreateScratchCommand) {
-			c.Authorize = (&scratchEngineDouble{authorizeErr: errInvalid}).authorize
+		"authorization": {context.Background(), func(_ *harness, c *scratchCreation) {
+			c.authorize = (&scratchEngineDouble{authorizeErr: errInvalid}).authorize
 		}, errInvalid},
 	} {
 		h := newHarness(t, context.Background())
 		native, e := heldNative(&closingCustody{}), &scratchEngineDouble{phase: "completed", receipt: true}
 		cmd := createCommand(nil, native, e)
 		c.edit(h, &cmd)
-		if out, err := h.v.CreateScratch(c.ctx, cmd); out != nil || !errors.Is(err, c.want) {
+		if out, err := h.v.createScratch(c.ctx, cmd); out != nil || !errors.Is(err, c.want) {
 			t.Fatal(name, out, err)
 		}
 		if h.l.records[original] != nil || len(h.l.claims) != 0 || e.builds != 0 || native.creates != 0 {
@@ -128,7 +128,7 @@ func TestCreateScratchFinishesARefusedClaimSettled(t *testing.T) {
 	claim := errors.New("claim refused")
 	h.l.claimErr = claim
 	native, e := heldNative(&closingCustody{}), &scratchEngineDouble{phase: "completed", receipt: true}
-	if out, err := h.v.CreateScratch(context.Background(), createCommand(nil, native, e)); out != nil || err != claim {
+	if out, err := h.v.createScratch(context.Background(), createCommand(nil, native, e)); out != nil || err != claim {
 		t.Fatal("claim refusal", out, err)
 	}
 	r := h.l.records[original]
@@ -171,12 +171,12 @@ func TestCreateScratchKeepsTheRunsCustodyOrClosesIt(t *testing.T) {
 			hold := &closingCustody{closeErr: c.closeErr}
 			native := heldNative(hold)
 			e := &scratchEngineDouble{phase: c.phase, receipt: c.receipt, buildErr: c.buildErr, createErr: c.createErr}
-			out, err := h.v.CreateScratch(context.Background(), createCommand(run, native, e))
+			out, err := h.v.createScratch(context.Background(), createCommand(run, native, e))
 			want := c.want
 			if c.createErr != nil {
 				want = c.createErr
 			}
-			if !errors.Is(err, want) || (out != nil && out.Outcome != nil) != c.outcome || hold.closes != c.closes {
+			if !errors.Is(err, want) || (out != nil) != c.outcome || hold.closes != c.closes {
 				t.Fatal("outcome", out, err, hold.closes)
 			}
 			r := h.l.records[original]
@@ -189,7 +189,7 @@ func TestCreateScratchKeepsTheRunsCustodyOrClosesIt(t *testing.T) {
 			if engine := AttemptFixtureOf(r.attempt).Engine; (engine != nil) != (c.buildErr == nil) {
 				t.Fatal("engine kept for observation", engine)
 			}
-			if again, err := h.v.CreateScratch(context.Background(), createCommand(run, native, e)); again != nil || err == nil || native.creates > 1 {
+			if again, err := h.v.createScratch(context.Background(), createCommand(run, native, e)); again != nil || err == nil || native.creates > 1 {
 				t.Fatal("creation repeated", again, err)
 			}
 		})
@@ -203,35 +203,35 @@ func TestObserveScratchReadsTheOriginalAttemptOnly(t *testing.T) {
 		cold++
 		return &selftest.Scratch{Scratch: binding, OperationID: "cold"}, nil
 	}
-	query := ObserveScratchQuery{OperationID: original, Workspace: "work", Generation: 1, Observer: observer, Invalid: invalid, Unavailable: storeUnavailable}
+	query := scratchObservation{operation: original, workspace: "work", generation: 1, observer: observer, invalid: invalid, unavailable: storeUnavailable}
 	failure := errors.New("original failure")
 	for name, c := range map[string]struct {
-		edit     func(*harness, *ObserveScratchQuery)
+		edit     func(*harness, *scratchObservation)
 		want     error
 		response string
 	}{
-		"absent":        {func(*harness, *ObserveScratchQuery) {}, nil, "cold"},
-		"crossed":       {func(h *harness, q *ObserveScratchQuery) { h.admit(t, nil, original); q.Workspace = "other" }, errInvalid, ""},
-		"pending":       {func(h *harness, _ *ObserveScratchQuery) { h.admit(t, nil, original) }, errStore, ""},
-		"too new":       {func(_ *harness, q *ObserveScratchQuery) { q.Generation = mutation.MaxSafeInteger + 1 }, errInvalid, ""},
-		"ended unknown": {func(h *harness, _ *ObserveScratchQuery) { h.admit(t, nil, original); h.finish(nil, nil) }, errStore, ""},
-		"ended refused": {func(h *harness, _ *ObserveScratchQuery) { h.admit(t, nil, original); h.finish(nil, failure) }, failure, ""},
-		"ended by engine": {func(h *harness, _ *ObserveScratchQuery) {
+		"absent":        {func(*harness, *scratchObservation) {}, nil, "cold"},
+		"crossed":       {func(h *harness, q *scratchObservation) { h.admit(t, nil, original); q.workspace = "other" }, errInvalid, ""},
+		"pending":       {func(h *harness, _ *scratchObservation) { h.admit(t, nil, original) }, errStore, ""},
+		"too new":       {func(_ *harness, q *scratchObservation) { q.generation = mutation.MaxSafeInteger + 1 }, errInvalid, ""},
+		"ended unknown": {func(h *harness, _ *scratchObservation) { h.admit(t, nil, original); h.finish(nil, nil) }, errStore, ""},
+		"ended refused": {func(h *harness, _ *scratchObservation) { h.admit(t, nil, original); h.finish(nil, failure) }, failure, ""},
+		"ended by engine": {func(h *harness, _ *scratchObservation) {
 			h.admit(t, nil, original)
 			h.finish(observingEngine(binding), nil)
 		}, nil, "engine"},
-		"another scratch": {func(_ *harness, q *ObserveScratchQuery) { q.OperationID = other }, errInvalid, ""},
-		"an ordinary edit": {func(h *harness, _ *ObserveScratchQuery) {
+		"another scratch": {func(_ *harness, q *scratchObservation) { q.operation = other }, errInvalid, ""},
+		"an ordinary edit": {func(h *harness, _ *scratchObservation) {
 			h.admit(t, nil, original)
 			h.finish(observingEngine(mutation.ScratchBinding{}), nil)
 		}, errInvalid, ""},
-		"no ports": {func(_ *harness, q *ObserveScratchQuery) { q.Observer = nil }, ErrUnavailable, ""},
+		"no ports": {func(_ *harness, q *scratchObservation) { q.observer = nil }, ErrUnavailable, ""},
 	} {
 		h := newHarness(t, context.Background())
 		q := query
 		c.edit(h, &q)
-		out, err := h.v.ObserveScratch(context.Background(), q)
-		if !errors.Is(err, c.want) || (out != nil) != (c.response != "") || out != nil && out.Outcome.OperationID != c.response {
+		out, err := h.v.observeScratch(context.Background(), q)
+		if !errors.Is(err, c.want) || (out != nil) != (c.response != "") || out != nil && out.OperationID != c.response {
 			t.Fatal(name, out, err)
 		}
 	}
@@ -249,9 +249,9 @@ func TestObserveScratchRejectsOrdinaryAndCrossedRecords(t *testing.T) {
 		"the original":      {&selftest.Scratch{Scratch: binding}, true},
 	} {
 		h := newHarness(t, context.Background())
-		out, err := h.v.ObserveScratch(context.Background(), ObserveScratchQuery{OperationID: original, Workspace: "work", Generation: 1, Invalid: invalid, Unavailable: storeUnavailable,
-			Observer: func(context.Context, string, string) (*selftest.Scratch, error) { return c.out, nil }})
-		if (err == nil) != c.ok || c.ok && out.Outcome != c.out || !c.ok && !errors.Is(err, errInvalid) {
+		out, err := h.v.observeScratch(context.Background(), scratchObservation{operation: original, workspace: "work", generation: 1, invalid: invalid, unavailable: storeUnavailable,
+			observer: func(context.Context, string, string) (*selftest.Scratch, error) { return c.out, nil }})
+		if (err == nil) != c.ok || c.ok && out != c.out || !c.ok && !errors.Is(err, errInvalid) {
 			t.Fatal(name, out, err)
 		}
 	}
@@ -270,5 +270,5 @@ func (h *harness) finish(engine *engineDouble, failure error) {
 	if engine != nil {
 		kept = engine
 	}
-	_, _ = h.v.FinishScratch(context.Background(), FinishScratchCommand{OperationID: original, Engine: kept, Failure: failure, Settled: true})
+	_ = h.v.finishScratch(original, scratchEnd{engine: kept, failure: failure, settled: true})
 }

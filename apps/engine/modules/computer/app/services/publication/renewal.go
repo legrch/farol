@@ -78,27 +78,19 @@ func (s *Service) AttachRenewal(_ context.Context, cmd AttachRenewalCommand) (*A
 	return &AttachRenewalResult{}, nil
 }
 
-// DetachRenewalCommand detaches one slot's renewal. Attached reads the
-// slot's record of it under R.
-type DetachRenewalCommand struct {
-	Attached func() *Renewal
-}
-
-// DetachRenewalResult reports the detachment.
-type DetachRenewalResult struct{}
-
-// DetachRenewal clears the attached renewal only when it is still the
+// detachRenewal detaches one slot's renewal. attached reads the slot's record
+// of it under R, and the attached renewal is cleared only when it is still the
 // slot's own; a later slot's renewal stays attached.
-func (s *Service) DetachRenewal(_ context.Context, cmd DetachRenewalCommand) (*DetachRenewalResult, error) {
-	if cmd.Attached == nil {
-		return nil, s.unavailable()
+func (s *Service) detachRenewal(attached func() *Renewal) error {
+	if attached == nil {
+		return s.unavailable()
 	}
 	s.state.Lock()
 	defer s.state.Unlock()
-	if s.renewal == cmd.Attached() {
+	if s.renewal == attached() {
 		s.renewal = nil
 	}
-	return &DetachRenewalResult{}, nil
+	return nil
 }
 
 // RefreshCommand renews the record's approval once for one connector

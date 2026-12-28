@@ -31,8 +31,6 @@ type Dependencies struct {
 	Handoffs   capability.RecoveryHandoffs
 	Empty      capability.EmptyRecoveryPlanner
 	Records    capability.EmptyRecoveryRecordValidator
-	// Policy selects the archive metadata of nonempty and retired history.
-	Policy capability.ArchivePolicy
 	// Computers reaches Computer only through its published closed inspections.
 	Computers peer.ComputerInspection
 	// ValidID is the desktop wire's identifier rule.
@@ -173,7 +171,7 @@ func (s *Service) retain(ctx context.Context, in recovery.PreservedRecoveryInput
 			if lv.Retirement != nil {
 				retired = &capability.RecordedEmptyRetirement{PreviousRevision: lv.Retirement.PreviousRevision, Revision: lv.Retirement.Revision, TurnCount: lv.Retirement.TurnCount}
 			}
-			plan, err := Select(in.Selection, observation, hv.EmptyHead, retired, s.deps.Records, s.deps.Empty, s.deps.Policy)
+			plan, err := Select(in.Selection, observation, hv.EmptyHead, retired, s.deps.Records, s.deps.Empty)
 			if err != nil {
 				return err
 			}

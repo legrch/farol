@@ -107,7 +107,7 @@ func TestWaitStageJoinsTheHeldStageAndEveryPendingAttempt(t *testing.T) {
 			t.Fatal("wait returned before the pending attempt ended")
 		default:
 		}
-		_, _ = h.v.FinishScratch(context.Background(), FinishScratchCommand{OperationID: original, Settled: true, Created: true})
+		_ = h.v.finishScratch(original, scratchEnd{settled: true, created: true})
 		synctest.Wait()
 		select {
 		case <-waited:
@@ -123,7 +123,7 @@ func TestWaitStageJoinsTheHeldStageAndEveryPendingAttempt(t *testing.T) {
 func TestBeginStageOfARunRequiresItsOwnLiveRun(t *testing.T) {
 	h := newHarness(t, context.Background())
 	run := h.begin(t)
-	call, err := h.v.BeginScratch(context.Background(), BeginScratchCommand{Run: run, OperationID: original, Workspace: "work"})
+	call, err := h.v.beginScratch(context.Background(), run, original, "work")
 	if err != nil {
 		t.Fatal(err)
 	}

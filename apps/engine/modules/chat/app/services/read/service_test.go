@@ -23,7 +23,7 @@ var (
 	ctx     = context.Background()
 	receipt = peer.ReadReceipt{TaskID: id, OperationID: "admission"}
 	capture = selection.Capture{Selection: selection.Selection{ModelID: "model"}}
-	turn    = peer.ReadTurn{HandleID: "handle", Binding: peer.ReadBinding{TurnID: "turn"}}
+	turn    = rules.Turn{HandleID: "handle", Binding: rules.Binding{TurnID: "turn"}}
 	until   = time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
 	errLost = errors.New("lost")
 	no      = failure.New(failure.Refused, "read_intent_no")
@@ -94,7 +94,7 @@ func (w *world) Resolve(_ context.Context, operation string, r peer.ReadReceipt,
 	}
 	return chosen, nil
 }
-func (w *world) Promote(_ context.Context, operation string, r peer.ReadReceipt, c selection.Capture, prompt string) (peer.ReadTurn, bool, error) {
+func (w *world) Promote(_ context.Context, operation string, r peer.ReadReceipt, c selection.Capture, prompt string) (rules.Turn, bool, error) {
 	if operation != "send" || r != receipt || c != capture || prompt == "" {
 		w.t.Error(operation, r, c, prompt)
 	}

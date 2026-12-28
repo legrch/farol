@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/archive"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
@@ -81,7 +80,7 @@ func observed() recovery.PreservedRecoveryInput {
 }
 
 func (h *harness) service() *Service {
-	return New(Dependencies{Profiles: h, Namespaces: h, Journals: h, Inventory: h, Archive: h, Stores: stores{h}, Retirement: h, Handoffs: h, Empty: h, Records: h, Policy: archive.New(), Computers: h, ValidID: func(id string) bool { return id != "" }, BuildID: "build", Now: time.Now})
+	return New(Dependencies{Profiles: h, Namespaces: h, Journals: h, Inventory: h, Archive: h, Stores: stores{h}, Retirement: h, Handoffs: h, Empty: h, Records: h, Computers: h, ValidID: func(id string) bool { return id != "" }, BuildID: "build", Now: time.Now})
 }
 
 func bounded(t *testing.T) context.Context {

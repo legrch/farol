@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
 )
 
@@ -12,25 +13,22 @@ const dirFlags = unix.O_RDONLY | unix.O_NOFOLLOW | unix.O_DIRECTORY | unix.O_CLO
 const readFlags = unix.O_RDONLY | unix.O_NOFOLLOW | unix.O_NONBLOCK | unix.O_CLOEXEC
 const maxRecord = 8192
 
-type fingerprint struct {
-	device, inode                                  uint64
-	mode, uid, gid                                 uint32
-	links                                          uint64
-	size, mtimeSec, mtimeNano, ctimeSec, ctimeNano int64
-}
+type fingerprint descriptor.Fingerprint
+
+func metadata(s unix.Stat_t) fingerprint { return fingerprint(descriptor.Describe(s)) }
 
 func (a fingerprint) sameIdentity(b fingerprint) bool {
-	return a.device == b.device && a.inode == b.inode && a.mode == b.mode && a.uid == b.uid && a.gid == b.gid
+	return a.Device == b.Device && a.Inode == b.Inode && a.Mode == b.Mode && a.UID == b.UID && a.GID == b.GID
 }
 func (a fingerprint) matches(i Identity) bool {
-	return strconv.FormatUint(a.device, 10) == i.Device && strconv.FormatUint(a.inode, 10) == i.Inode
+	return strconv.FormatUint(a.Device, 10) == i.Device && strconv.FormatUint(a.Inode, 10) == i.Inode
 }
-func (a fingerprint) directory() bool { return a.mode&unix.S_IFMT == unix.S_IFDIR }
+func (a fingerprint) directory() bool { return a.Mode&unix.S_IFMT == unix.S_IFDIR }
 func (a fingerprint) privateFile() bool {
-	return a.mode&unix.S_IFMT == unix.S_IFREG && a.uid == uint32(unix.Geteuid()) && a.links == 1 && a.mode&07777 == 0600
+	return a.Mode&unix.S_IFMT == unix.S_IFREG && a.UID == uint32(unix.Geteuid()) && a.Links == 1 && a.Mode&07777 == 0600
 }
 func (a fingerprint) privateRecord() bool {
-	return a.mode&unix.S_IFMT == unix.S_IFREG && a.uid == uint32(unix.Geteuid()) && a.links == 1 && a.mode&0077 == 0
+	return a.Mode&unix.S_IFMT == unix.S_IFREG && a.UID == uint32(unix.Geteuid()) && a.Links == 1 && a.Mode&0077 == 0
 }
 func held(ctx context.Context, fd int, code Code) (fingerprint, error) {
 	if err := canceled(ctx); err != nil {
@@ -76,8 +74,8 @@ func openDirectory(ctx context.Context, parent int, name string, home bool) (fd 
 	if err != nil {
 		return -1, err
 	}
-	owner := before.uid == uint32(unix.Geteuid()) || home && before.uid == 0
-	if !exists || !before.directory() || !owner || before.mode&0022 != 0 {
+	owner := before.UID == uint32(unix.Geteuid()) || home && before.UID == 0
+	if !exists || !before.directory() || !owner || before.Mode&0022 != 0 {
 		return -1, typeCode
 	}
 	fd, err = native(ctx).openat(parent, name, dirFlags, 0)
@@ -128,7 +126,7 @@ func openRoute(ctx context.Context, homePath string) (homeFD, stateFD int, err e
 		err = e
 		return
 	}
-	if !root.directory() || root.uid != 0 && root.uid != uint32(unix.Geteuid()) || root.mode&0022 != 0 {
+	if !root.directory() || root.UID != 0 && root.UID != uint32(unix.Geteuid()) || root.Mode&0022 != 0 {
 		err = ErrHomeType
 		return
 	}
@@ -148,7 +146,7 @@ func openRoute(ctx context.Context, homePath string) (homeFD, stateFD int, err e
 		err = e
 		return
 	}
-	if home.uid != uint32(unix.Geteuid()) {
+	if home.UID != uint32(unix.Geteuid()) {
 		err = ErrHomeOwner
 		return
 	}
@@ -208,7 +206,7 @@ func (v *Verifier) verifyRoute(ctx context.Context, home, state int) (err error)
 	if err != nil {
 		return err
 	}
-	if !namedState.sameIdentity(heldState) || namedState.links != heldState.links || !heldState.directory() || heldState.uid != uint32(unix.Geteuid()) || heldState.mode&07777 != 0700 || !heldState.matches(v.expected.StateIdentity) {
+	if !namedState.sameIdentity(heldState) || namedState.Links != heldState.Links || !heldState.directory() || heldState.UID != uint32(unix.Geteuid()) || heldState.Mode&07777 != 0700 || !heldState.matches(v.expected.StateIdentity) {
 		return ErrStateChanged
 	}
 	return canceled(ctx)
@@ -301,7 +299,7 @@ func readRecord(ctx context.Context, state int, name string, limit int) (data []
 	if err != nil {
 		return nil, err
 	}
-	if !exists || !before.privateRecord() || before.size < 1 || before.size > int64(limit) {
+	if !exists || !before.privateRecord() || before.Size < 1 || before.Size > int64(limit) {
 		return nil, ErrQuitChanged
 	}
 	fd, err := native(ctx).openat(state, name, readFlags, 0)
@@ -352,7 +350,7 @@ func readPinnedRecord(ctx context.Context, state, fd int, name string, limit int
 	if err != nil {
 		return nil, err
 	}
-	if !exists || int64(n) != before.size || after != before || current != before {
+	if !exists || int64(n) != before.Size || after != before || current != before {
 		return nil, ErrQuitChanged
 	}
 	return data[:n], nil

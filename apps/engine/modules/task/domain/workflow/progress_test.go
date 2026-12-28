@@ -72,8 +72,8 @@ func TestValidateRejectsInvalidPlans(t *testing.T) {
 		{"unknown output type", func(p *Plan) { p.Steps[0].Output.Kind = "binary" }},
 		{"zero output allowance", func(p *Plan) { p.Steps[0].Output.MaxBytes = 0 }},
 		{"negative output allowance", func(p *Plan) { p.Steps[0].Output.MaxBytes = -1 }},
-		{"excess output allowance", func(p *Plan) { p.Steps[0].Output.MaxBytes = MaxOutputBytes + 1 }},
-		{"too many edges", func(p *Plan) { p.Steps[0].Dependencies = make([]string, MaxEdges+1) }},
+		{"excess output allowance", func(p *Plan) { p.Steps[0].Output.MaxBytes = maxOutputBytes + 1 }},
+		{"too many edges", func(p *Plan) { p.Steps[0].Dependencies = make([]string, maxEdges+1) }},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -90,12 +90,12 @@ func TestValidateRejectsInvalidPlans(t *testing.T) {
 }
 
 func TestIdentityMetadata(t *testing.T) {
-	for _, good := range []string{"a", "TASK:thread/turn-01_foo.bar", strings.Repeat("a", MaxIDBytes)} {
+	for _, good := range []string{"a", "TASK:thread/turn-01_foo.bar", strings.Repeat("a", maxIDBytes)} {
 		if !ID(good) {
 			t.Fatalf("valid metadata rejected: %q", good)
 		}
 	}
-	for _, bad := range []string{"", "a b", "a\n", "a\t", "a\x00", "caf\u00e9", strings.Repeat("a", MaxIDBytes+1)} {
+	for _, bad := range []string{"", "a b", "a\n", "a\t", "a\x00", "caf\u00e9", strings.Repeat("a", maxIDBytes+1)} {
 		if ID(bad) {
 			t.Fatalf("invalid metadata accepted: %q", bad)
 		}
@@ -200,7 +200,7 @@ func TestOutcomeValidationAndProjection(t *testing.T) {
 		{plan.Steps[0].ID: {State: Waiting, Accepted: true}},
 		{plan.Steps[0].ID: {State: Failed, Accepted: true}},
 	} {
-		if ValidateOutcomes(plan, bad) == nil {
+		if validateOutcomes(plan, bad) == nil {
 			t.Fatalf("bad outcomes accepted: %v", bad)
 		}
 		if got := Ready(plan, bad, allCapabilities(2)); len(got) != 0 {
@@ -211,7 +211,7 @@ func TestOutcomeValidationAndProjection(t *testing.T) {
 		}
 	}
 	for _, state := range []State{Waiting, Running, Completed, Failed, NeedsInput, Cancelled, Unknown, Unavailable, InvalidOutput} {
-		if err := ValidateOutcomes(plan, map[string]Outcome{plan.Steps[0].ID: {State: state}}); err != nil {
+		if err := validateOutcomes(plan, map[string]Outcome{plan.Steps[0].ID: {State: state}}); err != nil {
 			t.Fatalf("known state %s rejected: %v", state, err)
 		}
 	}

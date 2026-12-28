@@ -9,7 +9,6 @@ import (
 )
 
 type StatusQuery struct {
-	Caller capability.HandoffCaller
 	TaskID string
 	// IncludeEvidence asks for what an ended turn reported too, which is a slow
 	// read of Codex of its own.
@@ -47,8 +46,9 @@ const (
 )
 
 // Status observes a running turn, or says that it did not.
-func (s *Service) Status(ctx context.Context, q StatusQuery) (*StatusResult, error) {
-	grant, err := s.enter(ctx, q.Caller)
+func (call Call) Status(ctx context.Context, q StatusQuery) (*StatusResult, error) {
+	s := call.s
+	grant, err := s.enter(ctx, call.caller)
 	if err != nil {
 		return nil, err
 	}
@@ -76,7 +76,7 @@ func (s *Service) Status(ctx context.Context, q StatusQuery) (*StatusResult, err
 			}
 		}
 	}
-	if err := s.disclose(ctx, q.Caller, grant); err != nil {
+	if err := s.disclose(ctx, call.caller, grant); err != nil {
 		return nil, err
 	}
 	return out, nil
@@ -108,7 +108,6 @@ func (s *Service) reported(ctx context.Context, dispatchID string) bool {
 }
 
 type ResultQuery struct {
-	Caller             capability.HandoffCaller
 	TaskID, DispatchID string
 }
 
@@ -122,8 +121,9 @@ type ResultResult struct {
 	Text               string
 }
 
-func (s *Service) Result(ctx context.Context, q ResultQuery) (*ResultResult, error) {
-	grant, err := s.enter(ctx, q.Caller)
+func (call Call) Result(ctx context.Context, q ResultQuery) (*ResultResult, error) {
+	s := call.s
+	grant, err := s.enter(ctx, call.caller)
 	if err != nil {
 		return nil, err
 	}
@@ -149,14 +149,13 @@ func (s *Service) Result(ctx context.Context, q ResultQuery) (*ResultResult, err
 	if op.Receipt.State == task.Rejected {
 		out.Lifecycle, out.Observed = task.Refused, true
 	}
-	if err := s.disclose(ctx, q.Caller, grant); err != nil {
+	if err := s.disclose(ctx, call.caller, grant); err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
 type OperationQuery struct {
-	Caller      capability.HandoffCaller
 	OperationID string
 }
 
@@ -171,8 +170,9 @@ type OperationResult struct {
 
 // Operation is how a caller learns what became of an answer it never got. It asks
 // no provider: a status is what settles an unknown outcome.
-func (s *Service) Operation(ctx context.Context, q OperationQuery) (*OperationResult, error) {
-	grant, err := s.enter(ctx, q.Caller)
+func (call Call) Operation(ctx context.Context, q OperationQuery) (*OperationResult, error) {
+	s := call.s
+	grant, err := s.enter(ctx, call.caller)
 	if err != nil {
 		return nil, err
 	}
@@ -181,7 +181,7 @@ func (s *Service) Operation(ctx context.Context, q OperationQuery) (*OperationRe
 		return nil, err
 	}
 	out := &OperationResult{OperationID: op.Intent.OperationID, TaskID: op.Intent.TaskID, Action: op.Intent.Action, Accepted: true, Receipt: op.Receipt}
-	if err := s.disclose(ctx, q.Caller, grant); err != nil {
+	if err := s.disclose(ctx, call.caller, grant); err != nil {
 		return nil, err
 	}
 	return out, nil

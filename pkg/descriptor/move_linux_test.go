@@ -57,6 +57,30 @@ func TestRenameTakesOneNameAgainstAPinnedDirectory(t *testing.T) {
 	requireText("moved", "b")
 }
 
+func TestRenameNewNeverTakesATakenName(t *testing.T) {
+	directory := t.TempDir()
+	for _, name := range []string{"first", "second"} {
+		if err := os.WriteFile(filepath.Join(directory, name), []byte(name), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dir := mustOpenDirectory(t, directory)
+	if err := RenameNew(dir, "first", "taken"); err != nil {
+		t.Fatal(err)
+	}
+	if err := RenameNew(dir, "second", "taken"); !errors.Is(err, unix.EEXIST) {
+		t.Fatal("a taken name was replaced", err)
+	}
+	for name, want := range map[string]string{"taken": "first", "second": "second"} {
+		if raw, err := os.ReadFile(filepath.Join(directory, name)); err != nil || string(raw) != want {
+			t.Fatal(name, string(raw), err)
+		}
+	}
+	if err := RenameNew(dir, "second", "deeper/name"); !errors.Is(err, unix.EINVAL) {
+		t.Fatal("more than one name was taken", err)
+	}
+}
+
 // The answer of a kernel without renameat2 is injected: no such kernel is
 // available to a test.
 func TestUnimplementedRenameIsUnsupported(t *testing.T) {

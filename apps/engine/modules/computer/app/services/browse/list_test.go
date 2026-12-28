@@ -393,7 +393,7 @@ func TestInspectChecksWithoutListing(t *testing.T) {
 	f := newFixture()
 	native := &inspected{Folders: f.native, approvals: &f.currentCalls}
 	f.service.native = native
-	out, err := f.service.Inspect(context.Background(), InspectQuery(request()))
+	out, err := f.service.inspect(context.Background(), request().WorkspaceID, request().RelativePath)
 	if err != nil || out == nil || out.Root != (port.Root{Path: "/work", Device: "56", Inode: "78"}) || len(out.Entries) != 0 || out.Truncated || f.native.calls != 0 || f.currentCalls != 3 {
 		t.Fatalf("%+v %v", out, err)
 	}
@@ -404,7 +404,7 @@ func TestInspectChecksWithoutListing(t *testing.T) {
 	native = &inspected{Folders: f.native, approvals: &f.currentCalls}
 	f.service.native = native
 	f.approval.Capabilities = nil
-	out, err = f.service.Inspect(context.Background(), InspectQuery(request()))
+	out, err = f.service.inspect(context.Background(), request().WorkspaceID, request().RelativePath)
 	if out != nil || native.at != nil || f.native.calls != 0 {
 		t.Fatalf("refusal disclosed %+v or reached the directory %v", out, native.at)
 	}
@@ -435,7 +435,7 @@ func TestInspectDiscoversTheRootsGitLayout(t *testing.T) {
 		f.approval.Workspaces[0].GitHistoryApproved = row.history
 		native := &inspected{Folders: f.native, approvals: &f.currentCalls, git: row.found, gitErr: row.err}
 		f.service.native = native
-		out, err := f.service.Inspect(context.Background(), InspectQuery(request()))
+		out, err := f.service.inspect(context.Background(), request().WorkspaceID, request().RelativePath)
 		want := gitAsk{root: port.Root{Path: "/work", Device: "56", Inode: "78"}, history: row.history}
 		if !slices.Equal(native.asked, []gitAsk{want}) {
 			t.Fatal(name, "asked", native.asked)
@@ -450,7 +450,7 @@ func TestInspectDiscoversTheRootsGitLayout(t *testing.T) {
 				t.Fatal(name, out, err)
 			}
 		default:
-			assertFailure(t, (*ListResult)(out), err, row.code)
+			assertFailure(t, out, err, row.code)
 		}
 	}
 }
@@ -463,7 +463,7 @@ func TestOnlyTheRootInspectionReadsGit(t *testing.T) {
 	if _, err := f.service.List(context.Background(), request()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.service.Inspect(context.Background(), InspectQuery{WorkspaceID: "work", RelativePath: "folder"}); err != nil {
+	if _, err := f.service.inspect(context.Background(), "work", "folder"); err != nil {
 		t.Fatal(err)
 	}
 	if native.asked != nil {
@@ -520,7 +520,7 @@ func TestInspectAsksAgainBeforeTheGitRead(t *testing.T) {
 			f := newFixture()
 			native := &inspected{Folders: f.native, approvals: &f.currentCalls, during: func() { tc.change(f) }}
 			f.service.native = native
-			out, err := f.service.Inspect(context.Background(), InspectQuery(request()))
+			out, err := f.service.inspect(context.Background(), request().WorkspaceID, request().RelativePath)
 			if out != nil || len(native.asked) != 0 {
 				t.Fatalf("answered %+v after %v Git reads", out, native.asked)
 			}
@@ -552,7 +552,7 @@ func TestFilePolicySettingsListAndVerificationSnapshotPropagation(t *testing.T) 
 			}
 			return snapshotOutput("hello", false), nil
 		}
-		if _, err := snap.service.Snapshot(context.Background(), snapshotRequest()); err != nil {
+		if _, err := snap.service.snapshot(context.Background(), snapshotRequest().WorkspaceID, snapshotRequest().RelativePath); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -575,7 +575,7 @@ func TestFilePolicySettingsTransitionRefusesDisclosure(t *testing.T) {
 		snap.approval.FilePolicy = authority.RootScopedFiles
 		return snapshotOutput("hello", false), nil
 	}
-	read, err := snap.service.Snapshot(context.Background(), snapshotRequest())
+	read, err := snap.service.snapshot(context.Background(), snapshotRequest().WorkspaceID, snapshotRequest().RelativePath)
 	snapshotFailure(t, read, err, "AUTHORITY_COMPUTER_MISMATCH")
 	if snap.reader.calls != 1 {
 		t.Fatal("verification repeated")
@@ -592,7 +592,7 @@ func TestFilePolicySettingsUnknownRefusesBeforeIO(t *testing.T) {
 	}
 	snap := newSnapshotFixture()
 	snap.approval.FilePolicy = "unknown"
-	read, err := snap.service.Snapshot(context.Background(), snapshotRequest())
+	read, err := snap.service.snapshot(context.Background(), snapshotRequest().WorkspaceID, snapshotRequest().RelativePath)
 	snapshotFailure(t, read, err, "COMPUTER_APPROVAL_INVALID")
 	if snap.reader.calls != 0 {
 		t.Fatal("unknown policy dispatched verification")

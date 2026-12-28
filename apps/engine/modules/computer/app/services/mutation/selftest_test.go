@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
@@ -82,11 +81,11 @@ func TestSelfTestRemovalKeepsTheEngineResult(t *testing.T) {
 }
 
 func TestSelfTestFileMapsAWriteAndAnEditExactly(t *testing.T) {
-	write := fileOperation(client.SelfTestFileInput{WorkspaceID: "work", RelativePath: "a/check.txt", Content: "before", ExpectedSHA256: "ignored", OldText: "x", NewText: "y"})
+	write := fileOperation(selftest.FileInput{WorkspaceID: "work", RelativePath: "a/check.txt", Content: "before", ExpectedSHA256: "ignored", OldText: "x", NewText: "y"})
 	if !reflect.DeepEqual(write, Write{RelativePath: "a/check.txt", Content: "before"}) {
 		t.Fatal("write", write)
 	}
-	edit := fileOperation(client.SelfTestFileInput{WorkspaceID: "work", RelativePath: "a/check.txt", Edit: true, Content: "ignored", ExpectedSHA256: "hash", OldText: "before", NewText: "after"})
+	edit := fileOperation(selftest.FileInput{WorkspaceID: "work", RelativePath: "a/check.txt", Edit: true, Content: "ignored", ExpectedSHA256: "hash", OldText: "before", NewText: "after"})
 	if !reflect.DeepEqual(edit, Edit{RelativePath: "a/check.txt", ExpectedSHA256: "hash", Edits: []TextEdit{{OldText: "before", NewText: "after"}}}) {
 		t.Fatal("edit", edit)
 	}
@@ -126,7 +125,7 @@ func TestSelfTestSlotReadsTheConnectorAtEachCall(t *testing.T) {
 	if out, err := s.Observe(context.Background(), "op", "work", "path"); out != nil || err == nil || read != 2 {
 		t.Fatal("observe", out, err, read)
 	}
-	if out, err := s.Mutate(context.Background(), "op", "call", client.SelfTestFileInput{}, capability.SelfTestRun{}); out != nil || err == nil || read != 3 {
+	if out, err := s.Mutate(context.Background(), "op", "call", selftest.FileInput{}, capability.SelfTestRun{}); out != nil || err == nil || read != 3 {
 		t.Fatal("mutate", out, err, read)
 	}
 }

@@ -56,33 +56,21 @@ func checkPath(b mutation.SelfTestBinding) string {
 	return mutation.ScratchPath(b.Identity.OperationID) + "/check.txt"
 }
 
-// ListMarkersQuery lists the selection markers of Workspace from Repository.
-type ListMarkersQuery struct {
-	Workspace  string
-	Repository repo.SelfTestMarkerHistoryRepository
-	Access     HistoryAccess
-}
-
-// ListMarkersResult is the workspace's markers, in repository order.
-type ListMarkersResult struct {
-	Entries []selftest.MarkerHistoryEntry
-}
-
-// ListMarkers is observation only. Marker history is scoped and rechecked
+// listMarkers lists the selection markers of workspace from repository. It is
+// observation only. Marker history is scoped and rechecked
 // under the current read lease before any original operation identity is
 // exposed; a refused or incomplete inventory is never an empty one.
-func (v *Service) ListMarkers(ctx context.Context, q ListMarkersQuery) (*ListMarkersResult, error) {
-	a := q.Access
+func (v *Service) listMarkers(ctx context.Context, workspace string, repository repo.SelfTestMarkerHistoryRepository, a HistoryAccess) ([]selftest.MarkerHistoryEntry, error) {
 	if !a.ready() {
 		return nil, ErrUnavailable
 	}
-	if !mutation.Identifier(q.Workspace, 120) {
+	if !mutation.Identifier(workspace, 120) {
 		return nil, a.Invalid()
 	}
 	if err := a.Confirm(ctx); err != nil {
 		return nil, err
 	}
-	if q.Repository == nil {
+	if repository == nil {
 		return nil, a.Unavailable()
 	}
 	guard, err := a.Guard(ctx)
@@ -90,13 +78,13 @@ func (v *Service) ListMarkers(ctx context.Context, q ListMarkersQuery) (*ListMar
 		return nil, err
 	}
 	check := func(b mutation.SelfTestBinding) error {
-		return guard(ctx, writeChild(b), q.Workspace, checkPath(b), func() error { return nil })
+		return guard(ctx, writeChild(b), workspace, checkPath(b), func() error { return nil })
 	}
-	probe := mutation.SelfTestBinding{Identity: a.Owner.identity(mutation.ScopeOwnerSettings, probeID), WorkspaceID: q.Workspace, Version: 2}
+	probe := mutation.SelfTestBinding{Identity: a.Owner.identity(mutation.ScopeOwnerSettings, probeID), WorkspaceID: workspace, Version: 2}
 	if err := check(probe); err != nil {
 		return nil, err
 	}
-	entries, err := q.Repository.ListSelfTestMarkers(ctx, a.Owner.OwnerID, a.Owner.ProfileID, a.Owner.ComputerID)
+	entries, err := repository.ListSelfTestMarkers(ctx, a.Owner.OwnerID, a.Owner.ProfileID, a.Owner.ComputerID)
 	if err != nil {
 		return nil, err
 	}
@@ -111,7 +99,7 @@ func (v *Service) ListMarkers(ctx context.Context, q ListMarkersQuery) (*ListMar
 		default:
 			return nil, a.Unavailable()
 		}
-		if b.WorkspaceID != q.Workspace {
+		if b.WorkspaceID != workspace {
 			continue
 		}
 		if err := check(b); err != nil {
@@ -125,34 +113,24 @@ func (v *Service) ListMarkers(ctx context.Context, q ListMarkersQuery) (*ListMar
 	if err := a.Confirm(ctx); err != nil {
 		return nil, err
 	}
-	return &ListMarkersResult{Entries: out}, nil
+	return out, nil
 }
 
-// ListHistoryQuery lists the self-tests of Workspace from Repository.
-type ListHistoryQuery struct {
-	Workspace  string
-	Repository repo.SelfTestHistoryRepository
-	Access     HistoryAccess
-}
-
-// ListHistoryResult is the workspace's self-tests, in repository order.
-type ListHistoryResult struct{ Entries []selftest.HistoryEntry }
-
-// ListHistory discovers original identities without renewing them. Every
+// listHistory lists the self-tests of workspace from repository. It discovers
+// original identities without renewing them. Every
 // returned item is qualified against the current workspace read lease; a
 // refused or incomplete inventory is never an empty one.
-func (v *Service) ListHistory(ctx context.Context, q ListHistoryQuery) (*ListHistoryResult, error) {
-	a := q.Access
+func (v *Service) listHistory(ctx context.Context, workspace string, repository repo.SelfTestHistoryRepository, a HistoryAccess) ([]selftest.HistoryEntry, error) {
 	if !a.ready() {
 		return nil, ErrUnavailable
 	}
-	if !mutation.Identifier(q.Workspace, 120) {
+	if !mutation.Identifier(workspace, 120) {
 		return nil, a.Invalid()
 	}
 	if err := a.Confirm(ctx); err != nil {
 		return nil, err
 	}
-	if q.Repository == nil {
+	if repository == nil {
 		return nil, a.Unavailable()
 	}
 	guard, err := a.Guard(ctx)
@@ -161,12 +139,12 @@ func (v *Service) ListHistory(ctx context.Context, q ListHistoryQuery) (*ListHis
 	}
 	probe := a.Owner.identity(mutation.ScopeConnector, probeID+"-st2-write")
 	checkWorkspace := func() error {
-		return guard(ctx, probe, q.Workspace, mutation.ScratchPath(probeID)+"/check.txt", func() error { return nil })
+		return guard(ctx, probe, workspace, mutation.ScratchPath(probeID)+"/check.txt", func() error { return nil })
 	}
 	if err := checkWorkspace(); err != nil {
 		return nil, err
 	}
-	entries, err := q.Repository.ListSelfTests(ctx, a.Owner.OwnerID, a.Owner.ProfileID, a.Owner.ComputerID)
+	entries, err := repository.ListSelfTests(ctx, a.Owner.OwnerID, a.Owner.ProfileID, a.Owner.ComputerID)
 	if err != nil {
 		return nil, err
 	}
@@ -181,10 +159,10 @@ func (v *Service) ListHistory(ctx context.Context, q ListHistoryQuery) (*ListHis
 		default:
 			return nil, a.Unavailable()
 		}
-		if b.WorkspaceID != q.Workspace {
+		if b.WorkspaceID != workspace {
 			continue
 		}
-		if err := guard(ctx, writeChild(b), q.Workspace, checkPath(b), func() error { return nil }); err != nil {
+		if err := guard(ctx, writeChild(b), workspace, checkPath(b), func() error { return nil }); err != nil {
 			return nil, err
 		}
 		out = append(out, entry)
@@ -195,26 +173,15 @@ func (v *Service) ListHistory(ctx context.Context, q ListHistoryQuery) (*ListHis
 	if err := a.Confirm(ctx); err != nil {
 		return nil, err
 	}
-	return &ListHistoryResult{Entries: out}, nil
+	return out, nil
 }
 
-// ObserveParentQuery observes the original parent of Binding in Repository.
-type ObserveParentQuery struct {
-	Binding    mutation.SelfTestBinding
-	Repository repo.SelfTestRepository
-	Access     HistoryAccess
-}
-
-// ObserveParentResult is the parent's report: unknown unless disclosed.
-type ObserveParentResult struct{ Report selftest.Report }
-
-// ObserveParent reads only the original parent. It cannot create, restore,
+// observeParent reads only the original parent of binding in repository. It cannot create, restore,
 // resume or repeat a child; missing and Prepared are unknown. The current
-// read lease is checked before and after repository IO. The result carries
-// the unknown report beside an error.
-func (v *Service) ObserveParent(ctx context.Context, q ObserveParentQuery) (*ObserveParentResult, error) {
-	unknown := &ObserveParentResult{Report: selftest.Report{Status: "unknown"}}
-	a, binding := q.Access, q.Binding
+// read lease is checked before and after repository IO. The report is unknown
+// unless disclosed, and unknown beside an error.
+func (v *Service) observeParent(ctx context.Context, binding mutation.SelfTestBinding, repository repo.SelfTestRepository, a HistoryAccess) (selftest.Report, error) {
+	unknown := selftest.Report{Status: "unknown"}
 	if !a.ready() {
 		return unknown, ErrUnavailable
 	}
@@ -224,7 +191,7 @@ func (v *Service) ObserveParent(ctx context.Context, q ObserveParentQuery) (*Obs
 	if err := a.Confirm(ctx); err != nil {
 		return unknown, err
 	}
-	if q.Repository == nil {
+	if repository == nil {
 		return unknown, a.Unavailable()
 	}
 	guard, err := a.Guard(ctx)
@@ -235,14 +202,14 @@ func (v *Service) ObserveParent(ctx context.Context, q ObserveParentQuery) (*Obs
 	if err := guard(ctx, child, binding.WorkspaceID, path, func() error { return nil }); err != nil {
 		return unknown, err
 	}
-	record, err := q.Repository.LoadSelfTest(ctx, binding)
+	record, err := repository.LoadSelfTest(ctx, binding)
 	if err != nil {
 		return unknown, err
 	}
 	var disclosed selftest.Report
 	err = guard(ctx, child, binding.WorkspaceID, path, func() error {
 		if record == nil {
-			disclosed = unknown.Report
+			disclosed = unknown
 			return nil
 		}
 		if record.Binding() != binding {
@@ -254,5 +221,5 @@ func (v *Service) ObserveParent(ctx context.Context, q ObserveParentQuery) (*Obs
 	if err != nil {
 		return unknown, err
 	}
-	return &ObserveParentResult{Report: disclosed}, nil
+	return disclosed, nil
 }

@@ -46,9 +46,9 @@ func admissionScope(b task.CurrentBinding) task.AdmissionBinding {
 	return task.AdmissionBinding{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID}
 }
 
-// CheckRuntime refuses a turn without its owning route, exact selection or
+// checkRuntime refuses a turn without its owning route, exact selection or
 // authority, before any provider is built.
-func CheckRuntime(route repo.SelectedJournal, selected task.Binding, authority peer.Authority) error {
+func checkRuntime(route repo.SelectedJournal, selected task.Binding, authority peer.Authority) error {
 	if Missing(route) {
 		return &Failure{Code: "TASK_RUNTIME_OWNER_UNAVAILABLE"}
 	}
@@ -61,17 +61,17 @@ func CheckRuntime(route repo.SelectedJournal, selected task.Binding, authority p
 	return nil
 }
 
-// CheckSelection holds a deferred invocation to the turn's own binding and
+// checkSelection holds a deferred invocation to the turn's own binding and
 // admission scope.
-func CheckSelection(route repo.SelectedJournal, selected, invocation task.Binding, scope task.AdmissionBinding) error {
+func checkSelection(route repo.SelectedJournal, selected, invocation task.Binding, scope task.AdmissionBinding) error {
 	if invocation != selected || scope != admissionScope(route.Selection()) {
 		return &Failure{Code: "TASK_RUNTIME_IDENTITY_MISMATCH"}
 	}
 	return nil
 }
 
-// CheckHost refuses a deferred native host with any prerequisite absent.
-func CheckHost(prerequisites ...any) error {
+// checkHost refuses a deferred native host with any prerequisite absent.
+func checkHost(prerequisites ...any) error {
 	for _, v := range prerequisites {
 		if Missing(v) {
 			return &Failure{Code: "TASK_RUNTIME_CLAUDE_HOST_UNAVAILABLE"}
@@ -103,7 +103,7 @@ func (h Host[S, R]) Provider(selected S, operation string, route repo.SelectedJo
 	if err != nil {
 		return nil, err
 	}
-	if err := CheckHost(append([]any{reservations}, h.Prerequisites...)...); err != nil {
+	if err := checkHost(append([]any{reservations}, h.Prerequisites...)...); err != nil {
 		return nil, err
 	}
 	provider, err := h.Compose(selected, operation, reservations)
@@ -146,7 +146,7 @@ type Claude interface {
 // Open composes the runtime over the provider the turn's binding names. A
 // binding never switches to another executor.
 func Open(in Inputs, fingerprint client.Fingerprint, progress client.ProgressFactory) (*Runtime, error) {
-	if err := CheckRuntime(in.Route, in.Binding, in.Authority); err != nil {
+	if err := checkRuntime(in.Route, in.Binding, in.Authority); err != nil {
 		return nil, err
 	}
 	provider, err := selectedProvider(in)
@@ -176,7 +176,7 @@ func claudeProvider(in Inputs) (client.Provider, error) {
 		return nil, &Failure{Code: "TASK_RUNTIME_CLAUDE_SELECTION_UNAVAILABLE"}
 	}
 	selected, scope := in.Claude.Selected()
-	if err := CheckSelection(in.Route, in.Binding, selected, scope); err != nil {
+	if err := checkSelection(in.Route, in.Binding, selected, scope); err != nil {
 		return nil, err
 	}
 	if err := in.Claude.Check(); err != nil {
@@ -223,7 +223,7 @@ type Runtime struct {
 // settings, probes a provider, prepares or spawns a process or changes
 // admission; the service and route own every later effect and reconnect.
 func Compose(in Composition) (*Runtime, error) {
-	if err := CheckRuntime(in.Route, in.Binding, in.Authority); err != nil {
+	if err := checkRuntime(in.Route, in.Binding, in.Authority); err != nil {
 		return nil, err
 	}
 	if Missing(in.Provider) {

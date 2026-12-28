@@ -3,7 +3,6 @@ package handoff
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -12,7 +11,6 @@ const maxRows = 50
 
 // ListQuery asks for up to Limit rows after Cursor. Zero is the maximum.
 type ListQuery struct {
-	Caller capability.HandoffCaller
 	Limit  int
 	Cursor string
 }
@@ -39,11 +37,12 @@ func row(found repo.ProfileTask) Row {
 }
 
 // List reads the journal and asks no provider.
-func (s *Service) List(ctx context.Context, q ListQuery) (*ListResult, error) {
+func (call Call) List(ctx context.Context, q ListQuery) (*ListResult, error) {
+	s := call.s
 	if q.Limit < 0 || q.Limit > maxRows || q.Cursor != "" && !task.ID(q.Cursor) {
 		return nil, task.ErrInvalid
 	}
-	grant, err := s.enter(ctx, q.Caller)
+	grant, err := s.enter(ctx, call.caller)
 	if err != nil {
 		return nil, err
 	}
@@ -67,7 +66,7 @@ func (s *Service) List(ctx context.Context, q ListQuery) (*ListResult, error) {
 		}
 		out.Rows = append(out.Rows, row(found))
 	}
-	if err := s.disclose(ctx, q.Caller, grant); err != nil {
+	if err := s.disclose(ctx, call.caller, grant); err != nil {
 		return nil, err
 	}
 	return out, nil

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 )
 
@@ -29,7 +30,7 @@ func content() any {
 }
 
 func summarizer(engine, provider, boundary string) any {
-	return session.Object{
+	return codec.Object{
 		{Name: "providerOperationId", Value: "provider-1"}, {Name: "sourceBoundary", Value: boundary},
 		{Name: "sourceCursor", Value: "cursor-1"}, {Name: "engine", Value: engine}, {Name: "provider", Value: provider},
 		{Name: "observedModel", Value: nil}, {Name: "observedEffort", Value: nil},

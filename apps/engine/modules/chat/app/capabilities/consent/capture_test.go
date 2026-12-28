@@ -8,22 +8,23 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/consent"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	domainaccount "github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	domainapproval "github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 )
 
 var (
-	approval    = client.AccountApproval{ApprovalID: "approval", Revision: 1, PrincipalKey: "principal"}
+	approval    = domainaccount.Approval{ApprovalID: "approval", Revision: 1, PrincipalKey: "principal"}
 	observation = domainapproval.AccountObservation{PrincipalKey: "principal", ObservedAtMillis: 1, ExpiresAtMillis: 100}
 )
 
 type grant struct {
 	trace    *[]string
-	approval client.AccountApproval
+	approval domainaccount.Approval
 	refuse   error
 }
 
-func (g grant) WithCurrent(_ context.Context, _ client.AccountScope, _ string, _ domainapproval.AccountObservation, inspect func(client.AccountApproval) error) error {
+func (g grant) WithCurrent(_ context.Context, _ domainaccount.Scope, _ string, _ domainapproval.AccountObservation, inspect func(domainaccount.Approval) error) error {
 	*g.trace = append(*g.trace, "account+")
 	defer func() { *g.trace = append(*g.trace, "account-") }()
 	if g.refuse != nil {
@@ -56,7 +57,7 @@ type models struct {
 
 var errExpired = errors.New("expired observation")
 
-func (m *models) Correlate(capture selection.Capture, _ client.AccountApproval, observed domainapproval.AccountObservation, _ uint64) (client.BrowserModel, error) {
+func (m *models) Correlate(capture selection.Capture, _ domainaccount.Approval, observed domainapproval.AccountObservation, _ uint64) (client.BrowserModel, error) {
 	*m.trace = append(*m.trace, "correlate")
 	m.observed = append(m.observed, observed)
 	if m.refuse != nil || m.empty {

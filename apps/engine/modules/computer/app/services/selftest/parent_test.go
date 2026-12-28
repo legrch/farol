@@ -22,7 +22,7 @@ func TestParentBlocksAfterAnUncertainEnd(t *testing.T) {
 	if h.v.s.Parent() != "operation_unknown" || h.parentBegin("next", func() {}) {
 		t.Fatal("uncertain parent did not block")
 	}
-	if out, _ := h.v.FreezeParent(context.Background(), FreezeParentCommand{}); !out.Busy {
+	if !h.v.freezeParent() {
 		t.Fatal("blocked parent retired clean")
 	}
 	_, _ = h.v.StopParent(context.Background(), StopParentCommand{})

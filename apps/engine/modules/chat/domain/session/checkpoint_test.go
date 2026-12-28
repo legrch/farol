@@ -4,11 +4,13 @@ import (
 	"maps"
 	"slices"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
 )
 
 // spelled compares an accepted value with a row, which holds a long one as its
 // digest.
-func spelled(t *testing.T, name string, row any, value Object, err error) {
+func spelled(t *testing.T, name string, row any, value codec.Object, err error) {
 	t.Helper()
 	want := members(row)
 	switch code := str(want["code"]); {

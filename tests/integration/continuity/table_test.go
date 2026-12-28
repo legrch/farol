@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
 	chat "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 	store "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session"
@@ -168,7 +169,7 @@ func requested(number int) session.Request {
 func original(binding session.Binding, request session.Request) session.Original {
 	return session.Original{OperationID: request.OperationID, Binding: binding, Source: request.Source,
 		SourceBoundary: request.SourceBoundary, Variant: session.CompactionItem,
-		History: []any{session.Object{{Name: "text", Value: "invented history"}}}}
+		History: []any{codec.Object{{Name: "text", Value: "invented history"}}}}
 }
 
 func start(t *testing.T, c *chat.Continuity, tasks ...string) *chat.RestoreResult {

@@ -8,7 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-type CatalogueQuery struct{ Caller capability.HandoffCaller }
+type CatalogueQuery struct{}
 
 // CatalogueResult names the granted project, or none.
 type CatalogueResult struct{ Project *Project }
@@ -24,14 +24,15 @@ type Project struct {
 	Capabilities                             task.Capabilities
 }
 
-func (s *Service) Catalogue(ctx context.Context, q CatalogueQuery) (*CatalogueResult, error) {
-	grant, err := s.enter(ctx, q.Caller)
+func (call Call) Catalogue(ctx context.Context, _ CatalogueQuery) (*CatalogueResult, error) {
+	s := call.s
+	grant, err := s.enter(ctx, call.caller)
 	if err != nil {
 		// No grant is an empty catalogue; a caller that may not ask is refused.
-		if q.Caller == nil {
+		if call.caller == nil {
 			return nil, err
 		}
-		if err := q.Caller(ctx); err != nil {
+		if err := call.caller(ctx); err != nil {
 			return nil, err
 		}
 		return &CatalogueResult{}, nil
@@ -41,7 +42,7 @@ func (s *Service) Catalogue(ctx context.Context, q CatalogueQuery) (*CatalogueRe
 	if err != nil {
 		revision = ""
 	}
-	if err := s.disclose(ctx, q.Caller, grant); err != nil {
+	if err := s.disclose(ctx, call.caller, grant); err != nil {
 		return nil, err
 	}
 	return &CatalogueResult{Project: &Project{ProjectID: b.ProjectID, WorkspaceID: b.WorkspaceID, Folder: b.Writer.Path, Revision: revision,

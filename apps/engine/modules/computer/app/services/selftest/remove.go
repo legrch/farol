@@ -22,54 +22,50 @@ func (o Owner) identity(scope, operation string) mutation.Identity {
 	return mutation.Identity{Scope: scope, OperationID: operation, OwnerID: o.OwnerID, ProfileID: o.ProfileID, ComputerID: o.ComputerID}
 }
 
-// CleanupScratchCommand removes Run's fixture once, under the publication
-// Generation (its decimal wire form). Native and FileNative are the native
-// removals; Load reads the original records; Engine refreshes the approval
-// and builds the owner engine; Invalid and Unavailable are the boundary's
-// refusals.
-type CleanupScratchCommand struct {
-	Run                  *Run
-	Generation           string
-	Owner                Owner
-	Native               store.ScratchCleanupWorkspace
-	FileNative           store.ScratchFileCleanupWorkspace
-	Load                 func(context.Context, mutation.Identity) (*mutation.State, error)
-	Engine               func(context.Context, uint64) (capability.SelfTestEngine, error)
-	Invalid, Unavailable func() error
+// scratchCleanup removes run's fixture once, under the publication generation
+// (its decimal wire form). native and fileNative are the native removals;
+// load reads the original records; engine refreshes the approval and builds
+// the owner engine; invalid and unavailable are the boundary's refusals.
+type scratchCleanup struct {
+	run                  *Run
+	generation           string
+	owner                Owner
+	native               store.ScratchCleanupWorkspace
+	fileNative           store.ScratchFileCleanupWorkspace
+	load                 func(context.Context, mutation.Identity) (*mutation.State, error)
+	engine               func(context.Context, uint64) (capability.SelfTestEngine, error)
+	invalid, unavailable func() error
 }
 
-// CleanupScratchResult is the engine's response, nil when none is reported.
-type CleanupScratchResult struct{ Response *selftest.Removal }
-
-// CleanupScratch is the sole cleanup of a run. The run owns the exclusion
+// cleanupScratch is the sole cleanup of a run. The run owns the exclusion
 // gate before creation and until cleanup has a durable completed terminal.
 // A refusal, cancellation or unknown retains the original fixture and run
-// fence; neither action is replayed. The result can carry a response beside
-// its error.
-func (v *Service) CleanupScratch(ctx context.Context, cmd CleanupScratchCommand) (*CleanupScratchResult, error) {
-	if cmd.Invalid == nil || cmd.Unavailable == nil || cmd.Load == nil || cmd.Engine == nil {
+// fence; neither action is replayed. The engine's response, nil when none is
+// reported, can come beside an error.
+func (v *Service) cleanupScratch(ctx context.Context, cmd scratchCleanup) (*selftest.Removal, error) {
+	if cmd.invalid == nil || cmd.unavailable == nil || cmd.load == nil || cmd.engine == nil {
 		return nil, ErrUnavailable
 	}
-	if cmd.Run == nil || ctx == nil || ctx.Err() != nil {
-		return nil, cmd.Unavailable()
+	if cmd.run == nil || ctx == nil || ctx.Err() != nil {
+		return nil, cmd.unavailable()
 	}
-	generation, ok := parseGeneration(cmd.Generation)
+	generation, ok := parseGeneration(cmd.generation)
 	if !ok {
-		return nil, cmd.Invalid()
+		return nil, cmd.invalid()
 	}
-	if cmd.Native == nil {
-		return nil, cmd.Unavailable()
+	if cmd.native == nil {
+		return nil, cmd.unavailable()
 	}
-	cleanup, err := v.BeginCleanup(ctx, BeginCleanupCommand{Run: cmd.Run, Generation: generation})
+	cleanup, err := v.beginCleanup(ctx, cmd.run, generation)
 	if err != nil {
-		return nil, cmd.Unavailable()
+		return nil, cmd.unavailable()
 	}
 	var out *selftest.Removal
 	defer func() {
 		cleanup.Finish(removed(out, err))
 	}()
 	out, err = v.cleanup(ctx, cmd, cleanup, generation)
-	return &CleanupScratchResult{Response: out}, err
+	return out, err
 }
 
 // removed reports a cleanup whose completed terminal is stored. A response beside
@@ -78,47 +74,47 @@ func removed(out *selftest.Removal, err error) bool {
 	return err == nil && out != nil && out.Phase == string(mutation.Completed) && out.Publication == "durable"
 }
 
-func (v *Service) cleanup(ctx context.Context, cmd CleanupScratchCommand, cleanup *BeginCleanupResult, generation uint64) (*selftest.Removal, error) {
-	run, bounded := cmd.Run, cleanup.Context()
-	if err := cleanup.Directory.Check(cleanup.Identity); err != nil {
+func (v *Service) cleanup(ctx context.Context, cmd scratchCleanup, cleanup *cleanupCall, generation uint64) (*selftest.Removal, error) {
+	run, bounded := cmd.run, cleanup.Context()
+	if err := cleanup.directory.Check(cleanup.identity); err != nil {
 		return nil, err
 	}
-	engine, err := cmd.Engine(bounded, generation)
+	engine, err := cmd.engine(bounded, generation)
 	if err != nil {
 		return nil, err
 	}
-	if cleanup.HasFile {
-		if cmd.FileNative == nil {
-			return nil, cmd.Unavailable()
+	if cleanup.hasFile {
+		if cmd.fileNative == nil {
+			return nil, cmd.unavailable()
 		}
-		creation, e1 := cmd.Load(bounded, cmd.Owner.identity(mutation.ScopeOwnerSettings, run.operation))
-		file, e2 := cmd.Load(bounded, cmd.Owner.identity(mutation.ScopeConnector, cleanup.FileOperation))
+		creation, e1 := cmd.load(bounded, cmd.owner.identity(mutation.ScopeOwnerSettings, run.operation))
+		file, e2 := cmd.load(bounded, cmd.owner.identity(mutation.ScopeConnector, cleanup.fileOperation))
 		if e1 != nil || e2 != nil {
-			return nil, cmd.Unavailable()
+			return nil, cmd.unavailable()
 		}
-		inventory, e := mutation.NewScratchFileInventory(creation, file, cleanup.FileIdentity)
-		if e != nil || inventory == nil || inventory.Creation.Directory != cleanup.Identity || inventory.SHA256 != cleanup.FileHash {
-			return nil, cmd.Unavailable()
+		inventory, e := mutation.NewScratchFileInventory(creation, file, cleanup.fileIdentity)
+		if e != nil || inventory == nil || inventory.Creation.Directory != cleanup.identity || inventory.SHA256 != cleanup.fileHash {
+			return nil, cmd.unavailable()
 		}
-		worker := &fileRemoval{owner: cleanup.Owner, native: cmd.FileNative, directory: cleanup.Directory, file: cleanup.File}
-		out, err := engine.RemoveFile(bounded, run.workspace, *inventory, cleanup.Directory, cleanup.File, worker)
+		worker := &fileRemoval{owner: cleanup.owner, native: cmd.fileNative, directory: cleanup.directory, file: cleanup.file}
+		out, err := engine.RemoveFile(bounded, run.workspace, *inventory, cleanup.directory, cleanup.file, worker)
 		if worker.closeAttempted {
-			_, _ = v.DropCustody(ctx, DropCustodyCommand{Run: run, File: true})
+			_ = v.dropCustody(run, true)
 		}
 		if removed(out, err) && !worker.closed {
-			return nil, cmd.Unavailable()
+			return nil, cmd.unavailable()
 		}
 		return out, err
 	}
-	worker := &scratchRemoval{owner: cleanup.Owner, native: cmd.Native, custody: cleanup.Directory}
+	worker := &scratchRemoval{owner: cleanup.owner, native: cmd.native, custody: cleanup.directory}
 	out, err := engine.Remove(bounded, run.workspace, worker)
 	if worker.closeAttempted {
 		// Close belongs to the original attempt even when its result is
 		// unknown. Never close that same descriptor a second time at shutdown.
-		_, _ = v.DropCustody(ctx, DropCustodyCommand{Run: run})
+		_ = v.dropCustody(run, false)
 	}
 	if removed(out, err) && !worker.closed {
-		return nil, cmd.Unavailable()
+		return nil, cmd.unavailable()
 	}
 	return out, err
 }

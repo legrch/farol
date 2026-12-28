@@ -241,7 +241,7 @@ func TestWritesWhatTypeScriptWrites(t *testing.T) {
 }
 
 func TestConstructionAndAbsence(t *testing.T) {
-	if _, err := New("live-tasks"); !errors.Is(err, ErrDirectory) {
+	if _, err := New("live-tasks"); !errors.Is(err, errDirectory) {
 		t.Fatal(err)
 	}
 	r, target := profile(t)

@@ -111,19 +111,19 @@ func TestComposeBuildsOneOwnedServiceOnOneRoute(t *testing.T) {
 func TestCheckSelectionAndHostRefuseBeforeConstruction(t *testing.T) {
 	_, in := runtimeTestComposition(t)
 	scope := admissionScope(in.Route.Selection())
-	if err := CheckSelection(in.Route, in.Binding, in.Binding, scope); err != nil {
+	if err := checkSelection(in.Route, in.Binding, in.Binding, scope); err != nil {
 		t.Fatal(err)
 	}
 	other := in.Binding
 	other.Model = "other"
-	delegationTestFailure(t, CheckSelection(in.Route, in.Binding, other, scope), "TASK_RUNTIME_IDENTITY_MISMATCH")
+	delegationTestFailure(t, checkSelection(in.Route, in.Binding, other, scope), "TASK_RUNTIME_IDENTITY_MISMATCH")
 	scope.TaskEpoch++
-	delegationTestFailure(t, CheckSelection(in.Route, in.Binding, in.Binding, scope), "TASK_RUNTIME_IDENTITY_MISMATCH")
-	if err := CheckHost(&delegationTestProvider{}, 1); err != nil {
+	delegationTestFailure(t, checkSelection(in.Route, in.Binding, in.Binding, scope), "TASK_RUNTIME_IDENTITY_MISMATCH")
+	if err := checkHost(&delegationTestProvider{}, 1); err != nil {
 		t.Fatal(err)
 	}
 	var typed *delegationTestProvider
-	delegationTestFailure(t, CheckHost(1, typed), "TASK_RUNTIME_CLAUDE_HOST_UNAVAILABLE")
+	delegationTestFailure(t, checkHost(1, typed), "TASK_RUNTIME_CLAUDE_HOST_UNAVAILABLE")
 }
 
 func TestHostSelectsTheReservationThenChecksThenComposes(t *testing.T) {

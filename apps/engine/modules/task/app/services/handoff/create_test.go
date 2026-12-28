@@ -20,7 +20,7 @@ func TestCreateRepeatedConcurrentlyStartsOneWorker(t *testing.T) {
 	var wait sync.WaitGroup
 	for range 16 {
 		wait.Go(func() {
-			out, err := e.Create(context.Background(), creating("op"))
+			out, err := For(e.Service, allowed).Create(context.Background(), creating("op"))
 			if err == nil && out.Receipt.State != task.Known || err != nil && !errors.Is(err, capability.ErrHandoffHeld) {
 				t.Error("neither the receipt nor in progress", out, err)
 			}
@@ -45,7 +45,7 @@ func TestCreateRepeatedAnswersTheStoredReceiptAlsoAfterARestart(t *testing.T) {
 		}
 		other := creating("op")
 		other.Message = "do other work"
-		if _, err := e.Create(context.Background(), other); !errors.Is(err, task.ErrConflict) || e.codex.sent() != 1 {
+		if _, err := For(e.Service, allowed).Create(context.Background(), other); !errors.Is(err, task.ErrConflict) || e.codex.sent() != 1 {
 			t.Fatal("other text under the same operation", err)
 		}
 		e = e.restart()
@@ -56,14 +56,14 @@ func TestCreateWithALostAnswerStaysUnknownAndIsNeverSentAgain(t *testing.T) {
 	e := start(t)
 	e.codex.lost = "thread"
 	for range 3 {
-		out, err := e.Create(context.Background(), creating("op"))
+		out, err := For(e.Service, allowed).Create(context.Background(), creating("op"))
 		if err != nil || !out.Accepted || out.Receipt.State != task.Uncertain || out.DispatchID != "" || e.codex.sent() != 1 {
 			t.Fatal(out, err, e.codex.sent())
 		}
 		if s := e.status(out.TaskID); s.Row.Pending != task.Create || s.Row.Lifecycle != task.Unknown || s.Capabilities != (task.Capabilities{}) {
 			t.Fatal("an unknown outcome was settled", s)
 		}
-		if _, err := e.Create(context.Background(), creating("second")); !errors.Is(err, task.ErrBusy) || e.codex.sent() != 1 {
+		if _, err := For(e.Service, allowed).Create(context.Background(), creating("second")); !errors.Is(err, task.ErrBusy) || e.codex.sent() != 1 {
 			t.Fatal("a second worker beside an unknown one", err)
 		}
 		e = e.restart()
@@ -77,13 +77,22 @@ func TestARepeatOfAStoredChangeIsNeverToldAsRefused(t *testing.T) {
 	id := e.created("op")
 	e.codex.end("op", task.Completed, "")
 	calls := []func() error{
-		func() error { _, err := e.Create(context.Background(), creating("op")); return err },
 		func() error {
-			_, err := e.Continue(context.Background(), ContinueCommand(following(id, "op", "next")))
+			_, err := For(e.Service, allowed).Create(context.Background(), creating("op"))
 			return err
 		},
-		func() error { _, err := e.Message(context.Background(), following(id, "next", "steer")); return err },
-		func() error { _, err := e.Stop(context.Background(), stopping(id, "next", "stop")); return err },
+		func() error {
+			_, err := For(e.Service, allowed).Continue(context.Background(), ContinueCommand(following(id, "op", "next")))
+			return err
+		},
+		func() error {
+			_, err := For(e.Service, allowed).Message(context.Background(), following(id, "next", "steer"))
+			return err
+		},
+		func() error {
+			_, err := For(e.Service, allowed).Stop(context.Background(), stopping(id, "next", "stop"))
+			return err
+		},
 	}
 	for n, call := range calls {
 		if err := call(); err != nil {
@@ -117,7 +126,7 @@ func TestARepeatOfAStoredChangeIsNeverToldAsRefused(t *testing.T) {
 	// One that was never stored is refused all the same.
 	for name, want := range map[string]error{"another binding": task.ErrNotFound, "no control": task.ErrUnsupported, "expired": task.ErrUnavailable, "withdrawn": task.ErrUnavailable} {
 		changes[name]()
-		if _, err := e.Message(context.Background(), following(id, "next", "new")); !errors.Is(err, want) {
+		if _, err := For(e.Service, allowed).Message(context.Background(), following(id, "next", "new")); !errors.Is(err, want) {
 			t.Error(name, err)
 		}
 		e.grant, e.published = granted, nil
@@ -139,13 +148,14 @@ func TestCreateOverAnUnreadableJournalIsUnknown(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, operation := range []string{"op", "new"} {
-		if out, err := e.Create(context.Background(), creating(operation)); !errors.Is(err, task.ErrUnknown) || e.codex.sent() != 1 {
+		if out, err := For(e.Service, allowed).Create(context.Background(), creating(operation)); !errors.Is(err, task.ErrUnknown) || e.codex.sent() != 1 {
 			t.Fatal("an unreadable journal was taken for an empty one", out, err)
 		}
 	}
 }
 
 func TestCreateRefusesBeforeAnythingIsStored(t *testing.T) {
+	var caller capability.HandoffCaller
 	for name, c := range map[string]struct {
 		want   error
 		change func(*engine, *CreateCommand)
@@ -158,8 +168,8 @@ func TestCreateRefusesBeforeAnythingIsStored(t *testing.T) {
 		"capability": {task.ErrUnsupported, func(e *engine, _ *CreateCommand) { e.grant.Capabilities.Create = false }},
 		"revision":   {ErrRevision, func(e *engine, _ *CreateCommand) { e.head = strings.Repeat("f", 40) }},
 		"project":    {task.ErrNotFound, func(_ *engine, c *CreateCommand) { c.ProjectID = "other" }},
-		"caller":     {task.ErrState, func(_ *engine, c *CreateCommand) { c.Caller = func(context.Context) error { return task.ErrState } }},
-		"no-caller":  {task.ErrUnavailable, func(_ *engine, c *CreateCommand) { c.Caller = nil }},
+		"caller":     {task.ErrState, func(_ *engine, c *CreateCommand) { caller = func(context.Context) error { return task.ErrState } }},
+		"no-caller":  {task.ErrUnavailable, func(*engine, *CreateCommand) { caller = nil }},
 		"long":       {task.ErrInvalid, func(_ *engine, c *CreateCommand) { c.Message = strings.Repeat("a", 8193) }},
 		"blank":      {task.ErrInvalid, func(_ *engine, c *CreateCommand) { c.Message = " \n" }},
 		"operation":  {task.ErrInvalid, func(_ *engine, c *CreateCommand) { c.OperationID = "" }},
@@ -167,8 +177,9 @@ func TestCreateRefusesBeforeAnythingIsStored(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			e := start(t)
 			stored, command := e.bytes(), creating("op")
+			caller = allowed
 			c.change(e, &command)
-			if out, err := e.Create(context.Background(), command); !errors.Is(err, c.want) || e.codex.sent() != 0 || !bytes.Equal(stored, e.bytes()) {
+			if out, err := For(e.Service, caller).Create(context.Background(), command); !errors.Is(err, c.want) || e.codex.sent() != 0 || !bytes.Equal(stored, e.bytes()) {
 				t.Fatal(out, err)
 			}
 		})
@@ -179,13 +190,13 @@ func TestCreateRefusesBeforeAnythingIsStored(t *testing.T) {
 func TestCreateAsksTheCallerAtTheWriteBoundary(t *testing.T) {
 	e := start(t)
 	command := creating("op")
-	command.Caller = func(context.Context) error {
+	caller := func(context.Context) error {
 		if op, err := e.store.Lookup(context.Background(), "op"); err != nil || op != nil {
 			return task.ErrUnavailable
 		}
 		return nil
 	}
-	if out, err := e.Create(context.Background(), command); !errors.Is(err, task.ErrUnknown) || e.codex.sent() != 0 {
+	if out, err := For(e.Service, caller).Create(context.Background(), command); !errors.Is(err, task.ErrUnknown) || e.codex.sent() != 0 {
 		t.Fatal("a withdrawn caller reached Codex", out, err)
 	}
 }
@@ -219,16 +230,14 @@ func TestAStartThatFarolKeptBackIsRefused(t *testing.T) {
 			var err error
 			if action == task.Create {
 				command := creating("op")
-				command.Caller = caller
 				var out *CreateResult
-				if out, err = e.Create(context.Background(), command); err == nil {
+				if out, err = For(e.Service, caller).Create(context.Background(), command); err == nil {
 					receipt = out.Receipt
 				}
 			} else {
 				command := ContinueCommand(following(id, "before", "op"))
-				command.Caller = caller
 				var out *ContinueResult
-				if out, err = e.Continue(context.Background(), command); err == nil {
+				if out, err = For(e.Service, caller).Continue(context.Background(), command); err == nil {
 					receipt = out.Receipt
 				}
 			}
@@ -240,7 +249,7 @@ func TestAStartThatFarolKeptBackIsRefused(t *testing.T) {
 			}
 			codes[receipt.Code]++
 			if action == task.Continue {
-				if out, err := e.Continue(context.Background(), ContinueCommand(following(id, "before", "next"))); err != nil || out.Receipt.State != task.Known {
+				if out, err := For(e.Service, allowed).Continue(context.Background(), ContinueCommand(following(id, "before", "next"))); err != nil || out.Receipt.State != task.Known {
 					t.Fatal(at, "the task takes no turn", out, err)
 				}
 				continue
@@ -251,7 +260,7 @@ func TestAStartThatFarolKeptBackIsRefused(t *testing.T) {
 			e.created("next")
 			e.codex.end("next", task.Completed, "")
 			e = e.restart()
-			if again, err := e.Create(context.Background(), creating("op")); err != nil || again.Receipt != receipt || e.status(id).Row.Lifecycle != task.Refused {
+			if again, err := For(e.Service, allowed).Create(context.Background(), creating("op")); err != nil || again.Receipt != receipt || e.status(id).Row.Lifecycle != task.Refused {
 				t.Fatal(at, "another answer after a restart", again, err)
 			}
 		}
@@ -264,7 +273,7 @@ func TestAStartThatFarolKeptBackIsRefused(t *testing.T) {
 func TestCreateSeesThatTheTaskBeforeHasEnded(t *testing.T) {
 	e := start(t)
 	e.created("first")
-	if _, err := e.Create(context.Background(), creating("second")); !errors.Is(err, task.ErrBusy) || e.codex.sent() != 1 {
+	if _, err := For(e.Service, allowed).Create(context.Background(), creating("second")); !errors.Is(err, task.ErrBusy) || e.codex.sent() != 1 {
 		t.Fatal("a second active task", err)
 	}
 	e.codex.end("first", task.Completed, "done")
@@ -278,7 +287,7 @@ func TestCreateRefusesASecondWorkerInTheFolderUnderAnotherPolicy(t *testing.T) {
 	chosen := e.grant.Selection.(selection)
 	chosen.binding.ConfigDigest = strings.Repeat("b", 64)
 	e.grant.Selection = chosen
-	if _, err := e.Create(context.Background(), creating("second")); !errors.Is(err, task.ErrBusy) || e.codex.sent() != 1 || len(e.rows()) != 0 {
+	if _, err := For(e.Service, allowed).Create(context.Background(), creating("second")); !errors.Is(err, task.ErrBusy) || e.codex.sent() != 1 || len(e.rows()) != 0 {
 		t.Fatal(err)
 	}
 }
@@ -287,12 +296,12 @@ func TestCreateRefusesASecondWorkerInTheFolderUnderAnotherPolicy(t *testing.T) {
 func TestALostCreateKeepsARenumberedFolder(t *testing.T) {
 	e := start(t)
 	e.codex.lost = "thread"
-	if _, err := e.Create(context.Background(), creating("op")); err != nil {
+	if _, err := For(e.Service, allowed).Create(context.Background(), creating("op")); err != nil {
 		t.Fatal(err)
 	}
 	e.stop()
 	e = e.run(renumbered(e.grant))
-	if _, err := e.Create(context.Background(), creating("second")); !errors.Is(err, task.ErrBusy) || e.codex.sent() != 1 {
+	if _, err := For(e.Service, allowed).Create(context.Background(), creating("second")); !errors.Is(err, task.ErrBusy) || e.codex.sent() != 1 {
 		t.Fatal(err)
 	}
 }
@@ -308,7 +317,7 @@ func TestCreateRefusesATaskThatAChatStartsMeanwhile(t *testing.T) {
 			t.Error(err)
 		}
 	}
-	out, err := e.Create(context.Background(), creating("op"))
+	out, err := For(e.Service, allowed).Create(context.Background(), creating("op"))
 	if !errors.Is(err, task.ErrBusy) || e.codex.sent() != 0 {
 		t.Fatal("two workers in one folder", out, err)
 	}
@@ -329,7 +338,7 @@ func TestCreateIsToldUnderTheGrantItWasSentWith(t *testing.T) {
 	lifetime := &waiting{HandoffLifetime: e.d.Lifetime, waits: make(chan struct{})}
 	e.d.Lifetime = lifetime
 	go func() {
-		out, err := e.Create(context.Background(), creating("op"))
+		out, err := For(e.Service, allowed).Create(context.Background(), creating("op"))
 		if err == nil && out.Receipt.State != task.Known {
 			err = task.ErrState
 		}

@@ -9,22 +9,12 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
 
-// VerifyQuery is the one inspection of a connector verification: the subtree
-// of one workspace, or the explicitly empty catalogue, for one execution.
-type VerifyQuery struct {
-	capability.VerificationInspection
-}
-
-// VerifyResult is what the inspection answered for exactly that request.
-type VerifyResult struct {
-	folder.VerificationInspected
-}
-
-// Verify runs the one inspection of a connector verification on the Service
-// NewForExecution built over the verification's lease, and refuses an answer
-// to another request: a proof must never name a call, workspace or execution
-// that was not inspected.
-func (s *Service) Verify(ctx context.Context, q VerifyQuery) (*VerifyResult, error) {
+// verify runs the one inspection of a connector verification, the subtree of
+// one workspace or the explicitly empty catalogue for one execution, on the
+// Service NewForExecution built over the verification's lease. It refuses an
+// answer to another request: a proof must never name a call, workspace or
+// execution that was not inspected.
+func (s *Service) verify(ctx context.Context, q capability.VerificationInspection) (*folder.VerificationInspected, error) {
 	e := q.Execution
 	epoch, epochErr := strconv.ParseUint(e.TaskEpoch, 10, 64)
 	generation, generationErr := strconv.ParseUint(e.Generation, 10, 64)
@@ -44,7 +34,7 @@ func (s *Service) Verify(ctx context.Context, q VerifyQuery) (*VerifyResult, err
 		if !emptyCatalogueOf(in, out) {
 			return nil, unproved()
 		}
-		return &VerifyResult{folder.VerificationInspected{CallID: out.CallID}}, nil
+		return &folder.VerificationInspected{CallID: out.CallID}, nil
 	}
 	in := ContextQuery{OwnerID: e.OwnerID, SessionID: e.SessionID, TaskID: e.TaskID, TaskEpoch: epoch,
 		ParticipantID: e.ParticipantID, TurnID: e.TurnID, Generation: generation, CallID: q.CallID, WorkspaceID: q.WorkspaceID, RelativePath: "."}
@@ -59,7 +49,7 @@ func (s *Service) Verify(ctx context.Context, q VerifyQuery) (*VerifyResult, err
 	if !subtreeOf(in, out) {
 		return nil, unproved()
 	}
-	return &VerifyResult{folder.VerificationInspected{WorkspaceID: out.WorkspaceID, CallID: out.CallID}}, nil
+	return &folder.VerificationInspected{WorkspaceID: out.WorkspaceID, CallID: out.CallID}, nil
 }
 
 // emptyCatalogueOf reports that out answers exactly in and lists, explicitly,

@@ -6,7 +6,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	rules "github.com/legrch/farol/apps/engine/modules/chat/domain/read"
 	domainselection "github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
@@ -40,7 +39,7 @@ type SubmitResult struct {
 
 // Started is the turn a Send made and the model it was made for.
 type Started struct {
-	Turn    peer.ReadTurn
+	Turn    rules.Turn
 	Capture domainselection.Capture
 }
 

@@ -291,13 +291,13 @@ func TestFencedCommandIsCancelledAndBounded(t *testing.T) {
 		}
 	}
 	receipt, err := child.Cancel(context.Background())
-	if err != nil || receipt.Status != client.CancelRequested {
+	if err != nil || receipt.Status != process.CancelStatusRequested {
 		t.Fatal(receipt, err)
 	}
 	if out := finished(t, child); out.ExitSignal != 15 || !out.CancelRequested || out.GroupCleanup != process.CleanupConfirmed || out.Completed() != process.Exited {
 		t.Fatalf("%+v", out)
 	}
-	if receipt, err := child.Cancel(context.Background()); err != nil || receipt.Status != client.CancelRequested {
+	if receipt, err := child.Cancel(context.Background()); err != nil || receipt.Status != process.CancelStatusRequested {
 		t.Fatal("the original answer changed", receipt, err)
 	}
 
@@ -354,7 +354,7 @@ func TestNothingStopsAFencedCommandThatHasEnded(t *testing.T) {
 		}
 		switch stop {
 		case "cancel":
-			if receipt, err := child.Cancel(context.Background()); err != nil || receipt.Status != client.AlreadyTerminal {
+			if receipt, err := child.Cancel(context.Background()); err != nil || receipt.Status != process.CancelStatusAlreadyTerminal {
 				t.Fatal(receipt, err)
 			}
 		case "deadline":

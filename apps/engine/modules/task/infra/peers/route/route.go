@@ -61,8 +61,8 @@ func identity(root task.Root) routect.Identity {
 	return routect.Identity{Device: root.Device, Inode: root.Inode}
 }
 
-var statuses = map[routect.Status]peer.RouteStatus{
-	routect.Done: peer.RouteDone, routect.Refused: peer.RouteRefused, routect.Unknown: peer.RouteUnknown,
+var statuses = map[routect.Status]task.RouteStatus{
+	routect.Done: task.RouteDone, routect.Refused: task.RouteRefused, routect.Unknown: task.RouteUnknown,
 }
 
 func answer(response routect.Response, err error) (peer.RouteAnswer, error) {

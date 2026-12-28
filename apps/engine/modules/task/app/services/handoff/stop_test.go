@@ -10,7 +10,7 @@ import (
 )
 
 func stopping(taskID, dispatchID, operation string) StopCommand {
-	return StopCommand{Caller: allowed, OperationID: operation, TaskID: taskID, DispatchID: dispatchID}
+	return StopCommand{OperationID: operation, TaskID: taskID, DispatchID: dispatchID}
 }
 
 func TestStopAsksCodexAndTellsTheEndApart(t *testing.T) {
@@ -20,11 +20,11 @@ func TestStopAsksCodexAndTellsTheEndApart(t *testing.T) {
 		if restarted {
 			e = e.restart()
 		}
-		if _, err := e.Stop(context.Background(), stopping(id, "stale", "stop")); !errors.Is(err, ErrDispatch) || e.codex.sent() != 1 {
+		if _, err := For(e.Service, allowed).Stop(context.Background(), stopping(id, "stale", "stop")); !errors.Is(err, ErrDispatch) || e.codex.sent() != 1 {
 			t.Fatal("stale dispatch", err)
 		}
 		for range 2 {
-			out, err := e.Stop(context.Background(), stopping(id, "op", "stop"))
+			out, err := For(e.Service, allowed).Stop(context.Background(), stopping(id, "op", "stop"))
 			if err != nil || !out.Requested || out.Ended || !out.Receipt.CancelRequested || e.codex.sent() != 2 {
 				t.Fatal(restarted, out, err)
 			}
@@ -32,7 +32,7 @@ func TestStopAsksCodexAndTellsTheEndApart(t *testing.T) {
 		if s := e.status(id); !s.Row.CancelRequested || s.Row.Lifecycle != task.Running || s.Capabilities != (task.Capabilities{}) {
 			t.Fatal(s)
 		}
-		if _, err := e.Message(context.Background(), following(id, "op", "steer")); err == nil || e.codex.sent() != 2 {
+		if _, err := For(e.Service, allowed).Message(context.Background(), following(id, "op", "steer")); err == nil || e.codex.sent() != 2 {
 			t.Fatal("steered a stopped turn", err)
 		}
 		// It finished first: the end is stored, the control stays withdrawn.
@@ -44,14 +44,14 @@ func TestStopAsksCodexAndTellsTheEndApart(t *testing.T) {
 		if err != nil || snapshot.Task.Admission.State != task.AdmissionRevoked || snapshot.Task.Result != "done" {
 			t.Fatal("a late completion gave control back", snapshot, err)
 		}
-		if out, err := e.Stop(context.Background(), stopping(id, "op", "stop")); err != nil || !out.Ended || e.codex.sent() != 2 {
+		if out, err := For(e.Service, allowed).Stop(context.Background(), stopping(id, "op", "stop")); err != nil || !out.Ended || e.codex.sent() != 2 {
 			t.Fatal(out, err)
 		}
 		// The next turn is another one: what is told of the stopped one stays.
-		if next, err := e.Continue(context.Background(), ContinueCommand(following(id, "op", "next"))); err != nil || next.Receipt.State != task.Known {
+		if next, err := For(e.Service, allowed).Continue(context.Background(), ContinueCommand(following(id, "op", "next"))); err != nil || next.Receipt.State != task.Known {
 			t.Fatal("a task without control takes no next turn", next, err)
 		}
-		if out, err := e.Stop(context.Background(), stopping(id, "op", "stop")); err != nil || !out.Ended || e.codex.sent() != 3 {
+		if out, err := For(e.Service, allowed).Stop(context.Background(), stopping(id, "op", "stop")); err != nil || !out.Ended || e.codex.sent() != 3 {
 			t.Fatal(out, err)
 		}
 	}
@@ -61,13 +61,13 @@ func TestStopAsksCodexAndTellsTheEndApart(t *testing.T) {
 func TestAWithheldStopIsUnknown(t *testing.T) {
 	e := start(t)
 	command := stopping(e.created("op"), "op", "stop")
-	command.Caller = func(context.Context) error {
+	caller := func(context.Context) error {
 		if op, err := e.store.Lookup(context.Background(), "stop"); err != nil || op != nil && op.Settled {
 			return task.ErrUnavailable
 		}
 		return nil
 	}
-	if out, err := e.Stop(context.Background(), command); !errors.Is(err, task.ErrUnknown) || e.codex.sent() != 2 {
+	if out, err := For(e.Service, caller).Stop(context.Background(), command); !errors.Is(err, task.ErrUnknown) || e.codex.sent() != 2 {
 		t.Fatal(out, err)
 	}
 }
@@ -76,12 +76,12 @@ func TestStopNeedsOnlyTheStopCapability(t *testing.T) {
 	e := start(t)
 	id := e.created("op")
 	e.grant.Capabilities = task.Capabilities{Create: true}
-	if _, err := e.Stop(context.Background(), stopping(id, "op", "stop")); !errors.Is(err, task.ErrUnsupported) || e.codex.sent() != 1 {
+	if _, err := For(e.Service, allowed).Stop(context.Background(), stopping(id, "op", "stop")); !errors.Is(err, task.ErrUnsupported) || e.codex.sent() != 1 {
 		t.Fatal(err)
 	}
 	e.grant.Capabilities = task.Capabilities{Cancel: true}
 	e.codex.down = true // A turn that cannot be observed can still be stopped.
-	if out, err := e.Stop(context.Background(), stopping(id, "op", "stop")); err != nil || !out.Requested || out.Ended {
+	if out, err := For(e.Service, allowed).Stop(context.Background(), stopping(id, "op", "stop")); err != nil || !out.Requested || out.Ended {
 		t.Fatal(out, err)
 	}
 }
@@ -98,13 +98,13 @@ func TestARunningTurnCanBeStoppedBesideAnUnknownEffect(t *testing.T) {
 			id := e.created("op")
 			first := func() (task.Receipt, error) {
 				if before == task.Cancel {
-					out, err := e.Stop(context.Background(), stopping(id, "op", "first"))
+					out, err := For(e.Service, allowed).Stop(context.Background(), stopping(id, "op", "first"))
 					if err != nil {
 						return task.Receipt{}, err
 					}
 					return out.Receipt, nil
 				}
-				out, err := e.Message(context.Background(), following(id, "op", "first"))
+				out, err := For(e.Service, allowed).Message(context.Background(), following(id, "op", "first"))
 				if err != nil {
 					return task.Receipt{}, err
 				}
@@ -125,7 +125,7 @@ func TestARunningTurnCanBeStoppedBesideAnUnknownEffect(t *testing.T) {
 			// be needed.
 			stored := e.bytes()
 			e.codex.down = true
-			if _, err := e.Stop(context.Background(), stopping(id, "op", "stop")); !errors.Is(err, task.ErrUnavailable) || !bytes.Equal(stored, e.bytes()) {
+			if _, err := For(e.Service, allowed).Stop(context.Background(), stopping(id, "op", "stop")); !errors.Is(err, task.ErrUnavailable) || !bytes.Equal(stored, e.bytes()) {
 				t.Fatal(err)
 			}
 			// The next try succeeds although the reading client lost its connection.
@@ -134,7 +134,7 @@ func TestARunningTurnCanBeStoppedBesideAnUnknownEffect(t *testing.T) {
 			for _, client := range e.clients {
 				client.severed.Store(true)
 			}
-			out, err := e.Stop(context.Background(), stopping(id, "op", "stop"))
+			out, err := For(e.Service, allowed).Stop(context.Background(), stopping(id, "op", "stop"))
 			if err != nil || !out.Requested || !out.Receipt.CancelRequested || e.codex.sent() != 3 || e.codex.dispatched[2].OperationID != "stop" {
 				t.Fatal(before, restarted, out, err)
 			}
@@ -142,7 +142,7 @@ func TestARunningTurnCanBeStoppedBesideAnUnknownEffect(t *testing.T) {
 				t.Fatal("the unknown effect was told as known, or sent again", receipt, err)
 			}
 			e.codex.end("op", task.Interrupted, "")
-			if next, err := e.Continue(context.Background(), ContinueCommand(following(id, "op", "next"))); err != nil || next.Receipt.State != task.Known {
+			if next, err := For(e.Service, allowed).Continue(context.Background(), ContinueCommand(following(id, "op", "next"))); err != nil || next.Receipt.State != task.Known {
 				t.Fatal("the stopped task takes no next turn", next, err)
 			}
 		}
@@ -157,19 +157,19 @@ func TestAStopThatIsRefusedGivesNothingUp(t *testing.T) {
 		e := start(t)
 		id := e.created("op")
 		e.codex.lost, e.codex.unread = "turn", true // Codex has it, and does not show it yet.
-		if out, err := e.Message(context.Background(), following(id, "op", "steer")); err != nil || out.Receipt.State != task.Uncertain {
+		if out, err := For(e.Service, allowed).Message(context.Background(), following(id, "op", "steer")); err != nil || out.Receipt.State != task.Uncertain {
 			t.Fatal(out, err)
 		}
 		e.codex.lost = ""
 		before, asked := e.bytes(), 0
 		command := stopping(id, "op", "stop")
-		command.Caller = func(context.Context) error {
+		caller := func(context.Context) error {
 			if asked++; asked > at {
 				return task.ErrUnavailable
 			}
 			return nil
 		}
-		_, err := e.Stop(context.Background(), command)
+		_, err := For(e.Service, caller).Stop(context.Background(), command)
 		op, lookup := e.store.Lookup(context.Background(), "stop")
 		if lookup != nil {
 			t.Fatal(lookup)
@@ -196,14 +196,14 @@ func TestAStopDoesNotNeedTheClientThatStartedTheTurn(t *testing.T) {
 	e := start(t)
 	id := e.created("op")
 	e.clients[0].blocked.Store(true)
-	if out, err := e.Stop(context.Background(), stopping(id, "op", "stop")); err != nil || !out.Receipt.CancelRequested || !e.clients[0].closed.Load() {
+	if out, err := For(e.Service, allowed).Stop(context.Background(), stopping(id, "op", "stop")); err != nil || !out.Receipt.CancelRequested || !e.clients[0].closed.Load() {
 		t.Fatal(out, err)
 	}
 	// A message is not worth that: its turn goes on without it.
 	e = start(t)
 	id = e.created("op")
 	e.clients[0].blocked.Store(true)
-	if out, err := e.Message(context.Background(), following(id, "op", "steer")); err == nil || e.codex.sent() != 1 {
+	if out, err := For(e.Service, allowed).Message(context.Background(), following(id, "op", "steer")); err == nil || e.codex.sent() != 1 {
 		t.Fatal(out, err)
 	}
 }
@@ -212,11 +212,11 @@ func TestAStopOfATurnThatHasEndedSaysSo(t *testing.T) {
 	e := start(t)
 	id := e.created("op")
 	e.codex.end("op", task.Completed, "done")
-	out, err := e.Stop(context.Background(), stopping(id, "op", "stop"))
+	out, err := For(e.Service, allowed).Stop(context.Background(), stopping(id, "op", "stop"))
 	if err != nil || !out.Requested || !out.Ended || out.Receipt.State != task.Rejected || e.codex.sent() != 1 {
 		t.Fatal(out, err)
 	}
-	if _, err := e.Stop(context.Background(), stopping(id, "op", "again")); !errors.Is(err, task.ErrState) {
+	if _, err := For(e.Service, allowed).Stop(context.Background(), stopping(id, "op", "again")); !errors.Is(err, task.ErrState) {
 		t.Fatal(err)
 	}
 }
@@ -240,7 +240,7 @@ func TestATurnReportedAsEndedIsNotStoppedWhateverCodexLists(t *testing.T) {
 			t.Fatal("a stop is offered", s)
 		}
 		stored := e.bytes()
-		if out, err := e.Stop(context.Background(), stopping(id, "op", "stop")); !errors.Is(err, task.ErrState) || e.codex.sent() != 1 || !bytes.Equal(stored, e.bytes()) {
+		if out, err := For(e.Service, allowed).Stop(context.Background(), stopping(id, "op", "stop")); !errors.Is(err, task.ErrState) || e.codex.sent() != 1 || !bytes.Equal(stored, e.bytes()) {
 			t.Fatal(out, err)
 		}
 		if out, err := e.owner(&ownerWay{e: e}).Stop(context.Background(), pressing(id, "press")); !errors.Is(err, task.ErrState) || e.codex.sent() != 1 || !bytes.Equal(stored, e.bytes()) {
@@ -252,12 +252,12 @@ func TestATurnReportedAsEndedIsNotStoppedWhateverCodexLists(t *testing.T) {
 func TestATurnThatIsNotKnownCannotBeStopped(t *testing.T) {
 	e := start(t)
 	e.codex.lost = "thread"
-	out, err := e.Create(context.Background(), creating("op"))
+	out, err := For(e.Service, allowed).Create(context.Background(), creating("op"))
 	if err != nil || out.Receipt.State != task.Uncertain {
 		t.Fatal(out, err)
 	}
 	stored := e.bytes()
-	if _, err := e.Stop(context.Background(), stopping(out.TaskID, "op", "stop")); !errors.Is(err, task.ErrState) || e.codex.sent() != 1 || !bytes.Equal(stored, e.bytes()) {
+	if _, err := For(e.Service, allowed).Stop(context.Background(), stopping(out.TaskID, "op", "stop")); !errors.Is(err, task.ErrState) || e.codex.sent() != 1 || !bytes.Equal(stored, e.bytes()) {
 		t.Fatal(err)
 	}
 }
@@ -272,7 +272,7 @@ func TestTheEndOfAStoppedTurnMayComeBeforeItsReceiptIsStored(t *testing.T) {
 		e.codex.end("op", task.Interrupted, "")
 		reported = e.codex.report("op", task.ExecutionEvent{EventID: "end", Kind: task.ProviderTerminal, ReportedLifecycle: task.Interrupted})
 	}
-	out, err := e.Stop(context.Background(), stopping(id, "op", "stop"))
+	out, err := For(e.Service, allowed).Stop(context.Background(), stopping(id, "op", "stop"))
 	if err != nil || reported != nil || e.clients[0].closed.Load() {
 		t.Fatal("the end of the turn was refused", reported, out, err)
 	}
@@ -283,7 +283,7 @@ func TestTheEndOfAStoppedTurnMayComeBeforeItsReceiptIsStored(t *testing.T) {
 	if err != nil || snapshot.Task.Lifecycle != task.Interrupted || snapshot.Task.Admission.State != task.AdmissionRevoked {
 		t.Fatal(snapshot, err)
 	}
-	if next, err := e.Continue(context.Background(), ContinueCommand(following(id, "op", "next"))); err != nil || next.Receipt.State != task.Known {
+	if next, err := For(e.Service, allowed).Continue(context.Background(), ContinueCommand(following(id, "op", "next"))); err != nil || next.Receipt.State != task.Known {
 		t.Fatal(next, err)
 	}
 }

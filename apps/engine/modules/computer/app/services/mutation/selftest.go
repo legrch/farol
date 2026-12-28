@@ -129,13 +129,13 @@ var _ capability.SelfTestFiles = SelfTestSlot{}
 
 // Mutate makes one write or edit: a write carries no expected digest, an edit
 // exactly one text edit.
-func (s SelfTestSlot) Mutate(ctx context.Context, operation, call string, r client.SelfTestFileInput, run capability.SelfTestRun) (*selftest.Outcome, error) {
+func (s SelfTestSlot) Mutate(ctx context.Context, operation, call string, r selftest.FileInput, run capability.SelfTestRun) (*selftest.Outcome, error) {
 	return fileAnswer(s.Connector().Mutate(ctx, MutateCommand{Slot: s.Slot, OperationID: operation, CallID: call,
 		Request: ConnectorCommand{WorkspaceID: r.WorkspaceID, Operation: fileOperation(r)},
 		Run:     &Run{Workspace: run.Workspace, OperationID: run.OperationID, Owner: run.Owner, Native: run.Native, Generation: run.Generation, Bound: run.Bound, Owns: run.Owns}}))
 }
 
-func fileOperation(r client.SelfTestFileInput) Operation {
+func fileOperation(r selftest.FileInput) Operation {
 	if r.Edit {
 		return Edit{RelativePath: r.RelativePath, ExpectedSHA256: r.ExpectedSHA256, Edits: []TextEdit{{OldText: r.OldText, NewText: r.NewText}}}
 	}

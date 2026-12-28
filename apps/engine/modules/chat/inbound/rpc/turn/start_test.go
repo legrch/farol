@@ -17,6 +17,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/selection"
 	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
+	domainaccount "github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	domainapproval "github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 	domainselection "github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
@@ -556,7 +557,7 @@ func (u unansweredStart) Resolve(policy domainselection.TaskPolicy, request doma
 	}
 	return u.ModelResolver.Resolve(policy, request, profiles, principal)
 }
-func (u unansweredStart) Open(scope client.AccountScope, clock client.AccountClock) (client.AccountOwner, error) {
+func (u unansweredStart) Open(scope domainaccount.Scope, clock client.AccountClock) (client.AccountOwner, error) {
 	return nil, nil
 }
 
@@ -778,7 +779,7 @@ type refusingModels struct {
 	refuse bool
 }
 
-func (m *refusingModels) Correlate(capture domainselection.Capture, approved client.AccountApproval, observed domainapproval.AccountObservation, now uint64) (client.BrowserModel, error) {
+func (m *refusingModels) Correlate(capture domainselection.Capture, approved domainaccount.Approval, observed domainapproval.AccountObservation, now uint64) (client.BrowserModel, error) {
 	m.calls++
 	if m.refuse {
 		return nil, errors.New("controlled model refusal")

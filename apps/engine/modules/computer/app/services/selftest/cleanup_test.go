@@ -16,11 +16,11 @@ func TestCleanupRunsOnceAndReleasesTheFenceOnlyWhenCompleted(t *testing.T) {
 		h := newHarness(t, context.Background())
 		var log []string
 		run := h.created(t, custodyDouble{"directory", &log})
-		if out, err := h.v.BeginCleanup(context.Background(), BeginCleanupCommand{Run: run, Generation: 2}); out != nil || !errors.Is(err, ErrUnavailable) {
+		if out, err := h.v.beginCleanup(context.Background(), run, 2); out != nil || !errors.Is(err, ErrUnavailable) {
 			t.Fatal("cleanup under another generation")
 		}
-		cleanup, err := h.v.BeginCleanup(context.Background(), BeginCleanupCommand{Run: run, Generation: 1})
-		if err != nil || cleanup.Owner != h.owner || cleanup.Directory == nil || cleanup.Identity != identity || cleanup.HasFile {
+		cleanup, err := h.v.beginCleanup(context.Background(), run, 1)
+		if err != nil || cleanup.owner != h.owner || cleanup.directory == nil || cleanup.identity != identity || cleanup.hasFile {
 			t.Fatal("cleanup refused", err)
 		}
 		if h.owns(run) {
@@ -37,7 +37,7 @@ func TestCleanupRunsOnceAndReleasesTheFenceOnlyWhenCompleted(t *testing.T) {
 				t.Fatal("completed cleanup kept the fence")
 			}
 		}
-		if again, err := h.v.BeginCleanup(context.Background(), BeginCleanupCommand{Run: run, Generation: 1}); again != nil || !errors.Is(err, ErrUnavailable) {
+		if again, err := h.v.beginCleanup(context.Background(), run, 1); again != nil || !errors.Is(err, ErrUnavailable) {
 			t.Fatal("cleanup retried")
 		}
 	}
@@ -47,11 +47,11 @@ func TestCleanupRequiresTheRunsOwnProcessesConfirmed(t *testing.T) {
 	h := newHarness(t, context.Background())
 	run := h.created(t, custodyDouble{"directory", new([]string)})
 	h.l.records["shell"] = &recordDouble{settled: true, owner: run.Owner(), process: &ledger.Process{Result: true, Published: true, GroupConfirmed: true}}
-	if out, err := h.v.BeginCleanup(context.Background(), BeginCleanupCommand{Run: run, Generation: 1}); out != nil || !errors.Is(err, ErrUnavailable) {
+	if out, err := h.v.beginCleanup(context.Background(), run, 1); out != nil || !errors.Is(err, ErrUnavailable) {
 		t.Fatal("cleanup beside an unconfirmed test-owned process")
 	}
 	h.l.records["shell"].process.DescendantConfirmed = true
-	if _, err := h.v.BeginCleanup(context.Background(), BeginCleanupCommand{Run: run, Generation: 1}); err != nil {
+	if _, err := h.v.beginCleanup(context.Background(), run, 1); err != nil {
 		t.Fatal("cleanup refused beside a confirmed process", err)
 	}
 }
@@ -60,18 +60,18 @@ func TestCleanupRequiresAStartedFileFullyHeld(t *testing.T) {
 	h := newHarness(t, context.Background())
 	run := h.created(t, custodyDouble{"directory", new([]string)})
 	EditRun(run, func(f *RunFixture) { f.FixtureWriteStarted = true })
-	if out, err := h.v.BeginCleanup(context.Background(), BeginCleanupCommand{Run: run, Generation: 1}); out != nil || !errors.Is(err, ErrUnavailable) {
+	if out, err := h.v.beginCleanup(context.Background(), run, 1); out != nil || !errors.Is(err, ErrUnavailable) {
 		t.Fatal("cleanup with a written file not held")
 	}
 	EditRun(run, func(f *RunFixture) {
 		f.FixtureFileIdentity, f.FixtureFileHash, f.FixtureOperation, f.FixtureCustody = identity, "hash", "write", custodyDouble{"file", new([]string)}
 	})
-	cleanup, err := h.v.BeginCleanup(context.Background(), BeginCleanupCommand{Run: run, Generation: 1})
-	if err != nil || !cleanup.HasFile || cleanup.FileOperation != "write" || cleanup.FileHash != "hash" {
+	cleanup, err := h.v.beginCleanup(context.Background(), run, 1)
+	if err != nil || !cleanup.hasFile || cleanup.fileOperation != "write" || cleanup.fileHash != "hash" {
 		t.Fatal("held file refused", err)
 	}
 	cleanup.Finish(false)
-	if _, err := h.v.DropCustody(context.Background(), DropCustodyCommand{Run: run, File: true}); err != nil {
+	if err := h.v.dropCustody(run, true); err != nil {
 		t.Fatal(err)
 	}
 	got := RunFixtureOf(run)
@@ -88,7 +88,7 @@ func TestCleanupRequiresAStartedFileFullyHeld(t *testing.T) {
 func TestCleanupCopiesShareOneCompletion(t *testing.T) {
 	h := newHarness(t, context.Background())
 	run := h.created(t, custodyDouble{"directory", new([]string)})
-	cleanup, err := h.v.BeginCleanup(context.Background(), BeginCleanupCommand{Run: run, Generation: 1})
+	cleanup, err := h.v.beginCleanup(context.Background(), run, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,7 +110,7 @@ func TestCustodyOperationsRefuseAnyRunButTheCurrentOne(t *testing.T) {
 	h := newHarness(t, context.Background())
 	directory, file := custodyDouble{"directory", new([]string)}, custodyDouble{"file", new([]string)}
 	run := h.created(t, directory)
-	if _, err := h.v.KeepFile(context.Background(), KeepFileCommand{Run: run, Custody: file, File: identity, Hash: "hash", Operation: other, Write: true}); err != nil {
+	if err := h.v.keepFile(run, keptFile{custody: file, file: identity, hash: "hash", operation: other, write: true}); err != nil {
 		t.Fatal(err)
 	}
 	foreign := newHarness(t, context.Background()).begin(t)
@@ -123,20 +123,16 @@ func TestCustodyOperationsRefuseAnyRunButTheCurrentOne(t *testing.T) {
 		}
 		for op, call := range map[string]func() error{
 			"KeepScratchCustody": func() error {
-				_, err := h.v.KeepScratchCustody(context.Background(), KeepScratchCustodyCommand{Run: handle, Custody: custodyDouble{"other", new([]string)}, Identity: mutation.DirectoryIdentity{Device: "3", Inode: "4"}})
-				return err
+				return h.v.keepScratchCustody(handle, custodyDouble{"other", new([]string)}, mutation.DirectoryIdentity{Device: "3", Inode: "4"})
 			},
 			"KeepFile": func() error {
-				_, err := h.v.KeepFile(context.Background(), KeepFileCommand{Run: handle, Custody: custodyDouble{"other", new([]string)}, Hash: "other", Operation: original, Write: true})
-				return err
+				return h.v.keepFile(handle, keptFile{custody: custodyDouble{"other", new([]string)}, hash: "other", operation: original, write: true})
 			},
 			"DropFileCustody": func() error {
-				_, err := h.v.DropFileCustody(context.Background(), DropFileCustodyCommand{Run: handle})
-				return err
+				return h.v.dropFileCustody(handle)
 			},
 			"DropCustody": func() error {
-				_, err := h.v.DropCustody(context.Background(), DropCustodyCommand{Run: handle, File: true})
-				return err
+				return h.v.dropCustody(handle, true)
 			},
 		} {
 			if err := call(); !errors.Is(err, ErrUnavailable) {
@@ -150,7 +146,7 @@ func TestCustodyOperationsRefuseAnyRunButTheCurrentOne(t *testing.T) {
 			}
 		}
 	}
-	if _, err := h.v.DropCustody(context.Background(), DropCustodyCommand{Run: run, File: true}); err != nil {
+	if err := h.v.dropCustody(run, true); err != nil {
 		t.Fatal(err)
 	}
 	if f := RunFixtureOf(run); f.ScratchCustody != nil || f.FixtureCustody != nil {
@@ -166,7 +162,7 @@ func TestCleanupNeverBeginsAfterTheRunIsCancelled(t *testing.T) {
 		run := h.created(t, custodyDouble{"directory", &log})
 		cancel()
 		synctest.Wait()
-		if out, err := h.v.BeginCleanup(context.Background(), BeginCleanupCommand{Run: run, Generation: 1}); out != nil || !errors.Is(err, ErrUnavailable) {
+		if out, err := h.v.beginCleanup(context.Background(), run, 1); out != nil || !errors.Is(err, ErrUnavailable) {
 			t.Fatal("cleanup began after the run was cancelled")
 		}
 		select {

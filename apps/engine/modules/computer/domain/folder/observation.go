@@ -53,3 +53,12 @@ type VerificationInspected struct {
 	WorkspaceID string
 	CallID      string
 }
+
+// Written is what a completed edit wrote.
+type Written struct {
+	RelativePath, Operation string
+	Bytes                   uint64
+	Replacements            uint32
+	BeforeSHA256            *string
+	AfterSHA256             string
+}

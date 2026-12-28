@@ -34,15 +34,11 @@ func (c Connector) CreateScratch(ctx context.Context, run *Run, operation, works
 	if !o.rooted() {
 		return nil, c.invalid()
 	}
-	out, err := o.Service.CreateScratch(ctx, CreateScratchCommand{Run: run, OperationID: operation, Workspace: workspace, Generation: publication.Generation,
-		Native: o.Native, Invalid: c.invalid, Unavailable: c.unavailable,
-		Authorize: func(ctx context.Context) (capability.SelfTestEngines, error) {
+	return o.Service.createScratch(ctx, scratchCreation{run: run, operation: operation, workspace: workspace, generation: publication.Generation,
+		native: o.Native, invalid: c.invalid, unavailable: c.unavailable,
+		authorize: func(ctx context.Context) (capability.SelfTestEngines, error) {
 			return o.Engines.Authorize(ctx, operation, publication)
 		}})
-	if out == nil {
-		return nil, err
-	}
-	return out.Outcome, err
 }
 
 // ObserveScratch reads the original owner identity only. It does not
@@ -53,15 +49,11 @@ func (c Connector) ObserveScratch(ctx context.Context, operation, workspace stri
 	if !o.rooted() {
 		return nil, c.invalid()
 	}
-	out, err := o.Service.ObserveScratch(ctx, ObserveScratchQuery{OperationID: operation, Workspace: workspace, Generation: generation,
-		Invalid: c.invalid, Unavailable: c.unavailable,
-		Observer: func(ctx context.Context, workspace, path string) (*selftest.Scratch, error) {
+	return o.Service.observeScratch(ctx, scratchObservation{operation: operation, workspace: workspace, generation: generation,
+		invalid: c.invalid, unavailable: c.unavailable,
+		observer: func(ctx context.Context, workspace, path string) (*selftest.Scratch, error) {
 			return o.Engines.Observe(ctx, operation, generation, workspace, path)
 		}})
-	if err != nil {
-		return nil, err
-	}
-	return out.Outcome, nil
 }
 
 // CleanupScratch wires the service's cleanup of run to the native removals,
@@ -71,21 +63,17 @@ func (c Connector) CleanupScratch(ctx context.Context, run *Run, publication con
 	if !o.rooted() {
 		return nil, c.unavailable()
 	}
-	out, err := o.Service.CleanupScratch(ctx, CleanupScratchCommand{Run: run, Generation: publication.Generation,
-		Owner: o.Identity, Native: o.Native, FileNative: o.Native, Load: func(ctx context.Context, id mutation.Identity) (*mutation.State, error) {
+	return o.Service.cleanupScratch(ctx, scratchCleanup{run: run, generation: publication.Generation,
+		owner: o.Identity, native: o.Native, fileNative: o.Native, load: func(ctx context.Context, id mutation.Identity) (*mutation.State, error) {
 			return o.Repository.Load(ctx, id)
-		}, Invalid: c.invalid, Unavailable: c.unavailable,
-		Engine: func(ctx context.Context, generation uint64) (capability.SelfTestEngine, error) {
+		}, invalid: c.invalid, unavailable: c.unavailable,
+		engine: func(ctx context.Context, generation uint64) (capability.SelfTestEngine, error) {
 			engines, err := o.Engines.Authorize(ctx, run.Operation(), publication)
 			if err != nil {
 				return nil, err
 			}
 			return engines(ctx, generation, o.Native)
 		}})
-	if out == nil {
-		return nil, err
-	}
-	return out.Response, err
 }
 
 // MutateFixture wires the service's fixture file mutation to the
@@ -96,14 +84,10 @@ func (c Connector) MutateFixture(ctx context.Context, run *Run, operation, call 
 	if !o.rooted() || !c.present() {
 		return nil, c.invalid()
 	}
-	out, err := o.Service.MutateFile(ctx, MutateFileCommand{Run: run, OperationID: operation, CallID: call, Edit: edit, Valid: c.Valid, Native: o.Native,
-		Owner: o.Identity,
-		Load: func(ctx context.Context, id mutation.Identity) (*mutation.State, error) {
+	return o.Service.mutateFile(ctx, fileMutation{run: run, operation: operation, call: call, edit: edit, valid: c.Valid, native: o.Native,
+		owner: o.Identity,
+		load: func(ctx context.Context, id mutation.Identity) (*mutation.State, error) {
 			return o.Repository.Load(ctx, id)
 		},
-		Invalid: c.invalid, Unavailable: c.unavailable, Mutate: c.Files.Mutate})
-	if out == nil {
-		return nil, err
-	}
-	return out.Outcome, err
+		invalid: c.invalid, unavailable: c.unavailable, mutate: c.Files.Mutate})
 }

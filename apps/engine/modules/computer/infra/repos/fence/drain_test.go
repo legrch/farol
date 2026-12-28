@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
+	"github.com/legrch/farol/pkg/descriptor"
 )
 
 func TestDrainHoldsBothExclusionsAndReleases(t *testing.T) {
@@ -200,7 +201,7 @@ func TestDrainMarkerReadsNeverShareAListCursor(t *testing.T) {
 	}
 }
 
-func occupiedMutation(t *testing.T) {
+func TestDrainDoesNotReplaceAnExistingMutation(t *testing.T) {
 	r := fixture(t)
 	held, err := r.Mutation(t.Context(), 0)
 	if err != nil {
@@ -235,7 +236,7 @@ func TestDrainNeverAdoptsReplacementAtPublication(t *testing.T) {
 	}
 	var foreign os.FileInfo
 	d.publish = func(dir int, temporary, name string) error {
-		if err := publish(dir, temporary, name); err != nil {
+		if err := descriptor.RenameNew(dir, temporary, name); err != nil {
 			return err
 		}
 		if err := os.Rename(r.mutation, r.mutation+".prior"); err != nil {

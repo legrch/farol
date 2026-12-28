@@ -14,26 +14,26 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
-// SnapshotQuery reads one approved file for metadata; it changes no state.
-type SnapshotQuery struct{ WorkspaceID, RelativePath string }
-type SnapshotResult struct {
-	WorkspaceID, RelativePath string
-	Root                      port.Root
-	Bytes                     uint64
-	SHA256                    string
+// content identifies the raw bytes of one file.
+type content struct {
+	workspaceID, relativePath string
+	root                      port.Root
+	bytes                     uint64
+	sha256                    string
 }
 
-// Snapshot discloses metadata for one full native read under current owner read
-// approval and a fixed lease. The native adapter owns physical root/path checks
-// and the raw-byte digest; response validation is not independent native proof.
-func (s *Service) Snapshot(ctx context.Context, query SnapshotQuery) (*SnapshotResult, error) {
+// snapshot reads one approved file for metadata; it changes no state. It
+// discloses metadata for one full native read under current owner read approval
+// and a fixed lease. The native adapter owns physical root/path checks and the
+// raw-byte digest; response validation is not independent native proof.
+func (s *Service) snapshot(ctx context.Context, workspaceID, relativePath string) (*content, error) {
 	if s == nil || s.current == nil || s.native == nil || s.clock == nil {
 		return nil, unavailable()
 	}
 	if err := active(ctx, s.clock.Now()); err != nil {
 		return nil, err
 	}
-	if !identifier(query.WorkspaceID) || !relative(query.RelativePath) || query.RelativePath == "." {
+	if !identifier(workspaceID) || !relative(relativePath) || relativePath == "." {
 		return nil, authority.Fail("COMPUTER_INVALID_REQUEST", "contract")
 	}
 	var initial authority.Approval
@@ -45,12 +45,12 @@ func (s *Service) Snapshot(ctx context.Context, query SnapshotQuery) (*SnapshotR
 		if err := active(ctx, now); err != nil {
 			return err
 		}
-		w, found := authority.FindApproved(a, query.WorkspaceID)
+		w, found := authority.FindApproved(a, workspaceID)
 		if !found {
 			return authority.Fail("AUTHORITY_PATH_DENIED", "computer-approval")
 		}
-		target = join(w.Root, query.RelativePath)
-		if err := authority.AuthorizeOwnerRead(a, query.WorkspaceID, target, now); err != nil {
+		target = join(w.Root, relativePath)
+		if err := authority.AuthorizeOwnerRead(a, workspaceID, target, now); err != nil {
 			return err
 		}
 		initial = a.Clone()
@@ -76,7 +76,7 @@ func (s *Service) Snapshot(ctx context.Context, query SnapshotQuery) (*SnapshotR
 	if err := liveLease(ctx, s.clock.Now(), deadline); err != nil {
 		return nil, err
 	}
-	readRequest := store.ReadRequest{Workspace: descriptor, RelativePath: query.RelativePath}
+	readRequest := store.ReadRequest{Workspace: descriptor, RelativePath: relativePath}
 	readRequest.Workspace.DeniedPaths = slices.Clone(descriptor.DeniedPaths)
 	checked, err := s.native.Read(ctx, readRequest)
 	if err != nil {
@@ -87,7 +87,7 @@ func (s *Service) Snapshot(ctx context.Context, query SnapshotQuery) (*SnapshotR
 	}
 	// Capture values before the final authority callback; never disclose text.
 	bytes, digest := checked.Bytes, checked.SHA256
-	var result *SnapshotResult
+	var result *content
 	err = s.withCurrent(ctx, func(current authority.Approval) error {
 		now := s.clock.Now()
 		if err := liveLease(ctx, now, deadline); err != nil {
@@ -96,11 +96,11 @@ func (s *Service) Snapshot(ctx context.Context, query SnapshotQuery) (*SnapshotR
 		if !authority.SameApprovalPolicy(initial, current) {
 			return authority.Fail("AUTHORITY_COMPUTER_MISMATCH", "computer-approval")
 		}
-		if err := authority.AuthorizeOwnerRead(current, query.WorkspaceID, target, now); err != nil {
+		if err := authority.AuthorizeOwnerRead(current, workspaceID, target, now); err != nil {
 			return err
 		}
-		result = &SnapshotResult{WorkspaceID: query.WorkspaceID, RelativePath: query.RelativePath,
-			Root: descriptor.ApprovedRoot, Bytes: bytes, SHA256: digest}
+		result = &content{workspaceID: workspaceID, relativePath: relativePath,
+			root: descriptor.ApprovedRoot, bytes: bytes, sha256: digest}
 		return nil
 	})
 	if err != nil {

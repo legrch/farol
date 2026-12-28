@@ -9,7 +9,6 @@ import (
 
 // StopCommand names the turn to stop in DispatchID.
 type StopCommand struct {
-	Caller                          capability.HandoffCaller
 	OperationID, TaskID, DispatchID string
 	// DeadlineMillis is until when its caller waits, in Unix milliseconds. The run
 	// bounds the whole call by it.
@@ -26,12 +25,13 @@ type StopResult struct {
 }
 
 // Stop asks Codex once to interrupt the named turn, then looks whether it ended.
-func (s *Service) Stop(ctx context.Context, c StopCommand) (*StopResult, error) {
-	if _, err := s.change(ctx, c.Caller, capability.HandoffEffect{Action: task.Cancel, OperationID: c.OperationID, TaskID: c.TaskID, DispatchID: c.DispatchID}, s.stop); err != nil {
+func (call Call) Stop(ctx context.Context, c StopCommand) (*StopResult, error) {
+	s := call.s
+	if _, err := s.change(ctx, call.caller, capability.HandoffEffect{Action: task.Cancel, OperationID: c.OperationID, TaskID: c.TaskID, DispatchID: c.DispatchID}, s.stop); err != nil {
 		return nil, err
 	}
 	// From here on a withheld answer must not read as a refusal.
-	grant, err := s.enter(ctx, c.Caller)
+	grant, err := s.enter(ctx, call.caller)
 	if err != nil {
 		return nil, task.ErrUnknown
 	}
@@ -44,7 +44,7 @@ func (s *Service) Stop(ctx context.Context, c StopCommand) (*StopResult, error) 
 		return nil, task.ErrUnknown
 	}
 	stopped, err := s.operation(ctx, grant, c.DispatchID)
-	if err != nil || s.disclose(ctx, c.Caller, grant) != nil {
+	if err != nil || s.disclose(ctx, call.caller, grant) != nil {
 		return nil, task.ErrUnknown
 	}
 	return &StopResult{TaskID: c.TaskID, Requested: true, Ended: stopped.Receipt.Lifecycle.Terminal(), Receipt: stop.Receipt}, nil

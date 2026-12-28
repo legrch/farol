@@ -13,6 +13,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 // budget is for everything before the save: the desktop waits no longer than
@@ -20,12 +21,12 @@ import (
 const budget = 25 * time.Second
 
 // Status is what became of the saved route.
-type Status = peer.RouteStatus
+type Status = task.RouteStatus
 
 const (
-	Done    = peer.RouteDone
-	Refused = peer.RouteRefused
-	Unknown = peer.RouteUnknown
+	Done    = task.RouteDone
+	Refused = task.RouteRefused
+	Unknown = task.RouteUnknown
 )
 
 // Dependencies are a Service's ports.

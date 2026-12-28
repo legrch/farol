@@ -6,12 +6,13 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	connectiondomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 func TestAStartTakesTheConnectorOverAndIsRefusedWhileClosed(t *testing.T) {
 	ctx := context.Background()
-	w := &world{closed: true, start: capability.ConnectionAnswer{Status: Done, Evidence: &capability.ConnectionEvidence{BuildID: "b"}}}
+	w := &world{closed: true, start: capability.ConnectionAnswer{Status: Done, Evidence: &connectiondomain.Evidence{BuildID: "b"}}}
 	s := serve(t, w)
 	if got, err := s.Start(ctx, StartCommand{}); err != nil || got.Status != Refused || got.Code != "AUTHORITY_CHANGE_IN_PROGRESS" {
 		t.Fatal(got, err)

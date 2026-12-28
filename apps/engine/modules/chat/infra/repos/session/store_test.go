@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
@@ -100,7 +101,7 @@ func original(request session.Request) session.Original {
 	return session.Original{
 		OperationID: request.OperationID, Binding: binding, Source: request.Source,
 		SourceBoundary: request.SourceBoundary, Variant: session.ReplacementHistory,
-		History: []any{session.Object{{Name: "content", Value: "history of " + request.OperationID}}},
+		History: []any{codec.Object{{Name: "content", Value: "history of " + request.OperationID}}},
 	}
 }
 

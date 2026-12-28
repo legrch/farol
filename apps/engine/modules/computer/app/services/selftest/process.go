@@ -5,6 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 )
 
 // ShellCheck is the one foreground process of one shell check in an already
@@ -65,7 +66,7 @@ func (s *ShellCheck) bind(run *capability.SelfTestRun) bool {
 }
 
 // Start starts the check's process at most once.
-func (s *ShellCheck) Start(ctx context.Context) (*ShellStarted, error) {
+func (s *ShellCheck) Start(ctx context.Context) (*selftest.ShellStarted, error) {
 	c := s.s
 	if c == nil {
 		return nil, refused("PROCESS_UNAVAILABLE")
@@ -116,7 +117,7 @@ func (c *shellState) cancel() string {
 
 // Read reads the started process from offset zero of each stream, under
 // the slot's live execution.
-func (s *ShellCheck) Read(ctx context.Context) (*ShellRead, error) {
+func (s *ShellCheck) Read(ctx context.Context) (*selftest.ShellRead, error) {
 	c := s.s
 	if c == nil {
 		return nil, refused("PROCESS_UNAVAILABLE")
@@ -131,7 +132,7 @@ func (s *ShellCheck) Read(ctx context.Context) (*ShellRead, error) {
 // Cancel cancels a cancellable check's started process at most once, under
 // the slot's live execution. A failed confirmation still consumes the one
 // cancellation.
-func (s *ShellCheck) Cancel(ctx context.Context) (*ShellCancelled, error) {
+func (s *ShellCheck) Cancel(ctx context.Context) (*selftest.ShellCancelled, error) {
 	c := s.s
 	if c == nil {
 		return nil, refused("PROCESS_UNAVAILABLE")
@@ -151,8 +152,7 @@ func (s *ShellCheck) Check(ctx context.Context) CheckShellResult {
 	if service == nil {
 		return CheckShellResult{Status: "unknown", Operation: s.operation}
 	}
-	out, _ := service.CheckShell(ctx, CheckShellCommand{Process: s, Kind: s.kind, Operation: s.operation, CancelOperation: s.cancelOperation})
-	return *out
+	return service.checkShell(ctx, s, s.kind, s.operation, s.cancelOperation)
 }
 
 // CheckForRun reserves this check inside the original whole-run fence and
@@ -165,9 +165,9 @@ func (s *ShellCheck) CheckForRun(ctx context.Context, run *Run) CheckShellResult
 	if service == nil || run == nil || ctx == nil || ctx.Err() != nil || s.workspace != run.Workspace() || s.operation == run.Operation() {
 		return refused
 	}
-	call, err := service.BeginShell(ctx, BeginShellCommand{Run: run, Claim: func() bool {
+	call, err := service.beginShell(ctx, run, func() bool {
 		return s.bind(&capability.SelfTestRun{Workspace: run.Workspace(), OperationID: run.Operation(), Owner: run.Owner(), Owns: service.owns(run)})
-	}})
+	})
 	if err != nil {
 		return refused
 	}

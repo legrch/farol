@@ -107,14 +107,14 @@ func TestCatalogueMissingDependenciesAndInvalidValues(t *testing.T) {
 		t.Fatalf("nil decoder %v", err)
 	}
 	for _, harness := range []string{"", "Bad", "has space"} {
-		if _, err := described(service, nil, harness, nil, decoder); err == nil || err.Error() != CatalogueInvalid {
+		if _, err := described(service, nil, harness, nil, decoder); err == nil || err.Error() != catalogueInvalid {
 			t.Fatalf("harness %q: %v", harness, err)
 		}
 	}
 	invalid := []codex.RuntimeCatalogue{{Status: "other"}, {Status: "unavailable"}, {Status: "ready", Source: "bad", Scope: "x"}, {Status: "ready", Source: "model/list", Scope: "x", ObservedAt: -1}, {Status: "ready", Source: "model/list", Scope: "x", ObservedAt: 9007199254740992}}
 	for _, observed := range invalid {
 		decoder.catalogue = observed
-		if _, err := described(service, nil, "codex", nil, decoder); err == nil || err.Error() != CatalogueInvalid {
+		if _, err := described(service, nil, "codex", nil, decoder); err == nil || err.Error() != catalogueInvalid {
 			t.Fatalf("catalogue %+v: %v", observed, err)
 		}
 	}

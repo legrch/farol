@@ -6,7 +6,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	connectiondomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
@@ -122,7 +122,7 @@ func TestALaterNumberIsOfALaterState(t *testing.T) {
 func TestTheLastRecoveriesAreKeptInTheirOrder(t *testing.T) {
 	w := &world{}
 	s := serve(t, w)
-	many := make([]capability.ConnectionReport, maxReports+2)
+	many := make([]connectiondomain.Report, maxReports+2)
 	for i := range many {
 		many[i].Code = string(rune('a' + i))
 	}
@@ -161,7 +161,7 @@ func TestTheHostsEventsReachBothOwnersAndOneCheckMoreIsOwed(t *testing.T) {
 	for {
 		select {
 		case w.times <- time.Time{}:
-		case w.reports <- []capability.ConnectionReport{{Code: "x"}}:
+		case w.reports <- []connectiondomain.Report{{Code: "x"}}:
 			return
 		}
 	}

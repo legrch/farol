@@ -84,7 +84,7 @@ func (s liveSteps) Shell(kind ShellKind, workspace, operation, call, cancelOpera
 	return check, nil
 }
 
-func (s liveSteps) Bound(kind client.SelfTestCheckKind) bool {
+func (s liveSteps) Bound(kind selftest.CheckKind) bool {
 	return s.connector.Checks().Bound(kind)
 }
 

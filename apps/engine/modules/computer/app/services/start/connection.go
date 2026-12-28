@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
@@ -27,10 +28,10 @@ func (s Connection) State() connector.Process {
 func answered(outcome Outcome) capability.ConnectionAnswer {
 	answer := capability.ConnectionAnswer{Status: outcome.Status, Code: outcome.Code, RetryAt: outcome.RetryAt, Begun: outcome.Begun, Gone: outcome.Gone}
 	if attempt := outcome.Attempt; attempt != nil {
-		answer.Attempt = &capability.ConnectionAttempt{RequestID: attempt.RequestID, OperationID: attempt.OperationID, Unknown: attempt.Unknown}
+		answer.Attempt = &connection.Attempt{RequestID: attempt.RequestID, OperationID: attempt.OperationID, Unknown: attempt.Unknown}
 	}
 	if evidence := outcome.Evidence; evidence != nil {
-		answer.Evidence = &capability.ConnectionEvidence{RuntimeGeneration: evidence.RuntimeGeneration,
+		answer.Evidence = &connection.Evidence{RuntimeGeneration: evidence.RuntimeGeneration,
 			ComputerGeneration: evidence.ComputerGeneration, BuildID: evidence.BuildID}
 	}
 	return answer
@@ -79,14 +80,14 @@ func (s Connection) Waited() uint64 {
 }
 
 // Observe checks the transport once.
-func (s Connection) Observe(ctx context.Context) []capability.ConnectionReport {
+func (s Connection) Observe(ctx context.Context) []connection.Report {
 	seen, err := s.Owner.Observe(ctx, ObserveCommand{})
 	if err != nil {
 		return nil
 	}
-	reports := make([]capability.ConnectionReport, 0, len(seen.Reports))
+	reports := make([]connection.Report, 0, len(seen.Reports))
 	for _, report := range seen.Reports {
-		reports = append(reports, capability.ConnectionReport(report))
+		reports = append(reports, connection.Report(report))
 	}
 	return reports
 }

@@ -3,6 +3,8 @@
 // into the next. It is pure; identities, times and digests are passed in.
 package session
 
+import "github.com/legrch/farol/apps/engine/kernel/domain/codec"
+
 // Phase is how far the current compaction of a session has come.
 type Phase string
 
@@ -90,21 +92,21 @@ func New(binding Binding) Session {
 }
 
 // Value is the session in the key order of its record.
-func (s Session) Value() Object {
+func (s Session) Value() codec.Object {
 	var operation, last any
 	if o := s.Operation; o != nil {
 		operation = append(o.Request.Value(),
-			Member{"sourceEpoch", float64(o.SourceEpoch)}, Member{"summaryDispatch", string(o.SummaryDispatch)},
-			Member{"checkpointId", orNull(o.CheckpointID)}, Member{"hostContextRef", orNull(o.HostContextRef)})
+			codec.Member{Name: "sourceEpoch", Value: float64(o.SourceEpoch)}, codec.Member{Name: "summaryDispatch", Value: string(o.SummaryDispatch)},
+			codec.Member{Name: "checkpointId", Value: orNull(o.CheckpointID)}, codec.Member{Name: "hostContextRef", Value: orNull(o.HostContextRef)})
 	}
 	if s.LastCompletedRequest != nil {
 		last = s.LastCompletedRequest.Value()
 	}
-	return Object{
-		{"binding", s.Binding.Value()}, {"epoch", float64(s.Epoch)}, {"phase", string(s.Phase)},
-		{"operation", operation}, {"lastCheckpointId", orNull(s.LastCheckpointID)},
-		{"lastCompletedOperationId", orNull(s.LastCompletedOperationID)},
-		{"lastCompletedRequest", last}, {"blockedCode", orNull(s.BlockedCode)},
+	return codec.Object{
+		{Name: "binding", Value: s.Binding.Value()}, {Name: "epoch", Value: float64(s.Epoch)}, {Name: "phase", Value: string(s.Phase)},
+		{Name: "operation", Value: operation}, {Name: "lastCheckpointId", Value: orNull(s.LastCheckpointID)},
+		{Name: "lastCompletedOperationId", Value: orNull(s.LastCompletedOperationID)},
+		{Name: "lastCompletedRequest", Value: last}, {Name: "blockedCode", Value: orNull(s.BlockedCode)},
 	}
 }
 

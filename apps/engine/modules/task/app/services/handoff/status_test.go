@@ -27,10 +27,10 @@ func TestStatusReadsWhatAnEndedTurnReportedOnlyWhenAsked(t *testing.T) {
 	e := start(t)
 	id := e.created("op")
 	e.codex.reported = &task.TurnEvidence{CommandCount: 2}
-	asking := StatusQuery{Caller: allowed, TaskID: id, IncludeEvidence: true}
+	asking := StatusQuery{TaskID: id, IncludeEvidence: true}
 	asked := func() *StatusResult {
 		t.Helper()
-		out, err := e.Status(context.Background(), asking)
+		out, err := For(e.Service, allowed).Status(context.Background(), asking)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -58,7 +58,7 @@ func TestStatusReadsWhatAnEndedTurnReportedOnlyWhenAsked(t *testing.T) {
 	// What was read is told only under a grant that still holds.
 	e.codex.reported = &task.TurnEvidence{CommandCount: 2}
 	e.codex.reading = func() { e.recheck = task.ErrIdentity }
-	if out, err := e.Status(context.Background(), asking); err == nil {
+	if out, err := For(e.Service, allowed).Status(context.Background(), asking); err == nil {
 		t.Fatal("told after the grant was withdrawn", out)
 	}
 }
@@ -91,7 +91,7 @@ func TestARunningTurnThatIsNotObservedSaysSo(t *testing.T) {
 	unseen := func(when string) {
 		t.Helper()
 		s := e.status(id)
-		out, err := e.Result(context.Background(), ResultQuery{Caller: allowed, TaskID: id, DispatchID: "op"})
+		out, err := For(e.Service, allowed).Result(context.Background(), ResultQuery{TaskID: id, DispatchID: "op"})
 		if err != nil || s.Observed || out.Observed || s.Row.Lifecycle != task.Running || out.Lifecycle != task.Running {
 			t.Fatal(when, s, out, err)
 		}
@@ -124,7 +124,7 @@ func TestAnObservationEndsWithItsCall(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	ended := make(chan error, 1)
 	go func() {
-		_, err := e.Status(ctx, StatusQuery{Caller: allowed, TaskID: id})
+		_, err := For(e.Service, allowed).Status(ctx, StatusQuery{TaskID: id})
 		ended <- err
 	}()
 	<-e.codex.hang
@@ -141,12 +141,12 @@ func TestAnObservationEndsWithItsCall(t *testing.T) {
 	ctx, cancel = context.WithCancel(context.Background())
 	e.codex.end("op", task.Completed, "done")
 	e.codex.seen = cancel
-	_, _ = e.Status(ctx, StatusQuery{Caller: allowed, TaskID: id})
+	_, _ = For(e.Service, allowed).Status(ctx, StatusQuery{TaskID: id})
 	e.codex.seen, e.codex.down = nil, true
 	if s := e.status(id); s.Row.Lifecycle != task.Completed || !s.Capabilities.Continue {
 		t.Fatal("what was seen is lost", s)
 	}
-	if out, err := e.Continue(context.Background(), ContinueCommand(following(id, "op", "next"))); err != nil || out.Receipt.State != task.Known {
+	if out, err := For(e.Service, allowed).Continue(context.Background(), ContinueCommand(following(id, "op", "next"))); err != nil || out.Receipt.State != task.Known {
 		t.Fatal("a call that went cost the journal", out, err)
 	}
 }
@@ -171,7 +171,7 @@ func TestACompletedResultWithoutATextIsNotRetained(t *testing.T) {
 		id := e.created("op")
 		e.codex.end("op", end, "")
 		e.status(id)
-		out, err := e.Result(context.Background(), ResultQuery{Caller: allowed, TaskID: id, DispatchID: "op"})
+		out, err := For(e.Service, allowed).Result(context.Background(), ResultQuery{TaskID: id, DispatchID: "op"})
 		if err != nil || out.Lifecycle != end || out.Retained != retained || !out.Observed || out.Text != "" {
 			t.Fatal(end, out, err)
 		}
@@ -182,7 +182,7 @@ func TestResultAndOperationComeFromTheJournal(t *testing.T) {
 	e := start(t)
 	id := e.created("op")
 	result := func() (*ResultResult, error) {
-		return e.Result(context.Background(), ResultQuery{Caller: allowed, TaskID: id, DispatchID: "op"})
+		return For(e.Service, allowed).Result(context.Background(), ResultQuery{TaskID: id, DispatchID: "op"})
 	}
 	if out, err := result(); err != nil || out.Retained || out.Lifecycle != task.Running {
 		t.Fatal(out, err)
@@ -193,7 +193,7 @@ func TestResultAndOperationComeFromTheJournal(t *testing.T) {
 	if out, err := result(); err != nil || !out.Retained || out.Text != "done" {
 		t.Fatal(out, err)
 	}
-	if out, err := e.Operation(context.Background(), OperationQuery{Caller: allowed, OperationID: "op"}); err != nil || !out.Accepted || out.TaskID != id || out.Action != task.Create || out.Receipt.State != task.Known {
+	if out, err := For(e.Service, allowed).Operation(context.Background(), OperationQuery{OperationID: "op"}); err != nil || !out.Accepted || out.TaskID != id || out.Action != task.Create || out.Receipt.State != task.Known {
 		t.Fatal(out, err)
 	}
 	// The grant or the caller went while the answer was read.
@@ -209,7 +209,7 @@ func TestResultAndOperationComeFromTheJournal(t *testing.T) {
 		}
 		return nil
 	}
-	if out, err := e.Result(context.Background(), ResultQuery{Caller: caller, TaskID: id, DispatchID: "op"}); err == nil {
+	if out, err := For(e.Service, caller).Result(context.Background(), ResultQuery{TaskID: id, DispatchID: "op"}); err == nil {
 		t.Fatal("disclosed after the caller went", out)
 	}
 }

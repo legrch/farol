@@ -38,7 +38,7 @@ func TestCaptureRefusesMalformedOrUnboundedMetadata(t *testing.T) {
 		if capabilities {
 			p.Steps[0].Required = make([]Capability, 6)
 		} else {
-			p.Steps[0].Dependencies = make([]string, MaxEdges+1)
+			p.Steps[0].Dependencies = make([]string, maxEdges+1)
 		}
 		if got, err := Capture(p); err == nil || len(got.Steps) != 0 {
 			t.Fatalf("unbounded metadata captured: %+v %v", got, err)
@@ -50,7 +50,7 @@ func TestCaptureRefusesMalformedOrUnboundedMetadata(t *testing.T) {
 // journal, runtime admission, native-host, or production qualification claim.
 func TestAuditExactDependencyBudget(t *testing.T) {
 	plan := fixture(MaxSteps)
-	remaining := MaxEdges
+	remaining := maxEdges
 	for i := 1; i < len(plan.Steps) && remaining > 0; i++ {
 		for j := 0; j < i && remaining > 0; j++ {
 			plan.Steps[i].Dependencies = append(plan.Steps[i].Dependencies, plan.Steps[j].ID)
@@ -117,7 +117,7 @@ func TestAuditDisconnectedInvalidComponentsBlockAdmission(t *testing.T) {
 		{"empty dependency identity", func(p *Plan) { p.Steps[6].Dependencies = []string{""} }},
 		{"non-ASCII dependency identity", func(p *Plan) { p.Steps[6].Dependencies = []string{"step-\u00e9"} }},
 		{"control in dependency identity", func(p *Plan) { p.Steps[6].Dependencies = []string{"step-\x00"} }},
-		{"overlong dependency identity", func(p *Plan) { p.Steps[6].Dependencies = []string{strings.Repeat("x", MaxIDBytes+1)} }},
+		{"overlong dependency identity", func(p *Plan) { p.Steps[6].Dependencies = []string{strings.Repeat("x", maxIDBytes+1)} }},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

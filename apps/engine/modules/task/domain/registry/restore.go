@@ -6,7 +6,7 @@ package registry
 // revision step. The order is the file's.
 func (r Registry) Restore(stored Stored) (Registry, error) {
 	if r.revision != 0 || len(r.entries) != 0 {
-		return r, ErrOccupied
+		return r, errOccupied
 	}
 	if stored.Revision > maxInteger {
 		return r, ErrRevision

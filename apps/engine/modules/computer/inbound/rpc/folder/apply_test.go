@@ -7,7 +7,6 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/pkg/envelope"
@@ -15,7 +14,7 @@ import (
 
 func TestApplyMakesTheEditUnderItsDeadline(t *testing.T) {
 	mutation := &service.Mutation{OperationID: "operation", WorkspaceID: "workspace", ResultRetention: "durable", Redelivered: true,
-		FolderWritten: capability.FolderWritten{RelativePath: "a.txt", Operation: "edit", Bytes: 7, Replacements: 1, AfterSHA256: strings.Repeat("a", 64)}}
+		Written: rules.Written{RelativePath: "a.txt", Operation: "edit", Bytes: 7, Replacements: 1, AfterSHA256: strings.Repeat("a", 64)}}
 	owner := &recorder{outcome: service.Outcome{Status: service.Done}, mutation: mutation, facts: told}
 	methods := served(t, owner)
 	answers(t, call(t, methods, "computer.folder.apply", "one", bodies()["computer.folder.apply"]), `{"status":"done",`+shownState+

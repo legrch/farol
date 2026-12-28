@@ -11,8 +11,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-const StreamLimit = 65536
-const ResultLimit = 32768
+const streamLimit = 65536
+const resultLimit = 32768
 
 type Expected struct{ SessionID, Cwd, Model, PermissionMode string }
 type ObservedModel struct{ SessionID, Cwd, Model, PermissionMode, Evidence, EffortEvidence string }
@@ -63,7 +63,7 @@ func (s *Stream) Feed(fragment []byte) (events []Event, err error) {
 			events = nil
 		}
 	}()
-	if len(fragment) > StreamLimit-int(s.snapshot.Bytes) || bytes.IndexByte(fragment, 0) >= 0 {
+	if len(fragment) > streamLimit-int(s.snapshot.Bytes) || bytes.IndexByte(fragment, 0) >= 0 {
 		return nil, task.ErrInvalid
 	}
 	s.snapshot.Bytes += uint64(len(fragment))
@@ -196,7 +196,7 @@ func (s *Stream) record(line []byte) (Event, error) {
 			switch t {
 			case "text":
 				v, ok := str(item, "text")
-				if !ok || strings.ContainsRune(v, 0) || len(v) > ResultLimit-text.Len() {
+				if !ok || strings.ContainsRune(v, 0) || len(v) > resultLimit-text.Len() {
 					return Event{}, task.ErrInvalid
 				}
 				text.WriteString(v)
@@ -241,7 +241,7 @@ func (s *Stream) record(line []byte) (Event, error) {
 		if !have && (!failed || exists) {
 			return Event{}, task.ErrInvalid
 		}
-		if len(text) > ResultLimit || strings.ContainsRune(text, 0) {
+		if len(text) > resultLimit || strings.ContainsRune(text, 0) {
 			return Event{}, task.ErrInvalid
 		}
 		lifecycle := task.Completed

@@ -56,6 +56,15 @@ const (
 	SupervisorUnknown SupervisorState = "unknown"
 )
 
+// CancelStatus is what a cancellation request was answered with.
+type CancelStatus string
+
+const (
+	CancelStatusRequested       CancelStatus = "requested"
+	CancelStatusAlreadyTerminal CancelStatus = "already_terminal"
+	CancelStatusUnknown         CancelStatus = "unknown"
+)
+
 type Observation struct {
 	Supervisor                                                                  SupervisorState
 	Handle                                                                      string

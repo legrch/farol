@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	domainowner "github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 )
@@ -12,7 +13,7 @@ import (
 // supplies the dedicated serialization of each one.
 type Owners struct{ Gate func() domainowner.Gate }
 
-func (o Owners) Open(scope client.AccountScope, clock client.AccountClock) (client.AccountOwner, error) {
+func (o Owners) Open(scope account.Scope, clock client.AccountClock) (client.AccountOwner, error) {
 	s, err := New(scope, o.Gate(), clock)
 	if err != nil {
 		return nil, err

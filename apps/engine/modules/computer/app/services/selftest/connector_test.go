@@ -113,16 +113,16 @@ func TestOpeningIsReadyOnlyOnTheExactJoinedSlot(t *testing.T) {
 			return nil
 		}}
 	open := c.opening(Scratch{}, "work", "op", publication)
-	if !open.Ready || open.OperationID != "op" || open.Workspace != "work" || open.Generation != "3" || open.Owner.OwnerID != "owner" || open.Repository != nil {
+	if !open.ready || open.operation != "op" || open.workspace != "work" || open.generation != "3" || open.owner.OwnerID != "owner" || open.repository != nil {
 		t.Fatalf("%+v", open)
 	}
-	if open.Confirm(context.Background()) != nil || open.Authority(context.Background()) != nil {
+	if open.confirm(context.Background()) != nil || open.authority(context.Background()) != nil {
 		t.Fatal("checks refused")
 	}
 	if len(confirmed) != 1 || confirmed[0] != slot.execution || len(authorized) != 1 || authorized[0] != publication {
 		t.Fatal(confirmed, authorized)
 	}
-	if open.Origin != c.opening(Scratch{}, "work", "op", publication).Origin {
+	if open.origin != c.opening(Scratch{}, "work", "op", publication).origin {
 		t.Fatal("same slot and publication are one origin")
 	}
 	for name, change := range map[string]func(){
@@ -133,7 +133,7 @@ func TestOpeningIsReadyOnlyOnTheExactJoinedSlot(t *testing.T) {
 	} {
 		slot.present, slot.guarded, slot.publication, joined = true, true, publication, true
 		change()
-		if c.opening(Scratch{}, "work", "op", publication).Ready {
+		if c.opening(Scratch{}, "work", "op", publication).ready {
 			t.Fatal(name)
 		}
 	}

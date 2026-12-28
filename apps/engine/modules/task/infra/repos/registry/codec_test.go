@@ -171,3 +171,48 @@ func TestTheCodecDoesNotSettleAnOwingAgent(t *testing.T) {
 		t.Fatal(err, back)
 	}
 }
+
+// How the reader takes what JavaScript and encoding/json could take otherwise:
+// each case differs from an accepted file in one place.
+func TestDecodeReadsAsJavaScriptDoes(t *testing.T) {
+	task := registry.Task{ID: "a", SessionID: "a", TurnID: "a", Label: "a", Lifecycle: registry.Idle}
+	data, err := encode(registry.Stored{Tasks: []registry.Task{task}}, time.Unix(0, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	alter := func(old, new string) []byte {
+		t.Helper()
+		altered := bytes.Replace(data, []byte(old), []byte(new), 1)
+		if bytes.Equal(altered, data) {
+			t.Fatal("no such text", old)
+		}
+		return altered
+	}
+	for name, c := range map[string]struct {
+		data  []byte
+		label string
+	}{
+		"the last of two members": {alter(`"label": "a"`, `"label": 1, "label": "b"`), "b"},
+		"an underflow is zero":    {alter(`"revision": 0`, `"revision": 1e-999`), "a"},
+		"minus zero is zero":      {alter(`"revision": 0`, `"revision": -0`), "a"},
+		"a lone surrogate stays":  {alter(`"label": "a"`, `"label": "\ud800"`), "\xed\xa0\x80"},
+		"bytes that are not text": {alter(`"label": "a"`, "\"label\": \"\xff\""), "\ufffd"},
+	} {
+		state, err := decode(c.data)
+		if err != nil || state.Revision != 0 || len(state.Tasks) != 1 || state.Tasks[0].Label != c.label {
+			t.Error(name, state, err)
+		}
+	}
+	for name, refused := range map[string][]byte{
+		"the last of two members":    alter(`"label": "a"`, `"label": "b", "label": 1`),
+		"a member named as an index": alter(`"label": "a"`, `"0": 1, "label": "a"`),
+		"above every number":         alter(`"revision": 0`, `"revision": 1e999`),
+		"below every number":         alter(`"revision": 0`, `"revision": -1e999`),
+		"no document":                nil,
+		"text after the document":    append(bytes.Clone(data), "{}"...),
+	} {
+		if state, err := decode(refused); !errors.Is(err, repo.ErrRegistryCorrupt) || state.Tasks != nil {
+			t.Error(name, err)
+		}
+	}
+}

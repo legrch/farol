@@ -153,7 +153,7 @@ func (r ProfileRead) Seal(ctx context.Context) (clientport.ProfileSeal, error) {
 	if err != nil {
 		return clientport.ProfileSeal{}, err
 	}
-	selected := ReadSelection(snapshot.Selection.Binding, ref)
+	selected := readSelection(snapshot.Selection.Binding, ref)
 	snapshot = snapshot.WithScratchIdentity(r.ScratchDevice, r.ScratchInode)
 	held := snapshot.sealed()
 	return clientport.ProfileSeal{
@@ -197,9 +197,9 @@ func (r ProfileRead) Seal(ctx context.Context) (clientport.ProfileSeal, error) {
 	}, nil
 }
 
-// PublishedRead is the read a current publication names. Without a current owner
+// publishedRead is the read a current publication names. Without a current owner
 // and a grant there is none.
-func PublishedRead(current bool, granted *AuthoritySnapshot, ref controlct.Reference) (peer.SelectedPublication, error) {
+func publishedRead(current bool, granted *AuthoritySnapshot, ref controlct.Reference) (peer.SelectedPublication, error) {
 	if !current || granted == nil {
 		return peer.SelectedPublication{}, task.ErrUnavailable
 	}
@@ -217,15 +217,15 @@ func PublishedOwner(gate func(context.Context, func(current bool) error) error, 
 			if err != nil {
 				return err
 			}
-			out, err = PublishedRead(current, granted, ref)
+			out, err = publishedRead(current, granted, ref)
 			return err
 		})
 		return out, err
 	}
 }
 
-// ReadSelection is the published form of one bound thread reference.
-func ReadSelection(b task.Binding, ref controlct.Reference) thread.Selection {
+// readSelection is the published form of one bound thread reference.
+func readSelection(b task.Binding, ref controlct.Reference) thread.Selection {
 	root := func(r task.Root) controlct.Root {
 		return controlct.Root{Path: r.Path, Device: r.Device, Inode: r.Inode, GitCommonDirectory: r.GitCommonDirectory}
 	}

@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
+	connectiondomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/pkg/exchange"
 )
@@ -26,9 +26,9 @@ func TestAnObservationAnswersWhatWasSeen(t *testing.T) {
 		Process: connector.Process{Running: true, Unresolved: true, Starting: true, KeepsStopping: true,
 			Runtime: "runtime", Session: connector.Session{Binding: bound, Ended: connector.EndedByOwner}, Restarts: connector.Restarts{5}},
 		Reports: []service.Report{
-			{Sequence: 1, ConnectionReport: capability.ConnectionReport{Binding: bound, ComputerGeneration: 2,
+			{Sequence: 1, Report: connectiondomain.Report{Binding: bound, ComputerGeneration: 2,
 				ConnectorGeneration: 18446744073709551615, Code: "CODE", Disposition: "disposition"}},
-			{Sequence: 2, ConnectionReport: capability.ConnectionReport{Binding: bound, Code: "CODE"}},
+			{Sequence: 2, Report: connectiondomain.Report{Binding: bound, Code: "CODE"}},
 		}}
 	answers(t, call(t, methods, observation, "", observed()), `{"sequence":"7","running":true,"unresolved":true,"starting":true,`+
 		`"busy":true,"reserved":true,"restoring":true,"runtimeGeneration":"runtime","session":{`+named+`,"open":false,"ended":"owner"},`+

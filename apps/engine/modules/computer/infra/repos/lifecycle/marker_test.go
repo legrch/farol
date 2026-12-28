@@ -247,37 +247,6 @@ func TestAMarkerHasItsNameOnlyWhenItIsWritten(t *testing.T) {
 	}
 }
 
-// publishesOnce holds the rename of either system to its two answers.
-func publishesOnce(t *testing.T) {
-	t.Helper()
-	directory := t.TempDir()
-	for _, name := range []string{"first", "second"} {
-		if err := os.WriteFile(filepath.Join(directory, name), []byte(name), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	dir, err := unix.Open(directory, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() {
-		if err := unix.Close(dir); err != nil {
-			t.Error(err)
-		}
-	}()
-	if err := publish(dir, "first", "marker"); err != nil {
-		t.Fatal(err)
-	}
-	if err := publish(dir, "second", "marker"); !errors.Is(err, unix.EEXIST) {
-		t.Fatal("a taken name", err)
-	}
-	for name, want := range map[string]string{"marker": "first", "second": "second"} {
-		if raw, err := os.ReadFile(filepath.Join(directory, name)); err != nil || string(raw) != want {
-			t.Fatal(name, string(raw), err)
-		}
-	}
-}
-
 func TestResumeRemovesEitherFormOfTheStoppingMarker(t *testing.T) {
 	repo := fixture(t)
 	if err := repo.Ensure(); err != nil {

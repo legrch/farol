@@ -85,7 +85,7 @@ func observeLegacy(ctx context.Context, state int) (legacyObservation, error) {
 	if err != nil {
 		return legacyObservation{}, err
 	}
-	if !root.directory() || root.uid != uint32(unix.Geteuid()) || root.mode&0077 != 0 {
+	if !root.directory() || root.UID != uint32(unix.Geteuid()) || root.Mode&0077 != 0 {
 		return legacyObservation{}, ErrStateChanged
 	}
 	scan := legacyScan{stream: sha256.New()}
@@ -127,7 +127,7 @@ func (s *legacyScan) walk(ctx context.Context, parent int, parts []string) error
 		}
 		return nil
 	}
-	if !fp.directory() || fp.uid != uint32(unix.Geteuid()) || fp.mode&0022 != 0 || len(parts) == 1 && fp.mode&0077 != 0 {
+	if !fp.directory() || fp.UID != uint32(unix.Geteuid()) || fp.Mode&0022 != 0 || len(parts) == 1 && fp.Mode&0077 != 0 {
 		return ErrStateChanged
 	}
 	return legacyDir(ctx, parent, part, fp, func(fd int) error { return s.walk(ctx, fd, parts[1:]) })
@@ -191,7 +191,7 @@ func (s *legacyScan) entries(ctx context.Context, dir int, tasks bool) error {
 			if legacyPreference.MatchString(name) {
 				continue
 			}
-			if fp.mode&unix.S_IFMT == unix.S_IFLNK {
+			if fp.Mode&unix.S_IFMT == unix.S_IFLNK {
 				return ErrStateChanged
 			}
 			s.count++
@@ -231,10 +231,10 @@ func legacyNames(ctx context.Context, dir, limit int) ([]string, error) {
 }
 
 func legacyTime(out *legacyObservation, fp fingerprint) error {
-	if fp.mtimeSec > math.MaxInt64/1000000000 || fp.mtimeSec < math.MinInt64/1000000000 || fp.mtimeNano < 0 || fp.mtimeNano >= 1e9 || fp.mtimeSec == math.MaxInt64/1000000000 && fp.mtimeNano > math.MaxInt64%1000000000 {
+	if fp.MtimeSec > math.MaxInt64/1000000000 || fp.MtimeSec < math.MinInt64/1000000000 || fp.MtimeNano < 0 || fp.MtimeNano >= 1e9 || fp.MtimeSec == math.MaxInt64/1000000000 && fp.MtimeNano > math.MaxInt64%1000000000 {
 		return ErrStateChanged
 	}
-	n := fp.mtimeSec*1e9 + fp.mtimeNano
+	n := fp.MtimeSec*1e9 + fp.MtimeNano
 	if n > out.newest {
 		out.newest = n
 	}

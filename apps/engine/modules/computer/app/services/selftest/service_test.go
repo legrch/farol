@@ -33,7 +33,7 @@ type recordDouble struct {
 	attempt          *Attempt
 	pending, settled bool
 	failure          error
-	owner            *repo.RunToken
+	owner            *ledger.RunToken
 	process          *ledger.Process
 }
 
@@ -111,8 +111,8 @@ func (h ledgerHeld) Settle(id string, settled bool) { h.l.records[id].settled = 
 func (h ledgerHeld) State() *ledger.State           { return &h.l.state }
 func (h ledgerHeld) ScratchPending() bool           { return false }
 func (h ledgerHeld) Len() int                       { return len(h.l.records) }
-func (h ledgerHeld) Records() func(func(string, ledger.Entry, *repo.RunToken) bool) {
-	return func(yield func(string, ledger.Entry, *repo.RunToken) bool) {
+func (h ledgerHeld) Records() func(func(string, ledger.Entry, *ledger.RunToken) bool) {
+	return func(yield func(string, ledger.Entry, *ledger.RunToken) bool) {
 		for id, r := range h.l.records {
 			if !yield(id, h.Entry(id), r.owner) {
 				return
@@ -206,13 +206,13 @@ func (h *harness) owns(run *Run) (owns bool) {
 func (h *harness) created(t *testing.T, custody store.ScratchDirectoryCustody) *Run {
 	t.Helper()
 	run := h.begin(t)
-	call, err := h.v.BeginScratch(context.Background(), BeginScratchCommand{Run: run, OperationID: original, Workspace: "work"})
+	call, err := h.v.beginScratch(context.Background(), run, original, "work")
 	if err != nil {
 		t.Fatal(err)
 	}
 	h.admit(t, run, original)
-	_, _ = h.v.FinishScratch(context.Background(), FinishScratchCommand{OperationID: original, Engine: &struct{}{}, Settled: true, Created: true})
-	_, _ = h.v.KeepScratchCustody(context.Background(), KeepScratchCustodyCommand{Run: run, Custody: custody, Identity: identity})
+	_ = h.v.finishScratch(original, scratchEnd{engine: &struct{}{}, settled: true, created: true})
+	_ = h.v.keepScratchCustody(run, custody, identity)
 	call.End()
 	return run
 }
@@ -230,14 +230,13 @@ func (c custodyDouble) Close() error                           { *c.log = append
 // admit inserts the pending scratch record of id, of run when set.
 // attempt is a new attempt of h's service for id's scratch path.
 func (h *harness) attempt(id string) *Attempt {
-	out, _ := h.v.NewAttempt(context.Background(), NewAttemptCommand{Workspace: "work", Path: mutation.ScratchPath(id), Generation: 1})
-	return out.Attempt
+	return h.v.newAttempt("work", mutation.ScratchPath(id), 1)
 }
 
 func (h *harness) admit(t *testing.T, run *Run, id string) *Attempt {
 	t.Helper()
 	a := h.attempt(id)
-	if out, err := h.v.AdmitScratch(context.Background(), AdmitScratchCommand{Run: run, OperationID: id, Attempt: a}); err != nil || !out.Admitted {
+	if out, err := h.v.admitScratch(context.Background(), run, id, a); err != nil || !out {
 		t.Fatal("scratch not admitted", err)
 	}
 	return a
@@ -294,7 +293,7 @@ func TestOwnsOnlyInsideTheCurrentRunsCall(t *testing.T) {
 	if h.owns(run) {
 		t.Fatal("idle run owns admission")
 	}
-	call, err := h.v.BeginScratch(context.Background(), BeginScratchCommand{Run: run, OperationID: original, Workspace: "work"})
+	call, err := h.v.beginScratch(context.Background(), run, original, "work")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -349,16 +348,16 @@ func TestFencedStepsRefuseBesideAHeldStageOrClosedLedger(t *testing.T) {
 			f.FixtureCustody, f.FixtureFileIdentity, f.FixtureFileHash, f.FixtureOperation, f.FixtureEditStarted = custodyDouble{"file", new([]string)}, identity, "after", "edit", true
 		})
 		edit(h)
-		if out, err := h.v.BeginFile(context.Background(), BeginFileCommand{Run: run}); out != nil || !errors.Is(err, ErrUnavailable) {
+		if out, err := h.v.beginFile(context.Background(), run, false, ""); out != nil || !errors.Is(err, ErrUnavailable) {
 			t.Fatal("file step admitted", name)
 		}
-		if out, err := h.v.BeginRead(context.Background(), BeginReadCommand{Run: run, EditHash: "after"}); out != nil || !errors.Is(err, ErrUnavailable) {
+		if out, _, err := h.v.beginRead(context.Background(), run, "after"); out != nil || !errors.Is(err, ErrUnavailable) {
 			t.Fatal("read step admitted", name)
 		}
-		if out, err := h.v.BeginShell(context.Background(), BeginShellCommand{Run: run, Claim: func() bool { return true }}); out != nil || !errors.Is(err, ErrUnavailable) {
+		if out, err := h.v.beginShell(context.Background(), run, func() bool { return true }); out != nil || !errors.Is(err, ErrUnavailable) {
 			t.Fatal("shell step admitted", name)
 		}
-		if out, err := h.v.BeginCleanup(context.Background(), BeginCleanupCommand{Run: run, Generation: 1}); out != nil || !errors.Is(err, ErrUnavailable) {
+		if out, err := h.v.beginCleanup(context.Background(), run, 1); out != nil || !errors.Is(err, ErrUnavailable) {
 			t.Fatal("cleanup admitted", name)
 		}
 	}

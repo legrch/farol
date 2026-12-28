@@ -11,6 +11,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
+	domainread "github.com/legrch/farol/apps/engine/modules/chat/domain/read"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	computer "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/intent"
 	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
@@ -112,14 +113,14 @@ func (p *Peer) Resolve(ctx context.Context, operation string, receipt peer.ReadR
 	return taken(out.Capture), nil
 }
 
-func (p *Peer) Promote(ctx context.Context, operation string, receipt peer.ReadReceipt, capture selection.Capture, prompt string) (peer.ReadTurn, bool, error) {
+func (p *Peer) Promote(ctx context.Context, operation string, receipt peer.ReadReceipt, capture selection.Capture, prompt string) (domainread.Turn, bool, error) {
 	out, err := p.computer.Promote(ctx, computer.PromoteRequest{OperationID: operation, Receipt: computer.Receipt(receipt), Capture: given(capture), Prompt: prompt})
 	if err != nil {
 		var refused *failure.Error
 		busy := errors.As(err, &refused) && refused.Kind() == failure.Refused && refused.Code() == busyCode
-		return peer.ReadTurn{}, busy, err
+		return domainread.Turn{}, busy, err
 	}
-	return peer.ReadTurn{HandleID: out.HandleID, Binding: peer.ReadBinding(out.Binding)}, false, nil
+	return domainread.Turn{HandleID: out.HandleID, Binding: domainread.Binding(out.Binding)}, false, nil
 }
 
 func (p *Peer) Withdraw(ctx context.Context, operation string, receipt peer.ReadReceipt) error {

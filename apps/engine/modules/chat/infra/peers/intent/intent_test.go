@@ -83,7 +83,7 @@ func calls(p *Peer) map[string]func() error {
 		},
 		"promote": func() error {
 			got, busy, err := p.Promote(ctx, "d", receipt, capture, "prompt")
-			if err == nil && (busy || got != peer.ReadTurn{HandleID: "handle", Binding: peer.ReadBinding{TaskID: "t", TaskEpoch: 1}}) {
+			if err == nil && (busy || got != domainread.Turn{HandleID: "handle", Binding: domainread.Binding{TaskID: "t", TaskEpoch: 1}}) {
 				return errors.New("crossed turn")
 			}
 			return err

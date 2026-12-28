@@ -31,7 +31,7 @@ type (
 	SupervisorState = processdomain.SupervisorState
 	Window          = client.Window
 	Observation     = processdomain.Observation
-	CancelStatus    = client.CancelStatus
+	CancelStatus    = processdomain.CancelStatus
 	CancelReceipt   = client.CancelReceipt
 	Child           = client.Child
 	Invocation      = processdomain.Invocation
@@ -48,9 +48,9 @@ const (
 	SupervisorRunning = processdomain.SupervisorRunning
 	SupervisorExited  = processdomain.SupervisorExited
 	SupervisorUnknown = processdomain.SupervisorUnknown
-	CancelRequested   = client.CancelRequested
-	AlreadyTerminal   = client.AlreadyTerminal
-	CancelUnknown     = client.CancelUnknown
+	CancelRequested   = processdomain.CancelStatusRequested
+	AlreadyTerminal   = processdomain.CancelStatusAlreadyTerminal
+	CancelUnknown     = processdomain.CancelStatusUnknown
 )
 
 type Gate interface {

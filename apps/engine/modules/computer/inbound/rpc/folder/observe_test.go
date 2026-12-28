@@ -5,13 +5,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
+	folderdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
 
 func TestObserveAsksUnderItsDeadline(t *testing.T) {
 	mutation := &service.Mutation{OperationID: "operation", WorkspaceID: "workspace", ResultRetention: "durable", Redelivered: true,
-		FolderWritten: capability.FolderWritten{RelativePath: "a.txt", Operation: "edit", Bytes: 7, Replacements: 1, AfterSHA256: strings.Repeat("a", 64)}}
+		Written: folderdomain.Written{RelativePath: "a.txt", Operation: "edit", Bytes: 7, Replacements: 1, AfterSHA256: strings.Repeat("a", 64)}}
 	digest := strings.Repeat("b", 64)
 	mutation.BeforeSHA256 = &digest
 	owner := &recorder{outcome: service.Outcome{Status: service.Done}, mutation: mutation, facts: told}

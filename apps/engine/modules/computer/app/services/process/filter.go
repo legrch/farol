@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 const sourceLimit = 64 * 1024
@@ -23,16 +24,9 @@ type AuditInput struct {
 	StdoutOffset, StderrOffset, StdoutNext, StderrNext, StdoutBytes, StderrBytes uint64
 }
 
-// The audit values live in the codec's port; these names stay for the process
-// owners.
-type (
-	AuditExcerpt = client.AuditExcerpt
-	AuditDetails = client.AuditDetails
-)
-
 // AuditCommand holds only an already projected excerpt, never the original input.
 // Its zero value represents unavailable data rather than an unfiltered command.
-type AuditCommand struct{ excerpt AuditExcerpt }
+type AuditCommand struct{ excerpt processdomain.AuditExcerpt }
 
 // ProjectAuditCommand runs while the original request is available. Retaining the
 // result does not retain command input, stdin or environment values.
@@ -84,9 +78,11 @@ func hasOpaqueEncoding(value string) bool {
 	return false
 }
 
-func empty(state, reason string) AuditExcerpt { return AuditExcerpt{State: state, Reason: reason} }
+func empty(state, reason string) processdomain.AuditExcerpt {
+	return processdomain.AuditExcerpt{State: state, Reason: reason}
+}
 
-func cleanText(value string, command bool, filter AuditScalarFilter) (out AuditExcerpt) {
+func cleanText(value string, command bool, filter AuditScalarFilter) (out processdomain.AuditExcerpt) {
 	defer func() {
 		if recover() != nil {
 			out = empty("unavailable", "filter_failed")
@@ -122,16 +118,16 @@ func cleanText(value string, command bool, filter AuditScalarFilter) (out AuditE
 		}
 	}
 	if len(filtered) <= excerptLimit {
-		return AuditExcerpt{State: "filtered", Text: filtered}
+		return processdomain.AuditExcerpt{State: "filtered", Text: filtered}
 	}
 	end := excerptLimit
 	for end > 0 && !utf8.ValidString(filtered[:end]) {
 		end--
 	}
-	return AuditExcerpt{State: "filtered-truncated", Text: filtered[:end]}
+	return processdomain.AuditExcerpt{State: "filtered-truncated", Text: filtered[:end]}
 }
 
-func cleanBytes(value []byte, filter AuditScalarFilter) AuditExcerpt {
+func cleanBytes(value []byte, filter AuditScalarFilter) processdomain.AuditExcerpt {
 	if len(value) > sourceLimit {
 		return empty("withheld", "source_too_large")
 	}
@@ -140,23 +136,23 @@ func cleanBytes(value []byte, filter AuditScalarFilter) AuditExcerpt {
 
 // ProjectAudit must receive reassembled original streams, not independent read pages.
 // Unknown or incomplete capture never exposes a prefix or fallback error text.
-func ProjectAudit(in AuditInput, filter AuditScalarFilter, codec client.AuditCodec) AuditDetails {
+func ProjectAudit(in AuditInput, filter AuditScalarFilter, codec client.AuditCodec) processdomain.AuditDetails {
 	return ProjectAuditWithCommand(in, ProjectAuditCommand(in.Command, filter), filter, codec)
 }
 
 // ProjectAuditWithCommand combines a pre-filtered command with complete terminal
 // streams. It deliberately ignores AuditInput.Command so raw input need not survive
 // until the process exits.
-func ProjectAuditWithCommand(in AuditInput, command AuditCommand, filter AuditScalarFilter, codec client.AuditCodec) AuditDetails {
+func ProjectAuditWithCommand(in AuditInput, command AuditCommand, filter AuditScalarFilter, codec client.AuditCodec) processdomain.AuditDetails {
 	commandExcerpt := command.excerpt
 	if commandExcerpt.State == "" {
 		commandExcerpt = empty("unavailable", "filter_unavailable")
 	}
-	var details AuditDetails
+	var details processdomain.AuditDetails
 	if !in.OutputDrained || in.OutputLimited || in.StdoutOffset != 0 || in.StderrOffset != 0 || in.StdoutNext != uint64(len(in.Stdout)) || in.StderrNext != uint64(len(in.Stderr)) || in.StdoutBytes != in.StdoutNext || in.StderrBytes != in.StderrNext {
-		details = AuditDetails{Command: commandExcerpt, Stdout: empty("unavailable", "source_incomplete"), Stderr: empty("unavailable", "source_incomplete")}
+		details = processdomain.AuditDetails{Command: commandExcerpt, Stdout: empty("unavailable", "source_incomplete"), Stderr: empty("unavailable", "source_incomplete")}
 	} else {
-		details = AuditDetails{Command: commandExcerpt, Stdout: cleanBytes(in.Stdout, filter), Stderr: cleanBytes(in.Stderr, filter)}
+		details = processdomain.AuditDetails{Command: commandExcerpt, Stdout: cleanBytes(in.Stdout, filter), Stderr: cleanBytes(in.Stderr, filter)}
 	}
 	if !fits(details, codec) {
 		if details.Stdout.State == "filtered" || details.Stdout.State == "filtered-truncated" {
@@ -173,7 +169,7 @@ func ProjectAuditWithCommand(in AuditInput, command AuditCommand, filter AuditSc
 }
 
 // An entry nobody can measure is over the limit.
-func fits(details AuditDetails, codec client.AuditCodec) bool {
+func fits(details processdomain.AuditDetails, codec client.AuditCodec) bool {
 	if codec == nil {
 		return false
 	}

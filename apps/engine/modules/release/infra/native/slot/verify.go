@@ -162,7 +162,7 @@ func (v *Verifier) verify(ctx context.Context, parent int) (result error) {
 	if err := v.call(ctx, "parent", "slot_binding_directory", func() error { var e error; directory, e = statFD(parent); return e }); err != nil {
 		return err
 	}
-	if !directory.privateDirectory() || strconv.FormatUint(directory.device, 10) != v.identity.Device || strconv.FormatUint(directory.inode, 10) != v.identity.Inode {
+	if !directory.privateDirectory() || strconv.FormatUint(directory.Device, 10) != v.identity.Device || strconv.FormatUint(directory.Inode, 10) != v.identity.Inode {
 		return verificationFailure("slot_binding_directory", false, nil)
 	}
 	var missing bool
@@ -219,7 +219,7 @@ func (v *Verifier) verify(ctx context.Context, parent int) (result error) {
 	if err := checkFile(); err != nil {
 		return err
 	}
-	data := make([]byte, 0, int(before.size)+1)
+	data := make([]byte, 0, int(before.Size)+1)
 	var buffer [4096]byte
 	for len(data) <= maxRecord {
 		var n int
@@ -242,7 +242,7 @@ func (v *Verifier) verify(ctx context.Context, parent int) (result error) {
 		}
 		data = append(data, buffer[:n]...)
 	}
-	if len(data) > maxRecord || int64(len(data)) != before.size {
+	if len(data) > maxRecord || int64(len(data)) != before.Size {
 		return verificationFailure("slot_binding_changed", false, nil)
 	}
 	if err := checkFile(); err != nil {

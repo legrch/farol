@@ -13,10 +13,10 @@ func TestRestoresAStoredStateOnce(t *testing.T) {
 	if r.Revision() != 9 || !slices.Equal(r.Stored().Tasks, stored.Tasks) {
 		t.Fatalf("%d %+v", r.Revision(), r.Stored().Tasks)
 	}
-	refused(t, r, ErrOccupied)(r.Restore(Stored{Revision: 10, Tasks: []Task{owned(3)}}))
+	refused(t, r, errOccupied)(r.Restore(Stored{Revision: 10, Tasks: []Task{owned(3)}}))
 	// A registry that was used and emptied is not a new one.
 	emptied := ok(t)(admit(t, Registry{}, 1).Close("task-1"))
-	refused(t, emptied, ErrOccupied)(emptied.Restore(Stored{}))
+	refused(t, emptied, errOccupied)(emptied.Restore(Stored{}))
 }
 
 func TestRestoresAThreadsTaskWhoseIdentitiesAreEqual(t *testing.T) {

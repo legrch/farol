@@ -23,11 +23,7 @@ func (c *activationCurrent) WithCurrent(_ context.Context, inspect func(*authori
 
 func admission(t *testing.T, s *Service, fence uint64, current peer.CurrentTaskAdmission) peer.CurrentTaskAdmission {
 	t.Helper()
-	out, err := s.Admission(context.Background(), AdmissionQuery{Fence: fence, Current: current})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return out.Admission
+	return s.admission(fence, current)
 }
 
 // activate commits an admission that installs nothing.

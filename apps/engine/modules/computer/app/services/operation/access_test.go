@@ -17,13 +17,13 @@ type attempt struct{ id string }
 type carrier struct {
 	*record
 	a     *attempt
-	owner *repo.RunToken
+	owner *ledger.RunToken
 }
 
 var _ repo.Ledger[*attempt] = (*View[*carrier, *attempt])(nil)
 
 // testRun is the self-test run admissions in these tests keep.
-var testRun = new(repo.RunToken)
+var testRun = new(ledger.RunToken)
 
 // viewHarness is one ledger of carriers over the harness's gates and claim
 // set, and a view whose every port checks which gate it runs under.
@@ -54,8 +54,8 @@ func newViewHarness(t *testing.T) *viewHarness {
 	}
 	h.view, err = NewView(h.ledger, Access[*carrier, *attempt]{
 		Attempt: func(c *carrier) *attempt { held("Attempt"); return c.a },
-		Owner:   func(c *carrier) *repo.RunToken { held("Owner"); return c.owner },
-		New: func(a *attempt, owner *repo.RunToken) *carrier {
+		Owner:   func(c *carrier) *ledger.RunToken { held("Owner"); return c.owner },
+		New: func(a *attempt, owner *ledger.RunToken) *carrier {
 			held("New")
 			return &carrier{record: &record{pending: true}, a: a, owner: owner}
 		},
@@ -259,8 +259,8 @@ func TestViewWithReadsAndChangesRecordsUnderTheGate(t *testing.T) {
 		if entries != 4 {
 			t.Error("entries", entries)
 		}
-		owners, missing := map[string]*repo.RunToken{}, 0
-		held.Records()(func(id string, e ledger.Entry, owner *repo.RunToken) bool {
+		owners, missing := map[string]*ledger.RunToken{}, 0
+		held.Records()(func(id string, e ledger.Entry, owner *ledger.RunToken) bool {
 			owners[id] = owner
 			if e.Missing {
 				missing++

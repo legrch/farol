@@ -46,7 +46,7 @@ func TestOnlyThePendingEditIsAsked(t *testing.T) {
 
 func TestAHistoricalEditIsAnsweredFromItsJournal(t *testing.T) {
 	ctx := context.Background()
-	written := &capability.FolderWritten{RelativePath: "notes/a.txt", Operation: "edit"}
+	written := &rules.Written{RelativePath: "notes/a.txt", Operation: "edit"}
 	for name, one := range map[string]struct {
 		record *capability.FolderRecorded
 		failed error

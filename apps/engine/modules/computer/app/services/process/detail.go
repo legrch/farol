@@ -1,13 +1,16 @@
 package process
 
-import "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+import (
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+)
 
 // ProjectTerminalDetails accepts only the original validated terminal result.
 // The caller supplies a command filtered before it entered any audit queue or store.
 // A missing filter is deliberately unavailable, never an unfiltered fallback.
-func ProjectTerminalDetails(result TerminalResult, command AuditCommand, filter AuditScalarFilter, codec client.AuditCodec) (AuditDetails, bool) {
+func ProjectTerminalDetails(result TerminalResult, command AuditCommand, filter AuditScalarFilter, codec client.AuditCodec) (processdomain.AuditDetails, bool) {
 	if !ValidTerminalResult(result) {
-		return AuditDetails{}, false
+		return processdomain.AuditDetails{}, false
 	}
 	o := result.Observation
 	return ProjectAuditWithCommand(AuditInput{

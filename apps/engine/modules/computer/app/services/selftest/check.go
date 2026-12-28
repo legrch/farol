@@ -8,73 +8,13 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 )
 
 // shellPoll paces a shell check's reads of a running process.
 const shellPoll = 25 * time.Millisecond
-
-// ProcessState is a shell check process's state.
-type ProcessState = client.SelfTestProcessState
-
-// The process states a shell check reads.
-const (
-	ProcessRunning  ProcessState = "running"
-	ProcessTerminal ProcessState = "terminal"
-	ProcessExited   ProcessState = "exited"
-	ProcessUnknown  ProcessState = "unknown"
-)
-
-// SupervisorState is the state of a process's supervisor.
-type SupervisorState = client.SelfTestSupervisorState
-
-// The supervisor states a shell check reads.
-const (
-	SupervisorRunning SupervisorState = "running"
-	SupervisorExited  SupervisorState = "exited"
-	SupervisorUnknown SupervisorState = "unknown"
-)
-
-// RootState is the state of a process's root.
-type RootState = client.SelfTestRootState
-
-// The root states a shell check reads.
-const (
-	RootRunning RootState = "running"
-	RootExited  RootState = "exited"
-)
-
-// Cleanup is the state of a process group's or its descendants' cleanup.
-type Cleanup = client.SelfTestCleanup
-
-// The cleanup states a shell check reads.
-const (
-	CleanupPending    Cleanup = "pending"
-	CleanupConfirmed  Cleanup = "confirmed"
-	CleanupUnverified Cleanup = "unverified"
-)
-
-// CancelStatus is a cancellation's acknowledgement.
-type CancelStatus = client.SelfTestCancelStatus
-
-// The cancellation acknowledgements a shell check reads.
-const (
-	CancelRequested       CancelStatus = "requested"
-	CancelAlreadyTerminal CancelStatus = "already_terminal"
-	CancelUnknown         CancelStatus = "unknown"
-)
-
-// ShellStarted is a started check process's handle.
-type ShellStarted = client.SelfTestShellStarted
-
-// ShellRead is one read of a check process from offset zero of each stream:
-// exactly the facts a shell check classifies.
-type ShellRead = client.SelfTestShellRead
-
-// ShellCancelled is a cancellation's acknowledgement.
-type ShellCancelled = client.SelfTestShellCancelled
 
 // ShellFailure is a classified failure of a ShellProcess call: its code, and
 // whether the call was refused before any effect. Any other error is an
@@ -96,44 +36,31 @@ func ShellInput(kind ShellKind, workspace string) process.ShellInput {
 // ShellProcess is the one foreground process of one shell check: Start
 // starts it at most once, Read reads it, and Cancel cancels it at most once.
 type ShellProcess interface {
-	Start(context.Context) (*ShellStarted, error)
-	Read(context.Context) (*ShellRead, error)
-	Cancel(context.Context) (*ShellCancelled, error)
-}
-
-// CheckShellCommand checks Process, of Kind, started as Operation; a cancel
-// check cancels it as CancelOperation.
-type CheckShellCommand struct {
-	Process                    ShellProcess
-	Kind                       ShellKind
-	Operation, CancelOperation string
+	Start(context.Context) (*selftest.ShellStarted, error)
+	Read(context.Context) (*selftest.ShellRead, error)
+	Cancel(context.Context) (*selftest.ShellCancelled, error)
 }
 
 // CheckShellResult reports only bounded facts; it retains no raw output and
 // creates no execution authority. A timeout after Start is always unknown.
 type CheckShellResult struct {
 	Status, Code, Operation, Handle, CancelOperation string
-	Supervisor                                       SupervisorState
-	GroupCleanup, DescendantCleanup                  Cleanup
+	Supervisor                                       selftest.SupervisorState
+	GroupCleanup, DescendantCleanup                  selftest.Cleanup
 	RootWaited, OutputDrained                        bool
 }
 
-// CheckShell starts the check's process once, cancels a cancel check's once
-// it runs, and reads it every 25 ms until it ends or ctx does. It passes
-// only on confirmed, bounded output; a refusal before Start fails; anything
+// checkShell starts the once-only process of one check of kind, started as
+// operation, cancels a cancel check's once it runs, as cancelOperation, and
+// reads it every 25 ms until it ends or ctx does. It passes only on
+// confirmed, bounded output; a refusal before Start fails; anything
 // uncertain is unknown. It never retries a call.
-func (v *Service) CheckShell(ctx context.Context, cmd CheckShellCommand) (*CheckShellResult, error) {
-	result := CheckShellResult{Status: "unknown", Operation: cmd.Operation}
-	if cmd.Process == nil {
-		return &result, nil
+func (v *Service) checkShell(ctx context.Context, s ShellProcess, kind ShellKind, operation, cancelOperation string) CheckShellResult {
+	result := CheckShellResult{Status: "unknown", Operation: operation}
+	if s == nil {
+		return result
 	}
-	out := v.checkShell(ctx, cmd, result)
-	return &out, nil
-}
-
-func (v *Service) checkShell(ctx context.Context, cmd CheckShellCommand, result CheckShellResult) CheckShellResult {
-	s := cmd.Process
-	recordTerminal := func(out *ShellRead) {
+	recordTerminal := func(out *selftest.ShellRead) {
 		result.Supervisor = out.Supervisor
 		result.RootWaited = out.RootWaited
 		result.GroupCleanup = out.GroupCleanup
@@ -157,30 +84,30 @@ func (v *Service) checkShell(ctx context.Context, cmd CheckShellCommand, result 
 		return classify(err)
 	}
 	result.Handle = start.Handle
-	if cmd.Kind == ShellCancel {
+	if kind == ShellCancel {
 		read, err := s.Read(ctx)
 		if err != nil {
 			return classify(err)
 		}
-		if read == nil || read.Handle != start.Handle || read.State == ProcessUnknown {
+		if read == nil || read.Handle != start.Handle || read.State == selftest.ProcessUnknown {
 			result.Code = "PROCESS_OUTCOME_UNKNOWN"
 			return result
 		}
-		if read.State != ProcessRunning {
+		if read.State != selftest.ProcessRunning {
 			recordTerminal(read)
-			if (read.State != ProcessTerminal && read.State != ProcessExited) || read.RootState != RootExited || read.Supervisor != SupervisorExited || !read.RootWaited || read.GroupCleanup != CleanupConfirmed {
+			if (read.State != selftest.ProcessTerminal && read.State != selftest.ProcessExited) || read.RootState != selftest.RootExited || read.Supervisor != selftest.SupervisorExited || !read.RootWaited || read.GroupCleanup != selftest.CleanupConfirmed {
 				result.Code = "PROCESS_OUTCOME_UNKNOWN"
 				return result
 			}
 			result.Status, result.Code = "fail", "SELF_TEST_PROCESS_NOT_RUNNING"
 			return result
 		}
-		result.CancelOperation = cmd.CancelOperation
+		result.CancelOperation = cancelOperation
 		ack, err := s.Cancel(ctx)
 		if err != nil {
 			return classify(err)
 		}
-		if ack == nil || ack.Status != CancelRequested {
+		if ack == nil || ack.Status != selftest.CancelRequested {
 			result.Code = "PROCESS_OUTCOME_UNKNOWN"
 			return result
 		}
@@ -190,19 +117,19 @@ func (v *Service) checkShell(ctx context.Context, cmd CheckShellCommand, result 
 		if err != nil {
 			return classify(err)
 		}
-		if out == nil || out.Handle != start.Handle || out.State == ProcessUnknown {
+		if out == nil || out.Handle != start.Handle || out.State == selftest.ProcessUnknown {
 			result.Code = "PROCESS_OUTCOME_UNKNOWN"
 			return result
 		}
-		if out.State != ProcessRunning {
+		if out.State != selftest.ProcessRunning {
 			recordTerminal(out)
-			if (out.State != ProcessTerminal && out.State != ProcessExited) || out.RootState != RootExited || out.Supervisor != SupervisorExited || !out.RootWaited || out.GroupCleanup != CleanupConfirmed || !out.OutputDrained || out.OutputLimitReached || out.AuthorityLost || out.TimedOut {
+			if (out.State != selftest.ProcessTerminal && out.State != selftest.ProcessExited) || out.RootState != selftest.RootExited || out.Supervisor != selftest.SupervisorExited || !out.RootWaited || out.GroupCleanup != selftest.CleanupConfirmed || !out.OutputDrained || out.OutputLimitReached || out.AuthorityLost || out.TimedOut {
 				result.Code = "PROCESS_OUTCOME_UNKNOWN"
 				return result
 			}
-			if cmd.Kind == ShellQuick || cmd.Kind == ShellGitVersion {
+			if kind == ShellQuick || kind == ShellGitVersion {
 				output, err := base64.StdEncoding.Strict().DecodeString(out.StdoutBase64)
-				validOutput := cmd.Kind == ShellQuick && string(output) == "farol self-test\n" || cmd.Kind == ShellGitVersion && validGitVersion(output)
+				validOutput := kind == ShellQuick && string(output) == "farol self-test\n" || kind == ShellGitVersion && validGitVersion(output)
 				if err != nil || out.StdoutOffset != 0 || out.StdoutNext != uint64(len(output)) || out.StdoutBytes != out.StdoutNext || out.StderrOffset != 0 || out.StderrNext != 0 || out.StderrBytes != 0 || out.StderrBase64 != "" || out.ExitCode == nil || *out.ExitCode != 0 || !validOutput {
 					result.Status, result.Code = "fail", "SELF_TEST_OUTPUT_MISMATCH"
 					return result

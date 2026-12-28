@@ -11,6 +11,7 @@ import (
 
 	check "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	stop "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/pkg/descriptor"
 )
 
 // A first write killed between its witness and its journal's name is finished
@@ -188,7 +189,7 @@ func TestAFailureAfterTheWitnessKeepsTheFirstWrite(t *testing.T) {
 				// A rename that took effect and reported a failure all the same.
 				if point == "the witness's rename" {
 					f.store.disk.publishMark = func(dir int, temporary, name string) error {
-						if err := publish(dir, temporary, name); err != nil {
+						if err := descriptor.RenameNew(dir, temporary, name); err != nil {
 							return err
 						}
 						return unix.EIO

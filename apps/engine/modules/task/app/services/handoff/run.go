@@ -23,8 +23,11 @@ const (
 	changeBudget = 5 * time.Second
 )
 
-// tasks are the operations of one lifetime for the participant of a connector.
-type tasks interface {
+// tasks is one lifetime for the participants of its connectors.
+type tasks func(capability.HandoffCaller) calls
+
+// calls are the operations for one of those participants.
+type calls interface {
 	Catalogue(context.Context, CatalogueQuery) (*CatalogueResult, error)
 	List(context.Context, ListQuery) (*ListResult, error)
 	Status(context.Context, StatusQuery) (*StatusResult, error)
@@ -110,7 +113,11 @@ func NewRun(d RunDependencies) *Run {
 		if parts.Lifetime != nil {
 			parts.Lifetime = patient{parts.Lifetime, d.Budget}
 		}
-		return New(parts)
+		s, err := New(parts)
+		if err != nil {
+			return nil, err
+		}
+		return func(caller capability.HandoffCaller) calls { return For(s, caller) }, nil
 	})
 	if d.Ways != nil {
 		r.owned = opened(func() (ownedTasks, error) {
@@ -118,7 +125,7 @@ func NewRun(d RunDependencies) *Run {
 			if err != nil {
 				return nil, err
 			}
-			return NewOwner(parts, d.Ways)
+			return newOwner(parts, d.Ways)
 		})
 	}
 	return r

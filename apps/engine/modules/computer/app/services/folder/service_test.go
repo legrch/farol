@@ -303,7 +303,7 @@ func (w *world) Acknowledge(context.Context, capability.FolderReceipt) error {
 
 // completed is an edit that wrote.
 var completed = &capability.FolderOffer{Receipt: capability.FolderReceipt{ID: "1"}, OperationID: pendedA, WorkspaceID: folderA,
-	Phase: "completed", Written: &capability.FolderWritten{RelativePath: "a.txt"}, Retention: "durable"}
+	Phase: "completed", Written: &rules.Written{RelativePath: "a.txt"}, Retention: "durable"}
 
 func must[T any](t *testing.T) func(T, error) T {
 	return func(value T, err error) T {

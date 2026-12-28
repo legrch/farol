@@ -17,7 +17,6 @@ const maxMessage = 8192
 // CreateCommand carries the caller's own OperationID: a repeat with the same one
 // is the same request.
 type CreateCommand struct {
-	Caller                                            capability.HandoffCaller
 	OperationID, ProjectID, ExpectedRevision, Message string
 	// DeadlineMillis is until when its caller waits, in Unix milliseconds. The run
 	// bounds the whole call by it.
@@ -34,9 +33,10 @@ type CreateResult struct {
 // Create starts one worker per OperationID, however often and from however many
 // calls or engine runs it is asked. An error other than task.ErrUnknown or
 // capability.ErrHandoffHeld says that this call stored nothing.
-func (s *Service) Create(ctx context.Context, c CreateCommand) (*CreateResult, error) {
+func (call Call) Create(ctx context.Context, c CreateCommand) (*CreateResult, error) {
+	s := call.s
 	effect := capability.HandoffEffect{Action: task.Create, OperationID: c.OperationID, TaskID: s.taskID(c.OperationID), Message: c.Message, Selection: task.Selection{ProjectID: c.ProjectID}}
-	receipt, err := s.change(ctx, c.Caller, effect, func(ctx context.Context, grant *capability.HandoffGrant, effect *capability.HandoffEffect) (capability.HandoffScope, error) {
+	receipt, err := s.change(ctx, call.caller, effect, func(ctx context.Context, grant *capability.HandoffGrant, effect *capability.HandoffEffect) (capability.HandoffScope, error) {
 		return s.create(ctx, grant, effect, c.ExpectedRevision)
 	})
 	if err != nil {

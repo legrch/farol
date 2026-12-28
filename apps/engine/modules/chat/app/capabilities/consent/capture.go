@@ -6,6 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	domainaccount "github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	domainselection "github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 )
@@ -23,7 +24,7 @@ type Model struct {
 	owner       *Capability
 	clock       client.AccountClock
 	capture     domainselection.Capture
-	approval    client.AccountApproval
+	approval    domainaccount.Approval
 	observation approval.AccountObservation
 	original    client.BrowserModel
 }
@@ -37,7 +38,7 @@ func (c *Capability) Capture(ctx context.Context, cmd capability.CaptureModelCom
 		return nil, errCaptureInvalid
 	}
 	model := &Model{owner: c, clock: cmd.Clock, capture: cmd.Capture, observation: cmd.Observation}
-	err := account.Grant.WithCurrent(ctx, cmd.Scope, account.ApprovalID, cmd.Observation, func(approval client.AccountApproval) error {
+	err := account.Grant.WithCurrent(ctx, cmd.Scope, account.ApprovalID, cmd.Observation, func(approval domainaccount.Approval) error {
 		var err error
 		model.approval = approval
 		model.original, err = c.models.Correlate(cmd.Capture, approval, cmd.Observation, cmd.Clock.NowMillis())
@@ -53,7 +54,7 @@ func (c *Capability) Capture(ctx context.Context, cmd capability.CaptureModelCom
 }
 
 // Approval and Observation are the facts the capture was made against.
-func (m *Model) Approval() client.AccountApproval { return m.approval }
+func (m *Model) Approval() domainaccount.Approval { return m.approval }
 
 func (m *Model) Observation() approval.AccountObservation { return m.observation }
 
@@ -64,7 +65,7 @@ func (m *Model) Original() client.BrowserModel { return m.original }
 // model correlation value from fresh verification facts; it cannot change the
 // account, model, configuration epoch or capability evidence chosen at
 // admission. The returned check is the final one, inside the Chat guard.
-func (m *Model) Dispatch(approval client.AccountApproval, observation approval.AccountObservation) (func() error, error) {
+func (m *Model) Dispatch(approval domainaccount.Approval, observation approval.AccountObservation) (func() error, error) {
 	if m == nil || m.clock == nil || approval != m.approval {
 		return nil, errApprovalCrossed
 	}

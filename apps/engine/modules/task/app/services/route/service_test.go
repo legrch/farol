@@ -146,7 +146,7 @@ func open(t *testing.T) (*Service, *world) {
 			writer:           {Path: writer, Device: "5", Inode: "10", GitCommonDirectory: common},
 			project:          {Path: project, Device: "5", Inode: "11", GitCommonDirectory: common},
 			"/fixture/other": {Path: "/fixture/other", Device: "5", Inode: "12", GitCommonDirectory: "/fixture/other/.git"}},
-		answer: peer.RouteAnswer{Status: peer.RouteDone}}
+		answer: peer.RouteAnswer{Status: task.RouteDone}}
 	return New(Dependencies{Settings: w, Decoder: decoder.JSONDecoder{}, Models: w, Folders: w, Probe: w, Connections: w,
 		Home: home, Now: func() time.Time { return clock }, WithTimeout: context.WithTimeout}), w
 }
@@ -216,13 +216,13 @@ func TestALostAnswerIsNeverASave(t *testing.T) {
 		failed error
 		want   Outcome
 	}{
-		"saved":             {peer.RouteAnswer{Status: peer.RouteDone}, nil, Outcome{Status: Done}},
-		"saved with a word": {peer.RouteAnswer{Status: peer.RouteDone, Code: "X"}, nil, Outcome{Status: Done, Code: "X"}},
-		"refused":           {peer.RouteAnswer{Status: peer.RouteRefused, Code: codex.InputInvalid}, nil, refused(codex.InputInvalid)},
-		"unknown":           {peer.RouteAnswer{Status: peer.RouteUnknown, Code: "X"}, nil, Outcome{Status: Unknown, Code: "X"}},
-		"unknown, silent":   {peer.RouteAnswer{Status: peer.RouteUnknown}, nil, lost},
+		"saved":             {peer.RouteAnswer{Status: task.RouteDone}, nil, Outcome{Status: Done}},
+		"saved with a word": {peer.RouteAnswer{Status: task.RouteDone, Code: "X"}, nil, Outcome{Status: Done, Code: "X"}},
+		"refused":           {peer.RouteAnswer{Status: task.RouteRefused, Code: codex.InputInvalid}, nil, refused(codex.InputInvalid)},
+		"unknown":           {peer.RouteAnswer{Status: task.RouteUnknown, Code: "X"}, nil, Outcome{Status: Unknown, Code: "X"}},
+		"unknown, silent":   {peer.RouteAnswer{Status: task.RouteUnknown}, nil, lost},
 		"no status":         {peer.RouteAnswer{}, nil, lost},
-		"an error":          {peer.RouteAnswer{Status: peer.RouteDone}, errors.New("lost"), lost},
+		"an error":          {peer.RouteAnswer{Status: task.RouteDone}, errors.New("lost"), lost},
 	} {
 		s, w := open(t)
 		w.answer, w.failures["record"], w.failures["clear"] = row.answer, row.failed, row.failed

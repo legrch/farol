@@ -80,3 +80,17 @@ func Compose(workspace, path, text string) (Prompt, error) {
 type Publication struct {
 	Fence, StoreRevision, SettingsRevision, Generation, ApprovalDigest, PublishOperationID string
 }
+
+// Turn is the queued turn of a promoted preview. It is not sent.
+type Turn struct {
+	HandleID string
+	Binding  Binding
+}
+
+// Binding is the identity of a promoted turn.
+type Binding struct {
+	ProfileID, BackendGeneration, OwnerID, SessionID, TaskID string
+	TaskEpoch                                                uint64
+	ParticipantID, TurnID, OperationID                       string
+	TurnGeneration                                           uint64
+}

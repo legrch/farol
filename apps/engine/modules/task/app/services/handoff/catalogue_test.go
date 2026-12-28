@@ -12,7 +12,7 @@ func TestCatalogueNamesTheOneGrantedProject(t *testing.T) {
 	e := start(t)
 	ask := func() *CatalogueResult {
 		t.Helper()
-		out, err := e.Catalogue(context.Background(), CatalogueQuery{Caller: allowed})
+		out, err := For(e.Service, allowed).Catalogue(context.Background(), CatalogueQuery{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -29,7 +29,7 @@ func TestCatalogueNamesTheOneGrantedProject(t *testing.T) {
 	if out := ask(); out.Project != nil {
 		t.Fatal("a project without the right to see it", out.Project)
 	}
-	if _, err := e.Catalogue(context.Background(), CatalogueQuery{Caller: func(context.Context) error { return task.ErrState }}); !errors.Is(err, task.ErrState) {
+	if _, err := For(e.Service, func(context.Context) error { return task.ErrState }).Catalogue(context.Background(), CatalogueQuery{}); !errors.Is(err, task.ErrState) {
 		t.Fatal(err)
 	}
 }

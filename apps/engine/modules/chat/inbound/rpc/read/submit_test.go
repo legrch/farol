@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	service "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
+	domainread "github.com/legrch/farol/apps/engine/modules/chat/domain/read"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -36,7 +36,7 @@ func submitted(t *testing.T, owner *owned, body wire.ChatReadonlySubmit) wire.Ch
 }
 
 func TestASendIsTakenWholeAndAnswersItsTurn(t *testing.T) {
-	turn := peer.ReadTurn{HandleID: "handle", Binding: peer.ReadBinding{ProfileID: "p", BackendGeneration: "b", OwnerID: "o", SessionID: "s", TaskID: "t", TaskEpoch: 1, ParticipantID: "a", TurnID: "u", OperationID: "i", TurnGeneration: 2}}
+	turn := domainread.Turn{HandleID: "handle", Binding: domainread.Binding{ProfileID: "p", BackendGeneration: "b", OwnerID: "o", SessionID: "s", TaskID: "t", TaskEpoch: 1, ParticipantID: "a", TurnID: "u", OperationID: "i", TurnGeneration: 2}}
 	owner := &owned{sent: service.SubmitResult{Started: &service.Started{Turn: turn, Capture: captured()}}}
 	answer := submitted(t, owner, sending())
 	if answer.Dropped || answer.Code != nil || answer.Started.Handle.HandleId != "handle" || answer.Started.Handle.Binding.TurnGeneration != "2" || answer.Started.Selection.AccountId != key {

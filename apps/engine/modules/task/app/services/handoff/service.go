@@ -41,6 +41,16 @@ func New(d Dependencies) (*Service, error) {
 	return &Service{d: d}, nil
 }
 
+// Call is the operations of one caller. It lives for one call of theirs and is
+// never stored.
+type Call struct {
+	s      *Service
+	caller capability.HandoffCaller
+}
+
+// For binds what asks whether the participant may still make the call.
+func For(s *Service, caller capability.HandoffCaller) Call { return Call{s: s, caller: caller} }
+
 // enter asks the caller, then reads the live grant. Nothing is read for a caller
 // that may not see.
 func (s *Service) enter(ctx context.Context, caller capability.HandoffCaller) (*capability.HandoffGrant, error) {

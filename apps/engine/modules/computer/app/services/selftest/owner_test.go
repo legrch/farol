@@ -57,7 +57,7 @@ func (s *stepsDouble) Shell(ShellKind, string, string, string, string) (ShellPro
 	s.calls = append(s.calls, "shell")
 	return s.process, s.shellErr
 }
-func (s *stepsDouble) Bound(client.SelfTestCheckKind) bool { return !s.unbound }
+func (s *stepsDouble) Bound(selftest.CheckKind) bool { return !s.unbound }
 func (s *stepsDouble) Check(_ context.Context, r client.SelfTestCheckInput) (*client.SelfTestCheck, error) {
 	s.calls = append(s.calls, "check "+string(r.Kind))
 	s.requests = append(s.requests, r)
@@ -248,24 +248,24 @@ func TestWorkspaceChecksDecideFromTheirFacts(t *testing.T) {
 		check        *client.SelfTestCheck
 		err          error
 		status, code string
-		kind         client.SelfTestCheckKind
+		kind         selftest.CheckKind
 		path         string
 	}{
-		{"catalogue", &client.SelfTestCheck{Match: true, MatchCode: mismatch}, nil, "pass", "", client.SelfTestCatalogue, ""},
-		{"catalogue", &client.SelfTestCheck{MatchCode: "WORKSPACE_PATH_REFUSED"}, nil, "fail", "WORKSPACE_PATH_REFUSED", client.SelfTestCatalogue, ""},
-		{"catalogue", nil, nil, "fail", mismatch, client.SelfTestCatalogue, ""},
-		{"bootstrap", &client.SelfTestCheck{Complete: true, WorkspaceID: "work", RelativeDirectory: "."}, nil, "pass", "", client.SelfTestBootstrap, "."},
-		{"bootstrap", &client.SelfTestCheck{Complete: true, WorkspaceID: "other", RelativeDirectory: "."}, nil, "fail", mismatch, client.SelfTestBootstrap, "."},
-		{"list", &client.SelfTestCheck{Entries: []string{"check.txt"}}, nil, "pass", "", client.SelfTestList, leaf},
-		{"list", &client.SelfTestCheck{Entries: []string{"check.txt"}, Truncated: true}, nil, "unknown", "SELF_TEST_SCAN_LIMITED", client.SelfTestList, leaf},
-		{"list", nil, &mutation.SelfTestFailure{Workspace: &mutation.SelfTestCode{Code: "AUTHORITY_CAPABILITY_DENIED", Retry: "never"}}, "fail", "AUTHORITY_CAPABILITY_DENIED", client.SelfTestList, leaf},
-		{"search", &client.SelfTestCheck{Matches: []client.SelfTestMatch{{Path: leaf + "/check.txt", Line: 1, Text: "Farol self-test verified"}}}, nil, "pass", "", client.SelfTestSearch, leaf + "/check.txt"},
-		{"directory search", &client.SelfTestCheck{Matches: []client.SelfTestMatch{{Path: leaf + "/check.txt", Line: 1, Text: "Farol self-test verified"}}}, nil, "pass", "", client.SelfTestSearch, leaf},
-		{"search", &client.SelfTestCheck{ScanLimited: true}, nil, "unknown", "SELF_TEST_SCAN_LIMITED", client.SelfTestSearch, leaf + "/check.txt"},
-		{"search", &client.SelfTestCheck{Matches: []client.SelfTestMatch{{Path: leaf + "/check.txt", Line: 2, Text: "Farol self-test verified"}}}, nil, "fail", mismatch, client.SelfTestSearch, leaf + "/check.txt"},
-		{"read", &client.SelfTestCheck{Text: FileAfter, Bytes: uint64(len(FileAfter)), SHA256: FileHash(FileAfter)}, nil, "pass", "", client.SelfTestRead, leaf + "/check.txt"},
-		{"read", &client.SelfTestCheck{Text: FileAfter, Bytes: uint64(len(FileAfter)), SHA256: FileHash(FileAfter), Paged: true}, nil, "fail", mismatch, client.SelfTestRead, leaf + "/check.txt"},
-		{"read", nil, errors.New("lost"), "unknown", "", client.SelfTestRead, leaf + "/check.txt"},
+		{"catalogue", &client.SelfTestCheck{Match: true, MatchCode: mismatch}, nil, "pass", "", selftest.Catalogue, ""},
+		{"catalogue", &client.SelfTestCheck{MatchCode: "WORKSPACE_PATH_REFUSED"}, nil, "fail", "WORKSPACE_PATH_REFUSED", selftest.Catalogue, ""},
+		{"catalogue", nil, nil, "fail", mismatch, selftest.Catalogue, ""},
+		{"bootstrap", &client.SelfTestCheck{Complete: true, WorkspaceID: "work", RelativeDirectory: "."}, nil, "pass", "", selftest.Bootstrap, "."},
+		{"bootstrap", &client.SelfTestCheck{Complete: true, WorkspaceID: "other", RelativeDirectory: "."}, nil, "fail", mismatch, selftest.Bootstrap, "."},
+		{"list", &client.SelfTestCheck{Entries: []string{"check.txt"}}, nil, "pass", "", selftest.List, leaf},
+		{"list", &client.SelfTestCheck{Entries: []string{"check.txt"}, Truncated: true}, nil, "unknown", "SELF_TEST_SCAN_LIMITED", selftest.List, leaf},
+		{"list", nil, &mutation.SelfTestFailure{Workspace: &mutation.SelfTestCode{Code: "AUTHORITY_CAPABILITY_DENIED", Retry: "never"}}, "fail", "AUTHORITY_CAPABILITY_DENIED", selftest.List, leaf},
+		{"search", &client.SelfTestCheck{Matches: []client.SelfTestMatch{{Path: leaf + "/check.txt", Line: 1, Text: "Farol self-test verified"}}}, nil, "pass", "", selftest.Search, leaf + "/check.txt"},
+		{"directory search", &client.SelfTestCheck{Matches: []client.SelfTestMatch{{Path: leaf + "/check.txt", Line: 1, Text: "Farol self-test verified"}}}, nil, "pass", "", selftest.Search, leaf},
+		{"search", &client.SelfTestCheck{ScanLimited: true}, nil, "unknown", "SELF_TEST_SCAN_LIMITED", selftest.Search, leaf + "/check.txt"},
+		{"search", &client.SelfTestCheck{Matches: []client.SelfTestMatch{{Path: leaf + "/check.txt", Line: 2, Text: "Farol self-test verified"}}}, nil, "fail", mismatch, selftest.Search, leaf + "/check.txt"},
+		{"read", &client.SelfTestCheck{Text: FileAfter, Bytes: uint64(len(FileAfter)), SHA256: FileHash(FileAfter)}, nil, "pass", "", selftest.Read, leaf + "/check.txt"},
+		{"read", &client.SelfTestCheck{Text: FileAfter, Bytes: uint64(len(FileAfter)), SHA256: FileHash(FileAfter), Paged: true}, nil, "fail", mismatch, selftest.Read, leaf + "/check.txt"},
+		{"read", nil, errors.New("lost"), "unknown", "", selftest.Read, leaf + "/check.txt"},
 	} {
 		run := readyRun(t, h)
 		steps := &stepsDouble{check: c.check, checkErr: c.err}

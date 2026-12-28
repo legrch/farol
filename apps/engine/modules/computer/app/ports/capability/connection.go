@@ -4,26 +4,13 @@ import (
 	"context"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
 // The owners around the life of the connection, as the owner's commands and the
 // window use them. Every one is in process.
-
-// ConnectionAttempt names an open whose answer was lost, or said that nothing
-// was published. It is never permission to open again.
-type ConnectionAttempt struct {
-	RequestID, OperationID string
-	Unknown                bool
-}
-
-// ConnectionEvidence is the runtime a done start left ready.
-type ConnectionEvidence struct {
-	RuntimeGeneration  string
-	ComputerGeneration uint64
-	BuildID            string
-}
 
 // ConnectionAnswer is what became of one start or stop. A refused one provably
 // did nothing.
@@ -33,8 +20,8 @@ type ConnectionAnswer struct {
 	// RetryAt is set where a start was refused for the number made lately: when
 	// one is admitted again.
 	RetryAt  time.Time
-	Attempt  *ConnectionAttempt
-	Evidence *ConnectionEvidence
+	Attempt  *connection.Attempt
+	Evidence *connection.Evidence
 	// Gone: the client of this start is proven gone, and that is recorded.
 	Gone bool
 	// Begun is how many starts had been begun at this answer. ConnectionStop.Since
@@ -59,13 +46,6 @@ type ConnectionStopped struct {
 type ConnectionStop struct {
 	Owner, Update, Renewed, Change bool
 	Since                          *uint64
-}
-
-// ConnectionReport is the content-free account of one recovery.
-type ConnectionReport struct {
-	Binding                                 connector.Binding
-	ComputerGeneration, ConnectorGeneration uint64
-	Code, Disposition                       string
 }
 
 // ConnectionEvent is one event of the host or the owner for the supervision.
@@ -109,7 +89,7 @@ type ConnectionStarts interface {
 	// for an earlier client, 0 where there was none since the last call.
 	Waited() uint64
 	// Observe checks the transport once, with the recovery that follows.
-	Observe(context.Context) []ConnectionReport
+	Observe(context.Context) []connection.Report
 	Signal(context.Context, ConnectionEvent)
 }
 

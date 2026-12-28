@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	service "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
 	rules "github.com/legrch/farol/apps/engine/modules/chat/domain/read"
 	domainselection "github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
@@ -62,7 +61,7 @@ func (s *Server) answerable(capture domainselection.Capture) bool {
 }
 
 // handle is the queued turn in the contract.
-func handle(turn peer.ReadTurn) *chatv1.TurnHandle {
+func handle(turn rules.Turn) *chatv1.TurnHandle {
 	b := turn.Binding
 	return &chatv1.TurnHandle{HandleId: turn.HandleID, Binding: &chatv1.TurnBinding{ProfileId: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerId: b.OwnerID, SessionId: b.SessionID, TaskId: b.TaskID,
 		TaskEpoch: b.TaskEpoch, ParticipantId: b.ParticipantID, TurnId: b.TurnID, OperationId: b.OperationID, TurnGeneration: b.TurnGeneration}}

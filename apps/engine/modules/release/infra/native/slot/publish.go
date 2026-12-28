@@ -12,32 +12,30 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/install"
+	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/limit"
 	"github.com/legrch/farol/pkg/trace"
 	"golang.org/x/sys/unix"
 )
 
-type fingerprint struct {
-	device, inode                                  uint64
-	mode, uid, gid                                 uint32
-	links                                          uint64
-	size, mtimeSec, mtimeNano, ctimeSec, ctimeNano int64
-}
+type fingerprint descriptor.Fingerprint
+
+func metadata(s unix.Stat_t) fingerprint { return fingerprint(descriptor.Describe(s)) }
 
 func (f fingerprint) identity() fingerprint {
-	f.links = 0
-	f.size = 0
-	f.mtimeSec = 0
-	f.mtimeNano = 0
-	f.ctimeSec = 0
-	f.ctimeNano = 0
+	f.Links = 0
+	f.Size = 0
+	f.MtimeSec = 0
+	f.MtimeNano = 0
+	f.CtimeSec = 0
+	f.CtimeNano = 0
 	return f
 }
 func (f fingerprint) privateDirectory() bool {
-	return f.mode&unix.S_IFMT == unix.S_IFDIR && f.uid == uint32(os.Geteuid()) && f.mode&0o077 == 0
+	return f.Mode&unix.S_IFMT == unix.S_IFDIR && f.UID == uint32(os.Geteuid()) && f.Mode&0o077 == 0
 }
 func (f fingerprint) privateFile() bool {
-	return f.mode&unix.S_IFMT == unix.S_IFREG && f.uid == uint32(os.Geteuid()) && f.mode&0o077 == 0 && f.links == 1 && f.size >= 1 && f.size <= maxRecord
+	return f.Mode&unix.S_IFMT == unix.S_IFREG && f.UID == uint32(os.Geteuid()) && f.Mode&0o077 == 0 && f.Links == 1 && f.Size >= 1 && f.Size <= maxRecord
 }
 func statFD(fd int) (fingerprint, error) {
 	var st unix.Stat_t
@@ -152,7 +150,7 @@ func (p *Publisher) read() ([]byte, error) {
 		return nil, code("slot_binding_changed")
 	}
 	data, err := limit.Read(file, maxRecord)
-	if err != nil || int64(len(data)) != before.size {
+	if err != nil || int64(len(data)) != before.Size {
 		return nil, code("slot_binding_changed")
 	}
 	if p.checkpoint("read-bytes") != nil {
@@ -263,7 +261,7 @@ func (p *Publisher) Publish(ctx context.Context, data []byte) (install.SlotBindi
 		return unknown()
 	}
 	created, err := statFD(fd)
-	if err != nil || created.mode&unix.S_IFMT != unix.S_IFREG || created.uid != uint32(os.Geteuid()) || created.mode&0o077 != 0 || created.links != 1 || created.size != 0 {
+	if err != nil || created.Mode&unix.S_IFMT != unix.S_IFREG || created.UID != uint32(os.Geteuid()) || created.Mode&0o077 != 0 || created.Links != 1 || created.Size != 0 {
 		return unknown()
 	}
 	write := p.write
@@ -284,7 +282,7 @@ func (p *Publisher) Publish(ctx context.Context, data []byte) (install.SlotBindi
 		return unknown()
 	}
 	complete, err := statFD(fd)
-	if err != nil || !complete.privateFile() || complete.identity() != created.identity() || complete.size != int64(len(data)) {
+	if err != nil || !complete.privateFile() || complete.identity() != created.identity() || complete.Size != int64(len(data)) {
 		return unknown()
 	}
 	closeFile := p.closeFile
@@ -319,7 +317,7 @@ func (p *Publisher) Publish(ctx context.Context, data []byte) (install.SlotBindi
 	}
 	// Remove only the exact temporary we created. No other cleanup is authorized.
 	held, err = statAt(parent, temp)
-	if err != nil || (held.links != 1 && held.links != 2) || held.identity() != complete.identity() || held.size != complete.size || held.mtimeSec != complete.mtimeSec || held.mtimeNano != complete.mtimeNano {
+	if err != nil || (held.Links != 1 && held.Links != 2) || held.identity() != complete.identity() || held.Size != complete.Size || held.MtimeSec != complete.MtimeSec || held.MtimeNano != complete.MtimeNano {
 		return unknown()
 	}
 	if p.verify() != nil || p.checkpoint("unlink-before") != nil {

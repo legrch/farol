@@ -53,7 +53,7 @@ type Fields[M mutating, P supervised, S targeted] struct {
 	Process  P
 	Stage    S // the self-test scratch creation, set only by its admission
 	// Run is the self-test run the record keeps.
-	Run     *repo.RunToken
+	Run     *ledger.RunToken
 	Failure error
 	// Rested marks what stays of a record that left memory.
 	Rested bool
@@ -128,7 +128,7 @@ func NewRecords[M mutating, P supervised, S targeted](d LedgerDependencies, clai
 	out := &Records[M, P, S]{ledger: l}
 	out.mutations, err = NewView(l, access(claim,
 		func(r *row[M, P, S]) M { return r.Mutation },
-		func(a M, run *repo.RunToken) *row[M, P, S] {
+		func(a M, run *ledger.RunToken) *row[M, P, S] {
 			return &row[M, P, S]{Workspace: a.Workspace(), Path: a.Path(), Generation: a.Generation(), Pending: true, ConnectorScope: true, Run: run, Mutation: a}
 		}))
 	if err != nil {
@@ -136,7 +136,7 @@ func NewRecords[M mutating, P supervised, S targeted](d LedgerDependencies, clai
 	}
 	out.processes, err = NewView(l, access(claim,
 		func(r *row[M, P, S]) P { return r.Process },
-		func(a P, run *repo.RunToken) *row[M, P, S] {
+		func(a P, run *ledger.RunToken) *row[M, P, S] {
 			return &row[M, P, S]{Generation: a.Generation(), Pending: true, ConnectorScope: true, Run: run, Process: a}
 		}))
 	if err != nil {
@@ -144,7 +144,7 @@ func NewRecords[M mutating, P supervised, S targeted](d LedgerDependencies, clai
 	}
 	out.stages, err = NewView(l, access(claim,
 		func(r *row[M, P, S]) S { return r.Stage },
-		func(a S, run *repo.RunToken) *row[M, P, S] {
+		func(a S, run *ledger.RunToken) *row[M, P, S] {
 			return &row[M, P, S]{Workspace: a.Workspace(), Path: a.Path(), Generation: a.Generation(), Pending: true, Stage: a, Run: run}
 		}))
 	if err != nil {
@@ -155,10 +155,10 @@ func NewRecords[M mutating, P supervised, S targeted](d LedgerDependencies, clai
 
 // access is the record accessors every attempt kind shares, around the kind's
 // own attempt and pending record.
-func access[M mutating, P supervised, S targeted, A comparable](claim func(string) error, attempt func(*row[M, P, S]) A, pending func(A, *repo.RunToken) *row[M, P, S]) Access[*row[M, P, S], A] {
+func access[M mutating, P supervised, S targeted, A comparable](claim func(string) error, attempt func(*row[M, P, S]) A, pending func(A, *ledger.RunToken) *row[M, P, S]) Access[*row[M, P, S], A] {
 	return Access[*row[M, P, S], A]{
 		Attempt: attempt, New: pending, Claim: claim,
-		Owner:   func(r *row[M, P, S]) *repo.RunToken { return r.Run },
+		Owner:   func(r *row[M, P, S]) *ledger.RunToken { return r.Run },
 		Failure: func(r *row[M, P, S]) error { return r.Failure },
 		Fail:    func(r *row[M, P, S], err error) { r.Failure = err },
 		Settle:  func(r *row[M, P, S], settled bool) { r.Settled = settled },

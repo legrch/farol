@@ -1,12 +1,12 @@
-package archive_test
+package preservation_test
 
 import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/archive"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/preservation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
@@ -46,7 +46,7 @@ func retiredFixture() retiredInput {
 }
 
 func (in retiredInput) run() (*recovery.PreservedRecoveryPlan, error) {
-	return archive.New().SelectRetiredEmpty(in.selection, in.observed, in.head, in.retired, in.validator)
+	return preservation.SelectRetiredEmpty(in.selection, in.observed, in.head, in.retired, in.validator)
 }
 
 func TestRetiredEmptySelectionRequiresEveryWitness(t *testing.T) {
