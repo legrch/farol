@@ -350,11 +350,14 @@ const unreachedPackages = new Map([
   ["pkg/fake", "values that tests of several modules share"],
 ]);
 const buildTargets = [
-  ["darwin", "arm64"],
-  ["darwin", "amd64"],
-  ["linux", "amd64"],
-  ["linux", "arm64"],
+  ["darwin", "arm64", "arm64.v8.0"],
+  ["darwin", "amd64", "amd64.v1"],
+  ["linux", "amd64", "amd64.v1"],
+  ["linux", "arm64", "arm64.v8.0"],
 ];
+// The toolchain of go.mod: go1.1 to go1.27 are tags of its build.
+const goVersion = "1.27.3";
+const goRelease = Number(goVersion.split(".")[1]);
 // ADR-0001 session protocols keep role-style methods. Exempt exact service
 // package paths only by owner decision; none is listed yet.
 const sessionPackages = new Set([]);
@@ -401,16 +404,32 @@ function goFileName(base) {
   return { stem, platform: parts.join("_"), test };
 }
 
-// Whether an ordinary build for one target reads this file: its name and its
-// //go:build line, as go/build decides it. A custom tag is never set there.
-function builtFor(name, source, [os, arch]) {
+// The //go:build line of a file. Only blank lines and comments may stand before
+// it, and what a block comment holds is no directive.
+function buildLine(source) {
+  const header = /\s*(?:\/\*[\s\S]*?\*\/|\/\/([^\n]*)(?:\n|$))/uy;
+  for (let match; (match = header.exec(source));) {
+    const line = /^go:build[ \t]+(.+)$/u.exec(match[1]?.trimEnd() ?? "")?.[1];
+    if (line) return line;
+  }
+  return undefined;
+}
+
+// Whether the build of the package for one target reads this file: its name and
+// its //go:build line, as go/build decides it. The tags are those of
+// tooling/go-backend-build.mjs, which builds without cgo and for the oldest level
+// of a processor; a tag of our own is never set there.
+function builtFor(name, source, [os, arch, level]) {
   for (const part of name?.platform ? name.platform.split("_") : [])
     if (part !== os && part !== arch) return false;
-  const header = source.slice(0, source.search(/^package\s/mu));
-  const line = /^\/\/go:build[ \t]+(.+)$/mu.exec(header)?.[1];
+  const line = buildLine(source);
   if (!line) return true;
-  const set = (tag) =>
-    [os, arch, "unix", "cgo", "gc"].includes(tag) || /^go1\.\d+$/u.test(tag);
+  const set = (tag) => {
+    const release = /^go1\.(\d+)$/u.exec(tag)?.[1];
+    return release
+      ? Number(release) <= goRelease
+      : [os, arch, level, "unix", "gc"].includes(tag);
+  };
   const terms = line.match(/&&|\|\||[!()]|[\w.]+/gu) ?? [];
   let at = 0;
   const any = () => {
@@ -2587,7 +2606,7 @@ export function checkGoArchitecture(root, options = {}) {
   const result = enforce(root, reports, add, options.write ?? null);
   return {
     module: modulePath,
-    go: "1.27.3",
+    go: goVersion,
     productionFiles: production.length,
     testFiles: files.length - production.length,
     excludedModules,

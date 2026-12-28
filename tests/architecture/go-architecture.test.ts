@@ -4006,15 +4006,41 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
     it.each([
       ["any platform", "boot.go", ""],
       ["darwin only, by file name", "boot_darwin.go", ""],
-      ["linux only, by build tag", "boot.go", "linux && !cgo || linux"],
+      ["linux only, by build tag", "boot.go", "linux && gc || linux"],
+      ["the packaged build, which has no cgo", "boot.go", "!cgo"],
+      ["the oldest level of a processor", "boot.go", "arm64.v8.0 || amd64.v1"],
+      ["the release of go.mod", "boot.go", "go1.27 && !go1.28"],
     ])("allows a package that a command imports on %s", (_name, file, tag) => {
       expect(
         unreached({ ...boot(file, "pkg/clock", tag), ...kit("clock") }),
       ).toEqual([]);
     });
 
+    it("takes a directive from the header alone, and none from a block comment", () => {
+      const file = (head: string) => ({
+        "apps/engine/boot/boot.go": `${head}package boot\nimport _ "${prefix}pkg/clock"\n`,
+        ...kit("clock"),
+      });
+      for (const head of [
+        "/*\n//go:build windows\n*/\n",
+        "/*\npackage old\n*/\n//go:build linux\n\n",
+        "// Not a directive: //go:build windows\n\n",
+      ])
+        expect(unreached(file(head)), head).toEqual([]);
+      expect(
+        unreached(file("/* A note. */\n\n//go:build windows\n\n")).map(
+          (found) => found.file,
+        ),
+      ).toContain("pkg/clock");
+    });
+
     it.each([
       ["nothing imports", {}],
+      ["only a build with cgo imports", boot("cgo.go", "pkg/clock", "cgo")],
+      [
+        "only a later toolchain or processor imports",
+        boot("later.go", "pkg/clock", "go1.28 || arm64.v9.0 || amd64.v3"),
+      ],
       ["only a test imports", { "apps/engine/boot/boot_test.go": source() }],
       [
         "only a build for another system imports",
