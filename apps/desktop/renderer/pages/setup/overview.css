@@ -1,0 +1,115 @@
+.setup-page {
+  max-width: 1040px;
+  margin: auto;
+  padding: 32px 36px;
+}
+.setup-intro {
+  margin-bottom: 28px;
+}
+.setup-intro .description {
+  margin-top: 9px;
+  max-width: 58ch;
+}
+.setup-eyebrow {
+  color: var(--muted);
+  font-size: 0.75rem;
+  margin-bottom: 8px;
+}
+.setup-page .settings-page {
+  padding: 0;
+}
+.setup-page .settings-group:first-child {
+  margin-top: 0;
+}
+.setup-overview {
+  padding: 0;
+}
+.setup-overview-steps {
+  margin: 24px 0;
+  border-top: 1px solid var(--line);
+}
+.setup-overview-row {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  padding: 21px 0;
+  border-bottom: 1px solid var(--line);
+}
+.setup-overview-copy {
+  display: grid;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+.setup-overview-number {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--button);
+  color: var(--muted);
+}
+.setup-overview-row small {
+  color: var(--muted);
+}
+.setup-navigation {
+  margin-top: 28px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.setup-navigation-note {
+  flex-basis: 100%;
+}
+.setup-optional,
+.setup-help {
+  margin-top: 18px;
+}
+.setup-help summary {
+  color: var(--accent);
+  cursor: pointer;
+}
+.setup-help .description {
+  margin: 8px 0;
+}
+.setup-step-number {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+@media (max-width: 650px) {
+  .setup-overview-row {
+    grid-template-columns: 32px minmax(0, 1fr);
+  }
+  .setup-overview-row button {
+    grid-column: 2;
+    justify-self: start;
+  }
+}
+.setup-checks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 20px 0;
+}
+.setup-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  text-align: left;
+  background: var(--sheet);
+  border: 1px solid var(--line);
+  padding: 16px;
+}
+.setup-check small {
+  margin-top: 4px;
+}
+.setup-number {
+  color: var(--accent);
+  font-weight: 600;
+}
+@media (max-width: 650px) {
+  .setup-checks {
+    grid-template-columns: 1fr;
+  }
+}

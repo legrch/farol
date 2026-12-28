@@ -18,6 +18,7 @@ import { BRAND_RESOURCES } from "../../../tooling/brand-contract.mjs";
 import {
   snapshotBuildEntries,
   verifyAbsentIntegrations,
+  WINDOW_STYLE_SHEETS,
 } from "../../../tooling/build-contract.mjs";
 import { createBuildIdentity } from "../../../tooling/build-identity-contract.mjs";
 import { GEIST_RESOURCES } from "../../../tooling/font-contract.mjs";
@@ -137,21 +138,10 @@ export async function buildLinuxApp(root = repository) {
   await write(
     "shell.css",
     Buffer.concat(
-      (
-        await Promise.all(
-          [
-            "apps/desktop/renderer/shell/shell.css",
-            "apps/desktop/renderer/pages/home/home.css",
-            "apps/desktop/renderer/pages/setup/setup.css",
-            "apps/desktop/renderer/chat/archive/archive.css",
-            "apps/desktop/renderer/computer/activity/activity.css",
-            "apps/desktop/renderer/computer/folder/folder.css",
-            "apps/desktop/renderer/computer/connection/connection.css",
-            "apps/desktop/renderer/computer/check/check.css",
-            "apps/desktop/renderer/release/update/update.css",
-          ].map(read),
-        )
-      ).flatMap((bytes) => [bytes, Buffer.from("\n")]),
+      (await Promise.all(WINDOW_STYLE_SHEETS.map(read))).flatMap((bytes) => [
+        bytes,
+        Buffer.from("\n"),
+      ]),
     ),
   );
   await write(

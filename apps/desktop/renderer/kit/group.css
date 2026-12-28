@@ -1,0 +1,11 @@
+.settings-group {
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  padding: 20px;
+  background: var(--sheet);
+  margin: 28px 0;
+}
+/* Saved connection actions keep their own spacing at normal window widths. */
+.settings-group[aria-label="This Mac connection"] > button + button {
+  margin-inline-start: 8px;
+}
