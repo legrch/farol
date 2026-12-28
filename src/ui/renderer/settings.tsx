@@ -24,15 +24,17 @@ import {
   unconfirmedStop,
 } from "./command-eligibility";
 import {
-  actionFeedback,
   feedbackPage,
-  intention,
   retainedSetupIntents,
-  settledEdit,
   useSettingsFeedback,
   useSetupIntents,
   useSettingsAttention,
   type FeedbackPage,
+} from "../../../apps/desktop/renderer/feedback";
+import {
+  actionFeedback,
+  intention,
+  settledEdit,
 } from "../../../apps/desktop/renderer/intents";
 export { retainedSetupIntents, useSetupIntents, useSettingsAttention };
 import type { Intent, WindowSnapshot } from "./contract";

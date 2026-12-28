@@ -2,7 +2,8 @@
 import { engineDown } from "../../../../../src/pkg/ipc/runtime";
 import { setupStepCheck } from "../../../../../src/ui/renderer/setup-gate";
 import { signInPresentation } from "../../../../../src/ui/renderer/sign-in-presentation";
-import { actionFeedback, retainedSetupIntents } from "../../intents";
+import { retainedSetupIntents } from "../../feedback";
+import { actionFeedback } from "../../intents";
 import { Command, GateNotice, type PageProps } from "../../page";
 
 export function SignInStep({ snapshot, facade, actions }: PageProps) {

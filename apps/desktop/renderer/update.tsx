@@ -20,7 +20,7 @@ import {
   updateResultMessage,
 } from "../../../src/ui/update-block-message";
 import { updateOutcomeUnresolved } from "../../../src/modules/release/contract/installed";
-import { retainedSetupIntents } from "./intents";
+import { retainedSetupIntents } from "./feedback";
 import { unresolvedActions } from "./actions";
 import { Overlay } from "./overlay";
 

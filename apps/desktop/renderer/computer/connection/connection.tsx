@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ConnectorRuntimeKeySchema } from "../../../../../src/pkg/product-settings/contract";
 import { SignInStep } from "../../chat/session/step";
-import { retainedSetupIntents, useSettingsFeedback } from "../../intents";
+import { retainedSetupIntents, useSettingsFeedback } from "../../feedback";
 import { Command, type PageProps } from "../../page";
 import { SetupWalkthrough } from "../../walkthrough";
 import { AddToChatGPT } from "../check/check";
