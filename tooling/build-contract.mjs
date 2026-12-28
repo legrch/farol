@@ -40,7 +40,7 @@ export const WINDOW_STYLE_SHEETS = Object.freeze([
   "apps/desktop/renderer/kit/group.css",
   "apps/desktop/renderer/kit/controls.css",
   "apps/desktop/renderer/pages/settings/appearance.css",
-  "apps/desktop/renderer/pages/home/home.css",
+  "apps/desktop/renderer/pages/homepage/home.css",
   "apps/desktop/renderer/computer/connection/connection.css",
   "apps/desktop/renderer/kit/page.css",
   "apps/desktop/renderer/pages/setup/setup.css",
