@@ -796,6 +796,10 @@
   ],
   "live-tasks": [
     {
+      "why": "The shared reader of JavaScript JSON: its two field names and the three literals it recognizes. It only reads; this store's file already held these literals.",
+      "added": ["Name", "Value", "false", "null", "true"]
+    },
+    {
       "why": "Text of the implementation: a path segment, a set of characters, a layout or an operation name. No file holds it as a value.",
       "added": [
         "01234567",
