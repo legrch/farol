@@ -66,11 +66,12 @@ export default defineConfig({
         "src/modules/**/*.ts",
         "src/pkg/**/*.ts",
         "apps/desktop/ipc/configuration/**/*.ts",
+        "apps/desktop/ipc/shell/geometry.ts",
+        "apps/desktop/update/issued.ts",
         "apps/desktop/bridge/task/settings.ts",
       ],
       exclude: [
         "apps/desktop/ipc/configuration/**/*.test.ts",
-        "apps/desktop/ipc/configuration/contract.ts",
         "src/**/*.d.ts",
         "src/**/*.test.{ts,tsx}",
         "src/**/contract/**/*.ts",
