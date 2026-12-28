@@ -1,5 +1,5 @@
 import { UnresolvedActionsContent } from "../../../apps/desktop/renderer/unresolved";
-import { folderRefusal, setupStepCheck } from "./setup-gate";
+import { setupStepCheck } from "./setup-gate";
 import { connectionPresentation } from "../../../apps/desktop/renderer/computer/connection/model";
 import { connectionWords } from "../../../apps/desktop/renderer/tone";
 import { useEffect, useRef, useState } from "react";
@@ -33,6 +33,7 @@ import {
 } from "../../../apps/desktop/renderer/feedback";
 import {
   actionFeedback,
+  changeRefusal,
   intention,
   settledEdit,
 } from "../../../apps/desktop/renderer/intents";
@@ -435,7 +436,7 @@ export function Settings({
   };
   const pageFeedback = feedback.pages[feedbackPage(snapshot.destination)];
   const folderReason =
-    setupStep === "folders" ? folderRefusal(pageFeedback?.result) : null;
+    setupStep === "folders" ? changeRefusal(pageFeedback?.result) : null;
   const gate =
     setupStep && !down
       ? setupStepCheck(

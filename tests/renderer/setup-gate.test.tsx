@@ -1,5 +1,8 @@
 import { commandAllowed } from "../../src/ui/renderer/command-eligibility";
-import { actionFeedback } from "../../apps/desktop/renderer/intents";
+import {
+  actionFeedback,
+  changeRefusal,
+} from "../../apps/desktop/renderer/intents";
 import { describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import type {
@@ -8,10 +11,7 @@ import type {
   WindowSnapshot,
 } from "../../src/ui/renderer/contract";
 import type { ProductSettings } from "../../src/pkg/product-settings/contract";
-import {
-  folderRefusal,
-  setupStepCheck,
-} from "../../src/ui/renderer/setup-gate";
+import { setupStepCheck } from "../../src/ui/renderer/setup-gate";
 import type { SetupCheckpoint } from "../../src/ui/renderer/setup-checklist";
 import {
   buildId,
@@ -138,7 +138,7 @@ it.each(["start", "repair", "save-and-connect"])(
 it("keeps the sentence of an access change refused beside another", () => {
   const id = "settings:computer.update-access:";
   const code = "AUTHORITY_CHANGE_IN_PROGRESS";
-  expect(folderRefusal({ id, state: "refused", code })).toBe(
+  expect(changeRefusal({ id, state: "refused", code })).toBe(
     "Not changed: another change in Farol is not finished. Try again later; if this stays, export a diagnostic for support.",
   );
 });

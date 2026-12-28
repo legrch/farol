@@ -12,13 +12,15 @@ import {
   busyPingRefusal,
   pingRefusalText,
 } from "../../../apps/desktop/renderer/computer/check/words";
+import { folderRefusal } from "../../../apps/desktop/renderer/computer/folder/refusals";
 import {
   changeHeld,
-  connectorVerificationInFlight,
-  everyStepRefusal,
-  folderRefusal,
   heldSaid,
   KEEP_SETTINGS,
+} from "../../../apps/desktop/renderer/computer/settings/held";
+import { everyStepRefusal } from "../../../apps/desktop/renderer/computer/settings/refusals";
+import {
+  connectorVerificationInFlight,
   setupProves,
   setupStepCheck,
   unknownOwner,

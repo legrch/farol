@@ -22,10 +22,27 @@ import {
   onlyFileMark,
   recoverableKeyFence,
   outcomeUnconfirmed,
-  STOP_INTENT,
   STOP_UNCONFIRMED,
   unconfirmedStop,
 } from "./command-eligibility";
+import { connectionChange } from "../../../apps/desktop/renderer/computer/connection/refusals";
+import { folderChange } from "../../../apps/desktop/renderer/computer/folder/refusals";
+import {
+  changeHeld,
+  HELD_CHANGE,
+  heldSaid,
+  KEEP_SETTINGS,
+  MAY_NOT_OUTLIVE,
+  savedCaveat,
+  WITHHELD_SINCE,
+} from "../../../apps/desktop/renderer/computer/settings/held";
+import {
+  everyStepRefusal,
+  NOT_SAVED,
+  refusedOverChange,
+  STOP_UNFINISHED,
+} from "../../../apps/desktop/renderer/computer/settings/refusals";
+import { changeRefusal } from "../../../apps/desktop/renderer/intents";
 import type { Intent, WindowSnapshot } from "./contract";
 import { signInPresentation } from "./sign-in-presentation";
 import { setupSections, type SetupCheckpoint } from "./setup-checklist";
@@ -219,178 +236,6 @@ function reconnectFrom(retryAtMillis: string | undefined): string {
 const KEEPS_STOPPING =
   "The connection keeps stopping. Farol tried three times in ten minutes; choose Connect to try again.";
 
-// What Go still refuses a change of the folders for, and what ends it.
-const folderChange =
-  /^settings:computer\.(?:choose-workspace|add-workspace|remove-workspace|update-access|update-commands|update-file-policy|keep-settings):/u;
-const connectionChange =
-  /^settings:connector\.(?:save-and-connect|start|repair|stop):/u;
-const STOP_UNFINISHED = "AUTHORITY_STOP_UNFINISHED";
-/** A refused write, by what had already happened when it was refused. */
-export const NOT_SAVED: Readonly<Record<string, string>> = {
-  SETTINGS_NOT_SAVED:
-    "Not saved: Farol could not write its settings, and the saved ones are as they were. Try again.",
-  SETTINGS_NOT_SAVED_CONNECTION_STOPPED:
-    "Not saved: Farol stopped the connection for this change, but could not write its settings. Try again, then connect again.",
-  SETTINGS_NOT_SAVED_KEY_SAVED:
-    "Your connection details are saved, but Farol could not record the connection in its settings. Press Connect again.",
-  SETTINGS_NOT_SAVED_FOLDER_SAVED:
-    "The folder is saved, its check is not. Check it again.",
-};
-const refusals: Record<string, string> = {
-  ...NOT_SAVED,
-  CODEX_HOST_TASK_IN_PROGRESS:
-    "Not changed: an agent task is working with your folders. Try again when it has ended.",
-  AUTHORITY_CHANGE_IN_PROGRESS:
-    "Not changed: another change in Farol is not finished. Try again later; if this stays, export a diagnostic for support.",
-  AUTHORITY_STOP_UNFINISHED:
-    "Not changed: an earlier change did not finish. Quit Farol, open it again and make the change. If this stays, export a diagnostic for support.",
-};
-// The sentences a page must show whatever step is open: each alone says what to
-// do, so it comes before older and general refusals. One with an id is said of
-// that command only; the id of a key change goes on with its operation.
-const SAID_ON_EVERY_STEP: readonly {
-  code: string;
-  id?: string;
-  said: string;
-}[] = [
-  {
-    code: "AUTHORITY_STOP_UNFINISHED",
-    id: STOP_INTENT,
-    said: "Not disconnected: an earlier change did not finish. Quit Farol and open it again. If this stays, export a diagnostic for support.",
-  },
-  {
-    code: "AUTHORITY_STOP_UNFINISHED",
-    id: "settings:connector.save-and-connect:",
-    said: "Not connected: an earlier change did not finish. Quit Farol, open it again and enter the key again. If this stays, export a diagnostic for support.",
-  },
-  ...["settings:connector.start:", "settings:connector.repair:"].map((id) => ({
-    code: "AUTHORITY_STOP_UNFINISHED",
-    id,
-    said: "Not connected: an earlier change did not finish. Quit Farol, open it again and connect again. If this stays, export a diagnostic for support.",
-  })),
-  // A confirmed step says too that a narrowing or removal was not saved: the owner
-  // has to make it again. Access is withheld for it only where the state says so.
-  {
-    code: "SETTINGS_CHANGE_NOT_SAVED",
-    said: "This change was not saved. Make it again.",
-  },
-  {
-    code: "SETTINGS_NOT_SAVED_CONNECTION_STOPPED",
-    said: NOT_SAVED.SETTINGS_NOT_SAVED_CONNECTION_STOPPED!,
-  },
-  {
-    code: "SETTINGS_NOT_SAVED_HELD_UNTIL_RESTART",
-    said: "This change was not saved. Farol stopped serving your files now, but a restart of Farol would give back the access you took away. Make the change again.",
-  },
-];
-const MAY_NOT_OUTLIVE = "SETTINGS_UNCONFIRMED_HELD_UNTIL_RESTART";
-// What a change that was saved, or may have been, still has to say: something of
-// it was not confirmed or not recorded. Told as the rows above are, over anything
-// else the step says.
-const SAID_AFTER_SAVING: Readonly<Record<string, string>> = {
-  CONNECTOR_STOP_UNCONFIRMED:
-    "Saved. Farol could not confirm that the connection stopped. Quit Farol and open it again.",
-  SETTINGS_SAVED_ACCESS_HELD:
-    "Saved. Farol stopped serving the earlier access but could not record that. Quit Farol and open it again. If this stays, export a diagnostic for support.",
-  SETTINGS_SAVED_ACCESS_UNPROVEN:
-    "Saved, but Farol cannot confirm that the earlier access has ended. Quit Farol and open it again.",
-  [MAY_NOT_OUTLIVE]:
-    "Farol could not confirm that this change was saved. It stopped serving your files now, but a restart of Farol may give back the access you took away. Make the change again. If Farol refuses it, quit Farol, open it again and make the change at once.",
-};
-export function savedCaveat(result: Intent | null | undefined): string | null {
-  // Unproven access and an unproven save are no success; the others are told of
-  // one.
-  const state =
-    result?.code === "SETTINGS_SAVED_ACCESS_UNPROVEN" ||
-    result?.code === MAY_NOT_OUTLIVE
-      ? "unknown"
-      : "applied";
-  if (result?.state !== state) return null;
-  return SAID_AFTER_SAVING[result.code ?? ""] ?? null;
-}
-const CHANGE_NOT_SAVED = "SETTINGS_CHANGE_NOT_SAVED";
-// What the answers to a change of access say that Go withholds since, each until
-// the owner keeps what is saved.
-const WITHHELD_SINCE: ReadonlySet<string> = new Set([
-  CHANGE_NOT_SAVED,
-  "SETTINGS_NOT_SAVED_HELD_UNTIL_RESTART",
-  MAY_NOT_OUTLIVE,
-]);
-// A change that was refused, and one that a lost core never answered: whether the
-// second was saved is not known. What stays allowed is named where Farol knows.
-const heldChange = (stays: string) =>
-  `Farol stopped serving your files: your last change of access may not have been saved. ${stays} Make the change again, or use these settings as they are.`;
-const HELD_CHANGE = heldChange("Look at the folders and their access.");
-export const KEEP_SETTINGS = "Use these settings";
-/** Go serves nothing until the owner makes his change again or keeps what is saved. */
-export function changeHeld(snapshot: WindowSnapshot): boolean {
-  return (
-    snapshot.configuration?.status === "ready" &&
-    snapshot.configuration.accessHeld === CHANGE_NOT_SAVED
-  );
-}
-// The connection refused over such a change, which is not a change itself.
-const refusedOverChange = (result: Intent): boolean =>
-  result.code === CHANGE_NOT_SAVED &&
-  result.id.startsWith("settings:connector.");
-// Go holds access that it took away and could not record until it ends, so the
-// sentence stays with the snapshot, whatever the last press answered. So does
-// the one about a change that was not saved, until the owner's next change.
-export function heldSaid(snapshot: WindowSnapshot): string | null {
-  const configuration = snapshot.configuration;
-  const held =
-    configuration?.status === "ready" ? configuration.accessHeld : undefined;
-  if (!held) return null;
-  if (held !== CHANGE_NOT_SAVED) return SAID_AFTER_SAVING[held]!;
-  const stays =
-    configuration?.status === "ready" ? configuration.accessStays : undefined;
-  if (!stays) return HELD_CHANGE;
-  return heldChange(
-    stays.allowed === "folder"
-      ? `The folder ${stays.folder} is still allowed.`
-      : `Writing in the folder ${stays.folder} is still allowed.`,
-  );
-}
-export function everyStepRefusal(
-  result: Intent | null | undefined,
-): string | null {
-  if (result?.state !== "refused") return null;
-  if (refusedOverChange(result)) return HELD_CHANGE;
-  return (
-    SAID_ON_EVERY_STEP.find(
-      (row) => row.code === result.code && result.id.startsWith(row.id ?? ""),
-    )?.said ?? null
-  );
-}
-/** A connection refused beside another change: it changes nothing itself. */
-export function connectRefusal(
-  result: Intent | null | undefined,
-): string | null {
-  return result?.state === "refused" &&
-    result.code === "AUTHORITY_CHANGE_IN_PROGRESS" &&
-    /^settings:connector\.(?:start|repair|save-and-connect):/u.test(result.id)
-    ? "Not connected: another change in Farol is not finished. Try again later; if this stays, export a diagnostic for support."
-    : null;
-}
-// Why a change of the folders or of the connection was not made, where the
-// window knows. A command of the connection changes nothing and has its own words.
-export function folderRefusal(
-  result: Intent | null | undefined,
-): string | null {
-  if (result?.state !== "refused") return null;
-  // The unfinished Stop holds every change of the authority, not of folders only.
-  const told =
-    folderChange.test(result.id) ||
-    connectionChange.test(result.id) ||
-    (result.code === STOP_UNFINISHED &&
-      /^settings:(?:computer|host)\./u.test(result.id));
-  if (!told || !result.code || !refusals[result.code]) return null;
-  return (
-    (connectionChange.test(result.id) ? everyStepRefusal(result) : null) ??
-    connectRefusal(result) ??
-    refusals[result.code]!
-  );
-}
 /** The sole Setup gate: only confirmed success for current inputs can advance. */
 export function setupStepCheck(
   snapshot: WindowSnapshot,
@@ -719,7 +564,7 @@ export function setupStepCheck(
   const refusalCause =
     always ??
     (pageNotReady ? SIGN_IN_PAGE_NOT_READY : null) ??
-    folderRefusal(refusal) ??
+    changeRefusal(refusal) ??
     NOT_SAVED[refusal?.code ?? ""] ??
     rootRemedy ??
     folderLimitRefusal(refusal?.code) ??
