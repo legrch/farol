@@ -41,6 +41,7 @@ import (
 	tunnelinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/tunnel"
 	folderrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/folder"
 	modelapp "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
+	probesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/probe"
 	publicationsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/publication"
 	routesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/route"
 	sourceapp "github.com/legrch/farol/apps/engine/modules/task/app/services/source"
@@ -173,6 +174,13 @@ func (a *authorityArea) admissions() foldersvc.Facts {
 func (a *authorityArea) folderAdmissions() folderrpc.Admissions {
 	return folderrpc.Admissions{Facts: a.admissions,
 		Reserve: authoritysvc.Reservation{Authority: a.authority}.HoldChange, Enter: a.facts.EnterEdit}
+}
+
+// codexCheck checks a Codex that the desktop names, in folders of its own below
+// the folder of the state directory that the desktop's own check used, so that
+// what that one left is swept too.
+func codexCheck(directory string) *probesvc.Service {
+	return probesvc.New(probesvc.Dependencies{Probe: probe.New(filepath.Join(directory, "codex-host-probe"))})
 }
 
 // codexRoutes approves the one route to the Codex of this account over the

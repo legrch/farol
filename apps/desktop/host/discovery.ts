@@ -1,7 +1,7 @@
 /**
  * The candidates the Setup UI offers instead of a file picker. Task's Go owner
  * looks for them, identifies and judges them; none of them is run by that. The
- * execution probe (`probeCodexHost`) remains the only code path that runs a
+ * execution probe (the engine's `task.codex.probe`) remains the only code path that runs a
  * chosen binary.
  */
 

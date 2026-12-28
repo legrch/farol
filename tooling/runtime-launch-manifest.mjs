@@ -84,14 +84,6 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
       ["farol-backend"],
     ),
     launch(
-      "desktop.codex-probe",
-      "apps/desktop/provider/probe.ts",
-      "runCodexProbe",
-      "spawn",
-      "command.executablePath",
-      "optional-user-executable",
-    ),
-    launch(
       "desktop.installed-script",
       "apps/desktop/update/runtime.ts",
       "runInstalledTrusted",

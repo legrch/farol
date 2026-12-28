@@ -18,7 +18,6 @@ export type DesktopStatePaths = {
   readonly secureMcpConnector: string;
   readonly secureMcpLaunch: string;
   readonly secureMcpCredential: string;
-  readonly codexHostProbe: string;
   readonly workspaceMutations: string;
   // Written by an earlier version only; see apps/desktop/task/input.ts.
   readonly productAgentInputs: string;
@@ -42,7 +41,6 @@ export function desktopStatePaths(
     secureMcpConnector,
     secureMcpLaunch: path.join(secureMcpConnector, "computer-authority"),
     secureMcpCredential: path.join(priv, "secure-mcp-connector"),
-    codexHostProbe: path.join(state, "codex-host-probe"),
     workspaceMutations: path.join(state, "workspace-mutations"),
     productAgentInputs: path.join(state, "product-agent-inputs"),
   });

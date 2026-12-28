@@ -138,7 +138,6 @@ async function fixture() {
     authorityCommands: () => authorityCommands,
     window: () => state.window,
     showOpenDialog,
-    statePaths: () => ({ codexHostProbe: path.join(directory, "probe") }),
     buildIdentity: { buildId: sha("c") },
     directory,
     configurationFailure: failure,
@@ -267,13 +266,12 @@ describe("verifyCodexExecutable", () => {
     expect(s.state.codexProbe).not.toHaveBeenCalled();
   });
 
-  it("probes in the scratch root, records the probed contract and returns its evidence", async () => {
+  it("probes the selection, records the probed contract and returns its evidence", async () => {
     const s = await fixture();
     const target = await file(s.directory, "codex");
     const result = await s.subject.verifyCodexExecutable(command, target);
     expect(s.state.codexProbe).toHaveBeenCalledWith({
       executablePath: target,
-      scratchRoot: path.join(s.directory, "probe"),
     });
     expect(s.state.recordCodexHost).toHaveBeenCalledWith({
       executablePath: "/fixture/codex",
@@ -307,7 +305,6 @@ describe("verifyCodexExecutable", () => {
     await s.subject.verifyCodexExecutable(command, target, expected);
     expect(s.state.codexProbe).toHaveBeenLastCalledWith({
       executablePath: target,
-      scratchRoot: path.join(s.directory, "probe"),
       expectedDiscovery: expected,
     });
   });

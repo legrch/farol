@@ -1,7 +1,7 @@
 import { realpath } from "node:fs/promises";
 import path from "node:path";
 import type { BrowserWindow, OpenDialogOptions } from "electron";
-import type { probeCodexHost } from "../provider/probe";
+import type { CodexHostCheck } from "../bridge/task/probe";
 import type { AuthorityCommands } from "../configuration/authority";
 import type { CodexHostCommand } from "../configuration/host";
 import type { ProductConfigurationService } from "../configuration/product";
@@ -34,13 +34,12 @@ export type ExecutableHostPorts = Readonly<{
     window: BrowserWindow,
     options: OpenDialogOptions,
   ) => Promise<Readonly<{ canceled: boolean; filePaths: string[] }>>;
-  statePaths: () => Readonly<{ codexHostProbe: string }>;
   buildIdentity: Readonly<{ buildId: string }>;
   directory: string;
   configurationFailure: (
     error: Extract<ProductConfigurationResult, { ok: false }>["error"],
   ) => ProductConfigurationResult;
-  probeCodexHost: typeof probeCodexHost;
+  probeCodexHost: CodexHostCheck;
   probeTunnelClient: SecureMcpConnectorRuntime["probe"];
   env: Readonly<Record<string, string | undefined>>;
 }>;
@@ -63,7 +62,6 @@ export function createExecutableHost(ports: ExecutableHostPorts) {
     authorityCommands,
     window,
     showOpenDialog,
-    statePaths,
     buildIdentity,
     directory,
     configurationFailure,
@@ -132,7 +130,6 @@ export function createExecutableHost(ports: ExecutableHostPorts) {
     try {
       const probe = await probeCodexHost({
         executablePath,
-        scratchRoot: statePaths().codexHostProbe,
         ...(expectedDiscovery ? { expectedDiscovery } : {}),
       });
       // Looked at only for a Codex without a proven handoff: a volume that hangs

@@ -87,3 +87,37 @@ func TestTurnRowsAreProvenByTheirReference(t *testing.T) {
 		t.Error("turn rows")
 	}
 }
+
+func TestHandoffRefusesUnusableShapes(t *testing.T) {
+	shared := func(name string, value any) func(generated) {
+		return func(g generated) { record(child(g["ClientRequest.json"], "definitions"))[name] = value }
+	}
+	for name, change := range map[string]func(generated){
+		"no user input":       shared("UserInput", map[string]any{}),
+		"a sandbox of a text": shared("SandboxPolicy", map[string]any{"type": "string"}),
+		"a text sandbox variant": func(g generated) {
+			for _, variant := range list(child(g["ClientRequest.json"], "definitions", "SandboxPolicy", "oneOf")) {
+				record(variant)["type"] = "string"
+			}
+		},
+		"a turn status that is none": func(g generated) {
+			record(child(g["v2/ThreadTurnsListResponse.json"], "definitions"))["TurnStatus"] = false
+		},
+		"a read that is no object": func(g generated) { g["v2/ThreadReadResponse.json"]["type"] = "string" },
+		"a next cursor of another": func(g generated) {
+			record(child(g["v2/ThreadItemsListResponse.json"], "properties"))["nextCursor"] = map[string]any{"$ref": "#/definitions/ThreadItemsListCursor"}
+		},
+		"a project binding of another": func(g generated) {
+			both(g, "ThreadStartParams", "", func(schema any) {
+				record(child(schema, "properties"))["projectId"] = map[string]any{"type": "boolean"}
+			})
+		},
+		"rows that name nothing": func(g generated) {
+			record(child(g["v2/ThreadTurnsListResponse.json"], "properties", "data"))["items"] = map[string]any{"$ref": "Turn.json"}
+		},
+	} {
+		g := compatible(t)
+		change(g)
+		lacks(t, g, name)
+	}
+}

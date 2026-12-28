@@ -17,6 +17,15 @@ type CodexProbe interface {
 	Probe(ctx context.Context, selected codex.Selected) (codex.Probed, error)
 }
 
+// CodexPick runs a Codex executable that the owner picked, of which nothing is
+// saved: the name may be a link, and expected is what a search read there, nil
+// where none did. Anything else is CandidateStale and does not run. Only the
+// bytes that were read run, under the bounds of CodexProbe. Its errors are
+// *codex.Failure.
+type CodexPick interface {
+	Pick(ctx context.Context, name string, expected *codex.Expected) (codex.Probed, error)
+}
+
 // CodexHost is one running Codex: the executable whose bytes were proven, the
 // socket it listens on and the home it has to report.
 type CodexHost struct{ Executable, SHA256, Socket, Home string }

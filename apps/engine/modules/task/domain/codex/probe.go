@@ -55,6 +55,10 @@ type Witness struct{ Code, BaseSchemaSHA256, SchemaSHA256 string }
 // Supported reports a proof.
 func (w Witness) Supported() bool { return w.Code == "" && w.SchemaSHA256 != "" }
 
+// Expected is the file that a search offered and the digest it read there. A pick
+// that leads to anything else is stale.
+type Expected struct{ Path, SHA256 string }
+
 // Probed is what one check found of one executable: its canonical path, the
 // digest of its bytes before and after it ran, and what its own schema proves.
 type Probed struct {

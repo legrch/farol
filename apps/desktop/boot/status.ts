@@ -1,7 +1,7 @@
 import { app, dialog, ipcMain, nativeImage, shell } from "electron";
 import os from "node:os";
 import { recordedCodexProbe } from "../operations/codex";
-import { probeCodexHost } from "../provider/probe";
+import { engineCodexCheck } from "../bridge/task/probe";
 import {
   WORKSPACE_EDIT_ACK_HOLD_ENV,
   WORKSPACE_EDIT_ACK_HOLD_INVALID,
@@ -67,7 +67,6 @@ export function composeStatus(
     buildEnvironment,
     runtimeEnvironment,
     activeDesktopIdentity,
-    statePaths,
     demoMode,
     legacySetupTestMode,
     windowMode,
@@ -220,11 +219,13 @@ export function composeStatus(
       authorityCommands: () => done.authorityCommands,
       window: cells.view.window.get,
       showOpenDialog: (owner, options) => dialog.showOpenDialog(owner, options),
-      statePaths,
       buildIdentity,
       directory,
       configurationFailure: base.configurationFailure,
-      probeCodexHost: recordedCodexProbe(done.operationsStore, probeCodexHost),
+      probeCodexHost: recordedCodexProbe(
+        done.operationsStore,
+        engineCodexCheck(cells.desk.goCore.get),
+      ),
       probeTunnelClient,
       env: process.env,
     }));

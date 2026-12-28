@@ -37,7 +37,10 @@ type Client struct {
 	now             func() time.Time
 }
 
-var _ client.CodexProbe = (*Client)(nil)
+var (
+	_ client.CodexProbe = (*Client)(nil)
+	_ client.CodexPick  = (*Client)(nil)
+)
 
 // New is inert. The scratch root is created by the first probe.
 func New(scratchRoot string) *Client {
@@ -48,16 +51,41 @@ func New(scratchRoot string) *Client {
 // Probe reads the executable in full before and after it ran. What it answers is
 // about those bytes alone, and only the saved ones are run.
 func (c *Client) Probe(ctx context.Context, selected codex.Selected) (codex.Probed, error) {
-	before, err := pin(ctx, selected.Path)
-	if ctx.Err() != nil {
-		return codex.Probed{}, refuse(codex.ProbeFailed)
-	}
+	before, err := read(ctx, selected.Path)
 	if err != nil {
 		return codex.Probed{}, err
 	}
 	if before.path != selected.Path || before.sha256 != selected.SHA256 {
 		return codex.Probed{}, refuse(codex.HostRecheck)
 	}
+	return c.examine(ctx, selected.Path, before, codex.HostRecheck)
+}
+
+// Pick is Probe for an executable that nothing is saved of: the name may lead
+// through a link, and where a search read it, it has to be what was read.
+func (c *Client) Pick(ctx context.Context, name string, expected *codex.Expected) (codex.Probed, error) {
+	before, err := read(ctx, name)
+	if err != nil {
+		return codex.Probed{}, err
+	}
+	if expected != nil && (before.path != expected.Path || before.sha256 != expected.SHA256) {
+		return codex.Probed{}, refuse(codex.CandidateStale)
+	}
+	return c.examine(ctx, name, before, codex.ProbeFailed)
+}
+
+// read is the first reading of what a name leads to.
+func read(ctx context.Context, name string) (pinned, error) {
+	before, err := pin(ctx, name)
+	if ctx.Err() != nil {
+		return pinned{}, refuse(codex.ProbeFailed)
+	}
+	return before, err
+}
+
+// examine runs what was read under name. replaced is the code where another file
+// stands there before the second run, which then does not start.
+func (c *Client) examine(ctx context.Context, name string, before pinned, replaced string) (codex.Probed, error) {
 	work, err := c.folder()
 	if err != nil {
 		return codex.Probed{}, refuse(codex.ProbeFailed)
@@ -75,25 +103,25 @@ func (c *Client) Probe(ctx context.Context, selected codex.Selected) (codex.Prob
 	// A replacement between this look and the start of the process cannot be
 	// excluded on macOS. The measurement afterwards finds it.
 	if !before.stands() {
-		return codex.Probed{}, refuse(codex.HostRecheck)
+		return codex.Probed{}, refuse(replaced)
 	}
 	if _, err := run(ctx, work, environment, c.schema, before.path, "app-server", "generate-json-schema", "--experimental", "--out", schema); err != nil {
 		return codex.Probed{}, refuse(codex.ProbeFailed)
 	}
-	output, read := string(said), within(schema)
-	base, err := read.inspect(schema, output)
+	output, files := string(said), within(schema)
+	base, err := files.inspect(schema, output)
 	if err != nil {
 		return codex.Probed{}, incompatible(err, output)
 	}
 	found := codex.Probed{Path: before.path, SHA256: before.sha256, Version: versionOf(output), Protocol: codex.Protocol, SchemaSHA256: base,
-		Handoff: witness(read.handoff(output)), Followup: witness(read.control(output, followup)),
-		Message: witness(read.control(output, message)), Interrupt: witness(read.control(output, interrupt))}
+		Handoff: witness(files.handoff(output)), Followup: witness(files.control(output, followup)),
+		Message: witness(files.control(output, message)), Interrupt: witness(files.control(output, interrupt))}
 	// One generated schema is read by every proof, and one file ran. Either that
 	// is another now proves nothing.
-	again, err := read.inspect(schema, output)
-	after, unpinned := pin(ctx, selected.Path)
+	again, err := files.inspect(schema, output)
+	after, unpinned := pin(ctx, name)
 	if err != nil || unpinned != nil || again != base || after != before ||
-		found.Handoff.Supported() && (found.Handoff.BaseSchemaSHA256 != base || witness(read.handoff(output)) != found.Handoff) {
+		found.Handoff.Supported() && (found.Handoff.BaseSchemaSHA256 != base || witness(files.handoff(output)) != found.Handoff) {
 		found.Handoff = codex.Witness{Code: codex.TaskSourceChanged}
 	}
 	if ctx.Err() != nil {

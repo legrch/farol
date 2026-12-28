@@ -1,4 +1,4 @@
-import type { probeCodexHost } from "../provider/probe";
+import type { CodexHostCheck } from "../bridge/task/probe";
 import type { OperationsRecorder } from "./recorder";
 
 export type CodexRefusal = Readonly<{ code: string; version: string | null }>;
@@ -15,9 +15,9 @@ export function codexRefusal(error: unknown): CodexRefusal | null {
  * inspector accepts writes none. */
 export function recordedCodexProbe(
   recorder: () => Pick<OperationsRecorder, "record">,
-  probe: typeof probeCodexHost,
-): typeof probeCodexHost {
-  return async (input, dependencies) => {
+  probe: CodexHostCheck,
+): CodexHostCheck {
+  return async (input) => {
     const started = performance.now();
     const row = (
       inspector: "base" | "handoff" | "followup" | "message" | "interrupt",
@@ -31,7 +31,7 @@ export function recordedCodexProbe(
       );
     let result;
     try {
-      result = await probe(input, dependencies);
+      result = await probe(input);
     } catch (error) {
       const refused = codexRefusal(error);
       if (refused) row("base", refused.code);

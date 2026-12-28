@@ -12,7 +12,7 @@ import {
 import { startupRouteOptions } from "../chat/route";
 import { startCodexRecheck } from "../host/recheck";
 import { recordedCodexProbe } from "../operations/codex";
-import { probeCodexHost } from "../provider/probe";
+import { engineCodexCheck } from "../bridge/task/probe";
 import type { DesktopBase } from "./base";
 import type { DesktopSteps } from "./steps";
 import type { Admission } from "./steps";
@@ -174,13 +174,15 @@ export async function recoverChat(
 /** Once for an engine: it holds the proofs of the chosen Codex in memory only. */
 export function recheckCodex(base: DesktopBase, done: DesktopSteps): void {
   const { cells } = base;
-  const { buildIdentity, statePaths } = base.environment;
+  const { buildIdentity } = base.environment;
   startCodexRecheck(
     {
       documents: () => cells.desk.goCore.get()?.documents,
       admission: done.desktopAdmission,
-      probe: recordedCodexProbe(done.operationsStore, probeCodexHost),
-      scratchRoot: () => statePaths().codexHostProbe,
+      probe: recordedCodexProbe(
+        done.operationsStore,
+        engineCodexCheck(cells.desk.goCore.get),
+      ),
       buildId: buildIdentity.buildId,
     },
     cells.work.hostCheckClients,

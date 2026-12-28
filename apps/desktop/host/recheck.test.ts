@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { SettingsDocuments } from "../bridge/computer/settings";
-import type { probeCodexHost } from "../provider/probe";
+import type { CodexHostCheck } from "../bridge/task/probe";
 import {
   openAdmission,
   openFacts,
@@ -29,10 +29,8 @@ const probed = {
 
 function engine(unproven: SettingsDocuments["unproven"]) {
   const prove = vi.fn(() => Promise.resolve({ status: "done" as const }));
-  const probe = vi.fn((_input: Parameters<typeof probeCodexHost>[0]) =>
-    Promise.resolve(
-      probed as unknown as Awaited<ReturnType<typeof probeCodexHost>>,
-    ),
+  const probe = vi.fn((_input: Parameters<CodexHostCheck>[0]) =>
+    Promise.resolve(probed as unknown as Awaited<ReturnType<CodexHostCheck>>),
   );
   const desktop = { closed: false, occupied: false, refused: false };
   const release = vi.fn();
@@ -49,7 +47,6 @@ function engine(unproven: SettingsDocuments["unproven"]) {
       reserveAdmitted,
     },
     probe,
-    scratchRoot: () => "/fixture/scratch",
     buildId: "c".repeat(64),
   };
   const run = () => recheckCodexHost(ports, new AbortController().signal);
@@ -64,7 +61,6 @@ describe("the check of Codex nobody asked for", () => {
       [
         {
           executablePath: "/fixture/codex",
-          scratchRoot: "/fixture/scratch",
           expectedDiscovery: {
             canonicalPath: "/fixture/codex",
             sha256: digest,
@@ -139,7 +135,7 @@ describe("the check of Codex nobody asked for", () => {
     probe.mockImplementation(() => {
       desktop.closed = true;
       return Promise.resolve(
-        probed as unknown as Awaited<ReturnType<typeof probeCodexHost>>,
+        probed as unknown as Awaited<ReturnType<CodexHostCheck>>,
       );
     });
     await run();

@@ -28,6 +28,7 @@ import { RecoveryArchiveReader } from "../recovery/archive.ts";
 import { ReadonlyTaskBridge } from "../bridge/chat/readonly.ts";
 import { TaskModelPolicyBridge } from "../bridge/task/policy.ts";
 import { CodexDiscoveryBridge } from "../bridge/task/discovery.ts";
+import { CodexProbeBridge } from "../bridge/task/probe.ts";
 import { TaskRegistryBridge } from "../bridge/task/registry.ts";
 import { UpdateChannel } from "../bridge/release/channel.ts";
 import { OperationLedgerBridge } from "../bridge/chat/operation.ts";
@@ -163,6 +164,8 @@ export class DesktopGoCore {
   private readonly taskModelPolicy: TaskModelPolicyBridge;
   // Go's search for the local Codex executables.
   readonly codexDiscovery: CodexDiscoveryBridge;
+  // Go's check of the chosen or picked Codex executable.
+  readonly codexProbe: CodexProbeBridge;
   // Go's settings document: the changes asked of it and the states it shows.
   readonly documents: SettingsDocuments;
   // The live tasks' owner; nothing is touched until it is asked to open.
@@ -224,6 +227,7 @@ export class DesktopGoCore {
     );
     this.taskModelPolicy = new TaskModelPolicyBridge(client);
     this.codexDiscovery = new CodexDiscoveryBridge(client);
+    this.codexProbe = new CodexProbeBridge(client);
     this.liveTasks = new TaskRegistryBridge(client);
     this.updates = new UpdateChannel(client);
     this.tunnel = new TunnelBridge(client);

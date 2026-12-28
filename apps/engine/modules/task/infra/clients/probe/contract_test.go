@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"slices"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
@@ -154,6 +155,10 @@ func TestControlsNameWhatIsLacking(t *testing.T) {
 
 func TestControlRefusesFilesThatMoved(t *testing.T) {
 	g, reads := compatible(t), 0
+	// Lacking and moved is moved: nothing is said of what Codex lacks.
+	for _, variant := range list(child(g["v2/ThreadItemsListResponse.json"], "definitions", "ThreadItem", "oneOf")) {
+		delete(record(child(variant, "properties")), "clientId")
+	}
 	still := g.source()
 	moving := source(func(name string) (file, error) {
 		if name == "v2/ThreadStartResponse.json" {
@@ -174,5 +179,75 @@ func TestWitnessKeepsOnlyTheCodesOfATaskSource(t *testing.T) {
 	}
 	if got := witness(codex.Witness{}, errors.New("private")); got.Code != codex.TaskSourceUnconfirmed {
 		t.Error(got)
+	}
+}
+
+func TestControlsRefuseEveryUnusableShape(t *testing.T) {
+	// One definition of the order stands in the client and in every file.
+	orders := func(key string, value any) func(generated) {
+		return func(g generated) {
+			for _, schema := range g {
+				if order := record(child(schema, "definitions", "SortDirection")); order != nil {
+					order[key] = value
+				}
+			}
+		}
+	}
+	params := func(change func(any)) func(generated) {
+		return func(g generated) { both(g, "TurnInterruptParams", "", change) }
+	}
+	for name, tc := range map[string]struct {
+		control control
+		want    string
+		change  func(generated)
+	}{
+		"no descending order": {followup, codex.FollowupLacking, orders("enum", []any{"asc"})},
+		"an order of another": {followup, codex.FollowupLacking, orders("type", "integer")},
+		"an order that is a text": {followup, codex.FollowupLacking, func(g generated) {
+			both(g, "ThreadTurnsListParams", "", func(schema any) {
+				record(child(schema, "properties"))["sortDirection"] = map[string]any{"type": "string"}
+			})
+		}},
+		"no ascending order": {message, codex.MessageLacking, orders("enum", []any{"desc"})},
+		"items take no order": {message, codex.MessageLacking, func(g generated) {
+			both(g, "ThreadItemsListParams", "", func(schema any) { drop(t, schema, "properties", "sortDirection") })
+		}},
+		"no ID given back": {message, codex.MessageLacking, func(g generated) {
+			for _, variant := range list(child(g["v2/ThreadItemsListResponse.json"], "definitions", "ThreadItem", "oneOf")) {
+				delete(record(child(variant, "properties")), "clientId")
+			}
+		}},
+		"a third field": {interrupt, codex.InterruptLacking, params(func(schema any) {
+			record(child(schema, "properties"))["force"] = map[string]any{"type": "boolean"}
+		})},
+		"an optional turn": {interrupt, codex.InterruptLacking, params(func(schema any) { record(schema)["required"] = []any{"threadId"} })},
+		"a turn that is no text": {interrupt, codex.InterruptLacking, params(func(schema any) {
+			record(child(schema, "properties"))["turnId"] = map[string]any{"type": []any{"string", "null"}}
+		})},
+		"a reply that is no object": {interrupt, codex.InterruptLacking, func(g generated) { g["v2/TurnInterruptResponse.json"]["type"] = "string" }},
+		"no interrupt method": {interrupt, codex.InterruptLacking, func(g generated) {
+			g["ClientRequest.json"]["oneOf"] = slices.DeleteFunc(list(g["ClientRequest.json"]["oneOf"]), func(candidate any) bool {
+				return includes(child(candidate, "properties", "method", "enum"), "turn/interrupt")
+			})
+		}},
+	} {
+		g := compatible(t)
+		tc.change(g)
+		if got := witness(g.source().control(output, tc.control)); got != (codex.Witness{Code: tc.want}) {
+			t.Error(name, got)
+		}
+	}
+}
+
+// A saved proof is compared with its digest: other bytes and another version are
+// another proof.
+func TestDigestsMoveWithBytesAndVersion(t *testing.T) {
+	g := compatible(t)
+	before := witness(g.source().control(output, followup))
+	g["v2/TurnStartResponse.json"]["description"] = "another revision"
+	after := witness(g.source().control(output, followup))
+	version := witness(g.source().control("codex-cli 0.153.5\n", followup))
+	if before.BaseSchemaSHA256 == after.BaseSchemaSHA256 || before.SchemaSHA256 == after.SchemaSHA256 || after.SchemaSHA256 == version.SchemaSHA256 {
+		t.Error(before, after, version)
 	}
 }
