@@ -1,0 +1,63 @@
+.text-button {
+  background: transparent;
+  color: var(--accent);
+  font-size: 0.75rem;
+  padding: 0;
+}
+.empty {
+  color: var(--muted);
+  padding: 26px 0;
+}
+.setting-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 24px;
+  border-bottom: 1px solid var(--line);
+  padding: 19px 0;
+}
+.setting-row:first-child {
+  padding-top: 0;
+}
+.setting-row:last-child {
+  padding-bottom: 0;
+  border: 0;
+}
+.setting-row > div:first-child {
+  flex: 1;
+}
+.setting-row .description {
+  margin-top: 5px;
+}
+.control-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 14px 0;
+}
+.primary {
+  color: var(--sheet);
+  background: var(--accent);
+}
+.primary:hover:not(:disabled) {
+  background: var(--accent);
+  filter: brightness(1.08);
+}
+.subtle {
+  background: transparent;
+  color: var(--accent);
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 14px 0;
+}
+@media (max-width: 650px) {
+  .setting-row {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 14px;
+  }
+}

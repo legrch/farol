@@ -1,4 +1,5 @@
 import { productName } from "../../tooling/harness-identity.ts";
+import { WINDOW_STYLE_SHEETS } from "../../tooling/build-contract.mjs";
 // Built shipping renderer in hidden Electron with a disposable, synthetic preload.
 // Native geometry probes use a disposable local WebContentsView and the unchanged
 // shipping host layout function. No backend, account, connection or owner profile.
@@ -202,19 +203,7 @@ try {
   await fs.writeFile(
     path.join(temp, "shell.css"),
     (
-      await Promise.all(
-        [
-          "apps/desktop/renderer/shell/shell.css",
-          "apps/desktop/renderer/pages/home/home.css",
-          "apps/desktop/renderer/pages/setup/setup.css",
-          "apps/desktop/renderer/chat/archive/archive.css",
-          "apps/desktop/renderer/computer/activity/activity.css",
-          "apps/desktop/renderer/computer/folder/folder.css",
-          "apps/desktop/renderer/computer/connection/connection.css",
-          "apps/desktop/renderer/computer/check/check.css",
-          "apps/desktop/renderer/release/update/update.css",
-        ].map((p) => fs.readFile(p, "utf8")),
-      )
+      await Promise.all(WINDOW_STYLE_SHEETS.map((p) => fs.readFile(p, "utf8")))
     ).join("\n"),
   );
   await fs.copyFile(
