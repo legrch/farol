@@ -21,7 +21,6 @@
     "chat.browser.next": "read",
     "chat.browser.reply": "effect",
     "chat.conversation.create": "effect",
-    "chat.conversation.dispatch": "effect",
     "chat.conversation.observe": "effect",
     "chat.conversation.result.ack": "effect",
     "chat.conversation.frame.ack": "effect",
@@ -8103,24 +8102,7 @@
           "description": "Why nothing was queued; absent when a turn was."
         },
         "dropped": { "type": "boolean" },
-        "started": { "type": "ChatStarted", "optional": true },
-        "sent": {
-          "type": "boolean",
-          "description": "False with a started turn that found no free page and stays queued."
-        }
-      }
-    },
-    "ChatDispatch": {
-      "type": "object",
-      "fields": { "handleId": { "type": "id" } }
-    },
-    "ChatDispatched": {
-      "type": "object",
-      "fields": {
-        "sent": {
-          "type": "boolean",
-          "description": "False for a turn that found no free page and stays queued."
-        }
+        "started": { "type": "ChatStarted", "optional": true }
       }
     },
     "ComputerDesktopResources": {

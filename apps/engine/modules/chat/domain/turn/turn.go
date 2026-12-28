@@ -171,6 +171,18 @@ type Snapshot struct {
 	LifecycleSettled     bool
 }
 
+// NotSent is the code of a turn that Failed because its page is known not to have
+// sent the message.
+const NotSent = "SEND_NOT_SENT"
+
+// Unsent reports whether the turn ended without its message: it was cancelled
+// before its Send, or its page is known not to have sent it. A turn that was
+// accepted was sent, whatever its result says.
+func (s Snapshot) Unsent() bool {
+	return s.HasResult && !s.Accepted &&
+		(s.Result.Outcome == CancelledOutcome || s.Result.Outcome == Failed && s.Result.Code == NotSent)
+}
+
 // MaxComputerCalls bounds deduplication state without evicting used call IDs.
 const MaxComputerCalls = 128
 

@@ -391,10 +391,7 @@ func (t readTasks) Forget(ctx context.Context, id string) error {
 // turnSender is the one sender of queued turns as an operation asks it.
 type turnSender struct{ sender *dispatch.Service }
 
-func (s turnSender) Send(ctx context.Context, handle string) (bool, error) {
-	got, err := s.sender.Send(ctx, dispatch.SendCommand{Handle: handle})
-	if err != nil {
-		return false, err
-	}
-	return got.Sent, nil
+func (s turnSender) Send(ctx context.Context, handle string) error {
+	_, err := s.sender.Send(ctx, dispatch.SendCommand{Handle: handle})
+	return err
 }

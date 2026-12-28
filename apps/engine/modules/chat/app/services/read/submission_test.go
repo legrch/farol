@@ -12,7 +12,7 @@ import (
 func TestASendIsJudgedResolvedPromotedAndSentOnce(t *testing.T) {
 	w := approved(t)
 	out, err := w.submit(true)
-	if err != nil || !out.Sent || out.Code != "" || out.Dropped || *out.Started != (Started{Turn: turn, Capture: capture}) {
+	if err != nil || out.Code != "" || out.Dropped || *out.Started != (Started{Turn: turn, Capture: capture}) {
 		t.Fatal(out, err)
 	}
 	w.heard("judge", "resolve", "choose", "promote", "send")
@@ -33,19 +33,11 @@ func TestASendIsJudgedResolvedPromotedAndSentOnce(t *testing.T) {
 	}
 }
 
-func TestATurnWithoutAFreePageIsStartedAndNotSent(t *testing.T) {
-	w := approved(t)
-	w.full = true
-	if out, err := w.submit(true); err != nil || out.Started == nil || out.Sent {
-		t.Fatal(out, err)
-	}
-}
-
 // Both page steps would outlast the answer, so the next question sends it.
 func TestATurnThatWasSlowToQueueIsNotSentByTheSameCommand(t *testing.T) {
 	w := approved(t)
 	w.slow = uint64(budget.Milliseconds()) + 1
-	if out, err := w.submit(true); err != nil || out.Started == nil || out.Sent {
+	if out, err := w.submit(true); err != nil || out.Started == nil {
 		t.Fatal(out, err)
 	}
 	w.heard("judge", "resolve", "choose", "promote")
@@ -82,7 +74,7 @@ func TestAnUnansweredJudgementStartsNothingAndKeepsThePreview(t *testing.T) {
 		t.Fatal(out, err)
 	}
 	delete(w.fail, "judge")
-	if out, err := w.submit(true); err != nil || !out.Sent {
+	if out, err := w.submit(true); err != nil || out.Started == nil {
 		t.Fatal(out, err)
 	}
 }
@@ -168,7 +160,7 @@ func TestWhatARefusedStartLeaves(t *testing.T) {
 					if _, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != row.discarded {
 						t.Fatal(err)
 					}
-				} else if out, err := w.submit(true); row.again && (err != nil || !out.Sent) || !row.again && (out != nil || err != rules.ErrUnconfirmed) {
+				} else if out, err := w.submit(true); row.again && (err != nil || out.Started == nil) || !row.again && (out != nil || err != rules.ErrUnconfirmed) {
 					t.Fatal(out, err)
 				}
 			}
@@ -188,7 +180,7 @@ func TestAnotherPreviewIsNotSent(t *testing.T) {
 func TestASendThatWasNotHandedOutIsNotUnknown(t *testing.T) {
 	w := approved(t)
 	w.fail["send"] = client.ErrNotHandedOut
-	if out, err := w.submit(true); err != nil || out.Sent || out.Started == nil {
+	if out, err := w.submit(true); err != nil || out.Started == nil {
 		t.Fatal(out, err)
 	}
 }

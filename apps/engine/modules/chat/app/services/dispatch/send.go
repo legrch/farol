@@ -16,8 +16,8 @@ type SendResult struct{ Sent bool }
 
 // Send gives the turn a page and sends it. client.ErrNotHandedOut says that the
 // message was not sent and that the turn has ended; any other error leaves it
-// unknown whether the message was sent. A repeat returns the first attempt's own answer and asks
-// the page nothing.
+// unknown whether the message was sent. A repeat returns the first attempt's own
+// answer and asks the page nothing.
 func (s *Service) Send(ctx context.Context, cmd SendCommand) (*SendResult, error) {
 	known, free := s.enter(cmd.Handle)
 	if known != nil {
@@ -73,8 +73,15 @@ func (s *Service) send(ctx context.Context, wanted string) (bool, error) {
 		return false, nil
 	}
 	delete(s.reserved, wanted)
-	s.record(wanted, nil)
-	return true, s.parts.Turns.Send(step, wanted, s.deadline())
+	s.begin(wanted)
+	err := s.parts.Turns.Send(step, wanted, s.deadline())
+	if errors.Is(err, client.ErrHeldOff) {
+		// Nothing was written or asked. The turn has its page and waits on.
+		s.undo(wanted)
+		s.reserved[wanted] = true
+		return false, nil
+	}
+	return true, err
 }
 
 // attempt is what came of an earlier Send.
@@ -109,7 +116,22 @@ func (s *Service) enter(handle string) (known *attempt, free bool) {
 func (s *Service) leave() {
 	s.parts.Gate.Lock()
 	defer s.parts.Gate.Unlock()
-	s.busy = false
+	s.busy, s.sending = false, ""
+}
+
+// begin counts the turn as sent, ahead of its Send.
+func (s *Service) begin(handle string) {
+	s.parts.Gate.Lock()
+	defer s.parts.Gate.Unlock()
+	s.attempts[handle], s.sending = nil, handle
+}
+
+// undo takes back begin for a Send that did not begin.
+func (s *Service) undo(handle string) {
+	s.parts.Gate.Lock()
+	defer s.parts.Gate.Unlock()
+	delete(s.attempts, handle)
+	s.sending = ""
 }
 
 func (s *Service) record(handle string, err error) {

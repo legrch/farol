@@ -32,7 +32,7 @@ describe("controlled real-Go Chat peer", () => {
 
   it("delivers the first reciprocal Prepare through the strict TypeScript client", async () => {
     const peer = await startGoChatResponsesFixture(executable, "reciprocal");
-    let dispatching: Promise<unknown> | undefined;
+    let sending: Promise<unknown> | undefined;
     try {
       const handle = await peer.chat.create({
         sessionId: "controlled-reciprocal-session",
@@ -47,8 +47,10 @@ describe("controlled real-Go Chat peer", () => {
         { deadlineMillis: deadline },
         { timeoutMs: 4000 },
       );
-      dispatching = peer.chat
-        .dispatch(handle.handleId)
+      // The one progress step is the whole Send: it waits for the page, whose
+      // answers arrive on the same pipe.
+      sending = peer.chat
+        .observe(handle.handleId, String(Date.now() + 10000))
         .catch((error: unknown) => error);
       const outcome = await next;
       expect(outcome.status).toBe("ok");
@@ -157,11 +159,11 @@ describe("controlled real-Go Chat peer", () => {
         { operationId: check.commandId, timeoutMs: 3000 },
       );
       expect(refused.status).toBe("ok");
-      expect(await dispatching).toMatchObject({ state: "unknown" });
+      expect(await sending).toMatchObject({ state: "unknown" });
       expect(api.prepare).toHaveBeenCalledTimes(1);
     } finally {
       const receipt = await peer.close();
-      await dispatching;
+      await sending;
       expect(receipt.physicalSendAttempts).toBe(0);
     }
   });
@@ -177,7 +179,8 @@ describe("controlled real-Go Chat peer", () => {
           required: peer.required,
         });
         const deadline = String(Date.now() + 10000);
-        expect(await peer.chat.dispatch(handle.handleId)).toBe(true);
+        // The first progress sends, and only a later one looks at the page.
+        await peer.chat.observe(handle.handleId, deadline);
         if (scenario === "text") {
           await peer.chat.observe(handle.handleId, deadline);
           await peer.chat.observe(handle.handleId, deadline);
@@ -201,6 +204,7 @@ describe("controlled real-Go Chat peer", () => {
             frames.some((frame) => frame.kind === "response.completed"),
           ).toBe(false);
           expect((await peer.chat.state(handle)).phase).toBe("unknown");
+          await peer.chat.observe(handle.handleId, deadline);
         }
       } finally {
         const receipt = await peer.close();
@@ -211,13 +215,13 @@ describe("controlled real-Go Chat peer", () => {
           attempts: 1,
           known: 1,
         });
-        expect(receipt.methods["chat.conversation.dispatch"]).toEqual({
-          attempts: 1,
-          known: 1,
+        const steps = scenario === "text" ? 3 : 2;
+        expect(receipt.methods["chat.conversation.observe"]).toEqual({
+          attempts: steps,
+          known: steps,
         });
         expect(receipt.commits.dispatch).toBe(1);
-        if (scenario === "lost-send-reply")
-          expect(receipt.observations).toBe(0);
+        expect(receipt.observations).toBe(scenario === "text" ? 2 : 0);
       }
     });
   }

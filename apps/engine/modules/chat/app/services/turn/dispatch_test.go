@@ -26,6 +26,11 @@ func TestTheSendersStepsNameTheTurn(t *testing.T) {
 	if err := steps.Send(ctx, admitted.Handle, 10); err != nil || live.sent != 1 {
 		t.Fatal(err, live.sent)
 	}
+	live.err = capability.ErrBusy
+	if err := steps.Send(ctx, admitted.Handle, 10); err != client.ErrHeldOff {
+		t.Fatal(err)
+	}
+	live.err = nil
 	r.chats.prepareErr = client.ErrNotHandedOut
 	if handle, full, err := steps.Next(ctx, 10); handle != admitted.Handle || full || !errors.Is(err, client.ErrNotHandedOut) {
 		t.Fatal("an unsent step did not name its turn", handle, full, err)
@@ -37,5 +42,63 @@ func TestTheSendersStepsNameTheTurn(t *testing.T) {
 	r.chats.prepareErr = errors.New("unknown preparation")
 	if handle, full, err := steps.Next(ctx, 10); handle != "" || full || err == nil {
 		t.Fatal("unknown", handle, full, err)
+	}
+}
+
+// Work in flight is no failure of the question, and the page is asked for nothing.
+func TestTheSendersStepsReadWhereTheTurnStands(t *testing.T) {
+	r, ctx := newRegistry(t), context.Background()
+	live := &scriptedLive{}
+	r.chats.live = live
+	handle := r.create(t, "one").Handle
+	steps := Dispatched{Turns: r.Service}
+	for _, row := range []struct {
+		state capability.ConversationState
+		want  client.TurnStanding
+	}{
+		{capability.ConversationState{Phase: "running"}, client.TurnStanding{}},
+		{capability.ConversationState{Phase: "result-ready", HasResult: true}, client.TurnStanding{Ended: true}},
+		{capability.ConversationState{Phase: "cancelled", HasResult: true, Unsent: true}, client.TurnStanding{Ended: true, Unsent: true}},
+		{capability.ConversationState{Phase: "delivered", HasResult: true, Released: true}, client.TurnStanding{Ended: true, Released: true}},
+		{capability.ConversationState{Phase: "unknown", HasResult: true}, client.TurnStanding{Ended: true, Unknown: true}},
+	} {
+		live.state = row.state
+		if got, err := steps.Stand(ctx, handle); err != nil || got != row.want {
+			t.Fatal(got, err)
+		}
+	}
+	live.err = capability.ErrBusy
+	if got, err := steps.Stand(ctx, handle); err != nil || got != (client.TurnStanding{Busy: true}) {
+		t.Fatal(got, err)
+	}
+	live.err = errStep
+	if got, err := steps.Stand(ctx, handle); err != errStep || got != (client.TurnStanding{}) {
+		t.Fatal(got, err)
+	}
+	if _, err := steps.Stand(ctx, "absent"); err != ErrHandleRefused {
+		t.Fatal(err)
+	}
+}
+
+func TestTheSendersLookNamesTheTurnAndPassesItsFailureOn(t *testing.T) {
+	r, ctx := newRegistry(t), context.Background()
+	looks := 0
+	live := &scriptedLive{step: func(_ context.Context, call string) {
+		if call == "observe" {
+			looks++
+		}
+	}}
+	r.chats.live = live
+	handle := r.create(t, "one").Handle
+	steps := Dispatched{Turns: r.Service}
+	if err := steps.Observe(ctx, "absent", 10); err != ErrHandleRefused || looks != 0 {
+		t.Fatal(err, looks)
+	}
+	if err := steps.Observe(ctx, handle, 10); err != nil || looks != 1 {
+		t.Fatal(err, looks)
+	}
+	live.err = errStep
+	if err := steps.Observe(ctx, handle, 10); err != errStep {
+		t.Fatal(err)
 	}
 }

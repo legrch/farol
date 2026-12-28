@@ -60,8 +60,13 @@ func TestReadIntentKnownNotSentResultSurvivesWireWithoutProviderIDs(t *testing.T
 	}
 	// Known final account mismatch: no physical Send and no provider IDs exist.
 	f.physical.verifyHook = func() { f.physical.account.PrincipalKey = strings.Repeat("d", 64) }
-	taskWireTestData[wire.ChatDispatched](t, peer.call("chat.conversation.dispatch", "wire-send", chatComputerWireJSON(t, wire.ChatDispatch{HandleId: handle.HandleId})), "ChatDispatched")
+	taskWireTestData[wire.Empty](t, progressed(t, peer, "wire-send", handle.HandleId), "Empty")
 	before := len(f.journal.entries)
+	// Its page was asked for the check, and has no news of a message it never had.
+	taskWireTestData[wire.Empty](t, progressed(t, peer, "wire-later", handle.HandleId), "Empty")
+	if f.physical.observes != 0 {
+		t.Fatal("the page of an unsent turn was looked at")
+	}
 	body := chatComputerWireJSON(t, wire.ChatHandleRequest{HandleId: handle.HandleId})
 	for attempt := range 2 {
 		state := taskWireTestData[wire.ChatState](t, peer.call("chat.conversation.state", "", body), "ChatState")

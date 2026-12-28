@@ -1078,7 +1078,7 @@ func assertFollowState(t *testing.T, c *Conversation, want [5]bool) capability.C
 		t.Fatal(err)
 	}
 	got := [5]bool{state.HasResult, state.DeliveryAcknowledged, state.LifecycleSettled, state.Released, state.FollowReady}
-	if got != want || state.Binding != c.handle.fixed || state.Requested != c.handle.target.Selection {
+	if got != want || state.Unsent || state.Binding != c.handle.fixed || state.Requested != c.handle.target.Selection {
 		t.Fatalf("state=%+v flags=%v want=%v", state, got, want)
 	}
 	assertOwnerReadUnchanged(t, c, before)

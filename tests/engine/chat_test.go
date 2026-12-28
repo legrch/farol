@@ -105,7 +105,7 @@ func (p *page) turn(status string) wire.ChatHandle {
 		Resolution: wire.BrowserResolution{RequestedAlias: "chatgpt", RequestedExecutor: "browser", RequestedEffort: "low", RequestedMode: "standard",
 			ConfigSHA256: buildID, TranslationId: "configured", Resolved: selection}}, "create"))
 
-	// The engine gives the queued turn its page and sends it in one call, and
+	// The first progress gives the queued turn its page and sends it, and the engine
 	// drives the page only as its browser half is asked to.
 	dispatched := p.dispatch(created.HandleId, "send")
 	serve(p, "prepare", func(asked wire.BrowserPrepare) any {
@@ -123,23 +123,14 @@ func (p *page) turn(status string) wire.ChatHandle {
 	// The page keeps reading while the call is under way, as the desktop does: a
 	// second Send of the same call would reach it here.
 	p.idle()
-	p.sent(dispatched)
+	p.done(dispatched)
 	return created
 }
 
+// dispatch asks for the progress of a turn, which sends a queued one.
 func (p *page) dispatch(handle, operation string) string {
 	p.e.t.Helper()
-	return p.e.start("chat.conversation.dispatch", wire.ChatDispatch{HandleId: handle}, operation)
-}
-
-// sent requires that the dispatch says the message was given to its Send.
-func (p *page) sent(id string) {
-	t := p.e.t
-	t.Helper()
-	response := p.e.await(id)
-	if response.Result == nil || response.Result.Status != "ok" || !data[wire.ChatDispatched](t, "ChatDispatched", *response.Result).Sent {
-		t.Fatalf("dispatch: %+v %+v", response.Result, response.Error)
-	}
+	return p.e.start("chat.conversation.observe", action(handle), operation)
 }
 
 func action(handle string) wire.ChatAction {
@@ -153,25 +144,34 @@ func (p *page) done(id string) {
 	}
 }
 
-// repeats requires that another dispatch of a sent turn asks the page for
-// nothing and answers what the first one did. The page is read while the engine
-// holds the request: a Send that it took up would wait there for the page.
+// repeats requires that another progress of a turn that is over asks the page for
+// nothing and is done. The page is read while the engine holds the request: a step
+// that it took up would wait there for the page.
 func (p *page) repeats(handle, operation string) {
 	p.e.t.Helper()
 	asked := p.dispatch(handle, operation)
 	p.idle()
-	p.sent(asked)
+	p.done(asked)
+}
+
+// quiet is another progress of an answered turn: it looks at the page, which has no
+// news, and sends nothing.
+func (p *page) quiet(handle, operation string) {
+	p.e.t.Helper()
+	asked := p.dispatch(handle, operation)
+	serve(p, "observe", func(wire.BrowserObserve) any { return wire.BrowserObserved{Events: []wire.BrowserObservation{}} })
+	p.done(asked)
 }
 
 // forgets requires that a later run, asked for a turn of an earlier one, asks
-// the page for nothing and does not say that it sent it.
+// the page for nothing and refuses the handle.
 func (p *page) forgets(handle, operation string) {
 	t := p.e.t
 	t.Helper()
 	asked := p.dispatch(handle, operation)
 	p.idle()
-	if response := p.e.await(asked); response.Result != nil && response.Result.Status == "ok" && data[wire.ChatDispatched](t, "ChatDispatched", *response.Result).Sent {
-		t.Fatalf("a later run sent an earlier turn: %s", response.Result.Data)
+	if got := p.e.outcome(asked); got.Status != "refused" || value(got.Code) != "invalid_ingress_request" {
+		t.Fatalf("a later run knows an earlier turn: %s %s", got.Status, value(got.Code))
 	}
 }
 
@@ -222,7 +222,7 @@ func TestAChatTurnIsAnsweredAndALostAnswerIsReadAgain(t *testing.T) {
 	if again := read(); again.ResultId != result.ResultId || again.Text != answered {
 		t.Fatalf("read again: %+v", again)
 	}
-	p.repeats(turn.HandleId, "send-after-answer")
+	p.quiet(turn.HandleId, "send-after-answer")
 	e.ok("chat.conversation.result.ack", wire.ChatResultAck{HandleId: turn.HandleId, ResultId: result.ResultId}, "result-ack")
 	p.observe(turn.HandleId, "quiescent")
 
@@ -241,7 +241,7 @@ func TestAChatTurnIsAnsweredAndALostAnswerIsReadAgain(t *testing.T) {
 
 // A Send the page did not answer is not proven: the turn stays unknown, nothing
 // is read into it and the message is never sent again, in this run or the next.
-// That a repeated dispatch answers what the first did, byte for byte, is
+// That a repeated progress answers what the first did, byte for byte, is
 // TestNativeCLIChatUnknownAcceptanceCannotSendAgain; the turn itself refuses a
 // second Send in lifecycle.TestLostSendReplyIsStickyAndNeverResends.
 func TestASendWithNoAnswerStaysUnknownAndIsNeverSentAgain(t *testing.T) {
@@ -261,10 +261,10 @@ func TestASendWithNoAnswerStaysUnknownAndIsNeverSentAgain(t *testing.T) {
 		t.Fatalf("result: %+v", result)
 	}
 	// Nothing observed later can turn it into an answer.
-	if got := e.call("chat.conversation.observe", action(turn.HandleId), "observe-unknown"); got.Status != "unknown" || value(got.Code) != "owner_outcome_unknown" {
-		t.Fatalf("observe: %s %s", got.Status, value(got.Code))
+	p.repeats(turn.HandleId, "observe-unknown")
+	if again := data[wire.ChatResult](t, "ChatResult", e.ok("chat.conversation.result", named, "")); again.Code != result.Code || again.Complete {
+		t.Fatalf("result: %+v", again)
 	}
-	p.idle()
 
 	e.kill(t)
 	next := &page{e: fx.start(t)}

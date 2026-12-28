@@ -1125,6 +1125,7 @@
         "ResultID",
         "Revision",
         "Route",
+        "SEND_NOT_SENT",
         "Scope",
         "Selection",
         "SendIntent",
@@ -1456,7 +1457,7 @@
     },
     {
       "why": "The stored types reachable from the codec were compared with the release's: no member is new or gone; turn codes are not part of a stored record. Names of the domain packages the codec imports, which declare more than it writes: refusals, inputs, hashed and in-memory types.",
-      "added": ["Rules"]
+      "added": ["Rules", "SEND_NOT_SENT"]
     },
     {
       "why": "Words of the release's port files, which declare answers and calls besides the stored types; no stored member is gone.",

@@ -12,11 +12,15 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
-// refusedUnsent requires the refusal of a command that no browser was given.
-func refusedUnsent(t *testing.T, got wire.Outcome) {
+// endsUnsent requires that the step of a turn that no browser was given is done, and
+// that its result says so.
+func (p *page) endsUnsent(turn wire.ChatHandle, step string) {
+	t := p.e.t
 	t.Helper()
-	if got.Status != "refused" || value(got.Code) != "CHAT_LIFECYCLE_UNAVAILABLE" {
-		t.Fatalf("a dispatch that no browser was given: %s %s %s", got.Status, value(got.Code), got.Data)
+	p.done(step)
+	result := data[wire.ChatResult](t, "ChatResult", p.e.ok("chat.conversation.result", wire.ChatHandleRequest{HandleId: turn.HandleId}, ""))
+	if result.Code != "NOT_DISPATCHED" || result.Outcome != "cancelled" || result.Complete {
+		t.Fatalf("a turn that no browser was given: %+v", result)
 	}
 }
 
@@ -50,7 +54,7 @@ func TestAPageThatAttachesAfterTheDispatchIsGivenIt(t *testing.T) {
 	serve(p, "send", func(asked wire.BrowserSend) any {
 		return wire.BrowserSent{Binding: asked.Binding, VerificationId: asked.Verification.EvidenceId, Status: "submitted"}
 	})
-	p.sent(asked)
+	p.done(asked)
 	p.observe(turn.HandleId, "accepted")
 	p.observe(turn.HandleId, "answer-delta")
 	p.observe(turn.HandleId, "completed")
@@ -72,10 +76,10 @@ func TestAPageThatStoppedPollingWasNotGivenTheTurn(t *testing.T) {
 	p := &page{e: fx.start(t)}
 	p.idle()
 	turn := p.creates("silent")
-	refusedUnsent(t, p.e.outcome(p.dispatch(turn.HandleId, "send")))
+	p.endsUnsent(turn, p.dispatch(turn.HandleId, "send"))
 	asked := p.dispatch(turn.HandleId, "send-again")
 	p.idle()
-	refusedUnsent(t, p.e.outcome(asked))
+	p.endsUnsent(turn, asked)
 	p.e.stop(t)
 	fx.over(t, turn)
 }

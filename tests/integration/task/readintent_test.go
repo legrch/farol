@@ -839,15 +839,18 @@ func (t askedTurn) Confirm(ctx context.Context, live func() bool) error {
 	return t.IntentTurn.Confirm(ctx, func() bool { return t.asked(live) })
 }
 
+// errNoPage: nothing was reserved, for want of a page or while Chat was at work.
+var errNoPage = errors.New("no page was given")
+
 // readIntentPrepare gives the oldest queued turn its page, which is the first
-// half of chat.conversation.dispatch.
+// half of the Send of a turn.
 func readIntentPrepare(f *chatComputerFixture) (string, error) {
 	out, err := f.ingress.Service.Next(context.Background(), turnsvc.NextCommand{DeadlineMillis: uint64(time.Now().Add(10 * time.Second).UnixMilli())})
 	if err != nil {
 		return "", err
 	}
 	if out.Full {
-		return "", errors.New("every page is in use")
+		return "", errNoPage
 	}
 	return out.Handle, nil
 }
@@ -1020,7 +1023,7 @@ func TestReadIntentPromotionInterruptedBeforeTheHandleStaysUnconfirmed(t *testin
 				var asked func(func() bool) bool
 				if wait == "answer" {
 					asked = func(live func() bool) bool {
-						if handle, err := readIntentPrepare(f); handle != "" || !errors.Is(err, chatlifecycle.Busy) {
+						if handle, err := readIntentPrepare(f); handle != "" || !errors.Is(err, errNoPage) {
 							t.Error("preparation while Chat asks", handle, err)
 						}
 						during()

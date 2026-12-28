@@ -111,7 +111,9 @@ type TurnServiceClient interface {
 	// Admits one turn, a new conversation or a follow-up. After a failure the turn
 	// may exist.
 	Create(context.Context, *v1.TurnCreate) (*v1.TurnHandle, error)
-	// Reads the page of one turn once. It may wait for the page.
+	// Takes the next step of one turn: a queued one gets a page and is sent, a sent
+	// one has its page read once. A repeat sends nothing again, and a turn that found
+	// no free page stays queued. It may wait for the page.
 	Observe(context.Context, *v1.TurnObserve) (*v1.TurnObserved, error)
 	// Reads where the turn stands. It grants and acknowledges nothing.
 	State(context.Context, *v1.TurnKey) (*v1.TurnState, error)
@@ -139,7 +141,9 @@ type TurnServiceHandler interface {
 	// Admits one turn, a new conversation or a follow-up. After a failure the turn
 	// may exist.
 	Create(context.Context, *v1.TurnCreate) (*v1.TurnHandle, error)
-	// Reads the page of one turn once. It may wait for the page.
+	// Takes the next step of one turn: a queued one gets a page and is sent, a sent
+	// one has its page read once. A repeat sends nothing again, and a turn that found
+	// no free page stays queued. It may wait for the page.
 	Observe(context.Context, *v1.TurnObserve) (*v1.TurnObserved, error)
 	// Reads where the turn stands. It grants and acknowledges nothing.
 	State(context.Context, *v1.TurnKey) (*v1.TurnState, error)

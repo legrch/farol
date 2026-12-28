@@ -39,9 +39,11 @@ type ConversationState struct {
 	Prepared               bool
 	Phase                  string
 	HasResult              bool
-	DeliveryAcknowledged   bool
-	LifecycleSettled       bool
-	Released               bool
+	// Unsent: the turn ended without its message.
+	Unsent               bool
+	DeliveryAcknowledged bool
+	LifecycleSettled     bool
+	Released             bool
 	// FollowReady observes the latest completed, acknowledged, settled and
 	// released turn. It grants no admission or future Send authority.
 	FollowReady bool
@@ -64,7 +66,8 @@ var (
 // method does not name say nothing about what it did.
 type LiveConversation interface {
 	// Send asks the page once to send the turn's message, by deadline. After
-	// client.ErrNotHandedOut the message was not sent and the turn has ended.
+	// client.ErrNotHandedOut the message was not sent and the turn has ended. After
+	// ErrBusy nothing was written or asked, and the turn can still be sent.
 	Send(ctx context.Context, deadline uint64) error
 	// Observe takes at most one event of the page. After ErrBusy the event is
 	// served again; after client.ErrNotHandedOut nothing was read.
@@ -95,6 +98,7 @@ type Conversations interface {
 	Follow(ctx context.Context, previous LiveConversation, input ConversationInput) (LiveConversation, error)
 	// PrepareNext gives the oldest queued turn a page and names it. With
 	// client.ErrNotHandedOut the named turn has ended: no page was asked for it.
-	// ErrFull names no turn. After any other error a page may be reserved.
+	// ErrFull and ErrBusy name no turn: nothing was reserved. After any other error
+	// a page may be reserved.
 	PrepareNext(ctx context.Context, deadline uint64) (*turn.TurnBinding, error)
 }

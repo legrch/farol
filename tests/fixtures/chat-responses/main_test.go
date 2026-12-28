@@ -94,12 +94,13 @@ func TestControlledFixtureUsesRealGoWireAndClassifiesLostSend(t *testing.T) {
 				t.Fatal("handle")
 			}
 			deadline := strconv.FormatInt(time.Now().Add(10*time.Second).UnixMilli(), 10)
-			var dispatched wire.ChatDispatched
-			if json.Unmarshal(ok(call("chat.conversation.dispatch", wire.ChatDispatch{HandleId: handle.HandleId}, true)), &dispatched) != nil || !dispatched.Sent {
-				t.Fatal("not dispatched", dispatched)
+			// The first progress sends the turn, and looks at no page.
+			ok(call("chat.conversation.observe", wire.ChatAction{HandleId: handle.HandleId, DeadlineMillis: deadline}, true))
+			if sent := stats.snapshot(); sent.PhysicalSendAttempts != 1 || sent.Observations != 0 {
+				t.Fatal("not sent", sent)
 			}
 			if scenario == "lost-send-reply" {
-				// The command handled the unknown result successfully; "sent" is not
+				// The command handled the unknown result successfully, which is not
 				// provider acceptance. Go emits a failure frame and retains unknown.
 				var failed wire.ChatFrames
 				if json.Unmarshal(ok(call("chat.conversation.events", wire.ChatEventsRequest{HandleId: handle.HandleId, AfterSequence: "0"}, false)), &failed) != nil {

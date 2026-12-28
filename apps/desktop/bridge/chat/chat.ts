@@ -9,7 +9,6 @@ import {
   type ChatStarted,
   type ChatHandle,
   type ChatState,
-  type ChatDispatched,
   type ChatResult,
   type ChatFrames,
   type ChatFrameAckResult,
@@ -83,20 +82,9 @@ export class ChatBridge {
       throw new BridgeError("unknown", "chat_state_handle_crossed");
     return state;
   }
-  // Go gives the queued turn its page and sends it once. Not sent: no page is
-  // free and the turn stays queued. It waits for two steps of the page.
-  async dispatch(handleId: string): Promise<boolean> {
-    const { sent } = await this.call<ChatDispatched>(
-      "dispatch",
-      "ChatDispatch",
-      { handleId },
-      "ChatDispatched",
-      true,
-      undefined,
-      30_000,
-    );
-    return sent;
-  }
+  // One progress step of a turn: Go sends a queued one once or looks at the page of
+  // a sent one, never both. A Send waits for two steps of the page, and the
+  // deadline bounds only the look.
   observe(
     handleId: string,
     deadlineMillis: string,
@@ -107,6 +95,8 @@ export class ChatBridge {
       { handleId, deadlineMillis },
       "Empty",
       true,
+      undefined,
+      30_000,
     );
   }
   result(handleId: string): Promise<ChatResult> {

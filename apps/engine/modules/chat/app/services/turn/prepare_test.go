@@ -27,9 +27,11 @@ func TestNextNamesTheTurnOfThePage(t *testing.T) {
 
 func TestNextWithoutATurnIsFullOrUnknown(t *testing.T) {
 	r, ctx := newRegistry(t), context.Background()
-	r.chats.prepareErr = capability.ErrFull
-	if out, err := r.Next(ctx, NextCommand{}); err != nil || !out.Full || out.Handle != "" {
-		t.Fatal(out, err)
+	for _, waits := range []error{capability.ErrFull, capability.ErrBusy} {
+		r.chats.prepareErr = waits
+		if out, err := r.Next(ctx, NextCommand{}); err != nil || !out.Full || out.Handle != "" {
+			t.Fatal(waits, out, err)
+		}
 	}
 	r.chats.prepareErr = errStep
 	if out, err := r.Next(ctx, NextCommand{}); out != nil || err != errStep {

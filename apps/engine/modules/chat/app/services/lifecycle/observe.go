@@ -19,7 +19,8 @@ type rereadKey struct{}
 // separately; a lost observation never dispatches another Send. Publication of
 // domain metadata, semantic state and each complete frame group is fenced.
 // Busy takes nothing that is not already written: the next observation asks for
-// the same event.
+// the same event. A sent turn that was released, or whose end is not known, has
+// nothing more to show: another observation may have come first.
 func (c *Conversation) Observe(ctx context.Context, deadline uint64) error {
 	if c == nil || c.owner == nil || c.handle == nil || ctx == nil || deadline == 0 {
 		return Invalid
@@ -31,7 +32,11 @@ func (c *Conversation) Observe(ctx context.Context, deadline uint64) error {
 		return err
 	}
 	before, err := s.queue.Snapshot(identity(h.fixed))
-	if err != nil || !before.Bound || !before.SendIntent || before.Phase == turn.Unknown || h.releasedRevision != 0 {
+	if err == nil && before.SendIntent && (before.Phase == turn.Unknown || h.releasedRevision != 0) {
+		s.deps.Gate.Unlock()
+		return nil
+	}
+	if err != nil || !before.Bound || !before.SendIntent {
 		s.deps.Gate.Unlock()
 		return Unsettled
 	}

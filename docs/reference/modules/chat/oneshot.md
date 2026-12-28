@@ -80,25 +80,37 @@ a preview is never sent afterwards.
 One command asks for one page. The page goes to the oldest queued turn, which keeps
 it for its own Send. A turn that did not get the page, or whose promotion took
 longer than four seconds, stays queued; the progress the desktop asks for next
-sends it (`chat.conversation.dispatch`).
+sends it (`chat.conversation.observe`).
 
 ## Direct conversation and follow-up
 
-`chatgpt.start-conversation` and `chatgpt.follow-readonly-conversation`. Sending
-is one command, `chat.conversation.dispatch`: however often it is asked, a turn is
-sent once, and a repeat is answered with what came of the first.
+`chatgpt.start-conversation` and `chatgpt.follow-readonly-conversation`. The desktop
+admits the turn and then only asks for its progress, `chat.conversation.observe`. Go
+decides what one step of it is:
 
-| step                                                    | owner         | a kill after it leaves                       |
-| ------------------------------------------------------- | ------------- | -------------------------------------------- |
-| take the lane and enter the task in Go                  | desktop       | nothing                                      |
-| observe the account, twice, and compare                 | desktop       | nothing                                      |
-| admit the turn (`chat.conversation.start` or `.create`) | Go            | a queued turn, not sent                      |
-| reserve the page                                        | Go `dispatch` | a turn that reserved a page, not sent        |
-| store the intent of the Send, then ask the page for it  | Go `dispatch` | the intent of the Send, sent or not: unknown |
-| with five pages in use: leave the turn queued           | Go `dispatch` | a queued turn, not sent                      |
+- a Send of the turn that failed unknown: unknown again, and the page is asked nothing;
+- the turn is released, unknown or ended unsent, or another step of it is under way:
+  nothing. Neither is a step that another write held off ahead of its own first write
+  a failure: the next one takes it;
+- no Send of it was attempted, by the sender's own record: the Send, and the step ends
+  there;
+- otherwise: one look at the page, within the deadline the desktop gives. One that
+  passed on the way refuses the look and never a Send. A turn that
+  has its answer is still looked at until its page is released.
 
-A step that no page was given is refused with `CHAT_LIFECYCLE_UNAVAILABLE`, and its
-turn has ended without a Send.
+However often it is asked, a turn is sent once.
+
+| step                                                    | owner        | a kill after it leaves                       |
+| ------------------------------------------------------- | ------------ | -------------------------------------------- |
+| take the lane and enter the task in Go                  | desktop      | nothing                                      |
+| observe the account, twice, and compare                 | desktop      | nothing                                      |
+| admit the turn (`chat.conversation.start` or `.create`) | Go           | a queued turn, not sent                      |
+| reserve the page                                        | Go `observe` | a turn that reserved a page, not sent        |
+| store the intent of the Send, then ask the page for it  | Go `observe` | the intent of the Send, sent or not: unknown |
+| with five pages in use: leave the turn queued           | Go `observe` | a queued turn, not sent                      |
+
+A step that no page was given is done, and its turn has ended without a Send: the
+result says so and is acknowledged like any other.
 
 The lane and the entry are held until the start or the follow-up is answered, so a
 drain that begins meanwhile finds the task. While Go holds tasks off neither

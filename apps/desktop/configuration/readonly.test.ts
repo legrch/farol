@@ -250,10 +250,8 @@ const submitted =
   (data: object): Reply =>
   (o) => ({ ...o, data: structuredClone(data) as Json });
 const started = { handle, ...chosen };
-const sent = submitted({ started, dropped: false, sent: true });
-const queued = submitted({ started, dropped: false, sent: false });
-const over = (code: string, dropped = false) =>
-  submitted({ code, dropped, sent: false });
+const sent = submitted({ started, dropped: false });
+const over = (code: string, dropped = false) => submitted({ code, dropped });
 const busy = over(busyCode);
 
 function submitting() {
@@ -289,7 +287,7 @@ function submitting() {
     verifiedContext: context,
   } as never);
   const chat = {
-    dispatch: vi.fn(async () => true),
+    observe: vi.fn(async () => ({})),
     state: vi.fn(async () => ({
       handle,
       conversationId: "conversation",
@@ -390,7 +388,7 @@ describe("readonly submit after a busy Chat", () => {
     expect(first).toMatchObject({ ok: true });
     expect(again).toEqual(first);
     expect(s.asked()).toBe(1);
-    expect(s.chat.dispatch).not.toHaveBeenCalled();
+    expect(s.chat.observe).not.toHaveBeenCalled();
   });
 
   it("asks once more when the owner clicks again after a busy Chat", async () => {
@@ -472,15 +470,14 @@ describe("readonly submit after a busy Chat", () => {
     expect(failureOf(first)).toBe(code);
     expect(await s.submit(2)).toEqual(first);
     expect(s.asked()).toBe(asked);
-    expect(s.chat.dispatch).not.toHaveBeenCalled();
+    expect(s.chat.observe).not.toHaveBeenCalled();
   });
 
-  it("asks for no Send of a turn that Go only queued", async () => {
+  it("asks for no step of the turn that Go started", async () => {
     const s = submitting();
-    s.state.replies = [queued];
     expect(await s.submit(1)).toMatchObject({ ok: true });
     expect(s.asked()).toBe(1);
-    expect(s.chat.dispatch).not.toHaveBeenCalled();
+    expect(s.chat.observe).not.toHaveBeenCalled();
   });
 
   it("asks nothing again when the sent turn cannot be read", async () => {

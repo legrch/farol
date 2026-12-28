@@ -3,12 +3,9 @@ package turn
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
@@ -75,7 +72,8 @@ func TestResultAnswersTheExactJSON(t *testing.T) {
 }
 
 // Nothing was verified for a turn that was never sent. The desktop still learns
-// that it was not, and can take the result.
+// that it was not, and can take the result: the step that ended the turn is done, and
+// so is every later one.
 func TestAnUnsentTurnShowsItsResult(t *testing.T) {
 	for name, c := range map[string]struct {
 		code string
@@ -88,17 +86,13 @@ func TestAnUnsentTurnShowsItsResult(t *testing.T) {
 				t.Fatal(err)
 			}
 			f.physical.unsent = true
-			if out, err := f.turns.Next(context.Background(), turnsvc.NextCommand{DeadlineMillis: stepDeadline()}); !errors.Is(err, client.ErrNotHandedOut) {
-				t.Fatal(out, err)
-			}
+			step(t, f, "progress", *h)
 			return f, *h
 		}},
 		"before its check": {"SEND_NOT_SENT", func(t *testing.T) (*chatFixture, wire.ChatHandle) {
 			f, h := wired(t)
 			f.physical.unsent = true
-			if _, err := f.turns.Send(context.Background(), turnsvc.SendCommand{Handle: h.HandleId, DeadlineMillis: stepDeadline()}); !errors.Is(err, client.ErrNotHandedOut) {
-				t.Fatal(err)
-			}
+			step(t, f, "progress", h)
 			return f, h
 		}},
 	} {
@@ -115,6 +109,13 @@ func TestAnUnsentTurnShowsItsResult(t *testing.T) {
 			out, err = f.call(t, "chat.conversation.result", "", read)
 			if !decoded[wire.ChatResult](t, out, err).Acknowledged {
 				t.Fatal("the result of an unsent turn was not taken")
+			}
+			// The page could be asked again, and is not.
+			f.physical.unsent = false
+			prepares := f.physical.prepares
+			step(t, f, "later", h)
+			if f.physical.prepares != prepares || f.physical.sends != 0 || f.physical.observes != 0 {
+				t.Fatal("an ended turn asked the page", f.physical.prepares, f.physical.sends, f.physical.observes)
 			}
 		})
 	}

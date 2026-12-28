@@ -9,6 +9,44 @@ import (
 	"github.com/legrch/farol/pkg/envelope"
 )
 
+// The first progress of a queued turn is its whole Send, and another one that comes
+// during it asks the page nothing. Only the next looks at the page.
+func TestAQueuedTurnIsSentByItsFirstProgress(t *testing.T) {
+	f := newChatFixture(t)
+	h, err := f.create(context.Background(), "queued", chatInput(false))
+	if err != nil {
+		t.Fatal(err)
+	}
+	during := 0
+	f.physical.verifyHook = func() {
+		during++
+		step(t, f, "during", *h)
+	}
+	step(t, f, "first", *h)
+	if during != 1 || f.physical.prepares != 1 || f.physical.sends != 1 || f.physical.observes != 0 {
+		t.Fatal(during, f.physical.prepares, f.physical.sends, f.physical.observes)
+	}
+	step(t, f, "second", *h)
+	if f.physical.prepares != 1 || f.physical.sends != 1 || f.physical.observes != 1 {
+		t.Fatal(f.physical.prepares, f.physical.sends, f.physical.observes)
+	}
+}
+
+// A Send whose record was lost may have gone out: every later progress says so too.
+func TestAnUnknownSendIsUnknownToEveryProgress(t *testing.T) {
+	f, h := wired(t)
+	f.journal.fail = "send-settled"
+	for _, operation := range []string{"first", "again"} {
+		out, err := f.call(t, "chat.conversation.observe", operation, wire.ChatAction{HandleId: h.HandleId, DeadlineMillis: soon()})
+		if out != nil || err == nil {
+			t.Fatal(out, err)
+		}
+	}
+	if f.physical.prepares != 1 || f.physical.sends != 1 || f.physical.observes != 0 {
+		t.Fatal(f.physical.prepares, f.physical.sends, f.physical.observes)
+	}
+}
+
 func TestSendAndObserveStepTheExactHandle(t *testing.T) {
 	f, h := wired(t)
 	send(t, f, h)
@@ -18,26 +56,35 @@ func TestSendAndObserveStepTheExactHandle(t *testing.T) {
 	}
 }
 
-// A deadline the browser exchange cannot honor is refused before the handle or
-// the facade is asked for anything.
-func TestObserveRefusesAnUnusableDeadline(t *testing.T) {
-	f, h := wired(t)
-	writes, prepares := len(f.journal.entries), f.physical.prepares
-	late := envelope.Decimal(uint64(time.Now().Add(time.Hour).UnixMilli()))
-	for _, deadline := range []string{"1", late} {
-		// Also for a handle that names no turn: the service is not asked.
-		for _, handle := range []string{h.HandleId, "unowned"} {
-			out, err := f.call(t, "chat.conversation.observe", "unusable", wire.ChatAction{HandleId: handle, DeadlineMillis: deadline})
-			if err != nil || out == nil || out.Status != "refused" || out.Code != "invalid_ingress_request" {
+// A deadline that the browser exchange cannot honor leaves no time for a look, and
+// says nothing of a Send, which has its own.
+func TestAnUnusableDeadlineRefusesOnlyTheLook(t *testing.T) {
+	far := envelope.Decimal(uint64(time.Now().Add(time.Hour).UnixMilli()))
+	for _, deadline := range []string{"1", far} {
+		f, h := wired(t)
+		ask := func(handle string) *envelope.Outcome {
+			out, err := f.call(t, "chat.conversation.observe", "late", wire.ChatAction{HandleId: handle, DeadlineMillis: deadline})
+			if err != nil || out == nil {
 				t.Fatal(deadline, out, err)
 			}
+			return out
 		}
-		if _, err := f.asked(context.Background(), "chat.conversation.observe", "unusable", wire.ChatAction{HandleId: "unowned", DeadlineMillis: deadline}); err != errRequest {
-			t.Fatal("the service was asked", err)
+		if out := ask(h.HandleId); out.Status != "ok" || f.physical.sends != 1 {
+			t.Fatal(deadline, out, f.physical.sends)
 		}
-	}
-	if len(f.journal.entries) != writes || f.physical.prepares != prepares || f.physical.sends != 0 || f.physical.observes != 0 {
-		t.Fatal("an unusable deadline had effects")
+		for _, handle := range []string{h.HandleId, "unowned"} {
+			if out := ask(handle); out.Status != "refused" || out.Code != "invalid_ingress_request" {
+				t.Fatal(deadline, handle, out)
+			}
+		}
+		if f.physical.sends != 1 || f.physical.observes != 0 {
+			t.Fatal("an unusable deadline asked the page", f.physical.sends, f.physical.observes)
+		}
+		// The turn goes on.
+		step(t, f, "in-time", h)
+		if f.physical.observes != 1 {
+			t.Fatal(f.physical.observes)
+		}
 	}
 }
 
