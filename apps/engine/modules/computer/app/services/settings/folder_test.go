@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -53,9 +55,9 @@ func folderRecords(t *testing.T, name string) (app.Folders, *memory) {
 func TestEveryFolderChangeIsOneOfTheSettingsOwners(t *testing.T) {
 	ctx := context.Background()
 	out, file := folderRecords(t, "ready")
-	done := func(label string, recorded capability.Recorded) {
+	done := func(label string, recorded connector.Recorded) {
 		t.Helper()
-		if recorded.Status != capability.RecordDone || recorded.Document == nil ||
+		if recorded.Status != connector.RecordDone || recorded.Document == nil ||
 			recorded.Document.Count("revision") != file.saved.Count("revision") {
 			t.Fatal(label, recorded.Status, recorded.Code)
 		}
@@ -73,7 +75,7 @@ func TestEveryFolderChangeIsOneOfTheSettingsOwners(t *testing.T) {
 		BuildID: strings.Repeat("a", 64), RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}, Success: true, At: "2026-10-04T09:00:00.000Z"}))
 	revision := file.saved.Count("revision") + 1
 	refused := out.Verify(ctx, capability.FolderVerification{Revision: &revision, Command: settings.VerifyCommand{WorkspaceID: folderA}})
-	if refused.Status != capability.RecordRefused || refused.Code != "AUTHORITY_CHANGE_IN_PROGRESS" {
+	if refused.Status != connector.RecordRefused || refused.Code != "AUTHORITY_CHANGE_IN_PROGRESS" {
 		t.Fatal(refused.Status, refused.Code)
 	}
 }
@@ -90,14 +92,14 @@ func TestAWithdrawalWritesNothingAfterQuit(t *testing.T) {
 		AccessCheck: w.AccessCheck, Verified: state.Step.Verified}}
 	writes := file.writes
 	closed := out.Withdraw(ctx, gone, true)
-	if closed.Status != capability.RecordRefused || closed.Code != "AUTHORITY_CHANGE_IN_PROGRESS" || file.writes != writes {
+	if closed.Status != connector.RecordRefused || closed.Code != "AUTHORITY_CHANGE_IN_PROGRESS" || file.writes != writes {
 		t.Fatal(closed.Status, closed.Code)
 	}
-	if recorded := out.Withdraw(ctx, gone, false); recorded.Status != capability.RecordDone || file.writes != writes+1 {
+	if recorded := out.Withdraw(ctx, gone, false); recorded.Status != connector.RecordDone || file.writes != writes+1 {
 		t.Fatal(recorded.Status, recorded.Code)
 	}
 	// The evidence is gone already: nothing is written again.
-	if recorded := out.Withdraw(ctx, gone, false); recorded.Status == capability.RecordDone && file.writes != writes+1 {
+	if recorded := out.Withdraw(ctx, gone, false); recorded.Status == connector.RecordDone && file.writes != writes+1 {
 		t.Fatal("an unchanged withdrawal was written")
 	}
 }
@@ -118,14 +120,14 @@ func TestTheResumesWithdrawalTakesTheChecksAway(t *testing.T) {
 	command := settings.CheckCommand{WorkspaceID: w.WorkspaceID, ExpectedGeneration: state.Computer.Generation,
 		BuildID: strings.Repeat("a", 64), RootIdentity: *w.RootIdentity}
 	recorded := out.Check(ctx, command)
-	if recorded.Status != capability.RecordDone || recorded.Document.Count("revision") != state.Revision+1 {
+	if recorded.Status != connector.RecordDone || recorded.Document.Count("revision") != state.Revision+1 {
 		t.Fatal(recorded.Status, recorded.Code)
 	}
 	if after, err := settings.Read(recorded.Document); err != nil || after.Computer.Workspaces[0].AccessCheck != nil {
 		t.Fatal("the check stayed", err)
 	}
 	command.ExpectedGeneration++
-	if recorded = out.Check(ctx, command); recorded.Status != capability.RecordRefused {
+	if recorded = out.Check(ctx, command); recorded.Status != connector.RecordRefused {
 		t.Fatal(recorded.Status, recorded.Code)
 	}
 }
@@ -134,7 +136,7 @@ func TestAnUnknownEffectIsMarkedOnTheComputer(t *testing.T) {
 	ctx := context.Background()
 	out, file := folderRecords(t, "legacy")
 	recorded := out.MarkUnknown(ctx, folderA)
-	if recorded.Status != capability.RecordDone || !file.saved.Flag("setup.computer.outcomeUnknown") ||
+	if recorded.Status != connector.RecordDone || !file.saved.Flag("setup.computer.outcomeUnknown") ||
 		file.saved.At("computer.pendingEdit") == nil {
 		t.Fatal(recorded.Status, recorded.Code)
 	}
@@ -144,10 +146,10 @@ func TestTheHistoricalEditIsCleared(t *testing.T) {
 	ctx := context.Background()
 	out, file := folderRecords(t, "legacy")
 	const edit = "00000000-0000-4000-8000-0000000000ee"
-	if recorded := out.ClearEdit(ctx, edit); recorded.Status != capability.RecordDone || file.saved.At("computer.pendingEdit") != nil {
+	if recorded := out.ClearEdit(ctx, edit); recorded.Status != connector.RecordDone || file.saved.At("computer.pendingEdit") != nil {
 		t.Fatal(recorded.Status, recorded.Code)
 	}
-	if recorded := out.ClearEdit(ctx, edit); recorded.Status != capability.RecordRefused {
+	if recorded := out.ClearEdit(ctx, edit); recorded.Status != connector.RecordRefused {
 		t.Fatal(recorded.Status)
 	}
 	out.ReleaseEdit(ctx, edit)

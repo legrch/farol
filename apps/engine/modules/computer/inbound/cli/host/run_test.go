@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/run"
@@ -94,8 +96,8 @@ func execute(e *engine, out *output, args ...string) (int, string) {
 
 type programs struct{}
 
-func (programs) Named(path string) (*client.TunnelExecutable, error) {
-	return &client.TunnelExecutable{Path: path}, nil
+func (programs) Named(path string) (*tunnel.Executable, error) {
+	return &tunnel.Executable{Path: path}, nil
 }
 
 func TestTheConnectorIsStartedWhereAsked(t *testing.T) {

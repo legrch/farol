@@ -71,9 +71,9 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 		s.move()
 	}()
 	// saved is what the settings took of the owner's Stop.
-	var saved capability.StopRecord
+	var saved connector.StopRecord
 	if owners {
-		saved = capability.StopRefused
+		saved = connector.StopRefused
 	}
 	// What its waiting came to does not hold the Stop back: the start under way
 	// is cancelled, and the halt waits for it again within its own bound.
@@ -90,7 +90,7 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 		Update: command.By == Update, Renewed: command.By == Renewed, Change: command.By == Change})
 	result := &StopResult{Outcome: answered(halted.ConnectionAnswer)}
 	if owners && halted.Status != Refused {
-		saved = capability.StopUnsaved
+		saved = connector.StopUnsaved
 	}
 	if command.By == Change && halted.Status == Done {
 		s.deps.Resume.Ended(live)
@@ -100,7 +100,7 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 		// runs none, so his wish is recorded although a client of that run may
 		// live. The window then offers Connect, and a start waits for that client.
 		if s.deps.Records.Stopped(kept, connector.Stop{Purpose: connector.StopRequested}, s.deps.Now()).Status == Done {
-			saved = capability.StopSaved
+			saved = connector.StopSaved
 		}
 	}
 	if command.By != Quit {
@@ -124,7 +124,7 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 		purpose = connector.StopForUpdate
 	}
 	// The Stop is confirmed: a record that fails is no refusal any more.
-	var recorded capability.Recorded
+	var recorded connector.Recorded
 	if s.clientEnded(kept) {
 		recorded = s.deps.Records.Settled(kept)
 	} else {
@@ -142,7 +142,7 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 		return result, nil
 	}
 	if owners {
-		saved = capability.StopSaved
+		saved = connector.StopSaved
 	}
 	if command.By == Update {
 		taken.Stopped = recorded.Document

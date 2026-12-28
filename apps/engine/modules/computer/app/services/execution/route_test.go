@@ -6,7 +6,6 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
@@ -20,10 +19,10 @@ func TestRouteRefusesMissingParts(t *testing.T) {
 	}
 	var missing *Route
 	for _, route := range []*Route{missing, {}} {
-		if out, err := route.Select(context.Background(), peer.TaskBinding{}, authority.List); out != nil || !reflect.DeepEqual(err, unavailable()) {
+		if out, err := route.Select(context.Background(), authority.Binding{}, authority.List); out != nil || !reflect.DeepEqual(err, unavailable()) {
 			t.Fatal("lease without an issuer", err)
 		}
-		if out, err := route.SelectCatalogue(context.Background(), peer.TaskBinding{}); out != nil || !reflect.DeepEqual(err, unavailable()) {
+		if out, err := route.SelectCatalogue(context.Background(), authority.Binding{}); out != nil || !reflect.DeepEqual(err, unavailable()) {
 			t.Fatal("catalogue without an issuer", err)
 		}
 	}

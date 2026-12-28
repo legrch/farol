@@ -18,6 +18,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
@@ -59,7 +61,7 @@ func TestStartRunsTheClientInTheAnchorGroupAndBecomesReady(t *testing.T) {
 				t.Fatalf("health file mode %v", info.Mode())
 			}
 			must(t, h.supervisor.Stop())
-			if !gone(-group) || h.supervisor.State() != (client.TunnelState{}) {
+			if !gone(-group) || h.supervisor.State() != (tunnel.State{}) {
 				t.Fatalf("after stop: %+v", h.supervisor.State())
 			}
 		})
@@ -192,7 +194,7 @@ func TestStartNeverJoinsAClientThatDoesNotEnd(t *testing.T) {
 	if result != nil || !errors.Is(err, errClientHeld) || failure.Of(err) != failure.Unknown {
 		t.Fatalf("start: %+v %v", result, err)
 	}
-	if h.spawned() != 0 || gone(left) || h.supervisor.State() != (client.TunnelState{}) {
+	if h.spawned() != 0 || gone(left) || h.supervisor.State() != (tunnel.State{}) {
 		t.Fatalf("state: %+v, %d spawns", h.supervisor.State(), h.spawned())
 	}
 	if err := h.supervisor.Left(context.Background()); !errors.Is(err, errClientHeld) {
@@ -204,7 +206,7 @@ func TestStartNeverJoinsAClientThatDoesNotEnd(t *testing.T) {
 		if err := h.supervisor.Stop(); !errors.Is(err, errClientHeld) || failure.Of(err) != failure.Unknown {
 			t.Fatalf("stop beside the client: %v", err)
 		}
-		if gone(left) || h.supervisor.State() != (client.TunnelState{}) {
+		if gone(left) || h.supervisor.State() != (tunnel.State{}) {
 			t.Fatalf("state: %+v", h.supervisor.State())
 		}
 	}
@@ -218,7 +220,7 @@ func TestStartNeverJoinsAClientThatDoesNotEnd(t *testing.T) {
 		must(t, h.supervisor.Left(context.Background()))
 	}
 	must(t, h.supervisor.Stop())
-	if h.supervisor.State() != (client.TunnelState{}) {
+	if h.supervisor.State() != (tunnel.State{}) {
 		t.Fatalf("state: %+v", h.supervisor.State())
 	}
 	h.write("mode", "ready")
@@ -336,7 +338,7 @@ func TestStartReportsAnEarlyExitAfterEndingTheGroup(t *testing.T) {
 	h.supervisor.config.Readiness = 30 * time.Second
 	result, err := h.run()
 	expect(t, result, err, client.TunnelUnreachable, client.TunnelExitedEarly)
-	if !gone(-h.group()) || h.supervisor.State() != (client.TunnelState{}) {
+	if !gone(-h.group()) || h.supervisor.State() != (tunnel.State{}) {
 		t.Fatalf("group or state remains: %+v", h.supervisor.State())
 	}
 	h.write("mode", "ready")
@@ -398,7 +400,7 @@ func TestStartReportsAnUnrunnableClientAsUnreachable(t *testing.T) {
 	h.start.Executable.SHA256 = digestOf(t, h.start.Executable.Path)
 	result, err := h.run()
 	expect(t, result, err, client.TunnelUnreachable, client.TunnelUnobserved)
-	if !gone(-h.group()) || h.supervisor.State() != (client.TunnelState{}) {
+	if !gone(-h.group()) || h.supervisor.State() != (tunnel.State{}) {
 		t.Fatalf("group or state remains: %+v", h.supervisor.State())
 	}
 }
@@ -433,7 +435,7 @@ func TestStartAfterALostAnchorFollowsTheProofOfTheGroupsEnd(t *testing.T) {
 			<-finished
 			if proven {
 				expect(t, result, err, client.TunnelUnreachable, client.TunnelUnobserved)
-				if h.supervisor.State() != (client.TunnelState{}) {
+				if h.supervisor.State() != (tunnel.State{}) {
 					t.Fatalf("state: %+v", h.supervisor.State())
 				}
 				return
@@ -562,7 +564,7 @@ func TestStartReportsAKnownSpawnFailureAsUnreachable(t *testing.T) {
 	h.supervisor.config.Anchor = []string{filepath.Join(h.root, "no-such-anchor")}
 	result, err := h.run()
 	expect(t, result, err, client.TunnelUnreachable, client.TunnelStartFailed)
-	if h.supervisor.State() != (client.TunnelState{}) {
+	if h.supervisor.State() != (tunnel.State{}) {
 		t.Fatalf("state: %+v", h.supervisor.State())
 	}
 }

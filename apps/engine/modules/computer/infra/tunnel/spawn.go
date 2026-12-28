@@ -11,9 +11,12 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+
+	"golang.org/x/sys/unix"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"golang.org/x/sys/unix"
 )
 
 // errNotStarted is a start that certainly ran nothing. Any other error of a
@@ -25,12 +28,12 @@ var errNotStarted = failure.New(failure.Refused, client.TunnelStartFailed)
 type process struct {
 	group int
 	// reports carries at most one observation of the client.
-	reports <-chan client.TunnelExit
+	reports <-chan tunnel.Exit
 	// ended closes when the anchor has ended; it is then not yet reaped.
 	ended <-chan struct{}
 	// reap collects the ended anchor, gives the group number back and says how
 	// the anchor was seen to end.
-	reap func() client.TunnelExit
+	reap func() tunnel.Exit
 }
 
 // spawn starts the anchor command in a new group and hands it the client
@@ -57,7 +60,7 @@ func spawn(anchor []string, run command) (*process, error) {
 		_ = read.Close()
 		return nil, errNotStarted
 	}
-	reports, ended := make(chan client.TunnelExit, 1), make(chan struct{})
+	reports, ended := make(chan tunnel.Exit, 1), make(chan struct{})
 	go func() {
 		defer close(ended)
 		defer read.Close()
@@ -67,7 +70,7 @@ func spawn(anchor []string, run command) (*process, error) {
 		}
 		_, _ = io.Copy(io.Discard, reader)
 	}()
-	return &process{group: start.Process.Pid, reports: reports, ended: ended, reap: func() client.TunnelExit {
+	return &process{group: start.Process.Pid, reports: reports, ended: ended, reap: func() tunnel.Exit {
 		_ = start.Wait()
 		return parseReport(exitReport(start.ProcessState))
 	}}, nil
@@ -75,14 +78,14 @@ func spawn(anchor []string, run command) (*process, error) {
 
 // parseReport admits only the exact lines of the anchor; anything else says
 // that the client's end is unknown.
-func parseReport(line string) client.TunnelExit {
+func parseReport(line string) tunnel.Exit {
 	if value, ok := strings.CutPrefix(line, reportExit); ok {
 		if code, err := strconv.Atoi(value); err == nil && code >= 0 && strconv.Itoa(code) == value {
-			return client.TunnelExit{Exited: true, Code: &code}
+			return tunnel.Exit{Exited: true, Code: &code}
 		}
 	}
 	if name, ok := strings.CutPrefix(line, reportSignal); ok && unix.SignalNum(name) != 0 {
-		return client.TunnelExit{Exited: true, Signal: name}
+		return tunnel.Exit{Exited: true, Signal: name}
 	}
-	return client.TunnelExit{}
+	return tunnel.Exit{}
 }

@@ -11,10 +11,11 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+
 	"golang.org/x/sys/unix"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
 // What the owner names may be an alias; what is run is the file itself.
@@ -26,7 +27,7 @@ func TestNamedIsTheFileBehindThePathAndItsDigest(t *testing.T) {
 	must(t, os.Symlink(file, alias))
 	for _, path := range []string{file, alias} {
 		named, err := Programs{}.Named(path)
-		if err != nil || *named != (client.TunnelExecutable{Path: file, SHA256: digestOf(t, file)}) {
+		if err != nil || *named != (tunnel.Executable{Path: file, SHA256: digestOf(t, file)}) {
 			t.Error(path, named, err)
 		}
 		must(t, (&Supervisor{}).Verify(context.Background(), *named))
@@ -47,18 +48,18 @@ func TestVerifyAdmitsOnlyTheSelectedCanonicalFile(t *testing.T) {
 	must(t, err)
 	file := filepath.Join(directory, "tunnel-client")
 	must(t, os.WriteFile(file, []byte("#!/bin/sh\n"), 0o755))
-	selected := client.TunnelExecutable{Path: file, SHA256: digestOf(t, file)}
+	selected := tunnel.Executable{Path: file, SHA256: digestOf(t, file)}
 	s := &Supervisor{}
 	must(t, s.Verify(context.Background(), selected))
 
-	refuse := func(name string, selected client.TunnelExecutable, want error) {
+	refuse := func(name string, selected tunnel.Executable, want error) {
 		t.Helper()
 		if err := s.Verify(context.Background(), selected); !errors.Is(err, want) || failure.Of(err) != failure.Refused {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	with := func(path, digest string) client.TunnelExecutable {
-		return client.TunnelExecutable{Path: path, SHA256: digest}
+	with := func(path, digest string) tunnel.Executable {
+		return tunnel.Executable{Path: path, SHA256: digest}
 	}
 	refuse("short digest", with(file, "a"), errSelectionInvalid)
 	refuse("upper digest", with(file, strings.ToUpper(selected.SHA256)), errSelectionInvalid)

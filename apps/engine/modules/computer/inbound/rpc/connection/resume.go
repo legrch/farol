@@ -4,7 +4,6 @@ import (
 	"context"
 	"math"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
@@ -72,7 +71,7 @@ func signalled(outcome service.Outcome, run string) *computerv1.ResumeSignalled 
 }
 
 // looked is what the launch found of the folders, nil where it did not look.
-func looked(found *capability.LaunchWithdrawal) *computerv1.ResumeFolders {
+func looked(found *connector.LaunchWithdrawal) *computerv1.ResumeFolders {
 	if found == nil {
 		return nil
 	}

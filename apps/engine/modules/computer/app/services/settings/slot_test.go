@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -84,8 +86,8 @@ func slots(t *testing.T, name string) (Deliveries, *disk, *Service) {
 	return Deliveries{Settings: owner, Scope: rules.Scope{ProfileID: "00000000-0000-4000-8000-0000000000dd", OwnerID: "owner-desktop"}}, documents, owner
 }
 
-func begun(before repo.DeliverySnapshot) repo.DeliveryChange {
-	return repo.DeliveryChange{Expected: before, Next: &repo.DeliveryPending{Backend: backend, OperationID: edited,
+func begun(before delivery.Snapshot) delivery.Change {
+	return delivery.Change{Expected: before, Next: &delivery.Pending{Backend: backend, OperationID: edited,
 		ProfileID: before.Current.ProfileID, WorkspaceID: folderA, RelativePath: "notes/a.txt",
 		ComputerGeneration: before.Current.Generation, BeforeSHA256: "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
 		SubmittedAt: "2026-10-04T08:59:00.000Z"}}
@@ -100,20 +102,20 @@ func TestThePendingEditIsReplacedOverExactlyWhatWasRead(t *testing.T) {
 	}
 	change := begun(before)
 	saved, err := s.CompareAndSet(ctx, change)
-	if err != nil || saved.Publication != repo.DeliveryCommitted || saved.Readback == nil || saved.Readback.Revision != before.Revision+1 ||
+	if err != nil || saved.Publication != delivery.Committed || saved.Readback == nil || saved.Readback.Revision != before.Revision+1 ||
 		saved.Readback.Pending == nil || *saved.Readback.Pending != *change.Next {
 		t.Fatal(saved, err)
 	}
 	// The expectation is now stale: nothing is written over another's record.
-	if again, err := s.CompareAndSet(ctx, change); err != nil || again.Publication != repo.DeliveryNotWritten || again.Readback != nil {
+	if again, err := s.CompareAndSet(ctx, change); err != nil || again.Publication != delivery.NotWritten || again.Readback != nil {
 		t.Fatal(again, err)
 	}
 	after, err := s.Load(ctx)
 	if err != nil || after.Revision != saved.Readback.Revision || *after.Pending != *change.Next {
 		t.Fatal(after, err)
 	}
-	cleared, err := s.CompareAndSet(ctx, repo.DeliveryChange{Expected: after, InvalidateVerification: true})
-	if err != nil || cleared.Publication != repo.DeliveryCommitted || cleared.Readback.Pending != nil || !cleared.Readback.VerificationInvalidated || cleared.Readback.Checked != "" {
+	cleared, err := s.CompareAndSet(ctx, delivery.Change{Expected: after, InvalidateVerification: true})
+	if err != nil || cleared.Publication != delivery.Committed || cleared.Readback.Pending != nil || !cleared.Readback.VerificationInvalidated || cleared.Readback.Checked != "" {
 		t.Fatal(cleared, err)
 	}
 }
@@ -122,18 +124,18 @@ func TestOnlyTheOwnersWordIsNothingWritten(t *testing.T) {
 	ctx := context.Background()
 	for name, one := range map[string]struct {
 		answers rules.DocumentPublication
-		change  func(*repo.DeliveryChange)
-		want    repo.DeliveryPublication
+		change  func(*delivery.Change)
+		want    delivery.Publication
 	}{
-		"refused by the file": {rules.DocumentNotWritten, func(*repo.DeliveryChange) {}, repo.DeliveryNotWritten},
-		"unknown to the file": {rules.DocumentUnknown, func(*repo.DeliveryChange) {}, repo.DeliveryUnknown},
-		"another journal":     {rules.DocumentUnknown, func(c *repo.DeliveryChange) { c.Next.Backend = "" }, repo.DeliveryNotWritten},
-		"another journal before": {rules.DocumentUnknown, func(c *repo.DeliveryChange) {
+		"refused by the file": {rules.DocumentNotWritten, func(*delivery.Change) {}, delivery.NotWritten},
+		"unknown to the file": {rules.DocumentUnknown, func(*delivery.Change) {}, delivery.Unknown},
+		"another journal":     {rules.DocumentUnknown, func(c *delivery.Change) { c.Next.Backend = "" }, delivery.NotWritten},
+		"another journal before": {rules.DocumentUnknown, func(c *delivery.Change) {
 			held := *c.Next
 			held.Backend = ""
 			c.Expected.Pending = &held
-		}, repo.DeliveryNotWritten},
-		"another approval": {0, func(c *repo.DeliveryChange) { c.Expected.Current.Generation++ }, repo.DeliveryNotWritten},
+		}, delivery.NotWritten},
+		"another approval": {0, func(c *delivery.Change) { c.Expected.Current.Generation++ }, delivery.NotWritten},
 	} {
 		s, documents, _ := slots(t, "ready")
 		before, err := s.Load(ctx)
@@ -165,7 +167,7 @@ func TestALostReplyIsUnknown(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.Settings = lostReply{s.Settings}
-	if saved, err := s.CompareAndSet(ctx, begun(before)); err == nil || saved.Publication != repo.DeliveryUnknown {
+	if saved, err := s.CompareAndSet(ctx, begun(before)); err == nil || saved.Publication != delivery.Unknown {
 		t.Fatal(saved, err)
 	}
 }

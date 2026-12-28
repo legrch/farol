@@ -3,9 +3,10 @@ package host
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
 // Resources is where the running app has its execution resources, and what the
@@ -23,7 +24,7 @@ type Resources struct {
 	Home, Temp string
 	// Client is the tunnel client the app carries, nil only where a test fixture
 	// chooses one.
-	Client *client.TunnelExecutable
+	Client *tunnel.Executable
 	// Runtime is the runtime a folder check records, empty for an offline one.
 	Runtime string
 }

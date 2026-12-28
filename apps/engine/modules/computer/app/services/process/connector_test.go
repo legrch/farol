@@ -9,8 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	executionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
@@ -26,7 +27,7 @@ type connectorReadDouble struct {
 func (d *connectorReadDouble) ConnectorScope() ConnectorReadScope { return d.selected }
 
 func connectorScopeDouble() ConnectorReservationScope {
-	return ConnectorReservationScope{Host: repo.ConnectorHost{ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", LaunchDigest: strings.Repeat("b", 64), ConnectorGeneration: 2},
+	return ConnectorReservationScope{Host: connector.Host{ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", LaunchDigest: strings.Repeat("b", 64), ConnectorGeneration: 2},
 		OwnerID: "owner", ComputerID: "computer", CallID: "original-call", ComputerGeneration: 4, Generation: 7}
 }
 

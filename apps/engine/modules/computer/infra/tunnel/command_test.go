@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
@@ -69,7 +71,7 @@ func TestGenerationMatchesTypeScript(t *testing.T) {
 	}
 	for _, row := range rows.Generation {
 		got := deriveGeneration(row.Nonce, client.TunnelStart{
-			Executable:          client.TunnelExecutable{SHA256: row.ExecutableSha256},
+			Executable:          tunnel.Executable{SHA256: row.ExecutableSha256},
 			ConnectorGeneration: row.ConnectorGeneration, ComputerGeneration: row.ComputerGeneration,
 			BuildID: row.BuildID, LaunchContractSHA256: row.LaunchContractSha256,
 		})

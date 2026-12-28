@@ -3,7 +3,7 @@
 package tunnel
 
 import (
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
 // What is reported about one tunnel's lifetime. A report is a fact for the
@@ -22,10 +22,10 @@ type lifetime struct {
 }
 
 func newLifetime() lifetime {
-	return lifetime{phase: client.TunnelStartup, reported: map[string]bool{}, announced: -1}
+	return lifetime{phase: tunnel.Startup, reported: map[string]bool{}, announced: -1}
 }
 
-func (s *Supervisor) report(r *run, report client.TunnelReport) {
+func (s *Supervisor) report(r *run, report tunnel.Report) {
 	if s.config.Report == nil {
 		return
 	}
@@ -41,32 +41,32 @@ func (s *Supervisor) report(r *run, report client.TunnelReport) {
 }
 
 // reportClient says what the anchor said of the client, or that it said nothing.
-func (s *Supervisor) reportClient(r *run, said bool, exit client.TunnelExit) {
+func (s *Supervisor) reportClient(r *run, said bool, exit tunnel.Exit) {
 	switch {
 	case !said:
-		s.report(r, client.TunnelReport{Source: client.TunnelAnchorSource, Event: "disconnect", Code: "CONNECTOR_IPC_DISCONNECTED", Unknown: true})
+		s.report(r, tunnel.Report{Source: tunnel.AnchorSource, Event: "disconnect", Code: "CONNECTOR_IPC_DISCONNECTED", Unknown: true})
 	case !exit.Exited:
-		s.report(r, client.TunnelReport{Source: client.TunnelClientSource, Event: "error", Code: "CONNECTOR_TUNNEL_ERROR", Unknown: true})
+		s.report(r, tunnel.Report{Source: tunnel.ClientSource, Event: "error", Code: "CONNECTOR_TUNNEL_ERROR", Unknown: true})
 	default:
-		s.report(r, client.TunnelReport{Source: client.TunnelClientSource, Event: "exit", Code: "CONNECTOR_TUNNEL_EXIT", ExitCode: detached(&exit).Code, Signal: exit.Signal})
+		s.report(r, tunnel.Report{Source: tunnel.ClientSource, Event: "exit", Code: "CONNECTOR_TUNNEL_EXIT", ExitCode: detached(&exit).Code, Signal: exit.Signal})
 	}
 }
 
 // reportReaped says that the anchor of a tunnel being closed was collected,
 // and how it was seen to end. That a KILL was sent is Forced, not its end.
-func (s *Supervisor) reportReaped(r *run, ended client.TunnelExit) {
+func (s *Supervisor) reportReaped(r *run, ended tunnel.Exit) {
 	s.mutex.Lock()
-	closing := r.life.phase == client.TunnelClosing
+	closing := r.life.phase == tunnel.Closing
 	s.mutex.Unlock()
 	if closing {
-		s.report(r, client.TunnelReport{Source: client.TunnelAnchorSource, Event: "close", Code: "CONNECTOR_ANCHOR_CLOSE",
+		s.report(r, tunnel.Report{Source: tunnel.AnchorSource, Event: "close", Code: "CONNECTOR_ANCHOR_CLOSE",
 			Unknown: !ended.Exited, ExitCode: ended.Code, Signal: ended.Signal})
 	}
 }
 
 // reportUnconfirmed says that the group of a tunnel may still run.
 func (s *Supervisor) reportUnconfirmed(r *run) {
-	s.report(r, client.TunnelReport{Source: client.TunnelAnchorSource, Event: "cleanup-unknown", Code: "CONNECTOR_STOP_UNCONFIRMED", Unknown: true})
+	s.report(r, tunnel.Report{Source: tunnel.AnchorSource, Event: "cleanup-unknown", Code: "CONNECTOR_STOP_UNCONFIRMED", Unknown: true})
 }
 
 func (s *Supervisor) phase(r *run, phase string) {
@@ -85,8 +85,8 @@ func (s *Supervisor) Closing(announce bool) {
 		return
 	}
 	if announce {
-		if r.life.phase == client.TunnelActive {
-			r.life.phase, r.life.announced = client.TunnelClosing, len(r.life.reported)
+		if r.life.phase == tunnel.Active {
+			r.life.phase, r.life.announced = tunnel.Closing, len(r.life.reported)
 		}
 		s.mutex.Unlock()
 		return
@@ -96,14 +96,14 @@ func (s *Supervisor) Closing(announce bool) {
 		s.mutex.Unlock()
 		return
 	}
-	r.life.phase, r.life.announced = client.TunnelActive, -1
+	r.life.phase, r.life.announced = tunnel.Active, -1
 	seen := len(r.life.reported) != before
 	if seen {
-		r.life.phase = client.TunnelClosing
+		r.life.phase = tunnel.Closing
 	}
 	s.mutex.Unlock()
 	if seen {
 		s.reportUnconfirmed(r)
-		s.phase(r, client.TunnelActive)
+		s.phase(r, tunnel.Active)
 	}
 }

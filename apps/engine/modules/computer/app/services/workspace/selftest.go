@@ -7,7 +7,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -63,7 +62,7 @@ func (w SelfTest) Check(ctx context.Context, r client.SelfTestCheckInput) (*clie
 		return nil, unknownCheck(r.Kind)
 	}
 	call := capability.SelfTestCall{Workspace: w.Native, Generation: generation, Capability: authority.Read, Input: r,
-		Binding: peer.TaskBinding{Identity: authority.Identity{OwnerID: e.OwnerID, SessionID: e.SessionID, TaskID: e.TaskID, TaskEpoch: epoch}, ParticipantID: e.ParticipantID, TurnID: e.TurnID}}
+		Binding: authority.Binding{Identity: authority.Identity{OwnerID: e.OwnerID, SessionID: e.SessionID, TaskID: e.TaskID, TaskEpoch: epoch}, ParticipantID: e.ParticipantID, TurnID: e.TurnID}}
 	switch r.Kind {
 	case client.SelfTestRead:
 		if w.Scratch == nil {

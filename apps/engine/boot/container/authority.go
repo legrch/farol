@@ -8,6 +8,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	auditsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
@@ -143,7 +145,7 @@ func connectorMCP() computerclient.TunnelMCP {
 // Tunnel is the connector's tunnel client of one backend. Its owner is built
 // for the host the desktop names, with this executable as the group's anchor.
 func Tunnel() *tunnelsvc.Service {
-	return tunnelsvc.New(func(host tunnelsvc.Host, report func(computerclient.TunnelReport)) (computerclient.Tunnel, error) {
+	return tunnelsvc.New(func(host tunnelsvc.Host, report func(tunnel.Report)) (computerclient.Tunnel, error) {
 		self, err := program()
 		if err != nil {
 			return nil, err

@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -27,7 +26,7 @@ func (s *slotFake) Attached() bool                     { return s.attached }
 func (s *slotFake) Publication() connector.Publication { return s.publication }
 func (s *slotFake) Execution() connector.Execution     { return s.execution }
 func (s *slotFake) Binding() connector.Binding         { return connector.Binding{} }
-func (s *slotFake) Host() repo.ConnectorHost           { return repo.ConnectorHost{} }
+func (s *slotFake) Host() connector.Host               { return connector.Host{} }
 func (s *slotFake) Sealed() authority.Approval         { return authority.Approval{} }
 func (s *slotFake) Routed() bool                       { return s.attached }
 func (s *slotFake) Ready() bool                        { return s.present }

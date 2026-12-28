@@ -7,7 +7,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -23,7 +22,7 @@ type AuthorityRecords interface {
 	Current(context.Context) *document.Object
 	// Stop writes the stopped document of an original stop in one turn of that
 	// owner. The receipt is that of a RecordDone alone.
-	Stop(context.Context, StoppedPublication) (Recorded, journal.StopSettingsReceipt)
+	Stop(context.Context, StoppedPublication) (connector.Recorded, journal.StopSettingsReceipt)
 	// Missed tells that owner of a command of the computer's owner that is
 	// refused before its change reaches the settings.
 	Missed(context.Context)
@@ -35,7 +34,7 @@ type AuthorityChanges interface {
 	// Applied reads one change, which apply makes once the command is admitted. It
 	// reads only what a command of the authority applies; its error is an input
 	// that is no change, and then nothing was asked for.
-	Applied(authority.Change) (apply func(context.Context) (Recorded, error), err error)
+	Applied(authority.Change) (apply func(context.Context) (connector.Recorded, error), err error)
 	// Announced tells that owner of a change that Applied reads: before anything
 	// is stopped for it, and by unmade where it is then not made. An input that is
 	// no change announces nothing.
@@ -49,14 +48,7 @@ type AuthorityChanges interface {
 type AuthorityCodex interface {
 	// Check runs the program, bounded, and waits for no change under way. Nothing is
 	// saved or told by it. An error says that ctx ended, and the program with it.
-	Check(context.Context, CodexChoice) (CodexChecked, error)
-}
-
-// CodexChoice names the Codex to check. Without a Path that is the saved one.
-// Expected is the file that a search read there.
-type CodexChoice struct {
-	Path     string
-	Expected *settings.Codex
+	Check(context.Context, settings.CodexChoice) (CodexChecked, error)
 }
 
 // CodexChecked is what a check found, and the one change it asks for.
@@ -70,7 +62,7 @@ type CodexChecked struct {
 	Report func(context.Context)
 	// Apply and Announce are those of an admitted change. They are nil where there is
 	// nothing to save.
-	Apply    func(context.Context) (Recorded, error)
+	Apply    func(context.Context) (connector.Recorded, error)
 	Announce func(context.Context) (unmade func(refused bool) (code string))
 	// Unchanged reports a failure that says nothing about the settings as they are
 	// shown. It is nil for a Codex that was found.
@@ -81,7 +73,7 @@ type CodexChecked struct {
 // approved or verified.
 type AuthorityFolders interface {
 	Add(context.Context, AuthorityFacts, authority.Addition) (AuthorityAdded, error)
-	Verify(context.Context, AuthorityFacts, authority.Verification) (AuthorityVerified, error)
+	Verify(context.Context, AuthorityFacts, authority.Verification) (connector.AuthorityVerified, error)
 	// Identify says which directory stands at an approved path, as
 	// ResumeFolders.Identify does.
 	Identify(ctx context.Context, root string) (identity authority.RootIdentity, unread bool, err error)
@@ -93,17 +85,8 @@ type AuthorityFacts struct{ Connecting, Closed, Editing bool }
 
 // AuthorityAdded names the approved folder.
 type AuthorityAdded struct {
-	Recorded
+	connector.Recorded
 	WorkspaceID string
-}
-
-// AuthorityVerified is what a verification found beside its answer.
-type AuthorityVerified struct {
-	Recorded
-	WritableByOthers bool
-	Drift            folder.Drift
-	// Unread: the check did not read its folder in time and judged nothing.
-	Unread bool
 }
 
 // StoppedPublication is what the stopped document is written over.
@@ -144,7 +127,7 @@ type ExecutionLifecycle interface {
 	HasUnconfirmedStop(context.Context) (bool, error)
 	// ConfirmedStop is the confirmation of the Stop of that revision; false
 	// where there is none, or it is not the newest any more.
-	ConfirmedStop(ctx context.Context, seen StartRevision) (ConfirmedStop, bool)
+	ConfirmedStop(ctx context.Context, seen connector.StartRevision) (ConfirmedStop, bool)
 }
 
 // Closure is the original acknowledgement of one close of the connector.
@@ -166,7 +149,7 @@ type OriginalHalt struct {
 // Halted is what a confirmed halt left: the close and the revision of its Stop.
 type Halted struct {
 	Closure  Closure
-	Revision StartRevision
+	Revision connector.StartRevision
 }
 
 // ExecutionConnector is the connector as a change of the authority asks about
@@ -207,7 +190,7 @@ type ExecutionConnector interface {
 type KeyReservation interface {
 	// ReserveKeyChange answers without waiting. A nil release is a refusal and
 	// Recorded says which; otherwise release ends the reservation.
-	ReserveKeyChange(context.Context) (release func(), refused Recorded)
+	ReserveKeyChange(context.Context) (release func(), refused connector.Recorded)
 }
 
 // ChangeReservation is the owner of a change of the authority as a change asks

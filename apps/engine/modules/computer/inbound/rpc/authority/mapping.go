@@ -3,7 +3,6 @@ package authority
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -44,7 +43,7 @@ func asked(in *computerv1.AuthorityChange) service.ApplyCommand {
 			Runtime: verify.GetRuntime(), Revision: verify.ExpectedRevision}
 	}
 	if codex := in.GetCodex(); codex != nil {
-		out.Codex = &capability.CodexChoice{Path: codex.GetPath()}
+		out.Codex = &settings.CodexChoice{Path: codex.GetPath()}
 		if expected := codex.GetExpected(); expected != nil {
 			out.Codex.Expected = &settings.Codex{ExecutablePath: expected.GetCanonicalPath(), ExecutableSHA256: expected.GetSha256()}
 		}

@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -117,7 +116,7 @@ func (s *Service) configure(ctx context.Context, command ConfigureCommand) Outco
 
 // release takes the fence back. It is retained until the document proves it is
 // gone or no longer this owner's.
-func (s *Service) release(ctx context.Context, generation, revision uint64) capability.Recorded {
+func (s *Service) release(ctx context.Context, generation, revision uint64) connector.Recorded {
 	s.retain(&retained{generation: generation, revision: revision})
 	released := s.deps.Records.ReleaseCredential(ctx, generation, revision)
 	if released.Status == Done || released.SourceChanged {
@@ -239,7 +238,7 @@ func raisedFence(before, after *document.Object) (uint64, uint64, bool) {
 // unrecorded answers a settlement that failed after the key or its fence was
 // written: unknown, over the latest settings, whatever refused it. A code of
 // its own stays only where it already reads as unknown.
-func (s *Service) unrecorded(ctx context.Context, recorded capability.Recorded) Outcome {
+func (s *Service) unrecorded(ctx context.Context, recorded connector.Recorded) Outcome {
 	if recorded.Status == Done {
 		return s.done(ctx)
 	}

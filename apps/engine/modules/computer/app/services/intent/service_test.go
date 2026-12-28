@@ -79,7 +79,7 @@ func (w *world) Active(fence uint64) bool {
 	return w.active && !w.unknown && fence == w.fence
 }
 func (w *world) Admission(fence uint64, current peer.CurrentTaskAdmission) peer.CurrentTaskAdmission {
-	return currentFunc(func(ctx context.Context, inspect func(*peer.TaskBinding) error) error {
+	return currentFunc(func(ctx context.Context, inspect func(*authority.Binding) error) error {
 		if err := w.at("activation"); err != nil {
 			return err
 		}
@@ -107,9 +107,9 @@ func (w *world) Poison() {
 	w.unknown, w.active = true, false
 }
 
-type currentFunc func(context.Context, func(*peer.TaskBinding) error) error
+type currentFunc func(context.Context, func(*authority.Binding) error) error
 
-func (f currentFunc) WithCurrent(ctx context.Context, inspect func(*peer.TaskBinding) error) error {
+func (f currentFunc) WithCurrent(ctx context.Context, inspect func(*authority.Binding) error) error {
 	return f(ctx, inspect)
 }
 
@@ -157,11 +157,11 @@ func (o *ownerFake) Current() (peer.CurrentTaskAdmission, error) {
 	return o.turn(o.binding.TurnID, "chat-admission"), nil
 }
 func (o *ownerFake) turn(id, name string) currentFunc {
-	return func(_ context.Context, inspect func(*peer.TaskBinding) error) error {
+	return func(_ context.Context, inspect func(*authority.Binding) error) error {
 		if err := o.w.at(name); err != nil {
 			return err
 		}
-		return inspect(&peer.TaskBinding{Identity: authority.Identity{OwnerID: o.binding.OwnerID, SessionID: o.binding.SessionID, TaskID: o.binding.TaskID, TaskEpoch: o.binding.TaskEpoch}, ParticipantID: o.binding.ParticipantID, TurnID: id})
+		return inspect(&authority.Binding{Identity: authority.Identity{OwnerID: o.binding.OwnerID, SessionID: o.binding.SessionID, TaskID: o.binding.TaskID, TaskEpoch: o.binding.TaskEpoch}, ParticipantID: o.binding.ParticipantID, TurnID: id})
 	}
 }
 func (o *ownerFake) Account(peer.IntentClock) (peer.IntentAccount, error) {
@@ -214,7 +214,7 @@ func (a *accountFake) Guard(ctx context.Context, send peer.IntentSend) (peer.Cur
 	if _, err := send.AccountSnapshot(ctx); err != nil {
 		return nil, err
 	}
-	return currentFunc(func(ctx context.Context, inspect func(*peer.TaskBinding) error) error {
+	return currentFunc(func(ctx context.Context, inspect func(*authority.Binding) error) error {
 		if err := a.w.at("grant"); err != nil {
 			return err
 		}
@@ -236,15 +236,15 @@ func (s sendFake) AccountSnapshot(context.Context) (*peer.IntentObservation, err
 type leaseFake struct {
 	w       *world
 	current peer.CurrentTaskAdmission
-	binding peer.TaskBinding
+	binding authority.Binding
 }
 
-func (l leaseFake) Binding() peer.TaskBinding { return l.binding }
+func (l leaseFake) Binding() authority.Binding { return l.binding }
 func (l leaseFake) WithSnapshot(ctx context.Context, participant string, inspect func(port.AccessSnapshot) error) error {
 	if err := l.w.at("access"); err != nil {
 		return err
 	}
-	return l.current.WithCurrent(ctx, func(b *peer.TaskBinding) error {
+	return l.current.WithCurrent(ctx, func(b *authority.Binding) error {
 		approval := l.w.approval()
 		return inspect(port.AccessSnapshot{Participant: &authority.Participant{ParticipantID: participant}, Approval: &approval})
 	})
@@ -263,8 +263,8 @@ func (i issuerFake) Admit(ctx context.Context, kind authority.Capability) (capab
 		return nil, err
 	}
 	// The lease correlates with whatever turn the admission is current for.
-	var binding peer.TaskBinding
-	if err := i.current.WithCurrent(ctx, func(b *peer.TaskBinding) error { binding = *b; return nil }); err != nil {
+	var binding authority.Binding
+	if err := i.current.WithCurrent(ctx, func(b *authority.Binding) error { binding = *b; return nil }); err != nil {
 		return nil, err
 	}
 	return leaseFake{w: i.w, current: i.current, binding: binding}, nil

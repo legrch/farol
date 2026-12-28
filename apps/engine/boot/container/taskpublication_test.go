@@ -13,8 +13,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
 	documentpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -164,7 +165,7 @@ func TestRootEffectsGateMembership(t *testing.T) {
 	p := newTaskPublicationFixture(t)
 	receipt := p.publish(t, nil)
 	root := p.ingress
-	host := computerrepo.ConnectorHost{ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: 1}
+	host := connector.Host{ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: 1}
 	guard := publication.NewGuard(root.root, &sync.Mutex{}, ctx, host, mapping.PublicationFromWire(*receipt), 2)
 	serialized := map[string]func() error{
 		"publish": func() error {

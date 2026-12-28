@@ -39,20 +39,20 @@ func TestEachStopRecordsWhatItsAskerOwes(t *testing.T) {
 			&world{stop: capability.ConnectionAnswer{Status: Unknown, Code: "U"}, left: true}, Unknown, "U", false,
 			[]string{"resume stop", "stopping", "stop update", "resume stopped"}},
 		"the folder flow's, over a connector that ran": {Change,
-			&world{stop: done, stopped: Done, state: capability.ConnectionState{Running: true}}, Done, "", false,
+			&world{stop: done, stopped: Done, state: connector.Process{Running: true}}, Done, "", false,
 			[]string{"resume stop", "stopping", "stop change", "ended", "record stop", "receipt", "resume stopped"}},
 		"the folder flow's, over a client that died": {Change,
-			&world{stop: done, stopped: Done, state: capability.ConnectionState{Session: connector.Session{Open: true}}}, Done, "", false,
+			&world{stop: done, stopped: Done, state: connector.Process{Session: connector.Session{Open: true}}}, Done, "", false,
 			[]string{"resume stop", "stopping", "stop change", "ended", "record stop", "receipt", "resume stopped"}},
 		"the folder flow's, over a recovery": {Change,
-			&world{stop: done, stopped: Done, state: capability.ConnectionState{Starting: true, Recovering: true}}, Done, "", false,
+			&world{stop: done, stopped: Done, state: connector.Process{Starting: true, Recovering: true}}, Done, "", false,
 			[]string{"resume stop", "stopping", "stop change", "ended", "record stop", "receipt", "resume stopped"}},
 		"the folder flow's, over a resume": {Change, &world{stop: done, stopped: Done, restoring: true}, Done, "", false,
 			[]string{"resume stop", "stopping", "stop change", "ended", "record stop", "receipt", "resume stopped"}},
 		"the folder flow's, over none": {Change, &world{stop: done, stopped: Done}, Done, "", false,
 			[]string{"resume stop", "stopping", "stop change", "record stop", "receipt", "resume stopped"}},
 		"the folder flow's, unconfirmed": {Change, &world{stop: capability.ConnectionAnswer{Status: Unknown, Code: "U"},
-			state: capability.ConnectionState{Running: true}}, Unknown, "U", false,
+			state: connector.Process{Running: true}}, Unknown, "U", false,
 			[]string{"resume stop", "stopping", "stop change", "resume stopped"}},
 		"not recorded": {Update, &world{stop: done, stopped: Refused}, Unknown, "CONNECTOR_STOP_UNCONFIRMED", false,
 			[]string{"resume stop", "stopping", "stop update", "record update", "resume stopped"}},
@@ -66,7 +66,7 @@ func TestEachStopRecordsWhatItsAskerOwes(t *testing.T) {
 			&world{stop: capability.ConnectionAnswer{Status: Unknown, Code: "U"}, document: unknownRuntime()}, Unknown, "U", false,
 			[]string{"resume stop", "stopping", "stop owner", "resume stopped"}},
 		"over an effect without a known end": {Owner, &world{stop: done, stopped: Refused, unsaved: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
-			document: unknownRuntime(), state: capability.ConnectionState{Unresolved: true}},
+			document: unknownRuntime(), state: connector.Process{Unresolved: true}},
 			Unknown, "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN", false, []string{"resume stop", "stopping", "stop owner", "record stop", "resume stopped"}},
 		"over an unknown outcome that no end settles": {Owner, &world{stop: done, stopped: Refused, unsaved: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN"},
 			Unknown, "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN", false, []string{"resume stop", "stopping", "stop owner", "record stop", "resume stopped"}},
@@ -122,18 +122,18 @@ func TestTheResumeIsToldWhatTheSettingsTookOfTheOwnersStop(t *testing.T) {
 	for name, row := range map[string]struct {
 		by    Stopper
 		world *world
-		want  capability.StopRecord
+		want  connector.StopRecord
 	}{
-		"saved":                                  {Owner, &world{stop: done, stopped: Done}, capability.StopSaved},
-		"saved, receipt kept":                    {Owner, &world{stop: done, stopped: Done, receipts: errors.New("disk")}, capability.StopSaved},
-		"not saved":                              {Owner, &world{stop: done, stopped: Refused}, capability.StopUnsaved},
-		"perhaps saved":                          {Owner, &world{stop: done, stopped: Unknown}, capability.StopUnsaved},
-		"renewed, not saved":                     {Renewed, &world{stop: done, stopped: Refused}, capability.StopUnsaved},
-		"not settled":                            {Owner, &world{stop: done, stopped: Refused, document: unknownRuntime()}, capability.StopUnsaved},
-		"unconfirmed":                            {Owner, &world{stop: unknown, stopped: Done}, capability.StopUnsaved},
-		"over a client that was left":            {Owner, &world{stop: unknown, left: true, stopped: Done}, capability.StopSaved},
-		"over a client that was left, not saved": {Owner, &world{stop: unknown, left: true, stopped: Refused}, capability.StopUnsaved},
-		"refused":                                {Owner, &world{stop: capability.ConnectionAnswer{Status: Refused, Code: "R"}}, capability.StopRefused},
+		"saved":                                  {Owner, &world{stop: done, stopped: Done}, connector.StopSaved},
+		"saved, receipt kept":                    {Owner, &world{stop: done, stopped: Done, receipts: errors.New("disk")}, connector.StopSaved},
+		"not saved":                              {Owner, &world{stop: done, stopped: Refused}, connector.StopUnsaved},
+		"perhaps saved":                          {Owner, &world{stop: done, stopped: Unknown}, connector.StopUnsaved},
+		"renewed, not saved":                     {Renewed, &world{stop: done, stopped: Refused}, connector.StopUnsaved},
+		"not settled":                            {Owner, &world{stop: done, stopped: Refused, document: unknownRuntime()}, connector.StopUnsaved},
+		"unconfirmed":                            {Owner, &world{stop: unknown, stopped: Done}, connector.StopUnsaved},
+		"over a client that was left":            {Owner, &world{stop: unknown, left: true, stopped: Done}, connector.StopSaved},
+		"over a client that was left, not saved": {Owner, &world{stop: unknown, left: true, stopped: Refused}, connector.StopUnsaved},
+		"refused":                                {Owner, &world{stop: capability.ConnectionAnswer{Status: Refused, Code: "R"}}, connector.StopRefused},
 		"the folder flow's":                      {Change, &world{stop: done, stopped: Done}, 0},
 		"the folder flow's, unsaved":             {Change, &world{stop: done, stopped: Refused}, 0},
 		"an update's":                            {Update, &world{stop: done, stopped: Done}, 0},
@@ -150,7 +150,7 @@ func TestTheResumeIsToldWhatTheSettingsTookOfTheOwnersStop(t *testing.T) {
 }
 
 // told checks what the resume was told last of the owner's Stop.
-func (w *world) told(t *testing.T, want capability.StopRecord) {
+func (w *world) told(t *testing.T, want connector.StopRecord) {
 	t.Helper()
 	w.mu.Lock()
 	defer w.mu.Unlock()

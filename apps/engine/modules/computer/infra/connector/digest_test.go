@@ -8,10 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -96,12 +93,12 @@ func TestAReceiptIsDigestedAsTheWireSpellsIt(t *testing.T) {
 // The proof digest covers exactly these bytes, byte arrays as number lists.
 func TestProofDigestInputBytes(t *testing.T) {
 	const want = `{"Host":{"ProfileID":"profile","BackendGeneration":"backend","BuildID":"build","RuntimeID":"runtime","LaunchDigest":"launch","ConnectorGeneration":18446744073709551615},"Binding":{"OwnerID":"owner","SessionID":"session","TaskID":"a\u003cb\u003e\u0026c\u2028ж","TaskEpoch":9007199254740993,"ParticipantID":"participant","TurnID":"turn"},"ChallengeDigest":[1,2,255,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"WorkspaceID":"work","CallID":"call","EntryCount":4294967295,"Truncated":true,"Catalogue":false}`
-	proof := capability.ConnectorVerification{
-		Host:            repo.ConnectorHost{ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", LaunchDigest: "launch", ConnectorGeneration: 18446744073709551615},
-		Binding:         peerport.TaskBinding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "a<b>&c\u2028ж", TaskEpoch: 9007199254740993}, ParticipantID: "participant", TurnID: "turn"},
+	proof := domain.ConnectorVerification{
+		Host:            domain.Host{ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", LaunchDigest: "launch", ConnectorGeneration: 18446744073709551615},
+		Binding:         authority.Binding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "a<b>&c\u2028ж", TaskEpoch: 9007199254740993}, ParticipantID: "participant", TurnID: "turn"},
 		ChallengeDigest: [32]byte{1, 2, 255}, WorkspaceID: "work", CallID: "call", EntryCount: 4294967295, Truncated: true,
 	}
-	digests := func(proof capability.ConnectorVerification, want string) {
+	digests := func(proof domain.ConnectorVerification, want string) {
 		t.Helper()
 		sum := sha256.Sum256([]byte(want))
 		if got, err := (Digest{}).ProofDigest(proof); err != nil || got != hex.EncodeToString(sum[:]) {
@@ -113,7 +110,7 @@ func TestProofDigestInputBytes(t *testing.T) {
 	proof.Truncated, proof.Catalogue = false, true
 	digests(proof, strings.Replace(want, `"Truncated":true,"Catalogue":false`, `"Truncated":false,"Catalogue":true`, 1))
 	// No field is left out for being empty.
-	digests(capability.ConnectorVerification{}, `{"Host":{"ProfileID":"","BackendGeneration":"","BuildID":"","RuntimeID":"","LaunchDigest":"","ConnectorGeneration":0},"Binding":{"OwnerID":"","SessionID":"","TaskID":"","TaskEpoch":0,"ParticipantID":"","TurnID":""},"ChallengeDigest":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"WorkspaceID":"","CallID":"","EntryCount":0,"Truncated":false,"Catalogue":false}`)
+	digests(domain.ConnectorVerification{}, `{"Host":{"ProfileID":"","BackendGeneration":"","BuildID":"","RuntimeID":"","LaunchDigest":"","ConnectorGeneration":0},"Binding":{"OwnerID":"","SessionID":"","TaskID":"","TaskEpoch":0,"ParticipantID":"","TurnID":""},"ChallengeDigest":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"WorkspaceID":"","CallID":"","EntryCount":0,"Truncated":false,"Catalogue":false}`)
 }
 
 // The expected digests are taken from the encoding the receipt used before

@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	intentdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
@@ -67,7 +69,7 @@ type guarded struct {
 // WithCurrent holds the grant around the exact Send. Computer and activation
 // guards are held by the caller. No browser or network IO and no owner mutation
 // runs under account then exact Chat dispatch guards.
-func (g *guarded) WithCurrent(ctx context.Context, inspect func(*peer.TaskBinding) error) error {
+func (g *guarded) WithCurrent(ctx context.Context, inspect func(*authority.Binding) error) error {
 	if g == nil || g.current == nil || inspect == nil {
 		return unavailable()
 	}

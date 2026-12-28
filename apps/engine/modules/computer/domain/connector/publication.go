@@ -25,3 +25,12 @@ func AfterPublication(err error) error {
 	}
 	return Unconfirmed(err)
 }
+
+// ExecutionCeiling is an independent copy of the original verified
+// publication seal. Exporting it does not grant liveness. Trusted root maps it to
+// execution's constructor DTO once and retains that issuer with this exact owner.
+// Subsequent operations and final disclosure still pass peer.CurrentTaskAdmission.
+type ExecutionCeiling struct {
+	Participant authority.Participant
+	Approval    authority.Approval
+}

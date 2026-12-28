@@ -10,8 +10,9 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
 var errStopUnconfirmed = failure.New(failure.Unknown, "CONNECTOR_STOP_UNCONFIRMED")
@@ -99,7 +100,7 @@ func (s *Supervisor) Shutdown() error {
 	}
 	unresolved, current := s.uncertain != nil || s.unconfigured, s.current
 	if !unresolved && current != nil {
-		current.health, current.life.phase, current.life.announced = "", client.TunnelClosing, -1
+		current.health, current.life.phase, current.life.announced = "", tunnel.Closing, -1
 	}
 	s.mutex.Unlock()
 	if unresolved {

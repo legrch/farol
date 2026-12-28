@@ -1,5 +1,7 @@
 package connector
 
+import "github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+
 // The app check is recorded as pending before it is dispatched, so a lost reply
 // or a restart can never turn the attempt back into a retry.
 
@@ -60,4 +62,19 @@ func ClearPending(settings Settings, expected PendingExpectation) (Delta, error)
 	next.Connect.OutcomeUnknown = false
 	next.Connect.NeedsAction = &action
 	return Apply(settings, next, true)
+}
+
+// ConnectorVerification is one content-free observation from this exact live
+// owner. Root records it only after List, or an explicitly empty Catalogue,
+// succeeds and its final disclosure guard passes. Catalogue proves no file access.
+// It contains no entries or restored proof.
+type ConnectorVerification struct {
+	Host            Host
+	Binding         authority.Binding
+	ChallengeDigest [32]byte
+	WorkspaceID     string
+	CallID          string
+	EntryCount      uint32
+	Truncated       bool
+	Catalogue       bool
 }

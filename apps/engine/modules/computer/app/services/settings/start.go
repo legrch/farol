@@ -28,12 +28,12 @@ func (r Starts) Withheld(ctx context.Context) bool {
 	return err != nil || shown.Withheld
 }
 
-func (r Starts) change(ctx context.Context, rule func(connector.Settings) (connector.Delta, error)) capability.Recorded {
+func (r Starts) change(ctx context.Context, rule func(connector.Settings) (connector.Delta, error)) connector.Recorded {
 	return made(ctx, r.Settings, ChangeCommand{Rule: settings.Recorded(rule)}, said)
 }
 
 // Stopped withdraws the live records of a stopped connector.
-func (r Starts) Stopped(ctx context.Context, stop connector.Stop, at time.Time) capability.Recorded {
+func (r Starts) Stopped(ctx context.Context, stop connector.Stop, at time.Time) connector.Recorded {
 	return r.change(ctx, func(s connector.Settings) (connector.Delta, error) {
 		return connector.PublishStop(s, stop, stamp(at))
 	})
@@ -41,7 +41,7 @@ func (r Starts) Stopped(ctx context.Context, stop connector.Stop, at time.Time) 
 
 // Settled publishes the stop of a connector whose runtime was of unknown
 // outcome, for a caller that knows that its tunnel client has ended.
-func (r Starts) Settled(ctx context.Context) capability.Recorded {
+func (r Starts) Settled(ctx context.Context) connector.Recorded {
 	result, err := r.Settings.Settle(ctx, SettleCommand{})
 	if err != nil {
 		return unanswered
@@ -50,35 +50,35 @@ func (r Starts) Settled(ctx context.Context) capability.Recorded {
 }
 
 // Runtime saves what a start saw.
-func (r Starts) Runtime(ctx context.Context, observed connector.RuntimeObservation, at time.Time) capability.Recorded {
+func (r Starts) Runtime(ctx context.Context, observed connector.RuntimeObservation, at time.Time) connector.Recorded {
 	return r.change(ctx, func(s connector.Settings) (connector.Delta, error) {
 		return connector.ObserveRuntime(s, observed, stamp(at))
 	})
 }
 
 // Challenge saves the one-time challenge of a ready runtime.
-func (r Starts) Challenge(ctx context.Context, request connector.ChallengeRequest, at time.Time) capability.Recorded {
+func (r Starts) Challenge(ctx context.Context, request connector.ChallengeRequest, at time.Time) connector.Recorded {
 	return r.change(ctx, func(s connector.Settings) (connector.Delta, error) {
 		return connector.PrepareChallenge(s, request, stamp(at))
 	})
 }
 
 // CredentialMissing notes that the key file holds no key.
-func (r Starts) CredentialMissing(ctx context.Context) capability.Recorded {
+func (r Starts) CredentialMissing(ctx context.Context) connector.Recorded {
 	return r.change(ctx, func(s connector.Settings) (connector.Delta, error) {
 		return connector.RecordCredential(s, connector.CredentialMissing)
 	})
 }
 
 // App saves the owner's ChatGPT app choice.
-func (r Starts) App(ctx context.Context, selection connector.AppSelection) capability.Recorded {
+func (r Starts) App(ctx context.Context, selection connector.AppSelection) connector.Recorded {
 	return r.change(ctx, func(s connector.Settings) (connector.Delta, error) {
 		return connector.SelectApp(s, selection)
 	})
 }
 
 // Client saves the chosen tunnel client.
-func (r Starts) Client(ctx context.Context, selection connector.ClientSelection, at time.Time) capability.Recorded {
+func (r Starts) Client(ctx context.Context, selection connector.ClientSelection, at time.Time) connector.Recorded {
 	return r.change(ctx, func(s connector.Settings) (connector.Delta, error) {
 		return connector.SelectClient(s, selection, stamp(at))
 	})

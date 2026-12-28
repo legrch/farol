@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -60,7 +62,7 @@ type world struct {
 	// hides is the write after which the document cannot be shown.
 	hides string
 	// answers replace what the owners would say.
-	recorded map[string]capability.Recorded
+	recorded map[string]connector.Recorded
 	failed   error
 	// taken: another holds the authority. holding counts the holds of it, and
 	// writing runs while the settings are written.
@@ -87,7 +89,7 @@ func opened(t *testing.T, name string) (*world, *Service) {
 	if err := json.Unmarshal(raw, &table); err != nil {
 		t.Fatal(err)
 	}
-	w := &world{t: t, linked: map[string]bool{}, failing: map[string]error{}, unreached: map[string]error{}, recorded: map[string]capability.Recorded{},
+	w := &world{t: t, linked: map[string]bool{}, failing: map[string]error{}, unreached: map[string]error{}, recorded: map[string]connector.Recorded{},
 		now: time.Date(2026, 10, 4, 9, 0, 0, 0, time.UTC),
 		disk: map[string]authority.RootIdentity{
 			"/farol-folders/a": {Device: "1", Inode: "2"}, "/farol-folders/b": {Device: "1", Inode: "20"},
@@ -142,7 +144,7 @@ func (w *world) Current(context.Context) *document.Object {
 	return w.doc
 }
 
-func (w *world) write(kind string, change settings.Change) capability.Recorded {
+func (w *world) write(kind string, change settings.Change) connector.Recorded {
 	w.note(kind)
 	if w.writing != nil {
 		w.writing()
@@ -155,36 +157,36 @@ func (w *world) write(kind string, change settings.Change) capability.Recorded {
 	}
 	next, err := change(w.doc)
 	if err != nil {
-		return capability.Recorded{Status: Refused, Code: err.Error(), Document: w.doc}
+		return connector.Recorded{Status: Refused, Code: err.Error(), Document: w.doc}
 	}
 	w.doc = next
-	return capability.Recorded{Status: Done, Document: next}
+	return connector.Recorded{Status: Done, Document: next}
 }
 
-func (w *world) Add(_ context.Context, c settings.AddCommand) capability.Recorded {
+func (w *world) Add(_ context.Context, c settings.AddCommand) connector.Recorded {
 	return w.write("add", settings.Ruled(func(s settings.State) (settings.Delta, error) { return settings.Add(s, c) }))
 }
-func (w *world) Check(_ context.Context, c settings.CheckCommand) capability.Recorded {
+func (w *world) Check(_ context.Context, c settings.CheckCommand) connector.Recorded {
 	return w.write("check", settings.Ruled(func(s settings.State) (settings.Delta, error) { return settings.Check(s, c) }))
 }
-func (w *world) Bind(_ context.Context, c settings.BindCommand) capability.Recorded {
+func (w *world) Bind(_ context.Context, c settings.BindCommand) connector.Recorded {
 	return w.write("bind", settings.Ruled(func(s settings.State) (settings.Delta, error) { return settings.Bind(s, c) }))
 }
-func (w *world) Verify(_ context.Context, c capability.FolderVerification) capability.Recorded {
+func (w *world) Verify(_ context.Context, c capability.FolderVerification) connector.Recorded {
 	if c.Revision != nil && *c.Revision != w.doc.Count("revision") {
 		w.note("verify")
-		return capability.Recorded{Status: Refused, Code: "AUTHORITY_CHANGE_IN_PROGRESS", Document: w.doc}
+		return connector.Recorded{Status: Refused, Code: "AUTHORITY_CHANGE_IN_PROGRESS", Document: w.doc}
 	}
 	return w.write("verify", settings.Ruled(func(s settings.State) (settings.Delta, error) { return settings.Verify(s, c.Command) }))
 }
-func (w *world) Withdraw(_ context.Context, o []settings.Observation, closed bool) capability.Recorded {
+func (w *world) Withdraw(_ context.Context, o []settings.Observation, closed bool) connector.Recorded {
 	if closed {
 		w.note("withdraw")
-		return capability.Recorded{Status: Refused, Code: "AUTHORITY_CHANGE_IN_PROGRESS", Document: w.doc}
+		return connector.Recorded{Status: Refused, Code: "AUTHORITY_CHANGE_IN_PROGRESS", Document: w.doc}
 	}
 	return w.write("withdraw", settings.Withdrawal(o))
 }
-func (w *world) MarkUnknown(_ context.Context, workspaceID string) capability.Recorded {
+func (w *world) MarkUnknown(_ context.Context, workspaceID string) connector.Recorded {
 	return w.write("uncertain", settings.Ruled(func(s settings.State) (settings.Delta, error) { return settings.MarkUnknown(s, workspaceID) }))
 }
 func (w *world) Read(context.Context, capability.FolderPending) (*capability.FolderRecorded, error) {
@@ -194,7 +196,7 @@ func (w *world) Read(context.Context, capability.FolderPending) (*capability.Fol
 	}
 	return w.journal, w.unreadable
 }
-func (w *world) ClearEdit(context.Context, string) capability.Recorded {
+func (w *world) ClearEdit(context.Context, string) connector.Recorded {
 	return w.write("clear", settings.ClearEdit)
 }
 func (w *world) ReleaseEdit(context.Context, string) { w.note("release") }
@@ -356,32 +358,32 @@ func (l limited) seen(ctx context.Context, kind string) {
 	}
 }
 
-func (l limited) Add(ctx context.Context, c settings.AddCommand) capability.Recorded {
+func (l limited) Add(ctx context.Context, c settings.AddCommand) connector.Recorded {
 	l.seen(ctx, "add")
 	return l.world.Add(ctx, c)
 }
-func (l limited) Check(ctx context.Context, c settings.CheckCommand) capability.Recorded {
+func (l limited) Check(ctx context.Context, c settings.CheckCommand) connector.Recorded {
 	l.seen(ctx, "check")
 	return l.world.Check(ctx, c)
 }
-func (l limited) Bind(ctx context.Context, c settings.BindCommand) capability.Recorded {
+func (l limited) Bind(ctx context.Context, c settings.BindCommand) connector.Recorded {
 	l.seen(ctx, "bind")
 	return l.world.Bind(ctx, c)
 }
-func (l limited) Verify(ctx context.Context, c capability.FolderVerification) capability.Recorded {
+func (l limited) Verify(ctx context.Context, c capability.FolderVerification) connector.Recorded {
 	l.seen(ctx, "verify")
 	return l.world.Verify(ctx, c)
 }
-func (l limited) Withdraw(ctx context.Context, o []settings.Observation, closed bool) capability.Recorded {
+func (l limited) Withdraw(ctx context.Context, o []settings.Observation, closed bool) connector.Recorded {
 	l.leave()
 	l.seen(ctx, "withdraw")
 	return l.world.Withdraw(ctx, o, closed)
 }
-func (l limited) MarkUnknown(ctx context.Context, workspaceID string) capability.Recorded {
+func (l limited) MarkUnknown(ctx context.Context, workspaceID string) connector.Recorded {
 	l.seen(ctx, "uncertain")
 	return l.world.MarkUnknown(ctx, workspaceID)
 }
-func (l limited) ClearEdit(ctx context.Context, operationID string) capability.Recorded {
+func (l limited) ClearEdit(ctx context.Context, operationID string) connector.Recorded {
 	l.seen(ctx, "clear")
 	return l.world.ClearEdit(ctx, operationID)
 }

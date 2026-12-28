@@ -4,6 +4,8 @@ import (
 	"context"
 	"strconv"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 )
 
@@ -17,25 +19,25 @@ var (
 	_ capability.ExecutionLifecycle = Launch{}
 )
 
-func revisionOf(r Revision) capability.StartRevision {
-	return capability.StartRevision{Lifetime: r.Lifetime, Stop: r.Stop}
+func revisionOf(r Revision) connector.StartRevision {
+	return connector.StartRevision{Lifetime: r.Lifetime, Stop: r.Stop}
 }
 
-func ownerRevision(r capability.StartRevision) Revision {
+func ownerRevision(r connector.StartRevision) Revision {
 	return Revision{Lifetime: r.Lifetime, Stop: r.Stop}
 }
 
 // Revision is the current one.
-func (o Launch) Revision(ctx context.Context) (capability.StartRevision, error) {
+func (o Launch) Revision(ctx context.Context) (connector.StartRevision, error) {
 	proven, err := o.Owner.Proof(ctx, ProofQuery{})
 	if err != nil {
-		return capability.StartRevision{}, err
+		return connector.StartRevision{}, err
 	}
 	return revisionOf(proven.Revision), nil
 }
 
 // Prepare admits the launch contract of that digest.
-func (o Launch) Prepare(ctx context.Context, digest string, seen capability.StartRevision) error {
+func (o Launch) Prepare(ctx context.Context, digest string, seen connector.StartRevision) error {
 	_, err := o.Owner.Prepare(ctx, PrepareCommand{Digest: digest, Seen: ownerRevision(seen)})
 	return err
 }
@@ -50,10 +52,10 @@ func (o Launch) HasUnconfirmedStop(ctx context.Context) (bool, error) {
 }
 
 // BeginStop closes admission and answers the revision of this Stop.
-func (o Launch) BeginStop(ctx context.Context) (capability.StartRevision, error) {
+func (o Launch) BeginStop(ctx context.Context) (connector.StartRevision, error) {
 	stopped, err := o.Owner.Stop(ctx, StopCommand{})
 	if err != nil {
-		return capability.StartRevision{}, err
+		return connector.StartRevision{}, err
 	}
 	return revisionOf(stopped.Revision), nil
 }
@@ -65,13 +67,13 @@ func (o Launch) WaitForStop(ctx context.Context) error {
 }
 
 // ConfirmStop records that the Stop of that revision is over.
-func (o Launch) ConfirmStop(ctx context.Context, seen capability.StartRevision) error {
+func (o Launch) ConfirmStop(ctx context.Context, seen connector.StartRevision) error {
 	_, err := o.Owner.Confirm(ctx, ConfirmCommand{Seen: ownerRevision(seen)})
 	return err
 }
 
 // ConfirmedStop is the owner's proof where it is of that revision's Stop.
-func (o Launch) ConfirmedStop(ctx context.Context, seen capability.StartRevision) (capability.ConfirmedStop, bool) {
+func (o Launch) ConfirmedStop(ctx context.Context, seen connector.StartRevision) (capability.ConfirmedStop, bool) {
 	proven, err := o.Owner.Proof(ctx, ProofQuery{})
 	if err != nil || proven.Proof == nil || proven.Proof.Lifetime != seen.Lifetime || proven.Proof.Stop != seen.Stop {
 		return capability.ConfirmedStop{}, false

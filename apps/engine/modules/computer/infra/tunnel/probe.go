@@ -11,8 +11,9 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
 // The check of a picked file: it is run only for its version and help texts,
@@ -47,7 +48,7 @@ var surfaces = []struct{ arguments, flags []string }{
 
 // Probe verifies the picked file and asks it what it is. It returns the
 // canonical file and digest the answers came from.
-func (s *Supervisor) Probe(ctx context.Context, selected client.TunnelSelection) (*client.TunnelProbed, error) {
+func (s *Supervisor) Probe(ctx context.Context, selected tunnel.Selection) (*tunnel.Probed, error) {
 	if !absolute(selected.Path) {
 		return nil, errSelectionInvalid
 	}
@@ -96,7 +97,7 @@ func (s *Supervisor) Probe(ctx context.Context, selected client.TunnelSelection)
 			}
 		}
 	}
-	return &client.TunnelProbed{Executable: client.TunnelExecutable{Path: canonical, SHA256: digest}, Version: version}, nil
+	return &tunnel.Probed{Executable: tunnel.Executable{Path: canonical, SHA256: digest}, Version: version}, nil
 }
 
 // parseVersion reads the one stream that said something; "" refuses.

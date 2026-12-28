@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	tunneldomain "github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -88,16 +90,16 @@ func (o *outside) Status(context.Context) (journal.StopLedger, error) {
 	return journal.StopLedger{}, nil
 }
 func (o *outside) ForgetReleasedStop(context.Context) error { return nil }
-func (o *outside) Revision(context.Context) (capability.StartRevision, error) {
-	return capability.StartRevision{}, nil
+func (o *outside) Revision(context.Context) (connector.StartRevision, error) {
+	return connector.StartRevision{}, nil
 }
-func (o *outside) Prepare(context.Context, string, capability.StartRevision) error { return nil }
-func (o *outside) HasUnconfirmedStop(context.Context) (bool, error)                { return false, nil }
-func (o *outside) BeginStop(context.Context) (capability.StartRevision, error) {
-	return capability.StartRevision{}, nil
+func (o *outside) Prepare(context.Context, string, connector.StartRevision) error { return nil }
+func (o *outside) HasUnconfirmedStop(context.Context) (bool, error)               { return false, nil }
+func (o *outside) BeginStop(context.Context) (connector.StartRevision, error) {
+	return connector.StartRevision{}, nil
 }
 func (o *outside) WaitForStop(context.Context) error { return nil }
-func (o *outside) ConfirmStop(context.Context, capability.StartRevision) error {
+func (o *outside) ConfirmStop(context.Context, connector.StartRevision) error {
 	if o.stuck {
 		return errors.New("synthetic")
 	}
@@ -119,8 +121,8 @@ func (o *outside) Last() connector.Session {
 	binding, open := o.Binding()
 	return connector.Session{Binding: binding, Open: open}
 }
-func (o *outside) Close(context.Context, capability.CloseOrder) (capability.SessionClosure, error) {
-	return capability.SessionClosure{}, nil
+func (o *outside) Close(context.Context, capability.CloseOrder) (connector.Closure, error) {
+	return connector.Closure{}, nil
 }
 func (o *outside) Begin(context.Context, capability.ConnectorOperation) func(context.Context, capability.ConnectorEnd) {
 	return func(context.Context, capability.ConnectorEnd) {}
@@ -141,10 +143,10 @@ func (o *outside) Resources(context.Context) (client.TunnelResources, error) {
 
 type tunnel struct{ o *outside }
 
-func (c tunnel) Probe(_ context.Context, selection client.TunnelSelection) (*client.TunnelProbed, error) {
-	return &client.TunnelProbed{Executable: *selection.Expected, Version: "1.2.3"}, nil
+func (c tunnel) Probe(_ context.Context, selection tunneldomain.Selection) (*tunneldomain.Probed, error) {
+	return &tunneldomain.Probed{Executable: *selection.Expected, Version: "1.2.3"}, nil
 }
-func (c tunnel) Verify(context.Context, client.TunnelExecutable) error {
+func (c tunnel) Verify(context.Context, tunneldomain.Executable) error {
 	if c.o.unsafe {
 		return errors.New("TUNNEL_CLIENT_EXECUTABLE_UNSAFE")
 	}
@@ -168,8 +170,8 @@ func (c tunnel) Start(ctx context.Context, start client.TunnelStart) (*client.Tu
 }
 func (c tunnel) Stop() error  { c.o.running = false; return nil }
 func (c tunnel) Closing(bool) {}
-func (c tunnel) State() client.TunnelState {
-	return client.TunnelState{Running: c.o.running, Unresolved: c.o.unresolved}
+func (c tunnel) State() tunneldomain.State {
+	return tunneldomain.State{Running: c.o.running, Unresolved: c.o.unresolved}
 }
 
 // starts is the real start owner over the real settings owner and a stopped
@@ -231,7 +233,7 @@ func TestTheStartsAnswerAndStateArePassedOn(t *testing.T) {
 	var during capability.ResumeState
 	around.sending = func() { during = c.State() }
 	answer := c.Start(context.Background(), false, false)
-	if answer.Status != capability.RecordDone || answer.Code != "" {
+	if answer.Status != connector.RecordDone || answer.Code != "" {
 		t.Fatal(answer.Status, answer.Code)
 	}
 	if during != (capability.ResumeState{Running: true, Starting: true}) || c.State() != (capability.ResumeState{Running: true}) {
@@ -252,7 +254,7 @@ func TestAStartOverATakenSlotIsRefused(t *testing.T) {
 		t.Fatal("the slot was taken")
 	}
 	answer := c.Start(context.Background(), false, false)
-	if answer.Status != capability.RecordRefused || answer.Code != "CONNECTOR_ALREADY_RUNNING" || around.running {
+	if answer.Status != connector.RecordRefused || answer.Code != "CONNECTOR_ALREADY_RUNNING" || around.running {
 		t.Fatal(answer.Status, answer.Code)
 	}
 }
@@ -262,15 +264,15 @@ func TestRepairAndResumeReachTheStartAsAsked(t *testing.T) {
 	// Only a repair starts over a running connector.
 	c, around, _ := starts(t)
 	around.running = true
-	if answer := c.Start(ctx, false, false); answer.Status != capability.RecordRefused {
+	if answer := c.Start(ctx, false, false); answer.Status != connector.RecordRefused {
 		t.Fatal(answer.Status, answer.Code)
 	}
-	if answer := c.Start(ctx, true, false); answer.Status != capability.RecordDone {
+	if answer := c.Start(ctx, true, false); answer.Status != connector.RecordDone {
 		t.Fatal(answer.Status, answer.Code)
 	}
 	// Only an automatic start saves why a refused client left nothing running,
 	// and after that record it is not told as a refusal.
-	for resume, status := range map[bool]capability.RecordStatus{false: capability.RecordRefused, true: capability.RecordUnknown} {
+	for resume, status := range map[bool]connector.RecordStatus{false: connector.RecordRefused, true: connector.RecordUnknown} {
 		c, around, records := starts(t)
 		around.unsafe = true
 		before := records.Current(ctx).Count("revision")
@@ -288,7 +290,7 @@ func TestACancelledStartThatWasSentIsUnknownAndRecorded(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	around.sending = cancel
 	answer := c.Start(ctx, false, false)
-	if answer.Status != capability.RecordUnknown || answer.Code != "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN" {
+	if answer.Status != connector.RecordUnknown || answer.Code != "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN" {
 		t.Fatal(answer.Status, answer.Code)
 	}
 	if records.Current(context.Background()).At("connectors.secureMcp.runtime") == nil {
@@ -300,7 +302,7 @@ func TestStopAnswersTheClassOfTheDrain(t *testing.T) {
 	ctx := context.Background()
 	c, around, _ := starts(t)
 	around.running = true
-	stop := func(status capability.RecordStatus, code string, running bool) {
+	stop := func(status connector.RecordStatus, code string, running bool) {
 		t.Helper()
 		answer := c.Stop(ctx)
 		if answer.Status != status || answer.Code != code || around.running != running {
@@ -308,12 +310,12 @@ func TestStopAnswersTheClassOfTheDrain(t *testing.T) {
 		}
 	}
 	// Without the holds, and over a pending original stop, nothing is sent.
-	stop(capability.RecordRefused, "AUTHORITY_CHANGE_IN_PROGRESS", true)
+	stop(connector.RecordRefused, "AUTHORITY_CHANGE_IN_PROGRESS", true)
 	around.hold(t)
 	around.pending = true
-	stop(capability.RecordRefused, "AUTHORITY_CHANGE_IN_PROGRESS", true)
+	stop(connector.RecordRefused, "AUTHORITY_CHANGE_IN_PROGRESS", true)
 	around.pending, around.stuck = false, true
-	stop(capability.RecordUnknown, "CONNECTOR_STOP_UNCONFIRMED", false)
+	stop(connector.RecordUnknown, "CONNECTOR_STOP_UNCONFIRMED", false)
 	around.running, around.stuck = true, false
-	stop(capability.RecordDone, "", false)
+	stop(connector.RecordDone, "", false)
 }

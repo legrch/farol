@@ -15,16 +15,16 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	storeport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	executionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
-	"golang.org/x/sys/unix"
 )
 
 // Real disposable filesystem/state + published Computer contract. Task admission
@@ -96,7 +96,7 @@ func TestNativeBootstrapNarrowedScopeInstructionsAndMissingAreIndependent(t *tes
 	f.admission.Workspaces[0].Root = filepath.Join(f.workspace, "src")
 	approve(t, f)
 	p := admit(t, f)
-	tasks := &leaseTasks{binding: &peer.TaskBinding{Identity: f.admission.Identity, ParticipantID: p.ParticipantID, TurnID: "trusted-turn"}}
+	tasks := &leaseTasks{binding: &authority.Binding{Identity: f.admission.Identity, ParticipantID: p.ParticipantID, TurnID: "trusted-turn"}}
 	l := admittedLease(t, issuerLeases(t, f.store, f, executionsvc.Ceiling{Participant: *p, Approval: f.approval}, tasks), authority.List)
 	n := &discoveryNative{Workspace: filesystem.New(f.home)}
 	out, err := discoveryContract(t, f, l, n).Bootstrap(context.Background(), bootstrapRequest(l, "nested/leaf"))
@@ -147,7 +147,7 @@ func TestNativeBootstrapUnavailableCannotExpandInstructionsOrAuthority(t *testin
 			}
 			approve(t, f)
 			p := admit(t, f)
-			tasks := &leaseTasks{binding: &peer.TaskBinding{Identity: f.admission.Identity, ParticipantID: p.ParticipantID, TurnID: "trusted-turn"}}
+			tasks := &leaseTasks{binding: &authority.Binding{Identity: f.admission.Identity, ParticipantID: p.ParticipantID, TurnID: "trusted-turn"}}
 			l := admittedLease(t, issuerLeases(t, f.store, f, executionsvc.Ceiling{Participant: *p, Approval: f.approval}, tasks), authority.List)
 			out, err := discoveryContract(t, f, l, filesystem.New(f.home)).Bootstrap(context.Background(), bootstrapRequest(l, "."))
 			if err != nil || out == nil || out.Complete {
@@ -199,7 +199,7 @@ func TestNativeBootstrapLaterPhaseRevocationAndFixedDeadlineDiscardCollection(t 
 		}},
 		{"fixed deadline", "AUTHORITY_EXPIRED", func(_ *testing.T, f stateFixture, _ *leaseTasks) { f.clock.ms.Add(15000) }},
 		{"trusted turn", "AUTHORITY_TASK_MISMATCH", func(_ *testing.T, _ stateFixture, o *leaseTasks) {
-			o.change(func(b *peer.TaskBinding) { b.TurnID = "other-turn" })
+			o.change(func(b *authority.Binding) { b.TurnID = "other-turn" })
 		}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -239,7 +239,7 @@ func TestNativeCatalogueOnlyMaterializedScopeIDsAndCurrentPhysicalRoots(t *testi
 	}
 	approve(t, f)
 	p := admit(t, f)
-	tasks := &leaseTasks{binding: &peer.TaskBinding{Identity: f.admission.Identity, ParticipantID: p.ParticipantID, TurnID: "trusted-turn"}}
+	tasks := &leaseTasks{binding: &authority.Binding{Identity: f.admission.Identity, ParticipantID: p.ParticipantID, TurnID: "trusted-turn"}}
 	l := admittedLease(t, issuerLeases(t, f.store, f, executionsvc.Ceiling{Participant: *p, Approval: f.approval}, tasks), authority.List)
 	n := &discoveryNative{Workspace: filesystem.New(f.home)}
 	out, err := discoveryContract(t, f, l, n).Catalogue(context.Background(), catalogueRequest(l))
@@ -274,7 +274,7 @@ func TestNativeDiscoveryAcrossOuterExpiryFreshTurnReconnectAndColdRestore(t *tes
 			t.Fatalf("outer expiry catalogue: %v", err)
 		}
 	}
-	tasks.change(func(b *peer.TaskBinding) { b.TurnID = "trusted-turn-2" })
+	tasks.change(func(b *authority.Binding) { b.TurnID = "trusted-turn-2" })
 	n := &discoveryNative{Workspace: filesystem.New(f.home)}
 	out, err := discoveryContract(t, f, first, n).Bootstrap(context.Background(), bootstrapRequest(first, "."))
 	if out != nil || len(n.inspections) != 0 {
@@ -328,7 +328,7 @@ func TestNativeEmptyCatalogueFinalGateCannotBeSkipped(t *testing.T) {
 			}
 		}},
 		{"turn", "AUTHORITY_TASK_MISMATCH", func(_ *testing.T, _ stateFixture, o *leaseTasks) {
-			o.change(func(b *peer.TaskBinding) { b.TurnID = "other" })
+			o.change(func(b *authority.Binding) { b.TurnID = "other" })
 		}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -338,7 +338,7 @@ func TestNativeEmptyCatalogueFinalGateCannotBeSkipped(t *testing.T) {
 			f.admission.Capabilities = []authority.Capability{authority.Read}
 			approve(t, f)
 			p := admit(t, f)
-			tasks := &leaseTasks{binding: &peer.TaskBinding{Identity: f.admission.Identity, ParticipantID: p.ParticipantID, TurnID: "trusted-turn"}}
+			tasks := &leaseTasks{binding: &authority.Binding{Identity: f.admission.Identity, ParticipantID: p.ParticipantID, TurnID: "trusted-turn"}}
 			l := admittedLease(t, issuerLeases(t, f.store, f, executionsvc.Ceiling{Participant: *p, Approval: f.approval}, tasks), authority.Read)
 			observed := &observedLease{ExecutionAccessRepository: l, hook: func(calls int) {
 				if calls == 2 {
@@ -429,11 +429,11 @@ func TestNativeBootstrapRootReplacementAndShortenedApprovalRefuseNextPhase(t *te
 // clock are fixtures; these are not real ChatGPT turns or connector reconnects.
 type leaseTasks struct {
 	mutex       sync.Mutex
-	binding     *peer.TaskBinding
+	binding     *authority.Binding
 	inspections atomic.Int64
 }
 
-func (o *leaseTasks) WithCurrent(ctx context.Context, inspect func(*peer.TaskBinding) error) error {
+func (o *leaseTasks) WithCurrent(ctx context.Context, inspect func(*authority.Binding) error) error {
 	o.inspections.Add(1)
 	o.mutex.Lock()
 	defer o.mutex.Unlock()
@@ -443,7 +443,7 @@ func (o *leaseTasks) WithCurrent(ctx context.Context, inspect func(*peer.TaskBin
 	copy := *o.binding
 	return inspect(&copy)
 }
-func (o *leaseTasks) change(f func(*peer.TaskBinding)) {
+func (o *leaseTasks) change(f func(*authority.Binding)) {
 	o.mutex.Lock()
 	defer o.mutex.Unlock()
 	f(o.binding)
@@ -454,7 +454,7 @@ func fixtureLeases(t *testing.T) (stateFixture, executionsvc.Ceiling, *leaseTask
 	f.admission.ExpiresAt = f.clock.Now().Add(time.Second)
 	approve(t, f)
 	p := admit(t, f)
-	return f, executionsvc.Ceiling{Participant: *p, Approval: f.approval}, &leaseTasks{binding: &peer.TaskBinding{Identity: f.admission.Identity, ParticipantID: p.ParticipantID, TurnID: "trusted-turn-1"}}
+	return f, executionsvc.Ceiling{Participant: *p, Approval: f.approval}, &leaseTasks{binding: &authority.Binding{Identity: f.admission.Identity, ParticipantID: p.ParticipantID, TurnID: "trusted-turn-1"}}
 }
 func issuerLeases(t *testing.T, s *Store, f stateFixture, ceiling executionsvc.Ceiling, tasks *leaseTasks) *executionsvc.Service {
 	t.Helper()
@@ -496,7 +496,7 @@ func TestNativeReadAcrossOuterExpiryNewTrustedTurnAndReconnect(t *testing.T) {
 	// Real IO completes after the old outer grant TTL, within this fixed lease.
 	f.clock.ms.Add(2000)
 	nativeLeaseRead(t, f, first)
-	tasks.change(func(b *peer.TaskBinding) { b.TurnID = "trusted-turn-2" })
+	tasks.change(func(b *authority.Binding) { b.TurnID = "trusted-turn-2" })
 	nativeLeaseRead(t, f, admittedLease(t, issuer, authority.Read))
 	// A new issuer models reconnect without renewing an already admitted lease.
 	issuer = issuerLeases(t, f.store, f, ceiling, tasks)
@@ -574,7 +574,7 @@ func TestNativeLeaseCurrentChangesDefeatDisclosureAndSurviveRestart(t *testing.T
 		}},
 		{"lease deadline", "AUTHORITY_EXPIRED", func(t *testing.T, f stateFixture, _ *leaseTasks) { f.clock.ms.Add(15000) }},
 		{"trusted turn", "AUTHORITY_TASK_MISMATCH", func(t *testing.T, f stateFixture, o *leaseTasks) {
-			o.change(func(b *peer.TaskBinding) { b.TurnID = "different" })
+			o.change(func(b *authority.Binding) { b.TurnID = "different" })
 		}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -801,7 +801,7 @@ func TestNativeContextAcrossOuterExpiryNewTurnReconnectAndColdRestart(t *testing
 	first := admittedLease(t, issuer, authority.List)
 	f.clock.ms.Add(2000)
 	nativeContext(t, f, first)
-	tasks.change(func(b *peer.TaskBinding) { b.TurnID = "trusted-turn-2" })
+	tasks.change(func(b *authority.Binding) { b.TurnID = "trusted-turn-2" })
 	n := &contextNative{Workspace: filesystem.New(f.home)}
 	out, err := workspacect.New(workspacesvc.New(first, n, f.clock)).Context(context.Background(), contextRequest(f, first))
 	if out != nil || n.lists != 0 {
@@ -854,7 +854,7 @@ func TestNativeContextDiscardsRootAfterCurrentOwnerOrLeaseChanges(t *testing.T) 
 		{"fixed deadline", "AUTHORITY_EXPIRED", func(_ *testing.T, f stateFixture, _ *leaseTasks) { f.clock.ms.Add(15000) }},
 		{"trusted task revoked", "AUTHORITY_TASK_MISMATCH", func(_ *testing.T, _ stateFixture, o *leaseTasks) { o.mutex.Lock(); o.binding = nil; o.mutex.Unlock() }},
 		{"trusted turn rebound", "AUTHORITY_TASK_MISMATCH", func(_ *testing.T, _ stateFixture, o *leaseTasks) {
-			o.change(func(b *peer.TaskBinding) { b.TurnID = "other-turn" })
+			o.change(func(b *authority.Binding) { b.TurnID = "other-turn" })
 		}},
 		{"owner unavailable", "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", func(t *testing.T, f stateFixture, _ *leaseTasks) {
 			if err := f.store.Close(); err != nil {
@@ -902,7 +902,7 @@ func TestNativeContextUsesNarrowedScopeRootAndDoesNotInspectAncestors(t *testing
 	f.admission.Workspaces[0].Root = filepath.Join(f.workspace, "src")
 	approve(t, f)
 	p := admit(t, f)
-	tasks := &leaseTasks{binding: &peer.TaskBinding{Identity: f.admission.Identity, ParticipantID: p.ParticipantID, TurnID: "trusted-turn"}}
+	tasks := &leaseTasks{binding: &authority.Binding{Identity: f.admission.Identity, ParticipantID: p.ParticipantID, TurnID: "trusted-turn"}}
 	ceiling := executionsvc.Ceiling{Participant: *p, Approval: f.approval}
 	l := admittedLease(t, issuerLeases(t, f.store, f, ceiling, tasks), authority.List)
 	r := contextRequest(f, l)

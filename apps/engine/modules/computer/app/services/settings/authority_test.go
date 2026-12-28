@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -26,11 +28,11 @@ func TestAnAppliedChangeAnswersAsItsOwnerDid(t *testing.T) {
 		t.Fatal("asked before it was admitted", err)
 	}
 	got, err := apply(t.Context())
-	if err != nil || got.Status != capability.RecordDone || got.Document.Text("computer.name") != "Desk" {
+	if err != nil || got.Status != connector.RecordDone || got.Document.Text("computer.name") != "Desk" {
 		t.Fatal(got, err)
 	}
 	// The same revision is gone.
-	if got, err = apply(t.Context()); err != nil || got.Status != capability.RecordRefused || got.Code == "" {
+	if got, err = apply(t.Context()); err != nil || got.Status != connector.RecordRefused || got.Code == "" {
 		t.Fatal(got, err)
 	}
 	apply, err = changes.Applied(authority.Change{Kind: "rename", Input: []byte(`{"name":"Other"}`)})
@@ -38,7 +40,7 @@ func TestAnAppliedChangeAnswersAsItsOwnerDid(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.submit = errPort
-	if got, err := apply(t.Context()); err != nil || got.Status != capability.RecordUnknown || got.Code != "SETTINGS_WRITE_FAILED" {
+	if got, err := apply(t.Context()); err != nil || got.Status != connector.RecordUnknown || got.Code != "SETTINGS_WRITE_FAILED" {
 		t.Fatal(got, err)
 	}
 	for _, odd := range []authority.Change{
@@ -142,11 +144,11 @@ func TestTheStoppedDocumentIsOneTurnOfTheSettingsOwner(t *testing.T) {
 	for name, row := range map[string]struct {
 		current bool
 		lose    bool
-		status  capability.RecordStatus
+		status  connector.RecordStatus
 	}{
-		"written":     {current: true, status: capability.RecordDone},
-		"not current": {status: capability.RecordRefused},
-		"lost":        {current: true, lose: true, status: capability.RecordUnknown},
+		"written":     {current: true, status: connector.RecordDone},
+		"not current": {status: connector.RecordRefused},
+		"lost":        {current: true, lose: true, status: connector.RecordUnknown},
 	} {
 		ctx := context.Background()
 		file := &memory{saved: ready(t), lose: row.lose}
@@ -173,7 +175,7 @@ func TestTheStoppedDocumentIsOneTurnOfTheSettingsOwner(t *testing.T) {
 		if recorded.Status != row.status {
 			t.Fatal(name, recorded.Status, recorded.Code)
 		}
-		if row.status != capability.RecordDone {
+		if row.status != connector.RecordDone {
 			if receipt.EffectID != "" || recorded.Code != "SETTINGS_WRITE_FAILED" {
 				t.Fatal(name, receipt, recorded.Code)
 			}

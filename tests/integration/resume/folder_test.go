@@ -64,7 +64,7 @@ func (a *around) Current(ctx context.Context) *document.Object {
 	return app.Folders{Settings: a.owner}.Current(ctx)
 }
 func (a *around) Missed(context.Context) {}
-func (a *around) Stop(context.Context, capability.StoppedPublication) (capability.Recorded, journal.StopSettingsReceipt) {
+func (a *around) Stop(context.Context, capability.StoppedPublication) (connector.Recorded, journal.StopSettingsReceipt) {
 	panic("a check stops nothing")
 }
 func (a *around) Status(context.Context) (journal.StopLedger, error) {
@@ -84,7 +84,7 @@ func (a *around) Advance(context.Context, string, journal.StopPhase, *journal.St
 type lifecycle struct{ a *around }
 
 func (l lifecycle) HasUnconfirmedStop(context.Context) (bool, error) { return false, nil }
-func (l lifecycle) ConfirmedStop(context.Context, capability.StartRevision) (capability.ConfirmedStop, bool) {
+func (l lifecycle) ConfirmedStop(context.Context, connector.StartRevision) (capability.ConfirmedStop, bool) {
 	return capability.ConfirmedStop{}, false
 }
 
@@ -161,7 +161,7 @@ func checking(t *testing.T) (resumed, *around, *authorityapp.Service) {
 	records := app.Folders{Settings: owner}
 	added := records.Add(ctx, settings.AddCommand{WorkspaceID: workspace, Root: root, Label: "Work",
 		Home: "/nonexistent-home", Access: authority.ReadAccess, RootIdentity: &measured})
-	if added.Status != capability.RecordDone {
+	if added.Status != connector.RecordDone {
 		t.Fatal(added.Status, added.Code)
 	}
 	a := &around{owner: owner, file: file, root: root, measured: measured, revision: added.Document.Count("revision"),
@@ -204,7 +204,7 @@ func (a *around) verified(t *testing.T) bool {
 func TestTheFolderCheckIsTheOwnersOrdinaryCommand(t *testing.T) {
 	folders, a, _ := checking(t)
 	answer := folders.Verify(context.Background(), a.asks())
-	if answer.Status != capability.RecordDone || answer.Code != "" || !a.verified(t) {
+	if answer.Status != connector.RecordDone || answer.Code != "" || !a.verified(t) {
 		t.Fatal(answer.Status, answer.Code, a.asked)
 	}
 	// Admitted as a change of the authority: the lifecycle is stopped first.
@@ -238,7 +238,7 @@ func TestAFolderThatDoesNotAnswerIsToldApartFromOneThatFails(t *testing.T) {
 		}
 	})
 	answer := folders.Verify(context.Background(), a.asks())
-	if answer.Status != capability.RecordRefused || answer.Code != "WORKSPACE_VERIFICATION_FAILED" || !answer.Unread {
+	if answer.Status != connector.RecordRefused || answer.Code != "WORKSPACE_VERIFICATION_FAILED" || !answer.Unread {
 		t.Fatalf("%+v", answer)
 	}
 }
@@ -260,7 +260,7 @@ func TestARefusedFolderCheckReadsNothing(t *testing.T) {
 		folders, a, admit := checking(t)
 		one.given(a, admit)
 		answer := folders.Verify(context.Background(), a.asks())
-		if answer.Status != capability.RecordRefused || answer.Code != one.code || len(a.asked) != 0 || a.verified(t) {
+		if answer.Status != connector.RecordRefused || answer.Code != one.code || len(a.asked) != 0 || a.verified(t) {
 			t.Fatal(name, answer.Status, answer.Code, a.asked)
 		}
 	}
@@ -273,13 +273,13 @@ func TestTheFoldersOwnerJudgesTheCheck(t *testing.T) {
 	asked := a.asks()
 	asked.Confirms.Inode = "1"
 	answer := folders.Verify(ctx, asked)
-	if answer.Status != capability.RecordRefused || answer.Code != "WORKSPACE_ROOT_CHANGED" || a.verified(t) {
+	if answer.Status != connector.RecordRefused || answer.Code != "WORKSPACE_ROOT_CHANGED" || a.verified(t) {
 		t.Fatal(answer.Status, answer.Code)
 	}
 	// Settings that moved since the resume read them record nothing.
 	folders, a, _ = checking(t)
 	a.revision--
-	if answer = folders.Verify(ctx, a.asks()); answer.Status != capability.RecordRefused || a.verified(t) {
+	if answer = folders.Verify(ctx, a.asks()); answer.Status != connector.RecordRefused || a.verified(t) {
 		t.Fatal(answer.Status, answer.Code)
 	}
 	// A connector operation that took the slot refuses it before the commit.
@@ -288,7 +288,7 @@ func TestTheFoldersOwnerJudgesTheCheck(t *testing.T) {
 		t.Fatal("the slot was taken")
 	}
 	answer = folders.Verify(ctx, a.asks())
-	if answer.Status != capability.RecordRefused || answer.Code != "CONNECTOR_STOP_REQUIRED" || a.verified(t) {
+	if answer.Status != connector.RecordRefused || answer.Code != "CONNECTOR_STOP_REQUIRED" || a.verified(t) {
 		t.Fatal(answer.Status, answer.Code)
 	}
 }
@@ -297,7 +297,7 @@ func TestAnUnconfirmedStopBeforeTheCheckIsUnknown(t *testing.T) {
 	folders, a, _ := checking(t)
 	a.lifecycle = context.DeadlineExceeded
 	answer := folders.Verify(context.Background(), a.asks())
-	if answer.Status != capability.RecordUnknown || answer.Code != "CONNECTOR_STOP_UNCONFIRMED" || a.verified(t) {
+	if answer.Status != connector.RecordUnknown || answer.Code != "CONNECTOR_STOP_UNCONFIRMED" || a.verified(t) {
 		t.Fatal(answer.Status, answer.Code, a.asked)
 	}
 }
@@ -425,7 +425,7 @@ func TestARenewalThatWasNotReadBackIsUnknownToTheResume(t *testing.T) {
 			ctx := context.Background()
 			folders, a, _ := checking(t)
 			records := app.Folders{Settings: a.owner}
-			if marked := records.MarkUnknown(ctx, workspace); marked.Status != capability.RecordDone {
+			if marked := records.MarkUnknown(ctx, workspace); marked.Status != connector.RecordDone {
 				t.Fatal(marked.Status, marked.Code)
 			}
 			state, err := settings.Read(a.Current(ctx))
@@ -452,7 +452,7 @@ func TestARenewalThatWasNotReadBackIsUnknownToTheResume(t *testing.T) {
 			if !readable {
 				want = resumeapp.Unknown
 			}
-			if launched.Outcome != want || len(check.answers) != 1 || check.answers[0].Status != capability.RecordUnknown || store.written != 1 {
+			if launched.Outcome != want || len(check.answers) != 1 || check.answers[0].Status != connector.RecordUnknown || store.written != 1 {
 				t.Fatal(launched.Outcome, check.answers, store.written)
 			}
 			idled := func() {
@@ -482,7 +482,7 @@ func TestARenewalThatWasNotReadBackIsUnknownToTheResume(t *testing.T) {
 			idled()
 			// The publication owner stays unknown after such a readback, so the
 			// second attempt is unknown too: that ends the attempts.
-			if len(check.answers) != 2 || check.answers[1].Status != capability.RecordUnknown {
+			if len(check.answers) != 2 || check.answers[1].Status != connector.RecordUnknown {
 				t.Fatal(check.answers)
 			}
 			seen, err := resume.View(ctx, resumeapp.ViewQuery{})
@@ -506,11 +506,11 @@ func TestAnInspectionThatDoesNotEndWithdrawsNothing(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			ctx := context.Background()
 			sound, a, _ := checking(t)
-			if answer := sound.Verify(ctx, capability.ResumeVerification{WorkspaceID: workspace}); answer.Status != capability.RecordDone || !a.verified(t) {
+			if answer := sound.Verify(ctx, capability.ResumeVerification{WorkspaceID: workspace}); answer.Status != connector.RecordDone || !a.verified(t) {
 				t.Fatal(answer)
 			}
 			records := app.Folders{Settings: a.owner}
-			if marked := records.MarkUnknown(ctx, workspace); marked.Status != capability.RecordDone || !a.verified(t) {
+			if marked := records.MarkUnknown(ctx, workspace); marked.Status != connector.RecordDone || !a.verified(t) {
 				t.Fatal(marked.Status, marked.Code)
 			}
 			left := losses
@@ -572,7 +572,7 @@ func (l losing) Inspect(ctx context.Context, scope capability.FolderScope) (*cap
 type unchecked struct{ capability.ResumeFolders }
 
 func (unchecked) Verify(context.Context, capability.ResumeVerification) capability.ResumeAnswer {
-	return capability.ResumeAnswer{Status: capability.RecordRefused, Code: "WORKSPACE_VERIFICATION_FAILED", Unread: true}
+	return capability.ResumeAnswer{Status: connector.RecordRefused, Code: "WORKSPACE_VERIFICATION_FAILED", Unread: true}
 }
 
 // failing is a folder whose volume stops answering when the test says so.
@@ -596,7 +596,7 @@ func TestAMeasurementThatHangsDoesNotHoldTheResume(t *testing.T) {
 	ctx := context.Background()
 	_, a, _ := checking(t)
 	records := app.Folders{Settings: a.owner}
-	if marked := records.MarkUnknown(ctx, workspace); marked.Status != capability.RecordDone {
+	if marked := records.MarkUnknown(ctx, workspace); marked.Status != connector.RecordDone {
 		t.Fatal(marked.Status, marked.Code)
 	}
 	disk := failing{hangs: &atomic.Bool{}, entered: make(chan struct{}, 1), mounted: make(chan struct{})}

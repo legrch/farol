@@ -7,7 +7,6 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
@@ -17,10 +16,10 @@ import (
 
 func TestARouteWithoutItsPartsHasNoContract(t *testing.T) {
 	for _, route := range []Route{{}, RouteOf(&execution.Route{})} {
-		if out, err := route.Contract(context.Background(), peer.TaskBinding{}, authority.List); out != nil || !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
+		if out, err := route.Contract(context.Background(), authority.Binding{}, authority.List); out != nil || !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
 			t.Fatal("contract without an issuer", err)
 		}
-		if out, err := route.Catalogue(context.Background(), peer.TaskBinding{}); out != nil || !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
+		if out, err := route.Catalogue(context.Background(), authority.Binding{}); out != nil || !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
 			t.Fatal("catalogue without an issuer", err)
 		}
 	}

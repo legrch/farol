@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
 // nextWait bounds one wait for the next item, so that the call ends by itself.
@@ -18,10 +18,10 @@ type ObserveQuery struct{ Next, Health, Polling bool }
 // Done and Report are the next item, one of them at most.
 type ObserveResult struct {
 	State   Snapshot
-	Health  *client.TunnelHealth
-	Polling *client.TunnelPolling
+	Health  *tunnel.Health
+	Polling *tunnel.Polling
 	Done    *Done
-	Report  *client.TunnelReport
+	Report  *tunnel.Report
 }
 
 // Observe answers the state, with what the caller asked for.

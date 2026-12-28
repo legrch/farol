@@ -3,6 +3,8 @@ package start
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 )
 
@@ -27,7 +29,7 @@ func (r Resumes) Start(ctx context.Context, repair, resume bool) capability.Resu
 	if err != nil {
 		// The owner answers every outcome as a result: no answer says nothing
 		// about what was sent.
-		return capability.ResumeAnswer{Status: capability.RecordUnknown, Code: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN"}
+		return capability.ResumeAnswer{Status: connector.RecordUnknown, Code: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN"}
 	}
 	return capability.ResumeAnswer{Status: result.Status, Code: result.Code}
 }
@@ -36,7 +38,7 @@ func (r Resumes) Start(ctx context.Context, repair, resume bool) capability.Resu
 func (r Resumes) Stop(ctx context.Context) capability.ResumeAnswer {
 	result, err := r.Owner.Drain(ctx, DrainCommand{})
 	if err != nil {
-		return capability.ResumeAnswer{Status: capability.RecordUnknown, Code: "CONNECTOR_STOP_UNCONFIRMED"}
+		return capability.ResumeAnswer{Status: connector.RecordUnknown, Code: "CONNECTOR_STOP_UNCONFIRMED"}
 	}
 	return capability.ResumeAnswer{Status: result.Status, Code: result.Code}
 }

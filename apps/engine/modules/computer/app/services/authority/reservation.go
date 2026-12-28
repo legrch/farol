@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
 )
@@ -103,8 +105,8 @@ var (
 )
 
 // ReserveKeyChange takes the reservation and the connector's slot.
-func (r Reservation) ReserveKeyChange(ctx context.Context) (func(), capability.Recorded) {
-	refused := capability.Recorded{Status: capability.RecordRefused, Code: codeTransition}
+func (r Reservation) ReserveKeyChange(ctx context.Context) (func(), connector.Recorded) {
+	refused := connector.Recorded{Status: connector.RecordRefused, Code: codeTransition}
 	if r.Authority == nil {
 		return nil, refused
 	}
@@ -113,7 +115,7 @@ func (r Reservation) ReserveKeyChange(ctx context.Context) (func(), capability.R
 		// Nothing was asked of the key or the settings.
 		return nil, refused
 	}
-	return result.Release, capability.Recorded{Status: result.Status, Code: result.Code, Document: result.Document}
+	return result.Release, connector.Recorded{Status: result.Status, Code: result.Code, Document: result.Document}
 }
 
 // HoldSettled takes the reservation and the connector's slot, as a change of

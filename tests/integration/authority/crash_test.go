@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
@@ -97,7 +99,7 @@ type marked struct {
 	f *fuse
 }
 
-func (m marked) BeginStop(ctx context.Context) (capability.StartRevision, error) {
+func (m marked) BeginStop(ctx context.Context) (connector.StartRevision, error) {
 	revision, err := m.Launch.BeginStop(ctx)
 	m.f.after("lifecycle:begin")
 	return revision, err
@@ -107,7 +109,7 @@ func (m marked) WaitForStop(ctx context.Context) error {
 	m.f.after("lifecycle:wait")
 	return err
 }
-func (m marked) ConfirmStop(ctx context.Context, seen capability.StartRevision) error {
+func (m marked) ConfirmStop(ctx context.Context, seen connector.StartRevision) error {
 	err := m.Launch.ConfirmStop(ctx, seen)
 	m.f.after("lifecycle:confirm")
 	return err
@@ -140,7 +142,7 @@ type closable struct {
 	f *fuse
 }
 
-func (c closable) Close(context.Context, capability.CloseOrder) (capability.SessionClosure, error) {
+func (c closable) Close(context.Context, capability.CloseOrder) (connector.Closure, error) {
 	closure, err := c.d.close()
 	c.f.after("connector:close")
 	return closure, err
@@ -250,9 +252,9 @@ func run(t *testing.T, s *service.Service, f *fuse, text string) (result *servic
 		}
 	}()
 	result, err = s.Change(context.Background(), service.ChangeCommand{Command: command,
-		Apply: func(context.Context) (capability.Recorded, error) {
+		Apply: func(context.Context) (connector.Recorded, error) {
 			f.after("apply")
-			return capability.Recorded{Status: capability.RecordDone}, nil
+			return connector.Recorded{Status: connector.RecordDone}, nil
 		}})
 	must(t, err)
 	return result, false

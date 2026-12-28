@@ -22,8 +22,8 @@ func TestARunningConnectorIsStoppedUnderBothHoldsAndRecorded(t *testing.T) {
 
 func TestAnUnconfirmedStopRecordsNothingAndIsNotRepeated(t *testing.T) {
 	for name, answer := range map[string]capability.ResumeAnswer{
-		"unknown":                 {Status: capability.RecordUnknown},
-		"done and not successful": {Status: capability.RecordDone, Code: "CONNECTOR_STOP_UNCONFIRMED"},
+		"unknown":                 {Status: connector.RecordUnknown},
+		"done and not successful": {Status: connector.RecordDone, Code: "CONNECTOR_STOP_UNCONFIRMED"},
 		"no class":                {},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -51,7 +51,7 @@ func TestARefusedDrainIsAWaitAndNotAnUnconfirmedStop(t *testing.T) {
 	pending := true
 	w.stop = func() capability.ResumeAnswer {
 		if pending {
-			return capability.ResumeAnswer{Status: capability.RecordRefused, Code: "AUTHORITY_CHANGE_IN_PROGRESS"}
+			return capability.ResumeAnswer{Status: connector.RecordRefused, Code: "AUTHORITY_CHANGE_IN_PROGRESS"}
 		}
 		return stopped
 	}
@@ -71,7 +71,7 @@ func TestARefusedDrainIsAWaitAndNotAnUnconfirmedStop(t *testing.T) {
 
 func TestARefusedRecordIsAFailedAttemptAndNotAStopToRepeat(t *testing.T) {
 	w := compose(t, marked(ready()))
-	w.state.Running, w.recorded = true, capability.RecordRefused
+	w.state.Running, w.recorded = true, connector.RecordRefused
 	if got := w.launch(); got != CheckFailed || w.view() != connector.CheckingFolder {
 		t.Fatal(got, w.view())
 	}

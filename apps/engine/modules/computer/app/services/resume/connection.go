@@ -64,7 +64,7 @@ func (r Connection) GivesBack() connector.Refusal {
 }
 
 // Stopped ends one Stop.
-func (r Connection) Stopped(record capability.StopRecord) {
+func (r Connection) Stopped(record connector.StopRecord) {
 	_, _ = r.Owner.Stopped(context.Background(), StoppedCommand{Record: record})
 }
 

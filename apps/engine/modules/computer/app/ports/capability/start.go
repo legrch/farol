@@ -4,6 +4,8 @@ import (
 	"context"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -23,12 +25,12 @@ type StartRecords interface {
 	Current(context.Context) *document.Object
 	// Withheld reports that nothing is served until the owner's next change.
 	Withheld(context.Context) bool
-	Stopped(context.Context, connector.Stop, time.Time) Recorded
-	Runtime(context.Context, connector.RuntimeObservation, time.Time) Recorded
-	Challenge(context.Context, connector.ChallengeRequest, time.Time) Recorded
-	CredentialMissing(context.Context) Recorded
-	App(context.Context, connector.AppSelection) Recorded
-	Client(context.Context, connector.ClientSelection, time.Time) Recorded
+	Stopped(context.Context, connector.Stop, time.Time) connector.Recorded
+	Runtime(context.Context, connector.RuntimeObservation, time.Time) connector.Recorded
+	Challenge(context.Context, connector.ChallengeRequest, time.Time) connector.Recorded
+	CredentialMissing(context.Context) connector.Recorded
+	App(context.Context, connector.AppSelection) connector.Recorded
+	Client(context.Context, connector.ClientSelection, time.Time) connector.Recorded
 }
 
 // StartReservation is the owner of a change of the authority as a start asks
@@ -69,13 +71,6 @@ type StartStops interface {
 	ForgetReleasedStop(context.Context) error
 }
 
-// StartRevision orders what the lifecycle owner is asked against its Stops: the
-// owner's lifetime and the number of its newest Stop.
-type StartRevision struct {
-	Lifetime string
-	Stop     int
-}
-
 // CodeStartLimit refuses a start for the number of them made lately: time alone
 // helps. A recovery it refuses has already stopped and recorded the lost
 // connector: only the new start is not sent. It is no rule's answer of
@@ -87,16 +82,16 @@ const CodeStartLimit = "CONNECTOR_START_LIMIT"
 // refused once it is not the current one, so neither speaks over a newer Stop.
 type StartLifecycle interface {
 	// Revision is the current one.
-	Revision(context.Context) (StartRevision, error)
+	Revision(context.Context) (connector.StartRevision, error)
 	// Prepare admits the launch contract of that digest. A refused one leaves the
 	// stop marker as it is.
-	Prepare(ctx context.Context, digest string, seen StartRevision) error
+	Prepare(ctx context.Context, digest string, seen connector.StartRevision) error
 	// HasUnconfirmedStop reports a stop that was asked for and never confirmed.
 	HasUnconfirmedStop(context.Context) (bool, error)
 	// BeginStop answers the revision of its Stop.
-	BeginStop(context.Context) (StartRevision, error)
+	BeginStop(context.Context) (connector.StartRevision, error)
 	WaitForStop(context.Context) error
-	ConfirmStop(ctx context.Context, seen StartRevision) error
+	ConfirmStop(ctx context.Context, seen connector.StartRevision) error
 }
 
 // OpenRequest asks for one connector session.
@@ -111,18 +106,6 @@ type OpenRequest struct {
 
 // Opened is the launch contract of an opened session.
 type Opened struct{ LaunchFile, LaunchSHA256 string }
-
-// SessionClosure is the acknowledgement of one close of the session. Closed is
-// false where nothing was closed; the rest then says nothing.
-type SessionClosure struct {
-	Closed  bool
-	Binding connector.Binding
-	// Recovery is the receipt's own word on what may be opened next.
-	Recovery string
-	// OperationID names this close and Digest is that of its reply, which the
-	// original stop's journal compares.
-	OperationID, Digest string
-}
 
 // CloseOrder says why a session is closed, and the parent operation id where it
 // is closed under an original stop.
@@ -150,19 +133,19 @@ type StartSession interface {
 	// Close closes the session. Nothing open is no error, but refuses an order
 	// under an original stop, with nothing sent. A close of unknown outcome is
 	// never sent again.
-	Close(context.Context, CloseOrder) (SessionClosure, error)
+	Close(context.Context, CloseOrder) (connector.Closure, error)
 }
 
 // StartTunnel is the tunnel client as a start runs it.
 type StartTunnel interface {
-	Probe(context.Context, client.TunnelSelection) (*client.TunnelProbed, error)
-	Verify(context.Context, client.TunnelExecutable) error
+	Probe(context.Context, tunnel.Selection) (*tunnel.Probed, error)
+	Verify(context.Context, tunnel.Executable) error
 	Configure(context.Context, client.TunnelConfiguration) error
 	Doctor(context.Context, client.TunnelDoctor) error
 	Start(context.Context, client.TunnelStart) (*client.TunnelStarted, error)
 	Stop() error
 	Closing(bool)
-	State() client.TunnelState
+	State() tunnel.State
 }
 
 // StartSamples takes one passive sample of the running transport and judges it.

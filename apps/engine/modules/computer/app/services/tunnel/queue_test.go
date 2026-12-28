@@ -5,7 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+
 	"github.com/legrch/farol/pkg/clock"
 )
 
@@ -14,7 +15,7 @@ func TestQueueGivesItemsInOrderAndOnce(t *testing.T) {
 	if got := q.take(context.Background(), time.Millisecond); got != (item{}) {
 		t.Fatal("an item from an empty queue", got)
 	}
-	first, second := &Done{Job: 1}, &client.TunnelReport{Source: "connector-tunnel"}
+	first, second := &Done{Job: 1}, &tunnel.Report{Source: "connector-tunnel"}
 	q.push(item{done: first})
 	q.push(item{report: second})
 	for _, want := range []item{{done: first}, {report: second}, {}} {

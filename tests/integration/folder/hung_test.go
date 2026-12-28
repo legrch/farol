@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	authorityowner "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
@@ -75,7 +77,7 @@ func (quiet) Status(context.Context) (journal.StopLedger, error) {
 	return journal.StopLedger{}, nil
 }
 func (quiet) Missed(context.Context) {}
-func (quiet) Stop(context.Context, capability.StoppedPublication) (capability.Recorded, journal.StopSettingsReceipt) {
+func (quiet) Stop(context.Context, capability.StoppedPublication) (connector.Recorded, journal.StopSettingsReceipt) {
 	panic("nothing runs that a change would stop")
 }
 
@@ -96,7 +98,7 @@ func TestAFolderIsRemovedWhileItsCheckHangs(t *testing.T) {
 	must(t, err)
 	added := records.Add(ctx, settings.AddCommand{WorkspaceID: hungFolder, Root: root, Label: "Work",
 		Home: home, Access: authority.ReadAccess, RootIdentity: &measured})
-	if added.Status != capability.RecordDone {
+	if added.Status != connector.RecordDone {
 		t.Fatal(added.Status, added.Code)
 	}
 

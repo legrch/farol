@@ -10,10 +10,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+
 	"connectrpc.com/connect/v2"
+	"github.com/legrch/netgex/rpc"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
@@ -27,7 +30,6 @@ import (
 	"github.com/legrch/farol/pkg/envelope"
 	fakes "github.com/legrch/farol/pkg/fake"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
 )
 
 // An invented value in the shape of a key: no account accepts it.
@@ -88,7 +90,7 @@ type routed struct {
 	keys    *keyFile
 	claimed claimFiles
 	owned   *reservation
-	tunnel  *client.TunnelState
+	tunnel  *tunnel.State
 	// reads counts the answers: each reads the settings state once.
 	reads *int
 	// lost is what a read of the settings state fails with.
@@ -102,13 +104,13 @@ type reservation struct {
 	asked int
 }
 
-func (r *reservation) ReserveKeyChange(context.Context) (func(), capability.Recorded) {
+func (r *reservation) ReserveKeyChange(context.Context) (func(), connector.Recorded) {
 	r.asked++
 	if r.taken {
-		return nil, capability.Recorded{Status: capability.RecordRefused, Code: "AUTHORITY_CHANGE_IN_PROGRESS"}
+		return nil, connector.Recorded{Status: connector.RecordRefused, Code: "AUTHORITY_CHANGE_IN_PROGRESS"}
 	}
 	r.taken = true
-	return func() { r.taken = false }, capability.Recorded{}
+	return func() { r.taken = false }, connector.Recorded{}
 }
 
 func route(t *testing.T) routed {
@@ -121,10 +123,10 @@ func route(t *testing.T) routed {
 func over(t *testing.T, records app.Credentials, proofs capability.VerificationProofs) routed {
 	t.Helper()
 	keys, claimed, ids, owned, reads, lost := &keyFile{}, claimFiles{}, fence.New(), &reservation{}, new(int), new(error)
-	tunnel := new(client.TunnelState)
+	told := new(tunnel.State)
 	custody := service.New(service.Dependencies{
 		Authority: owned, Records: records, Keys: keys, Claims: claimed,
-		Process: start.Process{Tunnel: func() client.TunnelState { return *tunnel }, Starts: starts{},
+		Process: start.Process{Tunnel: func() tunnel.State { return *told }, Starts: starts{},
 			Left: func(context.Context) error { return nil }},
 		Proofs: proofs, BuildID: strings.Repeat("a", 64),
 		Now: time.Now, Timers: &fakes.Timers{}, NewID: func() string { return "00000000-0000-4000-8000-000000000002" },
@@ -143,7 +145,7 @@ func over(t *testing.T, records app.Credentials, proofs capability.VerificationP
 		t.Fatal(err)
 	}
 	methods := Methods(opened, ids.Claim)
-	return routed{t: t, server: typed, methods: methods, keys: keys, claimed: claimed, owned: owned, tunnel: tunnel, reads: reads, lost: lost}
+	return routed{t: t, server: typed, methods: methods, keys: keys, claimed: claimed, owned: owned, tunnel: told, reads: reads, lost: lost}
 }
 
 func (r routed) call(method, operation string, body any) (*envelope.Outcome, wire.ComputerCustodyAnswer) {

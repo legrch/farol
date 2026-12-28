@@ -10,6 +10,8 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+
 	"golang.org/x/sys/unix"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
@@ -31,7 +33,7 @@ var (
 
 // Verify confirms that the path is the canonical selected file with the
 // selected digest. It runs nothing.
-func (s *Supervisor) Verify(_ context.Context, selected client.TunnelExecutable) error {
+func (s *Supervisor) Verify(_ context.Context, selected tunnel.Executable) error {
 	return verifyExecutable(selected)
 }
 
@@ -41,7 +43,7 @@ type Programs struct{}
 var _ client.TunnelPrograms = Programs{}
 
 // Named is the canonical path and the digest of the file at an absolute path.
-func (Programs) Named(path string) (*client.TunnelExecutable, error) {
+func (Programs) Named(path string) (*tunnel.Executable, error) {
 	if !absolute(path) {
 		return nil, errSelectionInvalid
 	}
@@ -49,10 +51,10 @@ func (Programs) Named(path string) (*client.TunnelExecutable, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &client.TunnelExecutable{Path: canonical, SHA256: digest}, nil
+	return &tunnel.Executable{Path: canonical, SHA256: digest}, nil
 }
 
-func verifyExecutable(selected client.TunnelExecutable) error {
+func verifyExecutable(selected tunnel.Executable) error {
 	if !digest.Valid(selected.SHA256) || !absolute(selected.Path) {
 		return errSelectionInvalid
 	}

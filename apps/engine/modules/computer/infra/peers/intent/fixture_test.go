@@ -4,8 +4,9 @@ import (
 	"context"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 )
 
 func TestFixtureReplacesTheGrantOfOneAccount(t *testing.T) {
@@ -27,7 +28,7 @@ func TestFixtureReplacesTheGrantOfOneAccount(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		return current.WithCurrent(ctx, func(*peer.TaskBinding) error { return nil })
+		return current.WithCurrent(ctx, func(*authority.Binding) error { return nil })
 	}
 	if err := disclose(); err != nil || inspected != 1 {
 		t.Fatal(err)

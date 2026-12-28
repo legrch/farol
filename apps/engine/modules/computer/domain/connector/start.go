@@ -239,3 +239,10 @@ func Drained(settings Settings) bool {
 	runtime := settings.Connector.Runtime
 	return runtime != nil && runtime.State == RuntimeUnreachable && drained(settings)
 }
+
+// StartRevision orders what the lifecycle owner is asked against its Stops: the
+// owner's lifetime and the number of its newest Stop.
+type StartRevision struct {
+	Lifetime string
+	Stop     int
+}

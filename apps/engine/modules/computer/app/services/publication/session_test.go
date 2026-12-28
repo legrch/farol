@@ -10,7 +10,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -38,7 +37,7 @@ type renewalOwner struct {
 	seen *[]string
 }
 
-func (o renewalOwner) WithCurrent(context.Context, func(*peer.TaskBinding) error) error {
+func (o renewalOwner) WithCurrent(context.Context, func(*authority.Binding) error) error {
 	*o.seen = append(*o.seen, o.name)
 	return errors.New("refused by " + o.name)
 }

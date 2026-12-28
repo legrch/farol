@@ -7,7 +7,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
@@ -56,7 +55,7 @@ func TestGuardAndStartUseTheSlotParts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	parts, guard := c.Guard(repo.ConnectorHost{}, domain.Publication{}, 1)
+	parts, guard := c.Guard(domain.Host{}, domain.Publication{}, 1)
 	if parts.Guard == nil || guard != capability.ConnectorRevocation(parts.Guard) || !parts.Guard.Joins(c.Dependencies.Publications) {
 		t.Fatal("guard of another root")
 	}

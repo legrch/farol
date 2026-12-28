@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
+	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
@@ -88,9 +88,9 @@ func newVerificationFixture(t *testing.T) verificationFixture {
 	return verificationFixture{fixture: f, gate: g, io: j}
 }
 
-func (f verificationFixture) observation() capability.ConnectorVerification {
-	return capability.ConnectorVerification{Host: f.launch.Host,
-		Binding:         peer.TaskBinding{Identity: f.launch.Admission.Identity, ParticipantID: f.launch.Participant.ParticipantID, TurnID: f.launch.TurnCorrelation},
+func (f verificationFixture) observation() connectordomain.ConnectorVerification {
+	return connectordomain.ConnectorVerification{Host: f.launch.Host,
+		Binding:         authority.Binding{Identity: f.launch.Admission.Identity, ParticipantID: f.launch.Participant.ParticipantID, TurnID: f.launch.TurnCorrelation},
 		ChallengeDigest: f.launch.VerificationChallenge, WorkspaceID: "work", CallID: "go-list-call", EntryCount: 2}
 }
 
@@ -183,28 +183,28 @@ func TestConnectorVerificationExactProof(t *testing.T) {
 func TestConnectorVerificationCrossedFields(t *testing.T) {
 	for _, test := range []struct {
 		name string
-		edit func(*capability.ConnectorVerification)
+		edit func(*connectordomain.ConnectorVerification)
 	}{
-		{"profile", func(v *capability.ConnectorVerification) { v.Host.ProfileID += "-other" }},
-		{"backend", func(v *capability.ConnectorVerification) { v.Host.BackendGeneration += "-other" }},
-		{"build", func(v *capability.ConnectorVerification) { v.Host.BuildID += "-other" }},
-		{"runtime", func(v *capability.ConnectorVerification) { v.Host.RuntimeID += "-other" }},
-		{"launch digest", func(v *capability.ConnectorVerification) { v.Host.LaunchDigest += "-other" }},
-		{"connector generation", func(v *capability.ConnectorVerification) { v.Host.ConnectorGeneration++ }},
-		{"owner", func(v *capability.ConnectorVerification) { v.Binding.OwnerID += "-other" }},
-		{"session", func(v *capability.ConnectorVerification) { v.Binding.SessionID += "-other" }},
-		{"task", func(v *capability.ConnectorVerification) { v.Binding.TaskID += "-other" }},
-		{"epoch", func(v *capability.ConnectorVerification) { v.Binding.TaskEpoch++ }},
-		{"participant", func(v *capability.ConnectorVerification) { v.Binding.ParticipantID += "-other" }},
-		{"turn", func(v *capability.ConnectorVerification) { v.Binding.TurnID += "-other" }},
-		{"digest", func(v *capability.ConnectorVerification) { v.ChallengeDigest[0]++ }},
-		{"zero digest", func(v *capability.ConnectorVerification) { v.ChallengeDigest = [32]byte{} }},
-		{"workspace", func(v *capability.ConnectorVerification) { v.WorkspaceID = "unknown" }},
-		{"approval without admission", func(v *capability.ConnectorVerification) { v.WorkspaceID = "approved-only" }},
-		{"empty workspace", func(v *capability.ConnectorVerification) { v.WorkspaceID = "" }},
-		{"empty call", func(v *capability.ConnectorVerification) { v.CallID = "" }},
-		{"count", func(v *capability.ConnectorVerification) { v.EntryCount = 501 }},
-		{"maximum count", func(v *capability.ConnectorVerification) { v.EntryCount = ^uint32(0) }},
+		{"profile", func(v *connectordomain.ConnectorVerification) { v.Host.ProfileID += "-other" }},
+		{"backend", func(v *connectordomain.ConnectorVerification) { v.Host.BackendGeneration += "-other" }},
+		{"build", func(v *connectordomain.ConnectorVerification) { v.Host.BuildID += "-other" }},
+		{"runtime", func(v *connectordomain.ConnectorVerification) { v.Host.RuntimeID += "-other" }},
+		{"launch digest", func(v *connectordomain.ConnectorVerification) { v.Host.LaunchDigest += "-other" }},
+		{"connector generation", func(v *connectordomain.ConnectorVerification) { v.Host.ConnectorGeneration++ }},
+		{"owner", func(v *connectordomain.ConnectorVerification) { v.Binding.OwnerID += "-other" }},
+		{"session", func(v *connectordomain.ConnectorVerification) { v.Binding.SessionID += "-other" }},
+		{"task", func(v *connectordomain.ConnectorVerification) { v.Binding.TaskID += "-other" }},
+		{"epoch", func(v *connectordomain.ConnectorVerification) { v.Binding.TaskEpoch++ }},
+		{"participant", func(v *connectordomain.ConnectorVerification) { v.Binding.ParticipantID += "-other" }},
+		{"turn", func(v *connectordomain.ConnectorVerification) { v.Binding.TurnID += "-other" }},
+		{"digest", func(v *connectordomain.ConnectorVerification) { v.ChallengeDigest[0]++ }},
+		{"zero digest", func(v *connectordomain.ConnectorVerification) { v.ChallengeDigest = [32]byte{} }},
+		{"workspace", func(v *connectordomain.ConnectorVerification) { v.WorkspaceID = "unknown" }},
+		{"approval without admission", func(v *connectordomain.ConnectorVerification) { v.WorkspaceID = "approved-only" }},
+		{"empty workspace", func(v *connectordomain.ConnectorVerification) { v.WorkspaceID = "" }},
+		{"empty call", func(v *connectordomain.ConnectorVerification) { v.CallID = "" }},
+		{"count", func(v *connectordomain.ConnectorVerification) { v.EntryCount = 501 }},
+		{"maximum count", func(v *connectordomain.ConnectorVerification) { v.EntryCount = ^uint32(0) }},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			f := verificationActive(t)
@@ -284,11 +284,11 @@ func TestConnectorVerificationImmutableCopyAndDuplicate(t *testing.T) {
 			t.Fatal("retained value aliased/replaced", copy, err)
 		}
 	}
-	for _, edit := range []func(*capability.ConnectorVerification){
-		func(v *capability.ConnectorVerification) { v.CallID = "competing-call" },
-		func(v *capability.ConnectorVerification) { v.EntryCount++ },
-		func(v *capability.ConnectorVerification) { v.Truncated = !v.Truncated },
-		func(v *capability.ConnectorVerification) { v.WorkspaceID = "other" },
+	for _, edit := range []func(*connectordomain.ConnectorVerification){
+		func(v *connectordomain.ConnectorVerification) { v.CallID = "competing-call" },
+		func(v *connectordomain.ConnectorVerification) { v.EntryCount++ },
+		func(v *connectordomain.ConnectorVerification) { v.Truncated = !v.Truncated },
+		func(v *connectordomain.ConnectorVerification) { v.WorkspaceID = "other" },
 	} {
 		other := original
 		edit(&other)
@@ -304,7 +304,7 @@ func TestConnectorVerificationNilAndCancellation(t *testing.T) {
 	var missing *connector.Service
 	refused(t, connector.Borrow(missing).CheckVerificationChallenge(ctx, [32]byte{1}))
 	refused(t, connector.Borrow(missing).BeginVerification(ctx, [32]byte{1}, "work", "call"))
-	refused(t, connector.Borrow(missing).RecordVerification(ctx, [32]byte{1}, capability.ConnectorVerification{}))
+	refused(t, connector.Borrow(missing).RecordVerification(ctx, [32]byte{1}, connectordomain.ConnectorVerification{}))
 	verificationRefused(t, missing, ctx)
 	for _, kind := range []string{"nil", "cancelled", "during guard"} {
 		t.Run(kind, func(t *testing.T) {
@@ -407,7 +407,7 @@ func TestConnectorVerificationPendingUnsupportedAndReconstructedOwner(t *testing
 	verificationAbsent(t, legacy.owner)
 	refused(t, connector.Borrow(legacy.owner).BeginVerification(ctx, [32]byte{}, "work", "go-list-call"))
 	refused(t, connector.Borrow(legacy.owner).CheckVerificationChallenge(ctx, [32]byte{}))
-	refused(t, connector.Borrow(legacy.owner).RecordVerification(ctx, [32]byte{}, capability.ConnectorVerification{}))
+	refused(t, connector.Borrow(legacy.owner).RecordVerification(ctx, [32]byte{}, connectordomain.ConnectorVerification{}))
 	if _, err := connector.Borrow(legacy.owner).Reconnect(ctx); err != nil {
 		t.Fatal("zero-challenge legacy reconnect changed", err)
 	}
@@ -473,7 +473,7 @@ func TestConnectorVerificationBrokenGuard(t *testing.T) {
 			t.Run(operation+"/"+kind, func(t *testing.T) {
 				f := newVerificationFixture(t)
 				broken := false
-				g := guardFunc(func(_ context.Context, _ repo.ConnectorHost, cb func(bool) error) error {
+				g := guardFunc(func(_ context.Context, _ connectordomain.Host, cb func(bool) error) error {
 					if !f.gate.held {
 						t.Fatal("guard entered without owner gate")
 					}
@@ -620,9 +620,9 @@ func TestConnectorVerificationRecordRequiresMatchingBegin(t *testing.T) {
 	refused(t, connector.Borrow(f.owner).RecordVerification(ctx, v.ChallengeDigest, v))
 	verificationAbsent(t, f.owner)
 	verificationBegin(t, f)
-	for _, edit := range []func(*capability.ConnectorVerification){
-		func(out *capability.ConnectorVerification) { out.WorkspaceID = "other" },
-		func(out *capability.ConnectorVerification) { out.CallID = "another-call" },
+	for _, edit := range []func(*connectordomain.ConnectorVerification){
+		func(out *connectordomain.ConnectorVerification) { out.WorkspaceID = "other" },
+		func(out *connectordomain.ConnectorVerification) { out.CallID = "another-call" },
 	} {
 		other := v
 		edit(&other)
@@ -668,7 +668,7 @@ func catalogueVerificationActive(t *testing.T) verificationFixture {
 	return f
 }
 
-func catalogueObservation(f verificationFixture) capability.ConnectorVerification {
+func catalogueObservation(f verificationFixture) connectordomain.ConnectorVerification {
 	v := f.observation()
 	v.Catalogue, v.WorkspaceID, v.EntryCount = true, "", 0
 	return v
@@ -706,15 +706,15 @@ func TestEmptyCatalogueVerificationHasDistinctProofAndOneAttempt(t *testing.T) {
 }
 
 func TestCatalogueVerificationRejectsCrossedAndNonemptyProof(t *testing.T) {
-	for name, change := range map[string]func(*capability.ConnectorVerification){
-		"workspace proof": func(v *capability.ConnectorVerification) { v.Catalogue = false },
-		"workspace id":    func(v *capability.ConnectorVerification) { v.WorkspaceID = "work" },
-		"count":           func(v *capability.ConnectorVerification) { v.EntryCount = 1 },
-		"truncated":       func(v *capability.ConnectorVerification) { v.Truncated = true },
-		"call":            func(v *capability.ConnectorVerification) { v.CallID = "other" },
-		"challenge":       func(v *capability.ConnectorVerification) { v.ChallengeDigest[0]++ },
-		"host":            func(v *capability.ConnectorVerification) { v.Host.RuntimeID = "other" },
-		"binding":         func(v *capability.ConnectorVerification) { v.Binding.TurnID = "other" },
+	for name, change := range map[string]func(*connectordomain.ConnectorVerification){
+		"workspace proof": func(v *connectordomain.ConnectorVerification) { v.Catalogue = false },
+		"workspace id":    func(v *connectordomain.ConnectorVerification) { v.WorkspaceID = "work" },
+		"count":           func(v *connectordomain.ConnectorVerification) { v.EntryCount = 1 },
+		"truncated":       func(v *connectordomain.ConnectorVerification) { v.Truncated = true },
+		"call":            func(v *connectordomain.ConnectorVerification) { v.CallID = "other" },
+		"challenge":       func(v *connectordomain.ConnectorVerification) { v.ChallengeDigest[0]++ },
+		"host":            func(v *connectordomain.ConnectorVerification) { v.Host.RuntimeID = "other" },
+		"binding":         func(v *connectordomain.ConnectorVerification) { v.Binding.TurnID = "other" },
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := catalogueVerificationActive(t)

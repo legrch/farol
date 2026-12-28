@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 	markers "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
@@ -36,7 +38,7 @@ func lifetimes(t *testing.T) (first, second Launch) {
 	return owner(), owner()
 }
 
-func begin(t *testing.T, o Launch) capability.StartRevision {
+func begin(t *testing.T, o Launch) connector.StartRevision {
 	t.Helper()
 	revision, err := o.BeginStop(context.Background())
 	if err != nil {

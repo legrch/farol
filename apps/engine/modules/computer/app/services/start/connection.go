@@ -14,12 +14,12 @@ type Connection struct{ Owner *Service }
 var _ capability.ConnectionStarts = Connection{}
 
 // State answers from memory. One that does not answer is taken as open.
-func (s Connection) State() capability.ConnectionState {
+func (s Connection) State() connector.Process {
 	held, err := s.Owner.State(context.Background(), StateQuery{})
 	if err != nil {
-		return capability.ConnectionState{Unresolved: true}
+		return connector.Process{Unresolved: true}
 	}
-	return capability.ConnectionState{Running: held.Running, Unresolved: held.Unresolved, Starting: held.Starting,
+	return connector.Process{Running: held.Running, Unresolved: held.Unresolved, Starting: held.Starting,
 		Recovering: held.Recovering,
 		Runtime:    held.RuntimeGeneration, Session: held.Session, KeepsStopping: held.KeepsStopping, Restarts: held.Restarts}
 }
@@ -39,7 +39,7 @@ func answered(outcome Outcome) capability.ConnectionAnswer {
 // silent is an owner that answered nothing: no answer says nothing about what was
 // sent.
 func silent(code connector.Refusal) capability.ConnectionAnswer {
-	return capability.ConnectionAnswer{Status: capability.RecordUnknown, Code: string(code)}
+	return capability.ConnectionAnswer{Status: connector.RecordUnknown, Code: string(code)}
 }
 
 // Start runs one start or repair.

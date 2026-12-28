@@ -3,18 +3,8 @@ package capability
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
-
-// ConnectorExecutionCeiling is an independent copy of the original verified
-// publication seal. Exporting it does not grant liveness. Trusted root maps it to
-// execution's constructor DTO once and retains that issuer with this exact owner.
-// Subsequent operations and final disclosure still pass peer.CurrentTaskAdmission.
-type ConnectorExecutionCeiling struct {
-	Participant authority.Participant
-	Approval    authority.Approval
-}
 
 // CurrentConnectorGuard is mandatory, root-selected and synchronous; its entry
 // performs no IO. It serializes host/settings fences with inspect exactly once.
@@ -29,5 +19,5 @@ type ConnectorExecutionCeiling struct {
 // or the connector owner. Neither inspect nor the guard may reenter these owners.
 // Authentication, physical host qualification and shutdown remain root duties.
 type CurrentConnectorGuard interface {
-	WithConnectorCurrent(context.Context, repo.ConnectorHost, func(bool) error) error
+	WithConnectorCurrent(context.Context, connector.Host, func(bool) error) error
 }

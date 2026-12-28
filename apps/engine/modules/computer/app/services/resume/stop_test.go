@@ -64,7 +64,7 @@ func TestStopCancelsTheStartAndWaitsForItsEnd(t *testing.T) {
 		close(entered)
 		<-ctx.Done()
 		<-leave
-		return capability.ResumeAnswer{Status: capability.RecordUnknown}
+		return capability.ResumeAnswer{Status: connector.RecordUnknown}
 	}
 	launched := make(chan Outcome)
 	go func() { launched <- w.launch() }()
@@ -222,7 +222,7 @@ func TestAStopDuringTheFirstQuestionOfATurnRefusesItsStart(t *testing.T) {
 }
 
 // told ends an owner's Stop and says what the settings took of it.
-func (w *world) told(record capability.StopRecord) {
+func (w *world) told(record connector.StopRecord) {
 	w.t.Helper()
 	w.stopTaken()
 	if _, err := w.service.Stopped(context.Background(), StoppedCommand{Record: record}); err != nil {
@@ -257,13 +257,13 @@ func TestAStopThatWasNotSavedHoldsEveryStart(t *testing.T) {
 	}{
 		"held":                       {func(*world) {}, false},
 		"an update's Stop":           {func(w *world) { w.told(0) }, false},
-		"a refused Stop":             {func(w *world) { w.told(capability.StopRefused) }, false},
+		"a refused Stop":             {func(w *world) { w.told(connector.StopRefused) }, false},
 		"a start he withdrew":        {func(w *world) { w.started(gone) }, false},
 		"a start of the folder flow": {func(w *world) { w.changed(); w.givesBack() }, false},
 		"a command of the owner":     {func(w *world) { w.superseded() }, false},
 		"the owner connects":         {func(w *world) { w.started(context.Background()) }, true},
-		"the record was made":        {func(w *world) { w.told(capability.StopSaved) }, true},
-		"the next was not either":    {func(w *world) { w.told(capability.StopSaved); w.told(capability.StopUnsaved) }, false},
+		"the record was made":        {func(w *world) { w.told(connector.StopSaved) }, true},
+		"the next was not either":    {func(w *world) { w.told(connector.StopSaved); w.told(connector.StopUnsaved) }, false},
 	} {
 		for path, gives := range map[string]func(*world){
 			"a folder check": func(w *world) { w.state.Running = true; w.write(marked); w.answered() },
@@ -274,7 +274,7 @@ func TestAStopThatWasNotSavedHoldsEveryStart(t *testing.T) {
 			t.Run(name+"/"+path, func(t *testing.T) {
 				w := compose(t, ready())
 				w.launch(unsettled)
-				w.told(capability.StopUnsaved)
+				w.told(connector.StopUnsaved)
 				row.since(w)
 				w.events()
 				gives(w)
@@ -294,7 +294,7 @@ func TestAStopThatWasNotSavedHoldsEveryStart(t *testing.T) {
 func TestAHeldConnectionIsNotSaidToComeBack(t *testing.T) {
 	w := compose(t, ready())
 	w.launch(unsettled)
-	w.told(capability.StopUnsaved)
+	w.told(connector.StopUnsaved)
 	w.set(func() { w.taken["slot"] = true })
 	w.write(marked)
 	w.answered()
@@ -333,15 +333,15 @@ func TestOnlyWhatAChangeEndedIsGivenBackToTheFolderFlow(t *testing.T) {
 		"a change":                    {func(w *world) { w.changed() }, ""},
 		"used up":                     {func(w *world) { w.changed(); w.givesBack() }, none},
 		"a second change":             {func(w *world) { w.changed(); w.givesBack(); w.changed() }, ""},
-		"his Stop after it, saved":    {func(w *world) { w.changed(); w.told(capability.StopSaved) }, his},
-		"his Stop after it, unsaved":  {func(w *world) { w.changed(); w.told(capability.StopUnsaved) }, his},
-		"his Stop after it, refused":  {func(w *world) { w.changed(); w.told(capability.StopRefused) }, his},
-		"his Stop before it":          {func(w *world) { w.told(capability.StopSaved); w.changed() }, his},
+		"his Stop after it, saved":    {func(w *world) { w.changed(); w.told(connector.StopSaved) }, his},
+		"his Stop after it, unsaved":  {func(w *world) { w.changed(); w.told(connector.StopUnsaved) }, his},
+		"his Stop after it, refused":  {func(w *world) { w.changed(); w.told(connector.StopRefused) }, his},
+		"his Stop before it":          {func(w *world) { w.told(connector.StopSaved); w.changed() }, his},
 		"a Stop that is not his":      {func(w *world) { w.changed(); w.told(0) }, ""},
 		"a Stop under way":            {func(w *world) { w.changed(); w.stopTaken() }, none},
 		"he connected":                {func(w *world) { w.changed(); w.started(context.Background()) }, none},
-		"he connected, then a change": {func(w *world) { w.told(capability.StopSaved); w.started(context.Background()); w.changed() }, ""},
-		"a Connect that he withdrew":  {func(w *world) { w.told(capability.StopSaved); w.started(gone); w.changed() }, his},
+		"he connected, then a change": {func(w *world) { w.told(connector.StopSaved); w.started(context.Background()); w.changed() }, ""},
+		"a Connect that he withdrew":  {func(w *world) { w.told(connector.StopSaved); w.started(gone); w.changed() }, his},
 		"Quit":                        {func(w *world) { w.changed(); _, _ = w.service.Close(context.Background(), CloseCommand{}) }, none},
 	} {
 		t.Run(name, func(t *testing.T) {

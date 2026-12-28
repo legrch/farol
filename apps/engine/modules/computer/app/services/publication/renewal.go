@@ -8,7 +8,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
@@ -311,7 +310,7 @@ func (s *Service) refresh(ctx context.Context, scope *Renewal, poll bool, out *R
 // needs no Store access and keeps the same order.
 func (s *Service) withRenewalCurrent(ctx context.Context, scope *Renewal, inspect func() error) error {
 	if scope != nil {
-		return scope.Owner.WithCurrent(ctx, func(binding *peer.TaskBinding) error {
+		return scope.Owner.WithCurrent(ctx, func(binding *authority.Binding) error {
 			// The concrete host guard holds F and R here; never take them again.
 			id := s.identity()
 			if binding == nil || s.unknown || s.withdrawing || s.renewal != scope || s.known == nil ||

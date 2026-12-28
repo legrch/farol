@@ -3,7 +3,6 @@ package connection
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
@@ -24,7 +23,7 @@ func (s *Server) Connect(ctx context.Context, in *computerv1.ConnectorConnect) (
 		command.Key, in.Key = &key, nil
 	}
 	if named := in.GetRecovery(); named != nil {
-		command.Recovery = &capability.KeyRecovery{Generation: named.GetGeneration(), Revision: named.GetRevision(), TunnelID: named.TunnelId}
+		command.Recovery = &connector.KeyRecovery{Generation: named.GetGeneration(), Revision: named.GetRevision(), TunnelID: named.TunnelId}
 	}
 	result, err := s.owner.Connect(ctx, command)
 	if err != nil {

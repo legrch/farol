@@ -29,12 +29,12 @@ import (
 )
 
 // Status is what became of one command.
-type Status = capability.RecordStatus
+type Status = connector.RecordStatus
 
 const (
-	Done    = capability.RecordDone
-	Refused = capability.RecordRefused
-	Unknown = capability.RecordUnknown
+	Done    = connector.RecordDone
+	Refused = connector.RecordRefused
+	Unknown = connector.RecordUnknown
 )
 
 // The codes of the answers that no connector rule spells.
@@ -58,10 +58,10 @@ const (
 // Records is the connector record as the commands use it.
 type Records interface {
 	Current(context.Context) *document.Object
-	Stopped(context.Context, connector.Stop, time.Time) capability.Recorded
+	Stopped(context.Context, connector.Stop, time.Time) connector.Recorded
 	// Settled publishes the stop of a runtime of unknown outcome, whose tunnel
 	// client the asker knows to have ended.
-	Settled(context.Context) capability.Recorded
+	Settled(context.Context) connector.Recorded
 }
 
 // Receipts is the launch root's verification receipt as a Stop removes it.

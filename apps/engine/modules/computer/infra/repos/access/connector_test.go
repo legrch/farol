@@ -14,13 +14,16 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
+	"golang.org/x/sys/unix"
+
 	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/pkg/envelope"
-	"golang.org/x/sys/unix"
 )
 
 func TestNativeConnectorJournalUnknownCommitNeverReturnsOriginal(t *testing.T) {
@@ -822,7 +825,7 @@ func TestNativeStoreMakingRoomKeepsWhatTheHolderWorksWith(t *testing.T) {
 // currentHost is a host guard that never loses the connector.
 type currentHost struct{}
 
-func (currentHost) WithConnectorCurrent(_ context.Context, _ repo.ConnectorHost, inspect func(bool) error) error {
+func (currentHost) WithConnectorCurrent(_ context.Context, _ connector.Host, inspect func(bool) error) error {
 	return inspect(true)
 }
 

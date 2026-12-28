@@ -10,7 +10,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/fence"
@@ -71,8 +70,8 @@ type admitted struct {
 }
 
 func (a admitted) Deadline() time.Time { return a.deadline }
-func (a admitted) Binding() peer.TaskBinding {
-	return peer.TaskBinding{Identity: a.snapshot.Participant.Grant.Identity, ParticipantID: a.snapshot.Participant.ParticipantID}
+func (a admitted) Binding() authority.Binding {
+	return authority.Binding{Identity: a.snapshot.Participant.Grant.Identity, ParticipantID: a.snapshot.Participant.ParticipantID}
 }
 func (a admitted) WithSnapshot(_ context.Context, _ string, inspect func(port.AccessSnapshot) error) error {
 	return inspect(a.snapshot)

@@ -8,8 +8,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
@@ -201,8 +202,8 @@ func TestAWithdrawnReadIsToldAsAWithdrawalAndRecordsNothing(t *testing.T) {
 			w, s := newWorld(t, "stopped")
 			if step == "probe" {
 				// A shipped client that is not the saved one is probed first.
-				s.deps.Shipped = func() *client.TunnelExecutable {
-					return &client.TunnelExecutable{Path: "/shipped", SHA256: build}
+				s.deps.Shipped = func() *tunnel.Executable {
+					return &tunnel.Executable{Path: "/shipped", SHA256: build}
 				}
 			}
 			w.hooks[step] = func() {
@@ -347,8 +348,8 @@ func TestEveryEffectIsAskedAbout(t *testing.T) {
 				w, s := newWorld(t, c.document)
 				w.running = c.command.Repair
 				maps.Copy(w.answers, c.answers)
-				s.deps.Shipped = func() *client.TunnelExecutable {
-					return &client.TunnelExecutable{Path: "/shipped", SHA256: build}
+				s.deps.Shipped = func() *tunnel.Executable {
+					return &tunnel.Executable{Path: "/shipped", SHA256: build}
 				}
 				return w, s
 			}
@@ -455,7 +456,7 @@ func TestAWithdrawnStartOfUnknownEndIsSettledByTheStop(t *testing.T) {
 				t.Fatal(repair.Status, repair.Code)
 			}
 			clear(w.answers)
-			if _, end := s.halt(context.Background(), connector.EndedByLoss, new(capability.StartRevision)); end != haltConfirmed {
+			if _, end := s.halt(context.Background(), connector.EndedByLoss, new(connector.StartRevision)); end != haltConfirmed {
 				t.Fatal("the stop was not confirmed", w.calls())
 			}
 			if next := run(t, w.service(), StartCommand{}); next.Status != Done {
@@ -553,7 +554,7 @@ func TestANewerStopOutranksThePreparation(t *testing.T) {
 	w.running, w.stops = true, 4
 	outcome := run(t, s, StartCommand{Repair: true})
 	// The repair's own Stop is counted.
-	if outcome.Status != Done || w.prepared != (capability.StartRevision{Lifetime: "host", Stop: 5}) {
+	if outcome.Status != Done || w.prepared != (connector.StartRevision{Lifetime: "host", Stop: 5}) {
 		t.Fatal(outcome.Code, w.prepared)
 	}
 	for _, c := range []struct {
@@ -567,8 +568,8 @@ func TestANewerStopOutranksThePreparation(t *testing.T) {
 		for _, step := range c.steps {
 			w, s := newWorld(t, c.document)
 			w.running = c.command.Repair
-			s.deps.Shipped = func() *client.TunnelExecutable {
-				return &client.TunnelExecutable{Path: "/shipped", SHA256: build}
+			s.deps.Shipped = func() *tunnel.Executable {
+				return &tunnel.Executable{Path: "/shipped", SHA256: build}
 			}
 			asked := false
 			w.hooks[step] = func() { asked = true; w.foreign() }

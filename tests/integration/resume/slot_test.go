@@ -151,7 +151,7 @@ func TestAStartAndADrainAreRefusedWhileACheckIsUnderWay(t *testing.T) {
 		one.run(func() {
 			ran = true
 			answer := c.Start(context.Background(), false, false)
-			if answer.Status != capability.RecordRefused || answer.Code != "CONNECTOR_ALREADY_RUNNING" || around.running {
+			if answer.Status != connector.RecordRefused || answer.Code != "CONNECTOR_ALREADY_RUNNING" || around.running {
 				t.Fatal(one.name, answer.Status, answer.Code)
 			}
 			if _, ok := around.slot.Claim(); ok {
@@ -162,7 +162,7 @@ func TestAStartAndADrainAreRefusedWhileACheckIsUnderWay(t *testing.T) {
 			t.Fatal(one.name, ran, around.slot.Busy())
 		}
 	}
-	if answer := c.Start(context.Background(), false, false); answer.Status != capability.RecordDone {
+	if answer := c.Start(context.Background(), false, false); answer.Status != connector.RecordDone {
 		t.Fatal(answer.Status, answer.Code)
 	}
 }
@@ -183,7 +183,7 @@ func TestEveryCheckIsRefusedWhileAStartIsUnderWay(t *testing.T) {
 			})
 		}
 	}
-	if answer := c.Start(context.Background(), false, false); answer.Status != capability.RecordDone {
+	if answer := c.Start(context.Background(), false, false); answer.Status != connector.RecordDone {
 		t.Fatal(answer.Status, answer.Code)
 	}
 	for _, one := range all {
@@ -260,7 +260,7 @@ func TestACheckThatPanicsOrLosesItsCallerFreesTheSlot(t *testing.T) {
 	if _, _, err := owner.Prepare(ctx, "check", connectorsvc.ConnectionCheckSelection{}); !errors.Is(err, connector.ErrRefused) || around.slot.Busy() {
 		t.Fatal(err, around.slot.Busy())
 	}
-	if answer := c.Start(context.Background(), false, false); answer.Status != capability.RecordDone {
+	if answer := c.Start(context.Background(), false, false); answer.Status != connector.RecordDone {
 		t.Fatal(answer.Status, answer.Code)
 	}
 }
@@ -276,7 +276,7 @@ func TestTheResumesFolderCheckIsNotRefusedByTheResumesOwnHolds(t *testing.T) {
 		`"device": "1"`, `"device": "`+a.measured.Device+`"`, `"inode": "2"`, `"inode": "`+a.measured.Inode+`"`))
 	a.owner = records.Settings
 	folderRecords := settingssvc.Folders{Settings: a.owner}
-	if marked := folderRecords.MarkUnknown(ctx, workspace); marked.Status != capability.RecordDone {
+	if marked := folderRecords.MarkUnknown(ctx, workspace); marked.Status != connector.RecordDone {
 		t.Fatal(marked.Status, marked.Code)
 	}
 	// One owner of the holds stands behind the drain, the check and the start.
@@ -302,7 +302,7 @@ func TestTheResumesFolderCheckIsNotRefusedByTheResumesOwnHolds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(check.answers) == 0 || check.answers[0].Status != capability.RecordDone || check.answers[0].Code != "" || held == 0 || owed != "unreachable" {
+	if len(check.answers) == 0 || check.answers[0].Status != connector.RecordDone || check.answers[0].Code != "" || held == 0 || owed != "unreachable" {
 		t.Fatal(check.answers, held, owed)
 	}
 	if launched.Outcome != resumeapp.Started || !outer.running {

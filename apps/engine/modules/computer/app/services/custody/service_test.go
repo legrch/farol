@@ -53,7 +53,7 @@ func ready(t *testing.T) *document.Object {
 type fake struct {
 	document            *document.Object
 	calls               []string
-	answers             map[string]capability.RecordStatus
+	answers             map[string]connector.RecordStatus
 	sourceChanged       bool
 	stored              bool
 	key                 string
@@ -84,50 +84,50 @@ func (f *fake) Current(context.Context) *document.Object { return f.document }
 
 // change applies the rule unless an answer is scripted for the call, which
 // then leaves the document as it was.
-func (f *fake) change(call string, rule func(connector.Settings) (connector.Delta, error)) capability.Recorded {
+func (f *fake) change(call string, rule func(connector.Settings) (connector.Delta, error)) connector.Recorded {
 	f.calls = append(f.calls, call)
 	if status, scripted := f.answers[call]; scripted {
-		return capability.Recorded{Status: status, Code: "SETTINGS_WRITE_FAILED", Document: f.document, SourceChanged: f.sourceChanged}
+		return connector.Recorded{Status: status, Code: "SETTINGS_WRITE_FAILED", Document: f.document, SourceChanged: f.sourceChanged}
 	}
 	next, err := settings.Recorded(rule)(f.document)
 	if err != nil {
-		return capability.Recorded{Status: capability.RecordRefused, Code: err.Error(), Document: f.document}
+		return connector.Recorded{Status: connector.RecordRefused, Code: err.Error(), Document: f.document}
 	}
 	f.document = next
-	return capability.Recorded{Status: capability.RecordDone, Document: next}
+	return connector.Recorded{Status: connector.RecordDone, Document: next}
 }
 
-func (f *fake) BeginCredential(context.Context) capability.Recorded {
+func (f *fake) BeginCredential(context.Context) connector.Recorded {
 	return f.change("begin", connector.BeginCredential)
 }
-func (f *fake) CompleteCredential(_ context.Context, id string, generation, revision uint64) capability.Recorded {
+func (f *fake) CompleteCredential(_ context.Context, id string, generation, revision uint64) connector.Recorded {
 	return f.change("complete", func(s connector.Settings) (connector.Delta, error) {
 		return connector.CompleteCredential(s, id, generation, &revision)
 	})
 }
-func (f *fake) ReleaseCredential(_ context.Context, generation, revision uint64) capability.Recorded {
+func (f *fake) ReleaseCredential(_ context.Context, generation, revision uint64) connector.Recorded {
 	return f.change("release", func(s connector.Settings) (connector.Delta, error) {
 		return connector.ReleaseCredential(s, generation, revision)
 	})
 }
-func (f *fake) SaveCredential(_ context.Context, credential connector.Credential) capability.Recorded {
+func (f *fake) SaveCredential(_ context.Context, credential connector.Credential) connector.Recorded {
 	return f.change("credential", func(s connector.Settings) (connector.Delta, error) {
 		return connector.RecordCredential(s, credential)
 	})
 }
-func (f *fake) SaveTunnel(_ context.Context, id string) capability.Recorded {
+func (f *fake) SaveTunnel(_ context.Context, id string) connector.Recorded {
 	return f.change("tunnel", func(s connector.Settings) (connector.Delta, error) { return connector.SelectTunnel(s, id) })
 }
-func (f *fake) MarkPending(_ context.Context, scope connector.AppScope, separate *connector.SeparateScope) capability.Recorded {
+func (f *fake) MarkPending(_ context.Context, scope connector.AppScope, separate *connector.SeparateScope) connector.Recorded {
 	f.marked, f.beside = scope, separate
 	return f.change("pending", func(s connector.Settings) (connector.Delta, error) {
 		return connector.RecordPending(s, scope.RuntimeGeneration)
 	})
 }
-func (f *fake) ClearPending(_ context.Context, expected connector.PendingExpectation) capability.Recorded {
+func (f *fake) ClearPending(_ context.Context, expected connector.PendingExpectation) connector.Recorded {
 	return f.change("clear", func(s connector.Settings) (connector.Delta, error) { return connector.ClearPending(s, expected) })
 }
-func (f *fake) Attach(_ context.Context, proof connector.AttachmentProof, scope *connector.AppScope, _ time.Time) capability.Recorded {
+func (f *fake) Attach(_ context.Context, proof connector.AttachmentProof, scope *connector.AppScope, _ time.Time) connector.Recorded {
 	f.scoped = scope
 	return f.change("attach", func(s connector.Settings) (connector.Delta, error) { return connector.Attach(s, proof, "now") })
 }
@@ -162,12 +162,12 @@ func (f *fake) Claim(_ string, record []byte) error {
 }
 
 // ReserveKeyChange is the authority owner: refusal, where set, is its answer.
-func (f *fake) ReserveKeyChange(context.Context) (func(), capability.Recorded) {
+func (f *fake) ReserveKeyChange(context.Context) (func(), connector.Recorded) {
 	if f.refusal != "" {
-		return nil, capability.Recorded{Status: capability.RecordRefused, Code: f.refusal}
+		return nil, connector.Recorded{Status: connector.RecordRefused, Code: f.refusal}
 	}
 	f.reserved++
-	return func() { f.reserved-- }, capability.Recorded{Status: capability.RecordDone}
+	return func() { f.reserved-- }, connector.Recorded{Status: connector.RecordDone}
 }
 
 func (f *fake) Running(context.Context) bool    { return f.running }
@@ -193,7 +193,7 @@ func (f *fake) Proof(ctx context.Context) (*capability.VerificationProof, error)
 }
 
 func service(t *testing.T) (*Service, *fake) {
-	f := &fake{document: ready(t), answers: map[string]capability.RecordStatus{}, stored: true, key: firstKey}
+	f := &fake{document: ready(t), answers: map[string]connector.RecordStatus{}, stored: true, key: firstKey}
 	return serve(f), f
 }
 

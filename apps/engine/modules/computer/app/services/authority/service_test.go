@@ -102,9 +102,9 @@ func (w *world) Missed(context.Context) { w.missed++ }
 
 // Stop is the settings owner's turn: it asks whether the stop is current before
 // and after the intent, twice at the write and once after it.
-func (w *world) Stop(ctx context.Context, stopped capability.StoppedPublication) (capability.Recorded, journal.StopSettingsReceipt) {
-	lost := capability.Recorded{Status: capability.RecordUnknown, Code: codeWrite}
-	refused := capability.Recorded{Status: capability.RecordRefused, Code: codeWrite}
+func (w *world) Stop(ctx context.Context, stopped capability.StoppedPublication) (connector.Recorded, journal.StopSettingsReceipt) {
+	lost := connector.Recorded{Status: connector.RecordUnknown, Code: codeWrite}
+	refused := connector.Recorded{Status: connector.RecordRefused, Code: codeWrite}
 	if !stopped.Current() || !stopped.Current() {
 		return refused, journal.StopSettingsReceipt{}
 	}
@@ -120,7 +120,7 @@ func (w *world) Stop(ctx context.Context, stopped capability.StoppedPublication)
 	if !stopped.Current() {
 		return lost, journal.StopSettingsReceipt{}
 	}
-	return capability.Recorded{Status: capability.RecordDone, Document: next}, settings.Receipt(plan)
+	return connector.Recorded{Status: connector.RecordDone, Document: next}, settings.Receipt(plan)
 }
 
 func (w *world) Status(context.Context) (journal.StopLedger, error) {
@@ -149,7 +149,7 @@ func (w *world) Pending(context.Context) (bool, error) { return w.continuity, w.
 func (w *world) HasUnconfirmedStop(context.Context) (bool, error) {
 	return w.unconfirmed, w.reached("unconfirmed")
 }
-func (w *world) ConfirmedStop(context.Context, capability.StartRevision) (capability.ConfirmedStop, bool) {
+func (w *world) ConfirmedStop(context.Context, connector.StartRevision) (capability.ConfirmedStop, bool) {
 	return capability.ConfirmedStop{LifecycleID: "lifecycle", StopRevision: "1", PreparationRevision: "0"}, !w.failures["confirmed"]
 }
 
@@ -210,7 +210,7 @@ func (w *world) Halt(ctx context.Context, halt capability.OriginalHalt) (capabil
 	if !halt.Admit(ctx) {
 		return capability.Halted{}, errPort
 	}
-	return capability.Halted{Revision: capability.StartRevision{Lifetime: "lifecycle", Stop: 1},
+	return capability.Halted{Revision: connector.StartRevision{Lifetime: "lifecycle", Stop: 1},
 		Closure: capability.Closure{Closed: !w.open, OperationID: "closure", Digest: "digest",
 			BackendGeneration: "backend", RuntimeID: "runtime"}}, w.reached("halt")
 }
@@ -263,14 +263,14 @@ func (w *wishes) note(ctx context.Context, call string) {
 	}
 }
 
-func (w *wishes) Applied(change authority.Change) (func(context.Context) (capability.Recorded, error), error) {
+func (w *wishes) Applied(change authority.Change) (func(context.Context) (connector.Recorded, error), error) {
 	w.changes = append(w.changes, change)
 	if strings.Contains(string(change.Input), "none") {
 		return nil, errPort
 	}
-	return func(ctx context.Context) (capability.Recorded, error) {
+	return func(ctx context.Context) (connector.Recorded, error) {
 		w.note(ctx, "apply "+change.Kind)
-		return capability.Recorded{Status: capability.RecordUnknown, Code: "LOST"}, w.fails
+		return connector.Recorded{Status: connector.RecordUnknown, Code: "LOST"}, w.fails
 	}, nil
 }
 
@@ -285,13 +285,13 @@ func (w *wishes) Announced(change authority.Change) func(context.Context) func(b
 func (w *wishes) Add(ctx context.Context, facts capability.AuthorityFacts, asked authority.Addition) (capability.AuthorityAdded, error) {
 	w.note(ctx, "add")
 	w.facts, w.added = append(w.facts, facts), append(w.added, asked)
-	return capability.AuthorityAdded{Recorded: capability.Recorded{Status: capability.RecordDone}, WorkspaceID: "folder"}, w.fails
+	return capability.AuthorityAdded{Recorded: connector.Recorded{Status: connector.RecordDone}, WorkspaceID: "folder"}, w.fails
 }
 
-func (w *wishes) Verify(ctx context.Context, facts capability.AuthorityFacts, asked authority.Verification) (capability.AuthorityVerified, error) {
+func (w *wishes) Verify(ctx context.Context, facts capability.AuthorityFacts, asked authority.Verification) (connector.AuthorityVerified, error) {
 	w.note(ctx, "verify")
 	w.facts, w.verified = append(w.facts, facts), append(w.verified, asked)
-	return capability.AuthorityVerified{Recorded: capability.Recorded{Status: capability.RecordDone}, WritableByOthers: true, Drift: "same"}, w.fails
+	return connector.AuthorityVerified{Recorded: connector.Recorded{Status: connector.RecordDone}, WritableByOthers: true, Drift: "same"}, w.fails
 }
 
 func (w *wishes) Identify(context.Context, string) (authority.RootIdentity, bool, error) {

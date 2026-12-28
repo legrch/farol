@@ -9,7 +9,8 @@ import (
 	"errors"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -165,12 +166,12 @@ func (c *Contract) Clear(ctx context.Context) (Response, error) {
 func (c *Contract) change(ctx context.Context, command *document.Object, announced domain.Change, save func(context.Context) (settings.Outcome, error)) (Response, error) {
 	made, err := c.authority.Change(ctx, authority.ChangeCommand{
 		Command: command,
-		Apply: func(ctx context.Context) (capability.Recorded, error) {
+		Apply: func(ctx context.Context) (connector.Recorded, error) {
 			saved, err := save(settings.ByOwner(ctx))
 			if err != nil {
-				return capability.Recorded{}, err
+				return connector.Recorded{}, err
 			}
-			return capability.Recorded{Status: recorded[saved.Status], Code: saved.Code, Document: saved.Document}, nil
+			return connector.Recorded{Status: recorded[saved.Status], Code: saved.Code, Document: saved.Document}, nil
 		},
 		Announce: func(ctx context.Context) func(bool) string {
 			ctx = settings.ByOwner(ctx)
@@ -195,12 +196,12 @@ func (c *Contract) change(ctx context.Context, command *document.Object, announc
 	return Response{Status: status, Code: made.Code}, nil
 }
 
-var recorded = map[settings.Status]capability.RecordStatus{
-	settings.Done: capability.RecordDone, settings.Refused: capability.RecordRefused, settings.Unknown: capability.RecordUnknown,
+var recorded = map[settings.Status]connector.RecordStatus{
+	settings.Done: connector.RecordDone, settings.Refused: connector.RecordRefused, settings.Unknown: connector.RecordUnknown,
 }
 
-var answered = map[capability.RecordStatus]Status{
-	capability.RecordDone: Done, capability.RecordRefused: Refused, capability.RecordUnknown: Unknown,
+var answered = map[connector.RecordStatus]Status{
+	connector.RecordDone: Done, connector.RecordRefused: Refused, connector.RecordUnknown: Unknown,
 }
 
 // document is the route as it is saved, its members in the order that every saved

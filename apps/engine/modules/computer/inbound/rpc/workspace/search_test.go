@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	executionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
@@ -133,9 +132,9 @@ func TestSearchAsksTheUseCaseForTheWholeRequest(t *testing.T) {
 }
 
 // CPU-only real policy and contract, with an injected filesystem boundary.
-type searchCurrentFixture struct{ binding peer.TaskBinding }
+type searchCurrentFixture struct{ binding authority.Binding }
 
-func (s searchCurrentFixture) WithCurrent(_ context.Context, inspect func(*peer.TaskBinding) error) error {
+func (s searchCurrentFixture) WithCurrent(_ context.Context, inspect func(*authority.Binding) error) error {
 	return inspect(&s.binding)
 }
 
@@ -176,7 +175,7 @@ func searchFixture(t *testing.T) (envelope.Method, *searchNativeFixture, *access
 	access.PutApproval(approval)
 	access.PutParticipant(*participant)
 	native := &searchNativeFixture{result: store.SearchResponse{Matches: []store.SearchMatch{{Path: "日本語 with spaces.md", Line: 9007199254740991, Text: "🌊\tmatch", Truncated: true}}, ResultLimited: true, ScanLimited: true}}
-	issuer, err := executionsvc.New(access, searchCurrentFixture{peer.TaskBinding{Identity: participant.Grant.Identity, ParticipantID: participant.ParticipantID, TurnID: "turn"}}, fake.Clock{At: now}, executionsvc.Ceiling{Participant: *participant, Approval: approval})
+	issuer, err := executionsvc.New(access, searchCurrentFixture{authority.Binding{Identity: participant.Grant.Identity, ParticipantID: participant.ParticipantID, TurnID: "turn"}}, fake.Clock{At: now}, executionsvc.Ceiling{Participant: *participant, Approval: approval})
 	if err != nil {
 		t.Fatal(err)
 	}

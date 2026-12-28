@@ -103,7 +103,7 @@ func TestAStartBeyondTheLimitIsOwed(t *testing.T) {
 	limited := true
 	w.start = func(context.Context) capability.ResumeAnswer {
 		if limited {
-			return capability.ResumeAnswer{Status: capability.RecordRefused, Code: capability.CodeStartLimit}
+			return capability.ResumeAnswer{Status: connector.RecordRefused, Code: capability.CodeStartLimit}
 		}
 		return stopped
 	}
@@ -127,7 +127,7 @@ func TestAStartBeyondTheLimitIsOwed(t *testing.T) {
 // is back or it will not try by itself.
 func TestOnlyAStartFarolStillMeansToMakeIsRestoring(t *testing.T) {
 	refused := func(code string) capability.ResumeAnswer {
-		return capability.ResumeAnswer{Status: capability.RecordRefused, Code: code}
+		return capability.ResumeAnswer{Status: connector.RecordRefused, Code: code}
 	}
 	t.Run("while the start is under way", func(t *testing.T) {
 		w := compose(t, ready())
@@ -186,17 +186,17 @@ func TestOnlyAStartFarolStillMeansToMakeIsRestoring(t *testing.T) {
 }
 
 func TestAnUnknownAnswerIsNeverARefusalAndNothingRepeatsIt(t *testing.T) {
-	answer := func(status capability.RecordStatus, code string) capability.ResumeAnswer {
+	answer := func(status connector.RecordStatus, code string) capability.ResumeAnswer {
 		return capability.ResumeAnswer{Status: status, Code: code}
 	}
-	checks := func(status capability.RecordStatus, code string) func(*world) {
+	checks := func(status connector.RecordStatus, code string) func(*world) {
 		return func(w *world) {
 			w.verify = func(context.Context, capability.ResumeVerification) capability.ResumeAnswer {
 				return answer(status, code)
 			}
 		}
 	}
-	starts := func(status capability.RecordStatus) func(*world) {
+	starts := func(status connector.RecordStatus) func(*world) {
 		return func(w *world) {
 			w.start = func(context.Context) capability.ResumeAnswer { return answer(status, "") }
 		}
@@ -206,10 +206,10 @@ func TestAnUnknownAnswerIsNeverARefusalAndNothingRepeatsIt(t *testing.T) {
 		want   Outcome
 		events string
 	}{
-		"an unknown check":   {checks(capability.RecordUnknown, ""), Unknown, "verify:other reread"},
-		"an unknown start":   {starts(capability.RecordUnknown), Unknown, "verify:other verify:written start"},
-		"a refused start":    {starts(capability.RecordRefused), StartRefused, "verify:other verify:written start"},
-		"a recorded refusal": {checks(capability.RecordDone, "WORKSPACE_DENIED"), VerificationRefused, "verify:other"},
+		"an unknown check":   {checks(connector.RecordUnknown, ""), Unknown, "verify:other reread"},
+		"an unknown start":   {starts(connector.RecordUnknown), Unknown, "verify:other verify:written start"},
+		"a refused start":    {starts(connector.RecordRefused), StartRefused, "verify:other verify:written start"},
+		"a recorded refusal": {checks(connector.RecordDone, "WORKSPACE_DENIED"), VerificationRefused, "verify:other"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := compose(t, older(ready()))

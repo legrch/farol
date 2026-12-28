@@ -6,6 +6,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -19,13 +21,13 @@ type program struct {
 	during func()
 	// unchanged: a failure that says nothing about the settings.
 	unchanged bool
-	recorded  capability.Recorded
-	asked     []capability.CodexChoice
+	recorded  connector.Recorded
+	asked     []settings.CodexChoice
 	calls     []string
 	reserved  bool
 }
 
-func (p *program) Check(_ context.Context, choice capability.CodexChoice) (capability.CodexChecked, error) {
+func (p *program) Check(_ context.Context, choice settings.CodexChoice) (capability.CodexChecked, error) {
 	p.asked = append(p.asked, choice)
 	p.reserved = len(p.w.asked) > 0 || len(p.w.commanded) > 0 || p.w.claimed
 	if p.during != nil {
@@ -39,7 +41,7 @@ func (p *program) Check(_ context.Context, choice capability.CodexChoice) (capab
 	if out.Failed == settings.CodexStale {
 		return out, nil
 	}
-	out.Apply = func(ctx context.Context) (capability.Recorded, error) {
+	out.Apply = func(ctx context.Context) (connector.Recorded, error) {
 		p.calls = append(p.calls, "apply")
 		p.w.note(ctx, "apply")
 		return p.recorded, nil
@@ -59,17 +61,17 @@ func (p *program) Check(_ context.Context, choice capability.CodexChoice) (capab
 func running(t *testing.T) (*Service, *world, *program) {
 	t.Helper()
 	s, w := open(t)
-	p := &program{w: w, answer: capability.CodexChecked{Found: &settings.Checked{Version: "1.2.3"}}, recorded: capability.Recorded{Status: capability.RecordDone}}
+	p := &program{w: w, answer: capability.CodexChecked{Found: &settings.Checked{Version: "1.2.3"}}, recorded: connector.Recorded{Status: connector.RecordDone}}
 	s.deps.Codex = p
 	return s, w, p
 }
 
 func selecting() ApplyCommand {
-	return ApplyCommand{Command: `{"kind":"host.select-codex"}`, Codex: &capability.CodexChoice{Path: "/c"}}
+	return ApplyCommand{Command: `{"kind":"host.select-codex"}`, Codex: &settings.CodexChoice{Path: "/c"}}
 }
 
 func checking() ApplyCommand {
-	return ApplyCommand{Command: `{"kind":"host.verify-codex"}`, Codex: &capability.CodexChoice{}}
+	return ApplyCommand{Command: `{"kind":"host.verify-codex"}`, Codex: &settings.CodexChoice{}}
 }
 
 // The three commands name their file each in its own way, and any other combination
@@ -77,7 +79,7 @@ func checking() ApplyCommand {
 func TestACheckOfACodexIsAskedAsItsCommandNamesIt(t *testing.T) {
 	file := &settings.Codex{ExecutablePath: "/d", ExecutableSHA256: "x"}
 	ask := func(kind, path string, expected *settings.Codex) ApplyCommand {
-		return ApplyCommand{Command: kind, Codex: &capability.CodexChoice{Path: path, Expected: expected}}
+		return ApplyCommand{Command: kind, Codex: &settings.CodexChoice{Path: path, Expected: expected}}
 	}
 	const verify, chosen, offered = `{"kind":"host.verify-codex"}`, `{"kind":"host.select-codex"}`, `{"kind":"host.select-discovered-codex","path":"/c"}`
 	with := func(change func(*ApplyCommand)) ApplyCommand {
@@ -205,17 +207,17 @@ func TestAFailedCheckIsAnsweredWithItsCode(t *testing.T) {
 	for name, row := range map[string]struct {
 		code      settings.CodexCode
 		unchanged bool
-		recorded  capability.RecordStatus
+		recorded  connector.RecordStatus
 		status    Status
 		asked     bool
 	}{
-		"stale":        {settings.CodexStale, false, capability.RecordDone, Done, false},
-		"another file": {settings.CodexUnsafe, true, capability.RecordDone, Done, false},
-		"the saved":    {settings.CodexUnsafe, false, capability.RecordDone, Done, true},
-		"not recorded": {settings.CodexIncompatible, false, capability.RecordUnknown, Unknown, true},
+		"stale":        {settings.CodexStale, false, connector.RecordDone, Done, false},
+		"another file": {settings.CodexUnsafe, true, connector.RecordDone, Done, false},
+		"the saved":    {settings.CodexUnsafe, false, connector.RecordDone, Done, true},
+		"not recorded": {settings.CodexIncompatible, false, connector.RecordUnknown, Unknown, true},
 	} {
 		s, w, p := running(t)
-		p.answer, p.unchanged, p.recorded = capability.CodexChecked{Failed: row.code}, row.unchanged, capability.Recorded{Status: row.recorded}
+		p.answer, p.unchanged, p.recorded = capability.CodexChecked{Failed: row.code}, row.unchanged, connector.Recorded{Status: row.recorded}
 		got := asks(t, s, selecting())
 		if got.Status != row.status || got.Failed != row.code || got.Found != nil || (len(w.commanded) == 2) != row.asked || slices.Contains(p.calls, "apply") != row.asked ||
 			p.calls[0] != "report" {
@@ -224,7 +226,7 @@ func TestAFailedCheckIsAnsweredWithItsCode(t *testing.T) {
 	}
 	// A found one that is not saved is not told as found.
 	s, _, p := running(t)
-	p.recorded = capability.Recorded{Status: capability.RecordUnknown, Code: "LOST"}
+	p.recorded = connector.Recorded{Status: connector.RecordUnknown, Code: "LOST"}
 	if got := asks(t, s, selecting()); got.Status != Unknown || got.Code != "LOST" || got.Found != nil {
 		t.Fatalf("%+v", got)
 	}

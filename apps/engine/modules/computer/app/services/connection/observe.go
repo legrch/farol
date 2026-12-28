@@ -17,7 +17,7 @@ type Report struct {
 
 // look is what one look at the owners saw.
 type look struct {
-	capability.ConnectionState
+	connector.Process
 	Busy, Reserved bool
 	Folder         connector.FolderCheck
 	Restoring      bool
@@ -34,7 +34,7 @@ type WatchQuery struct{ After uint64 }
 // itself, and the last recoveries. The settings carry the rest.
 type WatchResult struct {
 	Sequence uint64
-	capability.ConnectionState
+	connector.Process
 	Busy, Reserved bool
 	Folder         connector.FolderCheck
 	Restoring      bool
@@ -74,7 +74,7 @@ func (s *Service) look(ctx context.Context) (*WatchResult, <-chan struct{}, bool
 	s.mu.lock()
 	changed, launching := s.changed, s.launching
 	s.mu.unlock()
-	seen := look{ConnectionState: s.deps.Starts.State(), Busy: s.deps.Busy(), Reserved: s.deps.Taken()}
+	seen := look{Process: s.deps.Starts.State(), Busy: s.deps.Busy(), Reserved: s.deps.Taken()}
 	seen.Folder, seen.Restoring = s.deps.Resume.View(context.WithoutCancel(ctx))
 	if launching && !seen.Restoring {
 		s.launched()
@@ -88,7 +88,7 @@ func (s *Service) look(ctx context.Context) (*WatchResult, <-chan struct{}, bool
 		s.sequence++
 		s.shown = seen
 	}
-	return &WatchResult{Sequence: s.sequence, ConnectionState: s.shown.ConnectionState, Busy: s.shown.Busy,
+	return &WatchResult{Sequence: s.sequence, Process: s.shown.Process, Busy: s.shown.Busy,
 		Reserved: s.shown.Reserved, Folder: s.shown.Folder, Restoring: s.shown.Restoring, Earlier: s.shown.Earlier,
 		Reports: slices.Clone(s.reports)}, changed, s.closed
 }

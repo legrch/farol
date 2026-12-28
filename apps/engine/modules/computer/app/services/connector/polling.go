@@ -3,7 +3,8 @@ package connector
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+
 	check "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
@@ -40,7 +41,7 @@ func (s *Service) ObservePolling(ctx context.Context, query ObservePollingQuery)
 		}
 	}
 	var result *ObservePollingResult
-	err := s.withCurrent(ctx, func(binding *peer.TaskBinding) error {
+	err := s.withCurrent(ctx, func(binding *authority.Binding) error {
 		if binding == nil {
 			return failure()
 		}

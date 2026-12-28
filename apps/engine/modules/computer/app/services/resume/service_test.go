@@ -108,8 +108,8 @@ type world struct {
 	verify   func(context.Context, capability.ResumeVerification) capability.ResumeAnswer
 	start    func(context.Context) capability.ResumeAnswer
 	stop     func() capability.ResumeAnswer
-	recorded capability.RecordStatus
-	withdraw capability.RecordStatus
+	recorded connector.RecordStatus
+	withdraw connector.RecordStatus
 	// reading runs before a document is answered.
 	reading func()
 	// measuring runs while the folder is measured, drained and withdrawing
@@ -129,7 +129,7 @@ type waiting struct {
 
 func compose(t *testing.T, held *document.Object) *world {
 	w := &world{t: t, held: held, taken: map[string]bool{}, inode: "98",
-		recorded: capability.RecordDone, withdraw: capability.RecordDone}
+		recorded: connector.RecordDone, withdraw: connector.RecordDone}
 	w.service = New(Dependencies{Records: w, Checks: w, Connector: w, Folders: w, Desktop: w,
 		Authority: &hold{w, "authority"}, Slot: &hold{w, "slot"}, Timers: w, BuildID: build})
 	t.Cleanup(w.close)
@@ -206,27 +206,27 @@ func (w *world) Owed(context.Context) bool {
 }
 
 // RecordDrained writes what Go's stop rule publishes for a drain.
-func (w *world) RecordDrained(context.Context) capability.Recorded {
+func (w *world) RecordDrained(context.Context) connector.Recorded {
 	w.note("record")
 	if w.drained != nil {
 		defer w.drained()
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if w.recorded != capability.RecordDone {
-		return capability.Recorded{Status: w.recorded}
+	if w.recorded != connector.RecordDone {
+		return connector.Recorded{Status: w.recorded}
 	}
 	next, err := settings.Recorded(func(s connector.Settings) (connector.Delta, error) {
 		return connector.PublishStop(s, connector.Stop{Purpose: connector.StopForUpdate}, "2026-10-01T01:00:00.000Z")
 	})(w.held)
 	if err != nil {
-		return capability.Recorded{Status: capability.RecordRefused}
+		return connector.Recorded{Status: connector.RecordRefused}
 	}
 	w.held = next
-	return capability.Recorded{Status: capability.RecordDone, Document: next}
+	return connector.Recorded{Status: connector.RecordDone, Document: next}
 }
 
-func (w *world) Check(_ context.Context, command settings.CheckCommand) capability.Recorded {
+func (w *world) Check(_ context.Context, command settings.CheckCommand) connector.Recorded {
 	w.note("withdraw:" + command.WorkspaceID)
 	if w.withdrawing != nil {
 		defer w.withdrawing()
@@ -236,8 +236,8 @@ func (w *world) Check(_ context.Context, command settings.CheckCommand) capabili
 	if command.Success {
 		w.t.Error("not a withdrawal")
 	}
-	if w.withdraw != capability.RecordDone {
-		return capability.Recorded{Status: w.withdraw}
+	if w.withdraw != connector.RecordDone {
+		return connector.Recorded{Status: w.withdraw}
 	}
 	workspaces := []any{}
 	for _, member := range w.held.List("computer.workspaces") {
@@ -248,7 +248,7 @@ func (w *world) Check(_ context.Context, command settings.CheckCommand) capabili
 		workspaces = append(workspaces, folder)
 	}
 	w.held = revised(w.held).With("computer.workspaces", workspaces)
-	return capability.Recorded{Status: capability.RecordDone, Document: w.held}
+	return connector.Recorded{Status: connector.RecordDone, Document: w.held}
 }
 
 func (w *world) State() capability.ResumeState {
@@ -270,7 +270,7 @@ func (w *world) Start(ctx context.Context, repair, resume bool) capability.Resum
 			With("connectors.secureMcp.runtime", ready().Get("connectors.secureMcp.runtime"))
 	})
 	w.set(func() { w.state.Running = true })
-	return capability.ResumeAnswer{Status: capability.RecordDone}
+	return capability.ResumeAnswer{Status: connector.RecordDone}
 }
 
 func (w *world) Stop(ctx context.Context) capability.ResumeAnswer {
@@ -281,14 +281,14 @@ func (w *world) Stop(ctx context.Context) capability.ResumeAnswer {
 		}
 	}
 	if ctx.Err() != nil {
-		return capability.ResumeAnswer{Status: capability.RecordUnknown}
+		return capability.ResumeAnswer{Status: connector.RecordUnknown}
 	}
 	w.set(func() { w.state.Running = false })
 	return stopped
 }
 
 // stopped is a confirmed stop.
-var stopped = capability.ResumeAnswer{Status: capability.RecordDone}
+var stopped = capability.ResumeAnswer{Status: connector.RecordDone}
 
 func (w *world) Verify(ctx context.Context, check capability.ResumeVerification) capability.ResumeAnswer {
 	own := ""
@@ -306,14 +306,14 @@ func (w *world) passes(check capability.ResumeVerification) capability.ResumeAns
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if check.Revision != nil && *check.Revision != w.held.Count("revision") {
-		return capability.ResumeAnswer{Status: capability.RecordRefused, Code: "AUTHORITY_CHANGE_IN_PROGRESS"}
+		return capability.ResumeAnswer{Status: connector.RecordRefused, Code: "AUTHORITY_CHANGE_IN_PROGRESS"}
 	}
 	w.held = checked(w.held, check.WorkspaceID)
-	return capability.ResumeAnswer{Status: capability.RecordDone}
+	return capability.ResumeAnswer{Status: connector.RecordDone}
 }
 
 func refuses(context.Context) capability.ResumeAnswer {
-	return capability.ResumeAnswer{Status: capability.RecordRefused}
+	return capability.ResumeAnswer{Status: connector.RecordRefused}
 }
 
 func (w *world) Identify(context.Context, string) (authority.RootIdentity, bool, error) {
@@ -596,7 +596,7 @@ func TestARunQueuedBehindAnotherIsDroppedByClose(t *testing.T) {
 		if ctx.Err() == nil {
 			t.Error("Close did not cancel the start")
 		}
-		return capability.ResumeAnswer{Status: capability.RecordUnknown}
+		return capability.ResumeAnswer{Status: connector.RecordUnknown}
 	}
 	launched := make(chan Outcome)
 	go func() { launched <- w.launch() }()

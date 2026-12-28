@@ -5,6 +5,7 @@ package delivery
 import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
@@ -31,17 +32,17 @@ type Gate interface {
 // The store of the pending edit is a port that its neighbour answers; these are
 // its names inside this package.
 type (
-	Identity    = repo.DeliveryIdentity
-	Pending     = repo.DeliveryPending
-	Snapshot    = repo.DeliverySnapshot
-	Change      = repo.DeliveryChange
-	Publication = repo.DeliveryPublication
-	SaveResult  = repo.DeliverySaved
+	Identity    = delivery.Identity
+	Pending     = delivery.Pending
+	Snapshot    = delivery.Snapshot
+	Change      = delivery.Change
+	Publication = delivery.Publication
+	SaveResult  = delivery.Saved
 	Store       = repo.DeliveryStore
 )
 
 const (
-	Committed          = repo.DeliveryCommitted
-	NotWritten         = repo.DeliveryNotWritten
-	PublicationUnknown = repo.DeliveryUnknown
+	Committed          = delivery.Committed
+	NotWritten         = delivery.NotWritten
+	PublicationUnknown = delivery.Unknown
 )

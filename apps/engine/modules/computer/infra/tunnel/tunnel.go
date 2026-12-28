@@ -13,6 +13,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
@@ -33,7 +35,7 @@ type Config struct {
 	Readiness time.Duration
 	// Report, when set, receives the lifecycle diagnostics. It is called with
 	// no lock of the supervisor held and must not block or call back.
-	Report func(client.TunnelReport)
+	Report func(tunnel.Report)
 }
 
 // system is what the supervisor asks of the host, so that tests can answer it.
@@ -98,7 +100,7 @@ type run struct {
 	gone   atomic.Bool
 
 	// Guarded by Supervisor.mutex.
-	exit             *client.TunnelExit
+	exit             *tunnel.Exit
 	health, instance string
 	// lost says that the anchor was not seen to hold the group any more. Such
 	// a run stops counting as running once its group is gone; an exit of the
@@ -137,10 +139,10 @@ func supervisor(config Config) *Supervisor {
 	}
 }
 
-func (s *Supervisor) State() client.TunnelState {
+func (s *Supervisor) State() tunnel.State {
 	s.mutex.Lock()
 	current := s.current
-	state := client.TunnelState{Running: s.uncertain != nil, Unresolved: s.uncertain != nil || s.unconfigured || s.unstopped}
+	state := tunnel.State{Running: s.uncertain != nil, Unresolved: s.uncertain != nil || s.unconfigured || s.unstopped}
 	lost := false
 	if current != nil {
 		state.RuntimeGeneration, state.Exit, lost = current.generation, detached(current.exit), current.lost
@@ -165,7 +167,7 @@ func (s *Supervisor) Ready(ctx context.Context) bool {
 
 // Health reads the tunnel's own report once. The first instance it names is
 // kept for the life of this tunnel, for diagnostics only.
-func (s *Supervisor) Health(ctx context.Context) *client.TunnelHealth {
+func (s *Supervisor) Health(ctx context.Context) *tunnel.Health {
 	current, base := s.endpoint()
 	if current == nil || s.State().Unresolved {
 		return nil
@@ -183,7 +185,7 @@ func (s *Supervisor) Health(ctx context.Context) *client.TunnelHealth {
 	if current.instance == "" {
 		return nil
 	}
-	return &client.TunnelHealth{RuntimeGeneration: current.generation, ExpectedInstanceID: current.instance, Snapshot: snapshot}
+	return &tunnel.Health{RuntimeGeneration: current.generation, ExpectedInstanceID: current.instance, Snapshot: snapshot}
 }
 
 // endpoint is the locator of a ready tunnel whose client has not ended.
@@ -215,7 +217,7 @@ func (s *Supervisor) proven(r *run) bool {
 // client that ended must not leave its group alive.
 func (s *Supervisor) watch(r *run) {
 	defer close(r.watched)
-	var exit client.TunnelExit
+	var exit tunnel.Exit
 	said := false
 	select {
 	case exit = <-r.process.reports:
@@ -245,7 +247,7 @@ func (s *Supervisor) forget(r *run) {
 	}
 }
 
-func detached(exit *client.TunnelExit) *client.TunnelExit {
+func detached(exit *tunnel.Exit) *tunnel.Exit {
 	if exit == nil {
 		return nil
 	}

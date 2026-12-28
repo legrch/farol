@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/tests/support/files"
@@ -19,10 +18,10 @@ import (
 // proved here; native Store + fixed lease integration vectors live in infra.
 type selectedAccess struct {
 	access
-	binding peer.TaskBinding
+	binding authority.Binding
 }
 
-func (a selectedAccess) Binding() peer.TaskBinding { return a.binding }
+func (a selectedAccess) Binding() authority.Binding { return a.binding }
 
 type discoveryNative struct {
 	files.Unasked
@@ -65,7 +64,7 @@ func discoveryFixture(t *testing.T) (*Service, *authorities, *approvals, *discov
 	t.Helper()
 	_, p, a, _, c, r := fixture(t)
 	n := &discoveryNative{}
-	binding := peer.TaskBinding{Identity: p.p.Grant.Identity, ParticipantID: r.ParticipantID, TurnID: r.TurnID}
+	binding := authority.Binding{Identity: p.p.Grant.Identity, ParticipantID: r.ParticipantID, TurnID: r.TurnID}
 	s, err := NewForExecution(selectedAccess{access: access{p: p, a: a}, binding: binding}, n, c)
 	if err != nil {
 		t.Fatal(err)
@@ -278,14 +277,14 @@ func TestDiscoveryRequiresSelectedExecutionAndMatchingCaller(t *testing.T) {
 }
 
 func TestNewForExecutionRejectsIncompleteBindingAndCapturesItOnce(t *testing.T) {
-	for _, change := range []func(*peer.TaskBinding){
-		func(b *peer.TaskBinding) { b.OwnerID = "" }, func(b *peer.TaskBinding) { b.SessionID = "" }, func(b *peer.TaskBinding) { b.TaskID = "" }, func(b *peer.TaskBinding) { b.ParticipantID = "" }, func(b *peer.TaskBinding) { b.TurnID = "" },
-		func(b *peer.TaskBinding) { b.OwnerID = strings.Repeat("x", 81) },
-		func(b *peer.TaskBinding) { b.TurnID = strings.Repeat("😀", 61) },
-		func(b *peer.TaskBinding) { b.SessionID = string([]byte{255}) },
+	for _, change := range []func(*authority.Binding){
+		func(b *authority.Binding) { b.OwnerID = "" }, func(b *authority.Binding) { b.SessionID = "" }, func(b *authority.Binding) { b.TaskID = "" }, func(b *authority.Binding) { b.ParticipantID = "" }, func(b *authority.Binding) { b.TurnID = "" },
+		func(b *authority.Binding) { b.OwnerID = strings.Repeat("x", 81) },
+		func(b *authority.Binding) { b.TurnID = strings.Repeat("😀", 61) },
+		func(b *authority.Binding) { b.SessionID = string([]byte{255}) },
 	} {
 		_, p, a, n, c, r := discoveryFixture(t)
-		binding := peer.TaskBinding{Identity: p.p.Grant.Identity, ParticipantID: r.ParticipantID, TurnID: r.TurnID}
+		binding := authority.Binding{Identity: p.p.Grant.Identity, ParticipantID: r.ParticipantID, TurnID: r.TurnID}
 		change(&binding)
 		s, err := NewForExecution(selectedAccess{access: access{p: p, a: a}, binding: binding}, n, c)
 		if s != nil {
@@ -347,7 +346,7 @@ func TestCatalogueChangesBetweenCompletePassesDiscardCollection(t *testing.T) {
 
 func TestCatalogueRequiresInspectionRatherThanFallingBackToList(t *testing.T) {
 	_, p, a, n, c, r := contextFixture(t)
-	binding := peer.TaskBinding{Identity: p.p.Grant.Identity, ParticipantID: r.ParticipantID, TurnID: r.TurnID}
+	binding := authority.Binding{Identity: p.p.Grant.Identity, ParticipantID: r.ParticipantID, TurnID: r.TurnID}
 	s, failure := NewForExecution(selectedAccess{access: access{p: p, a: a}, binding: binding}, n, c)
 	if failure != nil {
 		t.Fatal(failure)

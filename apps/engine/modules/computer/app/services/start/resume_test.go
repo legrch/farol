@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 )
 
@@ -15,12 +17,12 @@ func TestTheResumeIsAnsweredByTheStartOwner(t *testing.T) {
 		t.Fatalf("%+v", state)
 	}
 	w.claimed = true
-	if answer := resumes.Start(ctx, false, false); answer.Status != capability.RecordRefused || answer.Code != "CONNECTOR_ALREADY_RUNNING" {
+	if answer := resumes.Start(ctx, false, false); answer.Status != connector.RecordRefused || answer.Code != "CONNECTOR_ALREADY_RUNNING" {
 		t.Fatal(answer)
 	}
 	w.claimed = false
 	// Without the holds of the resume nothing is stopped.
-	if answer := resumes.Stop(ctx); answer.Status != capability.RecordRefused || answer.Code != "AUTHORITY_CHANGE_IN_PROGRESS" {
+	if answer := resumes.Stop(ctx); answer.Status != connector.RecordRefused || answer.Code != "AUTHORITY_CHANGE_IN_PROGRESS" {
 		t.Fatal(answer)
 	}
 }

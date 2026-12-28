@@ -3,7 +3,7 @@ package tunnel
 import (
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
 // Every state says which of two is later.
@@ -23,7 +23,7 @@ func TestEveryStateCarriesARisingRevision(t *testing.T) {
 func TestStateAndRunningAreThoseOfAJoinedOwner(t *testing.T) {
 	var none *Service
 	s := serve(t)
-	told := func(s *Service) (client.TunnelState, bool) {
+	told := func(s *Service) (tunnel.State, bool) {
 		t.Helper()
 		state, err := s.State(t.Context(), StateQuery{})
 		if err != nil {
@@ -36,7 +36,7 @@ func TestStateAndRunningAreThoseOfAJoinedOwner(t *testing.T) {
 		return state.State, running.Running
 	}
 	for name, without := range map[string]*Service{"no service": none, "no owner": s.Service} {
-		if state, running := told(without); running || state != (client.TunnelState{}) {
+		if state, running := told(without); running || state != (tunnel.State{}) {
 			t.Fatal("a client without an owner:", name)
 		}
 	}
@@ -44,7 +44,7 @@ func TestStateAndRunningAreThoseOfAJoinedOwner(t *testing.T) {
 	if _, running := told(s.Service); running {
 		t.Fatal("running before a start")
 	}
-	s.owner.state = client.TunnelState{Running: true}
+	s.owner.state = tunnel.State{Running: true}
 	if state, running := told(s.Service); !running || state != s.owner.state {
 		t.Fatal("the running client is not told")
 	}

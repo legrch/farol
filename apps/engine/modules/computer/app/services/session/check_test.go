@@ -12,7 +12,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
@@ -69,12 +68,12 @@ func (v *verifierDouble) InspectVerification(_ context.Context, a parts, lease c
 
 // leaseDouble is a lease the verifier admitted for the attachment name.
 type leaseDouble struct {
-	binding  peer.TaskBinding
+	binding  authority.Binding
 	name     string
 	verifier *verifierDouble
 }
 
-func (l leaseDouble) Binding() peer.TaskBinding { return l.binding }
+func (l leaseDouble) Binding() authority.Binding { return l.binding }
 
 // WithSnapshot is read once for each final disclosure.
 func (l leaseDouble) WithSnapshot(_ context.Context, participant string, inspect func(port.AccessSnapshot) error) error {
@@ -90,7 +89,7 @@ func (v *verifierDouble) AdmitVerification(_ context.Context, a parts, catalogue
 	if v.admitErr != nil {
 		return nil, v.admitErr
 	}
-	return leaseDouble{binding: peer.TaskBinding{ParticipantID: "participant", TurnID: "turn"}, name: a.name, verifier: v}, nil
+	return leaseDouble{binding: authority.Binding{ParticipantID: "participant", TurnID: "turn"}, name: a.name, verifier: v}, nil
 }
 
 // digesterDouble digests a value as it stands, so a test names the digest of
@@ -112,7 +111,7 @@ func (d *digesterDouble) ReceiptDigest(r connector.VerificationReceipt) (string,
 func (d *digesterDouble) CatalogueReceiptDigest(r connector.CatalogueReceipt) (string, error) {
 	return d.of(r)
 }
-func (d *digesterDouble) ProofDigest(proof capability.ConnectorVerification) (string, error) {
+func (d *digesterDouble) ProofDigest(proof connector.ConnectorVerification) (string, error) {
 	return d.of(proof)
 }
 
@@ -129,7 +128,7 @@ func (v *verifierDouble) VerificationOwner(parts) capability.VerificationOwner {
 type proofOwner struct {
 	calls     *calls
 	admission *fake.Admission
-	proof     *capability.ConnectorVerification
+	proof     *connector.ConnectorVerification
 	err       error
 }
 
@@ -137,7 +136,7 @@ func (o *proofOwner) CheckVerificationChallenge(context.Context, [32]byte) error
 	o.calls.add("challenge held=%v", held(o.admission))
 	return nil
 }
-func (o *proofOwner) CurrentVerification(context.Context) (*capability.ConnectorVerification, error) {
+func (o *proofOwner) CurrentVerification(context.Context) (*connector.ConnectorVerification, error) {
 	o.calls.add("proof held=%v", held(o.admission))
 	if o.err != nil || o.proof == nil {
 		return nil, o.err
@@ -153,7 +152,7 @@ func (o *proofOwner) BeginCatalogueVerification(_ context.Context, _ [32]byte, c
 	o.calls.add("begin catalogue %s held=%v", callID, held(o.admission))
 	return nil
 }
-func (o *proofOwner) RecordVerification(_ context.Context, _ [32]byte, observed capability.ConnectorVerification) error {
+func (o *proofOwner) RecordVerification(_ context.Context, _ [32]byte, observed connector.ConnectorVerification) error {
 	o.calls.add("record %s %s held=%v", observed.WorkspaceID, observed.CallID, held(o.admission))
 	value := observed
 	o.proof = &value
@@ -204,7 +203,7 @@ func (c *checkHarness) slot() *Slot[parts] {
 func (c *checkHarness) prove() {
 	var challenge [32]byte
 	copy(challenge[:], mustHex(digestOf("challenge")))
-	c.owner.proof = &capability.ConnectorVerification{ChallengeDigest: challenge, WorkspaceID: "work", CallID: "call"}
+	c.owner.proof = &connector.ConnectorVerification{ChallengeDigest: challenge, WorkspaceID: "work", CallID: "call"}
 }
 
 func digestOf(value string) string {

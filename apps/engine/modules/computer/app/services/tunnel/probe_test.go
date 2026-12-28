@@ -6,8 +6,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
 // done waits for the result of the job a call answered.
@@ -30,12 +31,12 @@ func (s *served) done(probed *ProbeResult) Done {
 
 func TestALongCallAnswersAJobAndDeliversThroughTheQueue(t *testing.T) {
 	s := serve(t)
-	probed := s.done(s.probe(ProbeCommand{Host: host, Selection: client.TunnelSelection{Path: "/picked"}}))
+	probed := s.done(s.probe(ProbeCommand{Host: host, Selection: tunnel.Selection{Path: "/picked"}}))
 	if probed.End != EndOK || probed.Probed.Executable.Path != "/client" || probed.Probed.Version != "1.0.0" || s.owner.selected[0].Expected != nil {
 		t.Fatal(probed)
 	}
-	expected := client.TunnelExecutable{Path: "/client", SHA256: "digest"}
-	s.done(s.probe(ProbeCommand{Host: host, Selection: client.TunnelSelection{Path: "/client", Expected: &expected}}))
+	expected := tunnel.Executable{Path: "/client", SHA256: "digest"}
+	s.done(s.probe(ProbeCommand{Host: host, Selection: tunnel.Selection{Path: "/client", Expected: &expected}}))
 	if got := s.owner.selected[1].Expected; got == nil || *got != expected {
 		t.Fatal(got)
 	}
@@ -47,7 +48,7 @@ func TestALongCallAnswersAJobAndDeliversThroughTheQueue(t *testing.T) {
 // A client is chosen only where the connection's owner admits it: before its file
 // is run and once more after it. A lost answer admits nothing.
 func TestAChoiceOfAClientIsJudgedAroundItsProbe(t *testing.T) {
-	picked := ProbeCommand{Host: host, Selection: client.TunnelSelection{Path: "/picked"}}
+	picked := ProbeCommand{Host: host, Selection: tunnel.Selection{Path: "/picked"}}
 	for name, row := range map[string]struct {
 		judge judge
 		code  string
@@ -64,7 +65,7 @@ func TestAChoiceOfAClientIsJudgedAroundItsProbe(t *testing.T) {
 	}
 	s := serve(t)
 	s.judge.after = "CONNECTOR_STOP_REQUIRED"
-	if done := s.done(s.probe(picked)); done.End != EndRefused || done.Code != "CONNECTOR_STOP_REQUIRED" || done.Probed != (client.TunnelProbed{}) {
+	if done := s.done(s.probe(picked)); done.End != EndRefused || done.Code != "CONNECTOR_STOP_REQUIRED" || done.Probed != (tunnel.Probed{}) {
 		t.Fatalf("%+v", done)
 	}
 }

@@ -4,10 +4,10 @@ import (
 	"context"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
@@ -20,7 +20,7 @@ type ConnectorReservationScope = processdomain.ConnectorScope
 // original operation identity. Different host/admission lifetimes are allowed;
 // owner/profile/computer and the original physical workspace must still match.
 type ConnectorReadScope struct {
-	Host                repo.ConnectorHost
+	Host                connector.Host
 	OwnerID, ComputerID string
 	ComputerGeneration  uint64
 }
@@ -96,7 +96,7 @@ func NewForConnectorInvocation(operationID string, selected ConnectorReservation
 type connectorExecution struct {
 	Execution
 	selected ConnectorReservationScope
-	binding  peer.TaskBinding
+	binding  authority.Binding
 	deadline time.Time
 }
 

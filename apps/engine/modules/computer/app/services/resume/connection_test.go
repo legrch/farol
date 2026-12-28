@@ -27,7 +27,7 @@ func TestTheConnectionIsAnsweredByTheResumeOwner(t *testing.T) {
 	if err := connection.Stop(ctx); err != nil {
 		t.Fatal(err)
 	}
-	connection.Stopped(capability.StopRecord(0))
+	connection.Stopped(connector.StopRecord(0))
 	if err := connection.Close(ctx); err != nil {
 		t.Fatal(err)
 	}

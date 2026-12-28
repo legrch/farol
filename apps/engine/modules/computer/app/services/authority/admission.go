@@ -3,6 +3,8 @@ package authority
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -16,7 +18,7 @@ type ChangeCommand struct {
 	Command *document.Object
 	// Apply makes the change once it is admitted and answers what became of it.
 	// It runs under the reservation of a command that holds it.
-	Apply func(context.Context) (capability.Recorded, error)
+	Apply func(context.Context) (connector.Recorded, error)
 	// Announce tells the owner of what the change writes that it is about to be
 	// made, once the command is admitted and before anything is stopped for it.
 	// Where the change is then not made, unmade is called: refused says that the

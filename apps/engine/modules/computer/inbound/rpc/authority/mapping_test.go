@@ -5,7 +5,6 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -34,10 +33,10 @@ func TestACommandReachesItsOwnerWhole(t *testing.T) {
 			Command: "{}", Verify: &authority.Verification{WorkspaceID: "w", CheckID: "c", Runtime: "r", Revision: &last}},
 		`{"command":"{}","verify":{"workspaceId":"w"}}`: {
 			Command: "{}", Verify: &authority.Verification{WorkspaceID: "w"}},
-		`{"command":"{}","codex":{}}`:            {Command: "{}", Codex: &capability.CodexChoice{}},
-		`{"command":"{}","codex":{"path":"/c"}}`: {Command: "{}", Codex: &capability.CodexChoice{Path: "/c"}},
+		`{"command":"{}","codex":{}}`:            {Command: "{}", Codex: &settings.CodexChoice{}},
+		`{"command":"{}","codex":{"path":"/c"}}`: {Command: "{}", Codex: &settings.CodexChoice{Path: "/c"}},
 		`{"command":"{}","codex":{"path":"/c","expected":{"canonicalPath":"/d","sha256":"x"}}}`: {
-			Command: "{}", Codex: &capability.CodexChoice{Path: "/c", Expected: &settings.Codex{ExecutablePath: "/d", ExecutableSHA256: "x"}}},
+			Command: "{}", Codex: &settings.CodexChoice{Path: "/c", Expected: &settings.Codex{ExecutablePath: "/d", ExecutableSHA256: "x"}}},
 	} {
 		r.applied, asked = nil, asked+1
 		if call(t, t.Context(), methods, changeName, "change-"+strconv.Itoa(asked), body); len(r.applied) != 1 || !reflect.DeepEqual(r.applied[0], want) {

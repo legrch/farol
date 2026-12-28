@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 )
@@ -97,11 +99,11 @@ func TestTheKeyChangeAsksTheOwnerOfTheAuthority(t *testing.T) {
 	ctx := context.Background()
 	asked := Reservation{Authority: New(Dependencies{Connector: free{}, Stops: free{}, Desktop: free{}})}
 	release, answer := asked.ReserveKeyChange(ctx)
-	if release == nil || answer.Status != capability.RecordDone {
+	if release == nil || answer.Status != connector.RecordDone {
 		t.Fatal(answer.Status, answer.Code)
 	}
 	if second, refused := asked.ReserveKeyChange(ctx); second != nil ||
-		refused.Status != capability.RecordRefused || refused.Code != "AUTHORITY_CHANGE_IN_PROGRESS" {
+		refused.Status != connector.RecordRefused || refused.Code != "AUTHORITY_CHANGE_IN_PROGRESS" {
 		t.Fatal("two key changes", refused.Status, refused.Code)
 	}
 	if _, held := asked.HoldChange(ctx); held {
@@ -131,7 +133,7 @@ func TestTheKeyChangeAsksTheOwnerOfTheAuthority(t *testing.T) {
 		t.Fatal("the released reservation was refused")
 	}
 	// Without its owner nothing is reserved.
-	if none, refused := (Reservation{}).ReserveKeyChange(ctx); none != nil || refused.Status != capability.RecordRefused {
+	if none, refused := (Reservation{}).ReserveKeyChange(ctx); none != nil || refused.Status != connector.RecordRefused {
 		t.Fatal(refused)
 	}
 	if _, held := (Reservation{}).HoldChange(ctx); held {

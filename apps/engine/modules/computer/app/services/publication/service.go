@@ -47,7 +47,6 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -145,8 +144,8 @@ func (k *Known) Carried() any {
 type Renewal struct {
 	Owner       peer.CurrentTaskAdmission
 	Publication connector.Publication
-	Host        repo.ConnectorHost
-	Seal        capability.ConnectorExecutionCeiling
+	Host        connector.Host
+	Seal        connector.ExecutionCeiling
 }
 
 // Service is the root publication state of one backend lifetime.

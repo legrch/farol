@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
@@ -307,7 +309,7 @@ func TestANarrowingNeverReadBackServesNothingOlder(t *testing.T) {
 		t.Fatal(err)
 	}
 	saved, err := opened.Load()
-	if err != nil || narrowed.Status != capability.RecordUnknown || !strings.Contains(string(document.Compact(saved)), `"/a/b"`) {
+	if err != nil || narrowed.Status != connector.RecordUnknown || !strings.Contains(string(document.Compact(saved)), `"/a/b"`) {
 		t.Fatal("the narrowing did not reach the file unread", narrowed.Status, narrowed.Code, err)
 	}
 	// The window is shown the document from before it, served by nothing.
@@ -400,7 +402,7 @@ func TestARemovedFolderEndsAReadUnderWayAtOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	host := repo.ConnectorHost{ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: 1}
+	host := connector.Host{ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: 1}
 	guard := publication.NewGuard(ingress.root, &sync.Mutex{}, ctx, host, mapping.PublicationFromWire(*first), fence)
 	connected := func() (current bool) {
 		_ = guard.WithConnectorCurrent(ctx, host, func(ok bool) error { current = ok; return nil })
@@ -426,7 +428,7 @@ func TestARemovedFolderEndsAReadUnderWayAtOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	removed := make(chan capability.Recorded, 1)
+	removed := make(chan connector.Recorded, 1)
 	go func() {
 		answer, err := remove(ctx)
 		if err != nil {
@@ -456,7 +458,7 @@ func TestARemovedFolderEndsAReadUnderWayAtOnce(t *testing.T) {
 		t.Fatal("the claimed admission", err)
 	}
 	answer := <-removed
-	if answer.Status != capability.RecordDone || ingress.rootState().Unknown() {
+	if answer.Status != connector.RecordDone || ingress.rootState().Unknown() {
 		t.Fatal("after the admission", answer.Status, answer.Code)
 	}
 	if read() == nil || connected() {

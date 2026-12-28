@@ -4,15 +4,16 @@ import (
 	"context"
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
 // ProbeCommand picks a file on a host for the choice of a new client.
 type ProbeCommand struct {
 	Host      Host
-	Selection client.TunnelSelection
+	Selection tunnel.Selection
 }
 
 // ProbeResult is the number of the job, whose end Observe hands on, or the code
@@ -38,7 +39,7 @@ type Done struct {
 	Job    uint64
 	End    End
 	Code   string
-	Probed client.TunnelProbed
+	Probed tunnel.Probed
 }
 
 // Probe asks a file for its version, for the choice of a new client. The choice is

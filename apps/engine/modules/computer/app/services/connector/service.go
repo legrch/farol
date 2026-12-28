@@ -11,7 +11,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -32,8 +31,8 @@ type Service struct {
 	journal              repo.ConnectorJournal
 	guard                capability.CurrentConnectorGuard
 	launch               repo.ConnectorLaunch
-	ceiling              capability.ConnectorExecutionCeiling
-	binding              peer.TaskBinding
+	ceiling              connectordomain.ExecutionCeiling
+	binding              authority.Binding
 	phase                phase
 	clock                port.Clock
 	verification         *verificationAttempt
@@ -61,8 +60,8 @@ func New(gate client.ConnectorGate, journal repo.ConnectorJournal, guard capabil
 		return nil, err
 	}
 	s := &Service{gate: gate, journal: journal, guard: guard, launch: launch, clock: clock,
-		ceiling: capability.ConnectorExecutionCeiling{Participant: p.Clone(), Approval: launch.Approval.Clone()},
-		binding: peer.TaskBinding{Identity: i.Identity, ParticipantID: p.ParticipantID, TurnID: launch.TurnCorrelation}}
+		ceiling: connectordomain.ExecutionCeiling{Participant: p.Clone(), Approval: launch.Approval.Clone()},
+		binding: authority.Binding{Identity: i.Identity, ParticipantID: p.ParticipantID, TurnID: launch.TurnCorrelation}}
 	return s, nil
 }
 
@@ -243,7 +242,9 @@ func (s *Service) publish(ctx context.Context, resume bool) error {
 
 // WithCurrentCommand runs Inspect over the current task correlation. It is a
 // command: a failed guard makes the owner unavailable, and Inspect may publish.
-type WithCurrentCommand struct{ Inspect func(*peer.TaskBinding) error }
+type WithCurrentCommand struct {
+	Inspect func(*authority.Binding) error
+}
 
 // WithCurrentResult is empty: Inspect receives the value under the gates.
 type WithCurrentResult struct{}
@@ -261,7 +262,7 @@ func (s *Service) WithCurrent(ctx context.Context, q WithCurrentCommand) (*WithC
 	return &WithCurrentResult{}, nil
 }
 
-func (s *Service) withCurrent(ctx context.Context, inspect func(*peer.TaskBinding) error) error {
+func (s *Service) withCurrent(ctx context.Context, inspect func(*authority.Binding) error) error {
 	if s == nil || inspect == nil {
 		return failure()
 	}
@@ -293,7 +294,7 @@ func (s *Service) withCurrent(ctx context.Context, inspect func(*peer.TaskBindin
 type ReconnectQuery struct{}
 
 // ReconnectResult is an independent copy of the owner's task correlation.
-type ReconnectResult struct{ Binding peer.TaskBinding }
+type ReconnectResult struct{ Binding authority.Binding }
 
 // Reconnect observes exact admission on this retained owner, never re-admission.
 // It accepts no reconstructed IDs and returns an independent correlation value.
@@ -301,7 +302,7 @@ type ReconnectResult struct{ Binding peer.TaskBinding }
 // one. Each operation still admits a fixed lease through current access/owner gates.
 func (s *Service) Reconnect(ctx context.Context, _ ReconnectQuery) (*ReconnectResult, error) {
 	var result *ReconnectResult
-	err := s.withCurrent(ctx, func(b *peer.TaskBinding) error {
+	err := s.withCurrent(ctx, func(b *authority.Binding) error {
 		if b == nil {
 			return failure()
 		}
@@ -319,7 +320,7 @@ type ExecutionCeilingQuery struct{}
 
 // ExecutionCeilingResult is a deep copy of the seal.
 type ExecutionCeilingResult struct {
-	Ceiling capability.ConnectorExecutionCeiling
+	Ceiling connectordomain.ExecutionCeiling
 }
 
 // ExecutionCeiling exports a deep copy only after known original publication
@@ -329,11 +330,11 @@ type ExecutionCeilingResult struct {
 // through Borrow, as CurrentTaskAdmission for every operation and final disclosure.
 func (s *Service) ExecutionCeiling(ctx context.Context, _ ExecutionCeilingQuery) (*ExecutionCeilingResult, error) {
 	var result *ExecutionCeilingResult
-	err := s.withCurrent(ctx, func(b *peer.TaskBinding) error {
+	err := s.withCurrent(ctx, func(b *authority.Binding) error {
 		if b == nil {
 			return failure()
 		}
-		result = &ExecutionCeilingResult{Ceiling: capability.ConnectorExecutionCeiling{Participant: s.ceiling.Participant.Clone(), Approval: s.ceiling.Approval.Clone()}}
+		result = &ExecutionCeilingResult{Ceiling: connectordomain.ExecutionCeiling{Participant: s.ceiling.Participant.Clone(), Approval: s.ceiling.Approval.Clone()}}
 		return nil
 	})
 	if err != nil {

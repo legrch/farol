@@ -122,14 +122,14 @@ func (h ledgerHeld) Entries() ledger.Entries {
 // slotDouble is one live slot; equal values are the same incarnation.
 type slotDouble struct {
 	id      int
-	host    repo.ConnectorHost
+	host    connector.Host
 	ready   bool
 	lease   Execution
 	stale   *bool
 	admitFn func() error
 }
 
-func (s slotDouble) Host() repo.ConnectorHost { return s.host }
+func (s slotDouble) Host() connector.Host { return s.host }
 func (s slotDouble) Publication() connector.Publication {
 	return connector.Publication{Generation: "4"}
 }

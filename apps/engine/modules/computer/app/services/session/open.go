@@ -249,7 +249,7 @@ func (s *Service[A]) publish(ctx context.Context, cmd OpenCommand, origin *Close
 		return nil, s.unavailable()
 	}
 	id := s.home.Identity()
-	host := repo.ConnectorHost{ProfileID: id.ProfileID, BackendGeneration: id.BackendGeneration, BuildID: id.BuildID, RuntimeID: cmd.RuntimeID,
+	host := connector.Host{ProfileID: id.ProfileID, BackendGeneration: id.BackendGeneration, BuildID: id.BuildID, RuntimeID: cmd.RuntimeID,
 		ConnectorGeneration: generation, LaunchDigest: cmd.LaunchDigest}
 	attachment, guard := s.parts.Guard(host, cmd.Publication, connector.PublicationFence(cmd.Publication))
 	challenge := ""

@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -220,7 +222,7 @@ func sameLayout(saved, seen *authority.GitMetadata) bool {
 
 // record writes one verification, false for values the document cannot carry.
 func (v *verification) record(ctx context.Context, w snapshot.Workspace, generation uint64,
-	measured authority.RootIdentity, seen capability.FolderInspection) (capability.Recorded, bool) {
+	measured authority.RootIdentity, seen capability.FolderInspection) (connector.Recorded, bool) {
 	s, command := v.s, v.command
 	runtime := command.Runtime
 	if runtime == "" {
@@ -229,7 +231,7 @@ func (v *verification) record(ctx context.Context, w snapshot.Workspace, generat
 	runtime += ":" + s.deps.BuildID
 	if command.CheckID != "" && !rules.Identifier(command.CheckID) || !rules.Digest(s.deps.BuildID) ||
 		!rules.Measured(measured) || len(runtime) > 160 || !canonical(seen.Git) {
-		return capability.Recorded{}, false
+		return connector.Recorded{}, false
 	}
 	protocol := "readonly-workspace/1"
 	if w.Access == authority.WriteAccess {

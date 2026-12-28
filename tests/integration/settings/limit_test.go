@@ -12,7 +12,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -58,7 +59,7 @@ func full(t *testing.T) (*composed, string) {
 		added := service.Folders{Settings: c.owner}.Add(context.Background(), settings.AddCommand{
 			WorkspaceID: fmt.Sprintf("00000000-0000-4000-8000-%012d", i+100), Root: root, Label: "More", Home: "/nonexistent-home",
 			Access: authority.ReadAccess, RootIdentity: &identity})
-		if added.Status != capability.RecordDone {
+		if added.Status != connector.RecordDone {
 			t.Fatal(i, added.Status, added.Code)
 		}
 	}
@@ -131,7 +132,7 @@ func two(t *testing.T) (*composed, map[string]string) {
 	root, identity := another(t, base, 2)
 	added := service.Folders{Settings: c.owner}.Add(context.Background(), settings.AddCommand{WorkspaceID: secondFolder,
 		Root: root, Label: "More", Home: "/nonexistent-home", Access: authority.ReadAccess, RootIdentity: &identity})
-	if added.Status != capability.RecordDone {
+	if added.Status != connector.RecordDone {
 		t.Fatal(added.Status, added.Code)
 	}
 	return c, map[string]string{composedFolder: filepath.Join(c.base, "home", "work"), secondFolder: root}

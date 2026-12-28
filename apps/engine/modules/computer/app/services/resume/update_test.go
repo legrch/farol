@@ -78,7 +78,7 @@ func TestAResumeRefusedForWhatHoldsNowIsAskedAgain(t *testing.T) {
 
 func askedAgain(t *testing.T, code connector.Refusal) {
 	busy := func(context.Context) capability.ResumeAnswer {
-		return capability.ResumeAnswer{Status: capability.RecordRefused, Code: string(code)}
+		return capability.ResumeAnswer{Status: connector.RecordRefused, Code: string(code)}
 	}
 	for name, given := range map[string]func(*world) Outcome{
 		"called off": func(w *world) Outcome { return w.calledOff(drained(w)) },

@@ -76,6 +76,6 @@ func disclosable(snapshot port.AccessSnapshot) error {
 }
 
 // taskBinding is the Computer correlation of one turn of a preview.
-func taskBinding(b intent.Binding, turn string) peer.TaskBinding {
-	return peer.TaskBinding{Identity: authority.Identity{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch}, ParticipantID: b.ParticipantID, TurnID: turn}
+func taskBinding(b intent.Binding, turn string) authority.Binding {
+	return authority.Binding{Identity: authority.Identity{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch}, ParticipantID: b.ParticipantID, TurnID: turn}
 }

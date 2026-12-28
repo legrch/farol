@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -20,10 +19,10 @@ import (
 type searchContractAccess struct {
 	p       *authority.Participant
 	a       *authority.Approval
-	binding peer.TaskBinding
+	binding authority.Binding
 }
 
-func (a *searchContractAccess) Binding() peer.TaskBinding { return a.binding }
+func (a *searchContractAccess) Binding() authority.Binding { return a.binding }
 func (a *searchContractAccess) WithSnapshot(_ context.Context, _ string, inspect func(port.AccessSnapshot) error) error {
 	return inspect(port.AccessSnapshot{Participant: a.p, Approval: a.a})
 }
@@ -64,7 +63,7 @@ func searchContractFixture(t *testing.T) (*Contract, *searchContractNative, *sea
 	if err != nil {
 		t.Fatal(err)
 	}
-	access := &searchContractAccess{p: p, a: a, binding: peer.TaskBinding{Identity: identity, ParticipantID: "main", TurnID: "turn"}}
+	access := &searchContractAccess{p: p, a: a, binding: authority.Binding{Identity: identity, ParticipantID: "main", TurnID: "turn"}}
 	n := &searchContractNative{result: &store.SearchResponse{Binding: &store.DirectoryBinding{Root: "/work", RelativePath: ".", ApprovedRoot: port.Root{Path: "/work", Device: "1", Inode: "2"}}, Matches: []store.SearchMatch{{Path: "Note with spaces 🌊.md", Line: 2, Text: "# Known Markdown", Truncated: true}}, ResultLimited: true, ScanLimited: true}}
 	service, err := workspacesvc.NewForExecution(access, n, fake.Clock{At: now})
 	if err != nil {

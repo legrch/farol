@@ -4,13 +4,15 @@ import (
 	"context"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
 // item is one finished job or one lifecycle report.
 type item struct {
 	done   *Done
-	report *client.TunnelReport
+	report *tunnel.Report
 }
 
 // queue holds what the desktop has not taken yet, in order. It is bounded by

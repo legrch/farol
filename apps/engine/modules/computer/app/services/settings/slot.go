@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -29,20 +31,20 @@ var errRecord = errors.New("settings_delivery_unavailable")
 
 // Load reads the record. Anything but a record read from what is current is an
 // error, never an empty record.
-func (s Deliveries) Load(ctx context.Context) (repo.DeliverySnapshot, error) {
+func (s Deliveries) Load(ctx context.Context) (delivery.Snapshot, error) {
 	if s.Settings == nil {
-		return repo.DeliverySnapshot{}, errRecord
+		return delivery.Snapshot{}, errRecord
 	}
 	result, err := s.Settings.Read(ctx, ReadQuery{Scope: s.Scope})
 	switch {
 	case err != nil:
-		return repo.DeliverySnapshot{}, err
+		return delivery.Snapshot{}, err
 	case result == nil || result.Status != "ok":
 		// A read cut off by its caller says nothing about the file.
 		if ctx.Err() != nil {
-			return repo.DeliverySnapshot{}, ctx.Err()
+			return delivery.Snapshot{}, ctx.Err()
 		}
-		return repo.DeliverySnapshot{}, errRecord
+		return delivery.Snapshot{}, errRecord
 	}
 	snapshot := loaded(result.Slot)
 	snapshot.Folders = result.Folders
@@ -51,9 +53,9 @@ func (s Deliveries) Load(ctx context.Context) (repo.DeliverySnapshot, error) {
 
 // CompareAndSet replaces the record over exactly the expected one. Only the
 // owner's own word that nothing was written is NotWritten.
-func (s Deliveries) CompareAndSet(ctx context.Context, change repo.DeliveryChange) (repo.DeliverySaved, error) {
-	refused := repo.DeliverySaved{Publication: repo.DeliveryNotWritten}
-	unknown := repo.DeliverySaved{Publication: repo.DeliveryUnknown}
+func (s Deliveries) CompareAndSet(ctx context.Context, change delivery.Change) (delivery.Saved, error) {
+	refused := delivery.Saved{Publication: delivery.NotWritten}
+	unknown := delivery.Saved{Publication: delivery.Unknown}
 	next, ours := stored(change.Next)
 	before, known := stored(change.Expected.Pending)
 	if s.Settings == nil || !ours || !known {
@@ -71,14 +73,14 @@ func (s Deliveries) CompareAndSet(ctx context.Context, change repo.DeliveryChang
 		return refused, nil
 	case result.Publication == settings.DocumentCommitted:
 		readback := loaded(result.Slot)
-		return repo.DeliverySaved{Publication: repo.DeliveryCommitted, Readback: &readback}, nil
+		return delivery.Saved{Publication: delivery.Committed, Readback: &readback}, nil
 	}
 	return unknown, nil
 }
 
 // stored is a pending edit as the record holds it; false for one of another
 // journal.
-func stored(held *repo.DeliveryPending) (*settings.Pending, bool) {
+func stored(held *delivery.Pending) (*settings.Pending, bool) {
 	if held == nil {
 		return nil, true
 	}
@@ -87,11 +89,11 @@ func stored(held *repo.DeliveryPending) (*settings.Pending, bool) {
 		SubmittedAt: held.SubmittedAt}, held.Backend == backend
 }
 
-func loaded(slot settings.Slot) repo.DeliverySnapshot {
-	snapshot := repo.DeliverySnapshot{Revision: slot.Revision, VerificationInvalidated: slot.Invalidated, Checked: slot.Checked,
-		Current: repo.DeliveryIdentity{ProfileID: slot.ProfileID, OwnerID: slot.OwnerID, ComputerID: slot.ComputerID, Generation: slot.Generation}}
+func loaded(slot settings.Slot) delivery.Snapshot {
+	snapshot := delivery.Snapshot{Revision: slot.Revision, VerificationInvalidated: slot.Invalidated, Checked: slot.Checked,
+		Current: delivery.Identity{ProfileID: slot.ProfileID, OwnerID: slot.OwnerID, ComputerID: slot.ComputerID, Generation: slot.Generation}}
 	if held := slot.Pending; held != nil {
-		snapshot.Pending = &repo.DeliveryPending{Backend: backend, OperationID: held.OperationID, ProfileID: held.ProfileID,
+		snapshot.Pending = &delivery.Pending{Backend: backend, OperationID: held.OperationID, ProfileID: held.ProfileID,
 			WorkspaceID: held.WorkspaceID, RelativePath: held.RelativePath, ComputerGeneration: held.ComputerGeneration,
 			BeforeSHA256: held.BeforeSHA256, SubmittedAt: held.SubmittedAt}
 	}

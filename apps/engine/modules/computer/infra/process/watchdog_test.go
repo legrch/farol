@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	processcontract "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
@@ -164,7 +163,7 @@ func newWatchdogFixture(t *testing.T) *watchdogFixture {
 func newWatchdogFixtureFor(t *testing.T, selection SeatbeltSelection, command Command, evidence *confinementEvidenceDouble) *watchdogFixture {
 	t.Helper()
 	clock := &watchdogClock{now: time.Now()}
-	binding := peerport.TaskBinding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7}, ParticipantID: "participant", TurnID: "turn"}
+	binding := authority.Binding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7}, ParticipantID: "participant", TurnID: "turn"}
 	selection.Snapshot.Participant.Grant.Identity = binding.Identity
 	selection.Snapshot.Participant.Grant.ExpiresAt = clock.Now().Add(time.Hour)
 	selection.Snapshot.Approval.ExpiresAt = clock.Now().Add(time.Hour)
@@ -751,15 +750,15 @@ func (c *watchdogClock) advance(d time.Duration) {
 
 type watchdogLease struct {
 	mutex      sync.Mutex
-	binding    peerport.TaskBinding
+	binding    authority.Binding
 	deadline   time.Time
 	snapshot   port.AccessSnapshot
 	inspecting atomic.Bool
 	revoked    bool
 }
 
-func (e *watchdogLease) Binding() peerport.TaskBinding { return e.binding }
-func (e *watchdogLease) Deadline() time.Time           { return e.deadline }
+func (e *watchdogLease) Binding() authority.Binding { return e.binding }
+func (e *watchdogLease) Deadline() time.Time        { return e.deadline }
 func (e *watchdogLease) WithSnapshot(_ context.Context, id string, inspect func(port.AccessSnapshot) error) error {
 	e.mutex.Lock()
 	defer e.mutex.Unlock()

@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -123,7 +122,7 @@ type SelfTestChecks interface {
 // and the capability the check needs.
 type SelfTestCall struct {
 	Workspace  store.Workspace
-	Binding    peer.TaskBinding
+	Binding    authority.Binding
 	Generation uint64
 	Capability authority.Capability
 	Input      client.SelfTestCheckInput

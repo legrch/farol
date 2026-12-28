@@ -152,3 +152,10 @@ func WhileOf(saved *SavedCodex, change Change) Change {
 		return next, err
 	}
 }
+
+// CodexChoice names the Codex to check. Without a Path that is the saved one.
+// Expected is the file that a search read there.
+type CodexChoice struct {
+	Path     string
+	Expected *Codex
+}

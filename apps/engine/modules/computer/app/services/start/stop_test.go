@@ -377,7 +377,7 @@ func TestAHaltThatWaitsYieldsToItsWithdrawal(t *testing.T) {
 		s.turn.lock()
 		yielded := make(chan halting, 1)
 		go func() {
-			_, end := s.halt(ctx, connector.EndedByLoss, new(capability.StartRevision))
+			_, end := s.halt(ctx, connector.EndedByLoss, new(connector.StartRevision))
 			yielded <- end
 		}()
 		synctest.Wait()
@@ -386,7 +386,7 @@ func TestAHaltThatWaitsYieldsToItsWithdrawal(t *testing.T) {
 			t.Fatal(end, w.calls())
 		}
 		s.turn.unlock()
-		if _, end := s.halt(ctx, connector.EndedByLoss, new(capability.StartRevision)); end != haltConfirmed {
+		if _, end := s.halt(ctx, connector.EndedByLoss, new(connector.StartRevision)); end != haltConfirmed {
 			t.Fatal(end, w.calls())
 		}
 	})
@@ -513,7 +513,7 @@ func TestAStopIsConfirmedOnlyWhenEveryStepAnswered(t *testing.T) {
 		if c.stopped {
 			want = haltConfirmed
 		}
-		if _, end := s.halt(context.Background(), connector.EndedByLoss, new(capability.StartRevision)); end != want || !slices.Equal(w.calls(), c.calls) {
+		if _, end := s.halt(context.Background(), connector.EndedByLoss, new(connector.StartRevision)); end != want || !slices.Equal(w.calls(), c.calls) {
 			t.Fatal(c.fails, end, w.calls())
 		}
 	}
@@ -526,7 +526,7 @@ func TestAFreshSessionClosesOnlyItsOwnSession(t *testing.T) {
 	} {
 		w, s := newWorld(t, "ready")
 		w.fresh, w.running = true, running
-		if _, end := s.halt(context.Background(), connector.EndedByLoss, new(capability.StartRevision)); end != haltConfirmed || !slices.Equal(w.calls(), want) {
+		if _, end := s.halt(context.Background(), connector.EndedByLoss, new(connector.StartRevision)); end != haltConfirmed || !slices.Equal(w.calls(), want) {
 			t.Fatal(running, w.calls())
 		}
 		// The close is told that the endpoint has no reader left, however the
@@ -548,7 +548,7 @@ func TestAFreshSessionsHaltKeepsAnEndpointWhichMayHaveAReader(t *testing.T) {
 		w, s := newWorld(t, "ready")
 		w.fresh = true
 		arrange(w)
-		if _, end := s.halt(context.Background(), connector.EndedByLoss, new(capability.StartRevision)); end != haltConfirmed ||
+		if _, end := s.halt(context.Background(), connector.EndedByLoss, new(connector.StartRevision)); end != haltConfirmed ||
 			!slices.Equal(w.calls(), []string{"original-stop", "close-session"}) {
 			t.Fatal(name, end, w.calls())
 		}

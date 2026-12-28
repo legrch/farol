@@ -5,7 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
@@ -70,13 +71,13 @@ func TestNothingIsWithdrawnUnderAHolder(t *testing.T) {
 func TestAFailedWithdrawalIsAnsweredInsteadOfTheRefusal(t *testing.T) {
 	w, s := opened(t, "ready")
 	delete(w.disk, "/farol-folders/a")
-	w.recorded["withdraw"] = capability.Recorded{Status: Unknown, Code: rules.CodeWriteFailed}
+	w.recorded["withdraw"] = connector.Recorded{Status: Unknown, Code: rules.CodeWriteFailed}
 	expect(t, verify(t, s, VerifyCommand{WorkspaceID: folderA}).Outcome, Unknown, rules.CodeWriteFailed)
 }
 
 func TestACheckThatIsSavedWithACaveatCarriesIt(t *testing.T) {
 	w, s := opened(t, "ready")
-	w.recorded["verify"] = capability.Recorded{Status: Done, Code: "SETTINGS_SAVED_ACCESS_HELD"}
+	w.recorded["verify"] = connector.Recorded{Status: Done, Code: "SETTINGS_SAVED_ACCESS_HELD"}
 	expect(t, verify(t, s, VerifyCommand{WorkspaceID: folderA}).Outcome, Done, "SETTINGS_SAVED_ACCESS_HELD")
 }
 

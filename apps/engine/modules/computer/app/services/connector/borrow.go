@@ -3,6 +3,9 @@ package connector
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 )
@@ -23,7 +26,7 @@ var (
 func Borrow(s *Service) Borrowed { return Borrowed{s: s} }
 
 // WithCurrent is Service.WithCurrent.
-func (b Borrowed) WithCurrent(ctx context.Context, inspect func(*peer.TaskBinding) error) error {
+func (b Borrowed) WithCurrent(ctx context.Context, inspect func(*authority.Binding) error) error {
 	_, err := b.s.WithCurrent(ctx, WithCurrentCommand{Inspect: inspect})
 	return err
 }
@@ -41,7 +44,7 @@ func (b Borrowed) Resume(ctx context.Context) error {
 }
 
 // ExecutionCeiling is Service.ExecutionCeiling. A refusal returns no ceiling.
-func (b Borrowed) ExecutionCeiling(ctx context.Context) (*capability.ConnectorExecutionCeiling, error) {
+func (b Borrowed) ExecutionCeiling(ctx context.Context) (*connector.ExecutionCeiling, error) {
 	out, err := b.s.ExecutionCeiling(ctx, ExecutionCeilingQuery{})
 	if err != nil {
 		return nil, err
@@ -50,7 +53,7 @@ func (b Borrowed) ExecutionCeiling(ctx context.Context) (*capability.ConnectorEx
 }
 
 // Reconnect is Service.Reconnect. A refusal returns no binding.
-func (b Borrowed) Reconnect(ctx context.Context) (*peer.TaskBinding, error) {
+func (b Borrowed) Reconnect(ctx context.Context) (*authority.Binding, error) {
 	out, err := b.s.Reconnect(ctx, ReconnectQuery{})
 	if err != nil {
 		return nil, err
@@ -89,7 +92,7 @@ func (b Borrowed) CheckVerificationChallenge(ctx context.Context, digest [32]byt
 }
 
 // CurrentVerification is Service.CurrentVerification.
-func (b Borrowed) CurrentVerification(ctx context.Context) (*capability.ConnectorVerification, error) {
+func (b Borrowed) CurrentVerification(ctx context.Context) (*connector.ConnectorVerification, error) {
 	out, err := b.s.CurrentVerification(ctx, CurrentVerificationQuery{})
 	if err != nil {
 		return nil, err
@@ -110,7 +113,7 @@ func (b Borrowed) BeginCatalogueVerification(ctx context.Context, digest [32]byt
 }
 
 // RecordVerification is Service.RecordVerification.
-func (b Borrowed) RecordVerification(ctx context.Context, digest [32]byte, observed capability.ConnectorVerification) error {
+func (b Borrowed) RecordVerification(ctx context.Context, digest [32]byte, observed connector.ConnectorVerification) error {
 	_, err := b.s.RecordVerification(ctx, RecordVerificationCommand{ChallengeDigest: digest, Observed: observed})
 	return err
 }

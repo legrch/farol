@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	intentdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 )
@@ -24,9 +26,9 @@ type sendDouble struct {
 func (s sendDouble) AccountSnapshot(context.Context) (*peer.IntentObservation, error) {
 	return s.seen, s.err
 }
-func (s sendDouble) WithCurrent(_ context.Context, inspect func(*peer.TaskBinding) error) error {
+func (s sendDouble) WithCurrent(_ context.Context, inspect func(*authority.Binding) error) error {
 	*s.inspected++
-	return inspect(&peer.TaskBinding{TurnID: "turn"})
+	return inspect(&authority.Binding{TurnID: "turn"})
 }
 
 var seen = peer.IntentObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: strings.Repeat("c", 64), ObservedAtMillis: 1, ExpiresAtMillis: 100}
@@ -62,7 +64,7 @@ func TestAccountGuardsOnlyTheApprovedPrincipal(t *testing.T) {
 		t.Fatal(err)
 	}
 	bound := 0
-	if err := current.WithCurrent(ctx, func(*peer.TaskBinding) error { bound++; return nil }); err != nil || bound != 1 || inspected != 1 {
+	if err := current.WithCurrent(ctx, func(*authority.Binding) error { bound++; return nil }); err != nil || bound != 1 || inspected != 1 {
 		t.Fatal(err, bound)
 	}
 	if err := current.WithCurrent(ctx, nil); err == nil || inspected != 1 {
@@ -74,7 +76,7 @@ func TestAccountGuardsOnlyTheApprovedPrincipal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := crossed.WithCurrent(ctx, func(*peer.TaskBinding) error { return nil }); err == nil || inspected != 1 {
+	if err := crossed.WithCurrent(ctx, func(*authority.Binding) error { return nil }); err == nil || inspected != 1 {
 		t.Fatal("another principal reached the Send", err)
 	}
 	for _, bad := range []peer.IntentSend{nil, sendDouble{err: errors.New("x")}, sendDouble{}} {
@@ -85,7 +87,7 @@ func TestAccountGuardsOnlyTheApprovedPrincipal(t *testing.T) {
 	if revision, err := revokeGrant(ctx, account); revision != 2 || err != nil {
 		t.Fatal(revision, err)
 	}
-	if err := current.WithCurrent(ctx, func(*peer.TaskBinding) error { return nil }); err == nil || inspected != 1 {
+	if err := current.WithCurrent(ctx, func(*authority.Binding) error { return nil }); err == nil || inspected != 1 {
 		t.Fatal("revoked grant reached the Send", err)
 	}
 }

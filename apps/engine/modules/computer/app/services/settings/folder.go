@@ -3,6 +3,8 @@ package settings
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -23,7 +25,7 @@ func (r Folders) Current(ctx context.Context) *document.Object {
 	return presented(ctx, r.Settings)
 }
 
-func (r Folders) change(ctx context.Context, command ChangeCommand) capability.Recorded {
+func (r Folders) change(ctx context.Context, command ChangeCommand) connector.Recorded {
 	return made(ctx, r.Settings, command, sourced)
 }
 
@@ -32,22 +34,22 @@ func stateChange(rule func(settings.State) (settings.Delta, error)) ChangeComman
 }
 
 // Add approves a folder.
-func (r Folders) Add(ctx context.Context, command settings.AddCommand) capability.Recorded {
+func (r Folders) Add(ctx context.Context, command settings.AddCommand) connector.Recorded {
 	return r.change(ctx, stateChange(func(s settings.State) (settings.Delta, error) { return settings.Add(s, command) }))
 }
 
 // Check records an access check of an approved folder.
-func (r Folders) Check(ctx context.Context, command settings.CheckCommand) capability.Recorded {
+func (r Folders) Check(ctx context.Context, command settings.CheckCommand) connector.Recorded {
 	return r.change(ctx, stateChange(func(s settings.State) (settings.Delta, error) { return settings.Check(s, command) }))
 }
 
 // Bind binds a folder saved without identity.
-func (r Folders) Bind(ctx context.Context, command settings.BindCommand) capability.Recorded {
+func (r Folders) Bind(ctx context.Context, command settings.BindCommand) connector.Recorded {
 	return r.change(ctx, stateChange(func(s settings.State) (settings.Delta, error) { return settings.Bind(s, command) }))
 }
 
 // Verify records a verification, over the asked revision where one is asked.
-func (r Folders) Verify(ctx context.Context, verification capability.FolderVerification) capability.Recorded {
+func (r Folders) Verify(ctx context.Context, verification capability.FolderVerification) connector.Recorded {
 	command := stateChange(func(s settings.State) (settings.Delta, error) { return settings.Verify(s, verification.Command) })
 	command.Revision = verification.Revision
 	return r.change(ctx, command)
@@ -55,18 +57,18 @@ func (r Folders) Verify(ctx context.Context, verification capability.FolderVerif
 
 // Withdraw writes nothing where the observed evidence is already gone or the
 // desktop's admission is closed.
-func (r Folders) Withdraw(ctx context.Context, observations []settings.Observation, closed bool) capability.Recorded {
+func (r Folders) Withdraw(ctx context.Context, observations []settings.Observation, closed bool) connector.Recorded {
 	return r.change(ctx, ChangeCommand{Rule: settings.Withdrawal(observations), SkipUnchanged: true,
 		Admit: func() bool { return !closed }})
 }
 
 // MarkUnknown records that an edit may have taken effect.
-func (r Folders) MarkUnknown(ctx context.Context, workspaceID string) capability.Recorded {
+func (r Folders) MarkUnknown(ctx context.Context, workspaceID string) connector.Recorded {
 	return r.change(ctx, stateChange(func(s settings.State) (settings.Delta, error) { return settings.MarkUnknown(s, workspaceID) }))
 }
 
 // ClearEdit acknowledges an edit of the historical journal.
-func (r Folders) ClearEdit(ctx context.Context, operationID string) capability.Recorded {
+func (r Folders) ClearEdit(ctx context.Context, operationID string) connector.Recorded {
 	result, err := r.Settings.Clear(ctx, ClearCommand{OperationID: operationID})
 	if err != nil {
 		return unanswered

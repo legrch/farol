@@ -10,7 +10,7 @@ one exact profile/backend/build/runtime/connector-generation/launch-digest
 lifetime. Root alone supplies the original bounded approval/policy and freshly
 minted SessionID, work-scope TaskID, owner TaskEpoch, participant/authority IDs and
 TurnCorrelation. They are opaque Computer execution correlations in the existing
-`TaskBinding`/authority shape, never provider thread/turn identifiers. Existing
+`authority.Binding`/authority shape, never provider thread/turn identifiers. Existing
 Task/Chat consumers keep their original semantics through the one
 `peer.CurrentTaskAdmission` port.
 
@@ -78,7 +78,7 @@ still blocks on both gates, and the independent readback of an acknowledged
 write keeps its own bound.
 
 `ExecutionCeiling(ctx)` returns an independent deep copy of
-`capability.ConnectorExecutionCeiling` only after known original publication while the
+`connector.ExecutionCeiling` only after known original publication while the
 owner is current. The trusted connector route maps its Participant/Approval to
 `execution.Ceiling`, calls `execution.New(journal, owner, clock, ceiling)` once,
 and retains that issuer with this exact owner. The connector app neither imports
@@ -86,7 +86,7 @@ the execution service nor constructs or retains an issuer. Exported values canno
 mutate the owner's seal and are never persisted positive liveness proof.
 
 `Reconnect(ctx)` operates on the retained owner object, accepts no IDs and returns
-an independent `TaskBinding` observation. Root verifies this exact admission and
+an independent `authority.Binding` observation. Root verifies this exact admission and
 continues using its same retained issuer. This observation does not authorize an
 operation: each operation calls the issuer's `Admit` and reuses its exact returned
 lease for all phases, including final disclosure and existing mutation/process

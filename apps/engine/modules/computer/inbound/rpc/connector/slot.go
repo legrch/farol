@@ -64,7 +64,7 @@ func (p SlotPort) Present() bool  { return p.slot != nil }
 func (p SlotPort) Guarded() bool  { return p.slot != nil && p.slot.Attachment().Guard != nil }
 func (p SlotPort) Attached() bool { return p.slot != nil && p.slot.Attachment().Route != nil }
 
-func (p SlotPort) Host() repo.ConnectorHost        { return p.slot.Host() }
+func (p SlotPort) Host() domain.Host               { return p.slot.Host() }
 func (p SlotPort) Publication() domain.Publication { return p.slot.Publication() }
 func (p SlotPort) Execution() domain.Execution     { return p.slot.Execution() }
 func (p SlotPort) Binding() domain.Binding         { return p.slot.Binding() }
@@ -101,7 +101,7 @@ func (p SlotPort) Current(ctx context.Context, inspect func(bool) error) error {
 }
 
 // Guard builds the slot's host guard; the slot's parts hold it from here on.
-func (c *Connector) Guard(host repo.ConnectorHost, bound domain.Publication, fence uint64) (*Parts, capability.ConnectorRevocation) {
+func (c *Connector) Guard(host domain.Host, bound domain.Publication, fence uint64) (*Parts, capability.ConnectorRevocation) {
 	guard := publication.NewGuard(c.Dependencies.Publications, &sync.Mutex{}, c.Lifetime, host, bound, fence)
 	return &Parts{Guard: guard}, guard
 }
@@ -118,7 +118,7 @@ func (c *Connector) Owner(parts *Parts, launch repo.ConnectorLaunch) (capability
 
 // Route builds the slot's execution route and socket methods. The handlers are
 // bound to the slot.
-func (c *Connector) Route(parts *Parts, slot *Slot, ceiling capability.ConnectorExecutionCeiling) (*domain.CodexRead, error) {
+func (c *Connector) Route(parts *Parts, slot *Slot, ceiling domain.ExecutionCeiling) (*domain.CodexRead, error) {
 	native := c.Native()
 	route, err := execution.NewRoute(c.Journal, connectorsvc.Borrow(parts.Owner), execution.Ceiling{Participant: ceiling.Participant, Approval: ceiling.Approval}, native, c.Clock)
 	if err != nil {

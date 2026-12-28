@@ -121,7 +121,7 @@ func TestAStopOverAnEarlierClientIsAskedAgain(t *testing.T) {
 			// Nothing is owed any more, and nothing was started.
 			w.stays(t, from, one.then...)
 			if one.by == Owner {
-				w.told(t, capability.StopSaved)
+				w.told(t, connector.StopSaved)
 			} else {
 				w.told(t, 0)
 			}
@@ -485,10 +485,10 @@ func TestAnOwedStopThatIsNotSavedIsToldToTheResume(t *testing.T) {
 	w := held()
 	s := serve(t, w)
 	stopBy(t, s, Owner)
-	w.told(t, capability.StopUnsaved)
+	w.told(t, connector.StopUnsaved)
 	w.set(func() { w.earlier, w.stopped, w.record = false, Refused, 0 })
 	from := len(w.noted())
 	w.ticks(t, 1)
 	w.comes(t, from, "lock", "resume stop", "stop again owner=true since=7", "record stop", "resume stopped")
-	w.told(t, capability.StopUnsaved)
+	w.told(t, connector.StopUnsaved)
 }

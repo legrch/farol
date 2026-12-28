@@ -5,18 +5,18 @@ import (
 	"testing"
 	"testing/synctest"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
 func TestReportsCross(t *testing.T) {
 	s := serve(t)
 	s.owned()
 	code := 7
-	exit := client.TunnelReport{Source: client.TunnelClientSource, Event: "exit", Code: "CONNECTOR_TUNNEL_EXIT", Phase: client.TunnelActive, RuntimeGeneration: "generation", ExitCode: &code}
-	unknown := client.TunnelReport{Source: client.TunnelAnchorSource, Event: "cleanup-unknown", Code: "CONNECTOR_STOP_UNCONFIRMED", Unknown: true, Phase: client.TunnelClosing, RuntimeGeneration: "generation", Forced: true}
+	exit := tunnel.Report{Source: tunnel.ClientSource, Event: "exit", Code: "CONNECTOR_TUNNEL_EXIT", Phase: tunnel.Active, RuntimeGeneration: "generation", ExitCode: &code}
+	unknown := tunnel.Report{Source: tunnel.AnchorSource, Event: "cleanup-unknown", Code: "CONNECTOR_STOP_UNCONFIRMED", Unknown: true, Phase: tunnel.Closing, RuntimeGeneration: "generation", Forced: true}
 	s.report(exit)
 	s.report(unknown)
-	for _, want := range []client.TunnelReport{exit, unknown} {
+	for _, want := range []tunnel.Report{exit, unknown} {
 		if got := s.observe(ObserveQuery{Next: true}); got.Report == nil || *got.Report != want || got.Done != nil {
 			t.Fatal(got.Report, got.Done)
 		}
@@ -30,11 +30,11 @@ func TestAWaitAnswersNoStateFromBeforeIt(t *testing.T) {
 		waited := make(chan *ObserveResult, 1)
 		go func() { waited <- s.observe(ObserveQuery{Next: true, Health: true}) }()
 		synctest.Wait()
-		s.owner.state = client.TunnelState{Running: true, RuntimeGeneration: "run"}
-		s.owner.health = &client.TunnelHealth{RuntimeGeneration: "run"}
+		s.owner.state = tunnel.State{Running: true, RuntimeGeneration: "run"}
+		s.owner.health = &tunnel.Health{RuntimeGeneration: "run"}
 		s.owned()
 		told := s.observe(ObserveQuery{})
-		s.report(client.TunnelReport{Event: "started"})
+		s.report(tunnel.Report{Event: "started"})
 		if got := <-waited; !told.State.Running || !got.State.Running || got.State.Revision <= told.State.Revision || got.Health != s.owner.health || got.Report == nil {
 			t.Fatal(told.State, got)
 		}
@@ -49,8 +49,8 @@ func TestOnlyWhatIsAskedIsRead(t *testing.T) {
 		t.Fatal("a read without an owner", got)
 	}
 	s.owned()
-	s.owner.state = client.TunnelState{Running: true, RuntimeGeneration: "run"}
-	s.owner.health, s.owner.polled = &client.TunnelHealth{RuntimeGeneration: "run"}, &client.TunnelPolling{RuntimeGeneration: "run"}
+	s.owner.state = tunnel.State{Running: true, RuntimeGeneration: "run"}
+	s.owner.health, s.owner.polled = &tunnel.Health{RuntimeGeneration: "run"}, &tunnel.Polling{RuntimeGeneration: "run"}
 	if got := s.observe(ObserveQuery{}); got.Health != nil || got.Polling != nil || !got.State.Running || len(s.owner.said()) != 0 {
 		t.Fatal(got, s.owner.said())
 	}

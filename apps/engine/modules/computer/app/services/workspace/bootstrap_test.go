@@ -213,7 +213,7 @@ func TestBootstrapFinalContextAndCurrentOwnerGateDiscardInstructions(t *testing.
 }
 func TestDiscoverySubresponseCorrelationIsClosed(t *testing.T) {
 	s, _, _, _, _, r := discoveryFixture(t)
-	b := correlation{TaskBinding: *s.selected, generation: r.Generation, callID: r.CallID}
+	b := correlation{Binding: *s.selected, generation: r.Generation, callID: r.CallID}
 	cr := b.contextQuery("work", ".")
 	valid := ContextResult{OwnerID: cr.OwnerID, SessionID: cr.SessionID, TaskID: cr.TaskID, TaskEpoch: cr.TaskEpoch, ParticipantID: cr.ParticipantID, TurnID: cr.TurnID, Generation: cr.Generation, CallID: cr.CallID, WorkspaceID: cr.WorkspaceID, RelativePath: cr.RelativePath, Root: "/work", ApprovedRoot: Root{Path: "/work", Device: "1", Inode: "2"}, Scope: "subtree"}
 	if !b.validContext(&valid, "work", ".") {

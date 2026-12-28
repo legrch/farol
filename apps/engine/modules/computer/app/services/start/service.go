@@ -40,6 +40,8 @@ import (
 	"context"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -49,12 +51,12 @@ import (
 )
 
 // Status is what became of one command.
-type Status = capability.RecordStatus
+type Status = connector.RecordStatus
 
 const (
-	Done    = capability.RecordDone
-	Refused = capability.RecordRefused
-	Unknown = capability.RecordUnknown
+	Done    = connector.RecordDone
+	Refused = connector.RecordRefused
+	Unknown = connector.RecordUnknown
 )
 
 // The codes of the answers that no connector rule spells.
@@ -128,7 +130,7 @@ type Dependencies struct {
 	// Shipped answers the tunnel client this app carries, to which a saved choice
 	// that differs is rebound. It answers nil where a test fixture chooses the
 	// client, and may be nil itself then.
-	Shipped func() *client.TunnelExecutable
+	Shipped func() *tunnel.Executable
 	// BuildID is the build this process is.
 	BuildID string
 	Now     func() time.Time

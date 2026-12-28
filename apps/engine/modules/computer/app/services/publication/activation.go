@@ -174,7 +174,7 @@ type activated struct {
 // WithPublication may perform its one workspace-parent mkdir or its final
 // file publication, verification or guarded undo inside inspect; all other
 // IO stays outside. Inspect never reenters or mutates the root.
-func (a *activated) WithCurrent(ctx context.Context, inspect func(*peer.TaskBinding) error) error {
+func (a *activated) WithCurrent(ctx context.Context, inspect func(*authority.Binding) error) error {
 	if a == nil || a.s == nil {
 		// Unreachable through Admission, which never returns a nil admission.
 		return ErrDependencies

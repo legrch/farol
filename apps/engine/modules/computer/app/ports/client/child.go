@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"time"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
 // ErrEngineSilent is the failure of a request to an engine that answers nothing
@@ -30,14 +32,14 @@ type HostFacts struct {
 	Home string
 	// Tunnel is the tunnel client of this host, which the engine checks and saves
 	// where it is not the saved one. Nil leaves the saved one.
-	Tunnel   *TunnelExecutable
+	Tunnel   *tunnel.Executable
 	Quitting bool
 }
 
 // TunnelPrograms names a tunnel client that the owner picked by its path.
 type TunnelPrograms interface {
 	// Named is its canonical path and digest. It runs nothing.
-	Named(path string) (*TunnelExecutable, error)
+	Named(path string) (*tunnel.Executable, error)
 }
 
 // EngineExit is how an engine's process left. Refusal is the code the engine

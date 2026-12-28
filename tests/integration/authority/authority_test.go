@@ -27,8 +27,9 @@ import (
 	"testing/synctest"
 	"time"
 
+	tunneldomain "github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
@@ -229,19 +230,19 @@ func (d *bench) HasUnconfirmedStop(context.Context) (bool, error) {
 	}
 	return next == true, nil
 }
-func (d *bench) BeginStop(context.Context) (capability.StartRevision, error) {
+func (d *bench) BeginStop(context.Context) (connector.StartRevision, error) {
 	d.stops++
-	return capability.StartRevision{Lifetime: id("a1"), Stop: d.stops}, d.note("lifecycle:begin")
+	return connector.StartRevision{Lifetime: id("a1"), Stop: d.stops}, d.note("lifecycle:begin")
 }
 func (d *bench) WaitForStop(context.Context) error { return d.note("lifecycle:wait") }
-func (d *bench) ConfirmStop(_ context.Context, seen capability.StartRevision) error {
+func (d *bench) ConfirmStop(_ context.Context, seen connector.StartRevision) error {
 	err := d.note("lifecycle:confirm")
 	if err == nil && seen.Stop == d.stops {
 		d.proven = d.stops
 	}
 	return err
 }
-func (d *bench) ConfirmedStop(_ context.Context, seen capability.StartRevision) (capability.ConfirmedStop, bool) {
+func (d *bench) ConfirmedStop(_ context.Context, seen connector.StartRevision) (capability.ConfirmedStop, bool) {
 	return capability.ConfirmedStop{LifecycleID: id("a1"), StopRevision: "1", PreparationRevision: "0"},
 		seen.Stop != 0 && seen.Stop == d.proven && d.plan.Confirmed != "none"
 }
@@ -264,12 +265,12 @@ func (d *bench) Binding() (connector.Binding, bool) {
 	return connector.Binding{BuildID: buildID, ProfileID: "profile", BackendGeneration: "backend",
 		RuntimeID: "runtime", ConnectorGeneration: cmp.Or(d.generation, "1")}, d.plan.Binding != "none"
 }
-func (d *bench) close() (capability.SessionClosure, error) {
+func (d *bench) close() (connector.Closure, error) {
 	if err := d.note("connector:close"); err != nil {
-		return capability.SessionClosure{}, err
+		return connector.Closure{}, err
 	}
 	if d.plan.Closure == "none" {
-		return capability.SessionClosure{}, nil
+		return connector.Closure{}, nil
 	}
 	recovery := "recovery"
 	reply := wire.ComputerConnectorClosed{Recovery: &recovery, Closed: true, Binding: wire.ComputerConnectorBinding{
@@ -284,7 +285,7 @@ func (d *bench) close() (capability.SessionClosure, error) {
 	must(d.t, err)
 	sum := sha256.Sum256(raw)
 	// "open" is a close that answered that it did not close.
-	return capability.SessionClosure{Closed: d.plan.Closure != "open", OperationID: id("c1"), Digest: hex.EncodeToString(sum[:]),
+	return connector.Closure{Closed: d.plan.Closure != "open", OperationID: id("c1"), Digest: hex.EncodeToString(sum[:]),
 		Binding: connector.Binding{BackendGeneration: reply.Binding.BackendGeneration, RuntimeID: reply.Binding.RuntimeId}}, nil
 }
 
@@ -293,8 +294,8 @@ type tunnel struct {
 	d *bench
 }
 
-func (c tunnel) State() client.TunnelState {
-	return client.TunnelState{Running: c.d.plan.Running, Unresolved: c.d.plan.Unresolved}
+func (c tunnel) State() tunneldomain.State {
+	return tunneldomain.State{Running: c.d.plan.Running, Unresolved: c.d.plan.Unresolved}
 }
 func (c tunnel) Closing(bool) {}
 func (c tunnel) Stop() error  { return c.d.note("connector:stop") }
@@ -310,7 +311,7 @@ func (s session) Last() connector.Session {
 	binding, open := s.Binding()
 	return connector.Session{Binding: binding, Open: open}
 }
-func (s session) Close(context.Context, capability.CloseOrder) (capability.SessionClosure, error) {
+func (s session) Close(context.Context, capability.CloseOrder) (connector.Closure, error) {
 	return s.d.close()
 }
 
@@ -360,10 +361,10 @@ func (r reserved) Stands(ctx context.Context) bool {
 }
 
 // Revision and Prepare complete the lifecycle as a start sees it.
-func (d *bench) Revision(context.Context) (capability.StartRevision, error) {
-	return capability.StartRevision{Lifetime: id("a1"), Stop: d.stops}, nil
+func (d *bench) Revision(context.Context) (connector.StartRevision, error) {
+	return connector.StartRevision{Lifetime: id("a1"), Stop: d.stops}, nil
 }
-func (d *bench) Prepare(context.Context, string, capability.StartRevision) error { return errSynthetic }
+func (d *bench) Prepare(context.Context, string, connector.StartRevision) error { return errSynthetic }
 
 func (d *bench) Status(context.Context) (journal.StopLedger, error) {
 	if err := d.note("status"); err != nil {
@@ -521,7 +522,7 @@ func replay(t *testing.T, c row, texts map[string]string) {
 	command, _ := value.(*document.Object)
 	keyed := command.Text("kind") == "connector.configure"
 	result, err := d.service.Change(ctx, service.ChangeCommand{Command: command,
-		Apply: func(ctx context.Context) (capability.Recorded, error) {
+		Apply: func(ctx context.Context) (connector.Recorded, error) {
 			// The key change's owner asks for the authority itself.
 			if keyed {
 				release, refused := service.Reservation{Authority: d.service}.ReserveKeyChange(ctx)
@@ -533,11 +534,11 @@ func replay(t *testing.T, c row, texts map[string]string) {
 			must(t, d.note("apply"))
 			switch d.plan.Apply {
 			case "throws":
-				return capability.Recorded{}, errSynthetic
+				return connector.Recorded{}, errSynthetic
 			case "refused":
-				return capability.Recorded{Status: capability.RecordRefused, Code: "WORKSPACE_NOT_FOUND"}, nil
+				return connector.Recorded{Status: connector.RecordRefused, Code: "WORKSPACE_NOT_FOUND"}, nil
 			}
-			return capability.Recorded{Status: capability.RecordDone}, nil
+			return connector.Recorded{Status: connector.RecordDone}, nil
 		}})
 	must(t, err)
 	answer, wanted := result.Code, c.R
@@ -755,7 +756,7 @@ type overlapped struct {
 	begun func()
 }
 
-func (o *overlapped) BeginStop(ctx context.Context) (capability.StartRevision, error) {
+func (o *overlapped) BeginStop(ctx context.Context) (connector.StartRevision, error) {
 	revision, err := o.Launch.BeginStop(ctx)
 	if begun := o.begun; begun != nil {
 		o.begun = nil
@@ -796,8 +797,8 @@ func TestAnOwnerStopOverlappingAStoppedChange(t *testing.T) {
 		must(t, err)
 		object, _ := command.(*document.Object)
 		result, err := changes.Change(ctx, service.ChangeCommand{Command: object,
-			Apply: func(context.Context) (capability.Recorded, error) {
-				return capability.Recorded{Status: capability.RecordDone}, nil
+			Apply: func(context.Context) (connector.Recorded, error) {
+				return connector.Recorded{Status: connector.RecordDone}, nil
 			}})
 		must(t, err)
 		<-done

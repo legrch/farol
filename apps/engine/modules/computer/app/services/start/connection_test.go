@@ -4,15 +4,16 @@ import (
 	"context"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 )
 
 type quietTunnel struct {
 	capability.StartTunnel
-	state client.TunnelState
+	state tunnel.State
 }
 
 type lastSession struct {
@@ -22,7 +23,7 @@ type lastSession struct {
 
 func (h lastSession) Last() connector.Session { return h.last }
 
-func (t quietTunnel) State() client.TunnelState { return t.state }
+func (t quietTunnel) State() tunnel.State { return t.state }
 
 func TestTheConnectionIsAnsweredByTheStartOwner(t *testing.T) {
 	ctx := context.Background()
@@ -32,8 +33,8 @@ func TestTheConnectionIsAnsweredByTheStartOwner(t *testing.T) {
 		t.Fatal("a new slot is held")
 	}
 	last := connector.Session{Binding: connector.Binding{RuntimeID: "r"}, Open: true}
-	starts := Connection{Owner: New(Dependencies{Slot: slot, Session: lastSession{last: last}, Tunnel: quietTunnel{state: client.TunnelState{Running: true, RuntimeGeneration: "r"}}})}
-	if held := starts.State(); held != (capability.ConnectionState{Running: true, Runtime: "r", Session: last}) {
+	starts := Connection{Owner: New(Dependencies{Slot: slot, Session: lastSession{last: last}, Tunnel: quietTunnel{state: tunnel.State{Running: true, RuntimeGeneration: "r"}}})}
+	if held := starts.State(); held != (connector.Process{Running: true, Runtime: "r", Session: last}) {
 		t.Fatalf("%+v", held)
 	}
 	// Every event has its own signal of the supervision, and a closed one checks
@@ -57,11 +58,11 @@ func TestTheConnectionIsAnsweredByTheStartOwner(t *testing.T) {
 	}
 	got := answered(Outcome{Status: Unknown, Code: "C", Attempt: &Attempt{RequestID: "a", OperationID: "b", Unknown: true},
 		Evidence: &Evidence{RuntimeGeneration: "r", ComputerGeneration: 2, BuildID: "d"}})
-	if got.Status != capability.RecordUnknown || got.Code != "C" || *got.Attempt != (capability.ConnectionAttempt{RequestID: "a", OperationID: "b", Unknown: true}) ||
+	if got.Status != connector.RecordUnknown || got.Code != "C" || *got.Attempt != (capability.ConnectionAttempt{RequestID: "a", OperationID: "b", Unknown: true}) ||
 		*got.Evidence != (capability.ConnectionEvidence{RuntimeGeneration: "r", ComputerGeneration: 2, BuildID: "d"}) {
 		t.Fatalf("%+v", got)
 	}
-	if none := silent(connector.RefusedUnknown); none.Status != capability.RecordUnknown || none.Code != "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN" {
+	if none := silent(connector.RefusedUnknown); none.Status != connector.RecordUnknown || none.Code != "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN" {
 		t.Fatalf("%+v", none)
 	}
 }

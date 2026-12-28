@@ -92,8 +92,8 @@ func TestOnlyTheAskedProofIsRecorded(t *testing.T) {
 		"other build":      {script: func(f *fake) { f.proof.BuildID = receipt }, status: Refused, code: "CONNECTOR_ATTACHMENT_INVALID"},
 		"other connector":  {script: func(f *fake) { f.proof.ConnectorGeneration = "3" }, status: Refused, code: "CONNECTOR_ATTACHMENT_INVALID"},
 		"catalogue":        {script: func(f *fake) { f.proof.WorkspaceID = nil }, status: Refused, code: "CONNECTOR_ATTACHMENT_INVALID"},
-		"write refused":    {script: func(f *fake) { f.answers["attach"] = capability.RecordRefused }, status: Refused, code: "SETTINGS_WRITE_FAILED"},
-		"write unknown":    {script: func(f *fake) { f.answers["attach"] = capability.RecordUnknown }, status: Unknown, code: "SETTINGS_WRITE_FAILED"},
+		"write refused":    {script: func(f *fake) { f.answers["attach"] = connector.RecordRefused }, status: Refused, code: "SETTINGS_WRITE_FAILED"},
+		"write unknown":    {script: func(f *fake) { f.answers["attach"] = connector.RecordUnknown }, status: Unknown, code: "SETTINGS_WRITE_FAILED"},
 		"other workspaces": {script: func(f *fake) { f.document = f.document.With("computer.generation", uint64(4)) }, status: Refused, code: "CONNECTOR_ATTACHMENT_INVALID"},
 	} {
 		t.Run(name, func(t *testing.T) {

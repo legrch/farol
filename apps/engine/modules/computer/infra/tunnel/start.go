@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -207,7 +209,7 @@ func (s *Supervisor) await(ctx context.Context, r *run, check func(context.Conte
 		if !s.holds(r) {
 			return superseded()
 		}
-		s.phase(r, client.TunnelClosing)
+		s.phase(r, tunnel.Closing)
 		proven := s.end(r, grace, limit)
 		if !s.holds(r) {
 			return superseded()
@@ -316,7 +318,7 @@ func (s *Supervisor) publish(r *run, base string) bool {
 	if s.current != r || r.exit != nil {
 		return false
 	}
-	r.health, r.life.phase = base, client.TunnelActive
+	r.health, r.life.phase = base, tunnel.Active
 	return true
 }
 

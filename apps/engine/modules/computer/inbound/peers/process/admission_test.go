@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	execution "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -27,9 +26,9 @@ func (a *admissionAccess) WithSnapshot(ctx context.Context, id string, f func(po
 	return a.Repository.WithSnapshot(ctx, id, f)
 }
 
-type admissionTasks struct{ binding peer.TaskBinding }
+type admissionTasks struct{ binding authority.Binding }
 
-func (o *admissionTasks) WithCurrent(_ context.Context, inspect func(*peer.TaskBinding) error) error {
+func (o *admissionTasks) WithCurrent(_ context.Context, inspect func(*authority.Binding) error) error {
 	b := o.binding
 	return inspect(&b)
 }
@@ -71,7 +70,7 @@ func newAdmissionFixture(t *testing.T) *admissionFixture {
 	}
 	f.access.PutApproval(approval)
 	f.access.PutParticipant(*participant)
-	f.tasks = &admissionTasks{peer.TaskBinding{Identity: identity, ParticipantID: "participant", TurnID: "turn"}}
+	f.tasks = &admissionTasks{authority.Binding{Identity: identity, ParticipantID: "participant", TurnID: "turn"}}
 	f.issuer, err = execution.New(f.access, f.tasks, f.clock, execution.Ceiling{Participant: *participant, Approval: approval})
 	if err != nil {
 		t.Fatal(err)

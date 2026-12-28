@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
@@ -422,15 +421,15 @@ func TestEEXISTMissingObservationCannotBecomeFreshPermit(t *testing.T) {
 // Actual Computer app + repository, with labelled injected clock/lease/storage
 // and native receipt. This proves no native filesystem or current-owner admission.
 type cpuLease struct {
-	binding     peer.TaskBinding
+	binding     authority.Binding
 	deadline    time.Time
 	participant authority.Participant
 	approval    authority.Approval
 	inside      bool
 }
 
-func (l *cpuLease) Binding() peer.TaskBinding { return l.binding }
-func (l *cpuLease) Deadline() time.Time       { return l.deadline }
+func (l *cpuLease) Binding() authority.Binding { return l.binding }
+func (l *cpuLease) Deadline() time.Time        { return l.deadline }
 func (l *cpuLease) WithSnapshot(_ context.Context, id string, inspect func(port.AccessSnapshot) error) error {
 	if id != l.binding.ParticipantID {
 		return errors.New("crossed CPU fixture")
@@ -463,7 +462,7 @@ func appFixture(t *testing.T) (*mutationsvc.Service, *Repository, *memory, *cpuN
 	id := s.Binding().Identity
 	now := time.Unix(1700000000, 0)
 	clock := fake.Clock{At: now}
-	binding := peer.TaskBinding{Identity: authority.Identity{OwnerID: id.OwnerID, SessionID: id.SessionID, TaskID: id.TaskID, TaskEpoch: id.TaskEpoch}, ParticipantID: id.ParticipantID, TurnID: "turn"}
+	binding := authority.Binding{Identity: authority.Identity{OwnerID: id.OwnerID, SessionID: id.SessionID, TaskID: id.TaskID, TaskEpoch: id.TaskEpoch}, ParticipantID: id.ParticipantID, TurnID: "turn"}
 	policy := authority.Policy{ExpiresAt: now.Add(15 * time.Second), Workspaces: []authority.Scope{{WorkspaceID: "work", Root: "/work", Mode: authority.Subtree, Access: authority.WriteAccess}}, Capabilities: []authority.Capability{authority.Write}, Network: authority.NoNetwork, Commands: authority.NoCommands}
 	lease := &cpuLease{binding: binding, deadline: policy.ExpiresAt, participant: authority.Participant{ParticipantID: id.ParticipantID, Role: authority.Main, MutationOwnership: authority.TaskOwnership, Grant: authority.Grant{Identity: binding.Identity, AuthorityID: "grant", ComputerID: "computer", ComputerGeneration: 7, Policy: policy}}, approval: authority.Approval{OwnerID: id.OwnerID, ComputerID: "computer", Generation: 7, ExpiresAt: now.Add(time.Hour), Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/work", Access: authority.WriteAccess, RootIdentity: authority.RootIdentity{Device: "7", Inode: "2"}}}, Capabilities: []authority.Capability{authority.Write}}}
 	native := &cpuNative{lease: lease}

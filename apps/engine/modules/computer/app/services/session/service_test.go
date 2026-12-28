@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/pkg/fake"
 )
@@ -218,7 +217,7 @@ func (h *harness) started(name string, renewal func(context.Context)) *Slot[part
 		h.t.Fatal(err)
 	}
 	defer release()
-	slot := h.service.install(SlotSpec[parts]{Guard: guardDouble{h.calls}, Host: repo.ConnectorHost{RuntimeID: h.binding.RuntimeID},
+	slot := h.service.install(SlotSpec[parts]{Guard: guardDouble{h.calls}, Host: connector.Host{RuntimeID: h.binding.RuntimeID},
 		Publication: connector.Publication{Fence: "1", Generation: "3"}, Owner: h.owner, ChallengeDigest: "challenge", Attachment: parts{name}})
 	slot.transport = h.transport
 	slot.opened = connector.Opened{Endpoint: h.transport.endpoint}

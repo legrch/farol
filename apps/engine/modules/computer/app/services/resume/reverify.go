@@ -187,14 +187,14 @@ func (s *Service) reverify() reverified {
 		return reverified{outcome: Skipped}
 	}
 	// A drain whose record was refused is a failed attempt without a check.
-	answer := capability.ResumeAnswer{Status: capability.RecordRefused}
+	answer := capability.ResumeAnswer{Status: connector.RecordRefused}
 	revision := before.Count("revision")
 	if stopped == drainDone {
 		answer = s.deps.Folders.Verify(s.ctx, capability.ResumeVerification{
 			WorkspaceID: folder.WorkspaceID, Revision: &revision, Confirms: &measured})
 	}
 	passed, unjudged := succeeded(answer), false
-	if answer.Status == capability.RecordUnknown {
+	if answer.Status == connector.RecordUnknown {
 		// What is unknown is whether the check was recorded, and the file says.
 		// Without the mark it was. As it was before, nothing was recorded or
 		// judged, and this was one of the ordinary attempts. Anything else
@@ -277,9 +277,9 @@ func (s *Service) giveUp(decided *document.Object) reverified {
 			BuildID: s.deps.BuildID, RootIdentity: *folder.RootIdentity,
 		})
 		switch recorded.Status {
-		case capability.RecordRefused:
+		case connector.RecordRefused:
 			return s.wait()
-		case capability.RecordUnknown:
+		case connector.RecordUnknown:
 			return s.unknown()
 		}
 		left = recorded.Document

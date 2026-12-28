@@ -3,7 +3,8 @@ package authority
 import (
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -17,11 +18,11 @@ func TestAChangeAnswersWhatItsOwnerSaid(t *testing.T) {
 	}{
 		"plain": {service.ApplyResult{Status: service.Done}, `{"status":"done","stopped":false,"recorded":false,` + shownState + `}`},
 		"whole": {service.ApplyResult{Status: service.Unknown, Code: "LOST", ConnectorStopped: true, SettingsStopped: true, WorkspaceID: "folder",
-			Verified: &capability.AuthorityVerified{Drift: "same"}, Held: service.Held{HeldBy: service.AuthorityChange, Running: "computer.rename"}},
+			Verified: &connector.AuthorityVerified{Drift: "same"}, Held: service.Held{HeldBy: service.AuthorityChange, Running: "computer.rename"}},
 			`{"status":"unknown","code":"LOST","stopped":true,"recorded":true,` + shownState +
 				`,"heldBy":"authority-change","running":"computer.rename","workspaceId":"folder","writableByOthers":false,"drift":"same"}`},
 		"stopped": {service.ApplyResult{Status: service.Refused, Code: "SETTINGS_INPUT_INVALID", ConnectorStopped: true,
-			Verified: &capability.AuthorityVerified{WritableByOthers: true}},
+			Verified: &connector.AuthorityVerified{WritableByOthers: true}},
 			`{"status":"refused","code":"SETTINGS_INPUT_INVALID","stopped":true,"recorded":false,` + shownState + `,"writableByOthers":true}`},
 		"checked": {service.ApplyResult{Status: service.Done, Found: &settings.Checked{Codex: settings.Codex{ExecutablePath: "/secret", ExecutableSHA256: "x"},
 			Version: "1.2.3", Protocol: "p", SchemaSHA256: "s", Capabilities: settings.Capabilities{DynamicTools: true, Compaction: true}}},

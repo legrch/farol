@@ -28,15 +28,15 @@ func TestAStartTakesTheConnectorOverAndIsRefusedWhileClosed(t *testing.T) {
 // they are not settled nothing is taken over and their own code is the answer.
 func TestAFirstStartWaitsForTheFolders(t *testing.T) {
 	for name, row := range map[string]struct {
-		found  capability.LaunchWithdrawal
+		found  connector.LaunchWithdrawal
 		status Status
 		code   string
 		calls  []string
 	}{
 		"settled":              {fine(), Done, "", []string{"folders", "supersede", "changing", "start", "started", "answered"}},
-		"refused":              {capability.LaunchWithdrawal{Status: Refused, Code: "R"}, Refused, "R", []string{"folders"}},
-		"unknown":              {capability.LaunchWithdrawal{Status: Unknown, Code: "U"}, Unknown, "U", []string{"folders"}},
-		"done and not settled": {capability.LaunchWithdrawal{Status: Done}, Unknown, "", []string{"folders"}},
+		"refused":              {connector.LaunchWithdrawal{Status: Refused, Code: "R"}, Refused, "R", []string{"folders"}},
+		"unknown":              {connector.LaunchWithdrawal{Status: Unknown, Code: "U"}, Unknown, "U", []string{"folders"}},
+		"done and not settled": {connector.LaunchWithdrawal{Status: Done}, Unknown, "", []string{"folders"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := &world{folders: row.found, start: capability.ConnectionAnswer{Status: Done}}
@@ -91,7 +91,7 @@ func TestSavingAndConnectingEndsAtTheFirstStepThatIsNotDone(t *testing.T) {
 		"closed": {func(w *world) { w.closed = true }, Refused, KeyAdmission, "AUTHORITY_CHANGE_IN_PROGRESS", nil},
 		"held":   {func(w *world) { w.taken = true }, Refused, KeyAdmission, "AUTHORITY_CHANGE_IN_PROGRESS", []string{"reserve"}},
 		"key lost": {func(w *world) {
-			w.key = capability.KeyAnswer{Status: Unknown, Code: "K", Recovery: &capability.KeyRecovery{}}
+			w.key = capability.KeyAnswer{Status: Unknown, Code: "K", Recovery: &connector.KeyRecovery{}}
 		}, Unknown, KeySaved, "K",
 			[]string{"reserve", "supersede", "changing", "key a", "release", "answered"}},
 		"not shown": {func(w *world) { w.saves = saved("b") }, Unknown, KeySaved, codeStep,
@@ -228,12 +228,12 @@ func TestOnlyAStartOfTheOwnerEndsTheHoldOfAnUnsavedStop(t *testing.T) {
 			if _, err := s.Stop(ctx, StopCommand{By: Owner}); err != nil {
 				t.Fatal(err)
 			}
-			w.told(t, capability.StopUnsaved)
+			w.told(t, connector.StopUnsaved)
 			if err := row.asks(s); err != nil {
 				t.Fatal(err)
 			}
 			if row.holds {
-				w.told(t, capability.StopUnsaved)
+				w.told(t, connector.StopUnsaved)
 			} else {
 				w.told(t, 0)
 			}
@@ -265,11 +265,11 @@ func TestAnUpdateThatWithdrewAConnectLeavesNoHold(t *testing.T) {
 	ctx := context.Background()
 	for name, row := range map[string]struct {
 		since []Stopper
-		want  capability.StopRecord
+		want  connector.StopRecord
 	}{
 		"an update's Stop":                {[]Stopper{Update}, 0},
-		"an update's, and his after that": {[]Stopper{Update, Owner}, capability.StopUnsaved},
-		"his, and an update's after that": {[]Stopper{Owner, Update}, capability.StopUnsaved},
+		"an update's, and his after that": {[]Stopper{Update, Owner}, connector.StopUnsaved},
+		"his, and an update's after that": {[]Stopper{Owner, Update}, connector.StopUnsaved},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := &world{stop: capability.ConnectionAnswer{Status: Done}, stopped: Refused, starting: make(chan struct{}),
@@ -284,7 +284,7 @@ func TestAnUpdateThatWithdrewAConnectLeavesNoHold(t *testing.T) {
 				}
 			}
 			// The resume holds since a Disconnect before all of it.
-			w.set(func() { w.record = capability.StopUnsaved })
+			w.set(func() { w.record = connector.StopUnsaved })
 			close(w.lateAfter)
 			if err := <-ended; err != nil {
 				t.Fatal(err)
@@ -321,7 +321,7 @@ func TestAStartThatAStopWithdrewLeavesItsHold(t *testing.T) {
 			if !slices.Contains(w.noted(), "started") {
 				t.Fatal("the start was not told", w.noted())
 			}
-			w.told(t, capability.StopUnsaved)
+			w.told(t, connector.StopUnsaved)
 		})
 	}
 }

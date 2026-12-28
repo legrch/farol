@@ -19,7 +19,7 @@ type Changes struct{ Settings *Service }
 var _ capability.AuthorityChanges = Changes{}
 
 // Applied reads one change.
-func (c Changes) Applied(change authority.Change) (func(context.Context) (capability.Recorded, error), error) {
+func (c Changes) Applied(change authority.Change) (func(context.Context) (connector.Recorded, error), error) {
 	asked := Asked(change)
 	command, err := asked.Command(c.Settings.deps.BuildID)
 	if err != nil || !admission.Applied(asked.Kind) {
@@ -29,13 +29,13 @@ func (c Changes) Applied(change authority.Change) (func(context.Context) (capabi
 }
 
 // applying makes one change and answers it as its owner is told.
-func (s *Service) applying(command ChangeCommand) func(context.Context) (capability.Recorded, error) {
-	return func(ctx context.Context) (capability.Recorded, error) {
+func (s *Service) applying(command ChangeCommand) func(context.Context) (connector.Recorded, error) {
+	return func(ctx context.Context) (connector.Recorded, error) {
 		result, err := s.Change(ctx, command)
 		if err != nil {
-			return capability.Recorded{}, err
+			return connector.Recorded{}, err
 		}
-		return capability.Recorded{Status: recorded[result.Status], Code: result.Code, Document: result.Document,
+		return connector.Recorded{Status: recorded[result.Status], Code: result.Code, Document: result.Document,
 			SourceChanged: result.SourceChanged}, nil
 	}
 }
@@ -96,7 +96,7 @@ func (a Authorities) Missed(ctx context.Context) {
 
 // Stop is the owner's stop turn under the publication of an owner's stop over
 // the selected revision.
-func (a Authorities) Stop(ctx context.Context, stopped capability.StoppedPublication) (capability.Recorded, journal.StopSettingsReceipt) {
+func (a Authorities) Stop(ctx context.Context, stopped capability.StoppedPublication) (connector.Recorded, journal.StopSettingsReceipt) {
 	revision := stopped.Selection.ExpectedRevision
 	at := stamp(stopped.At)
 	result, err := a.Settings.Stop(ctx, StopCommand{

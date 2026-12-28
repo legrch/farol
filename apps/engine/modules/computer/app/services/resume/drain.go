@@ -125,7 +125,7 @@ func (s *Service) drain(decided *document.Object, returns bool) (drain, *documen
 		answer := s.deps.Connector.Stop(kept)
 		switch {
 		// Nothing was sent: the connector runs as before.
-		case answer.Status == capability.RecordRefused:
+		case answer.Status == connector.RecordRefused:
 			return drainBusy, nil
 		case !succeeded(answer):
 			return drainUnconfirmed, nil
@@ -134,9 +134,9 @@ func (s *Service) drain(decided *document.Object, returns bool) (drain, *documen
 	}
 	recorded := s.deps.Records.RecordDrained(kept)
 	switch recorded.Status {
-	case capability.RecordDone:
+	case connector.RecordDone:
 		return drainDone, recorded.Document
-	case capability.RecordRefused:
+	case connector.RecordRefused:
 		return drainUnsaved, nil
 	}
 	return drainUnknown, nil

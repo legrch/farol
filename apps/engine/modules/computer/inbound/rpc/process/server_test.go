@@ -9,9 +9,10 @@ import (
 	"testing"
 
 	"connectrpc.com/connect/v2"
+	"github.com/legrch/netgex/rpc"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -20,7 +21,6 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
 )
 
 // An invented text in the place of a command and its input.
@@ -28,7 +28,7 @@ const private = "fixture-private-command"
 
 type slotStub struct{}
 
-func (slotStub) Host() repo.ConnectorHost        { return repo.ConnectorHost{} }
+func (slotStub) Host() domain.Host               { return domain.Host{} }
 func (slotStub) Publication() domain.Publication { return domain.Publication{} }
 func (slotStub) Execution() domain.Execution {
 	return domain.Execution{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "participant", TurnID: "turn", Generation: "2"}

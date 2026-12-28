@@ -5,7 +5,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
@@ -28,21 +27,21 @@ func TestEveryRecordIsDecidedByItsRule(t *testing.T) {
 	ctx, at := context.Background(), time.Unix(0, 0)
 	out, file := startRecords(t)
 	stopped := out.Stopped(ctx, connector.Stop{Purpose: connector.StopRequested}, at)
-	if stopped.Status != capability.RecordDone || stopped.Document.Count("revision") != file.saved.Count("revision") {
+	if stopped.Status != connector.RecordDone || stopped.Document.Count("revision") != file.saved.Count("revision") {
 		t.Fatal(stopped.Status, stopped.Code)
 	}
 	// A document with no configured connector refuses every other record.
-	for name, recorded := range map[string]capability.Recorded{
+	for name, recorded := range map[string]connector.Recorded{
 		"runtime":   out.Runtime(ctx, connector.RuntimeObservation{State: connector.RuntimeReady}, at),
 		"challenge": out.Challenge(ctx, connector.ChallengeRequest{}, at),
 		"app":       out.App(ctx, connector.AppSelection{}),
 		"client":    out.Client(ctx, connector.ClientSelection{}, at),
 	} {
-		if recorded.Status != capability.RecordRefused || recorded.Code == "" {
+		if recorded.Status != connector.RecordRefused || recorded.Code == "" {
 			t.Fatal(name, recorded.Status, recorded.Code)
 		}
 	}
-	if missing := out.CredentialMissing(ctx); missing.Status != capability.RecordDone {
+	if missing := out.CredentialMissing(ctx); missing.Status != connector.RecordDone {
 		t.Fatal(missing.Status, missing.Code)
 	}
 }
@@ -51,7 +50,7 @@ func TestAFailedWriteOfAStartIsNotDone(t *testing.T) {
 	out, file := startRecords(t)
 	file.refuses = true
 	recorded := out.Stopped(context.Background(), connector.Stop{Purpose: connector.StopRequested}, time.Unix(0, 0))
-	if recorded.Status == capability.RecordDone || recorded.Code != "SETTINGS_WRITE_FAILED" {
+	if recorded.Status == connector.RecordDone || recorded.Code != "SETTINGS_WRITE_FAILED" {
 		t.Fatal(recorded.Status, recorded.Code)
 	}
 }

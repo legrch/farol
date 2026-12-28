@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
@@ -62,7 +61,7 @@ func TestAClaimThatGrantsNothingLeavesNoPendingRecord(t *testing.T) {
 		"lost race":  {script: func(f *fake) { f.claimErr = repo.ClaimConsumed }, status: Refused, code: "CONNECTOR_APP_VERIFICATION_ALREADY_ATTEMPTED", calls: []string{"claim"}},
 		"absent":     {script: func(f *fake) { f.claimErr = repo.ClaimAbsent }, status: Refused, code: "CONNECTOR_APP_VERIFICATION_STATE_UNAVAILABLE", calls: []string{"claim"}},
 		"partial":    {script: func(f *fake) { f.claimErr = errors.New("sync") }, status: Unknown, code: "CONNECTOR_APP_VERIFICATION_STATE_UNAVAILABLE", calls: []string{"claim"}},
-		"pending refused": {script: func(f *fake) { f.answers["pending"] = capability.RecordRefused }, status: Unknown,
+		"pending refused": {script: func(f *fake) { f.answers["pending"] = connector.RecordRefused }, status: Unknown,
 			code: "CONNECTOR_APP_VERIFICATION_STATE_UNAVAILABLE", calls: []string{"claim", "pending"}},
 		"no settings": {script: func(f *fake) { f.document = nil }, status: Refused, code: "CONNECTOR_APP_VERIFICATION_STATE_CHANGED"},
 	} {
@@ -124,7 +123,7 @@ func TestClearWithdrawsOnlyThisAttemptsMark(t *testing.T) {
 	if len(f.calls) != 0 {
 		t.Fatal("a separate check cleared the earlier mark", f.calls)
 	}
-	f.answers["clear"] = capability.RecordRefused
+	f.answers["clear"] = connector.RecordRefused
 	want(t, clear(s, false), Unknown, "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN")
 	delete(f.answers, "clear")
 	want(t, clear(s, false), Done, "")

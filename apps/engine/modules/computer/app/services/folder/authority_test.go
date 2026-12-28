@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
@@ -43,8 +45,8 @@ func TestAnApprovalAnswersAsItsOwnerDid(t *testing.T) {
 
 func TestAVerificationAnswersAsItsOwnerDid(t *testing.T) {
 	w, s := opened(t, "ready")
-	verified := func(facts capability.AuthorityFacts, asked authority.Verification) capability.AuthorityVerified {
-		return must[capability.AuthorityVerified](t)(Approvals{Folders: s}.Verify(context.Background(), facts, asked))
+	verified := func(facts capability.AuthorityFacts, asked authority.Verification) connector.AuthorityVerified {
+		return must[connector.AuthorityVerified](t)(Approvals{Folders: s}.Verify(context.Background(), facts, asked))
 	}
 	if got := verified(capability.AuthorityFacts{Connecting: true}, authority.Verification{WorkspaceID: folderA}); got.Status != Refused || got.Code != rules.CodeConnector {
 		t.Fatalf("%+v", got)

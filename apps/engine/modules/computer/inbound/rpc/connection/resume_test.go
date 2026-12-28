@@ -4,7 +4,6 @@ import (
 	"math"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
@@ -51,11 +50,11 @@ func TestARunAnswersItsCodeAndOutcome(t *testing.T) {
 // The host logs what the launch found of the folders.
 func TestALaunchAnswersWhatItFoundOfTheFolders(t *testing.T) {
 	for _, row := range []struct {
-		found capability.LaunchWithdrawal
+		found connector.LaunchWithdrawal
 		want  string
 	}{
-		{capability.LaunchWithdrawal{Status: service.Done, Settled: true, Withdrawn: true}, `{"drifts":[],"vanished":0,"withdrawn":true}`},
-		{capability.LaunchWithdrawal{Status: service.Refused, Code: "CODE", Drifts: []folder.Drift{folder.Different, folder.Unmeasured}, Vanished: 2},
+		{connector.LaunchWithdrawal{Status: service.Done, Settled: true, Withdrawn: true}, `{"drifts":[],"vanished":0,"withdrawn":true}`},
+		{connector.LaunchWithdrawal{Status: service.Refused, Code: "CODE", Drifts: []folder.Drift{folder.Different, folder.Unmeasured}, Vanished: 2},
 			`{"drifts":["different-object","unmeasured"],"vanished":2,"withdrawn":false,"code":"CODE"}`},
 	} {
 		owner := &recorder{run: "skipped", folders: &row.found}

@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
@@ -46,22 +45,22 @@ func TestEveryKeyChangeAnswersDoneRefusedOrUnknown(t *testing.T) {
 		"done":            {key: otherKey, status: Done, calls: []string{"begin", "store", "complete"}},
 		"running":         {key: otherKey, script: func(f *fake) { f.running = true }, status: Refused, code: "CONNECTOR_STOP_REQUIRED"},
 		"unresolved":      {key: otherKey, script: func(f *fake) { f.unresolved = true }, status: Refused, code: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN"},
-		"begin not saved": {key: otherKey, script: func(f *fake) { f.answers["begin"] = capability.RecordRefused }, status: Refused, code: "SETTINGS_WRITE_FAILED", calls: []string{"begin"}},
+		"begin not saved": {key: otherKey, script: func(f *fake) { f.answers["begin"] = connector.RecordRefused }, status: Refused, code: "SETTINGS_WRITE_FAILED", calls: []string{"begin"}},
 		"key kept":        {key: otherKey, script: func(f *fake) { f.storeErr = kept }, status: Refused, code: "CONNECTOR_CREDENTIAL_STORE_FAILED", calls: []string{"begin", "store", "release"}},
 		"key kept, release refused": {key: otherKey, script: func(f *fake) {
-			f.storeErr, f.answers["release"] = kept, capability.RecordRefused
+			f.storeErr, f.answers["release"] = kept, connector.RecordRefused
 		}, status: Unknown, code: "SETTINGS_WRITE_FAILED", calls: []string{"begin", "store", "release"}},
 		"key unknown": {key: otherKey, script: func(f *fake) { f.storeErr = errors.New("rename") }, status: Unknown, code: "CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN", calls: []string{"begin", "store"}},
-		"settlement refused": {key: otherKey, script: func(f *fake) { f.answers["complete"] = capability.RecordRefused },
+		"settlement refused": {key: otherKey, script: func(f *fake) { f.answers["complete"] = connector.RecordRefused },
 			status: Unknown, code: "SETTINGS_WRITE_FAILED", calls: []string{"begin", "store", "complete"}},
 		"tunnel only":         {status: Done, calls: []string{"tunnel", "credential"}},
-		"tunnel not saved":    {script: func(f *fake) { f.answers["tunnel"] = capability.RecordRefused }, status: Refused, code: "SETTINGS_WRITE_FAILED", calls: []string{"tunnel"}},
-		"tunnel saved, alone": {script: func(f *fake) { f.answers["credential"] = capability.RecordRefused }, status: Unknown, code: "SETTINGS_WRITE_FAILED", calls: []string{"tunnel", "credential"}},
+		"tunnel not saved":    {script: func(f *fake) { f.answers["tunnel"] = connector.RecordRefused }, status: Refused, code: "SETTINGS_WRITE_FAILED", calls: []string{"tunnel"}},
+		"tunnel saved, alone": {script: func(f *fake) { f.answers["credential"] = connector.RecordRefused }, status: Unknown, code: "SETTINGS_WRITE_FAILED", calls: []string{"tunnel", "credential"}},
 		"no key": {script: func(f *fake) { f.stored = false }, status: Refused, code: "CONNECTOR_CREDENTIAL_REQUIRED",
 			calls: []string{"credential"}},
 		"unreadable key": {script: func(f *fake) { f.statusErr = errors.New("unsafe") }, status: Refused, code: "CONNECTOR_CREDENTIAL_STORE_FAILED"},
 		"short key":      {key: "short", status: Refused, code: "SETTINGS_INPUT_INVALID"},
-		"no settings": {key: otherKey, script: func(f *fake) { f.document, f.answers["begin"] = nil, capability.RecordRefused },
+		"no settings": {key: otherKey, script: func(f *fake) { f.document, f.answers["begin"] = nil, connector.RecordRefused },
 			status: Refused, code: "SETTINGS_WRITE_FAILED", calls: []string{"begin"}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -83,7 +82,7 @@ func TestEveryKeyChangeAnswersDoneRefusedOrUnknown(t *testing.T) {
 
 func TestOnlyTheFencedChangeSettlesAKey(t *testing.T) {
 	s, f := service(t)
-	f.answers["complete"] = capability.RecordRefused
+	f.answers["complete"] = connector.RecordRefused
 	first := configure(t, s, otherKey, nil)
 	if first.Recovery == nil || *first.Recovery.TunnelID != tunnel {
 		t.Fatal("the settlement is retained", first.Recovery)
@@ -116,7 +115,7 @@ func TestOnlyTheFencedChangeSettlesAKey(t *testing.T) {
 
 func TestASetupSaveNamesTheRecoveryItSettles(t *testing.T) {
 	s, f := service(t)
-	f.answers["complete"] = capability.RecordRefused
+	f.answers["complete"] = connector.RecordRefused
 	held := configure(t, s, otherKey, nil).Recovery
 	delete(f.answers, "complete")
 	want(t, configure(t, s, otherKey, &Setup{}).Outcome, Refused, "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN")
@@ -132,8 +131,8 @@ func TestASetupSaveNamesTheRecoveryItSettles(t *testing.T) {
 func TestNoKeyIsChangedBesideAClientThatWasLeft(t *testing.T) {
 	for name, retains := range map[string]func(*fake){
 		"no fence":              nil,
-		"a retained settlement": func(f *fake) { f.answers["complete"] = capability.RecordRefused },
-		"a retained release":    func(f *fake) { f.storeErr, f.answers["release"] = repo.CredentialKept, capability.RecordUnknown },
+		"a retained settlement": func(f *fake) { f.answers["complete"] = connector.RecordRefused },
+		"a retained release":    func(f *fake) { f.storeErr, f.answers["release"] = repo.CredentialKept, connector.RecordUnknown },
 	} {
 		t.Run(name, func(t *testing.T) {
 			s, f := service(t)
@@ -144,7 +143,7 @@ func TestNoKeyIsChangedBesideAClientThatWasLeft(t *testing.T) {
 					t.Fatal("nothing is retained")
 				}
 			}
-			f.storeErr, f.answers, f.calls = nil, map[string]capability.RecordStatus{}, nil
+			f.storeErr, f.answers, f.calls = nil, map[string]connector.RecordStatus{}, nil
 			before, key := f.document, f.key
 			f.left = true
 			for _, setup := range []*Setup{nil, {Recovery: held}} {

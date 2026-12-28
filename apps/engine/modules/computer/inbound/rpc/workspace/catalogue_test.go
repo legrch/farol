@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -220,10 +219,10 @@ func TestDiscoveryAdmitsNoAuthorityFromItsBody(t *testing.T) {
 // provider, production owner or durable fixed lease is qualified by this fixture.
 type discoveryAccess struct {
 	*accessrepo.Repository
-	binding peer.TaskBinding
+	binding authority.Binding
 }
 
-func (a discoveryAccess) Binding() peer.TaskBinding { return a.binding }
+func (a discoveryAccess) Binding() authority.Binding { return a.binding }
 
 type discoveryWorkspace struct {
 	files.Unasked
@@ -271,7 +270,7 @@ func discoveryContract(t *testing.T) (*workspacect.Contract, *discoveryWorkspace
 	access.PutApproval(approval)
 	access.PutParticipant(*participant)
 	native := &discoveryWorkspace{}
-	selected := discoveryAccess{Repository: access, binding: peer.TaskBinding{Identity: grant.Identity, ParticipantID: "participant", TurnID: "turn"}}
+	selected := discoveryAccess{Repository: access, binding: authority.Binding{Identity: grant.Identity, ParticipantID: "participant", TurnID: "turn"}}
 	service, err := workspacesvc.NewForExecution(selected, native, fake.Clock{At: now})
 	if err != nil {
 		t.Fatal(err)

@@ -9,7 +9,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	computerpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
@@ -776,7 +775,7 @@ type processWireLease struct {
 	session string
 }
 
-func (l processWireLease) Binding() computerpeer.TaskBinding {
+func (l processWireLease) Binding() authority.Binding {
 	b := l.Execution.Binding()
 	if l.session != "" {
 		b.SessionID = l.session

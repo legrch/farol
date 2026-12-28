@@ -7,7 +7,6 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
@@ -17,19 +16,19 @@ func TestTheStateDisclosesTheCurrentProofThroughTheLease(t *testing.T) {
 	digest, call := sha256.Sum256([]byte("challenge")), digestOf("call")
 	for _, test := range []struct {
 		name  string
-		proof *capability.ConnectorVerification
+		proof *connector.ConnectorVerification
 		check func(*checkHarness, connector.VerificationState) bool
 	}{
 		{"no proof", nil, func(_ *checkHarness, s connector.VerificationState) bool {
 			return s.Receipt == nil && s.CatalogueReceipt == nil && s.ReceiptSHA256 == nil
 		}},
-		{"workspace", &capability.ConnectorVerification{ChallengeDigest: digest, WorkspaceID: "work", CallID: "call", EntryCount: 2, Truncated: true}, func(c *checkHarness, s connector.VerificationState) bool {
+		{"workspace", &connector.ConnectorVerification{ChallengeDigest: digest, WorkspaceID: "work", CallID: "call", EntryCount: 2, Truncated: true}, func(c *checkHarness, s connector.VerificationState) bool {
 			want := connector.VerificationReceipt{Binding: c.binding, Execution: checkExecution, ChallengeSHA256: hex.EncodeToString(digest[:]),
 				WorkspaceID: "work", CallIDSHA256: call, EntryCount: 2, Truncated: true}
 			sum, _ := c.digests.ReceiptDigest(want)
 			return s.Receipt != nil && *s.Receipt == want && s.CatalogueReceipt == nil && s.ReceiptSHA256 != nil && *s.ReceiptSHA256 == sum
 		}},
-		{"catalogue", &capability.ConnectorVerification{ChallengeDigest: digest, CallID: "call", Catalogue: true}, func(c *checkHarness, s connector.VerificationState) bool {
+		{"catalogue", &connector.ConnectorVerification{ChallengeDigest: digest, CallID: "call", Catalogue: true}, func(c *checkHarness, s connector.VerificationState) bool {
 			want := connector.CatalogueReceipt{Binding: c.binding, Execution: checkExecution, ChallengeSHA256: hex.EncodeToString(digest[:]), CallIDSHA256: call}
 			sum, _ := c.digests.CatalogueReceiptDigest(want)
 			return s.CatalogueReceipt != nil && *s.CatalogueReceipt == want && s.Receipt == nil && s.ReceiptSHA256 != nil && *s.ReceiptSHA256 == sum
@@ -93,6 +92,6 @@ func (d constantDigest) ReceiptDigest(connector.VerificationReceipt) (string, er
 func (d constantDigest) CatalogueReceiptDigest(connector.CatalogueReceipt) (string, error) {
 	return string(d), nil
 }
-func (d constantDigest) ProofDigest(capability.ConnectorVerification) (string, error) {
+func (d constantDigest) ProofDigest(connector.ConnectorVerification) (string, error) {
 	return string(d), nil
 }

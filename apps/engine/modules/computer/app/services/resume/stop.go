@@ -49,7 +49,7 @@ func (s *Service) start(stops uint64, atLaunch bool) Outcome {
 	switch {
 	case succeeded(answer):
 		return Started
-	case answer.Status == capability.RecordUnknown:
+	case answer.Status == connector.RecordUnknown:
 		return Unknown
 	case s.held(answer):
 		s.owe(stops, atLaunch)
@@ -63,7 +63,7 @@ func (s *Service) start(stops uint64, atLaunch bool) Outcome {
 // connector runs or starts.
 func (s *Service) held(answer capability.ResumeAnswer) bool {
 	state := s.deps.Connector.State()
-	return answer.Status == capability.RecordRefused &&
+	return answer.Status == connector.RecordRefused &&
 		(answer.Code == string(connector.RefusedRunning) || answer.Code == string(connector.RefusedAuthority) ||
 			answer.Code == capability.CodeStartLimit) &&
 		!state.Running && !state.Starting && !state.Unresolved
@@ -114,7 +114,7 @@ func (s *Service) Stop(ctx context.Context, _ StopCommand) (*StopResult, error) 
 
 // StoppedCommand says that the ordinary Stop was answered, and whether the
 // settings took it where it was the owner's.
-type StoppedCommand struct{ Record capability.StopRecord }
+type StoppedCommand struct{ Record connector.StopRecord }
 
 // StoppedResult is its answer.
 type StoppedResult struct{}
@@ -127,8 +127,8 @@ func (s *Service) Stopped(_ context.Context, command StoppedCommand) (*StoppedRe
 	if command.Record != 0 {
 		s.endedBy = byOwner
 	}
-	if command.Record == capability.StopSaved || command.Record == capability.StopUnsaved {
-		s.unsaved = command.Record == capability.StopUnsaved
+	if command.Record == connector.StopSaved || command.Record == connector.StopUnsaved {
+		s.unsaved = command.Record == connector.StopUnsaved
 	}
 	s.mu.unlock()
 	s.observe()

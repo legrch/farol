@@ -47,7 +47,7 @@ func (r Resumes) Owed(ctx context.Context) bool {
 
 // RecordDrained publishes the stop for an update or a check of Farol's own: a
 // ready runtime stays saved, unreachable and owed back.
-func (r Resumes) RecordDrained(ctx context.Context) capability.Recorded {
+func (r Resumes) RecordDrained(ctx context.Context) connector.Recorded {
 	now := stamp(r.Now())
 	return made(ctx, r.Settings, ChangeCommand{Rule: settings.Recorded(
 		func(s connector.Settings) (connector.Delta, error) {

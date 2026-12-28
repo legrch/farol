@@ -4,6 +4,8 @@ import (
 	"cmp"
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -20,7 +22,7 @@ type ApplyCommand struct {
 	Change  *authority.Change
 	Add     *authority.Addition
 	Verify  *authority.Verification
-	Codex   *capability.CodexChoice
+	Codex   *domain.CodexChoice
 }
 
 // ApplyResult is its answer. What the owner of the folders adds is absent where it
@@ -33,7 +35,7 @@ type ApplyResult struct {
 	Held
 	// WorkspaceID names a folder that was added.
 	WorkspaceID string
-	Verified    *capability.AuthorityVerified
+	Verified    *connector.AuthorityVerified
 	// Found is what a check of a Codex proved, once that is saved, and Failed why it
 	// proved nothing, whatever became of the record of that.
 	Found  *domain.Checked
@@ -167,23 +169,23 @@ func agrees(command *document.Object, input []byte) bool {
 	return command.Flag("approved") == change.Flag("approved")
 }
 
-func (s *Service) add(asked authority.Addition, result *ApplyResult) func(context.Context) (capability.Recorded, error) {
-	return func(ctx context.Context) (capability.Recorded, error) {
+func (s *Service) add(asked authority.Addition, result *ApplyResult) func(context.Context) (connector.Recorded, error) {
+	return func(ctx context.Context) (connector.Recorded, error) {
 		added, err := s.deps.Folders.Add(ctx, s.folderFacts(false), asked)
 		if err != nil {
-			return capability.Recorded{}, err
+			return connector.Recorded{}, err
 		}
 		result.WorkspaceID = added.WorkspaceID
 		return added.Recorded, nil
 	}
 }
 
-func (s *Service) verify(asked authority.Verification, result *ApplyResult) func(context.Context) (capability.Recorded, error) {
-	return func(ctx context.Context) (capability.Recorded, error) {
+func (s *Service) verify(asked authority.Verification, result *ApplyResult) func(context.Context) (connector.Recorded, error) {
+	return func(ctx context.Context) (connector.Recorded, error) {
 		// This change has no slot of its own: whoever holds it works beside it.
 		verified, err := s.deps.Folders.Verify(ctx, s.folderFacts(s.deps.Connector.Busy()), asked)
 		if err != nil {
-			return capability.Recorded{}, err
+			return connector.Recorded{}, err
 		}
 		result.Verified = &verified
 		return verified.Recorded, nil
@@ -200,7 +202,7 @@ func (s *Service) folderFacts(connecting bool) capability.AuthorityFacts {
 // byOwner has the change announced and made as the owner's write.
 func (s *Service) byOwner(change ChangeCommand) ChangeCommand {
 	apply, announce, mark := change.Apply, change.Announce, s.deps.Changes.ByOwner
-	change.Apply = func(ctx context.Context) (capability.Recorded, error) { return apply(mark(ctx)) }
+	change.Apply = func(ctx context.Context) (connector.Recorded, error) { return apply(mark(ctx)) }
 	if announce != nil {
 		change.Announce = func(ctx context.Context) func(bool) string { return announce(mark(ctx)) }
 	}

@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
@@ -45,7 +44,7 @@ func searchFixture(t *testing.T) (*Service, *authorities, *approvals, *searchNat
 	p.p.Grant.Capabilities = append(p.p.Grant.Capabilities, authority.Search)
 	a.a.Capabilities = append(a.a.Capabilities, authority.Search)
 	search := &searchNative{native: n}
-	binding := peer.TaskBinding{Identity: p.p.Grant.Identity, ParticipantID: r.ParticipantID, TurnID: r.TurnID}
+	binding := authority.Binding{Identity: p.p.Grant.Identity, ParticipantID: r.ParticipantID, TurnID: r.TurnID}
 	s, err := NewForExecution(selectedAccess{access: access{p: p, a: a}, binding: binding}, search, c)
 	if err != nil {
 		t.Fatal(err)

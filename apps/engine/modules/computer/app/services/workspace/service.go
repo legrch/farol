@@ -11,7 +11,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -21,7 +20,7 @@ type Service struct {
 	access    repo.AccessRepository
 	workspace store.Workspace
 	clock     port.Clock
-	selected  *peer.TaskBinding
+	selected  *authority.Binding
 }
 
 func New(access repo.AccessRepository, workspace store.Workspace, clock port.Clock) *Service {
@@ -281,7 +280,7 @@ func NewForExecution(access capability.ExecutionAccessRepository, workspace stor
 }
 
 type correlation struct {
-	peer.TaskBinding
+	authority.Binding
 	generation uint64
 	callID     string
 }
@@ -297,7 +296,7 @@ func (s *Service) withDiscovery(ctx context.Context, binding correlation, inspec
 	if binding.OwnerID != s.selected.OwnerID {
 		return authority.Fail("AUTHORITY_OWNER_MISMATCH", "task-grant")
 	}
-	if binding.TaskBinding != *s.selected {
+	if binding.Binding != *s.selected {
 		return authority.Fail("AUTHORITY_TASK_MISMATCH", "task-grant")
 	}
 	return s.withAuthority(ctx, caller{identity: binding.Identity, participantID: binding.ParticipantID}, func(p *authority.Participant, a *authority.Approval) error {
