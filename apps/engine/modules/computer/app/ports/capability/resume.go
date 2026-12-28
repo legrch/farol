@@ -109,13 +109,3 @@ type ResumeFacts struct {
 	// Task: a ChatGPT or Codex host task may be using a running connector.
 	Task bool
 }
-
-// ResumeHold is one reservation a quiet drain takes: the authority's or the
-// connector's one slot.
-type ResumeHold interface {
-	// Held reports that it is taken.
-	Held() bool
-	// Hold takes it, or answers false where it is taken or admission is closed.
-	// It never waits.
-	Hold() (release func(), ok bool)
-}

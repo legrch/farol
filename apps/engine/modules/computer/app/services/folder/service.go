@@ -75,7 +75,9 @@ type Dependencies struct {
 	// Home is the owner's home, whose credential stores are never approved.
 	Home string
 	// Now keeps its monotonic reading: a pick and a preview end by either clock.
-	Now   func() time.Time
+	Now func() time.Time
+	// NewID names a pick, a folder or a preview, in the form the settings file
+	// and the window require of one: a version 4 UUID.
 	NewID func() string
 	// WithTimeout is the context function of that name, injected because this
 	// layer may not reach it. It bounds a record write and the reads of folders.

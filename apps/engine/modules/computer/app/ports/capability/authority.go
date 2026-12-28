@@ -61,6 +61,9 @@ type AuthorityChanges interface {
 type AuthorityFolders interface {
 	Add(context.Context, AuthorityFacts, AuthorityAddition) (AuthorityAdded, error)
 	Verify(context.Context, AuthorityFacts, AuthorityVerification) (AuthorityVerified, error)
+	// Identify says which directory stands at an approved path, as
+	// ResumeFolders.Identify does.
+	Identify(ctx context.Context, root string) (identity authority.RootIdentity, unread bool, err error)
 }
 
 // AuthorityFacts is the desktop's admissions as a folder command judges them, and
@@ -89,10 +92,12 @@ type AuthorityAdded struct {
 }
 
 // AuthorityVerification is the owner's verification of one folder. A Revision
-// narrows it to exactly that document.
+// narrows it to exactly that document; Confirms makes it Farol's own check, as
+// in ResumeVerification.
 type AuthorityVerification struct {
 	WorkspaceID, CheckID, Runtime string
 	Revision                      *uint64
+	Confirms                      *authority.RootIdentity
 }
 
 // AuthorityVerified is what a verification found beside its answer.
@@ -100,6 +105,8 @@ type AuthorityVerified struct {
 	Recorded
 	WritableByOthers bool
 	Drift            folder.Drift
+	// Unread: the check did not read its folder in time and judged nothing.
+	Unread bool
 }
 
 // StoppedPublication is what the stopped document is written over.

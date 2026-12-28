@@ -68,6 +68,8 @@ type world struct {
 	resourcesEnded, probeEnded, doctorEnded error
 	pending                                 bool
 	reserved, claimed                       bool
+	// ownerless: nobody can say who holds the reservation.
+	ownerless bool
 	// directory is where the app now has its resources, /code where empty.
 	directory string
 	// configured is the MCP command the client was last configured with.
@@ -252,6 +254,12 @@ func (w *world) HoldStart(context.Context) (func(), bool) {
 	return func() { w.mu.Lock(); w.reserved = false; w.mu.Unlock() }, true
 }
 func (w *world) Held(context.Context) bool {
+	w.asked("held")
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.reserved || w.ownerless
+}
+func (w *world) Stands(context.Context) bool {
 	w.asked("held")
 	w.mu.Lock()
 	defer w.mu.Unlock()

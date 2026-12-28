@@ -1,4 +1,4 @@
-package resume
+package resume_test
 
 import (
 	"context"
@@ -15,12 +15,49 @@ import (
 	authorityapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	startapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
-	"github.com/legrch/farol/apps/engine/modules/computer/desktop/start"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 )
+
+// memory is the settings file in memory.
+type memory struct {
+	saved           *document.Object
+	refuses, broken bool
+}
+
+func (m *memory) Load() (*document.Object, error) {
+	if m.broken {
+		return nil, errors.New("input/output error")
+	}
+	return m.saved, nil
+}
+
+func (m *memory) Save(next *document.Object, fence repo.DocumentFence) (bool, error) {
+	if m.refuses {
+		return false, errors.New("disk full")
+	}
+	for _, check := range []func() error{fence.BeforeWrite, fence.BeforePublication} {
+		if check != nil {
+			if err := check(); err != nil {
+				return false, err
+			}
+		}
+	}
+	m.saved = next
+	return true, nil
+}
+
+func (m *memory) SaveConditional(_, _ *document.Object, _ repo.DocumentFence) repo.DocumentWrite {
+	return repo.DocumentWrite{Publication: repo.DocumentNotWritten}
+}
+
+func (m *memory) Fence()      {}
+func (m *memory) Room() error { return nil }
+
+// Approved says no approval was ever held: a first run.
+func (m *memory) Approved(context.Context) (bool, error) { return false, nil }
 
 // outside is what stands around the start owner: the lifecycle, the session,
 // the tunnel and the desktop, all answering at once unless a test says
@@ -28,7 +65,7 @@ import (
 type outside struct {
 	// The receipt calls this case never makes.
 	repo.VerificationReceipt
-	reservation start.Reservation
+	reservation authorityapp.Reservation
 	slot        *admission.Slot
 
 	running, unresolved, stuck, pending, unsafe bool
@@ -140,15 +177,18 @@ func (c tunnel) State() client.TunnelState {
 
 // starts is the real start owner over the real settings owner and a stopped
 // connection of the desktop's rows.
-func starts(t *testing.T) (Connector, *outside, start.Records) {
+func starts(t *testing.T) (startapp.Resumes, *outside, app.Starts) {
 	t.Helper()
-	return startsOver(t, "document stopped", strings.NewReplacer())
+	records := saved(t, "document stopped", strings.NewReplacer())
+	c, around := startsOver(records, authorityapp.New(authorityapp.Dependencies{}), &admission.Slot{})
+	return c, around, records
 }
 
-// startsOver is starts over another of the rows, rewritten by the test.
-func startsOver(t *testing.T, name string, edit *strings.Replacer) (Connector, *outside, start.Records) {
+// saved is the real settings owner over one of the desktop's rows, rewritten by
+// the test.
+func saved(t *testing.T, name string, edit *strings.Replacer) app.Starts {
 	t.Helper()
-	raw, err := os.ReadFile("../../../../../../tests/fixtures/connector-start-cases.json")
+	raw, err := os.ReadFile("../../fixtures/connector-start-cases.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -170,16 +210,20 @@ func startsOver(t *testing.T, name string, edit *strings.Replacer) (Connector, *
 	if _, err := owner.Initialize(context.Background(), app.InitializeCommand{}); err != nil {
 		t.Fatal(err)
 	}
-	records := start.Records{Settings: owner}
-	around := &outside{reservation: start.Reservation{Authority: authorityapp.New(authorityapp.Dependencies{})},
-		slot: &admission.Slot{}}
+	return app.Starts{Settings: owner}
+}
+
+// startsOver is the real start owner over the records and the two holds of a
+// test.
+func startsOver(records app.Starts, holder *authorityapp.Service, slot *admission.Slot) (startapp.Resumes, *outside) {
+	around := &outside{reservation: authorityapp.Reservation{Authority: holder}, slot: slot}
 	service := startapp.New(startapp.Dependencies{Records: records, Reservation: around.reservation, Slot: around.slot,
 		Stops: around, Lifecycle: around, Session: around, Tunnel: tunnel{around}, Samples: around,
 		Keys: around, Receipts: around, Desktop: around, Log: around, BuildID: strings.Repeat("a", 64),
 		Now:   func() time.Time { return time.Date(2026, 10, 4, 9, 0, 0, 0, time.UTC) },
 		NewID: func() string { return workspace },
 		Wait:  func(ctx context.Context, _ time.Duration) error { return ctx.Err() }})
-	return Connector{Owner: service}, around, records
+	return startapp.Resumes{Owner: service}, around
 }
 
 func TestTheStartsAnswerAndStateArePassedOn(t *testing.T) {

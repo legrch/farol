@@ -1,4 +1,4 @@
-package resume
+package resume_test
 
 import (
 	"context"
@@ -13,7 +13,7 @@ import (
 	custodyapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
 	folderapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	resumeapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/resume"
-	"github.com/legrch/farol/apps/engine/modules/computer/desktop/folder"
+	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
@@ -22,19 +22,19 @@ import (
 
 func TestTheSlotHoldClaimsTheConnectorsOperation(t *testing.T) {
 	owner := &admission.Slot{}
-	hold := Slot{Owner: owner}
-	if hold.Held() {
+	hold := capability.StartSlot(owner)
+	if hold.Busy() {
 		t.Fatal("held")
 	}
-	release, ok := hold.Hold()
-	if !ok || !hold.Held() || !owner.Busy() {
+	release, ok := hold.Claim()
+	if !ok || !hold.Busy() || !owner.Busy() {
 		t.Fatal("not claimed")
 	}
-	if _, again := hold.Hold(); again {
+	if _, again := hold.Claim(); again {
 		t.Fatal("it was given twice")
 	}
 	release()
-	if hold.Held() {
+	if hold.Busy() {
 		t.Fatal("it stayed held")
 	}
 }
@@ -154,7 +154,7 @@ func TestAStartAndADrainAreRefusedWhileACheckIsUnderWay(t *testing.T) {
 			if answer.Status != capability.RecordRefused || answer.Code != "CONNECTOR_ALREADY_RUNNING" || around.running {
 				t.Fatal(one.name, answer.Status, answer.Code)
 			}
-			if _, ok := (Slot{Owner: around.slot}).Hold(); ok {
+			if _, ok := around.slot.Claim(); ok {
 				t.Fatal(one.name, "the drain took the slot")
 			}
 		})
@@ -270,16 +270,18 @@ func TestACheckThatPanicsOrLosesItsCallerFreesTheSlot(t *testing.T) {
 func TestTheResumesFolderCheckIsNotRefusedByTheResumesOwnHolds(t *testing.T) {
 	ctx := context.Background()
 	_, a, _ := checking(t)
-	c, outer, records := startsOver(t, "document ready", strings.NewReplacer(
+	records := saved(t, "document ready", strings.NewReplacer(
 		`"00000000-0000-4000-8000-000000000001"`, `"`+workspace+`"`,
 		`/tmp/farol-onboarding-fixture`, a.root,
 		`"device": "1"`, `"device": "`+a.measured.Device+`"`, `"inode": "2"`, `"inode": "`+a.measured.Inode+`"`))
-	a.owner, a.slot = records.Settings, outer.slot
-	folderRecords := folder.Records{Settings: a.owner}
+	a.owner = records.Settings
+	folderRecords := settingssvc.Folders{Settings: a.owner}
 	if marked := folderRecords.MarkUnknown(ctx, workspace); marked.Status != capability.RecordDone {
 		t.Fatal(marked.Status, marked.Code)
 	}
-	folders, _ := foldersOver(a)
+	// One owner of the holds stands behind the drain, the check and the start.
+	folders, holder := foldersOver(a)
+	c, outer := startsOver(records, holder, a.slot)
 	held, owed := 0, ""
 	a.reading = func() {
 		// The drain, which took both holds, recorded the connection as owed.
@@ -290,12 +292,12 @@ func TestTheResumesFolderCheckIsNotRefusedByTheResumesOwnHolds(t *testing.T) {
 		}
 	}
 	check := &counted{ResumeFolders: folders}
-	resume := resumeapp.New(resumeapp.Dependencies{Records: Records{Settings: a.owner, Now: time.Now},
+	resume := resumeapp.New(resumeapp.Dependencies{Records: settingssvc.Resumes{Settings: a.owner, Now: time.Now},
 		Checks: folderRecords, Connector: c, Folders: check, Desktop: a,
-		Authority: Reservation{Owner: outer.reservation}, Slot: Slot{Owner: outer.slot},
+		Authority: outer.reservation, Slot: outer.slot,
 		Timers: systemclock.System{}, BuildID: strings.Repeat("a", 64)})
 	t.Cleanup(func() { _, _ = resume.Close(ctx, resumeapp.CloseCommand{}) })
-	_, err := resume.Launch(ctx, resumeapp.LaunchCommand{Environment: "preview", BuildEnvironment: "preview",
+	launched, err := resume.Launch(ctx, resumeapp.LaunchCommand{Environment: "preview", BuildEnvironment: "preview",
 		PreviousRunClean: true, Settled: true})
 	if err != nil {
 		t.Fatal(err)
@@ -303,7 +305,10 @@ func TestTheResumesFolderCheckIsNotRefusedByTheResumesOwnHolds(t *testing.T) {
 	if len(check.answers) == 0 || check.answers[0].Status != capability.RecordDone || check.answers[0].Code != "" || held == 0 || owed != "unreachable" {
 		t.Fatal(check.answers, held, owed)
 	}
-	if outer.slot.Busy() {
+	if launched.Outcome != resumeapp.Started || !outer.running {
+		t.Fatal(launched.Outcome, outer.running)
+	}
+	if outer.slot.Busy() || outer.reservation.Held(ctx) {
 		t.Fatal("still held")
 	}
 }

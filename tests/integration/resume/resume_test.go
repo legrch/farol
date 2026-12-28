@@ -498,11 +498,19 @@ type hold struct {
 	name string
 }
 
-func (h hold) Held() bool { return h.d.flag(h.name) || h.d.flag("own "+h.name) }
+// The one hold stands for the authority's reservation and for the connector's
+// slot, each asked in its own words.
+func (h hold) Held(context.Context) bool                { return h.Busy() }
+func (h hold) Stands(context.Context) bool              { return h.Busy() }
+func (h hold) Claimed() bool                            { return h.Busy() }
+func (h hold) EndChecks()                               {}
+func (h hold) HoldStart(context.Context) (func(), bool) { return h.Claim() }
 
-func (h hold) Hold() (func(), bool) {
+func (h hold) Busy() bool { return h.d.flag(h.name) || h.d.flag("own "+h.name) }
+
+func (h hold) Claim() (func(), bool) {
 	// The authority reservation does not know of Quit; the connector's slot does.
-	if h.Held() || h.name == "slot" && h.d.flag("closed") {
+	if h.Busy() || h.name == "slot" && h.d.flag("closed") {
 		return nil, false
 	}
 	h.d.mu.Lock()

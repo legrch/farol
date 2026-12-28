@@ -16,7 +16,6 @@ import (
 	authorityowner "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
-	adapter "github.com/legrch/farol/apps/engine/modules/computer/desktop/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -27,6 +26,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
+	"github.com/legrch/farol/pkg/profile"
 )
 
 const hungFolder = "00000000-0000-4000-8000-000000000001"
@@ -55,7 +55,7 @@ type quiet struct {
 	capability.ExecutionConnector
 	capability.ExecutionLifecycle
 	capability.OriginalStops
-	adapter.Records
+	owner.Folders
 	slot *slots.Slot
 }
 
@@ -93,7 +93,7 @@ func TestAFolderIsRemovedWhileItsCheckHangs(t *testing.T) {
 		NewID: func() string { return "00000000-0000-4000-8000-0000000000aa" }})
 	_, err = saved.Initialize(ctx, owner.InitializeCommand{})
 	must(t, err)
-	records := adapter.Records{Settings: saved}
+	records := owner.Folders{Settings: saved}
 	measured, err := measure.Roots{}.Identity(root)
 	must(t, err)
 	added := records.Add(ctx, settings.AddCommand{WorkspaceID: hungFolder, Root: root, Label: "Work",
@@ -107,7 +107,7 @@ func TestAFolderIsRemovedWhileItsCheckHangs(t *testing.T) {
 	// The bound of the folder reads ends when the test says so.
 	bounds := make(chan context.CancelFunc, 1)
 	folders := service.New(service.Dependencies{Records: records, Roots: disk, Connector: quiet{slot: slot}, Slot: slot,
-		BuildID: buildID, Home: home, Now: func() time.Time { return start }, NewID: adapter.NewID,
+		BuildID: buildID, Home: home, Now: func() time.Time { return start }, NewID: profile.NewID,
 		WithTimeout: func(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
 			if limit != 20*time.Second {
 				return context.WithTimeout(ctx, limit)
@@ -116,7 +116,7 @@ func TestAFolderIsRemovedWhileItsCheckHangs(t *testing.T) {
 			bounds <- end
 			return bounded, end
 		}})
-	beside := quiet{Records: records, slot: slot}
+	beside := quiet{Folders: records, slot: slot}
 	route, err := invocation.Open(bind.Authority(authorityowner.New(authorityowner.Dependencies{Records: beside, Stops: beside, Lifecycle: beside,
 		Connector: beside, Desktop: beside, Changes: owner.Changes{Settings: saved}, Folders: service.Approvals{Folders: folders},
 		Commanded: func(context.Context, bool) {}}), settingsrpc.New(saved).Shown, settingsrpc.Claims()))

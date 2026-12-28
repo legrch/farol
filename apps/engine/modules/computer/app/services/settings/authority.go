@@ -17,10 +17,6 @@ type Changes struct{ Settings *Service }
 
 var _ capability.AuthorityChanges = Changes{}
 
-var recorded = map[Status]capability.RecordStatus{
-	Done: capability.RecordDone, Refused: capability.RecordRefused, Unknown: capability.RecordUnknown,
-}
-
 // Applied reads one change, with what it says of the host.
 func (c Changes) Applied(change capability.AuthorityChange) (func(context.Context) (capability.Recorded, error), error) {
 	asked := Asked(change)
@@ -76,45 +72,35 @@ func (c Changes) Unchanged(ctx context.Context, change capability.AuthorityChang
 	return err == nil && next == shown.Document
 }
 
-// Records is the document's owner as a change of the authority uses it.
-type Records struct{ Settings *Service }
+// Authorities is the document's owner as a change of the authority uses it.
+type Authorities struct{ Settings *Service }
 
-var _ capability.AuthorityRecords = Records{}
+var _ capability.AuthorityRecords = Authorities{}
 
 // Current is the document the owner shows, nil where it shows none.
-func (r Records) Current(ctx context.Context) *document.Object {
-	shown, err := r.Settings.Snapshot(ctx, SnapshotQuery{})
-	if err != nil {
-		return nil
-	}
-	return shown.Document
+func (a Authorities) Current(ctx context.Context) *document.Object {
+	return presented(ctx, a.Settings)
 }
 
 // Missed counts the refused command as the owner's change it would have been.
-func (r Records) Missed(ctx context.Context) {
+func (a Authorities) Missed(ctx context.Context) {
 	// Miss answers no error: it holds what it cannot compare.
-	_, _ = r.Settings.Miss(ByOwner(ctx), MissCommand{})
+	_, _ = a.Settings.Miss(ByOwner(ctx), MissCommand{})
 }
 
 // Stop is the owner's stop turn under the publication of an owner's stop over
 // the selected revision.
-func (r Records) Stop(ctx context.Context, stopped capability.StoppedPublication) (capability.Recorded, journal.StopSettingsReceipt) {
+func (a Authorities) Stop(ctx context.Context, stopped capability.StoppedPublication) (capability.Recorded, journal.StopSettingsReceipt) {
 	revision := stopped.Selection.ExpectedRevision
-	at := stopped.At.UTC().Format("2006-01-02T15:04:05.000Z")
-	result, err := r.Settings.Stop(ctx, StopCommand{
+	at := stamp(stopped.At)
+	result, err := a.Settings.Stop(ctx, StopCommand{
 		Selection: stopped.Selection, Admit: stopped.Admit, Current: stopped.Current,
 		Rule: settings.Recorded(func(s connector.Settings) (connector.Delta, error) {
 			return connector.PublishStop(s, connector.Stop{Purpose: connector.StopRequested, Revision: &revision}, at)
 		}),
 	})
 	if err != nil {
-		// The owner answers every outcome as a result: no answer says nothing
-		// about the file.
-		return capability.Recorded{Status: capability.RecordUnknown, Code: "SETTINGS_WRITE_FAILED"}, journal.StopSettingsReceipt{}
+		return unanswered, journal.StopSettingsReceipt{}
 	}
-	status, known := recorded[result.Status]
-	if !known {
-		status = capability.RecordUnknown
-	}
-	return capability.Recorded{Status: status, Code: result.Code, Document: result.Document}, result.Receipt
+	return said(result.Outcome), result.Receipt
 }

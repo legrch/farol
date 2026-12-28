@@ -91,11 +91,15 @@ func (s *Service) try(holder Holder, command admission.Command) (func(), Held) {
 }
 
 // Reservation is the owner of the authority as the connector key change asks
-// for it, and a folder command whose caller holds nothing. Composition sets it
-// before the core serves; without an owner everything is refused.
+// for it, a connector start, and a folder command whose caller holds nothing.
+// Composition sets it before the core serves; without an owner everything is
+// refused: it is held for others, and no hold of it stands.
 type Reservation struct{ Authority *Service }
 
-var _ capability.KeyReservation = Reservation{}
+var (
+	_ capability.KeyReservation   = Reservation{}
+	_ capability.StartReservation = Reservation{}
+)
 
 // ReserveKeyChange takes the reservation and the connector's slot.
 func (r Reservation) ReserveKeyChange(ctx context.Context) (func(), capability.Recorded) {
@@ -143,4 +147,35 @@ func (r Reservation) HoldChange(ctx context.Context) (func(), bool) {
 		return nil, false
 	}
 	return held.Release, true
+}
+
+// HoldStart takes the reservation for a connector start.
+func (r Reservation) HoldStart(ctx context.Context) (func(), bool) {
+	if r.Authority == nil {
+		return nil, false
+	}
+	result, err := r.Authority.Hold(ctx, HoldCommand{Holder: ConnectorStart})
+	if err != nil || result.Release == nil {
+		return nil, false
+	}
+	return result.Release, true
+}
+
+// Held reports that somebody holds it now; an owner that cannot say is held.
+func (r Reservation) Held(ctx context.Context) bool {
+	if r.Authority == nil {
+		return true
+	}
+	result, err := r.Authority.Taken(ctx, TakenQuery{})
+	return err != nil || result.Taken
+}
+
+// Stands reports that a hold is known to stand; an owner that cannot say proves
+// none.
+func (r Reservation) Stands(ctx context.Context) bool {
+	if r.Authority == nil {
+		return false
+	}
+	result, err := r.Authority.Taken(ctx, TakenQuery{})
+	return err == nil && result.Taken
 }

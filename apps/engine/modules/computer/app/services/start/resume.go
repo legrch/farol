@@ -1,20 +1,19 @@
-package resume
+package start
 
 import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	start "github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
 )
 
-// Connector is the connector's start owner as the resume uses it.
-type Connector struct{ Owner *start.Service }
+// Resumes is the connector's start owner as the automatic resume uses it.
+type Resumes struct{ Owner *Service }
 
-var _ capability.ResumeConnector = Connector{}
+var _ capability.ResumeConnector = Resumes{}
 
 // State answers from memory. One that does not answer is taken as open.
-func (c Connector) State() capability.ResumeState {
-	held, err := c.Owner.State(context.Background(), start.StateQuery{})
+func (r Resumes) State() capability.ResumeState {
+	held, err := r.Owner.State(context.Background(), StateQuery{})
 	if err != nil {
 		return capability.ResumeState{Unresolved: true}
 	}
@@ -23,8 +22,8 @@ func (c Connector) State() capability.ResumeState {
 
 // Start runs one start under its own admissions. Ending ctx withdraws it: the
 // owner still records what it sent before it answers.
-func (c Connector) Start(ctx context.Context, repair, resume bool) capability.ResumeAnswer {
-	result, err := c.Owner.Start(ctx, start.StartCommand{Repair: repair, Resume: resume})
+func (r Resumes) Start(ctx context.Context, repair, resume bool) capability.ResumeAnswer {
+	result, err := r.Owner.Start(ctx, StartCommand{Repair: repair, Resume: resume})
 	if err != nil {
 		// The owner answers every outcome as a result: no answer says nothing
 		// about what was sent.
@@ -34,8 +33,8 @@ func (c Connector) Start(ctx context.Context, repair, resume bool) capability.Re
 }
 
 // Stop is the owner's drain under the holds the resume has.
-func (c Connector) Stop(ctx context.Context) capability.ResumeAnswer {
-	result, err := c.Owner.Drain(ctx, start.DrainCommand{})
+func (r Resumes) Stop(ctx context.Context) capability.ResumeAnswer {
+	result, err := r.Owner.Drain(ctx, DrainCommand{})
 	if err != nil {
 		return capability.ResumeAnswer{Status: capability.RecordUnknown, Code: "CONNECTOR_STOP_UNCONFIRMED"}
 	}
