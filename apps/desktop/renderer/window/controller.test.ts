@@ -4,7 +4,10 @@ import { workspaceReadbackBinding } from "../../../../src/ui/workspace";
 import { describe, it, expect, onTestFinished, vi } from "vitest";
 import { canSetInstallOnQuitPreference } from "../snapshot";
 import { WindowController } from "./controller";
-import type { WindowSnapshot } from "../../../../src/ui/renderer/contract";
+import type {
+  Intent,
+  WindowSnapshot,
+} from "../../../../src/ui/renderer/contract";
 import {
   bootstrap,
   deferred,
@@ -36,6 +39,94 @@ function keptOfCommands() {
   onTestFinished(() => spy.mockRestore());
   return kept;
 }
+
+describe("a sign-in step asked for again as it is announced", () => {
+  /** The setup sign-in step, on a document that was seen signed in. */
+  async function signedIn() {
+    const f = fixture();
+    vi.mocked(f.api.configure).mockImplementation(async (command) => {
+      if (command.kind === "chatgpt.observe-sign-in")
+        return signInReply(command, "authenticated");
+      return {
+        ok: true,
+        snapshot: bootstrap().configuration,
+        ...(command.kind === "chatgpt.verify"
+          ? {
+              evidence: {
+                kind: "chatgpt.readiness",
+                state: "authenticated",
+                code: null,
+              },
+            }
+          : {}),
+      };
+    });
+    const c = new WindowController(f.api);
+    onTestFinished(() => c.dispose());
+    await c.start();
+    c.navigate({ area: "setup", setupStep: "signin" });
+    f.emit("route", { state: "loaded" });
+    await vi.waitFor(() =>
+      expect(c.getSnapshot().signInObservation?.state).toBe("authenticated"),
+    );
+    return { f, c };
+  }
+
+  it.each(["chatgpt.open-sign-in", "chatgpt.verify"] as const)(
+    "%s is latched by its first notification, and sent once",
+    async (kind) => {
+      const { f, c } = await signedIn();
+      const intention = `settings:${kind}:`;
+      const observed = c.getSnapshot().signInObservation;
+      let again: Promise<Intent> | undefined;
+      let announced: WindowSnapshot | undefined;
+      c.subscribe(() => {
+        if (announced) return;
+        announced = c.getSnapshot();
+        again = c.configure({ kind }, intention);
+      });
+      const first = await c.configure({ kind }, intention);
+      expect(announced?.intents[intention]?.state).toBe("pending");
+      expect(first.state).toBe("applied");
+      expect(await again).toBe(first);
+      expect(
+        vi
+          .mocked(f.api.configure)
+          .mock.calls.filter(([command]) => command.kind === kind),
+      ).toHaveLength(1);
+      // The check that is kept is of the document the owner asked about.
+      if (kind === "chatgpt.verify")
+        expect(c.getSnapshot().setupSignInCheck).toEqual({
+          buildId: observed?.buildId,
+          binding: observed?.binding,
+        });
+    },
+  );
+
+  it.each(["chatgpt.open-sign-in", "chatgpt.verify"] as const)(
+    "%s leaves what was seen of sign-in where it is refused",
+    async (kind) => {
+      const { f, c } = await signedIn();
+      await c.configure({ kind: "chatgpt.verify" }, "settings:chatgpt.verify:");
+      await vi.waitFor(() =>
+        expect(c.getSnapshot().signInObservation?.state).toBe("authenticated"),
+      );
+      f.emit("tasks", { bad: true });
+      const before = c.getSnapshot();
+      expect(before.status).toBe("stale");
+      expect(before.setupSignInCheck).not.toBeNull();
+      const sent = vi.mocked(f.api.configure).mock.calls.length;
+      const told = vi.fn();
+      c.subscribe(told);
+      expect((await c.configure({ kind }, `settings:${kind}:`)).state).toBe(
+        "refused",
+      );
+      expect(told).toHaveBeenCalledTimes(1);
+      expect(c.getSnapshot().setupSignInCheck).toBe(before.setupSignInCheck);
+      expect(f.api.configure).toHaveBeenCalledTimes(sent);
+    },
+  );
+});
 
 it.each([
   [false, false],

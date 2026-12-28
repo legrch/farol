@@ -18,7 +18,11 @@ function owner() {
     navigationRevision: () => 0,
     presentBrowser: vi.fn(),
     checks,
-    signin: { startAttempt: vi.fn(), startVerification: () => null },
+    signin: {
+      capture: vi.fn(),
+      startAttempt: vi.fn(),
+      startVerification: vi.fn(),
+    },
   } as unknown as KindPorts);
   const steps = (kind: string) =>
     (
@@ -62,7 +66,6 @@ describe("the table of kinds", () => {
     const { checks, steps, state } = owner();
     const verify = steps("chatgpt.verify");
     expect(verify.confirm).toBeUndefined();
-    expect(verify.prepare).toBeUndefined();
     expect(steps("chatgpt.open-browser").settle).toBeUndefined();
     steps("computer.check-folder").prepare?.(state);
     expect(checks.size).toBe(1);
