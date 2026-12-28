@@ -2704,7 +2704,8 @@ describe("ADR-0002 migration rules", () => {
         "package turn\ntype Cause struct{ err error }\nfunc (c *Cause) Unwrap() error { return c.err }\n",
       [`${service}/policy.go`]: behavior,
       [`${service}/policy_test.go`]: "package turn\n",
-      "apps/engine/cmd/farol/main.go": "package main\nfunc main() { run() }\n",
+      "apps/engine/cmd/launcher/main.go":
+        "package main\nfunc main() { run() }\n",
     };
     expect(reportsOf(declarations, "GO_TEST_MISSING")).toEqual([]);
     const behaviors = {

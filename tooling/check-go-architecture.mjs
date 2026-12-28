@@ -445,7 +445,7 @@ function builtFor(name, source, [os, arch]) {
 // `edges` holds the local imports of one file and the targets that build it.
 function unreachedReports(packages, clauses, edges, add) {
   // Without the engine's command there is no program to reach a package from.
-  if (!packages.has(engineCommand)) return;
+  if (!clauses.get(engineCommand)?.has("main")) return;
   const reached = new Set();
   for (const target of buildTargets) {
     const imported = new Map();
