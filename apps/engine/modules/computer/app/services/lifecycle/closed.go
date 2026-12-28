@@ -22,22 +22,24 @@ type closedState struct {
 	failed   bool
 }
 
-// HoldClosed takes responsibility for the already acquired MCP lifetime,
-// including release on a rejected execution drain.
-func HoldClosed(ctx context.Context, files repo.Lifecycle, lifetime repo.CheckedLifetime,
-	take func(current func() error) (capability.ExecutionDrain, error)) (*Closed, error) {
-	if lifetime == nil {
+// HoldClosed claims the MCP lifetime and then takes the execution drain under
+// it. It owns both from their acquisition: a failure at any step releases what was
+// taken, in reverse order. take is lent the claim, and its drain is this owner's.
+func HoldClosed[L repo.CheckedLifetime](ctx context.Context, files repo.ClosedLifecycle[L],
+	take func(lifetime L, current func() error) (capability.ExecutionDrain, error)) (*Closed, error) {
+	if files == nil || take == nil {
 		return nil, domain.ErrMember
 	}
-	if ctx == nil || files == nil || take == nil {
-		return nil, errors.Join(domain.ErrMember, lifetime.Release())
+	lifetime, err := files.ClaimClosed(ctx)
+	if err != nil {
+		return nil, err
 	}
 	s := &closedState{origin: ctx, owner: &Service{files: files}, lifetime: lifetime}
 	current := func() error { return s.current(ctx) }
 	if err := current(); err != nil {
 		return nil, errors.Join(err, lifetime.Release())
 	}
-	drain, err := take(current)
+	drain, err := take(lifetime, current)
 	if err != nil || drain == nil {
 		return nil, errors.Join(domain.ErrMember, err, lifetime.Release())
 	}

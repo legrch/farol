@@ -18,27 +18,7 @@ func validObservation(o *Observation, handle string, w Window) bool {
 		o.StdoutNext > o.StdoutBytes || o.StderrNext > o.StderrBytes {
 		return false
 	}
-	if o.Supervisor != "" && o.Supervisor != SupervisorRunning && o.Supervisor != SupervisorExited && o.Supervisor != SupervisorUnknown {
-		return false
-	}
-	if o.Supervisor == SupervisorExited && (o.Root != RootExited || !o.Waited || !o.OutputDrained) {
-		return false
-	}
-	if o.EndedLeftRunning && o.Supervisor != SupervisorExited {
-		return false
-	}
-	validCleanup := func(v Cleanup) bool { return v == CleanupPending || v == CleanupConfirmed || v == CleanupUnverified }
-	if !validCleanup(o.GroupCleanup) || !validCleanup(o.DescendantCleanup) {
-		return false
-	}
-	switch o.Root {
-	case RootRunning:
-		return !o.Waited && o.ExitCode == nil && o.ExitSignal == 0 && o.GroupCleanup != CleanupConfirmed && o.DescendantCleanup != CleanupConfirmed
-	case RootExited:
-		return o.Waited && (o.ExitCode != nil && *o.ExitCode >= 0 && *o.ExitCode <= 255 && o.ExitSignal == 0 || o.ExitCode == nil && o.ExitSignal > 0 && o.ExitSignal <= 128) && o.GroupCleanup != CleanupPending && o.DescendantCleanup != CleanupPending
-	default:
-		return false
-	}
+	return o.Coherent() && (!o.EndedLeftRunning || o.Supervisor == SupervisorExited)
 }
 func (s *Service) Output(ctx context.Context, request OutputCommand) (*OutputResult, error) {
 	if s == nil || ctx == nil {

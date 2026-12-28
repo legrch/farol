@@ -3,6 +3,7 @@ package process
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
@@ -25,6 +26,12 @@ func TestProcessOutcomeKeepsClosedCodes(t *testing.T) {
 		if err != nil || out.Status != tc.status || out.Code != tc.code || out.NativeRefusalReason != tc.reason {
 			t.Fatal(name, out, err)
 		}
+	}
+	// The service refuses facts that contradict their state; the caller is told
+	// what this adapter's own unknown outcome says.
+	judged, own := ProcessOutcome(processct.ConnectorFailure(&service.Failure{Code: "PROCESS_OUTCOME_UNKNOWN", Unknown: true})), ProcessOutcome(unknown())
+	if !reflect.DeepEqual(judged, own) || own.Status != "unknown" {
+		t.Fatal(judged, own)
 	}
 	if out, err := refusal(errRequest); err != nil || out.Code != "invalid_ingress_request" {
 		t.Fatal(out, err)
