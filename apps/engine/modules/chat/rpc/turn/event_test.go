@@ -5,10 +5,15 @@ import (
 	"encoding/json"
 	"testing"
 
+	"connectrpc.com/connect/v2"
 	conversation "github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
+	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/invocation"
+	"github.com/legrch/netgex/rpc"
 )
 
 // Another turn's write holds Chat across a whole polling cycle. The reads of
@@ -95,6 +100,16 @@ func TestAFrameIsNamedByTheTypeInItsBytes(t *testing.T) {
 	}
 }
 
+// framed is an owner that answers its frames.
+type framed struct {
+	chatv1connect.TurnServiceHandler
+	frames []*chatv1.TurnFrame
+}
+
+func (f framed) Events(context.Context, *chatv1.TurnEventsRequest) (*chatv1.TurnFrames, error) {
+	return &chatv1.TurnFrames{Frames: f.frames}, nil
+}
+
 // The data of a frame leave as the bytes they are, whatever their order of keys,
 // and a number that the desktop cannot hold is no answer.
 func TestFramesAnswerTheExactJSON(t *testing.T) {
@@ -107,16 +122,15 @@ func TestFramesAnswerTheExactJSON(t *testing.T) {
 		"one":  {[]*chatv1.TurnFrame{{Sequence: 18446744073709551615, Kind: "k", Data: []byte(`{"z":1.50,"type":"k","a":9007199254740991}`)}}, `{"frames":[{"sequence":"18446744073709551615","kind":"k","data":{"z":1.50,"type":"k","a":9007199254740991}}]}`, false},
 		"wide": {[]*chatv1.TurnFrame{{Sequence: 1, Kind: "k", Data: []byte(`{"a":9007199254740993}`)}}, `{"frames":[{"sequence":"1","kind":"k","data":{"a":9007199254740993}}]}`, true},
 	} {
-		shown, err := listing.Result(&chatv1.TurnFrames{Frames: c.frames})
+		server := connect.NewServer()
+		chatv1connect.RegisterTurnServiceHandler(server, framed{frames: c.frames})
+		opened, err := rpc.Bind(server, invocation.Name, chatv1connect.TurnServiceEventsProcedure)
 		if err != nil {
 			t.Fatal(name, err)
 		}
-		got, err := json.Marshal(shown)
-		if err != nil || string(got) != c.want {
-			t.Fatal(name, string(got), err)
-		}
-		if err := wire.Validate("ChatFrames", got); (err != nil) != c.lost {
-			t.Fatal(name, err)
+		out, err := listing.Read(unread)(opened["chat.conversation.events"]).Handle(context.Background(), envelope.Request{Body: json.RawMessage(`{"handleId":"h","afterSequence":"0"}`)})
+		if c.lost != (err != nil) || !c.lost && string(out.Data) != c.want {
+			t.Fatal(name, out, err)
 		}
 	}
 }
