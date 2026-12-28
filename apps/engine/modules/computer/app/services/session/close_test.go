@@ -153,6 +153,43 @@ func TestFailedCloseIsMemoizedWithoutSecondIO(t *testing.T) {
 	requireCalls(t, h.calls.take())
 }
 
+// A failed withdrawal of an original Stop is the answer of that Close: nothing
+// is acknowledged, the slot stays, and no later Close or Shutdown withdraws again
+// or turns it into a success.
+func TestAFailedOriginalStopIsNeverAcknowledged(t *testing.T) {
+	h := newHarness(t)
+	slot := h.open("first")
+	lost := errors.New("store")
+	h.owner.stopErr = lost
+	h.calls.take()
+	out, err := h.close("close", func(c *CloseCommand) { c.OriginalStopParent = "parent" })
+	if out != nil || !errors.Is(err, lost) {
+		t.Fatal(out, err)
+	}
+	requireCalls(t, h.calls.take(), "validate stop parent build backend runtime 7", "claim close", "guard close", "detach first",
+		"renewal joined", "transport close", "owner withdraw stop parent")
+	kept := func(step string) {
+		t.Helper()
+		if h.service.current != slot || !slot.Closing() || h.service.closed != nil || h.service.closedDigest != "" || h.service.retained != nil {
+			t.Fatal(step, h.service.current, h.service.closed, h.service.closedDigest, h.service.retained)
+		}
+	}
+	kept("close")
+	h.owner.stopErr = nil
+	if out, err := h.close("again", func(c *CloseCommand) { c.OriginalStopParent = "parent" }); out != nil || err == nil {
+		t.Fatal("the second Close settled", out, err)
+	}
+	if _, err := h.service.Shutdown(context.Background(), ShutdownCommand{}); err == nil {
+		t.Fatal("shutdown settled a failed original Stop")
+	}
+	for _, call := range h.calls.take() {
+		if strings.HasPrefix(call, "owner ") || strings.HasPrefix(call, "acknowledge") || strings.HasPrefix(call, "withdraw retained") {
+			t.Fatal("asked again", call)
+		}
+	}
+	kept("later")
+}
+
 // A participant is retained only by a clean ordinary Close of a slot that knew
 // it.
 func TestOnlyACleanOrdinaryCloseRetainsTheParticipant(t *testing.T) {
