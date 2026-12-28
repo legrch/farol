@@ -37,6 +37,9 @@ inventories).
   **one word from one admitted vocabulary**: the `words` set in
   [`tooling/check-go-architecture.mjs`](../../tooling/check-go-architecture.mjs).
   The vocabulary is an admission list reviewed word by word, not a dictionary.
+  A file stem may also be the lower-cased name of an exported method or function
+  declared in that file (`VerifyCatalogue` in `verifycatalogue.go`); catch-all
+  stems stay banned and directories still need a word.
 - The `package` clause equals the directory name (`main` under `cmd/`).
 - A two-word name is a rare exception: an explicit row in
   [`tooling/go-architecture-enforcement.json`](../../tooling/go-architecture-enforcement.json)
