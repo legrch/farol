@@ -118,7 +118,7 @@ import {
 import {
   createUpdateIntents,
   type UpdateIntents,
-} from "../../../apps/desktop/renderer/updates/intents";
+} from "../../../apps/desktop/renderer/release/update/intents";
 import {
   createReadback,
   type Readback,

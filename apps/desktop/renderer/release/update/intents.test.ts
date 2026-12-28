@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import type { InstalledUpdateView } from "../../../../src/modules/release/contract/installed";
+import type { InstalledUpdateView } from "../../../../../src/modules/release/contract/installed";
 import type {
   Intent,
   RendererFacade,
   WindowSnapshot,
-} from "../../../../src/ui/renderer/contract";
-import { initial } from "../snapshot";
+} from "../../../../../src/ui/renderer/contract";
+import { initial } from "../../snapshot";
 import { createUpdateIntents } from "./intents";
 
 type Command = Readonly<{ kind: string; [key: string]: unknown }>;
