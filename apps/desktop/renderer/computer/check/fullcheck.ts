@@ -38,22 +38,27 @@ export function fullCheckNotSent(code: string | null | undefined): string {
 /** What became of the step over an earlier task's unread result. */
 export type Earlier = "clearing" | "cleared" | "kept" | undefined;
 
-/** What the toolbar says of the last Full check asked for. */
+/**
+ * What the toolbar says of the last Full check asked for. Elsewhere is a chat
+ * other than the one it was asked in, where "this chat" would name the wrong one.
+ */
 export function fullCheckSaid(
   intent: Intent | undefined,
   earlier: Earlier,
+  elsewhere: boolean,
 ): string {
   if (!intent) return "";
   if (intent.state === "pending") return "Preparing Full check…";
   if (intent.state === "unknown")
-    return "Could not confirm whether the Full check was sent. Check this chat; you can run it again.";
+    return elsewhere
+      ? "Could not confirm whether the Full check in another chat was sent. Open that chat to check it."
+      : "Could not confirm whether the Full check was sent. Check this chat; you can run it again.";
   if (earlier === "cleared")
     return "The earlier result is cleared. Choose Full check again.";
   if (earlier === "kept")
     return "The earlier result could not be cleared. Quit and reopen Farol, then choose Full check again.";
-  return intent.state === "refused"
-    ? fullCheckNotSent(intent.code)
-    : "Full check sent. View ChatGPT.";
+  if (intent.state === "refused") return fullCheckNotSent(intent.code);
+  return elsewhere ? "" : "Full check sent. View ChatGPT.";
 }
 
 // Kept for this refusal only, and until the step has its answer.
