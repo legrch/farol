@@ -311,7 +311,9 @@ const callKit = "pkg/invocation";
 const envelopeNames = new Set(
   `Request Response Outcome Fault Identity Context Handshake Status Call
   ProtocolMajor ProtocolMinor MaxConsecutiveInvalidRequests MethodNames
-  KnownMethod RequiresOperationID AnsweredInOrder Validate`.split(/\s+/u),
+  KnownMethod RequiresOperationID AnsweredInOrder Validate Schema`.split(
+    /\s+/u,
+  ),
 );
 // The kit of a one-shot command: the inherited streams.
 const commandKits = new Set(["pipe"]);

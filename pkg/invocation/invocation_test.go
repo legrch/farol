@@ -49,9 +49,6 @@ func (l *ledger) Acknowledge(ctx context.Context, in *chatv1.OperationKey) (*cha
 var acknowledge = Call[wire.ChatOperationKey, *chatv1.OperationRecord]{
 	Request: "ChatOperationKey", Response: "ChatOperationRecord",
 	Ended: func(*wire.ChatOperationKey) error { return errEnded },
-	Result: func(out *chatv1.OperationRecord) (any, error) {
-		return wire.ChatOperationRecord{OperationId: out.GetOperationId(), Kind: out.GetKind(), Phase: out.GetPhase(), CreatedAt: out.GetCreatedAt(), UpdatedAt: out.GetUpdatedAt()}, nil
-	},
 }
 
 func opened(t *testing.T, service *ledger, chain ...connect.ServerInterceptor) rpc.Method {

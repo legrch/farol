@@ -1,9 +1,10 @@
 // Package invocation asks a method of a typed contract for one desktop call. The
-// closed wire decides which body is admitted and which answer leaves; the module
-// spells its refusals and maps its messages by hand.
+// closed wire decides which body is admitted and which answer leaves. The module
+// spells its refusals; a message spells itself.
 package invocation
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -57,7 +58,9 @@ type Call[Body any, Out proto.Message] struct {
 	// Ended is the refusal of a call that ended before its method began, whoever
 	// ended it: nothing was done.
 	Ended func(*Body) error
-	// Result is an answer as the wire spells it.
+	// Result is an answer as the wire spells it. It is left out where Out has the
+	// fields of Response, and then the message spells itself. Serving a method
+	// that has neither panics: its answers would be lost after it ran.
 	Result func(Out) (any, error)
 }
 
@@ -110,11 +113,7 @@ func (c Call[Body, Out]) ask(ctx context.Context, method rpc.Method, operation s
 	if !ok {
 		return nil, ErrAnswer
 	}
-	shown, err := c.Result(out)
-	if err != nil {
-		return nil, err
-	}
-	data, err := json.Marshal(shown)
+	data, err := c.spell(out)
 	if err != nil {
 		return nil, err
 	}
@@ -122,6 +121,37 @@ func (c Call[Body, Out]) ask(ctx context.Context, method rpc.Method, operation s
 		return nil, ErrAnswer
 	}
 	return data, nil
+}
+
+// spell is the JSON of an answer. In that of a message a 64-bit number is a
+// decimal, an absent optional field is left out and any other empty one is there.
+func (c Call[Body, Out]) spell(out Out) (json.RawMessage, error) {
+	if c.Result != nil {
+		shown, err := c.Result(out)
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(shown)
+	}
+	data, err := protojson.MarshalOptions{EmitDefaultValues: true}.Marshal(out)
+	if err != nil {
+		return nil, err
+	}
+	// protojson varies its spaces on purpose.
+	var plain bytes.Buffer
+	if err := json.Compact(&plain, data); err != nil {
+		return nil, err
+	}
+	return plain.Bytes(), nil
+}
+
+// mustFit ends the program over a contract that the wire has outgrown, as a bad
+// pattern does: whatever composes the method finds it.
+func (c Call[Body, Out]) mustFit() {
+	var out Out
+	if message := out.ProtoReflect().Descriptor(); c.Result == nil && !fits(message, c.Response) {
+		panic("invocation: " + string(message.FullName()) + " does not have the fields of " + c.Response)
+	}
 }
 
 // Served makes the desktop method of an opened one.
@@ -155,6 +185,7 @@ func (c Call[Body, Out]) Effect(failed Failed) Served { return c.served(true, fa
 // asked. A spent one is answered as unknown under repeated: what the call that
 // spent it did is not known here. One that claim does not take is invalid.
 func (c Call[Body, Out]) Once(claim func(string) error, repeated string, failed Failed) Served {
+	c.mustFit()
 	return func(method rpc.Method) envelope.Method {
 		return envelope.Method{Handle: func(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
 			body, err := c.Admit(request)
@@ -182,6 +213,7 @@ func (s Served) Beside() Served {
 }
 
 func (c Call[Body, Out]) served(effect bool, failed Failed) Served {
+	c.mustFit()
 	return func(method rpc.Method) envelope.Method {
 		return envelope.Method{Handle: func(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
 			body, err := c.Admit(request)
