@@ -1,7 +1,7 @@
 import type { ArchiveReads } from "../../../apps/desktop/renderer/chat/archive/reads";
 import type { HistoryReads } from "../../../apps/desktop/renderer/chat/history/reads";
 import type { PageNotice, PageNoticeRequest } from "../../pkg/ipc/runtime";
-import type { UpdatesProjection } from "../../../apps/desktop/renderer/updates/contract";
+import type { UpdatesProjection } from "../../../apps/desktop/ipc/release/updates";
 import type { OperationEntry } from "../../../apps/desktop/renderer/operations-contract";
 import type {
   ConnectionRuntime,

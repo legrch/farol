@@ -17,7 +17,7 @@ import {
   updatesDocumentHash,
   type UpdatesProjection,
   type UpdatesState,
-} from "./renderer/updates/contract";
+} from "./ipc/release/updates";
 
 export const UPDATES_PANEL_SIZE = { width: 400, height: 340 } as const;
 type Sender = Pick<IpcMainEvent | IpcMainInvokeEvent, "sender" | "senderFrame">;

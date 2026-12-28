@@ -3,7 +3,7 @@ import { pathToFileURL } from "node:url";
 import {
   updatesChannels,
   type UpdatesProjection,
-} from "../../apps/desktop/renderer/updates/contract";
+} from "../../apps/desktop/ipc/release/updates";
 
 const harness = vi.hoisted(() => ({
   windows: [] as any[],

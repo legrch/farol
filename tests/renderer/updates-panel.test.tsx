@@ -10,7 +10,7 @@ import {
 import {
   isUpdatesDocument,
   type UpdatesAPI,
-} from "../../apps/desktop/renderer/updates/contract";
+} from "../../apps/desktop/ipc/release/updates";
 import type { InstalledUpdateView } from "../../src/modules/release/contract/installed";
 import { fixture } from "./fixture";
 

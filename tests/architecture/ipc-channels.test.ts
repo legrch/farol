@@ -3,7 +3,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { updatesChannels } from "../../apps/desktop/renderer/updates/contract";
+import { updatesChannels } from "../../apps/desktop/ipc/release/updates";
 import { channels } from "../../src/pkg/ipc/channels";
 
 const root = path.resolve(import.meta.dirname, "../..");

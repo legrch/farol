@@ -72,9 +72,11 @@ const enforcement = enforcementSwitch({
 // What the window runs. The rest of the source never depends on it: what both
 // sides need belongs to neither tree.
 const rendererTree = /^(?:apps\/desktop\/renderer|src\/ui)\//u;
-// Plain schemas and types: they may lean on nothing a process owns.
+// Plain schemas and types: they may lean on nothing a process owns. A module's
+// published contract is plain values too.
 const boundaryTree = /^apps\/desktop\/ipc\//u;
-const boundaryTargets = /^(?:apps\/desktop\/ipc|src\/pkg\/ipc)\//u;
+const boundaryTargets =
+  /^(?:apps\/desktop\/ipc|src\/pkg\/ipc|src\/modules\/[a-z0-9]+\/contract)\//u;
 const goModules = ["chat", "computer", "release", "task"];
 const bootLineBudget = 400;
 const word = /^[a-z][a-z0-9]*$/u;

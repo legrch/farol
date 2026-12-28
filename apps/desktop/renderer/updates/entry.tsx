@@ -9,16 +9,16 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { WindowController } from "../../../../src/ui/renderer/controller";
-import type { UpdatesOwnerAPI } from "./contract";
+import type { UpdatesOwnerAPI } from "../../ipc/release/updates";
 import {
   UpdatesCommandSchema,
   UpdatesStateSchema,
   type UpdatesAPI,
   type UpdatesState,
-} from "./contract";
+} from "../../ipc/release/updates";
 import { updateVersionLabel } from "../../../../src/ui/renderer/update-eligibility";
 import { keepFocus } from "../focus";
-import type { UpdatesProjection } from "./contract";
+import type { UpdatesProjection } from "../../ipc/release/updates";
 import {
   UpdateDownloadProgress,
   updateDownloadMessage,
