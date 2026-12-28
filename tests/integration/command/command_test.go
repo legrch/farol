@@ -19,8 +19,8 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot"
-	slotcommand "github.com/legrch/farol/apps/engine/modules/release/command/slot"
-	updatercommand "github.com/legrch/farol/apps/engine/modules/release/command/updater"
+	slotcommand "github.com/legrch/farol/apps/engine/modules/release/inbound/cli/slot"
+	updatercommand "github.com/legrch/farol/apps/engine/modules/release/inbound/cli/updater"
 )
 
 // These tests pin the one-shot command dispatch of boot.Run: which first tokens are
@@ -239,7 +239,7 @@ func applicationCases() []applicationCase {
 		&applicationCase{code: 2, diagnostics: "INSTALL_INPUT_INVALID\n"},
 		&applicationCase{code: 2, diagnostics: "INSTALL_INPUT_INVALID\n"},
 		&applicationCase{code: 2, diagnostics: applicationUnknownFlag("run-install-release-swap", "-evidence string\n    \tprivate attempt evidence\n  -installed string\n    \tcanonical installation slot\n  -manifest string\n    \tverified release manifest\n  -staged-app string\n    \tprivate staged bundle\n") + "INSTALL_INPUT_INVALID\n"})
-	// serve is a table entry too, owned by apps/engine/modules/computer/command/launch.
+	// serve is a table entry too, owned by apps/engine/modules/computer/inbound/cli/launch.
 	refuse("serve", silent, silentExtra,
 		&applicationCase{code: 2, diagnostics: applicationUnknownFlag("serve", applicationServeFlags)})
 	return cases

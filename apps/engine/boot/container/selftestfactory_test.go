@@ -7,8 +7,8 @@ import (
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
-	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
+	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/inbound/desktop/connector"
+	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	"github.com/legrch/farol/pkg/envelope"
 )
 

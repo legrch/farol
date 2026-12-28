@@ -11,9 +11,9 @@ import (
 	"time"
 
 	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
-	"github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	rules "github.com/legrch/farol/apps/engine/modules/chat/domain/read"
+	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/browser"
 	chatcodec "github.com/legrch/farol/apps/engine/modules/chat/infra/codec"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"

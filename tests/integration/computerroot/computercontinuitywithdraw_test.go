@@ -5,8 +5,8 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 )
 

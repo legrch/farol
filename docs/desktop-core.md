@@ -12,7 +12,7 @@ K0 is an additive backend foundation. The installed Electron application still u
 
 The accepted Go migration layout places the Core-owned host client, framed decoder and generated TypeScript wire under `apps/desktop/bridge`. This is the explicit migration exception to the legacy `src/` source layout. `tooling/tsconfig.desktop-core.json` makes these modules direct strict compiler roots, independently of test imports. Desktop owns the trusted Electron host integration point and its frontend directory move; K0 supplies the importable client and disposable process witness. Lead owns reconciliation of repository-wide layout instructions during integration.
 
-Run `go build ./apps/engine/cmd/farol`, then `farol serve --profile <id>`, or over a state directory as [the Computer module reference](reference/modules/computer/README.md#starting-the-engine) says. [`apps/engine/modules/computer/command/launch`](../apps/engine/modules/computer/command/launch/serve.go) parses and checks the trusted launch flags and the one optional descriptor; `boot` registers it and composes the server. The build owns `boot.BuildID`, set with `-ldflags "-X github.com/legrch/farol/apps/engine/boot.BuildID=<accepted-build-id>"`; development defaults to `development`. The host launches the exact accepted executable with inherited stdin/stdout pipes. Each process generates a fresh 128-bit random incarnation. The Go serve API owns closable input/output pipes and closes both exactly once on every terminal return; context cancellation closes those exact endpoints to interrupt idle reads and blocked writes, and passes the same context to the module handler. Module journals still decide OS/provider cancellation outcomes. The CLI lifetime follows its inherited pipes. K0 does not implement an endpoint discovery service, global per-profile lock, app installation, automatic restart, or MCP socket attachment.
+Run `go build ./apps/engine/cmd/farol`, then `farol serve --profile <id>`, or over a state directory as [the Computer module reference](reference/modules/computer/README.md#starting-the-engine) says. [`apps/engine/modules/computer/inbound/cli/launch`](../apps/engine/modules/computer/inbound/cli/launch/serve.go) parses and checks the trusted launch flags and the one optional descriptor; `boot` registers it and composes the server. The build owns `boot.BuildID`, set with `-ldflags "-X github.com/legrch/farol/apps/engine/boot.BuildID=<accepted-build-id>"`; development defaults to `development`. The host launches the exact accepted executable with inherited stdin/stdout pipes. Each process generates a fresh 128-bit random incarnation. The Go serve API owns closable input/output pipes and closes both exactly once on every terminal return; context cancellation closes those exact endpoints to interrupt idle reads and blocked writes, and passes the same context to the module handler. Module journals still decide OS/provider cancellation outcomes. The CLI lifetime follows its inherited pipes. K0 does not implement an endpoint discovery service, global per-profile lock, app installation, automatic restart, or MCP socket attachment.
 
 ## Normal startup and empty-profile reopen candidate
 
@@ -143,7 +143,7 @@ checks the exact publication and physical directory identity, applies exclusions
 and bounded entry validation, and rechecks authority before disclosure. A fixed
 15-second lease is not extended by repeated callbacks. No synthetic Chat Turn,
 Task or participant supplies owner Settings access. The listing in
-`apps/engine/modules/computer/rpc/browse` runs beside the other calls, so a
+`apps/engine/modules/computer/inbound/rpc/browse` runs beside the other calls, so a
 withdrawal completes while native listing is pending. A refused, malformed or
 unknown Go response does not invoke a TypeScript listing fallback.
 
@@ -712,7 +712,7 @@ anything open ([who decides](reference/modules/release/README.md#who-decides)).
 
 ## Typed contracts
 
-The workspace calls `computer.workspace.read`, `list`, `search`, `catalogue` and `bootstrap` are methods of a protobuf contract, `api/proto/computer/v1/workspace.proto`. `apps/engine/modules/computer/rpc/workspace` registers them on a `connect.Server` that has no listener, and `boot` opens them there with `rpc.Bind` from an explicit list of procedures. A method that is registered and not listed is served nowhere and is no capability. The option `outer_name` of a method, `api/proto/method/v1/name.proto`, is its name on the desktop wire; two opened methods with one name fail the start.
+The workspace calls `computer.workspace.read`, `list`, `search`, `catalogue` and `bootstrap` are methods of a protobuf contract, `api/proto/computer/v1/workspace.proto`. `apps/engine/modules/computer/inbound/rpc/workspace` registers them on a `connect.Server` that has no listener, and `boot` opens them there with `rpc.Bind` from an explicit list of procedures. A method that is registered and not listed is served nowhere and is no capability. The option `outer_name` of a method, `api/proto/method/v1/name.proto`, is its name on the desktop wire; two opened methods with one name fail the start.
 
 `api/desktop/v1/schema.json` stays the authority of the wire. The adapter checks a body against it before protobuf decodes it and an answer before it is written, so field names, decimal strings, refusals and their order are those of the wire. An interceptor given to the server in `boot` runs once around every opened method. `envelope.Result` maps a classified error to its outcome, and the module gives a refusal its details; any other error stays unknown. A caller that left is refused until the factory is asked for a lease, also when an interceptor waited in between.
 
@@ -722,13 +722,13 @@ The schema says `json` for `entries`, `matches`, `workspaces`, `instructions` an
 
 A message spells itself where it has the members of its shape. A 64-bit number is a decimal, and a member that is raw JSON (`json` in the schema) is `bytes` in the contract: the JSON of one value, which reaches the method without the spaces between its tokens. The kit compares both messages of a method with their shapes when the engine starts, so a member that one side lacks stops the start and not a call.
 
-The stored replies `chat.retired.list` and `read` (`api/proto/chat/v1/archive.proto`) and the ledger `chat.operation.read`, `acknowledge` and `recover` (`operation.proto`) are typed the same way, in `apps/engine/modules/chat/rpc`. `apps/engine/boot/bind/<module>.go` lists the procedures of a module that are opened; the workspace list stands in `boot/container/connector.go`, beside the connector that takes it.
+The stored replies `chat.retired.list` and `read` (`api/proto/chat/v1/archive.proto`) and the ledger `chat.operation.read`, `acknowledge` and `recover` (`operation.proto`) are typed the same way, in `apps/engine/modules/chat/inbound/rpc`. `apps/engine/boot/bind/<module>.go` lists the procedures of a module that are opened; the workspace list stands in `boot/container/connector.go`, beside the connector that takes it.
 
 Run `node tooling/generate-rpc.mjs` after a change of a contract. It needs `buf` and builds the two plugins from the versions in `go.mod`; `--check` compares the committed code with the digests in `api/proto/generated.json` and needs neither. Only `apps/engine/modules/*/rpc`, `pkg/invocation`, `boot` and generated code may import these libraries.
 
 ## K1 disposable Computer read checkpoint
 
-`ComputerReadRequest`, `ComputerReadResponse`, `ComputerReadRefusal`, range and page types of the wire are authored only in the canonical schema and generated in both languages. The adapter in `apps/engine/modules/computer/rpc/workspace` checks a body and an answer against that schema, converts to Computer's final independent workspace contract and checks exact result correlation; [Typed contracts](#typed-contracts) says how it is opened. Owner/session/task/participant/turn/call/workspace/path values are preserved; task epoch, request generation, byte counts and all page offsets/sizes use uint64 decimal strings. Range length is a bounded JSON integer, 4..262144. The native contract still refuses offsets above its existing safe bound; lossless wire encoding does not broaden filesystem admission.
+`ComputerReadRequest`, `ComputerReadResponse`, `ComputerReadRefusal`, range and page types of the wire are authored only in the canonical schema and generated in both languages. The adapter in `apps/engine/modules/computer/inbound/rpc/workspace` checks a body and an answer against that schema, converts to Computer's final independent workspace contract and checks exact result correlation; [Typed contracts](#typed-contracts) says how it is opened. Owner/session/task/participant/turn/call/workspace/path values are preserved; task epoch, request generation, byte counts and all page offsets/sizes use uint64 decimal strings. Range length is a bounded JSON integer, 4..262144. The native contract still refuses offsets above its existing safe bound; lossless wire encoding does not broaden filesystem admission.
 
 A refusal preserves Computer's classified code and source with `retry: never`; malformed typed bodies use `invalid_read_request`/`transport`. A valid refusal includes the exact request correlation. Neither requests nor methods carry roots, grants, trusted home or revocation commands. Core adds no Computer policy, filesystem implementation, command execution or journal.
 
@@ -743,7 +743,7 @@ K1's Unicode regression supplies a malformed path while an explicitly named U+FF
 ## Selected Task common-wire source checkpoint
 
 The source candidate includes generated Task DTOs and `Ingress.Methods()` in
-`apps/engine/modules/task/desktop/delegation`.
+`apps/engine/modules/task/inbound/desktop/delegation`.
 The facade captures one trusted Task Owner, current turn, provider/model binding
 and parent identity. Request bodies cannot select or renew that authority.
 Construction does not open a journal, connect to a provider or admit work.
@@ -786,7 +786,7 @@ supplied host qualifier and does not create an execution lease. The first
 selection is one-shot; subsequent observation reuses the same Host and original
 lease. Missing qualification stays unavailable, and an unknown selection, process
 start or cleanup cannot select a replacement process. When trusted composition
-omits a reservation port, Computer's `infra/peer/reservation` maps the exact
+omits a reservation port, Computer's `infra/peers/reservation` maps the exact
 process intent onto Task's durable reservation contract of the same selected
 route, which publishes it. The original operation,
 full admission binding, prepared command seal and representable absolute deadline
@@ -846,7 +846,7 @@ and grant/parent withdrawal during provider qualification.
 
 The existing Settings publication carries raw parsed settings facts and the
 sampled clock as facts of the source. The Go Task
-[current-source owner](reference/modules/task/contracts/currentsource.md) derives
+[current-source owner](reference/modules/task/inbound/peers/currentsource.md) derives
 the saved host/model source and optional exact-read reference inside that same
 publication. The former positive `taskCodex`/`taskCodexRead` ingress and active
 TypeScript eligibility projection are retired. Original grant dates and policy
@@ -1103,7 +1103,7 @@ same context. History actions remain explicit; remount does not issue reads.
 | ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Pure authority and closed history policy | `apps/engine/modules/chat/app/services/handoff/history_test.go`, `apps/engine/modules/chat/app/services/history/authority_test.go`                         | Current reader scope, guard-wait revocation, late outcomes, original receipt identity; no native host claim                                                                                            |
 | Native repository                        | `apps/engine/modules/chat/infra/repos/handoff/disk_test.go`                                                                                                | Real disposable files, roots, complete chain, missing/corrupt/unknown fences; no Electron process claim                                                                                                |
-| Normal Go boot and wire                  | `tests/engine/history_test.go`, `apps/engine/modules/chat/rpc/history/`, `gen/desktop/v1/wire_test.go`                                                     | Two original results through two successors and exact typed mapping; browser facts are fixtures                                                                                                        |
+| Normal Go boot and wire                  | `tests/engine/history_test.go`, `apps/engine/modules/chat/inbound/rpc/history/`, `gen/desktop/v1/wire_test.go`                                             | Two original results through two successors and exact typed mapping; browser facts are fixtures                                                                                                        |
 | Desktop and React                        | `tests/unit/chat-history-{bridge,view,wire}.test.ts`, `apps/desktop/renderer/chat/history/*.test.ts{,x}`, `tests/renderer/chat-history-controller.test.ts` | Current context, bounded payloads, no effect commands, cache/late-reply invalidation; no native focus claim                                                                                            |
 | Assembled native                         | `go-core-startup.e2e.mjs --chat-two-turn --chat-history-reopen --run-native`                                                                               | Exact `e31c636` Dev candidate, two physical Sends, both clean Quits and React historical reads; installation, cross-build recovery and live-provider qualification remain open                         |
 | Assembled typed Chat                     | Same command with `--chat-typed` and exact source/build pins                                                                                               | Exact `56ed3941` Dev candidate: typed first message, two physical Sends, retained command replay/refusal, zero Computer authority, both Quits and historical reads; same higher boundaries remain open |

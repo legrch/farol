@@ -118,11 +118,11 @@ mutation request. The one exception is the audit entry limit of
 `app/services/process`, measured there until the pinned process files are next
 qualified.
 
-`contracts/publication` is the one value per root through which a neighbor
+`inbound/peers/publication` is the one value per root through which a neighbor
 checks the current publication: `WithCurrent` runs one inspection under the
 root's fence and state gates, and `Identity` names the backend context and owner
 the root was built for. It grants nothing. Task reads it through
-[its peer](../task/contracts/currentsource.md). `execution.Holder` keeps
+[its peer](../task/inbound/peers/currentsource.md). `execution.Holder` keeps
 the workspace route that an admission installed, under the same state gate.
 
 The unselected source-bound managed Git push transport (`infra/git`,
@@ -133,7 +133,7 @@ ordinary scoped Shell; the transport source remains in Git history (PR #45).
 The operations log has one owner per launch: `domain/audit` holds its admission,
 retention and terminal rules, `infra/repos/audit` its files,
 `app/services/audit` its use cases and its lifetime: the bound of every call, the
-observation of process ends and the order of a close. `rpc/audit` serves its
+observation of process ends and the order of a close. `inbound/rpc/audit` serves its
 methods over `api/proto/computer/v1/audit.proto`, once to the desktop and once
 to the process attached to a connector slot. The core's own writes are synchronized before they
 are answered; recording never fails the operation it records. No log call waits

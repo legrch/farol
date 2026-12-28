@@ -13,8 +13,8 @@ import (
 
 	storeport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	"golang.org/x/sys/unix"

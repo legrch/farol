@@ -55,10 +55,10 @@ the commands; the operations log asks it how one ended. `desktop/connector` join
 them for one slot. Boot constructs it with the root's parts, reads of which happen
 when used, and wires the self-test and the selected Codex read, which the adapter
 cannot import. `execution.Route` takes the one lease of each operation, and
-`rpc/workspace` serves the workspace over it. The writes and commands a
-slot serves on its socket are `rpc/mutation` and `rpc/process`, which boot opens
+`inbound/rpc/workspace` serves the workspace over it. The writes and commands a
+slot serves on its socket are `inbound/rpc/mutation` and `inbound/rpc/process`, which boot opens
 for each slot over the contracts `MutationService` and `ProcessService`.
-`rpc/connector` serves the session itself over `ConnectorService`: the health, the
+`inbound/rpc/connector` serves the session itself over `ConnectorService`: the health, the
 polling and the verification of whatever slot is current on the desktop's own
 pipe, and the verification of exactly one slot on that slot's socket.
 
@@ -325,7 +325,7 @@ the key's owner alone.
 The end of the client is known in two places, and nowhere else is `Settle`
 written:
 
-- A [fresh start](../../../../apps/engine/modules/computer/command/launch/launch.go) of the
+- A [fresh start](../../../../apps/engine/modules/computer/inbound/cli/launch/launch.go) of the
   core, when the settings are loaded and before anything serves them. The new
   core holds the profile's store by then. A core that closes in order ends its
   tunnel before it lets go of that store, and keeps the store until its process
@@ -458,7 +458,7 @@ The desktop asks each command once (`computer.custody.configure`, `begin`,
 effect goes under its own operation ID, a repeated one and a lost answer are unknown, and an answer
 carries the settings as they then stand. The key crosses the private pipe once,
 in the body of `configure`; no answer, record, log or receipt carries it.
-`rpc/custody` serves the calls over `api/proto/computer/v1/custody.proto`;
+`inbound/rpc/custody` serves the calls over `api/proto/computer/v1/custody.proto`;
 `app/services/settings` answers the record port as `Credentials`, and the
 package comment of the service states the lock order.
 
@@ -774,7 +774,7 @@ while that run of the app lasts.
 `app/services/connection` is what the desktop calls of this owner and of the
 [resume owner](#the-go-owner-of-the-automatic-resume):
 `computer.connector.start`, `stop`, `connect`, `observe` and `signal`, and
-`computer.resume.signal`. `rpc/connection` serves them over
+`computer.resume.signal`. `inbound/rpc/connection` serves them over
 `api/proto/computer/v1/connection.proto`. `bridge/computer/connection.ts` asks each once, under its own
 operation ID; a lost answer is unknown, the state is read again and nothing is
 sent twice. A read that expires ends alone and does not end the core's pipe. It
@@ -965,7 +965,7 @@ that holds is named (`domain/connector/begin.go`):
 | The retained proof is over another folder than the check                                                  | `CONNECTION_CHECK_OWNER_CHANGED`        |
 | There is no proof, and the challenge of the running start is used or not the saved one                    | `CONNECTION_CHECK_ALREADY_ATTEMPTED`    |
 
-A Full check in ChatGPT asks the same through `contracts/connection`, and Chat
+A Full check in ChatGPT asks the same through `inbound/peers/connection`, and Chat
 stores no attempt when it is refused
 ([one-shot operations](../chat/oneshot.md#deep-test-and-connection-test)). The
 first five causes are judged once for both. The last two, and claims that cannot be
@@ -1226,12 +1226,12 @@ The MCP process runs no effect of its own: each one goes over its connector
 connection to the core. That connection is the member.
 [`app/services/lifecycle`](../../../../apps/engine/modules/computer/app/services/lifecycle/connection.go)
 decides what it may call, and
-[`rpc/lifecycle`](../../../../apps/engine/modules/computer/rpc/lifecycle/guard.go)
+[`inbound/rpc/lifecycle`](../../../../apps/engine/modules/computer/inbound/rpc/lifecycle/guard.go)
 says which rule each method falls under:
 
 Of the methods that all connections share, the core serves on this socket only
-those that a module publishes for it. `Published` of `rpc/connector`, of
-`rpc/audit` and of the Task delegation names them, `boot` joins the lists, and a shared method on none of them opens no
+those that a module publishes for it. `Published` of `inbound/rpc/connector`, of
+`inbound/rpc/audit` and of the Task delegation names them, `boot` joins the lists, and a shared method on none of them opens no
 socket. Each connection also serves three methods of its own, which the lists do
 not check: `computer.member.join`, `computer.member.leave` and
 `computer.member.observe`. The names of the socket's folder
@@ -1309,7 +1309,7 @@ core, and it closes itself. The next core finds its marker and no lock.
 ### The desktop calls
 
 `computer.launch.{observe,drain,release}` are all the desktop asks, and
-`rpc/launch` serves them one after another. `Kept` of `app/services/fence` holds the
+`inbound/rpc/launch` serves them one after another. `Kept` of `app/services/fence` holds the
 one drain it took. The launch is
 prepared, stopped and confirmed inside the core, by a start and by the drains;
 a second preparation revokes the first. `drain` holds the execution fence for an installed update
@@ -1471,7 +1471,7 @@ Open points, none guessed at meanwhile:
 
 ### The desktop calls
 
-`apps/engine/modules/computer/rpc/tunnel` serves `computer.tunnel.{observe,probe}`
+`apps/engine/modules/computer/inbound/rpc/tunnel` serves `computer.tunnel.{observe,probe}`
 over `app/services/tunnel`; the
 configuration, the check, the start and the stop of the client are Go's own, in
 process, and no wire method asks for them. A probe answers with a job; `observe` with `next`

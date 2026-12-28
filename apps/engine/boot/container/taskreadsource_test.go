@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	sourcect "github.com/legrch/farol/apps/engine/modules/task/contracts/source"
-	"github.com/legrch/farol/apps/engine/modules/task/contracts/thread"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	sourcect "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
+	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/thread"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 )
 

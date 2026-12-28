@@ -14,8 +14,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	modelapp "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
 	app "github.com/legrch/farol/apps/engine/modules/task/app/services/source"
-	contract "github.com/legrch/farol/apps/engine/modules/task/contracts/source"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	contract "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
 	policy "github.com/legrch/farol/apps/engine/modules/task/infra/policy"
 	decoder "github.com/legrch/farol/apps/engine/modules/task/infra/settings"
 )

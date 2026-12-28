@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	controlct "github.com/legrch/farol/apps/engine/modules/task/contracts/control"
+	controlct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/control"
 )
 
 func TestTaskSelectorCannotSubstituteAnotherActiveChatTask(t *testing.T) {

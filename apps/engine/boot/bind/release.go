@@ -5,8 +5,8 @@ import (
 
 	"connectrpc.com/connect/v2"
 	updateapp "github.com/legrch/farol/apps/engine/modules/release/app/services/update"
-	deliveryrpc "github.com/legrch/farol/apps/engine/modules/release/rpc/delivery"
-	updaterpc "github.com/legrch/farol/apps/engine/modules/release/rpc/update"
+	deliveryrpc "github.com/legrch/farol/apps/engine/modules/release/inbound/rpc/delivery"
+	updaterpc "github.com/legrch/farol/apps/engine/modules/release/inbound/rpc/update"
 	"github.com/legrch/farol/gen/release/v1/releasev1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"

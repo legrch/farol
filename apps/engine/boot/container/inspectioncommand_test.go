@@ -3,7 +3,7 @@ package container
 import (
 	"io"
 
-	inspectioncommand "github.com/legrch/farol/apps/engine/modules/chat/command/inspection"
+	inspectioncommand "github.com/legrch/farol/apps/engine/modules/chat/inbound/cli/inspection"
 )
 
 // BuildID is the build these tests compose under; a test that changes it

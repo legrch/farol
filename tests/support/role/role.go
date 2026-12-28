@@ -30,7 +30,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/inspection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
-	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/command/launch"
+	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
 	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
 	wire "github.com/legrch/farol/gen/desktop/v1"

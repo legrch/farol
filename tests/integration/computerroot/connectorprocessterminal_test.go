@@ -16,10 +16,10 @@ import (
 	"time"
 
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
-	processct "github.com/legrch/farol/apps/engine/modules/computer/contracts/process"
-	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/inbound/desktop/connector"
+	processct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 )
 

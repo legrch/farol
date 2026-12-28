@@ -41,7 +41,7 @@ Its four Computer dependencies remain **UNACCEPTED**:
 The real route must bind correlation to the existing owner's admitted task/turn,
 then admit one ordinary `authority.List` execution lease and inject that exact
 lease into `workspace.New` with the native workspace and clock. The owning
-`contracts/workspace.Context` maps independent DTOs. Do not reissue between
+`inbound/peers/workspace.Context` maps independent DTOs. Do not reissue between
 native IO and disclosure. The operation retains the 15-second fixed deadline.
 
 The selected order remains Computer snapshot before synchronous Task admission

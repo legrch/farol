@@ -12,14 +12,14 @@ import (
 	"testing"
 	"time"
 
-	conversation "github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
+	conversation "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	peerport "github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
-	controlct "github.com/legrch/farol/apps/engine/modules/task/contracts/control"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	controlct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/control"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 )

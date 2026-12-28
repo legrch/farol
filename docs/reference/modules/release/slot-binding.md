@@ -10,7 +10,7 @@ The selected source route is `main.initializeInstalledUpdater` → the existing
 installed update runtime → `publishInstalledOperationBinding` →
 `farol-backend publish-installed-slot-binding --build-id <compiled identity>` →
 the Go Release service and publisher. The one-shot command adapter is
-`apps/engine/modules/release/command/slot`; boot registers it with the compiled build
+`apps/engine/modules/release/inbound/cli/slot`; boot registers it with the compiled build
 identity and the native publisher factory, and it runs before ordinary
 backend/profile initialization. The compiled build identity must match before
 inherited descriptors are consumed.

@@ -59,7 +59,7 @@ Each `Handle` has private owner/identity state and immutable `Binding()`. Only t
 exact registered handle is current; a struct copy or another owner's handle is
 refused. There is no public handle constructor or lookup by request IDs. Capture
 this handle once via `app/services/admission.New(handle)` and then
-`contracts/admission.New(service)` for Computer's peer adapter. Use that same
+`inbound/peers/admission.New(service)` for Computer's peer adapter. Use that same
 published guard throughout one qualified Computer operation and final disclosure.
 This is membership evidence; Computer still owns permission and execution leases.
 
@@ -117,7 +117,7 @@ confirmed leaves the owner unknown: no receipt, and no write is repeated.
 
 The compound `chat.conversation.start` wire effect now resolves the existing Go
 model policy, mints the private account approval and calls `CreateAuthorized`.
-`apps/engine/modules/chat/rpc/turn` serves it;
+`apps/engine/modules/chat/inbound/rpc/turn` serves it;
 `apps/engine/modules/chat/app/services/turn` owns the handle registry and its order.
 It returns the original handle and immutable selection before Prepare or Send.
 The normal host's explicit inspect/confirm flow supplies the observed principal;
@@ -137,12 +137,12 @@ The host must preserve one active PrepareNext consumer. The exact assembled
 typed-start path passed at `56ed3941` with the controlled provider; production
 account/profile qualification remains open.
 
-| Case subset                            | Executable source evidence                                                                                                                                                                                                                          | Layer and remaining witness                                                                               |
-| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| M03 account recheck/withdrawal         | `TestChatStartFinalAccountMismatchPreventsOriginalAndSuccessorSend`, `TestChatAccountAuthorizationFinalDisclosureRequiresCurrentExplicitApproval` in `rpc/turn/start_test.go` and `app/services/turn/consent_test.go` of `apps/engine/modules/chat` | Actual Go owners, injected journal/browser. Native/current provider account change remains separate.      |
-| M07 early output and exact second turn | `TestChatStartResolvesApprovesAndFollowsOnlyAfterACKAndSettlement` in `apps/engine/modules/chat/rpc/turn/start_test.go`                                                                                                                             | Actual Go resolver/approval/lifecycle; injected browser. Typed React/DOM witness is separate.             |
-| M09 lost admission/replay              | `TestChatStartDuplicateOperationIncludingLostJournalOutcomeNeverCreatesSecondOwner` in `apps/engine/modules/chat/rpc/turn/start_test.go`; authorized-start cases in `apps/desktop/bridge/chat/conversation.test.ts`                                 | Go injected publication and TS injected transport; neither proves provider uncertainty recovery.          |
-| Explicit confirmation                  | `apps/desktop/chat/confirmation.test.ts` and `apps/desktop/chat/verification.test.ts`                                                                                                                                                               | Mechanical current-binding/principal comparison and retained attempts; no real browser account authority. |
+| Case subset                            | Executable source evidence                                                                                                                                                                                                                                  | Layer and remaining witness                                                                               |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| M03 account recheck/withdrawal         | `TestChatStartFinalAccountMismatchPreventsOriginalAndSuccessorSend`, `TestChatAccountAuthorizationFinalDisclosureRequiresCurrentExplicitApproval` in `inbound/rpc/turn/start_test.go` and `app/services/turn/consent_test.go` of `apps/engine/modules/chat` | Actual Go owners, injected journal/browser. Native/current provider account change remains separate.      |
+| M07 early output and exact second turn | `TestChatStartResolvesApprovesAndFollowsOnlyAfterACKAndSettlement` in `apps/engine/modules/chat/inbound/rpc/turn/start_test.go`                                                                                                                             | Actual Go resolver/approval/lifecycle; injected browser. Typed React/DOM witness is separate.             |
+| M09 lost admission/replay              | `TestChatStartDuplicateOperationIncludingLostJournalOutcomeNeverCreatesSecondOwner` in `apps/engine/modules/chat/inbound/rpc/turn/start_test.go`; authorized-start cases in `apps/desktop/bridge/chat/conversation.test.ts`                                 | Go injected publication and TS injected transport; neither proves provider uncertainty recovery.          |
+| Explicit confirmation                  | `apps/desktop/chat/confirmation.test.ts` and `apps/desktop/chat/verification.test.ts`                                                                                                                                                                       | Mechanical current-binding/principal comparison and retained attempts; no real browser account authority. |
 
 The assembled M07 and known-command-repeat M09 subsets use
 `go-core-startup.e2e.mjs --chat-two-turn --chat-typed --chat-history-reopen --run-native`
@@ -421,7 +421,7 @@ for explicit reads of its profile's `chat-retired-<UUID>` result namespaces.
 These methods reuse the existing archive application service, current history
 read authority, canonical result parser and read-only result claim. They never
 open the active Chat writer's result namespace. The
-typed adapter `apps/engine/modules/chat/rpc/archive` maps both reads and their closed
+typed adapter `apps/engine/modules/chat/inbound/rpc/archive` maps both reads and their closed
 outcomes; `boot` only serves it when the runtime composed the archive.
 
 Retired entries retain `stored_unconfirmed` provenance. Their opaque keys bind
@@ -463,7 +463,7 @@ Separately admitted closed maintenance can preserve the original Chat by one exc
 
 The preserved-profile tests of `tests/integration/recovery`, behind `-ingress-native`, remove every disposable fixture. The actual File edit and ACK, Chat lifecycle/results, Settings file and filesystem claims run through the desktop methods with a controlled browser, picker answer and initiating ACK. Tests cover all claim locks, full namespace/physical custody, final changes, fixed deadline including lagging timers, original UNKNOWN preservation, prior archives, and a withheld normal writer after lost/late ACK. These are Go/filesystem witnesses; automatic desktop selection, Electron child/terminal custody, same-profile writable restart, provider behavior and installed acceptance remain separate unqualified work.
 
-The `command/recovery` adapter serves the three Dev-only commands below over
+The `inbound/cli/recovery` adapter serves the three Dev-only commands below over
 that service; the native inventory, archive and namespace effects are
 `infra/native/recovery` adapters, and boot only composes them.
 

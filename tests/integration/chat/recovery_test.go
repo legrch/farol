@@ -16,10 +16,10 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/recovery"
-	recoverycommand "github.com/legrch/farol/apps/engine/modules/chat/command/recovery"
 	domainhandoff "github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	domainrecovery "github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
+	recoverycommand "github.com/legrch/farol/apps/engine/modules/chat/inbound/cli/recovery"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/profile"
 )

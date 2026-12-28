@@ -15,8 +15,8 @@ import (
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
-	controlct "github.com/legrch/farol/apps/engine/modules/task/contracts/control"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	controlct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/control"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )

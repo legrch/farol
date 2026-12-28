@@ -6,10 +6,10 @@ import (
 	"testing"
 
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
-	mutationct "github.com/legrch/farol/apps/engine/modules/computer/contracts/mutation"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	mutationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/mutation"
+	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 )
 
 func classified(t *testing.T, err error) *mutation.SelfTestFailure {

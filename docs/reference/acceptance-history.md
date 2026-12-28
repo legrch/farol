@@ -203,9 +203,9 @@ crash/reopen recovery, installed and live-provider qualification remain open.
 - Chat: [module overview](modules/chat/README.md),
   [admission](modules/chat/admission.md),
   [lifecycle owner](modules/chat/lifecycle.md), and
-  [conversation contract](modules/chat/contracts/conversation/conformance.md).
+  [conversation contract](modules/chat/inbound/peers/conversation/conformance.md).
 - Task: [coding-task lifecycle](modules/task/README.md),
-  [observation contract](modules/task/contracts/observation.md), and
+  [observation contract](modules/task/inbound/peers/observation.md), and
   [selected Codex client](modules/task/infra/clients/codex.md).
 - Release: [module overview](modules/release/README.md),
   [native boundary](modules/release/native.md),

@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
+	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 

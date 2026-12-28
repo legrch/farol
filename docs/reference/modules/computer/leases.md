@@ -107,7 +107,7 @@ The real operation owner selects the matching fixed budget. Native timeouts and
 cancellation remain separate enforcement; this slice adds no timer/process
 executor or claim that a timed-out child was stopped.
 
-The implemented cross-module mapping belongs in infra/peer/admission and
+The implemented cross-module mapping belongs in infra/peers/admission and
 consumes only the existing owner's published contract. Core owns shared transport/schema;
 Task/Chat owns the actual admitted turn binding; root composition owns lifetimes.
 The proposed port is not a license to import another module's app/domain or add

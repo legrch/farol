@@ -17,8 +17,8 @@ import (
 	"github.com/legrch/farol/apps/engine/boot"
 	"github.com/legrch/farol/apps/engine/boot/container"
 	chatinspection "github.com/legrch/farol/apps/engine/modules/chat/app/services/inspection"
-	inspectioncommand "github.com/legrch/farol/apps/engine/modules/chat/command/inspection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
+	inspectioncommand "github.com/legrch/farol/apps/engine/modules/chat/inbound/cli/inspection"
 	"github.com/legrch/farol/pkg/profile"
 )
 

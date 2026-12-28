@@ -26,7 +26,7 @@ import (
 	"time"
 
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
-	processcontract "github.com/legrch/farol/apps/engine/modules/computer/contracts/process"
+	processcontract "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/fence"
 )
 

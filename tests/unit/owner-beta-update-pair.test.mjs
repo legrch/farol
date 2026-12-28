@@ -539,7 +539,7 @@ describe("preflight has no native/allocation capability", () => {
     entry,
     name = "boot/application.go",
   ) {
-    const file = path.join(root, "modules/release/command/slot/slot.go");
+    const file = path.join(root, "modules/release/inbound/cli/slot/slot.go");
     await fs.mkdir(path.dirname(file), { recursive: true });
     await fs.writeFile(file, adapter);
     await fs.writeFile(path.join(root, name), entry);

@@ -10,10 +10,10 @@ const goFolders = [
   "pkg/envelope",
   "pkg/server",
   "pkg/socket",
-  "apps/engine/modules/computer/desktop/connector",
-  "apps/engine/modules/computer/rpc/connector",
+  "apps/engine/modules/computer/inbound/desktop/connector",
+  "apps/engine/modules/computer/inbound/rpc/connector",
   ...["workspace", "mutation", "process"].map(
-    (name) => `apps/engine/modules/computer/contracts/${name}`,
+    (name) => `apps/engine/modules/computer/inbound/peers/${name}`,
   ),
   ...[
     "authority",
@@ -28,14 +28,14 @@ const goFolders = [
   ...["authority", "connector", "fence", "folder", "mutation", "process"].map(
     (name) => `apps/engine/modules/computer/domain/${name}`,
   ),
-  "apps/engine/modules/task/desktop/delegation",
-  "apps/engine/modules/task/rpc/selection",
+  "apps/engine/modules/task/inbound/desktop/delegation",
+  "apps/engine/modules/task/inbound/rpc/selection",
   "apps/engine/modules/task/domain/task",
   "apps/engine/modules/task/app/services/handoff",
   "apps/engine/modules/task/app/services/profile",
   "apps/engine/modules/task/app/ports/capability",
-  "apps/engine/modules/task/contracts/control",
-  "apps/engine/modules/task/contracts/thread",
+  "apps/engine/modules/task/inbound/peers/control",
+  "apps/engine/modules/task/inbound/peers/thread",
 ];
 const files = [
   ...goFolders.flatMap((folder) =>

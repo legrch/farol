@@ -67,7 +67,7 @@ type Service struct {
 
 // Handle is minted only by this owner's actual successful admission. Its fields
 // are private; historical DTOs, body IDs and an unrelated owner cannot forge it.
-// The same handle is captured by contracts/admission for every subsequent phase.
+// The same handle is captured by inbound/peers/admission for every subsequent phase.
 type Handle struct {
 	owner                                          *Service
 	fixed                                          turn.TurnBinding

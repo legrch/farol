@@ -7,9 +7,9 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/contracts/control"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	wf "github.com/legrch/farol/apps/engine/modules/task/domain/workflow"
+	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/control"
 )
 
 // Routes is supplied by trusted composition on the SAME selected TaskProfile.

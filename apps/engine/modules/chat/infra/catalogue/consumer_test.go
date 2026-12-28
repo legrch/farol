@@ -14,8 +14,8 @@ import (
 	taskclient "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	taskservice "github.com/legrch/farol/apps/engine/modules/task/app/services/task"
-	"github.com/legrch/farol/apps/engine/modules/task/contracts/control"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/control"
 	progress "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 )
 

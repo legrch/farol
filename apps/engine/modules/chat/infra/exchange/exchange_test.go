@@ -14,7 +14,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
-	browserrpc "github.com/legrch/farol/apps/engine/modules/chat/rpc/browser"
+	browserrpc "github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/browser"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )

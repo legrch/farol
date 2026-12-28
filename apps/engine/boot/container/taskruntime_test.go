@@ -9,8 +9,8 @@ import (
 	"sync/atomic"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/inbound/desktop/delegation"
 	claudeclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/claude"
 )
 

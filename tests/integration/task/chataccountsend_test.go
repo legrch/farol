@@ -5,11 +5,11 @@ import (
 	"strings"
 	"testing"
 
-	conversation "github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
+	conversation "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
 	computerpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	intentpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peer/intent"
+	intentpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/intent"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 

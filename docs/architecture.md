@@ -93,14 +93,14 @@ The existing TypeScript modules under `src/` use this dependency direction:
 domain -> kernel/domain
 app -> own domain + consumer-owned app ports + kernel domain/app
 contract -> boundary DTO/schema only
-infra/peer -> own app port + neighbour contract
+infra/peers -> own app port + neighbour contract
 infra -> own layers + generic mechanisms
 kernel/infra -> kernel ports + generic mechanisms, never product modules
 boot -> all concrete composition
 apps -> executable host adapters and entrypoints
 ```
 
-Only `infra/peer` may cross a module boundary, and only to the neighbour's
+Only `infra/peers` may cross a module boundary, and only to the neighbour's
 `contract`. Contract code cannot import domain aggregates or implementations.
 `domain`, `app`, contracts, and the pure kernel cannot import Electron, Node host
 modules, DOM, filesystem, network, or ambient timer modules. The architecture gate
@@ -179,7 +179,7 @@ DTOs remain independent: no aliases to app/domain/transport types, no exposed
 implementation types, and explicit conversions at the boundary. This Go facade
 rule does not change the TypeScript DTO-only contract rule above.
 
-Go neighbors still cross module boundaries only through `infra/peer` to the
+Go neighbors still cross module boundaries only through `infra/peers` to the
 owning module's published contracts. Contracts cannot import infrastructure,
 boot, executable hosts, or neighbor internals. The Go import gate enforces these
 edges; source review verifies delegation, independent DTO signatures, absence
@@ -211,7 +211,7 @@ Go shared code follows
 [ADR-0002](decisions/0002-uniform-names-tests-composition.md): kernel domain
 values and shared peer ports under `apps/engine/kernel`, flat `pkg/<word>` kits for
 module infrastructure, adapters and boot, and a boot-built shared peer under
-`apps/engine/kernel/infra/peer`. Module failures and cancellation remain separately
+`apps/engine/kernel/infra/peers`. Module failures and cancellation remain separately
 owned.
 
 ## Isolation and evidence boundary

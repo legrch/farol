@@ -8,7 +8,7 @@ import (
 )
 
 // NewOwned is the production constructor seam. Boot supplies a selected route
-// from the same concrete owner used by contracts/admission. New remains an
+// from the same concrete owner used by inbound/peers/admission. New remains an
 // unowned policy/retained-observation constructor and cannot produce admission.
 func NewOwned(j repo.SelectedJournal, a peer.Authority, providers map[task.Provider]client.Provider, d peer.Delivery, fingerprint client.Fingerprint, progress client.ProgressFactory) (*Service, error) {
 	if j == nil {

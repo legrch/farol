@@ -16,8 +16,8 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/container"
 	documentpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	sourcect "github.com/legrch/farol/apps/engine/modules/task/contracts/source"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	sourcect "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
 )
 
 const sourceFixtureNow = int64(1791108000000)

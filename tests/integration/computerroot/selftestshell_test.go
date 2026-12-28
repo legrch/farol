@@ -7,9 +7,9 @@ import (
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
-	processct "github.com/legrch/farol/apps/engine/modules/computer/contracts/process"
-	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/inbound/desktop/connector"
+	processct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
 )
 
 // This exercises the common foreground entry point with the real connector

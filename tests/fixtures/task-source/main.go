@@ -13,8 +13,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	policyapp "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
 	sourceapp "github.com/legrch/farol/apps/engine/modules/task/app/services/source"
-	policycontract "github.com/legrch/farol/apps/engine/modules/task/contracts/policy"
-	sourcecontract "github.com/legrch/farol/apps/engine/modules/task/contracts/source"
+	policycontract "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/policy"
+	sourcecontract "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
 	policynative "github.com/legrch/farol/apps/engine/modules/task/infra/policy"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/settings"
 )

@@ -268,7 +268,7 @@ const LIVE_HELPER_LAYOUTS = [
 // The boot entry is boot.go in newer candidates, application.go in older ones.
 const BOOT_ENTRY = "boot/boot.go";
 const LEGACY_BOOT_ENTRY = "boot/application.go";
-const PUBLICATION_ADAPTER = "modules/release/command/slot/slot.go";
+const PUBLICATION_ADAPTER = "modules/release/inbound/cli/slot/slot.go";
 const PUBLICATION_COMMAND = '"publish-installed-slot-binding"';
 // activeGo blanks the comments and raw strings of Go source, so what only
 // looks like a declaration or a registration does not count. Quoted literals

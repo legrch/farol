@@ -9,9 +9,9 @@ import (
 	"errors"
 	"testing"
 
-	conversation "github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
+	conversation "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	parentpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peer/parent"
+	parentpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/parent"
 )
 
 func selectedTaskParent(h conversation.Turn) parentpeer.Selection {

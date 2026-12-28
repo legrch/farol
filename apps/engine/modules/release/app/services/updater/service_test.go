@@ -83,7 +83,7 @@ type fixtureLease struct{}
 func (fixtureLease) Borrow(fn func() error) error { return fn() }
 
 // lineOf renders an outcome exactly as the command does (see
-// apps/engine/modules/release/command/updater, which pins the bytes): the terminal line and
+// apps/engine/modules/release/inbound/cli/updater, which pins the bytes): the terminal line and
 // its exit code.
 func lineOf(o updaterdomain.Outcome) ([]byte, int) {
 	line := `{"phase": "` + o.Phase + `"`

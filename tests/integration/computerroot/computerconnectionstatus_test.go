@@ -14,11 +14,11 @@ import (
 
 	"connectrpc.com/connect/v2"
 	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
-	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	check "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/inbound/desktop/connector"
+	checkrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/check"
 	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
-	checkrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/check"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"

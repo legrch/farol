@@ -10,11 +10,11 @@ import (
 
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
-	mutationct "github.com/legrch/farol/apps/engine/modules/computer/contracts/mutation"
-	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
-	mutationrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/mutation"
+	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/inbound/desktop/connector"
+	mutationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/mutation"
+	mutationrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/mutation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"google.golang.org/protobuf/encoding/protojson"
 )

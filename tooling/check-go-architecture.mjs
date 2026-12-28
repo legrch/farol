@@ -14,7 +14,7 @@ const inEngine = (name) => path.posix.relative(engineRoot, name);
 // No kernel-to-module peer dependency is approved at K0. Add exact contract
 // package paths here only with a deliberate ownership decision.
 const kernelPeerContracts = new Set([]);
-// The typed inbound calls. Only modules/<module>/rpc, their kit, boot and the
+// The typed inbound calls. Only modules/<module>/inbound/rpc, their kit, boot and the
 // generated contracts reach these libraries, and only the packages named here: a server,
 // telemetry or a transport of netgex or connect is admitted nowhere. The table
 // of commands is of the same library and belongs to boot and the command
@@ -29,7 +29,7 @@ const inside = (specifier, library) =>
 const commandTable = "github.com/legrch/netgex/command";
 const libraryAdmitted = (zone, specifier) => {
   if (specifier === commandTable)
-    return zone.kind === "boot" || zone.layer === "command";
+    return zone.kind === "boot" || zone.layer === "cli";
   const contract =
     specifier === "connectrpc.com/connect/v2" ||
     inside(specifier, "google.golang.org/protobuf");
@@ -338,17 +338,20 @@ const serveOwners = new Map([
   ["boot/container/task.go", "TaskProfile"],
 ]);
 const bootLineBudget = 400;
+// ADR-0007: who may call a module. rpc is a described method, desktop a call of the
+// framed wire without one, cli a command of the program, peers a neighbour.
+const inboundKinds = new Set(["rpc", "desktop", "cli", "peers"]);
 // ADR-0001 session protocols keep role-style methods. Exempt exact service
 // package paths only by owner decision; none is listed yet.
 const sessionPackages = new Set([]);
 const dtoPattern = /^(.*?)(Command|Query|Request|Response|Result|View)$/u;
-// ADR-0003: a module command adapter (modules/<module>/command/...) is its own
+// ADR-0003: a module command adapter (modules/<module>/inbound/cli/...) is its own
 // scope, so its migration rules block from the first file instead of waiting for
 // its module to migrate.
 const scopeOf = (file) => {
   const parts = inEngine(file).split("/");
   if (parts[0] === "modules" && parts[1])
-    return parts[2] === "command" ? "command" : parts[1];
+    return parts[2] === "inbound" && parts[3] === "cli" ? "command" : parts[1];
   if (["boot", "cmd"].includes(parts[0])) return parts[0];
   // The kernel is shared code like the kits, so it keeps their scope.
   return file.startsWith(`${kernelRoot}/`) ? "pkg" : file.split("/")[0];
@@ -1155,7 +1158,7 @@ function contractReports(sources, report) {
   }
   for (const [directory, files] of packages) {
     const zone = classify(directory);
-    if (zone.layer !== "contracts") continue;
+    if (zone.layer !== "peers") continue;
     const seen = new Set();
     const row = (file, specifier) => {
       if (seen.has(`${file} ${specifier}`)) return;
@@ -1231,16 +1234,16 @@ function classify(directory) {
   const kernel = path.posix.relative(kernelRoot, directory).split("/");
   if (["domain", "app", "infra"].includes(kernel[0])) {
     // ADR-0002 admits the kernel's domain/<word>, app/port/<topic> and
-    // infra/peer only; other kernel paths keep their layer for import checks
+    // infra/peers only; other kernel paths keep their layer for import checks
     // and fail GO_KERNEL_LAYOUT.
     const layout =
       (kernel[0] === "domain" && kernel.length === 2) ||
       (kernel[0] === "app" && kernel[1] === "port" && kernel.length === 3) ||
-      (kernel[0] === "infra" && kernel[1] === "peer" && kernel.length === 2);
+      (kernel[0] === "infra" && kernel[1] === "peers" && kernel.length === 2);
     return {
       kind: "kernel",
       layer: kernel[0],
-      peer: kernel[1] === "peer",
+      peer: kernel[1] === "peers",
       layout,
     };
   }
@@ -1257,15 +1260,8 @@ function classify(directory) {
   if (
     own[0] === "modules" &&
     modules.has(own[1]) &&
-    [
-      "domain",
-      "app",
-      "contracts",
-      "infra",
-      "desktop",
-      "command",
-      "rpc",
-    ].includes(own[2])
+    (["domain", "app", "infra"].includes(own[2]) ||
+      (own[2] === "inbound" && inboundKinds.has(own[3]) && own.length > 4))
   ) {
     // ADR-0004: ports/<kind> is the admitted port package; the flat app/port
     // stays admitted until each module has moved.
@@ -1280,8 +1276,10 @@ function classify(directory) {
     return {
       kind: "module",
       module: own[1],
-      layer: own[2],
-      peer: own[3] === "peer",
+      // Every entry into a module lies below inbound, and each kind of caller is
+      // a layer of its own (ADR-0007).
+      layer: own[2] === "inbound" ? own[3] : own[2],
+      peer: own[2] === "infra" && own[3] === "peers",
       service: own[2] === "app" && own[3] === "services",
       ports: own[2] === "app" && ["port", "ports"].includes(own[3]),
       port: portKind ? kind : undefined,
@@ -1293,8 +1291,7 @@ function classify(directory) {
 
 function pure(zone) {
   return (
-    ["domain", "app", "contracts"].includes(zone.layer) ||
-    zone.kind === "generated"
+    ["domain", "app", "peers"].includes(zone.layer) || zone.kind === "generated"
   );
 }
 
@@ -1738,7 +1735,7 @@ function operationReports(file, zone, tokens, parsed, report) {
         file,
         `Application type ${name} uses a wire suffix; use Command, Query or Result`,
       );
-    if (zone.layer === "contracts" && /(?:Command|Query)$/u.test(name))
+    if (zone.layer === "peers" && /(?:Command|Query)$/u.test(name))
       report(
         "GO_OPERATION_SHAPE",
         file,
@@ -1826,7 +1823,7 @@ function localRule(from, to, target, source) {
     if (to.kind === "kernel" && to.layer === "infra")
       return "GO_MODULE_TO_KERNEL_INFRA";
     if (to.kind === "module" && to.module !== from.module)
-      return from.layer === "infra" && from.peer && to.layer === "contracts"
+      return from.layer === "infra" && from.peer && to.layer === "peers"
         ? null
         : "GO_CROSS_MODULE";
     if (from.layer === "domain")
@@ -1834,9 +1831,9 @@ function localRule(from, to, target, source) {
         (to.kind === "kernel" && to.layer === "domain")
         ? null
         : "GO_LAYER_DIRECTION";
-    if (from.layer === "contracts")
+    if (from.layer === "peers")
       return (to.kind === "module" &&
-        ["contracts", "app", "domain"].includes(to.layer)) ||
+        ["peers", "app", "domain"].includes(to.layer)) ||
         (to.kind === "kernel" && to.layer === "domain")
         ? null
         : "GO_CONTRACT_LEAK";
@@ -1850,7 +1847,7 @@ function localRule(from, to, target, source) {
     }
     if (from.layer === "desktop")
       return (to.kind === "module" &&
-        ["contracts", "app", "domain"].includes(to.layer)) ||
+        ["peers", "app", "domain"].includes(to.layer)) ||
         (to.kind === "kernel" && ["domain", "app"].includes(to.layer)) ||
         ["kit", "ipc", "generated", "framed"].includes(to.kind)
         ? null
@@ -1860,9 +1857,9 @@ function localRule(from, to, target, source) {
     // a desktop or command package, a framed kit, boot or cmd (the module
     // and kernel-infra refusals above already cover another module, boot, cmd
     // and kernel infrastructure).
-    if (from.layer === "command")
+    if (from.layer === "cli")
       return (to.kind === "module" &&
-        ["contracts", "app", "domain"].includes(to.layer)) ||
+        ["peers", "app", "domain"].includes(to.layer)) ||
         (to.kind === "kernel" && ["domain", "app"].includes(to.layer)) ||
         ["kit", "ipc", "generated", "cli"].includes(to.kind)
         ? null
@@ -1872,7 +1869,7 @@ function localRule(from, to, target, source) {
     // or the contract of another module.
     if (from.layer === "rpc")
       return (to.kind === "module" &&
-        ["contracts", "app", "domain"].includes(to.layer)) ||
+        ["peers", "app", "domain"].includes(to.layer)) ||
         (to.kind === "kernel" && ["domain", "app"].includes(to.layer)) ||
         (to.kind === "contract" && to.module === from.module) ||
         ["kit", "ipc", "generated", "framed"].includes(to.kind)
@@ -1880,9 +1877,7 @@ function localRule(from, to, target, source) {
         : "GO_RPC_DEPENDENCY";
     // Infrastructure may use stateless kits but never an inbound adapter.
     return ["module", "kernel", "ipc", "generated", "kit"].includes(to.kind) &&
-      !(
-        to.kind === "module" && ["desktop", "command", "rpc"].includes(to.layer)
-      )
+      !(to.kind === "module" && ["desktop", "cli", "rpc"].includes(to.layer))
       ? null
       : "GO_LAYER_DIRECTION";
   }
@@ -1895,7 +1890,7 @@ function localRule(from, to, target, source) {
     if (to.kind === "module")
       return from.layer === "infra" &&
         from.peer &&
-        to.layer === "contracts" &&
+        to.layer === "peers" &&
         kernelPeerContracts.has(`${modulePath}/${target}`)
         ? null
         : "GO_KERNEL_TO_MODULE";
@@ -2007,13 +2002,14 @@ function structureReports(files, bootTestdata, behavior, clauses, report) {
 
 // ADR-0004: a capability and a typed server are found by one path. The package
 // app/capabilities/<name> declares Capability and New in capability.go, the
-// package rpc/<service> declares Server, New and Server.Register in server.go.
+// package inbound/rpc/<service> declares Server, New and Server.Register in server.go.
 // Every other public method of the type has a file of its own beside it.
 function roleReports(sources, report) {
   const packages = new Map();
   for (const source of sources) {
     const directory = path.posix.dirname(source.name);
-    const [, , layer, first, ...rest] = inEngine(directory).split("/");
+    const [, , outer, ...own] = inEngine(directory).split("/");
+    const [layer, first, ...rest] = outer === "inbound" ? own : [outer, ...own];
     let role;
     if (layer === "app" && first === "capabilities" && rest.length === 1)
       role = { file: "capability.go", type: "Capability", own: [] };
@@ -2273,7 +2269,7 @@ export function checkGoArchitecture(root, options = {}) {
       add(
         "GO_KERNEL_LAYOUT",
         file,
-        `Kernel admits only ${kernelRoot}/domain/<word>, ${kernelRoot}/app/port/<topic> and ${kernelRoot}/infra/peer`,
+        `Kernel admits only ${kernelRoot}/domain/<word>, ${kernelRoot}/app/port/<topic> and ${kernelRoot}/infra/peers`,
       );
     // Tests may use filesystem doubles; they never grant production exceptions.
     if (file.endsWith("_test.go")) {
@@ -2418,7 +2414,7 @@ export function checkGoArchitecture(root, options = {}) {
         pure(zone) &&
         !(
           pureStandard.has(specifier) ||
-          (specifier === "context" && ["app", "contracts"].includes(zone.layer))
+          (specifier === "context" && ["app", "peers"].includes(zone.layer))
         )
       )
         add(

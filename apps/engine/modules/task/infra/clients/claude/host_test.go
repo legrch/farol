@@ -11,7 +11,7 @@ import (
 	"sync"
 	"testing"
 
-	computerprocess "github.com/legrch/farol/apps/engine/modules/computer/contracts/process"
+	computerprocess "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
@@ -19,7 +19,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	progress "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/intent"
-	processpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peer/process"
+	processpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/process"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 )
 

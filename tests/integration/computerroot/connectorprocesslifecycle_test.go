@@ -11,8 +11,8 @@ import (
 	"time"
 
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
-	processct "github.com/legrch/farol/apps/engine/modules/computer/contracts/process"
-	processrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/process"
+	processct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
+	processrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/process"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )

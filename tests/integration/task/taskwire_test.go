@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
-	controlct "github.com/legrch/farol/apps/engine/modules/task/contracts/control"
+	controlct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/control"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"

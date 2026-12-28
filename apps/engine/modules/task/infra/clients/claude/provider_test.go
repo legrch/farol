@@ -6,11 +6,11 @@ import (
 	"testing"
 	"time"
 
-	computerprocess "github.com/legrch/farol/apps/engine/modules/computer/contracts/process"
+	computerprocess "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	processpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peer/process"
+	processpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/process"
 )
 
 type providerTestFixture struct {

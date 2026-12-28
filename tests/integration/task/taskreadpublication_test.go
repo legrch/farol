@@ -13,11 +13,11 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
-	controlct "github.com/legrch/farol/apps/engine/modules/task/contracts/control"
-	sourcect "github.com/legrch/farol/apps/engine/modules/task/contracts/source"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	controlct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/control"
+	sourcect "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
-	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peer/publication"
+	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
 	"github.com/legrch/farol/pkg/envelope"
 )
 

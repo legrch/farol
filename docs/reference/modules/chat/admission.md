@@ -29,7 +29,7 @@ their separate purposes.
 The live owner captures one immutable `TurnBinding` for the admitted route.
 `Binding()` only supplies correlation. Every phase and final disclosure call
 `WithCurrent` again on that same route; there is no request-ID or latest-task
-lookup. A public `contracts/admission.Current` wraps that required live handle.
+lookup. A public `inbound/peers/admission.Current` wraps that required live handle.
 Its service validates exact binding and Turn identity, settled persistence and
 lifecycle, then explicitly maps independent DTOs:
 
@@ -41,7 +41,7 @@ lifecycle, then explicitly maps independent DTOs:
 | body generation/CallID/provider status   | Request and provider correlation only              |
 
 The published contract contains the first two rows only. A future Computer-owned
-`infra/peer` adapter imports this published contract and explicitly maps its six
+`infra/peers` adapter imports this published contract and explicitly maps its six
 fields into Computer's consumer-owned `CurrentTaskAdmission` binding. Neither
 module imports a neighbor's domain/app/infra; React consumes Desktop's facade.
 

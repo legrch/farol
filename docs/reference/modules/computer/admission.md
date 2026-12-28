@@ -10,9 +10,9 @@ this slice.
 
 ## Published owners and consumer mapping
 
-infra/peer/admission.NewChat accepts only the concrete published
-apps/engine/modules/chat/contracts/admission.Current for one ordinary model turn.
-NewTask accepts only apps/engine/modules/task/contracts/admission.Contract for one
+infra/peers/admission.NewChat accepts only the concrete published
+apps/engine/modules/chat/inbound/peers/admission.Current for one ordinary model turn.
+NewTask accepts only apps/engine/modules/task/inbound/peers/admission.Contract for one
 delegated coding task. Both implement Computer's existing
 peer.CurrentTaskAdmission; their private interfaces support labelled injected
 contract doubles in tests, not additional production constructors.
@@ -76,7 +76,7 @@ A constructor or new request cannot extend an old operation's fixed deadline.
 Turn/call/body generation correlation still belongs to the actual owning route;
 the peer's membership projection is not per-call dispatch permission.
 
-Each typed call of `apps/engine/modules/computer/rpc/workspace` asks a factory for the
+Each typed call of `apps/engine/modules/computer/inbound/rpc/workspace` asks a factory for the
 contract of its operation. Registering a contract with one fixed lease for an
 entire connection would reuse one operation's admission/deadline. Core must
 supply operation-owned construction after parsing and trusted owner selection,

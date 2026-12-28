@@ -7,7 +7,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
+	"github.com/legrch/farol/apps/engine/modules/task/inbound/desktop/delegation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 

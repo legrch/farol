@@ -21,15 +21,15 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/container"
 	turnport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	contextct "github.com/legrch/farol/apps/engine/modules/chat/contracts/continuity"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+	contextct "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/continuity"
 	store "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	recoverypeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peer/continuity"
+	recoverypeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/continuity"
 	app "github.com/legrch/farol/apps/engine/modules/task/app/services/registry"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/registry"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/lease"
-	contextpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peer/continuity"
+	contextpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/continuity"
 	registryrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/registry"
 )
 

@@ -110,14 +110,14 @@ export const defaultFileSeconds = 0.5;
 // `node tooling/cloud-verdict.mjs join` prints Linux figures to replace them.
 export const goSeconds = Object.freeze({
   "apps/engine/boot/container": 30,
-  "apps/engine/modules/chat/contracts/conversation": 6,
+  "apps/engine/modules/chat/inbound/peers/conversation": 6,
   "apps/engine/modules/chat/infra/exchange": 6,
   "apps/engine/modules/chat/infra/native/fresh": 3,
   "apps/engine/modules/chat/infra/repos/handoff": 71,
   "apps/engine/modules/chat/infra/repos/lifecycle": 3,
   "apps/engine/modules/chat/infra/result": 58,
   "apps/engine/modules/computer/infra/lease": 4,
-  "apps/engine/modules/computer/infra/peer/intent": 3,
+  "apps/engine/modules/computer/infra/peers/intent": 3,
   "apps/engine/modules/computer/infra/process": 13,
   "apps/engine/modules/computer/infra/repos/access": 14,
   "apps/engine/modules/computer/infra/repos/mutation": 41,

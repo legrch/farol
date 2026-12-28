@@ -7,9 +7,9 @@ package selftest
 import (
 	"errors"
 
-	mutationct "github.com/legrch/farol/apps/engine/modules/computer/contracts/mutation"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	mutationdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	mutationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/mutation"
+	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 )
 
 // Invalid is the mutation contract's refusal of a request.
