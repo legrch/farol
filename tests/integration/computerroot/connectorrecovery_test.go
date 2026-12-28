@@ -13,9 +13,9 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/delivery"
+	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
-	mutationct "github.com/legrch/farol/apps/engine/modules/computer/contracts/mutation"
 	processct "github.com/legrch/farol/apps/engine/modules/computer/contracts/process"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -72,7 +72,7 @@ func TestConnectorRecoverySettledExactReopenRetainsOriginal(t *testing.T) {
 		access.publications != 2 || s.mutations().fixture().State().Reserved {
 		t.Fatal("exact settled recovery failed", out)
 	}
-	observed, err := s.observeMutation(context.Background(), connectorSlotHandle(t, s), "original", mutationct.ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"})
+	observed, err := s.observeMutation(context.Background(), connectorSlotHandle(t, s), "original", mutationsvc.ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"})
 	if err != nil || observed == nil || observed.Origin != first.Origin || observed.Receipt.AfterSHA256 != first.Receipt.AfterSHA256 ||
 		s.mutations().fixture().Records()["original"] != record || journal.admits != 1 || native.calls != 1 {
 		t.Fatal("recovery replaced or replayed original result", observed, err)
@@ -105,7 +105,7 @@ func TestConnectorRecoveryUnknownMutationRetainsManualObservation(t *testing.T) 
 	}
 	in.RecoveryFrom = nil
 	connectorOpen(t, s, "manual", in)
-	out, err := s.observeMutation(context.Background(), connectorSlotHandle(t, s), "original", mutationct.ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"})
+	out, err := s.observeMutation(context.Background(), connectorSlotHandle(t, s), "original", mutationsvc.ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"})
 	if err != nil || out == nil || out.Publication != "memory_only" || s.mutations().fixture().Records()["original"] != record || record.Settled || journal.admits != 1 || native.calls != 1 || journal.loads != 0 {
 		t.Fatal("manual observation reset unknown mutation", out, err)
 	}

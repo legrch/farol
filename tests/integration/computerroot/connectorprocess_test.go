@@ -14,6 +14,7 @@ import (
 
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	mutationct "github.com/legrch/farol/apps/engine/modules/computer/contracts/mutation"
@@ -490,7 +491,7 @@ func TestConnectorProcessRootUnknownAndMutationOwnersStaySeparate(t *testing.T) 
 	} else if out == nil || out.State != processct.Unknown {
 		t.Fatal("unknown was cleared", out, err)
 	}
-	if out, err := s.observeMutation(context.Background(), connectorSlotHandle(t, s), start.OperationID, mutationct.ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"}); out != nil || err == nil || journal.loads != 0 {
+	if out, err := s.observeMutation(context.Background(), connectorSlotHandle(t, s), start.OperationID, mutationsvc.ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"}); out != nil || err == nil || journal.loads != 0 {
 		t.Fatal("file observer adopted process reservation")
 	}
 	if s.mutations().freezeForRetirement() == nil || native.spawns != 1 {
@@ -566,7 +567,7 @@ func TestConnectorRefusedIDHidesNoStoredResult(t *testing.T) {
 			t.Fatal("a recorded operation was started again", out, err)
 		}
 		loads := journal.loads
-		_, err := s.observeMutation(context.Background(), connectorSlotHandle(t, s), "process-operation", mutationct.ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"})
+		_, err := s.observeMutation(context.Background(), connectorSlotHandle(t, s), "process-operation", mutationsvc.ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"})
 		var classified *mutationct.Failure
 		if journal.loads != loads+1 || errors.As(err, &classified) && classified.Code == "COMPUTER_MUTATION_OPERATION_CONFLICT" {
 			t.Fatal("the stored edit was not looked up", err, journal.loads-loads)

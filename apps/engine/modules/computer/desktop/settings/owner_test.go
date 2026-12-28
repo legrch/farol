@@ -252,3 +252,24 @@ func TestOwnerStepsOfRetirementAndClose(t *testing.T) {
 		t.Fatal("delivery", out, err)
 	}
 }
+
+func TestQualifiedNeedsAnIdentifiedRootAndEveryWriteOwner(t *testing.T) {
+	complete := capability.MutationOwners{Repository: struct{ repo.MutationRepository }{}, Native: struct{ store.MutableWorkspace }{}, Digester: struct{ client.MutationDigester }{}}
+	if err := Qualified("profile", "owner", "computer", complete); err != nil {
+		t.Fatal(err)
+	}
+	repository, native, digester := complete, complete, complete
+	repository.Repository, native.Native, digester.Digester = nil, nil, nil
+	for name, err := range map[string]error{
+		"profile":    Qualified("", "owner", "computer", complete),
+		"owner":      Qualified("profile", "", "computer", complete),
+		"computer":   Qualified("profile", "owner", "", complete),
+		"repository": Qualified("profile", "owner", "computer", repository),
+		"native":     Qualified("profile", "owner", "computer", native),
+		"digester":   Qualified("profile", "owner", "computer", digester),
+	} {
+		if !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
+			t.Fatal(name, err)
+		}
+	}
+}

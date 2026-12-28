@@ -75,6 +75,15 @@ func NewOwner(d OwnerDependencies) (*Owner, error) {
 	return o, nil
 }
 
+// Qualified refuses a mutation owner without an identified root or without one
+// of its write owners.
+func Qualified(profileID, ownerID, computerID string, writes capability.MutationOwners) error {
+	if !envelope.ValidID(profileID) || !envelope.ValidID(ownerID) || !envelope.ValidID(computerID) || writes.Repository == nil || writes.Native == nil || writes.Digester == nil {
+		return workspacect.StoreUnavailable()
+	}
+	return nil
+}
+
 // complete reports a root with its own identity and every function the owner
 // calls later. A value that is no pointer could equal another root.
 func (d OwnerDependencies) complete() bool {
@@ -112,11 +121,11 @@ func (o *Owner) ready() bool {
 }
 
 // Mutation is the engine of the edits over this owner as it is now.
-func (o *Owner) Mutation() Mutation {
+func (o *Owner) Mutation() mutationsvc.Settings {
 	id := o.Identity()
-	return Mutation{OwnerID: id.OwnerID, ProfileID: id.ProfileID, ComputerID: id.ComputerID, Authority: o.Authority,
+	return mutationsvc.Settings{OwnerID: id.OwnerID, ProfileID: id.ProfileID, ComputerID: id.ComputerID, Authority: o.Authority,
 		Repository: o.Writes.Repository, Native: o.Writes.Native, Digester: o.Writes.Digester,
-		Clock: o.Clock(), Fallback: o.Fallback}
+		Gate: func() mutationsvc.Gate { return &sync.Mutex{} }, Clock: o.Clock(), Fallback: o.Fallback}
 }
 
 // Edits is the owner of the edits over this owner's ledger, approval and engine.
@@ -173,7 +182,7 @@ func (o *Owner) Retire() error {
 	if o == nil {
 		return nil
 	}
-	return Retire(context.Background(), o.SelfTest, o.Records)
+	return o.Records.Retire(context.Background(), selftestsvc.Retirement{SelfTest: o.SelfTest})
 }
 
 // StopSelfTest, JoinSelfTest and JoinCollectors are this owner's steps of the
