@@ -237,10 +237,10 @@ func TestIngressWithoutContractsOrContextIsUnavailable(t *testing.T) {
 	}
 }
 
-func TestNewRefusesAnUnusableInitiatingTurn(t *testing.T) {
+func TestNewIngressRefusesAnUnusableInitiatingTurn(t *testing.T) {
 	for _, parent := range []controlct.Parent{{}, {ThreadID: "parent"}, {TurnID: "turn"}} {
 		delegationTestFailure(t, CheckParent(parent), "TASK_INPUT_INVALID")
-		g, err := New(Selected{Parent: parent})
+		g, err := NewIngress(Selected{Parent: parent})
 		if g != nil {
 			t.Fatal("unusable parent composed")
 		}
@@ -280,6 +280,6 @@ func TestTaskIngressErrorKeepsTheOwningBoundaryCode(t *testing.T) {
 		{&Failure{Code: "TASK_RUNTIME_OWNER_UNAVAILABLE"}, "TASK_RUNTIME_OWNER_UNAVAILABLE"},
 		{errors.New("private diagnostic"), "TASK_OUTCOME_UNKNOWN"},
 	} {
-		delegationTestFailure(t, refusal(sample.err), sample.code)
+		delegationTestFailure(t, failure(sample.err), sample.code)
 	}
 }

@@ -28,7 +28,7 @@ const goFolders = [
   ...["authority", "connector", "fence", "folder", "mutation", "process"].map(
     (name) => `apps/engine/modules/computer/domain/${name}`,
   ),
-  "apps/engine/modules/task/inbound/desktop/delegation",
+  "apps/engine/modules/task/inbound/rpc/delegation",
   "apps/engine/modules/task/inbound/rpc/selection",
   "apps/engine/modules/task/domain/task",
   "apps/engine/modules/task/app/services/handoff",

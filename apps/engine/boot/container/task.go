@@ -41,12 +41,12 @@ import (
 	settingsapp "github.com/legrch/farol/apps/engine/modules/task/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/workflow"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	"github.com/legrch/farol/apps/engine/modules/task/inbound/desktop/delegation"
 	controlct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/control"
 	modelct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/policy"
 	reservationct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/reservation"
 	settingsct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/settings"
 	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/thread"
+	"github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/delegation"
 	selectionrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/selection"
 	taskchild "github.com/legrch/farol/apps/engine/modules/task/infra/child"
 	claude "github.com/legrch/farol/apps/engine/modules/task/infra/clients/claude"
@@ -135,7 +135,7 @@ func NewTaskIngress(in delegation.Inputs, parent controlct.Parent) (*delegation.
 	if err != nil {
 		return nil, err
 	}
-	return delegation.New(delegation.Selected{Admission: runtime.Admission(), Control: runtime.Control(), Observation: runtime.Observation(), Scope: in.Route.Selection(), Binding: in.Binding, Parent: parent})
+	return delegation.NewIngress(delegation.Selected{Admission: runtime.Admission(), Control: runtime.Control(), Observation: runtime.Observation(), Scope: in.Route.Selection(), Binding: in.Binding, Parent: parent})
 }
 
 // NewClaudeHost is Task's deferred Claude host over one Computer execution. Nil

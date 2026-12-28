@@ -742,15 +742,16 @@ K1's Unicode regression supplies a malformed path while an explicitly named U+FF
 
 ## Selected Task common-wire source checkpoint
 
-The source candidate includes generated Task DTOs and `Ingress.Methods()` in
-`apps/engine/modules/task/inbound/desktop/delegation`.
-The facade captures one trusted Task Owner, current turn, provider/model binding
-and parent identity. Request bodies cannot select or renew that authority.
-Construction does not open a journal, connect to a provider or admit work.
-`NativeRuntime` does not register this facade yet; the default unavailable result
-remains until trusted selection, provider qualification and lifetime ownership are
-composed and accepted. These methods are not exposed to React or remote pages by
-this checkpoint.
+The ten methods are described in `api/proto/task/v1/delegation.proto` and served by
+`apps/engine/modules/task/inbound/rpc/delegation` over `Surface`, whose handle
+routes a request to its selected turn. That turn, the facade `Ingress`, captures one
+trusted Task Owner, current turn, provider/model binding and parent identity.
+Request bodies cannot select or renew that authority. Construction does not open a
+journal, connect to a provider or admit work. `bind.Delegation` opens the methods,
+and no launch lists it. `NativeRuntime` does not register this facade yet; the
+default unavailable result remains until trusted selection, provider qualification
+and lifetime ownership are composed and accepted. These methods are not exposed to
+React or remote pages by this checkpoint.
 
 | Method                       | Operation | Behavior                                                                                                           |
 | ---------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------ |

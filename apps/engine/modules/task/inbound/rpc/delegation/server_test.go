@@ -3,59 +3,157 @@ package delegation
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
-	"strings"
+	"reflect"
+	"strconv"
 	"testing"
 	"time"
 
+	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/gen/task/v1/taskv1connect"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/invocation"
 	"github.com/legrch/farol/pkg/ipc"
 	desktopserver "github.com/legrch/farol/pkg/server"
+	"github.com/legrch/netgex/rpc"
 )
 
-func TestTaskWireFailureKeepsUncertaintyAndSanitizes(t *testing.T) {
-	for _, tc := range []struct{ code, status string }{{"TASK_REQUEST_CANCELLED", "unknown"}, {"TASK_OUTCOME_UNKNOWN", "unknown"}, {"TASK_UNAVAILABLE", "unavailable"}, {"TASK_STATE_REFUSED", "refused"}, {"private\ntext", "unknown"}} {
-		got, err := wireFailure(&Failure{Code: tc.code})
-		if err != nil || got.Status != tc.status {
-			t.Fatal(got, err)
-		}
-		if tc.code == "private\ntext" && got.Code != "TASK_OUTCOME_UNKNOWN" {
-			t.Fatal("raw diagnostic escaped")
-		}
+// opened are the methods of the server over turns, opened as boot does.
+func opened(t *testing.T, turns Turns) map[string]envelope.Method {
+	t.Helper()
+	server := connect.NewServer()
+	New(turns).Register(server)
+	methods, err := rpc.Bind(server, invocation.Name,
+		taskv1connect.DelegationServiceResolveProcedure, taskv1connect.DelegationServiceCreateProcedure,
+		taskv1connect.DelegationServiceContinueProcedure, taskv1connect.DelegationServiceResumeProcedure,
+		taskv1connect.DelegationServiceMessageProcedure, taskv1connect.DelegationServiceObserveProcedure,
+		taskv1connect.DelegationServiceStatusProcedure, taskv1connect.DelegationServiceResultProcedure,
+		taskv1connect.DelegationServiceOperationProcedure, taskv1connect.DelegationServiceObservationProcedure)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if _, err := wireFailure(errors.New("private diagnostic")); err == nil {
-		t.Fatal("unclassified failure invented a receipt")
+	return Methods(methods)
+}
+
+// routedBody is body as a request to the turn behind handle.
+func routedBody(name, handle, body string) string {
+	switch name {
+	case "task.resolve", "task.observe":
+		return `{"handleId":"` + handle + `"}`
+	case "task.create", "task.continue", "task.resume", "task.message":
+		deadline := strconv.FormatInt(time.Now().Add(20*time.Second).UnixMilli(), 10)
+		return `{"handleId":"` + handle + `","deadlineMillis":"` + deadline + `","request":` + body + `}`
 	}
-	if ((*Ingress)(nil)).Methods() != nil {
-		t.Fatal("nil Task advertised capabilities")
+	return `{"handleId":"` + handle + `","request":` + body + `}`
+}
+
+// routed are the methods over g alone, each of which takes the inner request.
+func routed(t *testing.T, g *Ingress) map[string]envelope.Method {
+	t.Helper()
+	surface, err := NewSurface[string](&surfaceTestProfile{ingress: g}, map[string]*Ingress{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := surface.SelectCodex(context.Background(), "turn")
+	if err != nil {
+		t.Fatal(err)
+	}
+	methods := opened(t, surface)
+	for name, method := range methods {
+		handle := method.Handle
+		method.Handle = func(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
+			r.Body = json.RawMessage(routedBody(name, h.HandleId, string(r.Body)))
+			return handle(ctx, r)
+		}
+		methods[name] = method
+	}
+	return methods
+}
+
+// answers holds an outcome to its status and its exact members.
+func answers(t *testing.T, out *envelope.Outcome, status, want string) {
+	t.Helper()
+	var got, wanted any
+	if out.Status != status || json.Unmarshal(out.Data, &got) != nil || json.Unmarshal([]byte(want), &wanted) != nil || !reflect.DeepEqual(got, wanted) {
+		t.Fatalf("%s %s %s", out.Status, out.Code, out.Data)
 	}
 }
 
-func TestTaskWireFailureClassifiesEveryAdmittedCode(t *testing.T) {
-	refused := []string{"TASK_INPUT_INVALID", "TASK_IDENTITY_MISMATCH", "TASK_NOT_FOUND", "TASK_OPERATION_CONFLICT", "TASK_PROJECT_BUSY", "TASK_STATE_REFUSED", "TASK_RUNTIME_INPUT_INVALID", "TASK_RUNTIME_IDENTITY_MISMATCH"}
-	unavailable := []string{"TASK_UNAVAILABLE", "TASK_CAPABILITY_UNAVAILABLE", "TASK_RUNTIME_UNAVAILABLE", "TASK_RUNTIME_OWNER_UNAVAILABLE", "TASK_RUNTIME_AUTHORITY_UNAVAILABLE", "TASK_RUNTIME_CODEX_ADAPTER_UNAVAILABLE", "TASK_RUNTIME_CLAUDE_SELECTION_UNAVAILABLE", "TASK_RUNTIME_COMPUTER_PROCESS_UNAVAILABLE", "TASK_RUNTIME_CLAUDE_HOST_UNAVAILABLE", "TASK_RUNTIME_RESERVATION_UNAVAILABLE", "TASK_RUNTIME_PROVIDER_UNAVAILABLE", "TASK_RUNTIME_CAPABILITY_UNAVAILABLE"}
-	unknown := []string{"TASK_OUTCOME_UNKNOWN", "TASK_REQUEST_CANCELLED", "TASK_OBSERVATION_UNKNOWN", "TASK_RUNTIME_OUTCOME_UNKNOWN", "TASK_RUNTIME_RESERVATION_UNKNOWN", "TASK_NEW_CODE_9", strings.Repeat("A", 128)}
-	for status, codes := range map[string][]string{"refused": refused, "unavailable": unavailable, "unknown": unknown} {
-		for _, code := range codes {
-			got, err := wireFailure(&Failure{Code: code})
-			if err != nil || got.Status != status || got.Code != code || got.Data != nil {
-				t.Fatal(code, status, got, err)
-			}
+// started is a fixture whose task was created, with the methods of its turn.
+func started(t *testing.T, provider task.Provider) (*delegationTestFixture, map[string]envelope.Method) {
+	t.Helper()
+	f := delegationTestSetup(t, provider)
+	methods := routed(t, delegationTestNew(t, f.selected(t, 1)))
+	if out := delegationTestCall(t, methods, "task.create", "create", `{"message":"first"}`); out.Status != "ok" {
+		t.Fatal(out.Status, out.Code)
+	}
+	return f, methods
+}
+
+// followed is started after its dispatch ended, with the methods of the next turn.
+func followed(t *testing.T, provider task.Provider) (*delegationTestFixture, map[string]envelope.Method) {
+	t.Helper()
+	f, methods := started(t, provider)
+	if out := delegationTestCall(t, methods, "task.observe", "", "{}"); out.Status != "ok" {
+		t.Fatal(out.Status, out.Code)
+	}
+	return f, routed(t, delegationTestNew(t, f.selected(t, 2)))
+}
+
+const (
+	bindingJSON = `{"provider":"codex","profileId":"profile","hostId":"host","projectId":"project","workspaceId":"workspace",
+		"project":{"path":"/fixture/project","device":"1","inode":"2","gitCommonDirectory":"/fixture/project/.git"},
+		"writer":{"path":"/fixture/writer","device":"3","inode":"4","gitCommonDirectory":"/fixture/project/.git"},
+		"modelAlias":"alias","model":"model","effort":"high","configDigest":"digest"}`
+	firstTurnJSON = `{"threadId":"thread","turnId":"turn-1"}`
+)
+
+// untouched fails the test when a call reaches it.
+type untouched struct{ t *testing.T }
+
+func (u untouched) turn(context.Context, string) (*Ingress, error) {
+	u.t.Error("a turn was looked for")
+	return nil, errRequest
+}
+func (u untouched) effect(context.Context, string, string) (*Ingress, context.Context, context.CancelFunc, error) {
+	u.t.Error("an effect was begun")
+	return nil, nil, nil, errRequest
+}
+
+func TestACallThatEndedBeforeItsMethodReachesNoTurn(t *testing.T) {
+	left, leave := context.WithCancel(context.Background())
+	leave()
+	for name, method := range opened(t, untouched{t}) {
+		operation, body := "", `{}`
+		switch name {
+		case "task.create":
+			operation, body = "operation", `{"message":"x"}`
+		case "task.continue", "task.resume", "task.message":
+			operation, body = "operation", `{"dispatchId":"create","message":"x"}`
+		case "task.status", "task.result", "task.observation.read":
+			body = `{"dispatchId":"create"}`
+		case "task.operation.status":
+			body = `{"operationId":"create"}`
+		}
+		out, err := method.Handle(left, envelope.Request{RequestID: "request", OperationID: operation, Body: json.RawMessage(routedBody(name, "handle", body))})
+		if err != nil || out.Status != "unknown" || out.Code != "TASK_REQUEST_CANCELLED" || out.Data != nil {
+			t.Fatal(name, out, err)
 		}
 	}
-	for _, code := range []string{"", strings.Repeat("A", 129), "task_unavailable", "TASK-UNAVAILABLE", "TASK UNAVAILABLE"} {
-		got, err := wireFailure(&Failure{Code: code})
-		if err != nil || got.Status != "unknown" || got.Code != "TASK_OUTCOME_UNKNOWN" {
-			t.Fatal(code, got, err)
-		}
+}
+
+func TestNoMethodRunsBesideAnotherCall(t *testing.T) {
+	methods := opened(t, untouched{t})
+	if len(methods) != 10 {
+		t.Fatal("method set changed", len(methods))
 	}
-	wrapped, err := wireFailure(fmt.Errorf("wrapped: %w", &Failure{Code: "TASK_NOT_FOUND"}))
-	if err != nil || wrapped.Status != "refused" || wrapped.Code != "TASK_NOT_FOUND" {
-		t.Fatal(wrapped, err)
+	for name, method := range methods {
+		if method.Concurrent || method.Shared || method.Settles || method.PeerGone != nil || method.AfterReply != nil || method.Lane.Name != "" {
+			t.Fatal(name, method)
+		}
 	}
 }
 
@@ -77,7 +175,7 @@ func delegationTestData(t *testing.T, out *envelope.Outcome, shape string, value
 
 func TestMethodsRouteEachNameToItsOperation(t *testing.T) {
 	f := delegationTestSetup(t, task.Codex)
-	methods := delegationTestNew(t, f.selected(t, 1)).Methods()
+	methods := routed(t, delegationTestNew(t, f.selected(t, 1)))
 	if len(methods) != 10 {
 		t.Fatal("method set changed", len(methods))
 	}
@@ -121,7 +219,7 @@ func TestMethodsRouteEachNameToItsOperation(t *testing.T) {
 			t.Fatal("cursor number lost", cursor, out)
 		}
 	}
-	next := delegationTestNew(t, f.selected(t, 2)).Methods()
+	next := routed(t, delegationTestNew(t, f.selected(t, 2)))
 	delegationTestData(t, delegationTestCall(t, next, "task.continue", "follow", `{"dispatchId":"create","message":"second"}`), "TaskMutation", &mutation)
 	var actions []task.Action
 	for _, d := range f.provider.dispatched {
@@ -138,7 +236,7 @@ func TestMethodsRouteEachNameToItsOperation(t *testing.T) {
 
 func TestMethodsRefuseBadIdentityAndShapeBeforeTheFacade(t *testing.T) {
 	f := delegationTestSetup(t, task.Codex)
-	methods := delegationTestNew(t, f.selected(t, 1)).Methods()
+	methods := routed(t, delegationTestNew(t, f.selected(t, 1)))
 	for _, sample := range []struct{ name, operation, body string }{
 		{"task.create", "", `{"message":"x"}`},
 		{"task.resolve", "forbidden", `{}`},
@@ -155,7 +253,7 @@ func TestMethodsRefuseBadIdentityAndShapeBeforeTheFacade(t *testing.T) {
 	if len(f.provider.dispatched) != 0 {
 		t.Fatal("refused request reached the provider")
 	}
-	unavailable := delegationTestNew(t, Selected{Parent: f.parent}).Methods()
+	unavailable := routed(t, delegationTestNew(t, Selected{Parent: f.parent}))
 	if out := delegationTestCall(t, unavailable, "task.resolve", "", "{}"); out.Status != "unavailable" || out.Code != "TASK_UNAVAILABLE" {
 		t.Fatal(out)
 	}
@@ -242,7 +340,7 @@ func TestFramedWithdrawalAfterTheEffectIsUnknownNotRefused(t *testing.T) {
 						ingress = delegationTestNew(t, f.selected(t, sample.epoch))
 					}
 				}
-				call := delegationTestFramed(t, ingress.Methods())
+				call := delegationTestFramed(t, routed(t, ingress))
 				sends := len(f.provider.dispatched)
 				withdraw := func() { f.provider.withdrawn = true }
 				if window == "dispatch" {
