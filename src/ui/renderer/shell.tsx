@@ -21,6 +21,7 @@ import type { WindowSnapshot } from "./contract";
 import { unresolvedActions } from "../../../apps/desktop/renderer/actions";
 import { connectionPresentation } from "../../../apps/desktop/renderer/computer/connection/model";
 import { TaskEditor } from "./task";
+import { FarolWork } from "../../../apps/desktop/renderer/task/work/work";
 import { Home } from "../../../apps/desktop/renderer/pages/home/home";
 import { DeepTestPrompt } from "../../../apps/desktop/renderer/computer/check/deep";
 import { Setup } from "../../../apps/desktop/renderer/pages/setup/setup";
@@ -574,75 +575,7 @@ export function Shell() {
           onClose={() => facade.overlay("none")}
         >
           <PanelBoundary>
-            {destination.area === "chatgpt" &&
-              state.tasks.tasks.some((task) => task.agent) && (
-                <nav className="chat-work-list" aria-label="Farol work">
-                  <h2>Farol work</h2>
-                  {state.tasks.tasks
-                    .filter((task) => task.agent)
-                    .map((task) => (
-                      <button
-                        key={task.taskId}
-                        aria-current={
-                          destination.area === "chatgpt" &&
-                          destination.taskId === task.taskId
-                            ? "page"
-                            : undefined
-                        }
-                        onClick={() => {
-                          const latest = facade.getSnapshot();
-                          const currentTask = latest.tasks.tasks.find(
-                            (item) =>
-                              item.taskId === task.taskId &&
-                              item.sessionId === task.sessionId &&
-                              item.turnId === task.turnId,
-                          );
-                          if (
-                            latest.status !== "current" ||
-                            latest.runtime !== "ready" ||
-                            !currentTask?.agent ||
-                            currentTask.agent.observation === "unavailable"
-                          )
-                            return;
-                          facade.navigate({
-                            area: "chatgpt",
-                            taskId: currentTask.taskId,
-                          });
-                          const afterNavigation = facade.getSnapshot();
-                          const activationTask =
-                            afterNavigation.tasks.tasks.find(
-                              (item) =>
-                                item.taskId === currentTask.taskId &&
-                                item.sessionId === currentTask.sessionId &&
-                                item.turnId === currentTask.turnId,
-                            );
-                          if (
-                            afterNavigation.status !== "current" ||
-                            afterNavigation.runtime !== "ready" ||
-                            !activationTask?.agent ||
-                            activationTask.agent.observation === "unavailable"
-                          )
-                            return;
-                          void facade.task(
-                            {
-                              kind: "task.activate",
-                              taskId: activationTask.taskId,
-                            },
-                            `activate:${activationTask.taskId}`,
-                          );
-                        }}
-                      >
-                        <Icon name="chatgpt" />
-                        <span>
-                          {task.label}
-                          <small>
-                            {task.agent?.phase.replaceAll("_", " ")}
-                          </small>
-                        </span>
-                      </button>
-                    ))}
-                </nav>
-              )}
+            <FarolWork snapshot={state} facade={facade} />
             <ChatDirect snapshot={state} facade={facade} />
             <ChatReadonly snapshot={state} facade={facade} />
             <SavedAnswers snapshot={state} facade={facade} />
