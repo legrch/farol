@@ -2110,6 +2110,34 @@ describe("ADR-0002 enforcement switch", () => {
     expect(plain(result.report.report.findings)).toContainEqual(wordFinding);
   });
 
+  it("refuses every stem the ADR refuses by name, whatever the file declares", () => {
+    const stems =
+      "value controller adapter shape group links native events errors darwin linux unix other".split(
+        " ",
+      );
+    const files = stems.map(
+      (stem) => `apps/engine/modules/chat/domain/turn/${stem}.go`,
+    );
+    const result = check(
+      Object.fromEntries(
+        stems.map((stem, index) => [
+          files[index],
+          `package turn\n\nfunc ${stem[0]!.toUpperCase()}${stem.slice(1)}() {}\n`,
+        ]),
+      ),
+    );
+    const refused = plain(result.report.report.findings) as {
+      code: string;
+      file: string;
+    }[];
+    expect(
+      refused
+        .filter(({ code }) => code === "GO_FILE_WORD")
+        .map(({ file }) => file)
+        .sort(),
+    ).toEqual([...files].sort());
+  });
+
   it("refuses a catch-all file name even when a function has it", () => {
     const file = "apps/engine/modules/chat/domain/turn/common.go";
     const result = check({ [file]: "package turn\n\nfunc Common() {}\n" });

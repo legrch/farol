@@ -426,8 +426,15 @@ function nameReports(file, zone, tokens, report) {
     );
 }
 
+// ADR-0002 refuses these stems by name, so no method can admit one.
+const refusedStems = new Set(
+  `value controller adapter shape group links native events errors
+  darwin linux unix other`.split(/\s+/u),
+);
+
 // A file may also carry the name of an exported method or function it declares.
 const namesOwnFunction = (tokens, stem) =>
+  !refusedStems.has(stem) &&
   declarations(tokens).functions.some(
     ({ name }) => exported(name) && name.toLowerCase() === stem,
   );
