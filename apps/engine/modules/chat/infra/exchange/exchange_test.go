@@ -1,9 +1,10 @@
-package browser
+package exchange
 
 import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"runtime"
 	"strings"
 	"sync/atomic"
@@ -13,7 +14,9 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
+	browserrpc "github.com/legrch/farol/apps/engine/modules/chat/rpc/browser"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 type browserReplyResult struct {
@@ -21,11 +24,17 @@ type browserReplyResult struct {
 	err   error
 }
 
+// configured is the exchange of one backend with the codec it has in the engine, so
+// these cases run over the bytes of the page.
+func configured() Config {
+	return Config{ProfileID: "profile", BackendGeneration: "backend", ValidID: envelope.ValidID, Encode: browserrpc.Encode, Decode: browserrpc.Decode, NewID: envelope.NewID}
+}
+
 func exchangeFixture(t *testing.T) (*Exchange, context.CancelFunc, bridge.SendCommand) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	b, err := New(ctx, wire.Context{ProfileId: "profile", BackendGeneration: "backend"})
+	b, err := New(ctx, configured())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,13 +60,17 @@ func awaitBrowserCall(t *testing.T, done <-chan browserReplyResult) browserReply
 	}
 }
 
-func nextBrowserCall(t *testing.T, b *Exchange) *wire.BrowserCommand {
+func nextBrowserCall(t *testing.T, b *Exchange) *client.Handout {
 	t.Helper()
-	call, err := b.next(context.Background(), uint64(time.Now().Add(time.Second).UnixMilli()))
+	call, err := b.Next(context.Background(), uint64(time.Now().Add(time.Second).UnixMilli()))
 	if err != nil || call == nil {
 		t.Fatalf("missing command: %v", err)
 	}
 	return call
+}
+
+func complete(b *Exchange, reply wire.BrowserReply) error {
+	return b.Complete(reply.CommandId, reply.Kind, reply.Body)
 }
 
 func TestBrowserExchangeRoundTripBindsExactCallWithoutSecondDispatch(t *testing.T) {
@@ -72,8 +85,8 @@ func TestBrowserExchangeRoundTripBindsExactCallWithoutSecondDispatch(t *testing.
 		t.Fatal("lossy mapping")
 	}
 	raw, _ := json.Marshal(wire.BrowserSent{Binding: send.Binding, VerificationId: send.Verification.EvidenceId, Status: "submitted", Code: ""})
-	reply := wire.BrowserReply{CommandId: call.CommandId, Kind: "send", Body: raw}
-	if err := b.complete(reply); err != nil {
+	reply := wire.BrowserReply{CommandId: call.ID, Kind: "send", Body: raw}
+	if err := complete(b, reply); err != nil {
 		t.Fatal(err)
 	}
 	result := awaitBrowserCall(t, done)
@@ -84,7 +97,7 @@ func TestBrowserExchangeRoundTripBindsExactCallWithoutSecondDispatch(t *testing.
 	if !ok || sent.Binding != command.Binding || sent.VerificationID != "evidence" {
 		t.Fatal("reply lost identity")
 	}
-	if b.complete(reply) == nil {
+	if complete(b, reply) == nil {
 		t.Fatal("duplicate completion accepted")
 	}
 	if len(b.queue.State().Waiting) != 0 {
@@ -98,17 +111,17 @@ func TestBrowserExchangeConsumesMalformedReplyWithoutCorrection(t *testing.T) {
 			b, _, command := exchangeFixture(t)
 			done := beginBrowserCall(b, context.Background(), command)
 			call := nextBrowserCall(t, b)
-			reply := wire.BrowserReply{CommandId: call.CommandId, Kind: "send", Body: json.RawMessage(`{}`)}
+			reply := wire.BrowserReply{CommandId: call.ID, Kind: "send", Body: json.RawMessage(`{}`)}
 			if kind == "crossed-kind" {
 				reply.Kind = "observe"
 			}
-			if b.complete(reply) == nil {
+			if complete(b, reply) == nil {
 				t.Fatal("invalid reply accepted")
 			}
 			if awaitBrowserCall(t, done).err == nil {
 				t.Fatal("invalid reply became known success")
 			}
-			if b.complete(reply) == nil || len(b.queue.State().Waiting) != 0 {
+			if complete(b, reply) == nil || len(b.queue.State().Waiting) != 0 {
 				t.Fatal("invalid completion retried")
 			}
 		})
@@ -125,7 +138,7 @@ func TestBrowserExchangeCancellationAfterDeliveryDoesNotRequeue(t *testing.T) {
 	if awaitBrowserCall(t, done).err == nil {
 		t.Fatal("cancelled delivery reported known")
 	}
-	if b.complete(wire.BrowserReply{CommandId: call.CommandId, Kind: "send", Body: json.RawMessage(`{}`)}) == nil {
+	if complete(b, wire.BrowserReply{CommandId: call.ID, Kind: "send", Body: json.RawMessage(`{}`)}) == nil {
 		t.Fatal("late reply admitted")
 	}
 	if len(b.queue.State().Waiting) != 0 {
@@ -169,9 +182,9 @@ func TestBrowserExchangeKeepsAnExpiredSendUnknown(t *testing.T) {
 				t.Fatal("bad command")
 			}
 			raw, _ := json.Marshal(wire.BrowserSent{Binding: send.Binding, VerificationId: send.Verification.EvidenceId, Status: "submitted", Code: ""})
-			reply := wire.BrowserReply{CommandId: call.CommandId, Kind: "send", Body: raw}
+			reply := wire.BrowserReply{CommandId: call.ID, Kind: "send", Body: raw}
 			ctx.left.Store(reads)
-			if b.complete(reply) == nil {
+			if complete(b, reply) == nil {
 				t.Fatal("expired reply accepted")
 			}
 			// An undecoded reply queues nothing, so only the caller's end wakes it.
@@ -181,7 +194,7 @@ func TestBrowserExchangeKeepsAnExpiredSendUnknown(t *testing.T) {
 			if out := awaitBrowserCall(t, done); out.err == nil || out.reply != nil {
 				t.Fatal("expired send became known", out)
 			}
-			if b.complete(reply) == nil || len(b.queue.State().Waiting) != 0 {
+			if complete(b, reply) == nil || len(b.queue.State().Waiting) != 0 {
 				t.Fatal("expired send answered or queued again")
 			}
 		})
@@ -218,7 +231,7 @@ func TestBrowserExchangeQuiescenceWakesIdlePollWithoutClosingTransport(t *testin
 	b, _, command := exchangeFixture(t)
 	done := make(chan error, 1)
 	go func() {
-		value, err := b.next(context.Background(), uint64(time.Now().Add(14*time.Second).UnixMilli()))
+		value, err := b.Next(context.Background(), uint64(time.Now().Add(14*time.Second).UnixMilli()))
 		if value != nil {
 			done <- context.Canceled
 			return
@@ -304,11 +317,11 @@ func exerciseBrowserExchangeLifetimeBudget(t *testing.T) {
 			t.Fatal("wrong canonical command")
 		}
 		raw, _ := json.Marshal(wire.BrowserDisposed{Lease: body.Lease, Confirmed: true, Code: ""})
-		reply := wire.BrowserReply{CommandId: call.CommandId, Kind: "dispose", Body: raw}
+		reply := wire.BrowserReply{CommandId: call.ID, Kind: "dispose", Body: raw}
 		if i == 0 {
 			first = reply
 		}
-		if err := b.complete(reply); err != nil {
+		if err := complete(b, reply); err != nil {
 			t.Fatalf("settled call %d refused: %v", i, err)
 		}
 		if result := awaitBrowserCall(t, done); result.err != nil {
@@ -319,7 +332,7 @@ func exerciseBrowserExchangeLifetimeBudget(t *testing.T) {
 	if live != 1 {
 		t.Fatalf("retained %d calls; only the in-flight call is live", live)
 	}
-	if b.complete(first) == nil {
+	if complete(b, first) == nil {
 		t.Fatal("settled reply was accepted again")
 	}
 	var send wire.BrowserSend
@@ -327,7 +340,7 @@ func exerciseBrowserExchangeLifetimeBudget(t *testing.T) {
 		t.Fatal("invalid send body")
 	}
 	raw, _ := json.Marshal(wire.BrowserSent{Binding: send.Binding, VerificationId: send.Verification.EvidenceId, Status: "submitted", Code: ""})
-	if err := b.complete(wire.BrowserReply{CommandId: heldCall.CommandId, Kind: "send", Body: raw}); err != nil {
+	if err := complete(b, wire.BrowserReply{CommandId: heldCall.ID, Kind: "send", Body: raw}); err != nil {
 		t.Fatal("in-flight call lost its reply slot:", err)
 	}
 	if result := awaitBrowserCall(t, heldDone); result.err != nil {
@@ -348,16 +361,29 @@ func browserError(t *testing.T, err error, code string) {
 func TestBrowserExchangeClassifiesRefusals(t *testing.T) {
 	canceled, cancel := context.WithCancel(context.Background())
 	cancel()
+	without := func(change func(*Config)) Config {
+		config := configured()
+		change(&config)
+		return config
+	}
 	for _, c := range []struct {
-		ctx  context.Context
-		peer wire.Context
+		ctx    context.Context
+		config Config
 	}{
-		{nil, wire.Context{ProfileId: "profile", BackendGeneration: "backend"}},
-		{canceled, wire.Context{ProfileId: "profile", BackendGeneration: "backend"}},
-		{context.Background(), wire.Context{BackendGeneration: "backend"}},
-		{context.Background(), wire.Context{ProfileId: "profile"}},
+		{nil, configured()},
+		{canceled, configured()},
+		{context.Background(), without(func(c *Config) { c.ProfileID = "" })},
+		{context.Background(), without(func(c *Config) { c.BackendGeneration = "" })},
+		// Names that the page's wire cannot spell.
+		{context.Background(), without(func(c *Config) { c.ProfileID = "profile@other" })},
+		{context.Background(), without(func(c *Config) { c.ProfileID = "-profile" })},
+		{context.Background(), without(func(c *Config) { c.BackendGeneration = "généré" })},
+		{context.Background(), without(func(c *Config) { c.ValidID = nil })},
+		{context.Background(), without(func(c *Config) { c.Encode = nil })},
+		{context.Background(), without(func(c *Config) { c.Decode = nil })},
+		{context.Background(), without(func(c *Config) { c.NewID = nil })},
 	} {
-		if b, err := New(c.ctx, c.peer); b != nil {
+		if b, err := New(c.ctx, c.config); b != nil {
 			t.Fatal("invalid exchange built")
 		} else {
 			browserError(t, err, "browser_exchange_invalid")
@@ -379,14 +405,14 @@ func TestBrowserExchangeClassifiesRefusals(t *testing.T) {
 		late.DeadlineMillis = uint64(time.Now().Add(deadline).UnixMilli())
 		_, err = b.Exchange(context.Background(), late)
 		browserError(t, err, "browser_deadline_invalid")
-		_, err = b.next(context.Background(), late.DeadlineMillis)
+		_, err = b.Next(context.Background(), late.DeadlineMillis)
 		browserError(t, err, "browser_deadline_invalid")
 	}
-	browserError(t, b.complete(wire.BrowserReply{CommandId: "absent", Kind: "send", Body: json.RawMessage(`{}`)}), "browser_reply_not_current")
+	browserError(t, complete(b, wire.BrowserReply{CommandId: "absent", Kind: "send", Body: json.RawMessage(`{}`)}), "browser_reply_not_current")
 	done := beginBrowserCall(b, context.Background(), command)
 	call := nextBrowserCall(t, b)
 	browserError(t, b.QuiescePolling(), "browser_exchange_not_quiescent")
-	browserError(t, b.complete(wire.BrowserReply{CommandId: call.CommandId, Kind: "observe", Body: json.RawMessage(`{}`)}), "browser_reply_kind_mismatch")
+	browserError(t, complete(b, wire.BrowserReply{CommandId: call.ID, Kind: "observe", Body: json.RawMessage(`{}`)}), "browser_reply_kind_mismatch")
 	browserError(t, awaitBrowserCall(t, done).err, "browser_reply_kind_mismatch")
 	if err := b.QuiescePolling(); err != nil {
 		t.Fatal(err)
@@ -423,6 +449,40 @@ func TestBrowserExchangeHoldsAtMostEightLiveCalls(t *testing.T) {
 	awaitBrowserCall(t, last)
 }
 
+// What the codec does not take is refused before the queue, which proves that the
+// command had no effect.
+func TestACommandThatCannotBeSpelledIsNeverHandedOut(t *testing.T) {
+	b, _, command := exchangeFixture(t)
+	oversized := command
+	oversized.Prompt = strings.Repeat("x", 1<<19)
+	misshapen := command
+	misshapen.IntentDigest = ""
+	for name, refused := range map[string]bridge.Command{
+		"no command": nil, "oversized": oversized, "misshapen": misshapen,
+		"observe nothing":  bridge.ObserveCommand{Binding: command.Binding, DeadlineMillis: command.DeadlineMillis},
+		"observe too much": bridge.ObserveCommand{Binding: command.Binding, Limit: 129, DeadlineMillis: command.DeadlineMillis},
+		"no deadline":      bridge.DisposeCommand{Lease: command.Binding.Lease},
+	} {
+		if reply, err := b.Exchange(context.Background(), refused); reply != nil || !errors.Is(err, client.ErrNotHandedOut) {
+			t.Error(name, reply, err)
+		}
+	}
+	if b.State().Issued != 0 {
+		t.Fatal("a refused command was queued")
+	}
+}
+
+// A reply that nobody can read spends the command it names and no other.
+func TestADiscardedCommandTakesNoReply(t *testing.T) {
+	b, _, command := exchangeFixture(t)
+	done := beginBrowserCall(b, context.Background(), command)
+	call := nextBrowserCall(t, b)
+	if b.Discard("other") || !b.Discard(call.ID) || b.Discard(call.ID) {
+		t.Fatal("wrong command spent")
+	}
+	browserError(t, awaitBrowserCall(t, done).err, "browser_reply_invalid")
+}
+
 // The end of the desktop's pipe ends a wait at once, for a command the desktop
 // took and for one it never did, and nothing is queued after it. Each deadline
 // here is ten seconds away.
@@ -431,7 +491,7 @@ func TestBrowserExchangeEndsItsWaitsWithThePipe(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			b, _, command := exchangeFixture(t)
 			done := beginBrowserCall(b, context.Background(), command)
-			var call *wire.BrowserCommand
+			var call *client.Handout
 			if delivered {
 				call = nextBrowserCall(t, b)
 			} else {
@@ -439,11 +499,11 @@ func TestBrowserExchangeEndsItsWaitsWithThePipe(t *testing.T) {
 					runtime.Gosched()
 				}
 			}
-			b.Methods()["chat.browser.next"].PeerGone()
+			b.Disconnect()
 			if result := awaitBrowserCall(t, done); !errors.Is(result.err, client.ErrPageGone) || result.reply != nil {
 				t.Fatal(result.reply, result.err)
 			}
-			if call != nil && b.complete(wire.BrowserReply{CommandId: call.CommandId, Kind: "send", Body: json.RawMessage(`{}`)}) == nil {
+			if call != nil && complete(b, wire.BrowserReply{CommandId: call.ID, Kind: "send", Body: json.RawMessage(`{}`)}) == nil {
 				t.Fatal("late reply admitted")
 			}
 			if reply, err := b.Exchange(context.Background(), command); !errors.Is(err, client.ErrPageGone) || reply != nil || b.State().Live != 0 {
@@ -451,6 +511,45 @@ func TestBrowserExchangeEndsItsWaitsWithThePipe(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A command whose name was still being made when the pipe ended is not queued.
+func TestNoCommandIsQueuedAfterThePipeEnded(t *testing.T) {
+	asked, named := make(chan struct{}), make(chan struct{})
+	config := configured()
+	config.NewID = func() (string, error) { close(asked); <-named; return envelope.NewID() }
+	_, _, command := exchangeFixture(t)
+	b, err := New(t.Context(), config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := beginBrowserCall(b, context.Background(), command)
+	<-asked
+	b.Disconnect()
+	close(named)
+	if result := awaitBrowserCall(t, done); !errors.Is(result.err, client.ErrPageGone) || !errors.Is(result.err, client.ErrNotHandedOut) {
+		t.Fatal(result.reply, result.err)
+	}
+	if issued := b.State().Issued; issued != 0 {
+		t.Fatal("queued after the pipe ended:", issued)
+	}
+}
+
+// Whatever the codec says of a reply, the command it answers was handed out.
+func TestACodecProvesNothingAboutTheDelivery(t *testing.T) {
+	config := configured()
+	config.Decode = func(string, []byte) (bridge.Reply, error) {
+		return nil, fmt.Errorf("codec: %w", client.ErrNotHandedOut)
+	}
+	_, _, command := exchangeFixture(t)
+	b, err := New(t.Context(), config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := beginBrowserCall(b, context.Background(), command)
+	call := nextBrowserCall(t, b)
+	browserError(t, complete(b, wire.BrowserReply{CommandId: call.ID, Kind: "send", Body: json.RawMessage(`{}`)}), "browser_reply_invalid")
+	browserError(t, awaitBrowserCall(t, done).err, "browser_reply_invalid")
 }
 
 // A runtime that closes is not a pipe that ended.
@@ -467,7 +566,7 @@ func TestBrowserExchangeOfAClosedRuntimeIsNotAGonePage(t *testing.T) {
 // attach is the first poll of a desktop, which finds nothing.
 func attach(t *testing.T, b *Exchange) {
 	t.Helper()
-	if call, err := b.next(context.Background(), uint64(time.Now().Add(100*time.Millisecond).UnixMilli())); call != nil || err != nil {
+	if call, err := b.Next(context.Background(), uint64(time.Now().Add(100*time.Millisecond).UnixMilli())); call != nil || err != nil {
 		t.Fatal(call, err)
 	}
 }
@@ -494,7 +593,7 @@ func TestAPeerThatAttachesWithinTheWindowIsGivenTheCommand(t *testing.T) {
 		// From here its own deadline holds and no longer the window.
 		time.Sleep(attachWindow)
 		raw, _ := json.Marshal(wire.BrowserSent{Binding: bindingOf(t, call), VerificationId: "evidence", Status: "submitted"})
-		if err := b.complete(wire.BrowserReply{CommandId: call.CommandId, Kind: "send", Body: raw}); err != nil {
+		if err := complete(b, wire.BrowserReply{CommandId: call.ID, Kind: "send", Body: raw}); err != nil {
 			t.Fatal(err)
 		}
 		if result := awaitBrowserCall(t, done); result.err != nil {
@@ -503,7 +602,7 @@ func TestAPeerThatAttachesWithinTheWindowIsGivenTheCommand(t *testing.T) {
 	})
 }
 
-func bindingOf(t *testing.T, call *wire.BrowserCommand) wire.BrowserBinding {
+func bindingOf(t *testing.T, call *client.Handout) wire.BrowserBinding {
 	t.Helper()
 	var send wire.BrowserSend
 	if err := json.Unmarshal(call.Body, &send); err != nil {
@@ -557,7 +656,7 @@ func TestHandOutRacingTheDeadlineIsOneOrTheOther(t *testing.T) {
 		given := make(chan bool, 1)
 		go func() {
 			time.Sleep(time.Until(time.UnixMilli(until.UnixMilli())) + time.Duration(i%21-10)*20*time.Microsecond)
-			call, _ := b.next(context.Background(), uint64(time.Now().Add(20*time.Millisecond).UnixMilli()))
+			call, _ := b.Next(context.Background(), uint64(time.Now().Add(20*time.Millisecond).UnixMilli()))
 			given <- call != nil
 		}()
 		_, err := b.Exchange(context.Background(), command)

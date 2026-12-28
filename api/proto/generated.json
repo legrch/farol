@@ -1,5 +1,6 @@
 {
   "api/proto/chat/v1/archive.proto": "020ac55197c36fac8df85ac55c497e8c53b701dc759fca315935fa2ebd397e1f",
+  "api/proto/chat/v1/browser.proto": "0c55de8ef53918320498c6cbd3e4b9f1c505fd97e8692766d7d1f417b75b3228",
   "api/proto/chat/v1/check.proto": "04c696ec09f10308ae152dfd2248b3e4c499520ae9fad1933b8a2cdaac6b16c4",
   "api/proto/chat/v1/conversation.proto": "045ca53907c26c3e7e65d2bfb634996d4127f9825fc06180466b67ae74137af0",
   "api/proto/chat/v1/dispatch.proto": "b59d451f33c52fcf16e1fdeae60409ec67af714aab45e6493fd471b6cb930472",
@@ -24,7 +25,9 @@
   "api/proto/task/v1/codex.proto": "7c14f906b646a0564cab2720c54d50edaa3b3e02cead9e20e1a18ac64806f384",
   "api/proto/task/v1/registry.proto": "5e263a16f13c5859b69738031f3b9793bac913c0370f11eb43ad38ec036743dc",
   "gen/chat/v1/archive.pb.go": "5c3b2fff49a1a977e834ea89ef2f1f253c4dcacf3e32ffcae352bc2ae99a5946",
+  "gen/chat/v1/browser.pb.go": "f18adaac3cdcf4a75f30a2feea858940bb25c94d9eca5e9a4f342008729d8600",
   "gen/chat/v1/chatv1connect/archive.connect.go": "42d9361a12cc95fd6cfa7f044638ada195bbc5c3866cfcc37be21736d5f3ef85",
+  "gen/chat/v1/chatv1connect/browser.connect.go": "0e55e3588fa80d8244e5a89951b8349cc240ca0f80ab2ea22063aae3671d7598",
   "gen/chat/v1/chatv1connect/check.connect.go": "2adc180edd08fc3c4c43307334c3ee081ca787e646bd91a098bccf55e7e24ba0",
   "gen/chat/v1/chatv1connect/conversation.connect.go": "a47c76dd53e31d6180d0e4c5eb290da376cd74f5468d419bd2386312aac44b6b",
   "gen/chat/v1/chatv1connect/dispatch.connect.go": "fcd89c3ef2688e257797e679e724525ea1d076fe91476e51bd1d6ebaf3fe73e8",

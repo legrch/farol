@@ -21,26 +21,23 @@ func pinnedCommands() []bridge.Command {
 func TestBrowserExchangeCommandBytes(t *testing.T) {
 	for i, command := range pinnedCommands() {
 		want := pinnedCommandBytes[i]
-		kind, body, deadline, err := encodeCommand(command)
-		if err != nil || kind != want.kind || deadline != uint64(101+i) || string(body) != want.body {
-			t.Fatalf("%s: %v %d\n%s", kind, err, deadline, body)
-		}
-		if lease, ok := commandLease(command); !ok || lease != pinnedLease() {
-			t.Fatalf("%s: lease %v", kind, lease)
+		kind, body, err := Encode(command)
+		if err != nil || kind != want.kind || string(body) != want.body {
+			t.Fatalf("%s: %v\n%s", kind, err, body)
 		}
 	}
 	for _, limit := range []int{0, 129} {
-		if _, _, _, err := encodeCommand(bridge.ObserveCommand{Binding: pinnedBinding(), Limit: limit}); err == nil || err.Error() != "browser_command_invalid" {
+		if _, _, err := Encode(bridge.ObserveCommand{Binding: pinnedBinding(), Limit: limit}); err == nil || err.Error() != "browser_command_invalid" {
 			t.Fatal("observe limit", limit, err)
 		}
 	}
-	if _, _, _, err := encodeCommand(bridge.ObserveCommand{Binding: pinnedBinding(), Limit: 1}); err != nil {
+	if _, _, err := Encode(bridge.ObserveCommand{Binding: pinnedBinding(), Limit: 1}); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, _, err := encodeCommand(nil); err == nil || err.Error() != "browser_command_invalid" {
+	if _, _, err := Encode(nil); err == nil || err.Error() != "browser_command_invalid" {
 		t.Fatal("nil command", err)
 	}
-	if _, _, _, err := encodeCommand(bridge.SendCommand{Binding: pinnedBinding(), Verification: pinnedVerification()}); err == nil {
+	if _, _, err := Encode(bridge.SendCommand{Binding: pinnedBinding(), Verification: pinnedVerification()}); err == nil {
 		t.Fatal("command outside the wire schema encoded")
 	}
 }

@@ -1,11 +1,11 @@
 // Package bridge holds the sealed commands and replies of the Chat browser
 // bridge and the values they carry. They are consumer-owned values, NOT a wire
-// format: the desktop adapter explicitly maps them to the canonical generated
+// format: the typed adapter explicitly maps them to the canonical generated
 // schema.
 package bridge
 
 // Unexported markers close the operation set. Commands are VALUE structs. The
-// desktop adapter uses a type switch over these six types, rather than marshaling
+// typed adapter uses a type switch over these six types, rather than marshaling
 // private structs or supplying arbitrary methods/scripts/URLs. Replies must also
 // be VALUE structs.
 type Command interface{ browserCommand() }

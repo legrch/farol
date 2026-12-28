@@ -10,6 +10,8 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
+	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/netgex/rpc"
@@ -281,6 +283,44 @@ func TestAMethodIsToldThatThePeerHasGone(t *testing.T) {
 	if out, err := method.Handle(t.Context(), envelope.Request{OperationID: "one", Body: json.RawMessage(body)}); err != nil || out.Status != "ok" || told != 1 {
 		t.Fatal(out, err, told)
 	}
+}
+
+// folders is a service whose contract names the request as the wire does.
+type folders struct {
+	computerv1connect.FolderServiceHandler
+}
+
+func (folders) List(context.Context, *computerv1.FolderListRequest) (*computerv1.FolderListAnswer, error) {
+	return nil, errBroken
+}
+
+// A lane is of the call's own request, and the rest of the method stays.
+func TestAMethodHasALaneOfItsOwn(t *testing.T) {
+	server := connect.NewServer()
+	computerv1connect.RegisterFolderServiceHandler(server, folders{})
+	methods, err := rpc.Bind(server, Name, computerv1connect.FolderServiceListProcedure)
+	if err != nil {
+		t.Fatal(err)
+	}
+	listing := Call[wire.FolderListRequest, *computerv1.FolderListAnswer]{
+		Request: "FolderListRequest", Response: "FolderListAnswer",
+		Ended:  func(*wire.FolderListRequest) error { return errEnded },
+		Result: func(*computerv1.FolderListAnswer) (any, error) { return nil, errBroken },
+	}
+	served := listing.Read(passed).Beside()
+	method := served.Lane("folders")(methods["computer.folder.list"])
+	if method.Lane != (envelope.Lane{Name: "folders", Body: "FolderListRequest"}) || !method.Concurrent || method.Handle == nil {
+		t.Fatal(method.Lane, method.Concurrent)
+	}
+	if lane := served(methods["computer.folder.list"]).Lane; lane != (envelope.Lane{}) {
+		t.Fatal("a lane that nobody asked for", lane)
+	}
+	defer func() {
+		if recover() == nil {
+			t.Fatal("a lane of a request that the wire does not know")
+		}
+	}()
+	acknowledge.Read(passed).Lane("folders")(opened(t, &ledger{}))
 }
 
 // Every kind of effect names its operation to the method; a read names none.
