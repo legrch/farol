@@ -223,12 +223,8 @@ func (s *Service) Send(ctx context.Context, cmd SendCommand) (*SendResult, error
 	var verification browser.SendVerification
 	notHandedOut := false
 	if target.Mode != "" {
-		verified, ok := s.deps.Browser.(client.VerifiedBrowser)
-		if !ok {
-			return nil, s.fail(m)
-		}
 		request := browser.VerifySendRequest{Binding: binding, Required: target.Required, Requested: target.Selection, IntentDigest: intentDigest, PreviousUserTurnID: target.PreviousUserTurnID, PreviousReplyID: target.PreviousReplyID, DeadlineMillis: deadlineMillis}
-		proof, err := verified.VerifySend(request)
+		proof, err := s.deps.Browser.VerifySend(request)
 		notHandedOut = errors.Is(err, client.ErrNotHandedOut)
 		if !notHandedOut && errors.Is(err, client.ErrPageGone) {
 			return nil, pageGone()

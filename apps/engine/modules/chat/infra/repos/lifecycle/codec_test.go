@@ -81,7 +81,7 @@ func homeCodecOwner(t *testing.T) (*Repository, *physicalFixture, *app.Service, 
 		t.Fatal(err)
 	}
 	browser := &providerCodecBrowser{}
-	s, err := app.New(ctx, scope, app.Dependencies{Gate: gate.New(), Journal: r, Browser: browser, Results: exactResults{}, ResultBytesLimit: app.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: codec.Lifecycle{}})
+	s, err := app.New(ctx, scope, app.Dependencies{Gate: gate.New(), Journal: r, Browser: browser, Results: &exactResults{}, ResultBytesLimit: app.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: codec.Lifecycle{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -316,7 +316,7 @@ func readIntentCodecOwner(t *testing.T) (*Repository, *physicalFixture, *app.Ser
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := app.New(context.Background(), scope, app.Dependencies{Gate: gate.New(), Journal: r, Browser: &providerCodecBrowser{}, Results: exactResults{}, ResultBytesLimit: app.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: codec.Lifecycle{}})
+	s, err := app.New(context.Background(), scope, app.Dependencies{Gate: gate.New(), Journal: r, Browser: &providerCodecBrowser{}, Results: &exactResults{}, ResultBytesLimit: app.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: codec.Lifecycle{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -513,7 +513,7 @@ func TestQueuedJournalGoldenBytes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := app.New(ctx, scope, app.Dependencies{Gate: gate.New(), Journal: r, Browser: &providerCodecBrowser{}, Results: exactResults{}, ResultBytesLimit: app.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: codec.Lifecycle{}})
+	s, err := app.New(ctx, scope, app.Dependencies{Gate: gate.New(), Journal: r, Browser: &providerCodecBrowser{}, Results: &exactResults{}, ResultBytesLimit: app.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: codec.Lifecycle{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -608,7 +608,7 @@ func TestAPreparationThatWasNotHandedOutLeavesNoIntent(t *testing.T) {
 		t.Fatal(err)
 	}
 	browser := &unsentCodecBrowser{unsent: true}
-	s, err := app.New(ctx, scope, app.Dependencies{Gate: gate.New(), Journal: r, Browser: browser, Results: exactResults{}, ResultBytesLimit: app.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: codec.Lifecycle{}})
+	s, err := app.New(ctx, scope, app.Dependencies{Gate: gate.New(), Journal: r, Browser: browser, Results: &exactResults{}, ResultBytesLimit: app.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: codec.Lifecycle{}})
 	if err != nil {
 		t.Fatal(err)
 	}

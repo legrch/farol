@@ -6,7 +6,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
@@ -129,7 +128,7 @@ func (s *Service) createConversationFrom(ctx context.Context, input capability.C
 	if s.deps.IntentDigests == nil || s.deps.ResultBytesLimit < OutputBytesLimit {
 		return nil, Unavailable
 	}
-	if _, ok := s.deps.Browser.(client.VerifiedBrowser); !ok {
+	if s.deps.Browser == nil {
 		return nil, Unavailable
 	}
 	if err := retained.current(ctx); err != nil {

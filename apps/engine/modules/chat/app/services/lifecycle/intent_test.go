@@ -138,7 +138,7 @@ func TestReadIntentPromotionRefusesInvalidInputAndMissingCapabilities(t *testing
 		{"required", func(_ *Service, i *capability.ConversationInput) { i.Required.Mode = true }},
 		{"resolution", func(_ *Service, i *capability.ConversationInput) { i.Resolution.TranslationID = "incomplete" }},
 		{"digester", func(s *Service, _ *capability.ConversationInput) { s.deps.IntentDigests = nil }},
-		{"verified browser", func(s *Service, _ *capability.ConversationInput) { s.deps.Browser = &browserFixture{} }},
+		{"browser", func(s *Service, _ *capability.ConversationInput) { s.deps.Browser = nil }},
 		{"retention budget", func(s *Service, _ *capability.ConversationInput) { s.deps.ResultBytesLimit = OutputBytesLimit - 1 }},
 	} {
 		t.Run(change.name, func(t *testing.T) {

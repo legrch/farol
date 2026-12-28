@@ -6,7 +6,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/output"
@@ -76,7 +75,7 @@ func (s *Service) promoteConversation(ctx context.Context, h *Handle, input capa
 	if s.deps.IntentDigests == nil || s.deps.ResultBytesLimit < OutputBytesLimit {
 		return nil, Unavailable
 	}
-	if _, ok := s.deps.Browser.(client.VerifiedBrowser); !ok {
+	if s.deps.Browser == nil {
 		return nil, Unavailable
 	}
 	digest, err := s.intentDigest(input.Binding, target, input.Prompt)

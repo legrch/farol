@@ -41,7 +41,7 @@ type Dependencies struct {
 	// requires Results, so an effective Send never lacks terminal retention.
 	// A missing capability refuses BEFORE withdrawal, persistence or any effect.
 	Browser client.Browser
-	Results store.ResultRetention
+	Results store.DurableResults
 	// Trusted composition pins the accepted retention byte budget before admission.
 	ResultBytesLimit int
 	IntentDigests    client.IntentDigester

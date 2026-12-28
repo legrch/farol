@@ -57,7 +57,7 @@ func runningFacade(t *testing.T) (*conversation.Facade, *runningBrowser, *journa
 	input.Selection.ConnectorGrantID = "fixture-grant"
 	input.Required.Connector = true
 	b, j := &runningBrowser{}, &journal{}
-	memory, err := retained.NewMemory(context.Background(), domainjournal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, retained.TextLimits())
+	memory, err := retained.NewMemory(context.Background(), chatRoot, domainjournal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, retained.TextLimits())
 	if err != nil {
 		t.Fatal(err)
 	}

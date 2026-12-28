@@ -31,6 +31,9 @@ import (
 	desktopserver "github.com/legrch/farol/pkg/server"
 )
 
+// chatRoot is the scripted physical root that the journal and the results share.
+var chatRoot = journal.Root{Device: 1, Inode: 3, OwnerUID: 501}
+
 type chatComputerJournal struct {
 	revision uint64
 	entries  []repo.JournalEntry
@@ -40,7 +43,7 @@ type chatComputerJournal struct {
 }
 
 func (j *chatComputerJournal) OpenFresh(_ context.Context, s journal.Scope) (*repo.JournalHead, error) {
-	return &repo.JournalHead{Scope: s}, nil
+	return &repo.JournalHead{Scope: s, Root: chatRoot}, nil
 }
 
 func (j *chatComputerJournal) Commit(_ context.Context, w repo.JournalWrite) (*repo.JournalReceipt, error) {
@@ -57,6 +60,11 @@ func (j *chatComputerJournal) Commit(_ context.Context, w repo.JournalWrite) (*r
 		return nil, errors.New("controlled publication ACK lost")
 	}
 	return &repo.JournalReceipt{Write: w}, nil
+}
+
+// No case here retires through the scripted journal.
+func (*chatComputerJournal) Retire(context.Context, journal.RetirementWrite) (*journal.RetirementReceipt, error) {
+	return nil, errors.New("controlled journal retires nothing")
 }
 
 type chatComputerClock struct{}
@@ -145,7 +153,7 @@ func newChatComputerFixture(t *testing.T) *chatComputerFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	retained, err := result.NewMemory(ctx, scope, result.TextLimits())
+	retained, err := result.NewMemory(ctx, chatRoot, scope, result.TextLimits())
 	if err != nil {
 		t.Fatal(err)
 	}

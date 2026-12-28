@@ -47,7 +47,7 @@ type Adapter struct {
 	clock    Clock
 }
 
-var _ client.VerifiedBrowser = (*Adapter)(nil)
+var _ client.Browser = (*Adapter)(nil)
 
 func New(ctx context.Context, scope Scope, exchange client.Exchange, clock Clock) (*Adapter, error) {
 	if nilCapability(ctx) || ctx.Err() != nil || nilCapability(exchange) || nilCapability(clock) || !opaque.Valid(scope.ProfileID) || !opaque.Valid(scope.BackendGeneration) {

@@ -30,6 +30,8 @@ func scopeFixture() journal.Scope {
 	return journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}
 }
 
+func rootFixture() journal.Root { return journal.Root{Device: 1, Inode: 3, OwnerUID: 501} }
+
 func bindingFixture() turn.TurnBinding {
 	return turn.TurnBinding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 11, ParticipantID: "participant", TurnID: "turn", OperationID: "operation", TurnGeneration: 9007199254740993}
 }
@@ -42,7 +44,7 @@ func memoryFixture(t *testing.T, limits Limits) (*Memory, context.CancelFunc) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	m, err := NewMemory(ctx, scopeFixture(), limits)
+	m, err := NewMemory(ctx, rootFixture(), scopeFixture(), limits)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -256,12 +258,44 @@ func TestLifetimeAndRequestCancellationNeverMintRetentionOrACK(t *testing.T) {
 	if receipt, err := m.Retain(context.Background(), r); receipt != nil || !errors.Is(err, Unavailable) {
 		t.Fatal("closed store admitted result", err)
 	}
-	fresh, err := NewMemory(context.Background(), journal.Scope{ProfileID: "profile", BackendGeneration: "fresh-backend"}, TextLimits())
+	fresh, err := NewMemory(context.Background(), rootFixture(), journal.Scope{ProfileID: "profile", BackendGeneration: "fresh-backend"}, TextLimits())
 	if err != nil || len(fresh.entries) != 0 {
 		t.Fatal("fresh memory restored old bytes", err)
 	}
 	if receipt, err := fresh.Retain(context.Background(), r); receipt != nil || !errors.Is(err, Mismatch) {
 		t.Fatal("old binding entered fresh backend", err)
+	}
+}
+
+func TestMemoryReadsItsExactPublicationUntilItIsFenced(t *testing.T) {
+	m, _ := memoryFixture(t, TextLimits())
+	ctx, request := context.Background(), requestFixture()
+	receipt, err := m.Retain(ctx, request)
+	if err != nil || !receipt.Publication.Valid() || receipt.Publication.Root != rootFixture() {
+		t.Fatal("receipt without a publication", receipt, err)
+	}
+	exact := store.ResultRead{Binding: request.Binding, Result: request.Result, Publication: receipt.Publication}
+	read, err := m.Read(ctx, exact)
+	if err != nil || read.Binding != request.Binding || read.Result != request.Result || !bytes.Equal(read.Payload, request.Payload) {
+		t.Fatal("retained result differs", read, err)
+	}
+	read.Payload[0] = 'X'
+	if again, err := m.Read(ctx, exact); err != nil || !bytes.Equal(again.Payload, request.Payload) {
+		t.Fatal("read aliased retained storage", err)
+	}
+	crossed := exact
+	crossed.Publication.Digest[0]++
+	if got, err := m.Read(ctx, crossed); got != nil || !errors.Is(err, Mismatch) {
+		t.Fatal("crossed publication read", err)
+	}
+	if err := m.Fence(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := m.Read(ctx, exact); got != nil || !errors.Is(err, Unknown) {
+		t.Fatal("fenced store read", err)
+	}
+	if got, err := m.Retain(ctx, request); got != nil || !errors.Is(err, Unknown) {
+		t.Fatal("fenced store retained", err)
 	}
 }
 
@@ -273,18 +307,20 @@ func TestConstructorAndZeroValueRefuseInvalidComposition(t *testing.T) {
 	var typedNil *nilContextFixture
 	cases := []struct {
 		ctx    context.Context
+		root   journal.Root
 		scope  journal.Scope
 		limits Limits
 	}{
-		{nil, scopeFixture(), TextLimits()}, {typedNil, scopeFixture(), TextLimits()}, {cancelled, scopeFixture(), TextLimits()},
-		{context.Background(), journal.Scope{}, TextLimits()}, {context.Background(), scopeFixture(), Limits{}},
-		{context.Background(), scopeFixture(), Limits{MaxResults + 1, MaxResultBytes, MaxTotalBytes}},
-		{context.Background(), scopeFixture(), Limits{1, MaxResultBytes + 1, MaxTotalBytes}},
-		{context.Background(), scopeFixture(), Limits{1, 4, 3}}, {context.Background(), scopeFixture(), Limits{1, 4, MaxTotalBytes + 1}},
+		{nil, rootFixture(), scopeFixture(), TextLimits()}, {typedNil, rootFixture(), scopeFixture(), TextLimits()}, {cancelled, rootFixture(), scopeFixture(), TextLimits()},
+		{context.Background(), rootFixture(), journal.Scope{}, TextLimits()}, {context.Background(), rootFixture(), scopeFixture(), Limits{}},
+		{context.Background(), rootFixture(), scopeFixture(), Limits{MaxResults + 1, MaxResultBytes, MaxTotalBytes}},
+		{context.Background(), rootFixture(), scopeFixture(), Limits{1, MaxResultBytes + 1, MaxTotalBytes}},
+		{context.Background(), rootFixture(), scopeFixture(), Limits{1, 4, 3}}, {context.Background(), rootFixture(), scopeFixture(), Limits{1, 4, MaxTotalBytes + 1}},
+		{context.Background(), journal.Root{}, scopeFixture(), TextLimits()},
 	}
 	for n, c := range cases {
 		t.Run(fmt.Sprint(n), func(t *testing.T) {
-			if m, err := NewMemory(c.ctx, c.scope, c.limits); m != nil || !errors.Is(err, Invalid) {
+			if m, err := NewMemory(c.ctx, c.root, c.scope, c.limits); m != nil || !errors.Is(err, Invalid) {
 				t.Fatal("invalid constructor", err)
 			}
 		})
@@ -357,7 +393,7 @@ type journalFixture struct {
 }
 
 func (*journalFixture) OpenFresh(_ context.Context, s journal.Scope) (*repo.JournalHead, error) {
-	return &repo.JournalHead{Scope: s}, nil
+	return &repo.JournalHead{Scope: s, Root: rootFixture()}, nil
 }
 
 func (j *journalFixture) Commit(_ context.Context, w repo.JournalWrite) (*repo.JournalReceipt, error) {
@@ -369,13 +405,18 @@ func (j *journalFixture) Commit(_ context.Context, w repo.JournalWrite) (*repo.J
 	return &repo.JournalReceipt{Write: w}, nil
 }
 
+// No case here retires through the scripted journal.
+func (*journalFixture) Retire(context.Context, journal.RetirementWrite) (*journal.RetirementReceipt, error) {
+	return nil, errors.New("controlled journal retires nothing")
+}
+
 const deadline = 1000000
 
 func serviceFixture(t *testing.T, limits Limits) (*lifecycle.Service, *Memory, *exchangeFixture, *journalFixture, capability.ConversationInput) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	memory, err := NewMemory(ctx, scopeFixture(), limits)
+	memory, err := NewMemory(ctx, rootFixture(), scopeFixture(), limits)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -556,7 +597,7 @@ func TestMemoryRetainsAndComparesCompleteConversationMetadata(t *testing.T) {
 	f := (selection.Facts{Model: selection.ControlFact{Value: "model", Literal: "Model", Source: selection.FactPublicControl}, ObservedAtMillis: 1}).Projection()
 	r.Conversation = conversation.Retained{ProviderConversationID: "conversation", ProviderUserTurnID: "user", ProviderReplyID: "reply", Requested: s, Observed: f, Complete: true,
 		Evidence: selection.Evidence{Requested: s, Admitted: s, Observed: f, ResolutionSource: "unknown", AdmissionSource: "chat-policy", ObservationSource: "field-facts", PinnedSource: "configured-pinned-scope", EvidenceID: "evidence"}}
-	m, err := NewMemory(ctx, journal.Scope{ProfileID: r.Binding.ProfileID, BackendGeneration: r.Binding.BackendGeneration}, TextLimits())
+	m, err := NewMemory(ctx, rootFixture(), journal.Scope{ProfileID: r.Binding.ProfileID, BackendGeneration: r.Binding.BackendGeneration}, TextLimits())
 	if err != nil {
 		t.Fatal(err)
 	}

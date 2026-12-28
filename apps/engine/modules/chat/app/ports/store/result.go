@@ -11,7 +11,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
-// ResultRetention keeps transient delivery bytes outside journal/Activity.
+// RetainRequest keeps transient delivery bytes outside journal/Activity.
 // A successful receipt attests the exact unmodified payload, metadata and byte
 // count held for delivery until the initiating client's explicit ACK. Reading/rendering is not that ACK.
 // The adapter owns accepted storage/bounds; errors are never permission to retry.
@@ -28,10 +28,6 @@ type RetainReceipt struct {
 	Bytes        int
 	Conversation conversation.Retained
 	Publication  journal.ResultPublication
-}
-
-type ResultRetention interface {
-	Retain(context.Context, RetainRequest) (*RetainReceipt, error)
 }
 
 // ResultRead names one previously qualified terminal publication. The caller
@@ -52,7 +48,7 @@ type ResultRead struct {
 // one-shot best effort; failure remains uncertainty, never permission to reload
 // apparently valid bytes or switch storage. Boot owns accepted reopen authority.
 type DurableResults interface {
-	ResultRetention
+	Retain(context.Context, RetainRequest) (*RetainReceipt, error)
 	Read(context.Context, ResultRead) (*RetainRequest, error)
 	Fence(context.Context) error
 }

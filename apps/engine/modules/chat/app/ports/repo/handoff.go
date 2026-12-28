@@ -29,6 +29,7 @@ type HandoffHead struct {
 // Boot injects the native adapter at the exact approved physical roots; a memory
 // fixture is not native authority. Store IO occurs outside the origin's gate.
 type HandoffStore interface {
+	HandoffHistoryStore
 	// Guard supplies dedicated service serialization, not the live origin gate.
 	Guard() owner.Gate
 	// Digest is deterministic, bounded and performs no IO or origin reentry.
