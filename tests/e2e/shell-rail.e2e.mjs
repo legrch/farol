@@ -209,6 +209,7 @@ try {
           "src/ui/renderer/setup.css",
           "apps/desktop/renderer/chat/archive/archive.css",
           "apps/desktop/renderer/computer/activity/activity.css",
+          "apps/desktop/renderer/computer/folder/folder.css",
         ].map((p) => fs.readFile(p, "utf8")),
       )
     ).join("\n"),

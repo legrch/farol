@@ -41,7 +41,7 @@ import { Connection } from "../../../apps/desktop/renderer/connection";
 import { General, SupportGroup } from "../../../apps/desktop/renderer/general";
 import { AppearancePage } from "../../../apps/desktop/renderer/appearance";
 import { Shortcuts } from "../../../apps/desktop/renderer/shortcuts";
-import { Folders } from "../../../apps/desktop/renderer/folders";
+import { Folders } from "../../../apps/desktop/renderer/computer/folder/folders";
 import { folderSetupByWindow } from "../../../apps/desktop/renderer/computer/folder/flow";
 import {
   GateNotice,
