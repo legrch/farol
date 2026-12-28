@@ -1,6 +1,5 @@
 // The support report over the real core: the desktop's own command, a real
 // `farol serve` that reads its log and its settings, and the file it writes.
-import type { ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
 import fs from "node:fs/promises";
@@ -37,6 +36,7 @@ import {
 } from "../fixtures/agent-verification";
 import { SYNTHETIC_ROOT_IDENTITY } from "../fixtures/root-identity";
 import { profileParent } from "../support/settings";
+import { engineChild } from "../support/engine-child";
 
 const roots: string[] = [];
 const stores: OperationsStore[] = [];
@@ -606,7 +606,7 @@ describe("content-free support export", () => {
 
   // The process of the running core, to end it as a crash would.
   const engineProcess = (configuration: RuledConfigurationService) =>
-    (configuration.core!.client as unknown as { child: ChildProcess }).child;
+    engineChild(configuration.core!.client);
 
   it("gives a file through the one-shot run after the engine process died", async () => {
     const s = await scene();

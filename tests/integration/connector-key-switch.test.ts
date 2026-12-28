@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ProductSettingsStore } from "../../apps/desktop/configuration/product";
 import { RuledConfigurationService } from "../support/rules";
 import { profileParent } from "../support/settings";
+import { engineChild } from "../support/engine-child";
 
 // An invented value in the shape of a key: no account accepts it.
 const MARKER = "fixture-runtime-key-marker-0000000000";
@@ -60,11 +61,7 @@ describe("the connector key over the real core", () => {
       );
       services.push(service);
       await service.initialize();
-      (
-        service.core!.client as unknown as {
-          child: { stderr: NodeJS.ReadableStream };
-        }
-      ).child.stderr.on("data", (data: Buffer) => {
+      engineChild(service.core!.client).stderr.on("data", (data: Buffer) => {
         diagnostics += data.toString("latin1");
       });
       return service;

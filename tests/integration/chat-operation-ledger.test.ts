@@ -30,6 +30,7 @@ import type {
 } from "../../src/apps/desktop/chatgpt/record";
 import type { BuildIdentity } from "../../src/pkg/build-info/identity";
 import { scriptedChatgptPorts } from "../support/chatgpt-configuration-ports";
+import { engineChild } from "../support/engine-child";
 
 // The desktop's ledger side over the real host, pipes and Go process, with a
 // process per start and disposable state. No Electron, provider or profile.
@@ -652,13 +653,9 @@ async function lostBeforeTheRecord(at: Profile): Promise<string> {
     await converses(ledger, host, at, owner, older);
     done(await attach(host, at, operationId));
     expect(done(await submit(host, operationId)).granted).toBe(true);
-    const core = host as unknown as {
-      client: { child: { kill(signal: string): void; once: Function } };
-    };
-    const gone = new Promise((resolve) =>
-      core.client.child.once("exit", resolve),
-    );
-    core.client.child.kill("SIGKILL");
+    const child = engineChild(host["client"]);
+    const gone = new Promise((resolve) => child.once("exit", resolve));
+    child.kill("SIGKILL");
     await gone;
     killed = true;
   }).catch((error: unknown) => {

@@ -56,12 +56,6 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-afterEach(() => {
-  vi.restoreAllMocks();
-  vi.clearAllMocks();
-  vi.useRealTimers();
-});
-
 describe("inherited Shell startup metadata", () => {
   function setup(pipe: Writable = new PassThrough()) {
     const f = fixture();

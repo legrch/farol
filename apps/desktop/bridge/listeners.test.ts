@@ -90,12 +90,6 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-afterEach(() => {
-  vi.restoreAllMocks();
-  vi.clearAllMocks();
-  vi.useRealTimers();
-});
-
 describe("the loss of the backend", () => {
   it("is told in the tick it is noticed, long before the end of the child", async () => {
     const f = await connected();

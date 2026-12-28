@@ -91,12 +91,6 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-afterEach(() => {
-  vi.restoreAllMocks();
-  vi.clearAllMocks();
-  vi.useRealTimers();
-});
-
 describe("response correlation evidence", () => {
   const read = "task.registry.read";
   function expectFailure(

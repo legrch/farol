@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { behindSaveMillis } from "./call.ts";
 import { Client } from "./client.ts";
 import { Decoder, frame } from "./frame.ts";
+import { Ending } from "./ending.ts";
 import type { NativeCoreLaunch } from "./launch.ts";
 import type { BackendLifecycleObservation } from "./lifecycle.ts";
 import { spawnCore } from "./spawn.ts";
@@ -137,14 +138,8 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-afterEach(() => {
-  vi.restoreAllMocks();
-  vi.clearAllMocks();
-  vi.useRealTimers();
-});
-
 describe("what the end of a connection leaves", () => {
-  it("tells the loss first, then why, then each request, and then closes the pipe", async () => {
+  it("tells the loss first, then why, and closes the pipe in the same tick", async () => {
     const order: string[] = [];
     const f = await connected({}, ({ event }) => order.push(event));
     const end = f.child.stdin.end.bind(f.child.stdin);
@@ -223,6 +218,40 @@ describe("what the end of a connection leaves", () => {
     expect(f.child.stdin.writableEnded).toBe(false);
     expect(f.child.kill).not.toHaveBeenCalled();
     expect(f.client.cleanupState).toBe("none");
+  });
+
+  it("refuses to end the start of a child that is not its own", async () => {
+    const f = await connected({}, undefined, false);
+    await expect(f.client.abandon()).rejects.toMatchObject({
+      state: "refused",
+      code: "backend_child_not_owned",
+    });
+    expect(f.child.kill).not.toHaveBeenCalled();
+    expect(f.client.verifiedContext).toBeDefined();
+    await f.client.close();
+  });
+
+  it("tells the loss before the requests end, and lets go of the child after both", () => {
+    const order: string[] = [];
+    const said = (what: string) => () => void order.push(what);
+    const { child } = fixture(false);
+    const ending = new Ending({
+      child: child as unknown as ChildProcessWithoutNullStreams,
+      owned: false,
+      connected: () => true,
+      calls: { size: 1, end: said("requests") },
+      listeners: {
+        tellLost: said("lost"),
+        tellEnded: said("ended"),
+        forgetEvents: said("events"),
+      },
+      pipe: { detach: said("pipe") },
+      identity: undefined,
+      observed: ({ event }) => order.push(event),
+    });
+    ending.fail("transport_failed");
+    ending.fail("transport_failed");
+    expect(order).toEqual(["lost", "failure", "requests", "pipe", "events"]);
   });
 });
 
