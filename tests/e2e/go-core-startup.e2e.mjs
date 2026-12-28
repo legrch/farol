@@ -682,7 +682,12 @@ async function attest(selected) {
         ? [
             // Type-only renderer/contract.ts is erased, not a runtime input.
             // The exact whole-source tree check above still binds its bytes.
-            "src/ui/renderer/direct.tsx",
+            "apps/desktop/renderer/chat/direct/direct.tsx",
+            "apps/desktop/renderer/chat/direct/model.ts",
+            "apps/desktop/renderer/chat/direct/inspect.ts",
+            "apps/desktop/renderer/chat/direct/start.ts",
+            "apps/desktop/renderer/chat/direct/words.ts",
+
             "apps/desktop/renderer/chat/conversation/draft.ts",
             "src/ui/renderer/shell.tsx",
             "src/pkg/product-settings/contract.ts",

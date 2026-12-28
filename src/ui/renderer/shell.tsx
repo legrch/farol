@@ -23,7 +23,7 @@ import { TaskEditor } from "./task";
 import { Home } from "../../../apps/desktop/renderer/pages/home/home";
 import { DeepTestPrompt } from "./deep";
 import { Setup } from "../../../apps/desktop/renderer/pages/setup/setup";
-import { ChatDirect } from "./direct";
+import { ChatDirect } from "../../../apps/desktop/renderer/chat/direct/direct";
 import { ChatReadonly } from "./readonly";
 import { RetiredReplies } from "../../../apps/desktop/renderer/chat/archive/retired";
 import { SavedAnswers } from "../../../apps/desktop/renderer/chat/history/saved";
