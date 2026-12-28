@@ -1,13 +1,14 @@
 package check
 
 import (
+	"context"
 	"errors"
 	"testing"
 
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
-// pipeCheckFailures are the owner failures the connection-check outcome maps,
+// pipeCheckFailures are the owner failures the connection-check refusal maps,
 // with the outcome each one reaches. The classification order is observable:
 // a refusal wins over an unknown outcome and an unrecorded Send over a plain
 // unknown. An unclassified failure is passed through.
@@ -30,7 +31,7 @@ func pipeCheckFailures(method, op, body string, onlyUnknown bool) []hostPipeCase
 	)
 }
 
-func TestOutcomeMapsTheClosedConnectionCheckClasses(t *testing.T) {
+func TestRefusalMapsTheClosedConnectionCheckClasses(t *testing.T) {
 	for _, c := range []struct {
 		name         string
 		err          error
@@ -52,18 +53,24 @@ func TestOutcomeMapsTheClosedConnectionCheckClasses(t *testing.T) {
 		{"unrecorded-wins-over-unknown", errors.Join(domain.ErrSendUnrecorded, domain.ErrUnknown), "unknown", pipeCheckUnrecorded},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			out, err := outcome(nil, c.err)
+			out, err := refusal(c.err)
 			if err != nil || out == nil || out.Status != c.status || out.Code != c.code || out.Data != nil {
 				t.Fatalf("wrong outcome: %#v %v", out, err)
 			}
 		})
 	}
 	failure := errors.New("journal write failed")
-	if out, err := outcome(nil, failure); out != nil || err != failure {
+	if out, err := refusal(failure); out != nil || err != failure {
 		t.Fatalf("an unclassified failure was not passed through: %#v %v", out, err)
 	}
-	out, err := outcome(map[string]int{"n": 1}, nil)
-	if err != nil || out == nil || out.Status != "ok" || string(out.Data) != `{"n":1}` {
-		t.Fatalf("a result was not published: %#v %v", out, err)
+	out, err := refusal(errRequest)
+	if err != nil || out == nil || out.Status != "refused" || out.Code != pipeInvalid {
+		t.Fatalf("a request a method refuses: %#v %v", out, err)
+	}
+}
+
+func TestAnEndedCallDidNothing(t *testing.T) {
+	if !errors.Is(ended(&struct{}{}), context.Canceled) {
+		t.Fatal("not a cancelled call")
 	}
 }

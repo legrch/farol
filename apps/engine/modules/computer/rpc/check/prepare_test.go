@@ -39,9 +39,9 @@ func prepareCases() []hostPipeCase {
 			entry: domain.Entry{Request: domain.Request{OperationID: pipeParent}, Phase: domain.Prepared, Scope: over("ws-chosen")},
 			want: ok(`{"operationId":"` + pipeParent + `","phase":"prepared","mode":"status","checkId":"` + pipeCheckID + `","workspaceId":"ws-chosen","prompt":"the prompt","promptDigest":"` + pipeDigest("2") +
 				`","scopeDigest":"` + pipeDigest("1") + `","documentDigest":"` + pipeDigest("e") + `"}`)},
-		hostPipeCase{name: "prepare/without-check-id", method: prepare, operationID: pipeOp, body: body, prompt: "",
+		hostPipeCase{name: "prepare/without-check-id", method: prepare, operationID: pipeOp, body: body, prompt: "the prompt",
 			entry: domain.Entry{Request: domain.Request{OperationID: pipeParent}, Phase: domain.Prepared, Scope: pipeCheckScope("")},
-			want: ok(`{"operationId":"` + pipeParent + `","phase":"prepared","mode":"status","prompt":"","promptDigest":"` + pipeDigest("2") +
+			want: ok(`{"operationId":"` + pipeParent + `","phase":"prepared","mode":"status","prompt":"the prompt","promptDigest":"` + pipeDigest("2") +
 				`","scopeDigest":"` + pipeDigest("1") + `","documentDigest":"` + pipeDigest("e") + `"}`)},
 		hostPipeCase{name: "prepare/body-identity-is-this-request", method: prepare, operationID: pipeParent, body: body,
 			want: hostPipeWant{status: "refused", code: pipeInvalid}},

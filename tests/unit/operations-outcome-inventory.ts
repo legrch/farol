@@ -105,7 +105,7 @@ export function declaredOperationOutcomes(): Map<string, Set<string>> {
   for (const file of [
     // New trusted Go ingress owners return lower-case outcome codes that
     // cannot be discovered from the module-domain error constants alone.
-    "apps/engine/modules/computer/desktop/check/outcome.go",
+    "apps/engine/modules/computer/rpc/check/refusal.go",
   ])
     sources.add(file);
   for (const file of sources) {
@@ -123,7 +123,7 @@ export function declaredOperationOutcomes(): Map<string, Set<string>> {
       const uncommented = source.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/gu, "");
       // The public Go desktop.Outcome.Code field includes lower-case codes.
       // Scan that exact result field, not arbitrary strings or comments.
-      if (file === "apps/engine/modules/computer/desktop/check/outcome.go") {
+      if (file === "apps/engine/modules/computer/rpc/check/refusal.go") {
         for (const match of uncommented.matchAll(/\bCode\s*:\s*"([^"\n]+)"/gu))
           add(match[1]!, file);
       }

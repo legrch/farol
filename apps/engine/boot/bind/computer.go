@@ -4,7 +4,9 @@ import (
 	"context"
 
 	"connectrpc.com/connect/v2"
+	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 	custodyapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
+	checkrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/check"
 	custodyrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/custody"
 	evidencerpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/evidence"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
@@ -42,6 +44,23 @@ func Custody(custody *custodyapp.Service, state func(context.Context) (wire.Sett
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{envelope.When(custody != nil, func() map[string]envelope.Method { return custodyrpc.Methods(opened, claim) })}
+		},
+	}
+}
+
+// Check is the explicit connection check. A launch without its store has it all
+// the same and refuses every request as store-unavailable.
+func Check(owner *connectorsvc.ConnectionCheckOwner) invocation.Group {
+	return invocation.Group{
+		Register: func(server *connect.Server) { checkrpc.ForOwner(owner).Register(server) },
+		Procedures: []string{
+			computerv1connect.CheckServiceClaimProcedure,
+			computerv1connect.CheckServicePrepareProcedure,
+			computerv1connect.CheckServiceAdvanceProcedure,
+			computerv1connect.CheckServiceObserveProcedure,
+		},
+		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
+			return []map[string]envelope.Method{checkrpc.Methods(opened)}
 		},
 	}
 }

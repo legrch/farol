@@ -1,16 +1,18 @@
 package check
 
 import (
+	"errors"
 	"testing"
 
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	computerv1 "github.com/legrch/farol/gen/computer/v1"
 )
 
 func pipeCheckAdvanceBody(op, stage string) string {
 	return `{"operationId":"` + op + `","stage":"` + stage + `"}`
 }
 
-func transitionCases() []hostPipeCase {
+func advanceCases() []hostPipeCase {
 	ok := func(data string) hostPipeWant { return hostPipeWant{status: "ok", data: data} }
 	var cases []hostPipeCase
 
@@ -32,8 +34,8 @@ func transitionCases() []hostPipeCase {
 			entry: pipeCheckEntry(domain.OutcomeUnknown, pipeCheckScope(pipeCheckID)),
 			want:  ok(`{"operationId":"` + pipeParent + `","phase":"outcome_unknown","sendAuthorized":false}`)},
 		hostPipeCase{name: "advance/confirm", method: advance, operationID: pipeOp, body: pipeCheckAdvanceBody(pipeParent, "confirm"), observed: &sent,
-			entry: domain.Entry{Request: domain.Request{OperationID: pipeParent}, Phase: domain.Verified, Scope: pipeCheckScope(pipeCheckID), Receipt: &domain.Receipt{CheckID: pipeCheckID, Kind: "status", Digest: "receipt-digest"}},
-			want:  ok(`{"operationId":"` + pipeParent + `","phase":"verified","sendAuthorized":false,"receiptDigest":"receipt-digest"}`)},
+			entry: domain.Entry{Request: domain.Request{OperationID: pipeParent}, Phase: domain.Verified, Scope: pipeCheckScope(pipeCheckID), Receipt: &domain.Receipt{CheckID: pipeCheckID, Kind: "status", Digest: pipeDigest("f")}},
+			want:  ok(`{"operationId":"` + pipeParent + `","phase":"verified","sendAuthorized":false,"receiptDigest":"` + pipeDigest("f") + `"}`)},
 		hostPipeCase{name: "advance/refuse", method: advance, operationID: pipeOp, body: pipeCheckAdvanceBody(pipeParent, "refuse"),
 			entry: pipeCheckEntry(domain.RefusedBeforeSend, nil),
 			want:  ok(`{"operationId":"` + pipeParent + `","phase":"refused_before_send","sendAuthorized":false}`)},
@@ -58,15 +60,15 @@ func transitionCases() []hostPipeCase {
 	return cases
 }
 
-func TestTransition(t *testing.T) {
-	for _, c := range transitionCases() {
+func TestAdvance(t *testing.T) {
+	for _, c := range advanceCases() {
 		t.Run(c.method+"/"+c.name, func(t *testing.T) { runHostPipeCase(t, c) })
 	}
 }
 
 // Each stage reaches exactly one owner step for the attempt the body names,
 // and only the dispatch stage can authorize a Send.
-func TestTransitionStagesReachTheirOwnStep(t *testing.T) {
+func TestAdvanceStagesReachTheirOwnStep(t *testing.T) {
 	entry := pipeCheckEntry(domain.SendAcknowledged, pipeCheckScope(pipeCheckID))
 	for _, c := range []struct {
 		stage      string
@@ -86,5 +88,14 @@ func TestTransitionStagesReachTheirOwnStep(t *testing.T) {
 				t.Fatalf("stage reached the wrong owner step: %+v", owner.steps)
 			}
 		})
+	}
+}
+
+// A stage outside the five is refused by the method itself, before any owner.
+func TestAdvanceRefusesAnUnknownStage(t *testing.T) {
+	owner := &fakeOwner{c: &hostPipeCase{}}
+	out, err := New(owner).Advance(t.Context(), &computerv1.CheckAdvanceRequest{OperationId: pipeParent, Stage: "send"})
+	if out != nil || !errors.Is(err, errRequest) || len(owner.steps) != 0 {
+		t.Fatalf("an unknown stage was taken: %#v %v", out, err)
 	}
 }

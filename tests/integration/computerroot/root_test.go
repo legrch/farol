@@ -12,8 +12,10 @@ package computerroot_test
 import (
 	"cmp"
 	"context"
+	"maps"
 	"sync"
 
+	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/boot/container"
 	computerport "github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
@@ -29,6 +31,7 @@ import (
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/invocation"
 )
 
 // ComputerIngress is the root as these tests hold it: the four locks its owners
@@ -106,7 +109,15 @@ func (s *ComputerIngress) selfTest(connector *connectordesktop.Connector) selfte
 }
 
 func (s *ComputerIngress) Methods() map[string]envelope.Method {
-	return container.ComputerMethods(s.shared(), s.root, s.route, s.typed, nil)
+	// The check is a typed group of its own, here with the owner boot has not
+	// assigned yet.
+	checks, err := invocation.Open(bind.Check(nil))
+	if err != nil {
+		panic(err)
+	}
+	methods := container.ComputerMethods(s.shared(), s.root, s.route, s.typed)
+	maps.Copy(methods, checks)
+	return methods
 }
 
 // settingsMutations is the mutation owner of computer; no computer has no root.

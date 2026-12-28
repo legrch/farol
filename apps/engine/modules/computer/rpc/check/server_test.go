@@ -6,16 +6,23 @@ import (
 	"strings"
 	"testing"
 
+	"connectrpc.com/connect/v2"
 	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
+	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/invocation"
+	"github.com/legrch/netgex/rpc"
 )
 
 // The cases of every file in this package were taken from the behavior of the
 // trusted host-pipe methods before they left boot, and the expected bytes must
 // not change. Each request goes through the registered handler of an Adapter
-// over a fake Owner, which reports the scripted failure or entry.
+// over a fake Owner, which reports the scripted failure or entry. The methods
+// are opened as boot does.
 const (
 	pipeOp      = "11111111-1111-4111-8111-111111111111"
 	pipeParent  = "66666666-6666-4666-8666-666666666666"
@@ -113,16 +120,32 @@ func (o *fakeOwner) ReceiptAvailable(_ context.Context, id string) bool {
 	return o.c.available
 }
 
+// procedures are what boot opens.
+var procedures = []string{computerv1connect.CheckServiceClaimProcedure, computerv1connect.CheckServicePrepareProcedure,
+	computerv1connect.CheckServiceAdvanceProcedure, computerv1connect.CheckServiceObserveProcedure}
+
+// methodsOf are the desktop methods of server.
+func methodsOf(t *testing.T, server *Server) map[string]envelope.Method {
+	t.Helper()
+	registry := connect.NewServer()
+	server.Register(registry)
+	opened, err := rpc.Bind(registry, invocation.Name, procedures...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return Methods(opened)
+}
+
 // runHostPipeCase sends the case through the registered handler and checks its
 // exact result.
 func runHostPipeCase(t *testing.T, c hostPipeCase) *fakeOwner {
 	t.Helper()
 	owner := &fakeOwner{c: &c}
-	adapter := New(owner)
+	server := New(owner)
 	if c.noOwner {
-		adapter = New(nil)
+		server = New(nil)
 	}
-	method, ok := adapter.Methods()[c.method]
+	method, ok := methodsOf(t, server)[c.method]
 	if !ok {
 		t.Fatalf("%s is not registered", c.method)
 	}
@@ -185,14 +208,36 @@ func pipeCheckEntry(phase domain.Phase, scope *domain.Scope) domain.Entry {
 }
 
 func TestMethodsNameTheFourSerializedCheckOperations(t *testing.T) {
-	methods := New(nil).Methods()
+	methods := methodsOf(t, New(nil))
 	if len(methods) != 4 {
 		t.Fatalf("unexpected method set: %d", len(methods))
 	}
 	for _, name := range []string{"computer.check.claim", "computer.check.prepare", "computer.check.advance", "computer.check.observe"} {
-		if method, ok := methods[name]; !ok || method.Handle == nil || method.Concurrent {
+		method, ok := methods[name]
+		if !ok || method.Handle == nil || method.Concurrent || wire.RequiresOperationID(name) != (name != "computer.check.observe") {
 			t.Fatalf("%s is not registered as a serialized method: %+v", name, method)
 		}
+	}
+}
+
+func TestACallerThatLeftReachesNoOwner(t *testing.T) {
+	owner := &fakeOwner{c: &hostPipeCase{}}
+	methods := methodsOf(t, New(owner))
+	gone, leave := context.WithCancel(t.Context())
+	leave()
+	for _, c := range []struct{ method, op, body string }{
+		{"computer.check.claim", pipeOp, pipeCheckClaimBody(pipeOp)},
+		{"computer.check.prepare", pipeOp, pipeCheckPrepareBody(pipeParent)},
+		{"computer.check.advance", pipeOp, pipeCheckAdvanceBody(pipeParent, "dispatch")},
+		{"computer.check.observe", "", `{"operationId":"` + pipeParent + `"}`},
+	} {
+		out, err := methods[c.method].Handle(gone, envelope.Request{OperationID: c.op, Body: []byte(c.body)})
+		if out != nil || !errors.Is(err, context.Canceled) {
+			t.Fatalf("%s: %#v %v", c.method, out, err)
+		}
+	}
+	if owner.claimedID != "" || owner.preparedID != "" || len(owner.steps) != 0 {
+		t.Fatalf("an owner was reached: %+v", owner)
 	}
 }
 
@@ -214,7 +259,7 @@ func TestForOwnerKeepsANilConcreteOwnerAbsent(t *testing.T) {
 		{"computer.check.advance", pipeOp, pipeCheckAdvanceBody(pipeParent, "dispatch")},
 		{"computer.check.observe", "", `{"operationId":"` + pipeParent + `"}`},
 	} {
-		out, err := ForOwner(unset).Methods()[c.method].Handle(context.Background(), envelope.Request{OperationID: c.op, Body: []byte(c.body)})
+		out, err := methodsOf(t, ForOwner(unset))[c.method].Handle(context.Background(), envelope.Request{OperationID: c.op, Body: []byte(c.body)})
 		var failure *workspacect.Failure
 		if out != nil || !errors.As(err, &failure) || failure.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" {
 			t.Fatalf("%s reached a nil owner: %#v %v", c.method, out, err)
@@ -228,20 +273,19 @@ func TestForOwnerServesAnAssignedConcreteOwner(t *testing.T) {
 		t.Fatal("an assigned owner was dropped")
 	}
 	// An unconfigured owner refuses every operation as a check, not as an
-	// unavailable store: the adapter reached it.
-	out, err := ForOwner(owner).Methods()["computer.check.observe"].Handle(context.Background(),
+	// unavailable store: the server reached it.
+	out, err := methodsOf(t, ForOwner(owner))["computer.check.observe"].Handle(context.Background(),
 		envelope.Request{Body: []byte(`{"operationId":"` + pipeParent + `"}`)})
 	if err != nil || out == nil || out.Status != "refused" || out.Code != pipeCheckRefused {
 		t.Fatalf("the assigned owner was not consulted: %#v %v", out, err)
 	}
 }
 
-func TestNilAdapterReportsTheStoreUnavailable(t *testing.T) {
-	var adapter *Adapter
-	out, err := adapter.Methods()["computer.check.observe"].Handle(context.Background(),
-		envelope.Request{Body: []byte(`{"operationId":"` + pipeParent + `"}`)})
+func TestNilServerReportsTheStoreUnavailable(t *testing.T) {
+	var server *Server
+	out, err := server.Observe(context.Background(), &computerv1.CheckObserveRequest{OperationId: pipeParent})
 	var failure *workspacect.Failure
 	if out != nil || !errors.As(err, &failure) || failure.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" {
-		t.Fatalf("a nil adapter reached an owner: %#v %v", out, err)
+		t.Fatalf("a nil server reached an owner: %#v %v", out, err)
 	}
 }

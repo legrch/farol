@@ -24,7 +24,6 @@ import (
 	connectionct "github.com/legrch/farol/apps/engine/modules/computer/contracts/connection"
 	publicationct "github.com/legrch/farol/apps/engine/modules/computer/contracts/publication"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
-	"github.com/legrch/farol/apps/engine/modules/computer/desktop/check"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	hostdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/host"
 	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
@@ -303,17 +302,16 @@ func ComputerIntents(held rootinfra.Root, root *publication.Service) (*intentsvc
 
 // Methods registers everything once before Server.New copies the registry.
 func (s *ComputerIngress) Methods() map[string]envelope.Method {
-	return ComputerMethods(s.held, s.root, s.route, s.typed, s.checkOwner)
+	return ComputerMethods(s.held, s.root, s.route, s.typed)
 }
 
-// ComputerMethods is the closed Settings-read surface of a root, its connection
-// check and the calls of its admitted route. An approval is published and
+// ComputerMethods is the closed Settings-read surface of a root and the calls
+// of its admitted route. An approval is published and
 // withdrawn in process only, by the settings' writer. The holder selects only a
 // route minted by this root's known publication+actual admission; body IDs and
 // the presence of a registered read capability create no authority.
-func ComputerMethods(held rootinfra.Root, root *publication.Service, route *connectordesktop.Holder, typed connectordesktop.Typed, checks *connectorsvc.ConnectionCheckOwner) map[string]envelope.Method {
+func ComputerMethods(held rootinfra.Root, root *publication.Service, route *connectordesktop.Holder, typed connectordesktop.Typed) map[string]envelope.Method {
 	methods := SettingsReads(held, root).Methods()
-	maps.Copy(methods, check.ForOwner(checks).Methods())
 	maps.Copy(methods, connectordesktop.Selected(peerOf(held), typed, route.Selected))
 	return methods
 }

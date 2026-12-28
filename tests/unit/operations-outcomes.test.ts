@@ -337,7 +337,7 @@ it("maps every declared TS contract/producer code and Go result kind exactly onc
     "apps/engine/modules/computer/app/services/process/control.go",
   );
   expect(declared.get("computer_connection_check_unknown")).toContain(
-    "apps/engine/modules/computer/desktop/check/outcome.go",
+    "apps/engine/modules/computer/rpc/check/refusal.go",
   );
   expect(declared.get("CHATGPT_CONVERSATION_UNCONFIRMED")).toContain(
     "src/pkg/product-settings/result.ts",

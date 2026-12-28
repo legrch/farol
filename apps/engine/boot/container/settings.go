@@ -365,6 +365,7 @@ func (r *nativeRuntime) typed() (map[string]envelope.Method, error) {
 		}),
 		bind.Route(r.codexRoute, claim),
 		bind.Registry(r.liveTasks),
+		bind.Check(r.ingress.checkOwner),
 		// A launch without a settings document has no owner of the key either.
 		bind.Custody(r.custody, func(ctx context.Context) (wire.SettingsDocumentState, error) { return r.document.Shown(ctx) }, claim),
 		bind.Support(evidencerpc.Where(r.document != nil && r.support != nil, r.support), claim),
