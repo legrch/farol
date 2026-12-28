@@ -1,16 +1,12 @@
 import type { BrowserWindow, MessageBoxOptions } from "electron";
 import type { ChatGptRoute } from "../chatgpt/route";
-import {
-  currentConnectorAttachment,
-  type waitForConnectorAppReceipt,
-} from "./wait";
+import { currentConnectorAttachment } from "./wait";
 import { pageRefusal } from "./connection";
 import type {
   confirmSeparateAppVerificationAttempt,
   SeparateAppVerification,
 } from "./attempt";
 import type { connectorVerificationProof } from "./proof";
-import { unrecordedEffect } from "./unrecorded";
 import type { ProductConfigurationService } from "../configuration/product";
 import type { SecureMcpConnectorRuntime } from "./remote";
 import { channels } from "../ipc/channels";
@@ -30,6 +26,7 @@ import type { DesktopAdmission } from "../host/admission";
 import {
   connectorAppBinding,
   connectorAppScope,
+  connectorAttached,
   type ConnectorAppVerificationBinding,
   type createConnectorCheck,
 } from "./check";
@@ -43,16 +40,14 @@ import type { connectorSupervisor } from "./supervisor";
 // routes before its first await, asks Go whether it may begin and after each
 // long wait whether it may go on, claims Go's one Send of the challenge before
 // it sends, and sends at most one ChatGPT message, with Go's text. A refusal
-// before that claim sends nothing, and a lost reply is observed again from its
-// original receipt, never sent a second time.
+// before that claim sends nothing. After it Go waits for the receipt and records
+// it, asked once; nothing is sent a second time.
 
 type Supervisor = ReturnType<typeof connectorSupervisor>;
 type Check = ReturnType<typeof createConnectorCheck>;
 
 // How long a page's refusal waits for Go to say whether the settings moved.
 const questionMillis = 2_000;
-// The polls for a receipt between two such questions.
-const questionPolls = 5;
 
 // The answer to a question that only names a refusal better: none in time is no.
 function soon(question: Promise<boolean>): Promise<boolean> {
@@ -85,7 +80,7 @@ function separateScope(
 export type ConnectorVerifyPorts = Readonly<{
   configuration: () => Pick<
     ProductConfigurationService,
-    "snapshot" | "custody"
+    "snapshot" | "custody" | "confirm"
   > | null;
   chatGptRoute: () => ChatGptRoute | null;
   secureMcpConnectorRuntime: () => SecureMcpConnectorRuntime | null;
@@ -109,16 +104,12 @@ export type ConnectorVerifyPorts = Readonly<{
     window: BrowserWindow,
     options: MessageBoxOptions,
   ) => Promise<Readonly<{ response: number }>>;
-  connectorCheck: () => Pick<
-    Check,
-    "testConnectionCommand" | "checkSecureMcpAttachment"
-  >;
+  connectorCheck: () => Pick<Check, "testConnectionCommand">;
   connectorConnection: Pick<Supervisor["connectorConnection"], "sample">;
   currentConnectionStatus: Supervisor["currentConnectionStatus"];
   connectorVerificationProof: typeof connectorVerificationProof;
   confirmSeparateAppVerificationAttempt: typeof confirmSeparateAppVerificationAttempt;
   prepareConnectorCheckDocument: typeof prepareConnectorCheckDocument;
-  waitForConnectorAppReceipt: typeof waitForConnectorAppReceipt;
 }>;
 
 export function createConnectorVerify(ports: ConnectorVerifyPorts) {
@@ -143,7 +134,6 @@ export function createConnectorVerify(ports: ConnectorVerifyPorts) {
     connectorVerificationProof,
     confirmSeparateAppVerificationAttempt,
     prepareConnectorCheckDocument,
-    waitForConnectorAppReceipt,
   } = ports;
 
   // Whether Go says that the settings moved from under a check. The question
@@ -491,73 +481,21 @@ export function createConnectorVerify(ports: ConnectorVerifyPorts) {
       }
     }
     // From here on something may have been sent, and it is never sent again: no
-    // refusal is said any more, only a recorded proof or an unknown outcome.
-    type ReceiptProbe = Readonly<
-      | { state: "changed" }
-      | {
-          state: "receipt";
-          challengeSha256: string;
-          workspaceId: string | null;
-        }
-    >;
-    const own = (
-      proof: { challengeSha256: string },
-      workspace: string | null,
-    ) =>
-      proof.challengeSha256 === expectedBinding.challengeSha256 &&
-      workspace === expectedBinding.workspaceId;
-    // Go is asked beside the polls and never delays one: at the first without
-    // this receipt, and after a few more, one question at a time.
-    let polls = 0;
-    let asking = false;
-    let moved = false;
-    let observed: ReceiptProbe | null = null;
-    try {
-      observed = await waitForConnectorAppReceipt<ReceiptProbe>(
-        async () => {
-          if (moved || desktopGoCore() !== verificationCore)
-            return { state: "changed" };
-          const state =
-            await verificationCore.observeComputerConnectorVerification();
-          const proof = connectorVerificationProof(state);
-          if (
-            !(proof && own(proof.receipt, proof.workspaceId)) &&
-            !asking &&
-            polls++ % questionPolls === 0
-          ) {
-            asking = true;
-            void settingsMoved(expectedBinding).then((answer) => {
-              moved = answer;
-              asking = false;
-            });
-          }
-          if (!proof) return null;
-          return {
-            state: "receipt",
-            challengeSha256: proof.receipt.challengeSha256,
-            workspaceId: proof.workspaceId,
-          };
-        },
-        (probe) => probe.state === "changed" || own(probe, probe.workspaceId),
-      );
-    } catch {
-      // A wait that cannot be read saw no receipt.
+    // refusal is said any more, only a recorded proof or an unknown outcome. Go
+    // waits for the proof and judges it with the settings, asked once: what a
+    // lost answer or a replaced Go leaves is not known.
+    if (desktopGoCore() === verificationCore) {
+      try {
+        const { result, answer } = await configuration()!.confirm({
+          scope: connectorAppScope(expectedBinding),
+        });
+        if (!result.ok) return configurationFailure(result.error);
+        if (answer.evidence) return connectorAttached(result, answer.evidence);
+      } catch {
+        // The answer is lost.
+      }
     }
-    if (observed?.state === "changed")
-      return configurationFailure("CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN");
-    // Go judges the settings and the proof together, also where no receipt was
-    // seen. A record that may have been written keeps its own unknown code.
-    const recorded = await connectorCheck().checkSecureMcpAttachment(
-      expectedBinding.workspaceId,
-      expectedBinding,
-    );
-    if (recorded.ok) return recorded;
-    return configurationFailure(
-      unrecordedEffect(
-        recorded.error,
-        "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN",
-      ),
-    );
+    return configurationFailure("CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN");
   }
   return { verifySecureMcpApp };
 }

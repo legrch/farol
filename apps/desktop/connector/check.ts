@@ -20,7 +20,10 @@ import {
   type ConnectionCheckCommandResult,
   type ExplicitConnectionCheck,
 } from "./connection";
-import type { ComputerCustodyScope } from "../bridge/wire";
+import type {
+  ComputerCustodyEvidence,
+  ComputerCustodyScope,
+} from "../bridge/wire";
 import type { DesktopGoCore } from "../core/host";
 import type { DesktopAdmission } from "../host/admission";
 import type { connectorSupervisor } from "./supervisor";
@@ -75,6 +78,24 @@ export function connectorAppBinding(
     workspaceId: scope.workspaceId ?? null,
     ...(scope.appName === undefined ? {} : { appName: scope.appName }),
   };
+}
+
+// The attachment that Go recorded, as the window is told of it.
+export function connectorAttached(
+  result: ProductConfigurationResult,
+  attached: ComputerCustodyEvidence,
+): ProductConfigurationResult {
+  return ProductConfigurationResultSchema.parse({
+    ...result,
+    evidence: {
+      kind: "connector.attachment",
+      runtimeGeneration: attached.runtimeGeneration,
+      computerGeneration: Number(attached.computerGeneration),
+      workspaceId: attached.workspaceId ?? null,
+      challengeSha256: attached.challengeSha256,
+      receiptSha256: attached.receiptSha256,
+    },
+  });
 }
 
 // `workspaceId` is the strict selection unless the caller names a folder: only
@@ -206,17 +227,7 @@ export function createConnectorCheck(ports: ConnectorCheckPorts) {
     if (!result.ok) return ProductConfigurationResultSchema.parse(result);
     const attached = answer.evidence;
     if (!attached) return configurationFailure("CONNECTOR_ATTACHMENT_INVALID");
-    return ProductConfigurationResultSchema.parse({
-      ...result,
-      evidence: {
-        kind: "connector.attachment",
-        runtimeGeneration: attached.runtimeGeneration,
-        computerGeneration: Number(attached.computerGeneration),
-        workspaceId: attached.workspaceId ?? null,
-        challengeSha256: attached.challengeSha256,
-        receiptSha256: attached.receiptSha256,
-      },
-    });
+    return connectorAttached(result, attached);
   }
 
   // Explicit connection checks and already-attached Setup verification share the
