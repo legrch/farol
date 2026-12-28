@@ -1,0 +1,152 @@
+syntax = "proto3";
+
+package farol.computer.v1;
+
+import "computer/v1/workspace.proto";
+import "method/v1/name.proto";
+
+option go_package = "github.com/legrch/farol/gen/computer/v1;computerv1";
+
+// The operations log of one running core. It is served on the desktop's own pipe
+// and, in part, to the MCP process attached to a connector slot. That one writes
+// its own entries, is told the workspace names and looks one diagnostic up; it
+// never reads the log, and its flush ends nothing.
+//
+// api/desktop/v1/schema.json decides which bodies are admitted. A message has
+// the name of its shape there and the same JSON fields, save told, which the
+// core sets. Events, entries and counts are JSON as the log spells them.
+//
+// The calls are served beside each other: the log orders them itself. None waits
+// longer than ten seconds. One that is given up is unknown, and until its work
+// ends the others are unavailable.
+service AuditService {
+  // Makes a row of each event and stores it, once.
+  rpc Append(OperationLogAppendRequest) returns (OperationLogAppendResponse) {
+    option (farol.method.v1.outer_name) = "operation.log.append";
+  }
+  // Takes the owner's workspace names, or answers the current ones.
+  rpc Label(OperationLogLabelsRequest) returns (OperationLogLabelsResponse) {
+    option (farol.method.v1.outer_name) = "operation.log.labels";
+  }
+  // Answers one page of the retained log.
+  rpc Snapshot(OperationLogSnapshotRequest) returns (OperationLogSnapshotResponse) {
+    option (farol.method.v1.outer_name) = "operation.log.snapshot";
+  }
+  // Writes the notice of each command an earlier run left under way, once.
+  rpc Notice(OperationLogInterruptedRequest) returns (OperationLogInterruptedResponse) {
+    option (farol.method.v1.outer_name) = "operation.log.interrupted";
+  }
+  // Stores a writer's last counts. The desktop's closing flush also ends the
+  // log's background work first and begins the record of the core's stop.
+  rpc Flush(OperationLogFlushRequest) returns (OperationLogFlushResponse) {
+    option (farol.method.v1.outer_name) = "operation.log.flush";
+  }
+  // Finds one retained read diagnostic under the caller's current authority over
+  // the path. No file is opened.
+  rpc Lookup(OperationLogLookupRequest) returns (OperationLogLookupResponse) {
+    option (farol.method.v1.outer_name) = "operation.log.lookup";
+  }
+}
+
+message OperationLogItem {
+  // Absent where the operation named no workspace.
+  optional string workspace_id = 1;
+  bytes event = 2;
+}
+
+message OperationLogAppendRequest {
+  // The name the sender records under.
+  string writer = 1;
+  // The sender's own counts, where they changed.
+  optional bytes diagnostics = 2;
+  // At most 64.
+  repeated OperationLogItem entries = 3;
+}
+
+message OperationLogAppendResponse {
+  // What became of each item: kept, refused or unknown.
+  repeated string entries = 1;
+  // The counts were stored, or none were sent.
+  bool saved = 2;
+}
+
+message OperationLogWorkspace {
+  string id = 1;
+  string label = 2;
+}
+
+message OperationLogLabelsRequest {
+  // At most 128. They replace the names the log has.
+  repeated OperationLogWorkspace workspaces = 1;
+  // Workspaces were named, if only none: without it the log keeps its names.
+  bool told = 2;
+}
+
+message OperationLogLabelsResponse {
+  repeated OperationLogWorkspace workspaces = 1;
+  // The names that were told are on disk.
+  bool saved = 2;
+}
+
+message OperationLogSnapshotRequest {
+  string writer = 1;
+  // The revision the reader holds.
+  optional string known = 2;
+  // Where the next page of the answer before begins.
+  optional string cursor = 3;
+}
+
+message OperationLogSnapshotResponse {
+  string revision = 1;
+  // The digest of the workspace names the entries were resolved under.
+  string names = 2;
+  // The reader's revision is the current one, and no entry is sent.
+  bool unchanged = 3;
+  // The revision that entries is a difference to.
+  optional string since = 4;
+  // A list: entries, oldest first, and in a difference also [from,count] for a
+  // run of those the reader holds.
+  bytes entries = 5;
+  // The cursor of the next page, where more follow.
+  optional string next = 6;
+  // What nobody could record.
+  optional bytes diagnostics = 7;
+  uint32 corrupt_lines = 8;
+  bool read_incomplete = 9;
+}
+
+message OperationLogInterruptedRequest {}
+
+message OperationLogInterruptedResponse {
+  // This call wrote a notice.
+  bool recorded = 1;
+}
+
+message OperationLogFlushRequest {
+  string writer = 1;
+  optional bytes diagnostics = 2;
+  // The desktop is closing its core.
+  optional bool closing = 3;
+}
+
+message OperationLogFlushResponse {
+  bool saved = 1;
+  // The background work ended in time, or was not asked to.
+  bool drained = 2;
+}
+
+message OperationLogLookupRequest {
+  string writer = 1;
+  optional bytes diagnostics = 2;
+  // The request whose diagnostic is looked up.
+  string request_id = 3;
+  // The read it was of, as the caller would ask it now.
+  ReadRequest read = 4;
+}
+
+message OperationLogLookupResponse {
+  // found, unavailable, incomplete or not_retained. Only found proves anything.
+  string status = 1;
+  optional string stage = 2;
+  optional string reason = 3;
+}

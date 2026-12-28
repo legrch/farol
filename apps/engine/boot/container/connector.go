@@ -13,6 +13,7 @@ import (
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	auditsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	connectionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
 	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
@@ -25,7 +26,6 @@ import (
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	startsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
-	auditdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/audit"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	selftestdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/selftest"
 	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
@@ -173,7 +173,7 @@ type connectionOwners struct {
 	judge      computercapability.TunnelJudge
 	codexRoute *routesvc.Service
 	// log is the operations log of this backend.
-	log auditdesktop.Log
+	log *auditsvc.Lifetime
 }
 
 // newAdmissions is what the desktop alone knows and the connector's one slot.

@@ -29,13 +29,13 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	auditsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
-	auditdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	auditrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/audit"
 	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
+	auditrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/audit"
 	settingsrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/settings"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	owner "github.com/legrch/farol/apps/engine/modules/task/app/services/registry"
@@ -124,10 +124,10 @@ func settingsDocument(ctx context.Context, directory, computer string) (map[stri
 
 // operationsLog is the operations log of a state directory. No process runs
 // here whose end it could read.
-func operationsLog(ctx context.Context, directory, generation string) auditdesktop.Log {
+func operationsLog(ctx context.Context, directory, generation string) (auditrpc.Pipes, error) {
 	served := auditsvc.New(auditsvc.Dependencies{Clock: accessrepo.Clock{}, Limits: audit.Kept,
 		Generation: generation, Gate: &sync.Mutex{}, Repository: auditrepo.New(filepath.Join(directory, "operations"), audit.Kept, time.Now)})
-	return auditdesktop.New(served, auditdesktop.Run(ctx, served))
+	return bind.OperationsLog(auditsvc.Open(ctx, auditsvc.LifetimeDependencies{Log: served, Timers: clock.System{}, Gate: &sync.Mutex{}}))
 }
 
 // held keeps a request waiting while the folder names its method, or until the
@@ -184,7 +184,10 @@ func compose(ctx context.Context, profile, directory string, set settings, diagn
 		if err != nil {
 			return err
 		}
-		operations := operationsLog(ctx, directory, generation)
+		operations, err := operationsLog(ctx, directory, generation)
+		if err != nil {
+			return err
+		}
 		logged = operations.Host()
 		closeTasks := closing
 		closing = func() error {

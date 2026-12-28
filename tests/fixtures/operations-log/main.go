@@ -16,8 +16,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/boot/bind"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
-	desktopadapter "github.com/legrch/farol/apps/engine/modules/computer/desktop/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	repository "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/audit"
 	"github.com/legrch/farol/pkg/clock"
@@ -38,7 +38,14 @@ func compose(profile, directory string) (*desktopserver.Server, error) {
 	}
 	log := service.New(service.Dependencies{Repository: repository.New(filepath.Join(directory, "operations"), audit.Kept, time.Now),
 		Clock: clock.System{}, Limits: audit.Kept, Generation: generation, Gate: &sync.Mutex{}})
-	return desktopserver.New(desktopserver.Config{BuildID: fixtureBuild, ProfileID: profile, Generation: generation, Methods: desktopadapter.New(log, nil).Host()})
+	// No process runs here whose end the background work could read: it ends at once.
+	over, end := context.WithCancel(context.Background())
+	end()
+	served, err := bind.OperationsLog(service.Open(over, service.LifetimeDependencies{Log: log, Timers: clock.System{}, Gate: &sync.Mutex{}}))
+	if err != nil {
+		return nil, err
+	}
+	return desktopserver.New(desktopserver.Config{BuildID: fixtureBuild, ProfileID: profile, Generation: generation, Methods: served.Host()})
 }
 
 // option is the value of one launch argument. The client passes the whole list

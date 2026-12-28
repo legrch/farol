@@ -124,16 +124,30 @@ func (p *pipe) answers(id, status, code string) {
 	}
 }
 
+// joined waits for the work of the answers given up: a call that is refused
+// alone begins again once none is late.
+func joined(t *testing.T, log opened) {
+	t.Helper()
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(time.Millisecond) {
+		if status, _, _ := call(t, log.Host(), "operation.log.flush", `{"writer":"`+writer+`"}`); status == "ok" {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the late work never ended")
+		}
+	}
+}
+
 func TestAStalledLogAnswersUnknownAndNeverEndsThePipe(t *testing.T) {
 	batch := json.RawMessage(`{"writer":"` + writer + `","entries":[{"event":` + entry + `}]}`)
-	for side, methods := range map[string]func(Log) map[string]envelope.Method{
-		"host":   Log.Host,
-		"socket": func(l Log) map[string]envelope.Method { return l.Socket(envelope.Method{}) },
+	for side, methods := range map[string]func(opened) map[string]envelope.Method{
+		"host":   func(l opened) map[string]envelope.Method { return l.Host() },
+		"socket": func(l opened) map[string]envelope.Method { return l.Socket(envelope.Method{}) },
 	} {
 		t.Run(side, func(t *testing.T) {
 			store := blocked{memory: &memory{}, entered: make(chan struct{}, 4), release: make(chan struct{})}
-			log := New(composed(store), nil)
-			log.calls.bound = 50 * time.Millisecond
+			log := openedWith(t, composed(store))
+			log.bound(50 * time.Millisecond)
 			client := served(t, methods(log))
 			first := client.send("operation.log.append", batch)
 			<-store.entered
@@ -161,22 +175,6 @@ func TestAStalledLogAnswersUnknownAndNeverEndsThePipe(t *testing.T) {
 	}
 }
 
-// joined waits for the work of the answers given up.
-func joined(t *testing.T, log Log) {
-	t.Helper()
-	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(time.Millisecond) {
-		log.calls.mu.Lock()
-		late := log.calls.late
-		log.calls.mu.Unlock()
-		if late == 0 {
-			return
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("the late work never ended")
-		}
-	}
-}
-
 // One batch has one counter. Its sender counts a batch whose answer was given
 // up, so the log counts no loss of it when the write fails after that, only the
 // code it has no place for, which the sender cannot see.
@@ -185,8 +183,8 @@ func TestABatchGivenUpIsCountedByItsSenderAlone(t *testing.T) {
 	uncertain := `{"at":1790000000000,"source":"You","kind":"general.update","target":{},"durationMs":1,"stated":{"outcome":"unknown","code":"NOT_A_CODE_OF_THE_LOG"}}`
 	batch := json.RawMessage(`{"writer":"` + writer + `","entries":[{"event":` + uncertain + `},{"event":` + unfit + `}]}`)
 	store := blocked{memory: &memory{fail: true}, entered: make(chan struct{}, 4), release: make(chan struct{})}
-	log := New(composed(store), nil)
-	log.calls.bound = 50 * time.Millisecond
+	log := openedWith(t, composed(store))
+	log.bound(50 * time.Millisecond)
 	client := served(t, log.Host())
 	first := client.send("operation.log.append", batch)
 	<-store.entered
@@ -197,7 +195,7 @@ func TestABatchGivenUpIsCountedByItsSenderAlone(t *testing.T) {
 	want := audit.Counters{UnmappedCodes: 1}
 	for _, delivered := range []bool{false, true} {
 		if delivered {
-			log.calls.bound = time.Minute
+			log.bound(time.Minute)
 			client.answers(client.send("operation.log.append", batch), "ok", "")
 			want = audit.Counters{UnmappedCodes: 2, RejectedMetadata: 1, WriteFailures: 1, DroppedEntries: 2, UnrecordedUncertainEntries: 1,
 				RecentRejections: []audit.Rejection{{Kind: "unparsed", Issues: []audit.Issue{{Path: "(root)", Code: "custom"}}}}}
@@ -208,21 +206,6 @@ func TestABatchGivenUpIsCountedByItsSenderAlone(t *testing.T) {
 		if string(audit.Marshal(got)) != string(audit.Marshal(want)) {
 			t.Errorf("%v: %s", delivered, audit.Marshal(got))
 		}
-	}
-}
-
-func TestAnAbandonedRequestIsAnsweredWithoutItsWork(t *testing.T) {
-	bounded := &calls{bound: time.Hour}
-	release := make(chan struct{})
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	outcome, err := bounded.write(ctx, func(inner context.Context) (*envelope.Outcome, error) {
-		<-release
-		return &envelope.Outcome{Status: "ok"}, inner.Err()
-	})
-	close(release)
-	if err != nil || outcome.Code != "OPERATION_LOG_STALLED" {
-		t.Fatal(outcome, err)
 	}
 }
 
@@ -240,13 +223,13 @@ func (r reading) Read(labels []audit.Label, exclude ...string) repo.AuditRead {
 }
 
 func TestALookupGivenUpAsksNoMoreAndIsJoinedByTheClose(t *testing.T) {
-	for name, abandon := range map[string]func(*Log, context.CancelFunc){
-		"its caller leaves": func(_ *Log, cancel context.CancelFunc) { cancel() },
-		"its bound passes":  func(log *Log, _ context.CancelFunc) { log.calls.bound = 10 * time.Millisecond },
+	for name, abandon := range map[string]func(opened, context.CancelFunc){
+		"its caller leaves": func(_ opened, cancel context.CancelFunc) { cancel() },
+		"its bound passes":  func(log opened, _ context.CancelFunc) { log.bound(10 * time.Millisecond) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			store := reading{memory: &memory{}, entered: make(chan struct{}, 1), release: make(chan struct{})}
-			log := New(composed(store), nil)
+			log := openedWith(t, composed(store))
 			var asked atomic.Int32
 			granting := envelope.Method{Handle: func(context.Context, envelope.Request) (*envelope.Outcome, error) {
 				asked.Add(1)
@@ -256,7 +239,7 @@ func TestALookupGivenUpAsksNoMoreAndIsJoinedByTheClose(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			if name == "its bound passes" {
-				abandon(&log, cancel)
+				abandon(log, cancel)
 			}
 			answered := make(chan *envelope.Outcome, 1)
 			lookup := log.Socket(granting)["operation.log.lookup"]
@@ -267,7 +250,7 @@ func TestALookupGivenUpAsksNoMoreAndIsJoinedByTheClose(t *testing.T) {
 			// Between the two authorizations.
 			<-store.entered
 			if name == "its caller leaves" {
-				abandon(&log, cancel)
+				abandon(log, cancel)
 			}
 			if out := <-answered; out.Status != "unknown" || out.Code != stalled {
 				t.Fatal(out.Status, out.Code)
@@ -300,22 +283,22 @@ func TestALookupGivenUpAsksNoMoreAndIsJoinedByTheClose(t *testing.T) {
 func TestACloseOverAStuckWriteIsBounded(t *testing.T) {
 	store := blocked{memory: &memory{}, entered: make(chan struct{}, 1), release: make(chan struct{})}
 	defer close(store.release)
-	log := New(composed(store), nil)
-	log.calls.bound = 10 * time.Millisecond
+	log := openedWith(t, composed(store))
+	log.bound(10 * time.Millisecond)
 	if status, code, _ := call(t, log.Host(), "operation.log.append", `{"writer":"`+writer+`","entries":[{"event":`+entry+`}]}`); status != "unknown" || code != stalled {
 		t.Fatal(status, code)
 	}
 	began := time.Now()
 	log.Close()
-	if waited := time.Since(began); waited < joinBound || waited > joinBound+time.Second {
+	if waited := time.Since(began); waited < 500*time.Millisecond || waited > 1500*time.Millisecond {
 		t.Fatal(waited)
 	}
 }
 
 func TestAWorkspaceRemovedDuringAStalledWriteIsNotNamedAfterIt(t *testing.T) {
 	store := blocked{memory: &memory{}, entered: make(chan struct{}, 4), release: make(chan struct{})}
-	log := New(composed(store), nil)
-	log.calls.bound = 10 * time.Millisecond
+	log := openedWith(t, composed(store))
+	log.bound(10 * time.Millisecond)
 	host := log.Host()
 	call(t, host, "operation.log.labels", `{"workspaces":[{"id":"ws","label":"Docs"}]}`)
 	row := `{"writer":"` + writer + `","entries":[{"workspaceId":"ws","event":{"at":1790000000000,"source":"You","kind":"general.update","target":{"relativePath":"private.md"},"durationMs":1,"stated":{"outcome":"done","code":null}}}]}`
@@ -336,7 +319,7 @@ func TestAWorkspaceRemovedDuringAStalledWriteIsNotNamedAfterIt(t *testing.T) {
 			t.Fatal("never accepted")
 		}
 	}
-	log.calls.bound = time.Minute
+	log.bound(time.Minute)
 	if status, code, _ := call(t, host, "operation.log.append", row); status != "ok" {
 		t.Fatal(status, code)
 	}

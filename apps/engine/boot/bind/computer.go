@@ -5,6 +5,7 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	auditsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	browsesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
 	connectionapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
@@ -20,6 +21,7 @@ import (
 	settingsapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	tunnelapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	auditrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/audit"
 	authorityrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/authority"
 	browserpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/browse"
 	checkrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/check"
@@ -247,6 +249,35 @@ func SelfTest(served bool, slot func(context.Context) (*selftestapp.Slot, error)
 			return []map[string]envelope.Method{envelope.When(served, func() map[string]envelope.Method { return selftestrpc.Methods(opened) })}
 		},
 	}
+}
+
+// OperationsLog opens the operations log for the connector, which carries it on
+// the desktop's pipe and on those of the attached processes. Each kind has a
+// registry of its own, for the same methods mean another thing there.
+func OperationsLog(log *auditsvc.Lifetime) (auditrpc.Pipes, error) {
+	desktop, err := openLog(auditrpc.New(log, true),
+		computerv1connect.AuditServiceAppendProcedure,
+		computerv1connect.AuditServiceLabelProcedure,
+		computerv1connect.AuditServiceSnapshotProcedure,
+		computerv1connect.AuditServiceNoticeProcedure,
+		computerv1connect.AuditServiceFlushProcedure,
+	)
+	if err != nil {
+		return auditrpc.Pipes{}, err
+	}
+	attached, err := openLog(auditrpc.New(log, false),
+		computerv1connect.AuditServiceAppendProcedure,
+		computerv1connect.AuditServiceLabelProcedure,
+		computerv1connect.AuditServiceLookupProcedure,
+		computerv1connect.AuditServiceFlushProcedure,
+	)
+	return auditrpc.Pipes{Closer: log, Desktop: desktop, Attached: attached}, err
+}
+
+func openLog(served *auditrpc.Server, procedures ...string) (map[string]rpc.Method, error) {
+	server := connect.NewServer()
+	served.Register(server)
+	return rpc.Bind(server, invocation.Name, procedures...)
 }
 
 // Mutation is the writes of one connector slot.

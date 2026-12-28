@@ -131,8 +131,10 @@ ordinary scoped Shell; the transport source remains in Git history (PR #45).
 
 The operations log has one owner per launch: `domain/audit` holds its admission,
 retention and terminal rules, `infra/repos/audit` its files,
-`app/services/audit` its use cases and `desktop/audit` its pipe methods and the
-observation of process ends. The core's own writes are synchronized before they
+`app/services/audit` its use cases and its lifetime: the bound of every call, the
+observation of process ends and the order of a close. `rpc/audit` serves its
+methods over `api/proto/computer/v1/audit.proto`, once to the desktop and once
+to the process attached to a connector slot. The core's own writes are synchronized before they
 are answered; recording never fails the operation it records. No log call waits
 longer than ten seconds for its answer, and the core writes its own `hub.stop`:
 the start at Desktop's closing flush, the end after its other owners closed.

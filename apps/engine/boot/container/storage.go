@@ -35,7 +35,6 @@ import (
 	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/command/launch"
 	fencect "github.com/legrch/farol/apps/engine/modules/computer/contracts/fence"
-	auditdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/audit"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	memberdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
@@ -47,9 +46,11 @@ import (
 	receiptrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/receipt"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
 	stageinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/stage"
+	auditrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/audit"
 	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/assembly"
+	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 	"github.com/legrch/farol/pkg/profile"
@@ -123,7 +124,7 @@ func (l launchOwners) members() memberdesktop.Members {
 
 // publishedMethods is the modules' closed list of what a connector's socket may serve.
 func publishedMethods() (socket.Published, error) {
-	return socket.Publish(connectordesktop.Published(), auditdesktop.Published(), delegation.Published())
+	return socket.Publish(connectordesktop.Published(), auditrpc.Published(), delegation.Published())
 }
 
 // DialConnector starts connector endpoints whose every connection is a member.
@@ -233,15 +234,14 @@ func (a *storageArea) stage() (*stageinfra.Owner, error) {
 // operationsLog is the log of this launch's state directory, with the reading
 // of process ends over it. A launch without one has a log that refuses every
 // call and runs nothing.
-func (a *storageArea) operationsLog(lifetime context.Context, ends peer.ProcessEnds) auditdesktop.Log {
+func (a *storageArea) operationsLog(lifetime context.Context, ends peer.ProcessEnds) *auditsvc.Lifetime {
 	parts := auditsvc.Dependencies{Ends: ends, Clock: accessrepo.Clock{}, Limits: audit.Kept, Generation: a.generation, Gate: &sync.Mutex{},
 		Interrupted: func() map[string]time.Time { return a.owned.mutationStore.UnsettledWrites() }}
 	_ = a.launch.State(func(directory string) error {
 		parts.Repository = auditrepo.New(filepath.Join(directory, "operations"), audit.Kept, time.Now)
 		return nil
 	})
-	served := auditsvc.New(parts)
-	return auditdesktop.New(served, auditdesktop.Run(lifetime, served))
+	return auditsvc.Open(lifetime, auditsvc.LifetimeDependencies{Log: auditsvc.New(parts), Timers: systemclock.System{}, Gate: &sync.Mutex{}})
 }
 
 // chatOperations is the one owner of the ledger of one-shot ChatGPT operations,
