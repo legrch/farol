@@ -1,10 +1,8 @@
 import type { SetupCompletionContext } from "../ipc/computer/completion";
 import type { SecureMcpConnectorRuntime } from "../connector/remote";
 import type { ChatGptTaskJournalRecord } from "../../../src/apps/desktop/chatgpt/record";
-import type {
-  ChatGptSignInOutcomeDiagnostic,
-  ChatGptRoute,
-} from "../../../src/apps/desktop/chatgpt/route";
+import type { ChatGptSignInOutcomeDiagnostic } from "../chat/signin";
+import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import type {
   PendingChatGptReadonlyTask,
   DirectChatStart,

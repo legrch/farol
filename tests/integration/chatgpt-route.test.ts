@@ -34,16 +34,22 @@ vi.mock("../../src/apps/desktop/chatgpt/upload", () => ({
 
 import {
   ChatGptRoute,
+  type ChatGptRouteOptions,
+} from "../../src/apps/desktop/chatgpt/route";
+import {
   ChatGptSignInBlockLedger,
-  classifyChatGptProviderError,
-  resolveChatGptWindowPresentation,
-  type ChatGptRouteSurfaceFactory,
   type ChatGptSignInOutcomeDiagnostic,
   type ChatGptSignInBlockedDiagnostic,
-  type ChatGptRouteOptions,
-  type ChatGptUpdateAdmissionDiagnostic,
-  type ChatGptUpdateIdleEffectGuard,
-} from "../../src/apps/desktop/chatgpt/route";
+} from "../../apps/desktop/chat/signin";
+import {
+  classifyChatGptProviderError,
+  resolveChatGptWindowPresentation,
+} from "../../apps/desktop/chat/policy";
+import type { ChatGptRouteSurfaceFactory } from "../../src/apps/desktop/chatgpt/surface";
+import type {
+  ChatGptUpdateAdmissionDiagnostic,
+  ChatGptUpdateIdleEffectGuard,
+} from "../../apps/desktop/chat/admission";
 import {
   activateTaskScript,
   bindChatGptAppScript,

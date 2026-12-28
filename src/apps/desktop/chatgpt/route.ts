@@ -27,8 +27,19 @@ import {
   type ChatGptPageObservation,
 } from "./policy";
 import type { StagedChatGptAttachment } from "./staging";
+import { monotonicClock, monotonicNow } from "./clock";
+import type { ChatGptTaskObserver } from "./observer";
+import type {
+  ChatGptConnectorCheckResult,
+  ChatGptReadonlyTaskResult,
+  ChatGptSubmissionResult,
+} from "./result";
+import type {
+  ChatGptOpenResult,
+  ChatGptRouteSurface,
+  ChatGptRouteSurfaceFactory,
+} from "./surface";
 import { uploadChatGptAttachments } from "./upload";
-import type { VisibleOutputItem } from "./output";
 import { type BrowserUpdateAdmission } from "./idle";
 import { ChatGptPublicTurn } from "./turn";
 
@@ -165,51 +176,9 @@ import {
   type PhysicalPageContentProfile,
 } from "./page";
 
-// The pure policy and sign-in observation now live under apps/desktop/chat;
-// what other files import from here keeps resolving.
-export {
-  classifyChatGptProviderError,
-  resolveChatGptWindowPresentation,
-  type ChatGptProviderErrorKind,
-  type ChatGptWindowPresentation,
-  type ResolvedChatGptWindowPresentation,
-} from "../../../../apps/desktop/chat/policy";
-
-export type { ChatGptProfilePreparationDiagnostic } from "../../../../apps/desktop/chat/instant";
-export type {
-  ChatGptUpdateAdmissionDiagnostic,
-  ChatGptUpdateIdleEffectGuard,
-} from "../../../../apps/desktop/chat/admission";
-
-export {
-  ChatGptSignInBlockLedger,
-  type ChatGptSignInBlockedDiagnostic,
-  type ChatGptSignInOutcomeDiagnostic,
-} from "../../../../apps/desktop/chat/signin";
-
-export type {
-  ChatGptSignInStatusBinding,
-  ChatGptSignInStatusObservation,
-} from "../../../../apps/desktop/chat/observe";
-
 const hardenedRouteSessions = new WeakSet<Session>();
 const routePermissionOwners = new WeakMap<WebContents, () => number | null>();
 const routePermissions = createRoutePermissions(routePermissionOwners);
-
-// Every elapsed-time deadline of a task or an open step is
-// an absolute reading of this monotonic clock, so a wall-clock step or
-// adjustment can neither extend nor shorten a window, and a runner's deadline
-// rejection is judged against the same clock that raised it.
-const monotonicNow = (): number => performance.now();
-
-// Probes are bounded against such a deadline with a real timer.
-const monotonicClock = {
-  now: monotonicNow,
-  after: (callback: () => void, ms: number) => {
-    const timer = setTimeout(callback, ms);
-    return () => clearTimeout(timer);
-  },
-};
 
 // The sign-in close read is bounded by the real clock and a real timer.
 const boundedSignInObservation = createBoundedSignInObservation({
@@ -306,139 +275,6 @@ export type ChatGptRouteOptions = Readonly<{
       pageState: ChatGptPageObservation["state"] | null;
     }>,
   ) => void;
-}>;
-
-export type ChatGptOpenResult = Readonly<{
-  status: "opened" | "unreachable";
-}>;
-
-export type ChatGptRouteSurface = Readonly<{
-  kind: "window" | "embedded";
-  webContents: WebContents;
-  isDestroyed: () => boolean;
-  loadURL: (url: string) => Promise<void>;
-  hide: () => void;
-  reveal: () => void;
-  focus: () => void;
-  setTitle: (title: string) => void;
-  destroy: () => void;
-  onPageTitleUpdated: (
-    listener: (event: { preventDefault: () => void }) => void,
-  ) => void;
-  onClosing: (listener: () => void) => void;
-  onClosed: (listener: () => void) => void;
-  // A real close (fires "close" then "closed", so a caller gets one last
-  // chance to read page state before the surface is gone), as opposed to
-  // `destroy`'s immediate teardown. Optional: only a real window (not an
-  // embedded task view) can offer it, and only the sign-in flow needs it.
-  close?: () => void;
-}>;
-
-export type ChatGptRouteSurfaceFactory = (input: {
-  title: string;
-  webPreferences: Electron.WebPreferences;
-}) => ChatGptRouteSurface;
-
-export type ChatGptReadonlyTaskResult = Readonly<{
-  state:
-    | "completed"
-    | "not_authenticated"
-    | "failed_before_submit"
-    | "outcome_unknown";
-  code:
-    | "CHATGPT_TASK_IN_PROGRESS"
-    | "CHATGPT_PAGE_UNREACHABLE"
-    | "CHATGPT_SIGN_IN_REQUIRED"
-    | "CHATGPT_UI_UNRECOGNIZED"
-    | "CHATGPT_COMPOSER_UNAVAILABLE"
-    | "CHATGPT_SUBMIT_UNAVAILABLE"
-    | "CHATGPT_TASK_NAVIGATED_BEFORE_SUBMIT"
-    | "CHATGPT_APP_TARGET_INVALID"
-    | "CHATGPT_APP_SELECTION_MISSING"
-    | "CHATGPT_APP_SELECTION_AMBIGUOUS"
-    | "CHATGPT_APP_SELECTION_CONFLICT"
-    | "CHATGPT_APP_SELECTION_LOST"
-    | "CHATGPT_COMPOSER_DRAFT_PRESENT"
-    | "CHATGPT_TEMPORARY_CHAT_REQUIRED"
-    | "CHATGPT_INSTANT_MODEL_REQUIRED"
-    | "CHATGPT_TASK_PAGE_LOST"
-    | "CHATGPT_TASK_CANCELLED"
-    | "CHATGPT_TASK_ERROR"
-    | "CHATGPT_USAGE_LIMITED"
-    | "CHATGPT_TASK_OUTPUT_CHANGED"
-    | "CHATGPT_TASK_TIMEOUT"
-    | "CHATGPT_ATTACHMENT_CONTROL_UNAVAILABLE"
-    | "CHATGPT_ATTACHMENT_UPLOAD_FAILED"
-    | "CHATGPT_ATTACHMENT_UPLOAD_TIMEOUT"
-    | null;
-  deltaCount: number;
-  observedCharacters: number;
-  outputText?: string;
-  turnUserId?: string | null;
-  turnAssistantId?: string | null;
-  // Of a completed turn: the conversation of the document it was read from. The
-  // page may show another one by the time the result is used.
-  conversationUrl?: string | null;
-}>;
-
-export type ChatGptConnectorCheckResult =
-  | ChatGptReadonlyTaskResult
-  | Readonly<
-      Omit<ChatGptReadonlyTaskResult, "state"> & { state: "receipt_confirmed" }
-    >;
-
-export type ChatGptSubmissionResult = Readonly<
-  Omit<ChatGptReadonlyTaskResult, "state"> & { state: "send_requested" }
->;
-
-export type ChatGptTaskTextDelta = Readonly<{
-  sequence: number;
-  delta: string;
-  text: string;
-  observedCharacters: number;
-}>;
-
-export type ChatGptTaskObserver = Readonly<{
-  onTextDelta?: (delta: ChatGptTaskTextDelta) => void | Promise<void>;
-  // A source adapter chooses either legacy text deltas or semantic items for
-  // one turn, never both. Items describe visible output, not tool execution.
-  onVisibleItem?: (item: VisibleOutputItem) => void | Promise<void>;
-  onDispatchIntent?: () => void | Promise<void>;
-  // Explicit Go-owned check: one activation attempt, exact prepared text fence.
-  // This flag is supplied only by trusted Main, never a page or renderer.
-  connectionCheck?: boolean;
-  // What the explicit check did at each best-effort preparation step, once,
-  // before it types. Only the connection check receives this.
-  onProfileSteps?: (steps: BestEffortProfileResult["steps"]) => void;
-  onSendAcknowledged?: () => void | Promise<void>;
-  // Synchronous owner fence after the final awaited page verification.
-  beforeSend?: () => boolean;
-  manualDeepTest?: boolean;
-  // Manual diagnostics end at the original click acknowledgement. This is not
-  // evidence that the provider accepted the turn or completed a test.
-  manualSubmissionOnly?: boolean;
-  // Only an app-bound connector check may finish from its exact
-  // local receipt. This proves the connector effect, never a model answer.
-  readConnectorReceipt?: () => Promise<boolean>;
-  // Content-free elapsed times for the one app-bound check; diagnostic only.
-  onConnectorTiming?: (
-    event: Readonly<{
-      stage:
-        | "started"
-        | "profile_ready"
-        | "send_requested"
-        | "send_acknowledged"
-        | "receipt_confirmed"
-        | "finished";
-      elapsedMs: number;
-    }>,
-  ) => void;
-  onCorrelation?: (
-    correlation: Readonly<{
-      turnUserId: string;
-      turnAssistantId: string | null;
-    }>,
-  ) => void | Promise<void>;
 }>;
 
 // All ChatGPT routes share one Electron session (CHATGPT_PARTITION), so its

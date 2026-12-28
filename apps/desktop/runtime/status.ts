@@ -1,10 +1,10 @@
 import path from "node:path";
 import type { NativeImage } from "electron";
+import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import type {
-  ChatGptRoute,
   ChatGptSignInBlockLedger,
   ChatGptSignInOutcomeDiagnostic,
-} from "../../../src/apps/desktop/chatgpt/route";
+} from "../chat/signin";
 import type { ChatGptTaskJournalRecord } from "../../../src/apps/desktop/chatgpt/record";
 import type { readRuntimeBuildIdentity } from "../host/build";
 import type { e2eBudget } from "../configuration/fault";

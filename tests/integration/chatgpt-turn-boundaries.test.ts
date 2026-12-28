@@ -33,8 +33,8 @@ vi.mock("../../src/apps/desktop/chatgpt/scripts", async (original) => ({
 import {
   ChatGptRoute,
   type ChatGptRouteOptions,
-  type ChatGptTaskObserver,
 } from "../../src/apps/desktop/chatgpt/route";
+import type { ChatGptTaskObserver } from "../../src/apps/desktop/chatgpt/observer";
 
 import type { StagedChatGptAttachment } from "../../src/apps/desktop/chatgpt/staging";
 
