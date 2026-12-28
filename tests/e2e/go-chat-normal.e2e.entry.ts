@@ -45,7 +45,7 @@ type Config = {
 type Command =
   | { kind: "start" }
   | { kind: "create"; prompt: string; previousHandle?: string }
-  | { kind: "dispatch" | "observe" | "result"; handleId: string }
+  | { kind: "observe" | "result"; handleId: string }
   | { kind: "events"; handleId: string; afterSequence: string }
   | { kind: "frame-ack"; handleId: string; sequence: string }
   | { kind: "result-ack"; handleId: string; resultId: string }
@@ -506,8 +506,6 @@ async function dispatch(command: Command): Promise<unknown> {
       const handle: ChatHandle = await host.chat.create(input);
       return handle;
     }
-    case "dispatch":
-      return host.chat.dispatch(command.handleId);
     case "observe":
       return host.chat.observe(command.handleId, deadline());
     case "result":

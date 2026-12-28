@@ -69,11 +69,11 @@ const inputContract = {
   nativeAuthority:
     "Explicit --run-native; caller must hold the exclusive native lane",
   normalScenario:
-    "create -> one dispatch (prepare home, one Send) -> useful delta before terminal release -> retained result -> result/frame ACK -> physical quiescence -> same-CID follow-up -> second result",
+    "create -> first progress (prepare home, one Send) -> useful delta before terminal release -> retained result -> result/frame ACK -> physical quiescence -> same-CID follow-up -> second result",
   computerScenario:
     "Same DesktopGoCore/profile/settings: chat.readonly.prepare -> real Go admission/services -> disposable approved file read, its size -> note-derived same-CID follow-up -> excluded-path refusal -> withdraw/save/publish narrowed settings -> formerly allowed file refused on fresh intent",
   faultScenario:
-    "Fresh fixture/profile/child; actual loseNextSendAcknowledgement seam -> one accepted physical POST -> duplicate dispatch answers the first attempt -> unchanged independent ledger through exact child terminal",
+    "Fresh fixture/profile/child; actual loseNextSendAcknowledgement seam -> one accepted physical POST -> a later progress asks the page nothing -> unchanged independent ledger through exact child terminal",
   limits: [
     "Production-constructor composition, not normal main/UI acceptance",
     "Controlled provider/site/profile/selection, not live ChatGPT qualification",
@@ -600,7 +600,7 @@ async function nativeScenario({
     await call({ kind: "start" });
     const first = await call({ kind: "create", prompt: turns[0].prompt });
     assert.equal((await call({ kind: "snapshot" })).routeCount, 0);
-    // One call gives the turn its page and sends it; what the page was prepared
+    // The first progress gives the turn its page and sends it; what the page was prepared
     // as is read from the harness's own record.
     const preparation = async (handle) => {
       const { preparations } = await call({ kind: "snapshot" });
@@ -620,7 +620,7 @@ async function nativeScenario({
       // Physical click acknowledgement may precede HTTP failure. This scenario
       // claims a lost provider HTTP ACK only, never a lost Go/RPC acknowledgement.
       row.sendOutcome = await callRaw({
-        kind: "dispatch",
+        kind: "observe",
         handleId: first.handleId,
       });
       assert.equal((await preparation(first)).providerState, "home");
@@ -632,15 +632,15 @@ async function nativeScenario({
         "LOST_ACK_NOT_OBSERVED",
       );
       const duplicate = await callRaw({
-        kind: "dispatch",
+        kind: "observe",
         handleId: first.handleId,
       });
-      // Go keeps what came of the first attempt and asks the page nothing. The
+      // The turn is unknown, so Go asks its page nothing more. The
       // independent POST ledger proves no physical duplicate.
       assert.deepEqual(
         duplicate,
         row.sendOutcome,
-        "DUPLICATE_DISPATCH_ANSWERED_ANOTHER_WAY",
+        "LATER_PROGRESS_ANSWERED_ANOTHER_WAY",
       );
       row.duplicateOutcome = duplicate;
       // Read the existing frame journal without probing or recovering uncertain
@@ -656,10 +656,8 @@ async function nativeScenario({
       assert.equal(site.driver.snapshot().acceptedSends, 1);
     } else {
       const finishTurn = async (handle, turn, count, state, conversation) => {
-        assert.equal(
-          await call({ kind: "dispatch", handleId: handle.handleId }),
-          true,
-        );
+        // The first progress of a queued turn sends it.
+        await call({ kind: "observe", handleId: handle.handleId });
         const prepared = await preparation(handle);
         assert.equal(prepared.providerState, state);
         assert.equal(prepared.conversationId, conversation);
