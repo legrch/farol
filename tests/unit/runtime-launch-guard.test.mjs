@@ -56,21 +56,17 @@ describe("semantic runtime launch ratchet", () => {
       ),
     );
     expect(rows.map((row) => `${row.file}:${row.symbol}`)).toEqual([]);
-    // The update helper and the slot commands are the attested Go
-    // executable alone; neither has an interpreter, so each row names only the
-    // Go resource.
-    for (const [id, symbol] of [
-      ["release.update-go", "startInstalledUpdateHelper"],
-      ["release.slot-binding", "runSlotCommand"],
-      ["release.owned-helper", "helperCommand"],
-    ])
-      expect(
-        RUNTIME_LAUNCH_MANIFEST.launches.find((row) => row.id === id),
-      ).toMatchObject({
-        symbol,
-        classification: "app-owned-go-executable",
-        resources: ["farol-backend"],
-      });
+    // The update helper is the attested Go executable alone: it has no
+    // interpreter, so its row names only the Go resource.
+    expect(
+      RUNTIME_LAUNCH_MANIFEST.launches.find(
+        (row) => row.id === "release.owned-helper",
+      ),
+    ).toMatchObject({
+      symbol: "helperCommand",
+      classification: "app-owned-go-executable",
+      resources: ["farol-backend"],
+    });
     expect(
       RUNTIME_LAUNCH_MANIFEST.boundaries.map((row) => row.classification),
     ).toContain("optional-user-hook-runtime");

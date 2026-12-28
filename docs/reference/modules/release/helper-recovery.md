@@ -192,11 +192,10 @@ shared with the live helper below, a single-consume `execute` composes the exist
 under one writer admission and one gate, then runs `Milestone.Execute` once
 through `WithAdmittedInstallation`. The admission refuses unless the update lock
 was actually acquired, and custody is rechecked before and after Execute: a
-failed fence is unknown, never success. The desktop launcher
-(`startInstalledUpdateHelper`) selects the `farol run-closed-release-helper` entry
-below when it transfers the promotion lease and the live `farol run-live-release-helper`
-entry otherwise; both call it through this scope, and Python is no longer an
-alternative. Both entries share one absolute process budget
+failed fence is unknown, never success. The live
+entry `farol run-live-release-helper` is started by the engine (`delivery.launch`);
+nothing in the product starts `farol run-closed-release-helper` any more. Both
+call it through this scope, and Python is no longer an alternative. Both entries share one absolute process budget
 (`EntryBudget` in `apps/engine/modules/release/domain/updater/budget.go`, 600 seconds): the desktop's 300 second readiness ceiling,
 the request's 120 second maximum wait, and 180 seconds for the staged copy, promotion
 and relaunch. A 120 second budget from process start let a maximal wait spend the whole
@@ -225,8 +224,8 @@ Pre-ACK refusals follow `update_helper.py` `main()`: once the request is parsed
 and before any handoff frame, a refusal emits ONE `refused` handoff frame
 (`BuildHandoff(..., Refused, code)`, `{"phase":"refused","error":code,...}`, as
 `emit_handoff(request, "refused", code)`), then the terminal line
-`{"phase","error","operationId"}` and exit 70. The desktop settles that frame as
-`refused` with the code as the reason (`native/helper.ts`) and does not
+`{"phase","error","operationId"}` and exit 70. The engine's launch settles that frame as
+blocked with the code as the reason, and the desktop does not
 quit. `apps/engine/modules/release/app/services/updater/refusal.go` owns the rule for both entries. A refusal
 qualifies only when it is provably clean: a DIRECT, non-nil error of an owner
 whose own flags say neither internal nor uncertain (`executionapp.Failure`,
@@ -366,9 +365,9 @@ probably does not: the copy of its image into `installed-execution/.capture-*`
 fails and `DESKTOP_STARTUP_FAILED` has no notice. A later launch removes the
 partial copy before it copies again.
 
-The `closed_predecessor_ready` frame is selected: the desktop launcher
-(`native/helper.ts`) reads it as the readiness handshake and then
-transfers the promotion lease. It is transport evidence only and grants no
+The `closed_predecessor_ready` frame is the readiness handshake of the closed
+entry. The desktop launcher that read it and then transferred the promotion lease
+was removed, so only tests read it now. It is transport evidence only and grants no
 application effect by itself; execution still needs the continuation frame and
 the custody rechecks above.
 

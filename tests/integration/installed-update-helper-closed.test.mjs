@@ -1,20 +1,12 @@
-import childProcess, { spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { constants } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { treeDigest } from "../../tooling/artifact-digest.mjs";
-import {
-  captureInstalledProcessStart,
-  installedSlotBindingBytes,
-  startInstalledUpdateHelper,
-} from "../../src/modules/release/infra/native/helper.ts";
-import {
-  compiledGoHelper,
-  referenceGoHelper,
-} from "./fixtures/installed-update-go-helper.ts";
+import { captureInstalledProcessStart } from "../../src/modules/release/infra/native/helper.ts";
 
 // Native evidence is limited to disposable bundle/state trees and owned Python
 // children. No installed app, real profile, provider, or relaunch is exercised.
@@ -144,7 +136,6 @@ async function isLocked(file) {
 }
 
 afterEach(async (context) => {
-  vi.restoreAllMocks();
   const ownedChildren = children.splice(0);
   let retain =
     context.task.result?.state !== "pass" ||
@@ -499,69 +490,6 @@ describe("closed installed helper (disposable native filesystem and child fixtur
     expect(await fs.readFile(f.leasePath, "utf8")).toBe(
       "retained owner record",
     );
-  });
-
-  it("connects the real helper to the TS transfer barrier with close-only parent release", async () => {
-    const f = await fixture();
-    const user = os.userInfo();
-    vi.spyOn(os, "userInfo").mockReturnValue({ ...user, homedir: f.home });
-    const nativeSpawn = childProcess.spawn;
-    // Observe the real child, without replacing its process or pipe behavior.
-    // afterEach retains this exact handle even if a later assertion fails.
-    vi.spyOn(childProcess, "spawn").mockImplementation((...args) => {
-      const child = nativeSpawn(...args);
-      if (args[1]?.[0] === "run-closed-release-helper") observe(child);
-      return child;
-    });
-    const release = vi.fn(async () => {
-      await close(f.lease);
-    });
-    // The launcher spawns the Go closed entry. By default a disposable
-    // reference executable runs the retired program through the same fd3-fd6
-    // contract. FAROL_DESKTOP_GO_HELPER_NATIVE=1 runs the compiled entry instead,
-    // whose request is the desktop's: an install location and the canonical
-    // slot binding the desktop publishes before dispatch.
-    const native = process.env["FAROL_DESKTOP_GO_HELPER_NATIVE"] === "1";
-    const request = native
-      ? { ...f.request, installLocation: "legacy" }
-      : f.request;
-    if (native) {
-      // The desktop's operation directory is private and holds this binding.
-      await fs.chmod(path.dirname(f.op), 0o700);
-      await fs.chmod(f.op, 0o700);
-      await fs.writeFile(
-        path.join(f.op, "slot-binding.json"),
-        installedSlotBindingBytes(request, "legacy"),
-        { mode: 0o600 },
-      );
-    }
-    const result = await startInstalledUpdateHelper(
-      native ? await compiledGoHelper() : await referenceGoHelper(f.root),
-      request,
-      {
-        readinessTimeoutMs: 5000,
-        recordSpawn: async (operation) => {
-          expect(operation.pid).toBeGreaterThan(1);
-        },
-        promotionLease: {
-          descriptor: f.lease.fd,
-          identity: f.leaseIdentity,
-          verify: async () =>
-            inode(await f.lease.stat({ bigint: true })).inode ===
-              f.leaseIdentity.inode && (await isLocked(f.leasePath)),
-          release,
-        },
-      },
-    );
-    const completed = await result.operation.completion;
-    expect(
-      ["continued", "terminal"],
-      `${result.reason} ${JSON.stringify(result.operation.observe())}`,
-    ).toContain(result.status);
-    expect(completed.code).toBe(0);
-    expect(completed.protocolError).toBeNull();
-    expect(completed.terminal?.phase).toBe("verified");
-    expect(release).toHaveBeenCalledOnce();
   });
 
   it("restores the closed beta3 source after post-swap target corruption without launch", async () => {

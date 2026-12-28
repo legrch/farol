@@ -9,9 +9,7 @@ describe("transport failure", () => {
       reason: "redirect",
       certainty: "known",
     });
-    expect(fail("interrupted", "stage_cleanup", "unknown").certainty).toBe(
-      "unknown",
-    );
+    expect(fail("interrupted", "stream", "unknown").certainty).toBe("unknown");
   });
 
   it("reads only single string header values", () => {

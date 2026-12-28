@@ -25,7 +25,6 @@ export const integrationUnitFiles = Object.freeze([
   "tests/unit/renderer-foundation.test.mjs",
   "apps/desktop/resources/attested.test.ts",
   "tests/unit/go-core-artifact.test.mjs",
-  "tests/unit/github-release-transport.test.ts",
   "tests/unit/desktop-environment.test.ts",
   "tests/unit/checkpoint-policy.test.mjs",
   "tests/unit/await-phases.test.mjs",

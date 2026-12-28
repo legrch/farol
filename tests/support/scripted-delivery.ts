@@ -6,13 +6,12 @@ import type { Outcome } from "../../apps/desktop/bridge/wire";
 import { installedSlotBindingBytes } from "../../src/modules/release/infra/native/binding";
 import { manifestTarget } from "../../apps/desktop/update/identity";
 import { cleanupMarkerFor } from "../../apps/desktop/update/intent";
+import { captureInstalledProcessStart } from "../../src/modules/release/infra/native/helper";
 import {
-  captureInstalledProcessStart,
-  type InstalledUpdateLaunch,
-} from "../../src/modules/release/infra/native/helper";
-import { packageMatchesRelease } from "../../src/modules/release/app/github-release";
+  packageMatchesRelease,
+  type PackageIdentity,
+} from "./package-identity";
 import type {
-  PackageIdentity,
   ReleaseManifest,
   RetainedReleaseManifest,
 } from "../../src/modules/release/domain/github";
@@ -78,7 +77,7 @@ export type DeliveryScript = Readonly<{
   helper?(
     request: ScriptedRequest,
     launch: ScriptedLaunch,
-  ): Promise<InstalledUpdateLaunch>;
+  ): Promise<HelperLaunch>;
 }>;
 
 // The records as Go writes them.
@@ -153,6 +152,29 @@ function applyRequest(input: {
 }
 
 export type ScriptedRequest = ReturnType<typeof applyRequest>;
+/** How a scripted helper answered and how its process ended. */
+type HelperLaunch =
+  | Readonly<{
+      status: "ready" | "continued" | "terminal";
+      operation: HelperOperation;
+    }>
+  | Readonly<{
+      status: "not_started" | "refused" | "outcome_unknown";
+      reason: string;
+      operation: HelperOperation;
+    }>;
+type HelperOperation = Readonly<{
+  pid: number | null;
+  completion: Promise<
+    Readonly<{
+      code: number | null;
+      signal: NodeJS.Signals | null;
+      terminal: Readonly<{ phase: string; error: string | null }> | null;
+      protocolError: string | null;
+    }>
+  >;
+}>;
+
 export type ScriptedLaunch = Readonly<{
   /** The private image whose engine becomes the helper. */
   image: Readonly<{ app: string; digest: string }>;
@@ -713,7 +735,7 @@ export async function scriptLaunch(
     return unknown("UPDATE_STAGING_OUTCOME_UNKNOWN");
   }
   const { operation, stagedIdentity } = await read();
-  let handoff: InstalledUpdateLaunch;
+  let handoff: HelperLaunch;
   try {
     if (!helper) throw new Error("no helper was scripted");
     if (late()) throw uncertain();

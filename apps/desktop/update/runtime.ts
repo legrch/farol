@@ -14,7 +14,6 @@ import { randomBytes } from "node:crypto";
 import { promisify } from "node:util";
 import { z } from "zod";
 import {
-  InstalledUpdater,
   UPDATE_NOTICE_TIMEOUT_MS,
   UpdateNoticeTimeoutError,
   type ConfirmedUpdateRestart,
@@ -31,7 +30,14 @@ import { compareReleaseVersions } from "../../../src/modules/release/domain/vers
 import {
   AutomaticUpdatePreferenceResultSchema,
   InstallOnQuitPreferenceResultSchema,
+  type AutomaticUpdatePreference,
+  type AutomaticUpdatePreferenceResult,
+  type InstallOnQuitPreference,
+  type InstallOnQuitPreferenceResult,
   type NormalQuitApplyContext,
+  type NormalQuitUpdateReceipt,
+  type NormalQuitUpdateRequest,
+  type NormalQuitUpdateState,
   type InstalledUpdateView,
 } from "../../../src/modules/release/contract/installed";
 import { createGithubUpdateTransport } from "../../../src/modules/release/infra/native/transport";
@@ -250,13 +256,8 @@ const {
   },
   retained: (record) => parseRetainedGithubReleaseManifest(record),
   compareVersions: (left, right) => compareReleaseVersions(left, right),
-  adoptionManifest: ({ build, root }) => {
-    const transport = createGithubUpdateTransport({
-      privateStateDirectory: root,
-      verifyPackage: async () => {
-        throw new Error("UPDATE_ADOPTION_PACKAGE_UNUSED");
-      },
-    });
+  adoptionManifest: ({ build }) => {
+    const transport = createGithubUpdateTransport();
     return resolveAdoptionManifest({
       build,
       fetchJson: (url, maximum) => transport.fetchJson(url, maximum),
@@ -535,7 +536,33 @@ export async function waitForInstalledUpdateRelaunch(
 export type InstalledUpdateAdmission = Admission;
 
 /** What the desktop asks of an updater, whoever decides for it. */
-export type UpdateOwner = Pick<InstalledUpdater, keyof InstalledUpdater>;
+export interface UpdateOwner {
+  snapshot(): InstalledUpdateView;
+  ownerHandoffSafe(): boolean;
+  installOnQuitPreference(): InstallOnQuitPreference;
+  normalQuitUpdateState(): NormalQuitUpdateState;
+  automaticUpdatePreference(): AutomaticUpdatePreference;
+  setInstallOnQuitPreference(
+    enabled: boolean,
+  ): Promise<InstallOnQuitPreferenceResult>;
+  setAutomaticUpdatePreference(
+    enabled: boolean,
+  ): Promise<AutomaticUpdatePreferenceResult>;
+  applyOnNormalQuit(
+    request: NormalQuitUpdateRequest,
+  ): Promise<NormalQuitUpdateReceipt>;
+  acknowledgeNotice(key: string): Promise<void>;
+  initialize(): Promise<void>;
+  scheduledCheck(): Promise<void>;
+  manualCheck(): Promise<void>;
+  check(manual?: boolean): Promise<void>;
+  download(): Promise<void>;
+  skip(): Promise<void>;
+  later(): Promise<void>;
+  restartConfirmed(version: string): Promise<void>;
+  restart(confirmation?: ConfirmedUpdateRestart): Promise<void>;
+  close(): Promise<void>;
+}
 
 /** A started Go core's updater methods. */
 export type UpdateCore = Pick<Client, "request">;
@@ -769,12 +796,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
     return captured;
   };
   // The desktop itself reads only the published documents of the running release.
-  const transport = createGithubUpdateTransport({
-    privateStateDirectory: root,
-    verifyPackage: async () => {
-      throw new Error("UPDATE_ADOPTION_PACKAGE_UNUSED");
-    },
-  });
+  const transport = createGithubUpdateTransport();
   // Where Go finds the tools that judge a package: in the image that was captured
   // of the running application, which it measures again itself.
   const deliveryImage = async (): Promise<ReleaseDeliveryImage> => {
