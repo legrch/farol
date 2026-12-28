@@ -5,8 +5,6 @@ import type {
 } from "../../../../../src/ui/renderer/contract";
 import { StoredReplies, type ArchiveReads } from "./archive";
 
-const busyObservation = (_value: boolean) => {};
-
 /** Current session read authority only; remount on every context/epoch change. */
 export function RetiredReplies({
   snapshot,
@@ -38,10 +36,6 @@ export function RetiredReplies({
         context !== null &&
         facade.listRetiredReplies !== undefined
       }
-      starting={false}
-      otherBusy={false}
-      onBusy={busyObservation}
-      context="retired"
     />
   );
 }

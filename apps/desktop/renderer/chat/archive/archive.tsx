@@ -1,5 +1,4 @@
-import type { Ref } from "react";
-import { useEffect, useRef, useState, useImperativeHandle } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { RecoveryArchiveEntry } from "../../../ipc/chat/archive";
 import type { ArchivePage } from "./list";
 import { appendPage, checkCopy } from "./model";
@@ -14,21 +13,9 @@ type Phase = "idle" | "loading" | "reading" | "ready" | "unknown";
 export function StoredReplies({
   api,
   available,
-  starting,
-  otherBusy,
-  onBusy,
-  context = "recovery",
-  checkRef,
-  onChecked,
 }: {
   api: ArchiveReads;
   available: boolean;
-  starting: boolean;
-  otherBusy: boolean;
-  onBusy(value: boolean): void;
-  context?: "recovery" | "retired";
-  checkRef?: Ref<{ check(): void }>;
-  onChecked?(status: "inspected" | "refused" | "unavailable" | "unknown"): void;
 }) {
   const [rows, setRows] = useState<RecoveryArchiveEntry[]>([]);
   const [next, setNext] = useState("");
@@ -46,7 +33,7 @@ export function StoredReplies({
   }, [api]);
   const failed = phase === "unknown";
   const busy = phase === "loading" || phase === "reading";
-  const disabled = !available || busy || otherBusy || failed;
+  const disabled = !available || busy || failed;
   const perform = async (selected?: RecoveryArchiveEntry) => {
     if (
       disabled ||
@@ -57,7 +44,6 @@ export function StoredReplies({
     if (!selected && loaded && next === "") return;
     const current = epoch.current;
     pending.current = true;
-    onBusy(true);
     setPhase(selected ? "reading" : "loading");
     const after = loaded ? next : "";
     try {
@@ -74,25 +60,12 @@ export function StoredReplies({
         setLoaded(true);
       }
       setPhase("ready");
-      onChecked?.("inspected");
     } catch {
-      if (epoch.current === current) {
-        setPhase("unknown");
-        onChecked?.("unknown");
-      }
+      if (epoch.current === current) setPhase("unknown");
     } finally {
       pending.current = false;
-      if (epoch.current === current) onBusy(false);
     }
   };
-  useImperativeHandle(checkRef, () => ({
-    check: () => {
-      if (failed) onChecked?.("unknown");
-      else if (!available) onChecked?.("unavailable");
-      else if (loaded) onChecked?.("inspected");
-      else void perform();
-    },
-  }));
   return (
     <section
       className="recovery-archive"
@@ -103,19 +76,14 @@ export function StoredReplies({
         These are stored copies. Previous outcomes remain unconfirmed; nothing
         will be sent or repeated.
       </p>
-      {context === "retired" ? (
-        <p className="recovery-note">
-          Copies preserved from interrupted app sessions are available here
-          separately from confirmed saved answers.
-        </p>
-      ) : null}
-      {starting ? (
-        <p role="status">Starting the stored reply reader…</p>
-      ) : !available ? (
+      <p className="recovery-note">
+        Copies preserved from interrupted app sessions are available here
+        separately from confirmed saved answers.
+      </p>
+      {!available ? (
         <p role="status">
-          {context === "recovery"
-            ? "Stored replies are unavailable for this recovery session. Original records remain in place."
-            : "Stored replies are unavailable in this app session. Original records remain in place."}
+          Stored replies are unavailable in this app session. Original records
+          remain in place.
         </p>
       ) : null}
       {!loaded ? (
@@ -137,10 +105,8 @@ export function StoredReplies({
       {failed ? (
         <p role="alert">
           This stored read could not be confirmed. The reader is paused and
-          original records remain in place.{" "}
-          {context === "recovery"
-            ? "You can inspect available workspaces or Quit."
-            : "Other app functions remain independent of this reader."}
+          original records remain in place. Other app functions remain
+          independent of this reader.
         </p>
       ) : null}
       {loaded && rows.length === 0 ? (

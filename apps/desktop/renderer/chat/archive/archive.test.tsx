@@ -49,21 +49,11 @@ async function mount(
     }),
     read: vi.fn(async (_key: string, _digest: string) => reply),
   };
-  const checked = vi.fn();
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
   await act(async () =>
-    root.render(
-      <StoredReplies
-        api={reads}
-        available={available}
-        starting={false}
-        otherBusy={false}
-        onBusy={() => {}}
-        onChecked={checked}
-      />,
-    ),
+    root.render(<StoredReplies api={reads} available={available} />),
   );
   cleanups.push(() => root.unmount());
   const click = async (label: string) => {
@@ -73,7 +63,7 @@ async function mount(
     if (!button) throw new Error(`missing ${label}`);
     await act(async () => button.click());
   };
-  return { reads, checked, host, click };
+  return { reads, host, click };
 }
 
 describe("stored replies", () => {
@@ -84,7 +74,6 @@ describe("stored replies", () => {
     expect(f.reads.list.mock.calls).toEqual([[""]]);
     expect(f.reads.read.mock.calls).toEqual([["1".repeat(64), "f".repeat(64)]]);
     expect(f.host.querySelector("pre")?.textContent).toBe("text");
-    expect(f.checked).toHaveBeenLastCalledWith("inspected");
   });
 
   it.each([
@@ -96,7 +85,6 @@ describe("stored replies", () => {
     await f.click("Open stored reply 1");
     expect(f.host.querySelector("pre")).toBeNull();
     expect(f.host.querySelector('[role="alert"]')).not.toBeNull();
-    expect(f.checked).toHaveBeenLastCalledWith("unknown");
     expect(f.host.querySelector<HTMLButtonElement>("li button")!.disabled).toBe(
       true,
     );
@@ -111,7 +99,6 @@ describe("stored replies", () => {
     await f.click("Load stored replies");
     expect(f.host.querySelectorAll("li")).toHaveLength(0);
     expect(f.host.querySelector('[role="alert"]')).not.toBeNull();
-    expect(f.checked).toHaveBeenLastCalledWith("unknown");
     expect(f.reads.list).toHaveBeenCalledTimes(1);
   });
 
@@ -119,6 +106,6 @@ describe("stored replies", () => {
     const f = await mount(list(), copy(), false);
     await f.click("Load stored replies");
     expect(f.reads.list).not.toHaveBeenCalled();
-    expect(f.host.textContent).toContain("unavailable for this recovery");
+    expect(f.host.textContent).toContain("unavailable in this app session");
   });
 });
