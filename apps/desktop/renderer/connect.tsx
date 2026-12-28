@@ -8,17 +8,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   SecureMcpAppSelectionSchema,
   SeparateAppVerificationScopeSchema,
-  type ProductConfigurationCommand,
 } from "../../../src/pkg/product-settings/contract";
 import { connectorWorkspaceSelection } from "../../../src/pkg/product-settings/choice";
 import { separateAppVerificationScopeCurrent } from "../../../src/pkg/product-settings/verification";
 import { pendingStarts } from "../../../src/ui/renderer/cancel";
 import { computerSetup } from "../../../src/ui/renderer/computer-setup";
-import type {
-  Destination,
-  RendererFacade,
-  WindowSnapshot,
-} from "../../../src/ui/renderer/contract";
+import type { WindowSnapshot } from "../../../src/ui/renderer/contract";
 import { setupSections } from "../../../src/ui/renderer/setup-checklist";
 import {
   setupStepCheck,
@@ -33,12 +28,16 @@ import {
 } from "./intents";
 import { Command, GateNotice, type PageProps } from "./page";
 import { SetupWalkthrough } from "./walkthrough";
-
-const requestedSeparateTests = new WeakMap<RendererFacade, Set<string>>();
-const automaticAttachmentReads = new WeakMap<
-  RendererFacade,
-  { binding: string; destination: Destination }
->();
+import { readConfirmation } from "./computer/check/confirm";
+import {
+  confirmationReadMade,
+  markSeparateTest,
+  noteConfirmationRead,
+  separateTestAsked,
+  withdrawSeparateTest,
+} from "./computer/check/flow";
+import { runTest } from "./computer/check/run";
+import { selectApp } from "./computer/check/select";
 
 export function AddToChatGPT({
   settings,
@@ -111,27 +110,17 @@ export function AddToChatGPT({
     !checking &&
     (gate.state !== "pending" || refreshingConfirmation) &&
     (gate.state === "unknown" || unconfirmedTest);
-  const checkConfirmation = useCallback(async () => {
-    if (readingConfirmation.current || busy.current) return;
-    readingConfirmation.current = true;
-    setRefreshingConfirmation(true);
-    setConfirmationRead(null);
-    try {
-      const observed = await actions.refresh();
-      setConfirmationRead(
-        observed?.state === "applied"
-          ? "Status updated from this Dev’s saved confirmation."
-          : observed?.code === "CONNECTOR_ATTACHMENT_NOT_FOUND"
-            ? "No confirmation has reached this Dev. The earlier test remains unconfirmed."
-            : observed?.state === "unknown"
-              ? "The status read could not be confirmed. The saved attempt has been kept; it will not be repeated."
-              : "Status refreshed. No new confirmation is available; no message was sent.",
-      );
-    } finally {
-      readingConfirmation.current = false;
-      setRefreshingConfirmation(false);
-    }
-  }, [actions]);
+  const checkConfirmation = useCallback(
+    () =>
+      readConfirmation({
+        busy,
+        reading: readingConfirmation,
+        refreshing: setRefreshingConfirmation,
+        told: setConfirmationRead,
+        refresh: () => actions.refresh(),
+      }),
+    [actions],
+  );
   const canObserveConfirmation = actions.allowed("connector.check-attachment");
   const observationBinding = `${snapshot.buildId}:${connector.runtime?.runtimeGeneration}:${connector.challenge?.challengeSha256}`;
   useEffect(() => {
@@ -139,15 +128,10 @@ export function AddToChatGPT({
       !waitingForConfirmation ||
       !connector.appVerificationPending ||
       !canObserveConfirmation ||
-      (automaticAttachmentReads.get(facade)?.binding === observationBinding &&
-        automaticAttachmentReads.get(facade)?.destination ===
-          snapshot.destination)
+      confirmationReadMade(facade, observationBinding, snapshot.destination)
     )
       return;
-    automaticAttachmentReads.set(facade, {
-      binding: observationBinding,
-      destination: snapshot.destination,
-    });
+    noteConfirmationRead(facade, observationBinding, snapshot.destination);
     void checkConfirmation();
   }, [
     waitingForConfirmation,
@@ -205,114 +189,44 @@ export function AddToChatGPT({
     ? JSON.stringify(separateExpected)
     : null;
   const separateAvailable =
-    separateBinding !== null &&
-    !requestedSeparateTests.get(facade)?.has(separateBinding);
+    separateBinding !== null && !separateTestAsked(facade, separateBinding);
 
-  async function saveName() {
-    if (!nameValid || busy.current || !connector.tunnelId) return;
-    await actions.run({
-      kind: "connector.select-chatgpt-app",
-      name: appName,
-      tunnelId: connector.tunnelId,
-      connectorGeneration: connector.generation,
-    });
-  }
-  async function test() {
-    const dismissedSetup = settings.setup.journey.dismissed && !nameChanged;
-    if (
-      busy.current ||
-      !nameValid ||
-      (!dismissedSetup &&
-        !(
-          computerSetup(facade.getSnapshot()).canVerifyEmbeddedApp ||
-          (separateAvailable &&
-            separateExpected &&
-            computerSetup(facade.getSnapshot()).canVerifySeparateEmbeddedApp)
-        ))
-    )
-      return;
-    busy.current = true;
-    if (separateAvailable && separateBinding) {
-      const requested = requestedSeparateTests.get(facade) ?? new Set<string>();
-      requested.add(separateBinding);
-      requestedSeparateTests.set(facade, requested);
-      feedback.changed();
-    }
-    setChecking(true);
-    try {
-      const current = facade.getSnapshot();
-      if (current.configuration?.status !== "ready") return;
-      const saved = current.configuration.settings.connectors.secureMcp;
-      if (!saved.tunnelId) return;
-      if (
-        saved.chatgptApp?.name !== appName ||
-        saved.chatgptApp.tunnelId !== saved.tunnelId ||
-        saved.chatgptApp.connectorGeneration !== saved.generation
-      ) {
-        if (
-          (
-            await actions.run({
-              kind: "connector.select-chatgpt-app",
-              name: appName,
-              tunnelId: saved.tunnelId,
-              connectorGeneration: saved.generation,
-            })
-          )?.state !== "applied"
-        )
-          return;
-      }
-      const latest = facade.getSnapshot();
-      if (
-        latest.destination !== current.destination ||
-        latest.buildId !== current.buildId ||
-        latest.configuration?.status !== "ready" ||
-        latest.configuration.settings.connectors.secureMcp.generation !==
-          saved.generation ||
-        latest.configuration.settings.connectors.secureMcp.tunnelId !==
-          saved.tunnelId
-      )
-        return;
-      const command: ProductConfigurationCommand =
-        separateAvailable && separateExpected
-          ? {
-              kind: "connector.verify-separate-app",
-              expected: separateExpected,
-            }
-          : { kind: "connector.verify-app" };
-      const pending = actions.run(command, (current) =>
-        command.kind === "connector.verify-separate-app"
-          ? current.configuration?.status === "ready" &&
-            computerSetup(current).canVerifySeparateEmbeddedApp &&
-            separateAppVerificationScopeCurrent(
-              current.configuration.settings,
-              command.expected,
-              current.buildId ?? "",
-            )
-          : settings.setup.journey.dismissed ||
-            computerSetup(current).canVerifyEmbeddedApp,
-      );
-      // Stamp the return before the host navigation microtask. The person
-      // lands on ChatGPT and can come back to this step.
-      if (
-        facade.getSnapshot().intents[intention(command.kind)]?.state ===
-        "pending"
-      )
-        facade.navigate({
-          area: "chatgpt",
-          taskId: "",
-          connectionCheckReturn: true,
-        });
-      // A cancelled confirmation sent nothing, so the test may be asked again.
-      if ((await pending)?.cancelled && separateBinding) {
-        requestedSeparateTests.get(facade)?.delete(separateBinding);
-        // The page that asked may be gone: the pages hear of it here.
-        feedback.changed();
-      }
-    } finally {
-      busy.current = false;
-      setChecking(false);
-    }
-  }
+  const saveName = () =>
+    selectApp(
+      { busy, run: (...args) => actions.run(...args) },
+      {
+        appName,
+        nameValid,
+        tunnelId: connector.tunnelId,
+        connectorGeneration: connector.generation,
+      },
+    );
+  const test = () =>
+    runTest(
+      {
+        busy,
+        snapshot: () => facade.getSnapshot(),
+        run: (...args) => actions.run(...args),
+        navigate: (destination) => facade.navigate(destination),
+        checking: setChecking,
+        asked: {
+          mark: (binding) => markSeparateTest(facade, binding),
+          withdraw: (binding) => withdrawSeparateTest(facade, binding),
+        },
+        changed: () => feedback.changed(),
+      },
+      {
+        appName,
+        nameValid,
+        nameChanged,
+        dismissed: settings.setup.journey.dismissed,
+        separate: {
+          expected: separateExpected,
+          binding: separateBinding,
+          available: separateAvailable,
+        },
+      },
+    );
   const testDisabled =
     settings.setup.journey.dismissed && !nameChanged
       ? checking ||

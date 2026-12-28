@@ -1,0 +1,58 @@
+import { describe, expect, it, vi } from "vitest";
+import type {
+  Intent,
+  RendererFacade,
+  WindowSnapshot,
+} from "../../../../../src/ui/renderer/contract";
+import { idle, pingOwner, runExplicitConnectionTest } from "./ping";
+
+const ready = {
+  status: "current",
+  runtime: "ready",
+  buildId: "build",
+  destination: { area: "chatgpt", taskId: "task" },
+  update: { phase: "idle" },
+  intents: {},
+  configuration: null,
+} as unknown as WindowSnapshot;
+
+function fixture(snapshot: WindowSnapshot, answer: Partial<Intent>) {
+  const configure = vi.fn(async () => answer as Intent);
+  const facade = {
+    getSnapshot: () => snapshot,
+    configure,
+  } as unknown as RendererFacade;
+  return { facade, configure };
+}
+
+describe("the Ping", () => {
+  it("sends nothing where the window does not allow it, and says so", async () => {
+    const f = fixture({ ...ready, status: "unavailable" }, {});
+    expect(await runExplicitConnectionTest(f.facade)).toEqual({
+      id: "connection-test",
+      state: "refused",
+      code: "CONNECTION_CHECK_HOST_NOT_READY",
+    });
+    expect(f.configure).not.toHaveBeenCalled();
+    expect(pingOwner(f.facade).state).toEqual({
+      phase: "refused",
+      code: "CONNECTION_CHECK_HOST_NOT_READY",
+      operationId: null,
+    });
+  });
+
+  it("keeps a failed bridge as unconfirmed and lets go", async () => {
+    const f = fixture(ready, {});
+    expect(pingOwner(f.facade).state).toBe(idle);
+    f.configure.mockRejectedValueOnce(new Error("bridge"));
+    expect(await runExplicitConnectionTest(f.facade)).toMatchObject({
+      state: "unknown",
+      code: "CONNECTION_CHECK_OUTCOME_UNKNOWN",
+    });
+    expect(f.configure).toHaveBeenCalledTimes(1);
+    expect(pingOwner(f.facade)).toMatchObject({
+      running: false,
+      state: { phase: "unknown" },
+    });
+  });
+});
