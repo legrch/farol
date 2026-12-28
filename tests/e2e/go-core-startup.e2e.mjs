@@ -579,6 +579,7 @@ async function attest(selected) {
     readAccountInputs = [
       "apps/desktop/boot/run.ts",
       "src/apps/desktop/chatgpt/route.ts",
+      "src/apps/desktop/chatgpt/physical.ts",
       "src/apps/desktop/chatgpt/scripts.ts",
       "apps/desktop/renderer/chat/readonly/page.tsx",
       "apps/desktop/renderer/chat/readonly/preview.tsx",
@@ -668,6 +669,7 @@ async function attest(selected) {
       "apps/desktop/boot/run.ts",
       "apps/desktop/chat/readonly.ts",
       "src/apps/desktop/chatgpt/route.ts",
+      "src/apps/desktop/chatgpt/physical.ts",
       "src/apps/desktop/chatgpt/scripts.ts",
       "apps/desktop/renderer/chat/readonly/page.tsx",
       "apps/desktop/renderer/chat/readonly/preview.tsx",

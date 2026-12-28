@@ -12,10 +12,8 @@ vi.mock("electron", () => ({
   },
 }));
 
-import {
-  ChatGptRoute,
-  type ChatGptTaskObserver,
-} from "../../src/apps/desktop/chatgpt/route";
+import { ChatGptRoute } from "../../src/apps/desktop/chatgpt/route";
+import type { ChatGptTaskObserver } from "../../src/apps/desktop/chatgpt/observer";
 import table from "../fixtures/chatgpt-send-cases.json" with { type: "json" };
 
 type Attempt = Readonly<{
@@ -61,7 +59,7 @@ function scriptedRoute(dispatch: () => Attempt["activation"]) {
   });
   let prepared = false;
   vi.spyOn(route, "open").mockResolvedValue({ status: "opened" });
-  Reflect.set(route, "load", "loaded");
+  Reflect.set(Reflect.get(route, "document"), "load", "loaded");
   Reflect.set(route, "routeWindow", {
     isDestroyed: () => false,
     webContents: {
