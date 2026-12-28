@@ -21,13 +21,13 @@ navigation sets. The controller rejects an invalid destination without changing
 the current page; retired destinations are never rewritten to General. Setup
 uses `setupStep`, independently of the Settings `page` field.
 
-| Set        | Before the unresolved-actions fix                                                                 | Current rendered destinations                               |
-| ---------- | ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| Main areas | Home, ChatGPT, Activity, Setup, Settings                                                          | Unchanged                                                   |
-| Settings   | `general`, `appearance`, `folders`, `computer`, `connection`, `model`, `shortcuts`, `diagnostics` | `general`, `appearance`, `shortcuts`                        |
-| Setup      | `overview`, `signin`, `folders`, `connection`, `attachment`, `finish`                             | `overview`, `signin`, `folders`, `connection`, `attachment` |
-| Home views | `overview`, `work`, `attention`, `activity`, `access`                                             | Unchanged                                                   |
-| Sheets     | `search`, `task`, `update`, `update-recovery`, `activity`                                         | Same set plus `unresolved-actions`, `chat-conversations`    |
+| Set        | Before the unresolved-actions fix                                                                 | Current rendered destinations                                     |
+| ---------- | ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| Main areas | Home, ChatGPT, Activity, Setup, Settings                                                          | Unchanged                                                         |
+| Settings   | `general`, `appearance`, `folders`, `computer`, `connection`, `model`, `shortcuts`, `diagnostics` | `general`, `appearance`, `shortcuts`                              |
+| Setup      | `overview`, `signin`, `folders`, `connection`, `attachment`, `finish`                             | `overview`, `signin`, `folders`, `connection`, `attachment`       |
+| Home views | `overview`, `work`, `attention`, `activity`, `access`                                             | Unchanged                                                         |
+| Sheets     | `search`, `task`, `update`, `update-recovery`, `activity`                                         | Without `update`, plus `unresolved-actions`, `chat-conversations` |
 
 Connect this Mac and Workspaces are Setup step labels, not Settings destinations. Start page
 was already absent from the Settings navigation and destination type at this
@@ -37,7 +37,6 @@ fix's baseline. The removed Model page has no remaining navigation caller.
 | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
 | Shell “Review unresolved actions”                                      | Unresolved actions sheet                                                                                        |
 | ChatGPT placeholder for an unknown or pending open                     | Unresolved actions sheet                                                                                        |
-| Update sheet action-details link                                       | Unresolved actions sheet, only while unresolved actions exist                                                   |
 | Home attention action/workspace-edit row                               | Unresolved actions sheet                                                                                        |
 | Home action inspector “Inspect action details”                         | Unresolved actions sheet                                                                                        |
 | Chat options “Inspect action details”                                  | Unresolved actions sheet, only for pending or unknown actions                                                   |

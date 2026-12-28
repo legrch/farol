@@ -17,6 +17,7 @@ describe("the window's styles", () => {
     "apps/desktop/renderer/computer/folder/folder.css",
     "apps/desktop/renderer/computer/connection/connection.css",
     "apps/desktop/renderer/computer/check/check.css",
+    "apps/desktop/renderer/release/update/update.css",
   ])("sizes no text in pixels: %s", (file) => {
     expect(read(file).match(/\bfont(-size)?:[^;{}]*\dpx/gu) ?? []).toEqual([]);
   });

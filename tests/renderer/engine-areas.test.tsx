@@ -47,7 +47,6 @@ const places = [
 ] as const;
 // The sheets that can be left open when the engine goes, and where.
 const sheets = [
-  ["activity", "update"],
   ["activity", "update-recovery"],
   ["activity", "unresolved-actions"],
   ["activity", "search"],

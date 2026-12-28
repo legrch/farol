@@ -1,7 +1,8 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it } from "vitest";
-import { updateDownloadMessage, UpdateDownloadProgress } from "./download";
+import { updateDownloadMessage } from "./model";
+import { UpdateDownloadProgress } from "./progress";
 
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }

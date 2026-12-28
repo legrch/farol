@@ -1,6 +1,9 @@
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { InstalledUpdateViewSchema } from "../../src/modules/release/contract/installed";
+import {
+  InstalledUpdateViewSchema,
+  UPDATE_BROWSER_STATE_UNKNOWN,
+} from "../../src/modules/release/contract/installed";
 import {
   BrowserWindow,
   screen,
@@ -17,7 +20,7 @@ import {
   updatesDocumentHash,
   type UpdatesProjection,
   type UpdatesState,
-} from "./renderer/updates/contract";
+} from "./ipc/release/updates";
 
 export const UPDATES_PANEL_SIZE = { width: 400, height: 340 } as const;
 type Sender = Pick<IpcMainEvent | IpcMainInvokeEvent, "sender" | "senderFrame">;
@@ -179,7 +182,10 @@ export class DesktopUpdatesPanel {
     const view = parsed.data;
     const codes = [
       "code" in view ? view.code : undefined,
-      "blockedBy" in view ? view.blockedBy : undefined,
+      // This hold only asks for the owner's word: nothing is unconfirmed.
+      "blockedBy" in view && view.blockedBy !== UPDATE_BROWSER_STATE_UNKNOWN
+        ? view.blockedBy
+        : undefined,
       "notice" in view ? view.notice?.blockedBy : undefined,
       view.automaticUpdatePreference?.status === "unknown"
         ? "UNKNOWN"

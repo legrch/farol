@@ -1,8 +1,6 @@
-import {
-  attachUpdatesOwner,
-  startUpdatesWindow,
-} from "../../../apps/desktop/renderer/updates/entry";
-import { isUpdatesDocument } from "../../../apps/desktop/renderer/updates/contract";
+import { startUpdatesWindow } from "../../../apps/desktop/renderer/release/update/entry";
+import { attachUpdatesOwner } from "../../../apps/desktop/renderer/release/update/owner";
+import { isUpdatesDocument } from "../../../apps/desktop/ipc/release/updates";
 import { isCompactShell } from "../../pkg/shell-layout/geometry";
 import { parseNavigationShortcuts } from "../../pkg/ipc/shortcuts";
 import { StrictMode, useLayoutEffect, useRef } from "react";

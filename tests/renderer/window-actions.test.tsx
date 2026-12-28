@@ -113,28 +113,6 @@ const updateCodes = mappedOperationCodes.filter(
     code.startsWith("UPDATE_") &&
     ["refused", "failed", "unknown"].includes(mappedOperationOutcome(code)!),
 );
-const available = {
-  phase: "available",
-  offer: "shown.available",
-  version: "0.1.9",
-  deferred: false,
-} as const;
-const ready = {
-  phase: "ready",
-  offer: "shown.ready",
-  version: "0.1.9",
-  deferred: false,
-  blockedBy: null,
-} as const;
-const updatePresses = [
-  ["settings/general", null, "Check for updates"],
-  ["update sheet", available, "Download Update"],
-  ["update sheet", available, "Skip This Version"],
-  ["update sheet", available, "Remind Me Later"],
-  ["update sheet", ready, "Remind Me Later"],
-  ["update sheet", ready, "Install and Relaunch"],
-] as const;
-
 describe("a refused update command", () => {
   it(
     "says the reason its code has where it was pressed",
@@ -143,37 +121,32 @@ describe("a refused update command", () => {
       const general = updateResultMessage("failed", false, "UPDATE_NO_SUCH");
       const holes: Holes = {};
       expect(updateCodes.length).toBeGreaterThan(0);
-      for (const [place, view, label] of updatePresses)
-        for (const code of updateCodes) {
-          const h = await mount({
-            shell: true,
-            value: readySettings(true),
-            page: "general",
-          });
-          if (view) {
-            await act(async () => h.f.emit("update", view));
-            await act(async () => h.c.overlay("update"));
-          }
-          vi.mocked(h.f.api.installedUpdate).mockResolvedValue({
-            phase: "failed",
-            code,
-            recoveryRequired: false,
-          });
-          const said = await newText(() => h.click(label));
-          const unresolved = updateOutcomeUnresolved(code);
-          const sentence = updateResultMessage("failed", false, code);
-          const key = `${place} | ${label}`;
-          if (!said) note(holes, `silent | ${key}`, code);
-          else if (
-            !unresolved &&
-            sentence !== general &&
-            !words().join(" ").includes(sentence)
-          )
-            note(holes, `general | ${key}`, code);
-          if (unresolved && asksToRepeat.test(said))
-            note(holes, `advice | ${key}`, code);
-          await h.dispose();
-        }
+      for (const code of updateCodes) {
+        const h = await mount({
+          shell: true,
+          value: readySettings(true),
+          page: "general",
+        });
+        vi.mocked(h.f.api.installedUpdate).mockResolvedValue({
+          phase: "failed",
+          code,
+          recoveryRequired: false,
+        });
+        const said = await newText(() => h.click("Check for updates"));
+        const unresolved = updateOutcomeUnresolved(code);
+        const sentence = updateResultMessage("failed", false, code);
+        const key = "settings/general | Check for updates";
+        if (!said) note(holes, `silent | ${key}`, code);
+        else if (
+          !unresolved &&
+          sentence !== general &&
+          !words().join(" ").includes(sentence)
+        )
+          note(holes, `general | ${key}`, code);
+        if (unresolved && asksToRepeat.test(said))
+          note(holes, `advice | ${key}`, code);
+        await h.dispose();
+      }
       expect(holes).toEqual({});
     },
   );
