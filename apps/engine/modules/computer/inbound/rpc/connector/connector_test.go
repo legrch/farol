@@ -20,6 +20,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	mutationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/mutation"
+	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
@@ -56,21 +57,21 @@ func connectorDependencies(t *testing.T) Dependencies {
 			return wire.ComputerConnectorBinding{RuntimeId: b.RuntimeID, ConnectorGeneration: b.ConnectorGeneration}
 		},
 		IDs: idsDouble{}, Codec: codecDouble{}, AuditCodec: auditCodecDouble{}, Digests: digestDouble{},
-		Workspace: func(*execution.Route, wire.Context) (map[string]envelope.Method, envelope.Method) {
-			return map[string]envelope.Method{}, envelope.Method{}
+		Workspace: func(*execution.Route, wire.Context) (map[string]envelope.Method, func(context.Context, workspacect.ReadRequest) string) {
+			return map[string]envelope.Method{}, nil
 		},
 		Verifies: func(*session.Service[*Parts], session.SlotHandle) (map[string]envelope.Method, error) {
 			return nil, nil
 		}}
 }
 
-func TestNewRefusesAnIncompleteComposition(t *testing.T) {
+func TestComposeRefusesAnIncompleteComposition(t *testing.T) {
 	ended, cancel := context.WithCancel(context.Background())
 	cancel()
-	if c, err := New(ended, connectorDependencies(t)); c != nil || err == nil {
+	if c, err := Compose(ended, connectorDependencies(t)); c != nil || err == nil {
 		t.Fatal("ended context", err)
 	}
-	if c, err := New(nil, connectorDependencies(t)); c != nil || err == nil {
+	if c, err := Compose(nil, connectorDependencies(t)); c != nil || err == nil {
 		t.Fatal("nil context", err)
 	}
 	for name, remove := range map[string]func(*Dependencies){
@@ -97,7 +98,7 @@ func TestNewRefusesAnIncompleteComposition(t *testing.T) {
 	} {
 		d := connectorDependencies(t)
 		remove(&d)
-		if c, err := New(context.Background(), d); c != nil || err == nil {
+		if c, err := Compose(context.Background(), d); c != nil || err == nil {
 			t.Fatal(name, "accepted", err)
 		}
 	}
@@ -108,7 +109,7 @@ func TestConnectorReadsItsRootWhenCalled(t *testing.T) {
 	writer, shell := Writer{}, capability.ShellSelection(nil)
 	d.Writer = func() Writer { return writer }
 	d.Shell = func() capability.ShellSelection { return shell }
-	c, err := New(context.Background(), d)
+	c, err := Compose(context.Background(), d)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,7 +150,7 @@ func TestShutdownEndsTheLifetime(t *testing.T) {
 	}
 	d := connectorDependencies(t)
 	d.Admission = &connectorOpenAdmission{}
-	c, err := New(context.Background(), d)
+	c, err := Compose(context.Background(), d)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -180,14 +181,16 @@ type carriedLog struct {
 func (*carriedLog) Host() map[string]envelope.Method {
 	return map[string]envelope.Method{"operation.log.flush": {}}
 }
-func (*carriedLog) Socket(envelope.Method) map[string]envelope.Method { return nil }
-func (l *carriedLog) Close()                                          { l.closed++ }
-func (l *carriedLog) Stopped(confirmed bool)                          { l.stopped = append(l.stopped, confirmed) }
+func (*carriedLog) Socket(func(context.Context, workspacect.ReadRequest) string) map[string]envelope.Method {
+	return nil
+}
+func (l *carriedLog) Close()                 { l.closed++ }
+func (l *carriedLog) Stopped(confirmed bool) { l.stopped = append(l.stopped, confirmed) }
 
 func TestTheConnectorCarriesTheOperationsLog(t *testing.T) {
 	d := connectorDependencies(t)
 	d.Admission = &connectorOpenAdmission{}
-	c, err := New(context.Background(), d)
+	c, err := Compose(context.Background(), d)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -242,7 +245,7 @@ func TestDrainRefusesAnUnreadableLedger(t *testing.T) {
 	d := connectorDependencies(t)
 	writer := Writer{}
 	d.Writer = func() Writer { return writer }
-	c, err := New(context.Background(), d)
+	c, err := Compose(context.Background(), d)
 	if err != nil {
 		t.Fatal(err)
 	}

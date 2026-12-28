@@ -51,7 +51,7 @@ func workspaceMethods() protoreflect.MethodDescriptors {
 
 // typed is what boot gives a connector of the opened methods.
 func typed(opened map[string]rpc.Method) Typed {
-	return Typed{Read: Read(opened), List: List(opened), Search: Search(opened), Catalogue: Catalogue(opened), Bootstrap: Bootstrap(opened), ReadAuthorization: ReadAuthorization}
+	return Typed{Read: Read(opened), List: List(opened), Search: Search(opened), Catalogue: Catalogue(opened), Bootstrap: Bootstrap(opened)}
 }
 
 // A registered method that is not listed is opened nowhere: it has no desktop

@@ -33,7 +33,7 @@ import (
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
-	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/inbound/desktop/connector"
+	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	evidencerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/evidence"
 	folderrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/folder"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
@@ -73,7 +73,7 @@ type owners struct {
 	journal                  *chatrepo.Repository
 	chat                     *chatlifecycle.Service
 	ingress                  *ComputerIngress
-	connector                *connectordesktop.Connector
+	connector                *connectorrpc.Connector
 	mutations                *writeOwner
 	settingsDelivery         *delivery.Delivery
 	settings                 *settingssvc.Service
@@ -287,7 +287,7 @@ func (r *nativeRuntime) release() error {
 		desktoplifetime.Owned(r.stageOwner, (*stageinfra.Owner).Close),
 		desktoplifetime.Owned(r.mutations, (*writeOwner).JoinSelfTest),
 		r.withdrawAndCloseRead,
-		desktoplifetime.Owned(r.connector, (*connectordesktop.Connector).Shutdown),
+		desktoplifetime.Owned(r.connector, (*connectorrpc.Connector).Shutdown),
 		// The desktop is gone: a drain it held is given up.
 		desktoplifetime.Owned(r.launch.kept, (*fencesvc.Kept).Close),
 		desktoplifetime.Owned(r.mutations, (*writeOwner).JoinCollectors),

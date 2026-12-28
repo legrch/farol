@@ -31,7 +31,7 @@ import (
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/inbound/desktop/connector"
+	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
@@ -100,7 +100,7 @@ func (s *ComputerIngress) refreshCurrentApproval(ctx context.Context) error {
 // its existing effects gate. Closure is permanent even if withdrawal or later
 // capture fails.
 func (s *ComputerIngress) freezeForRetirement(ctx context.Context) error {
-	if err := connectordesktop.Owned(s != nil); err != nil {
+	if err := connectorrpc.Owned(s != nil); err != nil {
 		return err
 	}
 	_, err := s.root.Freeze(ctx, publication.FreezeCommand{})
@@ -109,7 +109,7 @@ func (s *ComputerIngress) freezeForRetirement(ctx context.Context) error {
 
 // lateWriter, lateScratch and lateJoined ask the mutation owner the root has when
 // they are called.
-func (s *ComputerIngress) lateWriter() connectordesktop.Writer {
+func (s *ComputerIngress) lateWriter() connectorrpc.Writer {
 	return s.mutations.owned().Writer(mutationsvc.RootOf(s.root))
 }
 
@@ -121,11 +121,11 @@ func (s *ComputerIngress) lateJoined() bool {
 
 func (s *ComputerIngress) lateShell() computercapability.ShellSelection { return s.processes }
 
-func (s *ComputerIngress) selfTestOver(connector *connectordesktop.Connector) func(*connectordesktop.Slot) selftestsvc.Connector {
+func (s *ComputerIngress) selfTestOver(connector *connectorrpc.Connector) func(*connectorrpc.Slot) selftestsvc.Connector {
 	return container.ConnectorSelfTest(s.shared(), s.root, connector, s.lateScratch, s.lateJoined, s.lateShell)
 }
 
-func (s *ComputerIngress) selfTest(connector *connectordesktop.Connector) func(context.Context) (*selftestsvc.Slot, error) {
+func (s *ComputerIngress) selfTest(connector *connectorrpc.Connector) func(context.Context) (*selftestsvc.Slot, error) {
 	return selftestsvc.Selection(session.SelfTests(connector.Service), s.selfTestOver(connector))
 }
 

@@ -1,5 +1,3 @@
-// Package delegation is the desktop adapter of one selected coding-task turn: it
-// parses the task methods, calls the Task contracts and maps their answers.
 package delegation
 
 import (
@@ -97,9 +95,9 @@ func CheckParent(parent controlct.Parent) error {
 	return nil
 }
 
-// New only captures value inputs. It never opens storage, connects, observes,
+// NewIngress only captures value inputs. It never opens storage, connects, observes,
 // admits or qualifies a host.
-func New(in Selected) (*Ingress, error) {
+func NewIngress(in Selected) (*Ingress, error) {
 	if err := CheckParent(in.Parent); err != nil {
 		return nil, err
 	}
@@ -124,7 +122,8 @@ func New(in Selected) (*Ingress, error) {
 func (g *Ingress) Scope() task.CurrentBinding   { return g.scope }
 func (g *Ingress) Control() *controlct.Contract { return g.control }
 
-func refusal(err error) error {
+// failure keeps the code of the contract that refused, and names no other error.
+func failure(err error) error {
 	var c *controlct.Failure
 	var o *observationct.Failure
 	var a *admissionct.Failure
@@ -146,7 +145,7 @@ func refusal(err error) error {
 }
 func (g *Ingress) ready(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
-		return refusal(err)
+		return failure(err)
 	}
 	if g == nil || g.control == nil || g.observation == nil || g.admission == nil {
 		return &Failure{Code: "TASK_UNAVAILABLE"}
@@ -173,7 +172,7 @@ func (g *Ingress) selectedAdmission(ctx context.Context, requireActive bool) err
 		if errors.As(err, &own) {
 			return own
 		}
-		return refusal(err)
+		return failure(err)
 	}
 	return nil
 }
@@ -187,7 +186,7 @@ func (g *Ingress) Resolve(ctx context.Context) (*controlct.ResolveResponse, erro
 	}
 	out, err := g.control.Resolve(ctx, controlct.ResolveRequest{Selection: g.selection})
 	if err != nil {
-		return nil, refusal(err)
+		return nil, failure(err)
 	}
 	if out.Binding != g.binding {
 		return nil, &Failure{Code: "TASK_IDENTITY_MISMATCH"}
@@ -203,7 +202,7 @@ func (g *Ingress) Create(ctx context.Context, operationID string, req CreateRequ
 	}
 	out, err := g.control.Create(ctx, controlct.CreateRequest{OperationID: operationID, TaskID: g.scope.TaskID, Message: req.Message, Selection: g.selection, Parent: g.parent})
 	if err != nil {
-		return nil, refusal(err)
+		return nil, failure(err)
 	}
 	return out, nil
 }
@@ -216,7 +215,7 @@ func (g *Ingress) Continue(ctx context.Context, operationID string, req Continue
 	}
 	out, err := g.control.ContinueExact(ctx, controlct.ContinueExactRequest{OperationID: operationID, TaskID: g.scope.TaskID, Message: req.Message, ExpectedDispatchID: req.DispatchID})
 	if err != nil {
-		return nil, refusal(err)
+		return nil, failure(err)
 	}
 	return out, nil
 }
@@ -232,7 +231,7 @@ func (g *Ingress) Resume(ctx context.Context, operationID string, req ResumeRequ
 	}
 	out, err := g.control.ResumeExact(ctx, controlct.ResumeExactRequest{OperationID: operationID, TaskID: g.scope.TaskID, Message: req.Message, ExpectedDispatchID: req.DispatchID})
 	if err != nil {
-		return nil, refusal(err)
+		return nil, failure(err)
 	}
 	return out, nil
 }
@@ -248,7 +247,7 @@ func (g *Ingress) Message(ctx context.Context, operationID string, req MessageRe
 	}
 	out, err := g.control.MessageExact(ctx, controlct.MessageExactRequest{OperationID: operationID, TaskID: g.scope.TaskID, Message: req.Message, ExpectedDispatchID: req.DispatchID})
 	if err != nil {
-		return nil, refusal(err)
+		return nil, failure(err)
 	}
 	return out, nil
 }
@@ -264,7 +263,7 @@ func (g *Ingress) Observe(ctx context.Context) (*controlct.StatusResponse, error
 	}
 	out, err := g.control.Status(ctx, controlct.TaskRequest{TaskID: g.scope.TaskID})
 	if err != nil {
-		return nil, refusal(err)
+		return nil, failure(err)
 	}
 	if out.TaskID != g.scope.TaskID || out.Binding != g.binding {
 		return nil, &Failure{Code: "TASK_IDENTITY_MISMATCH"}
@@ -286,7 +285,7 @@ func (g *Ingress) Observation(ctx context.Context, req ObservationRequest) (*obs
 	}
 	out, err := g.observation.Read(ctx, observationct.Request{TaskID: g.scope.TaskID, DispatchID: req.DispatchID, Cursor: observationct.Cursor{StreamID: req.Cursor.StreamID, Generation: req.Cursor.Generation, Sequence: req.Cursor.Sequence}, Limit: limit, IncludeResult: req.IncludeResult})
 	if err != nil {
-		return nil, refusal(err)
+		return nil, failure(err)
 	}
 	if out.TaskID != g.scope.TaskID || out.DispatchID != req.DispatchID {
 		return nil, &Failure{Code: "TASK_IDENTITY_MISMATCH"}
@@ -318,7 +317,7 @@ func (g *Ingress) Operation(ctx context.Context, req OperationRequest) (*control
 	}
 	out, err := g.control.Operation(ctx, controlct.OperationRequest{OperationID: req.OperationID})
 	if err != nil {
-		return nil, refusal(err)
+		return nil, failure(err)
 	}
 	if out.TaskID != g.scope.TaskID {
 		return nil, &Failure{Code: "TASK_IDENTITY_MISMATCH"}

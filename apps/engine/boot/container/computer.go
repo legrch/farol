@@ -29,11 +29,11 @@ import (
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
-	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/inbound/desktop/connector"
 	connectionct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/connection"
 	processct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
 	publicationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
+	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
 	nativeboot "github.com/legrch/farol/apps/engine/modules/computer/infra/boot"
 	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
@@ -108,7 +108,7 @@ type computerArea struct {
 
 	ingresses  assembly.Lazy[*ComputerIngress]
 	journals   assembly.Lazy[*accessrepo.ConnectorJournal]
-	connectors assembly.Lazy[*connectordesktop.Connector]
+	connectors assembly.Lazy[*connectorrpc.Connector]
 	stops      assembly.Once[*connectorsvc.OriginalStopOwner]
 	checks     assembly.Once[*connectorsvc.ConnectionCheckOwner]
 }
@@ -132,8 +132,8 @@ func (a *computerArea) journal() (*accessrepo.ConnectorJournal, error) {
 }
 
 // connector is the one connector over the ingress.
-func (a *computerArea) connector() (*connectordesktop.Connector, error) {
-	return a.connectors.Get(func() (*connectordesktop.Connector, error) {
+func (a *computerArea) connector() (*connectorrpc.Connector, error) {
+	return a.connectors.Get(func() (*connectorrpc.Connector, error) {
 		journal, err := a.journal()
 		if err != nil {
 			return nil, err
@@ -285,7 +285,7 @@ func renewal(root *publication.Service) func(context.Context) error {
 // its existing effects gate. Closure is permanent even if withdrawal or later
 // capture fails.
 func (s *ComputerIngress) freezeForRetirement(ctx context.Context) error {
-	if err := connectordesktop.Owned(s != nil); err != nil {
+	if err := connectorrpc.Owned(s != nil); err != nil {
 		return err
 	}
 	_, err := s.root.Freeze(ctx, publication.FreezeCommand{})
@@ -332,7 +332,7 @@ func peerOf(held rootinfra.Root) wire.Context {
 
 // handoffGroup is the methods of the handoff for one connector slot, where the launch
 // turned it on.
-func handoffGroup(handoff *handoffsvc.Run, parts *connectordesktop.Parts) invocation.Group {
+func handoffGroup(handoff *handoffsvc.Run, parts *connectorrpc.Parts) invocation.Group {
 	return bind.Handoff(handoff.Over(capability.HandoffSlot{Read: parts.Route.LendRead, Published: connectorsvc.Lent{Owner: parts.Owner, Unavailable: workspacect.StoreUnavailable}.Published, Stopped: envelope.StopOf,
 		Write: func(ctx context.Context) (time.Time, func(context.Context) error, error) {
 			return parts.Route.Lend(ctx, authority.Write)
@@ -341,7 +341,7 @@ func handoffGroup(handoff *handoffsvc.Run, parts *connectordesktop.Parts) invoca
 
 // selfTest selects the current slot of connector for one self-test request of
 // this root.
-func (s *ComputerIngress) selfTest(connector *connectordesktop.Connector) func(context.Context) (*selftestsvc.Slot, error) {
+func (s *ComputerIngress) selfTest(connector *connectorrpc.Connector) func(context.Context) (*selftestsvc.Slot, error) {
 	return selftestsvc.Selection(sessionsvc.SelfTests(connector.Service),
 		ConnectorSelfTest(s.held, s.root, connector, func() selftestsvc.Scratch { return s.mutations.Scratch() },
 			func() bool { return s.mutations.Joined(mutationsvc.RootOf(s.root)) }, func() computercapability.ShellSelection { return s.processes }))
@@ -355,9 +355,9 @@ func SelfTestBoundary() selftestsvc.Boundary {
 
 // ConnectorSelfTest is the self-test of a root over one slot of connector.
 // Everything is read from the root when called.
-func ConnectorSelfTest(held rootinfra.Root, root *publication.Service, connector *connectordesktop.Connector, scratch func() selftestsvc.Scratch, joined func() bool,
-	shell func() computercapability.ShellSelection) func(*connectordesktop.Slot) selftestsvc.Connector {
-	return func(slot *connectordesktop.Slot) selftestsvc.Connector {
+func ConnectorSelfTest(held rootinfra.Root, root *publication.Service, connector *connectorrpc.Connector, scratch func() selftestsvc.Scratch, joined func() bool,
+	shell func() computercapability.ShellSelection) func(*connectorrpc.Slot) selftestsvc.Connector {
+	return func(slot *connectorrpc.Slot) selftestsvc.Connector {
 		port := connector.SlotPort(slot)
 		confirm := connector.Confirm(slot)
 		return selftestsvc.Connector{Boundary: SelfTestBoundary(), Slot: port, Confirm: confirm, Authority: connector.SettingsCurrent,
@@ -370,7 +370,7 @@ func ConnectorSelfTest(held rootinfra.Root, root *publication.Service, connector
 					return processsvc.SelectShell(shell(), processct.ServiceFailure)
 				}},
 			Checks: func() computercapability.SelfTestChecks {
-				native, route := connectordesktop.SlotRoute(slot)
+				native, route := connectorrpc.SlotRoute(slot)
 				return workspacesvc.SelfTest{Execution: port.Execution, Native: native, Call: selftestinfra.Calls(func() workspacerpc.Route { return workspacerpc.RouteOf(route()) })}
 			}}
 	}

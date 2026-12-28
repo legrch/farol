@@ -12,10 +12,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/boot/container"
 	controlct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/control"
+	"github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/delegation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/invocation"
 	"github.com/legrch/farol/pkg/ipc"
 	desktopserver "github.com/legrch/farol/pkg/server"
 )
@@ -48,11 +51,51 @@ type taskWireTestPeer struct {
 	out      *io.PipeReader
 	sequence int
 	scope    wire.Context
+	// handle routes each request that the test gives to one turn.
+	handle string
 }
 
+// taskWireTestTurn is the profile of one ingress that was already selected.
+type taskWireTestTurn struct{ ingress *TaskIngress }
+
+func (taskWireTestTurn) Available(context.Context) error { return nil }
+func (p taskWireTestTurn) SelectCodex(context.Context, string) (*TaskIngress, error) {
+	return p.ingress, nil
+}
+
+// taskWireTestConnect serves ingress alone, behind its handle; nil is a launch
+// without selected turns.
 func taskWireTestConnect(t *testing.T, ingress *TaskIngress) *taskWireTestPeer {
 	t.Helper()
-	return taskWireTestConnectMethods(t, ingress.Methods(), wire.Context{ProfileId: "fixture-profile", BackendGeneration: "backend"})
+	var surface *delegation.Surface[string]
+	handle := &wire.TaskHandle{}
+	if ingress != nil {
+		var err error
+		if surface, err = delegation.NewSurface[string](taskWireTestTurn{ingress}, map[string]*TaskIngress{}); err != nil {
+			t.Fatal(err)
+		}
+		if handle, err = surface.SelectCodex(context.Background(), "turn"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	methods, err := invocation.Open(bind.Delegation(surface))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := taskWireTestConnectMethods(t, methods, wire.Context{ProfileId: "fixture-profile", BackendGeneration: "backend"})
+	p.handle = handle.HandleId
+	return p
+}
+
+// taskWireTestRouted is body as a request to the turn behind handle.
+func taskWireTestRouted(method, handle, body string) string {
+	switch method {
+	case "task.resolve", "task.observe":
+		return fmt.Sprintf(`{"handleId":%q}`, handle)
+	case "task.create", "task.continue", "task.resume", "task.message":
+		return fmt.Sprintf(`{"handleId":%q,"deadlineMillis":"%d","request":%s}`, handle, time.Now().Add(29*time.Second).UnixMilli(), body)
+	}
+	return fmt.Sprintf(`{"handleId":%q,"request":%s}`, handle, body)
 }
 
 func taskWireTestConnectMethods(t *testing.T, methods map[string]envelope.Method, peer wire.Context) *taskWireTestPeer {
@@ -93,6 +136,9 @@ func (p *taskWireTestPeer) nextID() string {
 func (p *taskWireTestPeer) call(method, operation, body string) wire.Response {
 	p.t.Helper()
 	p.sequence++
+	if p.handle != "" {
+		body = taskWireTestRouted(method, p.handle, body)
+	}
 	var scope *wire.Context
 	if method != "core.handshake" {
 		copy := p.scope

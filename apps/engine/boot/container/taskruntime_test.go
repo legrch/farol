@@ -10,7 +10,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	"github.com/legrch/farol/apps/engine/modules/task/inbound/desktop/delegation"
+	"github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/delegation"
 	claudeclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/claude"
 )
 

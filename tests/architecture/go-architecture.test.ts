@@ -146,7 +146,7 @@ describe("the executable root Go architecture boundary", () => {
       expect(edge(from, "pkg/assembly").status, from).toBe(0);
     for (const from of [
       "apps/engine/modules/chat/infra/client",
-      "apps/engine/modules/chat/inbound/desktop/turn",
+      "apps/engine/modules/chat/inbound/rpc/turn",
       "apps/engine/modules/chat/inbound/cli/recovery",
       "pkg/limit",
       "pkg/server",
@@ -280,28 +280,28 @@ describe("the executable root Go architecture boundary", () => {
       "apps/engine/modules/chat/inbound/peers/turn",
       "apps/engine/kernel/domain/digest",
     ],
-    // ADR-0002 module-owned desktop adapter.
+    // The typed adapter of a module.
     [
-      "apps/engine/modules/chat/inbound/desktop/turn",
+      "apps/engine/modules/chat/inbound/rpc/turn",
       "apps/engine/modules/chat/inbound/peers/turn",
     ],
     [
-      "apps/engine/modules/chat/inbound/desktop/turn",
+      "apps/engine/modules/chat/inbound/rpc/turn",
       "apps/engine/modules/chat/app/services/turn",
     ],
     [
-      "apps/engine/modules/chat/inbound/desktop/turn",
+      "apps/engine/modules/chat/inbound/rpc/turn",
       "apps/engine/modules/chat/domain/turn",
     ],
     [
-      "apps/engine/modules/chat/inbound/desktop/turn",
+      "apps/engine/modules/chat/inbound/rpc/turn",
       "apps/engine/kernel/domain/digest",
     ],
-    ["apps/engine/modules/chat/inbound/desktop/turn", "pkg/limit"],
-    ["apps/engine/modules/chat/inbound/desktop/turn", "pkg/ipc"],
-    ["apps/engine/modules/chat/inbound/desktop/turn", "gen/desktop/v1"],
-    ["apps/engine/modules/chat/inbound/desktop/turn", "pkg/server"],
-    ["apps/engine/boot", "apps/engine/modules/chat/inbound/desktop/turn"],
+    ["apps/engine/modules/chat/inbound/rpc/turn", "pkg/limit"],
+    ["apps/engine/modules/chat/inbound/rpc/turn", "pkg/ipc"],
+    ["apps/engine/modules/chat/inbound/rpc/turn", "gen/desktop/v1"],
+    ["apps/engine/modules/chat/inbound/rpc/turn", "pkg/server"],
+    ["apps/engine/boot", "apps/engine/modules/chat/inbound/rpc/turn"],
     // ADR-0003 module-owned command adapter: own contracts/app/domain, kernel
     // domain/app, kits, pkg/ipc, the generated wire and the command kit.
     [
@@ -496,53 +496,53 @@ describe("the executable root Go architecture boundary", () => {
     ["pkg/ipc", "pkg/limit", "GO_IPC_DEPENDENCY"],
     ["apps/engine/cmd/farol", "pkg/limit", "GO_CMD_NOT_THIN"],
     ["pkg/server", "apps/engine/kernel/infra/peers", "GO_KIT_DEPENDENCY"],
-    // ADR-0002 module-owned desktop adapter: own contracts/app/domain only.
+    // The typed adapter: its own peers, app and domain only.
     [
-      "apps/engine/modules/chat/inbound/desktop/turn",
+      "apps/engine/modules/chat/inbound/rpc/turn",
       "apps/engine/modules/chat/infra/client",
-      "GO_DESKTOP_DEPENDENCY",
+      "GO_RPC_DEPENDENCY",
     ],
     [
-      "apps/engine/modules/chat/inbound/desktop/turn",
-      "apps/engine/modules/chat/inbound/desktop/slot",
-      "GO_DESKTOP_DEPENDENCY",
+      "apps/engine/modules/chat/inbound/rpc/turn",
+      "apps/engine/modules/chat/inbound/rpc/slot",
+      "GO_RPC_DEPENDENCY",
     ],
     [
-      "apps/engine/modules/chat/inbound/desktop/turn",
+      "apps/engine/modules/chat/inbound/rpc/turn",
       "apps/engine/boot",
       "GO_MODULE_TO_BOOT",
     ],
     [
-      "apps/engine/modules/chat/inbound/desktop/turn",
+      "apps/engine/modules/chat/inbound/rpc/turn",
       "apps/engine/modules/task/inbound/peers/task",
       "GO_CROSS_MODULE",
     ],
     [
-      "apps/engine/modules/chat/inbound/desktop/turn",
+      "apps/engine/modules/chat/inbound/rpc/turn",
       "apps/engine/kernel/infra/peers",
       "GO_MODULE_TO_KERNEL_INFRA",
     ],
     [
       "apps/engine/modules/chat/infra/client",
-      "apps/engine/modules/chat/inbound/desktop/turn",
+      "apps/engine/modules/chat/inbound/rpc/turn",
       "GO_LAYER_DIRECTION",
     ],
     [
       "apps/engine/modules/chat/app/services/turn",
-      "apps/engine/modules/chat/inbound/desktop/turn",
+      "apps/engine/modules/chat/inbound/rpc/turn",
       "GO_LAYER_DIRECTION",
     ],
     [
       "apps/engine/modules/chat/inbound/peers/turn",
-      "apps/engine/modules/chat/inbound/desktop/turn",
+      "apps/engine/modules/chat/inbound/rpc/turn",
       "GO_CONTRACT_LEAK",
     ],
     [
       "pkg/server",
-      "apps/engine/modules/chat/inbound/desktop/turn",
+      "apps/engine/modules/chat/inbound/rpc/turn",
       "GO_KIT_DEPENDENCY",
     ],
-    // ADR-0003 command adapter: never its own infra, another module, a desktop
+    // ADR-0003 command adapter: never its own infra, another module, an rpc
     // or command package, a framed kit, kernel infrastructure, boot or cmd.
     [
       "apps/engine/modules/chat/inbound/cli/recovery",
@@ -556,7 +556,7 @@ describe("the executable root Go architecture boundary", () => {
     ],
     [
       "apps/engine/modules/chat/inbound/cli/recovery",
-      "apps/engine/modules/chat/inbound/desktop/turn",
+      "apps/engine/modules/chat/inbound/rpc/turn",
       "GO_COMMAND_DEPENDENCY",
     ],
     [
@@ -626,9 +626,9 @@ describe("the executable root Go architecture boundary", () => {
       "GO_LAYER_DIRECTION",
     ],
     [
-      "apps/engine/modules/chat/inbound/desktop/turn",
+      "apps/engine/modules/chat/inbound/rpc/turn",
       "apps/engine/modules/chat/inbound/cli/recovery",
-      "GO_DESKTOP_DEPENDENCY",
+      "GO_RPC_DEPENDENCY",
     ],
     [
       "apps/engine/modules/task/domain/task",
@@ -720,9 +720,9 @@ describe("the executable root Go architecture boundary", () => {
     ["apps/engine/modules/chat/infra/client", "pkg/pipe", "GO_LAYER_DIRECTION"],
     ["apps/engine/modules/chat/infra/peers", "pkg/pipe", "GO_LAYER_DIRECTION"],
     [
-      "apps/engine/modules/chat/inbound/desktop/turn",
+      "apps/engine/modules/chat/inbound/rpc/turn",
       "pkg/pipe",
-      "GO_DESKTOP_DEPENDENCY",
+      "GO_RPC_DEPENDENCY",
     ],
     ["pkg/limit", "pkg/pipe", "GO_KIT_DEPENDENCY"],
     ["apps/engine/kernel/domain/digest", "pkg/pipe", "GO_LAYER_DIRECTION"],
@@ -740,7 +740,7 @@ describe("the executable root Go architecture boundary", () => {
     ["pkg/pipe", "apps/engine/modules/task/domain/task", "GO_KIT_DEPENDENCY"],
     [
       "pkg/pipe",
-      "apps/engine/modules/chat/inbound/desktop/turn",
+      "apps/engine/modules/chat/inbound/rpc/turn",
       "GO_KIT_DEPENDENCY",
     ],
     ["pkg/pipe", "apps/engine/kernel/app/port/clock", "GO_KIT_DEPENDENCY"],
@@ -798,7 +798,6 @@ describe("the executable root Go architecture boundary", () => {
       "apps/engine/modules/computer/app/capabilities/fence",
       "apps/engine/modules/computer/inbound/peers/workspace",
       "apps/engine/modules/computer/infra/filesystem",
-      "apps/engine/modules/computer/inbound/desktop/connector",
       "apps/engine/modules/computer/inbound/cli/launch",
       "pkg/server",
       "pkg/pipe",
@@ -834,7 +833,6 @@ describe("the executable root Go architecture boundary", () => {
       "apps/engine/modules/computer/app/ports/store",
       "apps/engine/modules/computer/inbound/peers/workspace",
       "apps/engine/modules/computer/infra/filesystem",
-      "apps/engine/modules/computer/inbound/desktop/connector",
       "pkg/pipe",
       "pkg/server",
       "pkg/limit",
@@ -886,11 +884,6 @@ describe("the executable root Go architecture boundary", () => {
     ],
     [
       "apps/engine/modules/computer/inbound/rpc/workspace",
-      "apps/engine/modules/computer/inbound/desktop/connector",
-      "GO_RPC_DEPENDENCY",
-    ],
-    [
-      "apps/engine/modules/computer/inbound/rpc/workspace",
       "apps/engine/modules/computer/inbound/rpc/settings",
       "GO_RPC_DEPENDENCY",
     ],
@@ -935,16 +928,6 @@ describe("the executable root Go architecture boundary", () => {
       "GO_LAYER_DIRECTION",
     ],
     [
-      "apps/engine/modules/computer/inbound/desktop/connector",
-      "apps/engine/modules/computer/inbound/rpc/workspace",
-      "GO_DESKTOP_DEPENDENCY",
-    ],
-    [
-      "apps/engine/modules/computer/inbound/desktop/connector",
-      "gen/computer/v1",
-      "GO_DESKTOP_DEPENDENCY",
-    ],
-    [
       "pkg/server",
       "apps/engine/modules/computer/inbound/rpc/workspace",
       "GO_KIT_DEPENDENCY",
@@ -976,7 +959,6 @@ describe("the executable root Go architecture boundary", () => {
     ])
       expect(edge(from, kit).status, from).toBe(0);
     for (const from of [
-      "apps/engine/modules/chat/inbound/desktop/turn",
       "apps/engine/modules/chat/inbound/cli/recovery",
       "apps/engine/modules/chat/infra/client",
       "apps/engine/modules/chat/app/services/turn",
@@ -1035,6 +1017,47 @@ describe("the executable root Go architecture boundary", () => {
         `${directory}/server.go`,
       );
   });
+  it("lets an inbound adapter pass a request on and never make one", () => {
+    const from = "apps/engine/modules/computer/inbound/rpc/audit";
+    const file = `${from}/lookup.go`;
+    const asked = (body: string, alias = "") =>
+      check({
+        [file]: `package audit\nimport ${alias} "${prefix}pkg/envelope"\n${body}\n`,
+        "pkg/envelope/envelope.go": "package envelope\n",
+      });
+    for (const [body, alias] of [
+      ["func f(m envelope.Method) { m.Handle(nil, envelope.Request{}) }"],
+      ["func f(m kit.Method) { m.Handle(nil, kit.Request{Body: nil}) }", "kit"],
+      ["var all = []envelope.Request{{}}"],
+      ["func f() { r := new(envelope.Request); _ = r }"],
+      ["func f() { var r envelope.Request; _ = r }"],
+      ["func f() { var a, b envelope.Request; _, _ = a, b }"],
+      [
+        "func f(m envelope.Method) { var (\n n int\n r envelope.Request\n)\n r.Body = nil; m.Handle(nil, r) }",
+      ],
+      ["func f(n int) { if (n > 0) { g(&envelope.Request{}) } }"],
+      ["func f(m Method) { m.Handle(nil, Request{}) }", "."],
+    ] as const)
+      denied(asked(body, alias), "GO_INBOUND_CALL", file);
+    for (const passes of [
+      "func f(m envelope.Method) envelope.Method { return envelope.Method{Handle: func(c any, r envelope.Request) error { return m.Handle(c, r) }} }",
+      "func f(r envelope.Request) envelope.Request { return r }",
+      "func f(r *envelope.Request) *envelope.Request { return r }",
+      "func f(r []envelope.Request) []envelope.Request { return r }",
+      "var (\n f func(r envelope.Request) error\n n int\n)",
+    ])
+      expect(asked(passes).status, passes).toBe(0);
+    // A test calls the method as its peer does, and the server makes the request.
+    const made = `package fixture\nimport "${prefix}pkg/envelope"\nvar r = envelope.Request{}\n`;
+    for (const name of [`${from}/lookup_test.go`, "pkg/server/server.go"])
+      expect(
+        check({
+          [name]: made,
+          "pkg/envelope/envelope.go": "package envelope\n",
+        }).status,
+        name,
+      ).toBe(0);
+  });
   it("holds the command kit to its directions", () => {
     for (const from of [
       "apps/engine/boot",
@@ -1048,9 +1071,9 @@ describe("the executable root Go architecture boundary", () => {
         "GO_LAYER_DIRECTION",
       ],
       [
-        "apps/engine/modules/chat/inbound/desktop/turn",
+        "apps/engine/modules/chat/inbound/rpc/turn",
         "pkg/pipe",
-        "GO_DESKTOP_DEPENDENCY",
+        "GO_RPC_DEPENDENCY",
       ],
       ["pkg/limit", "pkg/pipe", "GO_KIT_DEPENDENCY"],
       [
@@ -1074,14 +1097,14 @@ describe("the executable root Go architecture boundary", () => {
         expect(edge(kit, to).status, `${kit} -> ${to}`).toBe(0);
       for (const from of [
         "apps/engine/boot/container",
-        "apps/engine/modules/chat/inbound/desktop/turn",
+        "apps/engine/modules/chat/inbound/rpc/turn",
         "apps/engine/modules/computer/inbound/rpc/workspace",
       ])
         expect(edge(from, kit).status, `${from} -> ${kit}`).toBe(0);
       for (const to of [
         "apps/engine/modules/chat/inbound/peers/turn",
         "apps/engine/modules/chat/domain/turn",
-        "apps/engine/modules/chat/inbound/desktop/turn",
+        "apps/engine/modules/chat/inbound/rpc/turn",
         "apps/engine/modules/computer/inbound/rpc/workspace",
         "gen/computer/v1",
         "pkg/pipe",
@@ -1130,7 +1153,7 @@ describe("the executable root Go architecture boundary", () => {
     expect(naming('"desktop-call"').status).toBe(0);
     expect(
       check({
-        "apps/engine/modules/chat/inbound/desktop/turn/turn.go":
+        "apps/engine/modules/chat/inbound/rpc/turn/turn.go":
           'package turn\nconst name = "chat.browser.next"\n',
       }).status,
     ).toBe(0);
@@ -1449,6 +1472,8 @@ var timestamp = time.Parse
     "apps/engine/modules/chat/command/recovery/command.go",
     "apps/engine/modules/chat/infra/peer/computer/client.go",
     "apps/engine/modules/task/desktop/delegation/ingress.go",
+    // What the desktop calls is described, so it is an rpc.
+    "apps/engine/modules/chat/inbound/desktop/turn/server.go",
     "apps/engine/modules/chat/inbound/turn/turn.go",
     "apps/engine/modules/chat/inbound/rpc/server.go",
   ])
@@ -3501,7 +3526,7 @@ describe("ADR-0003 module command adapters", () => {
 
   it("applies no pure-layer rule to a command adapter", () => {
     // The adapter owns the process boundary: it may read streams and the
-    // environment through the standard library, like a desktop adapter.
+    // environment through the standard library, like an rpc adapter.
     const result = check({
       [`${adapter}/launcher.go`]:
         'package launcher\nimport ("io"; "os")\nvar _ = io.EOF\nvar _ = os.Args\n',
@@ -3708,7 +3733,7 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
         prefix + capability,
       ]);
     for (const directory of [
-      "apps/engine/modules/chat/inbound/desktop/turn",
+      "apps/engine/modules/chat/inbound/rpc/turn",
       "apps/engine/modules/chat/inbound/cli/turn",
       "apps/engine/modules/chat/inbound/peers/turn",
       "apps/engine/modules/chat/app/capabilities/archive",
@@ -4007,7 +4032,7 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
     expect(
       reportsOf(
         {
-          "apps/engine/modules/chat/inbound/desktop/turn/adapter.go": `package turn\nimport "${prefix}${service}"\ntype Adapter struct{ Service *turn.Service }\n`,
+          "apps/engine/modules/chat/inbound/rpc/turn/adapter.go": `package turn\nimport "${prefix}${service}"\ntype Adapter struct{ Service *turn.Service }\n`,
           [`${service}/create.go`]: "package turn\ntype Service struct{}\n",
         },
         "GO_CONTRACT_SERVICE",

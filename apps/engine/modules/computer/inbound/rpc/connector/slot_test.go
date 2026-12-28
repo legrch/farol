@@ -51,7 +51,7 @@ func TestGuardAndStartUseTheSlotParts(t *testing.T) {
 		}
 		return nil, errRouteDial
 	}
-	c, err := New(context.Background(), d)
+	c, err := Compose(context.Background(), d)
 	if err != nil {
 		t.Fatal(err)
 	}
