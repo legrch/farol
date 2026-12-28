@@ -38,7 +38,7 @@ func (s SignIn) stands(buildID string) bool {
 // Complete reports that every setup step holds now, under the running build: the
 // sign-in, each folder, the connection and the app that answered over it. Only a
 // first Finish asks it (Completing). The window shows the same steps from
-// src/ui/setup-completion.ts, which decides nothing.
+// apps/desktop/renderer/checkpoint/completion.ts, which decides nothing.
 func Complete(d *document.Object, seen SignIn, buildID string) bool {
 	held, err := record(d)
 	return err == nil && buildID != "" && d.Get("computer.pendingEdit") == nil && !held.Uncertain() &&

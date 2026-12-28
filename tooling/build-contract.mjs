@@ -31,7 +31,6 @@ export const LEGACY_BUILD_ENTRIES = Object.freeze([
 export const WINDOW_STYLE_SHEETS = Object.freeze([
   "apps/desktop/renderer/kit/base.css",
   "apps/desktop/renderer/shell/sidebar.css",
-  "apps/desktop/renderer/pages/settings/settings.css",
   "apps/desktop/renderer/kit/overlay.css",
   "apps/desktop/renderer/kit/notice.css",
   "apps/desktop/renderer/shell/shell.css",
