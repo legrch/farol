@@ -27,12 +27,12 @@ describe("removing a folder", () => {
     const held: [boolean, number][] = [];
     w.flow.subscribe(() => held.push([w.flow.busy, w.sent.length]));
     await removeFolder(w.port, secondFolderId);
-    expect(w.sent.slice(0, 3)).toEqual([
+    // The removal stopped the connection by itself.
+    expect(w.sent).toEqual([
       REMOVE,
-      "connector.stop",
       "computer.verify-workspace",
+      "connector.start",
     ]);
-    expect(w.sent.at(-1)).toBe("connector.start");
     expect(held).toEqual([
       [true, 0],
       [false, 1],
@@ -43,7 +43,7 @@ describe("removing a folder", () => {
 
   it("is sent over an unconfirmed change, and checks nothing then", async () => {
     const w = twoFolders();
-    w.answers["connector.stop"] = () => null;
+    w.answers["computer.verify-workspace"] = () => null;
     await removeFolder(w.port, secondFolderId);
     expect(w.flow.access.requiresReadback()).toBe(true);
     w.sent.length = 0;

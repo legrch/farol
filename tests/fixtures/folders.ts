@@ -51,12 +51,15 @@ export function folderWindow(settings = guidedSettingsFixture()) {
   const evidence = (value: Record<string, unknown>) =>
     move({ evidence: { revision: saved().revision, value } });
 
+  const disconnect = (next: ProductSettings) => {
+    next.connectors.secureMcp.runtime = null;
+    next.connectors.secureMcp.challenge = null;
+  };
+
   function apply(command: ProductConfigurationCommand): void {
     switch (command.kind) {
       case "connector.stop":
-        return save((next) => {
-          next.connectors.secureMcp.runtime = null;
-        });
+        return save(disconnect);
       case "connector.start":
         return save((next) => {
           next.connectors.secureMcp.runtime = {
@@ -74,7 +77,9 @@ export function folderWindow(settings = guidedSettingsFixture()) {
           selectionId: pickId,
         });
       case "computer.add-workspace":
+        // Another set of folders stops a live connection by itself.
         save((next) => {
+          disconnect(next);
           next.computer.generation += 1;
           next.computer.workspaces.push({
             ...structuredClone(next.computer.workspaces[0]!),
@@ -88,6 +93,7 @@ export function folderWindow(settings = guidedSettingsFixture()) {
         });
       case "computer.remove-workspace":
         return save((next) => {
+          disconnect(next);
           next.computer.generation += 1;
           next.computer.workspaces = next.computer.workspaces.filter(
             (item) => item.workspaceId !== command.workspaceId,

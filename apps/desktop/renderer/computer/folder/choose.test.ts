@@ -20,13 +20,14 @@ describe("choosing a folder", () => {
   it("adds the picked folder, checks it and puts the connection back", async () => {
     const w = folderWindow();
     await chooseFolder(w.port);
-    expect(w.sent.slice(0, 4)).toEqual([
+    // Adding stopped the connection by itself; the first folder is checked again.
+    expect(w.sent).toEqual([
       PICK,
       ADD,
-      "connector.stop",
       "computer.verify-workspace",
+      "computer.check-folder",
+      "connector.start",
     ]);
-    expect(w.sent.at(-1)).toBe("connector.start");
     expect(w.flow).toMatchObject({ busy: false, stopped: false });
   });
 
@@ -35,7 +36,7 @@ describe("choosing a folder", () => {
     w.flow.busy = true;
     await chooseFolder(w.port);
     w.flow.busy = false;
-    w.answers["connector.stop"] = () => null;
+    w.answers["computer.verify-workspace"] = () => null;
     await chooseFolder(w.port);
     expect(w.flow.access.requiresReadback()).toBe(true);
     const sent = w.sent.length;
@@ -115,23 +116,7 @@ describe("choosing a folder", () => {
       code: null,
     });
     await chooseFolder(w.port);
-    expect(w.sent).not.toContain("connector.start");
-    expect(w.flow.stopped).toBe(true);
-  });
-
-  it("notes one that adding the folder itself stopped", async () => {
-    const w = folderWindow();
-    w.answers[ADD] = () => {
-      w.apply({ kind: "connector.stop", resume: true });
-      w.apply({ kind: ADD, selectionId: pickId, access: "read" });
-      return { state: "applied", code: null };
-    };
-    w.answers["computer.verify-workspace"] = () => ({
-      state: "refused",
-      code: null,
-    });
-    await chooseFolder(w.port);
-    expect(w.sent).not.toContain("connector.stop");
+    expect(w.sent).toEqual([PICK, ADD, "computer.verify-workspace"]);
     expect(w.flow.stopped).toBe(true);
   });
 });
