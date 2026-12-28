@@ -290,8 +290,8 @@ lifetime's publications and receipts and its `Service` owns the attempts; both
 admit at most 4096 Apply operation IDs (`delivery.MaxAttempts`). Beyond
 that they refuse a new Apply and never execute one twice. Removing that lifetime
 cap is separate work. `apps/engine/modules/computer/app/services/edit` makes the edits and reads
-their outcomes over the mutation owner in `apps/engine/modules/computer/desktop/settings`;
-`apps/engine/boot/container/settings.go` only composes them.
+their outcomes over the engine in `apps/engine/modules/computer/app/services/mutation`;
+`apps/engine/boot/container/authority.go` only composes them.
 
 Packaged source `bef6d56dba4dab91743a9a00a450b91bca451094` passed the normal
 React edit, unacknowledged Quit, same-profile reopen, retained Observe and

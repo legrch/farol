@@ -7,8 +7,8 @@ import (
 	"time"
 
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
-	mutationct "github.com/legrch/farol/apps/engine/modules/computer/contracts/mutation"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	stageinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/stage"
 )
@@ -56,7 +56,7 @@ func TestSelfTestRunBindsOriginalStageAndRetainsAdmittedAttempt(t *testing.T) {
 	if err := selftestsvc.AbandonFixture(run); err == nil || !s.fixture().ScratchPending() {
 		t.Fatal("admitted operation lost its fence")
 	}
-	var unknown *mutationct.Failure
+	var unknown *authority.Failure
 	if err := s.freezeForRetirement(); !errors.As(err, &unknown) || unknown.Code != "WORKSPACE_MUTATION_OUTCOME_UNKNOWN" {
 		t.Fatal("retirement hid the unfinished run", err)
 	}
@@ -138,7 +138,7 @@ func TestSelfTestRunRetirementDistinguishesUnstartedAndActive(t *testing.T) {
 	editRun(run, func(f *selftestsvc.RunFixture) { f.Active = true })
 	editRun(run, func(f *selftestsvc.RunFixture) { f.CallDone = make(chan struct{}) })
 	s.fixture().Gate().Unlock()
-	var unknown *mutationct.Failure
+	var unknown *authority.Failure
 	if err := s.freezeForRetirement(); !errors.As(err, &unknown) || unknown.Code != "WORKSPACE_MUTATION_OUTCOME_UNKNOWN" || s.staging().Run() != run {
 		t.Fatal("active call was treated as unstarted", err)
 	}

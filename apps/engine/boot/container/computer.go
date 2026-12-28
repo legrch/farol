@@ -32,7 +32,6 @@ import (
 	publicationct "github.com/legrch/farol/apps/engine/modules/computer/contracts/publication"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
-	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	nativeboot "github.com/legrch/farol/apps/engine/modules/computer/infra/boot"
@@ -86,7 +85,7 @@ type ComputerIngress struct {
 	taskCurrentSource   publicationpeer.Resolver
 	// The late parts: trusted composition assigns them after the connector is
 	// built, and the connector reads them when it calls.
-	mutations *settingsdesktop.Owner
+	mutations *writeOwner
 	processes computercapability.ShellSelection
 	codexRead *delegation.HostRead
 	handoff   *handoffsvc.Run
@@ -341,7 +340,8 @@ func handoffMethods(handoff *handoffsvc.Run, parts *connectordesktop.Parts) (map
 // this root.
 func (s *ComputerIngress) selfTest(connector *connectordesktop.Connector) func(context.Context) (*selftestsvc.Slot, error) {
 	return selftestsvc.Selection(sessionsvc.SelfTests(connector.Service),
-		ConnectorSelfTest(s.held, s.root, connector, func() *settingsdesktop.Owner { return s.mutations }, func() computercapability.ShellSelection { return s.processes }))
+		ConnectorSelfTest(s.held, s.root, connector, func() selftestsvc.Scratch { return s.mutations.Scratch() },
+			func() bool { return s.mutations.Joined(mutationsvc.RootOf(s.root)) }, func() computercapability.ShellSelection { return s.processes }))
 }
 
 // SelfTestBoundary is what every self-test takes from outside the application.
@@ -352,7 +352,7 @@ func SelfTestBoundary() selftestsvc.Boundary {
 
 // ConnectorSelfTest is the self-test of a root over one slot of connector.
 // Everything is read from the root when called.
-func ConnectorSelfTest(held rootinfra.Root, root *publication.Service, connector *connectordesktop.Connector, mutations func() *settingsdesktop.Owner,
+func ConnectorSelfTest(held rootinfra.Root, root *publication.Service, connector *connectordesktop.Connector, scratch func() selftestsvc.Scratch, joined func() bool,
 	shell func() computercapability.ShellSelection) func(*connectordesktop.Slot) selftestsvc.Connector {
 	return func(slot *connectordesktop.Slot) selftestsvc.Connector {
 		port := connector.SlotPort(slot)
@@ -360,8 +360,8 @@ func ConnectorSelfTest(held rootinfra.Root, root *publication.Service, connector
 			return connector.CheckMutationSlot(ctx, slot, current)
 		}
 		return selftestsvc.Connector{Boundary: SelfTestBoundary(), Slot: port, Confirm: confirm, Authority: connector.SettingsCurrent,
-			Scratch:  func() selftestsvc.Scratch { return mutations().Scratch() },
-			Joined:   func() bool { return mutations().Joined(root) },
+			Scratch:  scratch,
+			Joined:   joined,
 			Identity: selftestsvc.IdentityOf(held.Identity),
 			Files:    mutationsvc.SelfTestSlot{Connector: connector.MutationConnector, Slot: port},
 			Commands: processsvc.SelfTest{Connector: connector.ProcessConnector, Slot: port, Confirm: confirm,

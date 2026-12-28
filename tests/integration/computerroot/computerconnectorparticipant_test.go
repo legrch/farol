@@ -15,11 +15,11 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/tests/support/mapping"
 )
 
 // Real disposable access Store and ConnectorJournal behind the real connector
@@ -188,7 +188,7 @@ func TestComputerConnectorNewGenerationRevokedOrStoppedGetsNewParticipant(t *tes
 				// A new owner publication of the same approval policy.
 				in.Publication.PublishOperationId = "publication-next"
 				s.root.mu.Lock()
-				s.root.known().Publication = connectordesktop.PublicationFromWire(in.Publication)
+				s.root.known().Publication = mapping.PublicationFromWire(in.Publication)
 				s.root.mu.Unlock()
 			case "revoked":
 				journal, err := accessrepo.NewConnectorJournal(f.store)

@@ -24,7 +24,6 @@ import (
 	hostservice "github.com/legrch/farol/apps/engine/modules/computer/app/services/host"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
-	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -35,6 +34,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
+	"github.com/legrch/farol/tests/support/mapping"
 )
 
 // Real root/application/contract with controlled authority and native ports.
@@ -385,7 +385,7 @@ func TestARemovedFolderEndsAReadUnderWayAtOnce(t *testing.T) {
 	// reader is one Settings read of a receipt: each call is a check it makes
 	// while its native IO runs.
 	reader := func(receipt wire.ComputerAuthorityPublication) func() error {
-		held, err := ingress.root.Lease(ctx, publication.LeaseQuery{Publication: connectordesktop.PublicationFromWire(receipt)})
+		held, err := ingress.root.Lease(ctx, publication.LeaseQuery{Publication: mapping.PublicationFromWire(receipt)})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -399,7 +399,7 @@ func TestARemovedFolderEndsAReadUnderWayAtOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	host := repo.ConnectorHost{ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: 1}
-	guard := publication.NewGuard(ingress.root, &sync.Mutex{}, ctx, host, connectordesktop.PublicationFromWire(*first), fence)
+	guard := publication.NewGuard(ingress.root, &sync.Mutex{}, ctx, host, mapping.PublicationFromWire(*first), fence)
 	connected := func() (current bool) {
 		_ = guard.WithConnectorCurrent(ctx, host, func(ok bool) error { current = ok; return nil })
 		return current

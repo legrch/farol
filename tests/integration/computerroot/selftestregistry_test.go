@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
-	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
+	"github.com/legrch/farol/tests/support/mapping"
 )
 
 func TestSelfTestRegistryRetainsSingleOriginalOwner(t *testing.T) {
@@ -19,7 +19,7 @@ func TestSelfTestRegistryRetainsSingleOriginalOwner(t *testing.T) {
 	var wg sync.WaitGroup
 	for range 12 {
 		wg.Go(func() {
-			out, err := s.selectSelfTest(context.Background(), connectorSlotHandle(t, s), "work", id, connectordesktop.PublicationFromWire(in.Publication))
+			out, err := s.selectSelfTest(context.Background(), connectorSlotHandle(t, s), "work", id, mapping.PublicationFromWire(in.Publication))
 			results <- out
 			errs <- err
 		})
@@ -44,7 +44,7 @@ func TestSelfTestRegistryRetainsSingleOriginalOwner(t *testing.T) {
 	if store.durablePlanStore.admits != 0 || journal.admits != 0 || native.calls != 0 {
 		t.Fatal("selection caused effect")
 	}
-	if _, err := s.selectSelfTest(context.Background(), connectorSlotHandle(t, s), "other", id, connectordesktop.PublicationFromWire(in.Publication)); err == nil {
+	if _, err := s.selectSelfTest(context.Background(), connectorSlotHandle(t, s), "other", id, mapping.PublicationFromWire(in.Publication)); err == nil {
 		t.Fatal("original rebound")
 	}
 }

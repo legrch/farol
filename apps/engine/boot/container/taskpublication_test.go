@@ -18,7 +18,6 @@ import (
 	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
-	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
@@ -29,6 +28,7 @@ import (
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/tests/support/mapping"
 )
 
 type taskPublicationStore struct {
@@ -165,7 +165,7 @@ func TestRootEffectsGateMembership(t *testing.T) {
 	receipt := p.publish(t, nil)
 	root := p.ingress
 	host := computerrepo.ConnectorHost{ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: 1}
-	guard := publication.NewGuard(root.root, &sync.Mutex{}, ctx, host, connectordesktop.PublicationFromWire(*receipt), 2)
+	guard := publication.NewGuard(root.root, &sync.Mutex{}, ctx, host, mapping.PublicationFromWire(*receipt), 2)
 	serialized := map[string]func() error{
 		"publish": func() error {
 			_, err := root.Publish(ctx, "gate-publish", publishing{})
@@ -191,7 +191,7 @@ func TestRootEffectsGateMembership(t *testing.T) {
 	free := []func() error{
 		func() error { _, err := root.Deactivate(ctx, "gate-deactivate"); return err },
 		func() error {
-			_, _ = SettingsSource(root.held, root.root).Approval(ctx, connectordesktop.PublicationFromWire(*receipt))
+			_, _ = SettingsSource(root.held, root.root).Approval(ctx, mapping.PublicationFromWire(*receipt))
 			return nil
 		},
 		func() error { _, _ = root.currentCodexAuthority(ctx, p.input.HostID, p.input.ScratchRoot); return nil },
@@ -405,7 +405,7 @@ func (s *ComputerIngress) Publish(ctx context.Context, operation string, in publ
 	if err != nil {
 		return nil, err
 	}
-	receipt := connectordesktop.PublicationToWire(out.Publication)
+	receipt := mapping.PublicationToWire(out.Publication)
 	return &receipt, nil
 }
 

@@ -17,7 +17,6 @@ import (
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
-	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	mutation "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
@@ -26,6 +25,7 @@ import (
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
 	desktopserver "github.com/legrch/farol/pkg/server"
+	"github.com/legrch/farol/tests/support/mapping"
 )
 
 // Only native publication/Store persistence is doubled. Derive/Create, the
@@ -278,7 +278,7 @@ func (s *ComputerIngress) Admit(ctx context.Context, operation string, in readIn
 		return nil, err
 	}
 	digest := sha256.Sum256(raw)
-	out, err := s.intents.Admit(ctx, intentsvc.AdmitCommand{OperationID: operation, Publication: connectordesktop.PublicationFromWire(in.Publication),
+	out, err := s.intents.Admit(ctx, intentsvc.AdmitCommand{OperationID: operation, Publication: mapping.PublicationFromWire(in.Publication),
 		SessionID: in.SessionId, TaskID: in.TaskId, TurnID: in.TurnId, WorkspaceIDs: in.WorkspaceIds, Digest: hex.EncodeToString(digest[:])})
 	if err != nil {
 		return nil, err

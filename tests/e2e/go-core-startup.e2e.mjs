@@ -2393,7 +2393,7 @@ async function native(selected, inputs, report, save) {
                 "Whole committed source tree and sealed Go artifact; Go files are not TS input-ledger entries",
               reviewedPaths: [
                 "apps/engine/boot/container/computer.go",
-                "apps/engine/modules/computer/desktop/settings/owner.go",
+                "apps/engine/boot/container/authority.go",
                 "apps/engine/modules/computer/app/services/edit/service.go",
                 "apps/engine/modules/computer/app/services/edit/edit.go",
                 "apps/engine/modules/computer/app/services/edit/observe.go",
@@ -2411,7 +2411,7 @@ async function native(selected, inputs, report, save) {
                 "apps/engine/modules/computer/app/services/folder/observe.go",
                 "apps/engine/modules/computer/app/services/edit/bound.go",
                 "apps/engine/modules/computer/domain/mutation/outcome.go",
-                "apps/engine/modules/computer/desktop/settings/mutation.go",
+                "apps/engine/modules/computer/app/services/mutation/settings.go",
                 "apps/engine/boot/boot.go",
                 "apps/engine/boot/container/serve.go",
                 "apps/engine/boot/container/chat.go",

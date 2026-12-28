@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/tests/support/mapping"
 )
 
 type observationHistoryJournal struct {
@@ -31,7 +31,7 @@ func TestSelfTestMarkerHistoryChecksCurrentAuthorityAndNeverDispatches(t *testin
 			s, access, journal, native, in := connectorMutationFixture(t)
 			store := &observationHistoryJournal{factoryJournal: &factoryJournal{chatMutationJournal: journal, durablePlanStore: &durablePlanStore{}}}
 			s.mutations().dependencies.Repository = store
-			execution, err := s.newConnectorSelfTest(context.Background(), connectorSlotHandle(t, s), "work", "00000000-0000-4000-8000-000000000001", connectordesktop.PublicationFromWire(in.Publication))
+			execution, err := s.newConnectorSelfTest(context.Background(), connectorSlotHandle(t, s), "work", "00000000-0000-4000-8000-000000000001", mapping.PublicationFromWire(in.Publication))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -90,7 +90,7 @@ func TestSelfTestHistoryDisclosesOnlyCurrentWorkspaceUnderReadAuthority(t *testi
 			store := &observationHistoryJournal{factoryJournal: &factoryJournal{chatMutationJournal: journal, durablePlanStore: &durablePlanStore{}}}
 			s.mutations().dependencies.Repository = store
 			const id = "00000000-0000-4000-8000-000000000001"
-			execution, err := s.newConnectorSelfTest(context.Background(), connectorSlotHandle(t, s), "work", id, connectordesktop.PublicationFromWire(in.Publication))
+			execution, err := s.newConnectorSelfTest(context.Background(), connectorSlotHandle(t, s), "work", id, mapping.PublicationFromWire(in.Publication))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -140,7 +140,7 @@ func TestSelfTestObservationReadsOnlyOriginalUnderCurrentAuthority(t *testing.T)
 	store := &factoryJournal{chatMutationJournal: journal, durablePlanStore: &durablePlanStore{}}
 	s.mutations().dependencies.Repository = store
 	const id = "00000000-0000-4000-8000-000000000001"
-	execution, err := s.newConnectorSelfTest(context.Background(), connectorSlotHandle(t, s), "work", id, connectordesktop.PublicationFromWire(in.Publication))
+	execution, err := s.newConnectorSelfTest(context.Background(), connectorSlotHandle(t, s), "work", id, mapping.PublicationFromWire(in.Publication))
 	if err != nil {
 		t.Fatal(err)
 	}

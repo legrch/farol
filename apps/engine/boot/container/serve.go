@@ -34,7 +34,6 @@ import (
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/command/launch"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
-	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
@@ -72,7 +71,7 @@ type owners struct {
 	chat                     *chatlifecycle.Service
 	ingress                  *ComputerIngress
 	connector                *connectordesktop.Connector
-	mutations                *settingsdesktop.Owner
+	mutations                *writeOwner
 	settingsDelivery         *delivery.Delivery
 	settings                 *settingssvc.Service
 	settingsClaim            func(string) error // of the document's own set, which outlives the root's
@@ -281,14 +280,14 @@ func (r *nativeRuntime) release() error {
 		// of it leaves a closing core. An abandoned write makes this close fail.
 		desktoplifetime.Owned(r.updates, (*installedUpdates).shutdown),
 		// Close admission under the ledger lock before joining native and terminal work.
-		desktoplifetime.Owned(r.mutations, (*settingsdesktop.Owner).StopSelfTest),
+		desktoplifetime.Owned(r.mutations, (*writeOwner).StopSelfTest),
 		desktoplifetime.Owned(r.stageOwner, (*stageinfra.Owner).Close),
-		desktoplifetime.Owned(r.mutations, (*settingsdesktop.Owner).JoinSelfTest),
+		desktoplifetime.Owned(r.mutations, (*writeOwner).JoinSelfTest),
 		r.withdrawAndCloseRead,
 		desktoplifetime.Owned(r.connector, (*connectordesktop.Connector).Shutdown),
 		// The desktop is gone: a drain it held is given up.
 		desktoplifetime.Owned(r.launch.kept, (*fencesvc.Kept).Close),
-		desktoplifetime.Owned(r.mutations, (*settingsdesktop.Owner).JoinCollectors),
+		desktoplifetime.Owned(r.mutations, (*writeOwner).JoinCollectors),
 		desktoplifetime.Owned(r.chat, func(s *chatlifecycle.Service) error {
 			_, err := s.FreezeAdmissions(context.Background(), chatlifecycle.FreezeAdmissionsCommand{})
 			return err

@@ -14,6 +14,7 @@ import (
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/tests/support/mapping"
 )
 
 type factoryJournal struct {
@@ -27,7 +28,7 @@ func TestSelfTestFactorySelectsExactConnectorWithoutAdmission(t *testing.T) {
 	store := &factoryJournal{chatMutationJournal: journal, durablePlanStore: &durablePlanStore{}}
 	s.mutations().dependencies.Repository = store
 	const id = "00000000-0000-4000-8000-000000000001"
-	execution, err := s.newConnectorSelfTest(context.Background(), connectorSlotHandle(t, s), "work", id, connectordesktop.PublicationFromWire(in.Publication))
+	execution, err := s.newConnectorSelfTest(context.Background(), connectorSlotHandle(t, s), "work", id, mapping.PublicationFromWire(in.Publication))
 	if err != nil || execution == nil || execution.Binding().Identity.OperationID != id || execution.Binding().WorkspaceID != "work" || execution.Binding().Version != 4 || store.durablePlanStore.admits != 0 || journal.admits != 0 || native.calls != 0 {
 		t.Fatal("factory selected or admitted incorrectly", err)
 	}
@@ -36,10 +37,10 @@ func TestSelfTestFactorySelectsExactConnectorWithoutAdmission(t *testing.T) {
 	}
 	changed := in.Publication
 	changed.Generation = "99"
-	if out, err := s.newConnectorSelfTest(context.Background(), connectorSlotHandle(t, s), "work", id, connectordesktop.PublicationFromWire(changed)); err == nil || out != nil {
+	if out, err := s.newConnectorSelfTest(context.Background(), connectorSlotHandle(t, s), "work", id, mapping.PublicationFromWire(changed)); err == nil || out != nil {
 		t.Fatal("changed publication accepted")
 	}
-	if _, err := s.newConnectorSelfTest(context.Background(), connectorSlotHandle(t, s), "work", "invalid", connectordesktop.PublicationFromWire(in.Publication)); err == nil {
+	if _, err := s.newConnectorSelfTest(context.Background(), connectorSlotHandle(t, s), "work", "invalid", mapping.PublicationFromWire(in.Publication)); err == nil {
 		t.Fatal("invalid identity accepted")
 	}
 	connectorClose(t, s)
@@ -101,7 +102,7 @@ func (s *SettingsMutationIngress) createSelfTestScratch(ctx context.Context, ope
 }
 
 func (s *SettingsMutationIngress) createSelfTestScratchForRun(ctx context.Context, run *selfTestRunLease, operation, workspace string, publication wire.ComputerAuthorityPublication) (*computerclient.SelfTestScratch, error) {
-	return s.selfTestOwner().CreateScratch(ctx, run, operation, workspace, connectordesktop.PublicationFromWire(publication))
+	return s.selfTestOwner().CreateScratch(ctx, run, operation, workspace, mapping.PublicationFromWire(publication))
 }
 
 func (s *SettingsMutationIngress) observeSelfTestScratch(ctx context.Context, operation, workspace string, generation uint64) (*computerclient.SelfTestScratch, error) {
@@ -109,7 +110,7 @@ func (s *SettingsMutationIngress) observeSelfTestScratch(ctx context.Context, op
 }
 
 func (s *SettingsMutationIngress) cleanupSelfTestScratchForRun(ctx context.Context, run *selfTestRunLease, publication wire.ComputerAuthorityPublication) (*computerclient.SelfTestRemoval, error) {
-	return s.selfTestOwner().CleanupScratch(ctx, run, connectordesktop.PublicationFromWire(publication))
+	return s.selfTestOwner().CleanupScratch(ctx, run, mapping.PublicationFromWire(publication))
 }
 
 func (s *SettingsMutationIngress) mutateFixture(ctx context.Context, run *selfTestRunLease, connector *computerConnector, slot *connectordesktop.Slot, operation, call string, edit bool) (*computerclient.SelfTestOutcome, error) {

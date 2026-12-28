@@ -71,7 +71,7 @@ func TestRuntimeCloseJoinsEverySelfTestCollectorOfTheOriginalParent(t *testing.T
 				if !ledger.beginSelfTestParent(run, cancel) {
 					t.Fatal("parent refused")
 				}
-				rt := &nativeRuntime{owners: owners{mutations: ledger.Owner}}
+				rt := &nativeRuntime{owners: owners{mutations: ledger.writeOwner}}
 				closed := make(chan error, 1)
 				go func() { closed <- rt.Close() }()
 				synctest.Wait()
@@ -190,7 +190,7 @@ func newCloseFixture(t *testing.T) *closeFixture {
 		editRun(held, func(r *selftestsvc.RunFixture) { r.ScratchCustody = closeLogCustody{log: f.log} })
 		state.SetRun(held)
 	})
-	f.rt = &nativeRuntime{owners: owners{mutations: ledger.Owner, stageOwner: f.owner, connector: connector.Connector}}
+	f.rt = &nativeRuntime{owners: owners{mutations: ledger.writeOwner, stageOwner: f.owner, connector: connector.Connector}}
 	return f
 }
 
@@ -345,7 +345,7 @@ func TestRuntimeCloseRevokesHistoryThenCancelsThenClosesStageAdmission(t *testin
 	underLedgerGate(ledger, func() {
 		ledger.staging().SetRun(selftestsvc.RunFixtureFor(context.Background(), ledger.selftest, "", "", func() { note("stage admission") }))
 	})
-	rt.historyAuthority, rt.mutations = authority, ledger.Owner
+	rt.historyAuthority, rt.mutations = authority, ledger.writeOwner
 	if err := rt.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -485,7 +485,7 @@ func TestRuntimeCloseRunsEveryStepAndJoinsTheFailuresInCloseOrder(t *testing.T) 
 		t.Fatal("retirement settled")
 	}
 
-	rt := &nativeRuntime{owners: owners{mutations: ledger.Owner, codexRead: reader.run.codexRead, ingress: connector.root, connector: connector.Connector, chat: unsettled, journal: &chatrepo.Repository{}, mutationStore: &mutationrepo.Repository{}, handoffRepo: &handoffrepo.Repository{}}}
+	rt := &nativeRuntime{owners: owners{mutations: ledger.writeOwner, codexRead: reader.run.codexRead, ingress: connector.root, connector: connector.Connector, chat: unsettled, journal: &chatrepo.Repository{}, mutationStore: &mutationrepo.Repository{}, handoffRepo: &handoffrepo.Repository{}}}
 	closed := rt.Close()
 	want := strings.Join([]string{
 		"custody close unconfirmed",

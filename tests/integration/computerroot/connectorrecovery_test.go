@@ -13,13 +13,14 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/delivery"
+	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
-	mutationct "github.com/legrch/farol/apps/engine/modules/computer/contracts/mutation"
 	processct "github.com/legrch/farol/apps/engine/modules/computer/contracts/process"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/tests/support/mapping"
 )
 
 // Real existing root, connector and ledger owners; injected journals, endpoint,
@@ -72,7 +73,7 @@ func TestConnectorRecoverySettledExactReopenRetainsOriginal(t *testing.T) {
 		access.publications != 2 || s.mutations().fixture().State().Reserved {
 		t.Fatal("exact settled recovery failed", out)
 	}
-	observed, err := s.observeMutation(context.Background(), connectorSlotHandle(t, s), "original", mutationct.ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"})
+	observed, err := s.observeMutation(context.Background(), connectorSlotHandle(t, s), "original", mutationsvc.ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"})
 	if err != nil || observed == nil || observed.Origin != first.Origin || observed.Receipt.AfterSHA256 != first.Receipt.AfterSHA256 ||
 		s.mutations().fixture().Records()["original"] != record || journal.admits != 1 || native.calls != 1 {
 		t.Fatal("recovery replaced or replayed original result", observed, err)
@@ -105,7 +106,7 @@ func TestConnectorRecoveryUnknownMutationRetainsManualObservation(t *testing.T) 
 	}
 	in.RecoveryFrom = nil
 	connectorOpen(t, s, "manual", in)
-	out, err := s.observeMutation(context.Background(), connectorSlotHandle(t, s), "original", mutationct.ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"})
+	out, err := s.observeMutation(context.Background(), connectorSlotHandle(t, s), "original", mutationsvc.ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"})
 	if err != nil || out == nil || out.Publication != "memory_only" || s.mutations().fixture().Records()["original"] != record || record.Settled || journal.admits != 1 || native.calls != 1 || journal.loads != 0 {
 		t.Fatal("manual observation reset unknown mutation", out, err)
 	}
@@ -661,7 +662,7 @@ func recoveryOrigin(t *testing.T, s *computerConnector) computerclient.Connector
 	if e.live || e.kept == nil {
 		t.Fatal("no closed origin")
 	}
-	closed := connectorRecoveryOrigin{Binding: connectordesktop.BindingFromWire(e.kept.Endpoint.Binding), Publication: connectordesktop.PublicationFromWire(e.request.Publication),
+	closed := connectorRecoveryOrigin{Binding: connectordesktop.BindingFromWire(e.kept.Endpoint.Binding), Publication: mapping.PublicationFromWire(e.request.Publication),
 		OwnerID: s.root.ownerID, ComputerID: s.root.computerID, Ledger: s.mutations().Records}
 	return closed.Recovery()
 }
@@ -999,7 +1000,7 @@ func TestConnectorRecoveryReleasesTheOriginalLedger(t *testing.T) {
 	}
 	original := s.mutations()
 	deps, _, _ := chatMutationDependencies()
-	replacement, err := settingsMutationIngress(s.root, deps)
+	replacement, err := settingsMutations(s.root, deps)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1007,7 +1008,7 @@ func TestConnectorRecoveryReleasesTheOriginalLedger(t *testing.T) {
 	reserved := false
 	s.Dial = func(ctx context.Context, binding wire.ComputerConnectorBinding, methods map[string]envelope.Method) (connectorEndpoint, error) {
 		reserved = ledgerRecoveryReserved(original)
-		s.root.mutations = replacement.Owner
+		s.root.mutations = replacement
 		return start(ctx, binding, methods)
 	}
 	out, err := s.Open(context.Background(), "recovery-swapped", in)

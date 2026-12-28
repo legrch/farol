@@ -17,15 +17,12 @@ import (
 	custodysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
 	deliverysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/delivery"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
-	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	sessionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/command/launch"
-	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
-	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
@@ -61,7 +58,7 @@ type settingsArea struct {
 	owned     *owners
 
 	writer *settingssvc.Service
-	owners assembly.Lazy[*settingsdesktop.Owner]
+	owners assembly.Lazy[*writeOwner]
 }
 
 // selection is whose settled mutations the journal is read for.
@@ -80,8 +77,8 @@ func (a *settingsArea) readBaseline(ctx context.Context) bool {
 }
 
 // mutations is the mutation owner over the journal and the native writer.
-func (a *settingsArea) mutations() (*settingsdesktop.Owner, error) {
-	return a.owners.Get(func() (*settingsdesktop.Owner, error) {
+func (a *settingsArea) mutations() (*writeOwner, error) {
+	return a.owners.Get(func() (*writeOwner, error) {
 		return SettingsMutations(a.owned.ingress.held, a.owned.ingress.root, a.owned.ingress.operations, computercapability.MutationOwners{Repository: a.owned.mutationStore, Native: a.computers.files, Digester: filesystem.Digester{}})
 	})
 }
@@ -187,17 +184,6 @@ func (a *settingsArea) readShell() computercapability.ShellSelection {
 	computer := a.stores.computer
 	host := shellinfra.Host(a.launch.Shell, shellinfra.Launch{ChildLaunchID: a.launch.ChildLaunchID, Home: a.launch.Home, SettingsMutations: a.launch.SettingsMutations})
 	return shellinfra.Selection(a.lifetime, host, accessrepo.Clock{}, filesystem.ProtectedRoot(computer.Path, computer.Device, computer.Inode), envelope.ValidID)
-}
-
-// SettingsMutations composes the Settings mutation owner of a root over a
-// qualified exclusive journal/native owner.
-func SettingsMutations(held rootinfra.Root, root *publication.Service, operations *operationsvc.Service, writes computercapability.MutationOwners) (*settingsdesktop.Owner, error) {
-	if err := connectordesktop.Owned(root != nil); err != nil {
-		return nil, err
-	}
-	return settingsdesktop.NewOwner(settingsdesktop.OwnerDependencies{Root: root, Identity: held.Identity, Renew: renewal(root),
-		Authority: settingsAuthority(held, root),
-		Clock:     held.Clock, Fallback: accessrepo.Clock{}, Claim: held.Claim, Claims: operations, Writes: writes})
 }
 
 // SettingsSource is the Settings authority over the parts a root holds now.
