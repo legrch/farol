@@ -305,3 +305,15 @@ export function activityGaps(
     (diagnostics?.rejectedMetadata ?? 0) > 0
   );
 }
+
+/** The one word for the state a recorded event or task is in. */
+export function eventState(phase: string | null) {
+  if (phase === "completed" || phase === "done") return "Done";
+  if (phase === "outcome_unknown") return "Result unconfirmed";
+  if (phase === "running") return "Working";
+  if (phase === "pending") return "Pending";
+  if (phase === "refused") return "Refused";
+  if (phase === "failed") return "Failed";
+  if (phase === "cancelled") return "Interrupted";
+  return "Recorded";
+}

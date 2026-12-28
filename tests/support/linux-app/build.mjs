@@ -141,7 +141,7 @@ export async function buildLinuxApp(root = repository) {
         await Promise.all(
           [
             "src/ui/renderer/shell.css",
-            "src/ui/renderer/home.css",
+            "apps/desktop/renderer/pages/home/home.css",
             "apps/desktop/renderer/pages/setup/setup.css",
             "apps/desktop/renderer/chat/archive/archive.css",
             "apps/desktop/renderer/computer/activity/activity.css",

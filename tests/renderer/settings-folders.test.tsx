@@ -859,6 +859,28 @@ describe("Setup Folders page", () => {
     },
   );
 
+  it("uses no settings from Home once the change is no longer held", async () => {
+    const h = await mount({
+      shell: true,
+      value: reducible(),
+      accessHeld: "SETTINGS_CHANGE_NOT_SAVED",
+      accessStays: { allowed: "folder", folder: "scratch" },
+    });
+    await act(async () => h.c.navigate({ area: "home" }));
+    const button = h.button(USE)!;
+    const settled = {
+      ...h.c.getSnapshot(),
+      configuration: { status: "ready" as const, settings: reducible() },
+    };
+    const latest = vi.spyOn(h.c, "getSnapshot").mockReturnValue(settled);
+    // The press lands on the card that was drawn before.
+    await act(async () => button.click());
+    latest.mockRestore();
+    expect(h.f.api.configure).not.toHaveBeenCalledWith({
+      kind: "computer.keep-settings",
+    });
+  });
+
   // The step that refuses Connect says what Home says, and has the same way out.
   it("refuses Connect with the words of the card, until the settings are used", async () => {
     const h = await mount({
