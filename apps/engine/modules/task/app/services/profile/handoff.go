@@ -128,7 +128,7 @@ func (h *Handoff) Dispatch(ctx context.Context, in capability.HandoffScope, effe
 	}
 	receipt, reused, err := h.effect(ctx, in, record, effect)
 	receipt, kept, err := s.outcome(ctx, effect.OperationID, receipt, err)
-	if effect.Action == task.Cancel && reused && kept == nothing {
+	if effect.Action == task.Cancel && reused && kept == task.Nothing {
 		// The client of the running turn may be the reason, and a turn must be
 		// stoppable without it. Nothing is stored, so nothing is sent twice.
 		s.drop(ctx, record)
@@ -139,10 +139,10 @@ func (h *Handoff) Dispatch(ctx context.Context, in capability.HandoffScope, effe
 	// began is not known, and one that lost an answer, or was not let send, takes
 	// no further effect. Nor does one that refused a stop: what it holds may be the
 	// reason, and the next press must not meet it again.
-	if kept != settled || receipt.Code == task.NotSent || effect.Action == task.Cancel && receipt.State == task.Rejected {
+	if kept != task.Settled || receipt.Code == task.NotSent || effect.Action == task.Cancel && receipt.State == task.Rejected {
 		s.drop(ctx, record)
 	}
-	s.leave(record, in.Turn, kept == nothing && (effect.Action == task.Create || effect.Action == task.Continue), fresh && effect.Action == task.Create)
+	s.leave(record, in.Turn, kept == task.Nothing && (effect.Action == task.Create || effect.Action == task.Continue), fresh && effect.Action == task.Create)
 	return receipt, err
 }
 
@@ -350,34 +350,18 @@ func (s *Service) enter(in capability.HandoffScope, operation string) (*owned, b
 	return record, fresh, nil
 }
 
-// kept is what the journal has of an effect.
-type kept uint8
-
-const (
-	unsettled kept = iota
-	settled
-	nothing
-)
-
-// outcome tells what became of an effect. Only the journal can say that nothing
-// did: an error of the way there is a refusal when it has no such operation.
-func (s *Service) outcome(ctx context.Context, operation string, receipt task.Receipt, err error) (task.Receipt, kept, error) {
+// outcome tells what became of an effect, asking the journal unless the answer
+// is already a known one.
+func (s *Service) outcome(ctx context.Context, operation string, receipt task.Receipt, err error) (task.Receipt, task.Kept, error) {
 	if err == nil && receipt.State == task.Known {
-		return receipt, settled, nil
+		return receipt, task.Settled, nil
 	}
 	op, lookup := s.d.Journal.Lookup(ctx, operation)
-	switch {
-	case lookup != nil || op == nil && err == nil:
-		return task.Receipt{}, unsettled, task.ErrUnknown
-	case op == nil:
-		if errors.Is(err, task.ErrUnknown) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
-			err = task.ErrUnavailable
-		}
-		return task.Receipt{}, nothing, err
-	case !op.Settled:
-		return task.Receipt{State: task.Uncertain}, unsettled, nil
+	var journaled *task.Journaled
+	if op != nil {
+		journaled = &task.Journaled{Receipt: op.Receipt, Settled: op.Settled}
 	}
-	return op.Receipt, settled, nil
+	return task.Outcome(err, journaled, lookup, errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled))
 }
 
 // leave ends an effect. A turn that never began is forgotten, for its route
