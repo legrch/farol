@@ -284,6 +284,8 @@ const migrationCodes = [
   "GO_ERROR_INLINE",
   "GO_CONTRACT_SERVICE",
   "GO_PORT_VALUE",
+  // ADR-0007: inbound gives out only its own responses.
+  "GO_INBOUND_VALUE",
   // ADR-0002: no folder of transports.
   "GO_TRANSPORT_ROOT",
   // ADR-0004: one role file with the public type and New per package.
@@ -1416,6 +1418,42 @@ function portValueReports(sources, report) {
         },
       );
     }
+}
+
+// ADR-0007: what a function of an adapter answers is the adapter's own or the
+// generated contract's, at any depth of its own package. What a constructor is
+// given is composition's, so only the results are read.
+function inboundValueReports(sources, report) {
+  const packages = new Map();
+  for (const source of sources) {
+    const directory = path.posix.dirname(source.name);
+    const zone = classify(directory);
+    if (!["rpc", "cli"].includes(zone.layer)) continue;
+    source.imported = localImports(source, (to) => ({
+      own: ["app", "domain"].includes(to.layer),
+    }));
+    packages.set(directory, [...(packages.get(directory) ?? []), source]);
+  }
+  for (const files of packages.values()) {
+    const seen = new Set();
+    publishedTypes(
+      files,
+      ({ functions, walk }) => {
+        for (const { file, fn } of functions) walk(file, ...fn.results, true);
+      },
+      (target) => target.own,
+      (file, { directory }, type) => {
+        const value = `${path.posix.basename(directory)}.${type}`;
+        if (seen.has(`${file} ${directory} ${type}`)) return;
+        seen.add(`${file} ${directory} ${type}`);
+        report(
+          "GO_INBOUND_VALUE",
+          file,
+          `answers ${value}: an adapter gives out only its own responses`,
+        );
+      },
+    );
+  }
 }
 
 function classify(directory) {
@@ -2796,6 +2834,7 @@ export function checkGoArchitecture(root, options = {}) {
   structureReports(files, bootTestdata, behavior, clauses, report);
   contractReports(sources, report);
   portValueReports(sources, report);
+  inboundValueReports(sources, report);
   roleReports(sources, report);
   const result = enforce(root, reports, add, options.write ?? null);
   return {

@@ -236,6 +236,15 @@
       "transport"
     ],
     "GO_PORT_VALUE": ["boot", "cmd", "command", "gen", "pkg", "transport"],
+    "GO_INBOUND_VALUE": [
+      "boot",
+      "cmd",
+      "command",
+      "gen",
+      "pkg",
+      "release",
+      "transport"
+    ],
     "GO_TRANSPORT_ROOT": ["transport"],
     "GO_ROLE_FILE": [
       "boot",
@@ -531,6 +540,376 @@
       "code": "GO_ERROR_INLINE",
       "file": "apps/engine/modules/computer/infra/process/ipc.go",
       "detail": "errors.New(\"watchdog output unavailable\")"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/chat/inbound/rpc/browser/response.go",
+      "detail": "answers bridge.Reply: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/chat/inbound/rpc/task/mapping.go",
+      "detail": "answers task.Facts: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/chat/inbound/rpc/turn/policy.go",
+      "detail": "answers selection.BrowserProfile: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/chat/inbound/rpc/turn/policy.go",
+      "detail": "answers selection.TaskPolicy: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/connector.go",
+      "detail": "answers capability.ConnectorDigester: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/connector.go",
+      "detail": "answers capability.CurrentOwnerApproval: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/connector.go",
+      "detail": "answers capability.ShellSelection: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/connector.go",
+      "detail": "answers capability.Slot: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/connector.go",
+      "detail": "answers client.Admission: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/connector.go",
+      "detail": "answers client.AuditCodec: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/connector.go",
+      "detail": "answers client.ConnectorCodec: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/connector.go",
+      "detail": "answers client.ConnectorIdentity: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/connector.go",
+      "detail": "answers client.ConnectorTransport: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/connector.go",
+      "detail": "answers client.IDs: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/connector.go",
+      "detail": "answers connector.Binding: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/connector.go",
+      "detail": "answers connector.CodexRead: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/connector.go",
+      "detail": "answers connector.Execution: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/connector.go",
+      "detail": "answers connector.Publication: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/connector.go",
+      "detail": "answers connector.Session: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/connector.go",
+      "detail": "answers execution.Route: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/connector.go",
+      "detail": "answers execution.Session: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/connector.go",
+      "detail": "answers mutation.Connector: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/connector.go",
+      "detail": "answers mutation.Session: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/connector.go",
+      "detail": "answers mutation.Writer: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/connector.go",
+      "detail": "answers port.AccessSnapshot: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/connector.go",
+      "detail": "answers port.Clock: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/connector.go",
+      "detail": "answers process.AuditScalarFilter: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/connector.go",
+      "detail": "answers process.Connector: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/connector.go",
+      "detail": "answers process.ObservationWorkspace: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/connector.go",
+      "detail": "answers process.Root: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/connector.go",
+      "detail": "answers process.Seal: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/connector.go",
+      "detail": "answers process.Writer: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/connector.go",
+      "detail": "answers publication.Service: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/connector.go",
+      "detail": "answers publication.Session: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/connector.go",
+      "detail": "answers repo.ConnectorJournal: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/connector.go",
+      "detail": "answers repo.OriginalStopValidator: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/connector.go",
+      "detail": "answers repo.StopRestriction: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/connector.go",
+      "detail": "answers session.Service: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/connector.go",
+      "detail": "answers session.SlotHandle: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/connector.go",
+      "detail": "answers store.Files: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/connector.go",
+      "detail": "answers workspace.Session: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/mapping.go",
+      "detail": "answers connection.Sample: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/slot.go",
+      "detail": "answers authority.Approval: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/slot.go",
+      "detail": "answers authority.Capability: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/slot.go",
+      "detail": "answers capability.ConnectorParticipant: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/slot.go",
+      "detail": "answers capability.ConnectorRevocation: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/slot.go",
+      "detail": "answers capability.Execution: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/slot.go",
+      "detail": "answers client.ConnectorTransport: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/slot.go",
+      "detail": "answers connector.Binding: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/slot.go",
+      "detail": "answers connector.CodexRead: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/slot.go",
+      "detail": "answers connector.Execution: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/slot.go",
+      "detail": "answers connector.ExecutionCeiling: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/slot.go",
+      "detail": "answers connector.Host: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/slot.go",
+      "detail": "answers connector.Publication: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/slot.go",
+      "detail": "answers connector.Service: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/slot.go",
+      "detail": "answers execution.Route: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/slot.go",
+      "detail": "answers publication.Guard: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/slot.go",
+      "detail": "answers publication.Renewals: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/slot.go",
+      "detail": "answers repo.ConnectorLaunch: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/slot.go",
+      "detail": "answers session.Slot: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/slot.go",
+      "detail": "answers store.ScratchReader: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/slot.go",
+      "detail": "answers store.Workspace: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/socket.go",
+      "detail": "answers client.ConnectorTransport: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/evidence/mapping.go",
+      "detail": "answers evidence.PublishCommand: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/evidence/server.go",
+      "detail": "answers evidence.PublishCommand: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/evidence/server.go",
+      "detail": "answers evidence.PublishResult: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/workspace/route.go",
+      "detail": "answers authority.Binding: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/workspace/route.go",
+      "detail": "answers authority.Capability: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/workspace/route.go",
+      "detail": "answers execution.Route: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/workspace/route.go",
+      "detail": "answers store.Workspace: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/task/inbound/rpc/delegation/ingress.go",
+      "detail": "answers task.CurrentBinding: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/task/inbound/rpc/delegation/profile.go",
+      "detail": "answers client.Provider: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/task/inbound/rpc/delegation/runtime.go",
+      "detail": "answers task.Service: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/task/inbound/rpc/delegation/selector.go",
+      "detail": "answers profile.Selector: an adapter gives out only its own responses"
     },
     {
       "code": "GO_INFRA_SERVICE",

@@ -1743,6 +1743,7 @@ const migrationCodes = [
   "GO_ERROR_INLINE",
   "GO_CONTRACT_SERVICE",
   "GO_PORT_VALUE",
+  "GO_INBOUND_VALUE",
   "GO_TRANSPORT_ROOT",
   "GO_ROLE_FILE",
   "GO_KERNEL_COPY",
@@ -2011,6 +2012,15 @@ const migratedFloor: Record<string, string[]> = {
     "transport",
   ],
   GO_PORT_VALUE: ["boot", "cmd", "command", "gen", "pkg", "transport"],
+  GO_INBOUND_VALUE: [
+    "boot",
+    "cmd",
+    "command",
+    "gen",
+    "pkg",
+    "release",
+    "transport",
+  ],
 };
 type Row = Finding & { amount?: number };
 type Enforcement = {
@@ -4302,6 +4312,63 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
         "GO_PORT_VALUE",
       ),
     ).toEqual([]);
+  });
+
+  // One adapter package beside the application and the domain it may import.
+  const answers = (value: string) =>
+    `answers ${value}: an adapter gives out only its own responses`;
+  const answerFindings = (body: string, layer = "rpc", imported = turn) =>
+    inChat(
+      {
+        [`apps/engine/modules/chat/inbound/${layer}/start/server.go`]: `package start\nimport "${prefix}${imported}"\n${body}\n`,
+        [`${turn}/policy.go`]: "package turn\ntype Turn struct{}\n",
+        [`${scenario}/start.go`]: "package start\ntype Service struct{}\n",
+      },
+      "GO_INBOUND_VALUE",
+    );
+
+  it.each([
+    ["a result", "func Read() turn.Turn { return turn.Turn{} }"],
+    [
+      "a pointer beside an error",
+      "func Read() (*turn.Turn, error) { return nil, nil }",
+    ],
+    ["a func that answers it", "func Read() func() turn.Turn { return nil }"],
+    [
+      "a field of what it answers",
+      "type Reply struct{ Turn turn.Turn }\nfunc Read() Reply { return Reply{} }",
+    ],
+    [
+      "a method of what it answers",
+      "type Server struct{}\nfunc (*Server) Turn() turn.Turn { return turn.Turn{} }\nfunc New() *Server { return nil }",
+    ],
+  ])("GO_INBOUND_VALUE refuses %s", (_name, body) => {
+    expect(answerFindings(body)).toEqual([answers("turn.Turn")]);
+    expect(answerFindings(body, "cli")).toEqual([answers("turn.Turn")]);
+  });
+
+  it.each([
+    [
+      "what a constructor is given and keeps",
+      "type Server struct{ held turn.Turn }\nfunc New(held turn.Turn) *Server { return &Server{held} }",
+    ],
+    ["an unexported function", "func read() turn.Turn { return turn.Turn{} }"],
+    [
+      "an interface of the consumer",
+      "type Owner interface{ Turn() turn.Turn }\ntype Server struct{ owner Owner }\nfunc New(owner Owner) *Server { return &Server{owner} }",
+    ],
+  ])("GO_INBOUND_VALUE allows %s", (_name, body) => {
+    expect(answerFindings(body)).toEqual([]);
+  });
+
+  it("GO_INBOUND_VALUE counts a service of the application too", () => {
+    expect(
+      answerFindings(
+        "func Owner() *start.Service { return nil }",
+        "rpc",
+        scenario,
+      ),
+    ).toEqual([answers("start.Service")]);
   });
 
   describe("GO_UNREACHED_PACKAGE", () => {
