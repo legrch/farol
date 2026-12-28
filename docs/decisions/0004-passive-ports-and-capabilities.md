@@ -226,8 +226,7 @@ of a field, can be reported although the code is correct. Rename the variable th
 
 `GO_PORT_VALUE` follows a root through fields, embedded types, signatures and the
 types of its own package, not into another package. It reads every exported
-struct or other name for a type that is called `Command`, `Query` or `Result`, or
-ends in one; `app/port` of Computer counts as a port.
+type but an interface that is called `Command`, `Query` or `Result`, or ends in one; `app/port` of Computer counts as a port.
 
 `GO_CONTRACT_SERVICE` counts a struct as a service or capability when an exported
 function of its package builds it, when it is called a `Service`, or when it has

@@ -4188,6 +4188,11 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
       "type StartResult struct{}\nfunc (r *StartResult) Claim() repo.Claim { return repo.Claim{} }",
     ],
     ["another name for a port type", "type StartResult = repo.Claim"],
+    ["another name for a pointer", "type StartResult = *repo.Claim"],
+    ["a list", "type StartResult []repo.Claim"],
+    ["a table", "type StartResult map[string]*repo.Claim"],
+    ["a function", "type StartResult func(repo.Claim) error"],
+    ["a channel", "type StartResult chan repo.Claim"],
     [
       "another name for a type of the package",
       "type claim struct{ Claim repo.Claim }\ntype StartResult claim",

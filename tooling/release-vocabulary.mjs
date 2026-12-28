@@ -167,6 +167,10 @@ export const stores = {
 const source = /\.(go|ts|tsx)$/u;
 const test = /(\.test\.|_test\.go$|\/testdata\/)/u;
 
+// Comments that begin a line. A line that begins with a star is no comment by
+// itself: Go embeds a pointer and stores through one that way.
+const comments = /^[ \t]*(?:\/\/.*|\/\*[\s\S]*?\*\/)/gmu;
+
 // The exported fields of every struct that no JSON tag names: encoding/json
 // writes them under their Go names.
 function goFields(code) {
@@ -205,7 +209,7 @@ export function words(file, text) {
           .replace(/^import \([\s\S]*?^\)/gmu, "")
           .replace(/^import .*$/gmu, "")
       : text.replace(/^(import|export)\b[^;]*?\bfrom\s+"[^"]+";/gmu, "")
-  ).replace(/^\s*(\/\/|\/\*|\*).*$/gmu, "");
+  ).replace(comments, "");
   const patterns = [
     // A literal that reads as a name, a code or a state.
     /"([A-Za-z0-9_][A-Za-z0-9_.:/-]{0,80})"/gu,
@@ -249,8 +253,6 @@ const imported =
 const settings = [was, now].map(
   ({ computer }) => `${computer}/domain/document`,
 );
-
-const comments = /^\s*(\/\/|\/\*|\*).*$/gmu;
 
 // The top-level declarations of one file as gofmt lays them out: each begins at
 // the first column and lasts until the next one. A group declares all its names.

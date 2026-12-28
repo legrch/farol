@@ -75,6 +75,13 @@ it.each([
     "type Snapshot struct {",
     'type Snapshot struct {\n\tAdded string `json:"aNewMember"`',
   ],
+  // An embedded pointer: the comment pattern once took its line for a comment.
+  [
+    "chat-lifecycle",
+    "apps/engine/modules/chat/domain/turn/turn.go",
+    "type Snapshot struct {",
+    "type extra struct {\n\tANewMember string\n}\n\ntype Snapshot struct {\n\t*extra",
+  ],
   [
     "computer-journal",
     "apps/engine/modules/computer/infra/repos/mutation/codec.go",

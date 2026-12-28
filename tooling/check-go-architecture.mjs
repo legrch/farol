@@ -1370,20 +1370,17 @@ function contractReports(sources, report) {
   }
 }
 
-// The exported types a caller of a use case sends or receives: a struct, or
-// another name for a type, which may be one.
+// The exported types a caller of a use case sends or receives, whatever they are
+// made of. An interface is a contract of its own and no value that is carried.
 function valueRoots(files) {
   return files.flatMap((file) => {
     const { tokens } = file;
     return specs(tokens, "type").flatMap(([at]) => {
       const name = tokens[at].value;
-      let start = specType(tokens, at);
-      if (tokens[start].value === "=") start++;
-      const { value, kind } = tokens[start];
+      const start = specType(tokens, at);
       return exported(name) &&
         /(?:Command|Query|Result)$/u.test(name) &&
-        kind === "identifier" &&
-        !["map", "func", "interface", "chan"].includes(value)
+        tokens[start].value !== "interface"
         ? [{ file, name }]
         : [];
     });
