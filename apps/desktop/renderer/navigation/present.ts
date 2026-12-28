@@ -1,11 +1,9 @@
 // Whether the embedded ChatGPT page has to be shown, and what its reply says.
 import type { z } from "zod";
 import type { ProductConfigurationResultSchema } from "../../../../src/pkg/product-settings/contract";
-import { browserPresentationAllowed } from "../../../../src/ui/renderer/command-eligibility";
-import type {
-  Intent,
-  WindowSnapshot,
-} from "../../../../src/ui/renderer/contract";
+import { browserPresentationAllowed } from "../chat/session/browser";
+import type { Intent } from "../contract/intent";
+import type { WindowSnapshot } from "../contract/snapshot";
 
 /** The intent for a parsed (or malformed) browser presentation reply. */
 export function presentBrowserReply(

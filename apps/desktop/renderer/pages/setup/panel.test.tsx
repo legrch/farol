@@ -1,10 +1,8 @@
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
-import type {
-  RendererFacade,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
+import type { RendererFacade } from "../../contract/facade";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import { SetupPanel } from "./panel";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });

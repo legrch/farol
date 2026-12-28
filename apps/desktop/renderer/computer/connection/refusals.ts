@@ -1,4 +1,4 @@
-import type { Intent } from "../../../../../src/ui/renderer/contract";
+import type { Intent } from "../../contract/intent";
 import { everyStepRefusal, NOT_CHANGED } from "../settings/refusals";
 
 export const connectionChange =
@@ -59,4 +59,15 @@ export function startLimitRefusal(result: Intent | undefined): string | null {
   return result?.code === "CONNECTOR_START_LIMIT"
     ? `Farol has started the connection too many times in ten minutes, so it did not try again. ${reconnectFrom(result.retryAtMillis)}`
     : null;
+}
+
+/** What a refused connection change says where its code tells more. */
+export function connectorRefusal(
+  code: string | null | undefined,
+): string | null {
+  if (code === "CONNECTOR_CREDENTIAL_STORE_FAILED")
+    return "Farol could not use the key storage on this Mac.";
+  if (code === "CONNECTOR_POLLING_EXPIRED")
+    return "The connection started, but its health check did not finish. The connection is not confirmed.";
+  return null;
 }

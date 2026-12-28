@@ -20,13 +20,16 @@ function sandbox(files, run) {
 it("R01 actual strict config includes TSX and rejects an ill-typed JSX value", () => {
   const config = JSON.parse(fs.readFileSync("tsconfig.json", "utf8"));
   expect(config.compilerOptions.jsx).toBe("react-jsx");
-  expect(config.include).toContain("src/**/*.tsx");
+  expect(config.include).toContain("apps/desktop/**/*.tsx");
   for (const [source, expected] of [
     ["const item: number = <span />; export {item};", 1],
     ["const item = <span />; export {item};", 0],
   ]) {
     sandbox(
-      { "tsconfig.json": JSON.stringify(config), "src/ui/probe.tsx": source },
+      {
+        "tsconfig.json": JSON.stringify(config),
+        "apps/desktop/renderer/probe.tsx": source,
+      },
       (dir) => {
         fs.symlinkSync(
           path.join(root, "node_modules"),
@@ -55,13 +58,14 @@ for (const [name, files, code] of [
   ],
   [
     "direct Node",
-    { "src/ui/shell.tsx": 'import fs from "node:fs";' },
+    { "apps/desktop/renderer/shell/shell.tsx": 'import fs from "node:fs";' },
     "ARCH_RENDERER_HOST_IMPORT",
   ],
   [
     "indirect Node",
     {
-      "src/ui/shell.tsx": 'import "../pkg/io/file";',
+      "apps/desktop/renderer/shell/shell.tsx":
+        'import "../../../../src/pkg/io/file";',
       "src/pkg/io/file.ts": 'import fs from "node:fs";',
     },
     "ARCH_RENDERER_HOST_IMPORT",
@@ -69,14 +73,18 @@ for (const [name, files, code] of [
   [
     "backend internals",
     {
-      "src/ui/shell.tsx": 'import "../modules/chat/app/service";',
+      "apps/desktop/renderer/shell/shell.tsx":
+        'import "../../../../src/modules/chat/app/service";',
       "src/modules/chat/app/service.ts": "export const value=1;",
     },
     "ARCH_UI_TO_MODULE_INFRA",
   ],
   [
     "dynamic host",
-    { "src/ui/shell.tsx": 'const target="electron"; import(target);' },
+    {
+      "apps/desktop/renderer/shell/shell.tsx":
+        'const target="electron"; import(target);',
+    },
     "ARCH_DYNAMIC_IMPORT",
   ],
 ])
@@ -93,8 +101,8 @@ for (const [name, files, code] of [
 it("R03 accepts renderer JSX and pure contract imports", () =>
   sandbox(
     {
-      "src/ui/shell.tsx":
-        'import {useState} from "react"; import "../modules/chat/contract/view"; export const View=()=> <span/>;',
+      "apps/desktop/renderer/shell/shell.tsx":
+        'import {useState} from "react"; import "../../../../src/modules/chat/contract/view"; export const View=()=> <span/>;',
       "src/modules/chat/contract/view.ts": "export type View={id:string};",
     },
     (dir) => {

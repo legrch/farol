@@ -1,11 +1,9 @@
 // The Ping of the ChatGPT app: the test from Home and Settings. One per window
 // runs at a time, and what it came to outlives the page that asked.
-import type {
-  Intent,
-  RendererFacade,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
-import { commandAllowed } from "../../../../../src/ui/renderer/command-eligibility";
+import type { Intent } from "../../contract/intent";
+import type { RendererFacade } from "../../contract/facade";
+import type { WindowSnapshot } from "../../contract/snapshot";
+import { commandAllowed } from "../../command/allowed";
 
 export type Steps = NonNullable<Intent["connectionCheck"]>["steps"];
 export type State = Readonly<{

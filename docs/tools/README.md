@@ -16,7 +16,7 @@ Strict prose/command lint remains scoped to README, current Start / Guides / Dev
 python3 docs/tools/check.py --help
 ```
 
-Current UI instructions in root README, the documentation index, all nested Start and Guides pages, and [Setup semantics](../setup-connection.md) also reject retired navigation and action labels. The single [retired-label policy](../../apps/desktop/renderer/navigation-guide-policy.json) lives beside the renderer's closed destination set. It declares the reader scope and explicitly excludes history, frozen archives, ADRs and past release notes. Ordinary lowercase “folders” and the current **Connect this Mac** step remain valid. Markdown emphasis and wrapped labels cannot bypass the check. Run this invariant alone with:
+Current UI instructions in root README, the documentation index, all nested Start and Guides pages, and [Setup semantics](../setup-connection.md) also reject retired navigation and action labels. The single [retired-label policy](navigation-guide-policy.json) lives beside the check that reads it. It declares the reader scope and explicitly excludes history, frozen archives, ADRs and past release notes. Ordinary lowercase “folders” and the current **Connect this Mac** step remain valid. Markdown emphasis and wrapped labels cannot bypass the check. Run this invariant alone with:
 
 ```sh
 python3 -B docs/tools/check.py --ui-only

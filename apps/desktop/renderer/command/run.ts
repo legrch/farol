@@ -1,22 +1,17 @@
 // A command of a page: whether it may go, what the window keeps of it and what
 // the page then says.
 import { ProductConfigurationCommandSchema } from "../../../../src/pkg/product-settings/contract";
-import {
-  fencesNothing,
-  FLOW_STOP_INTENT,
-  isStop,
-  STOP_INTENT,
-  takesAway,
-} from "../../../../src/ui/renderer/command-eligibility";
-import type {
-  Destination,
-  Intent,
-  RendererFacade,
-} from "../../../../src/ui/renderer/contract";
+import { fencesNothing } from "./export";
+import { FLOW_STOP_INTENT, isStop, STOP_INTENT } from "./stop";
+import { takesAway } from "../computer/folder/withdraw";
+import type { Destination } from "../contract/destination";
+import type { Intent } from "../contract/intent";
+import type { RendererFacade } from "../contract/facade";
 import { folderSetupByWindow } from "../computer/folder/flow";
-import type { FeedbackPage } from "../feedback";
-import { actionFeedback, intention } from "../intents";
-import type { ActionDispatch, Actions } from "../page";
+import type { FeedbackPage } from "./feedback";
+import { actionFeedback } from "./words";
+import { intention } from "./intents";
+import type { ActionDispatch, Actions } from "./actions";
 import { permitted, type Receipts } from "./permitted";
 
 export type RunWindow = Readonly<{

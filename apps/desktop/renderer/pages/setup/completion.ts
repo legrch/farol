@@ -1,11 +1,9 @@
-import { setupCompletionAllowed } from "../../../../../src/ui/setup-completion";
+import { setupCompletionAllowed } from "../../checkpoint/completion";
 import { isConnectorVerifyKey } from "../../computer/connection/verifying";
-import { commandAllowed } from "../../../../../src/ui/renderer/command-eligibility";
-import type {
-  Intent,
-  RendererFacade,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
+import { commandAllowed } from "../../command/allowed";
+import type { Intent } from "../../contract/intent";
+import type { RendererFacade } from "../../contract/facade";
+import type { WindowSnapshot } from "../../contract/snapshot";
 
 /**
  * The generation key for automatic setup completion, or null while the

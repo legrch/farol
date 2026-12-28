@@ -2,7 +2,7 @@
 // that drafts and unresolved receipts live across the steps.
 import { engineDown } from "../../../../../src/pkg/ipc/runtime";
 import { useActions } from "../../command/owner";
-import type { PageProps } from "../../page";
+import type { PageProps } from "../../command/actions";
 import { Step } from "./step";
 
 type Props = Pick<

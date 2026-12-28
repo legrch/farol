@@ -1,5 +1,5 @@
 import type { ConnectionBridge } from "../bridge/connection";
-import type { ConnectionRuntime } from "../renderer/status";
+import type { ConnectionRuntime } from "../ipc/computer/status";
 
 /** The change-detection body of a status view, blind to its revision. */
 export function statusBody(view: object): string {

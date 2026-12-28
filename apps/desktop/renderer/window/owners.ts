@@ -2,15 +2,13 @@
 // others. An owner made later is only asked once the window runs.
 import type { NavigationShortcuts } from "../../../../src/pkg/ipc/shortcuts";
 import type { ProductConfigurationCommand } from "../../../../src/pkg/product-settings/contract";
-import { ConfigurationRequestOrder } from "../../../../src/ui/order";
-import { ConnectionStatusClock } from "../../../../src/ui/renderer/connection/clock";
-import type {
-  Appearance,
-  Destination,
-  PreloadApi,
-  RendererFacade,
-} from "../../../../src/ui/renderer/contract";
-import type { WorkspaceReadbackBinding } from "../../../../src/ui/workspace";
+import { ConfigurationRequestOrder } from "./order";
+import { ConnectionStatusClock } from "../computer/connection/clock";
+import type { Appearance } from "../contract/snapshot";
+import type { Destination } from "../contract/destination";
+import type { PreloadApi } from "../contract/preload";
+import type { RendererFacade } from "../contract/facade";
+import type { WorkspaceReadbackBinding } from "../computer/folder/access";
 import { createSignIn, type SignIn } from "../chat/session/observation";
 import { createRecord } from "../computer/activity/record";
 import { withoutForeignRecovery } from "../computer/connection/recovery";
@@ -26,7 +24,7 @@ import { createVisits, movesLayout, type Visits } from "../navigation/visits";
 import { createCompletion } from "../pages/setup/completion";
 import { createUpdateView } from "../release/update/adopt";
 import { createUpdateIntents } from "../release/update/intents";
-import { BootstrapProjectionSchema, initial } from "../snapshot";
+import { BootstrapProjectionSchema, initial } from "./snapshot";
 import { createBoot, type Boot } from "./boot";
 import { createConfigure } from "./configure";
 import { createDispatch } from "./dispatch";

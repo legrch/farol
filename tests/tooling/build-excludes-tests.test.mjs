@@ -34,7 +34,7 @@ const bundles = [
   ["apps/desktop/mcp/main.ts", node],
   ["src/apps/desktop/preload.ts", { ...node, external: ["electron"] }],
   [
-    "src/ui/renderer/entry.tsx",
+    "apps/desktop/renderer/window/entry.tsx",
     { platform: "browser", format: "iife", jsx: "automatic" },
   ],
 ];
@@ -61,7 +61,7 @@ describe("co-located tests never reach the build", () => {
 
   it.each([
     colocated,
-    "src/ui/renderer/view.test.tsx",
+    "apps/desktop/renderer/view.test.tsx",
     "src/modules/chat/domain/turn.test.mts",
     "tests/unit/anything.test.mjs",
   ])("the build input guard refuses %s", (file) => {
@@ -72,7 +72,7 @@ describe("co-located tests never reach the build", () => {
 
   it.each([
     subject,
-    "src/ui/renderer/entry.tsx",
+    "apps/desktop/renderer/window/entry.tsx",
     "tooling/update-slot.mjs",
     "node_modules/zod/v4/core/test.test.js",
   ])("the build input guard admits %s", (file) => {

@@ -2,14 +2,13 @@ import { StrictMode, act, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Settings } from "../../apps/desktop/renderer/pages/settings/settings";
-import { UnresolvedSheet } from "../../apps/desktop/renderer/unresolved";
+import { UnresolvedSheet } from "../../apps/desktop/renderer/command/sheet";
 import { WindowController } from "../../apps/desktop/renderer/window/controller";
-import { unresolvedActions } from "../../apps/desktop/renderer/actions";
-import {
-  commandAllowed,
-  dependencyFences,
-} from "../../src/ui/renderer/command-eligibility";
-import type { Intent, WindowSnapshot } from "../../src/ui/renderer/contract";
+import { unresolvedActions } from "../../apps/desktop/renderer/command/unresolved";
+import { commandAllowed } from "../../apps/desktop/renderer/command/allowed";
+import { dependencyFences } from "../../apps/desktop/renderer/command/fences";
+import type { Intent } from "../../apps/desktop/renderer/contract/intent";
+import type { WindowSnapshot } from "../../apps/desktop/renderer/contract/snapshot";
 import { bootstrap, deferred, fixture } from "./fixture";
 
 // Scripted renderer/IPC evidence only: no core, save panel or filesystem.

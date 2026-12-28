@@ -1,8 +1,6 @@
 import { vi } from "vitest";
-import type {
-  RendererFacade,
-  WindowSnapshot,
-} from "../../src/ui/renderer/contract";
+import type { RendererFacade } from "../../apps/desktop/renderer/contract/facade";
+import type { WindowSnapshot } from "../../apps/desktop/renderer/contract/snapshot";
 
 export const workspaceId = "workspace";
 export const prepareIntention = `chat-readonly:prepare:${workspaceId}:1:0`;

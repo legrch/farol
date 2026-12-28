@@ -1,8 +1,6 @@
 // What the activity page decides without drawing.
-import type {
-  ActivityEntry,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
+import type { ActivityEntry } from "./entry";
+import type { WindowSnapshot } from "../../contract/snapshot";
 
 export type ActivityFilter = "all" | "attention";
 export function activityItems(

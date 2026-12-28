@@ -2,14 +2,12 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import { OperationsActivity } from "./log";
-import { unresolvedActions } from "../../actions";
-import { unavailableConnectionStatus } from "../../status";
+import { unresolvedActions } from "../../command/unresolved";
+import { unavailableConnectionStatus } from "../../../ipc/computer/status";
 import { WindowController } from "../../window/controller";
 import { fixture } from "../../../../../tests/renderer/fixture";
-import type {
-  ActivityEntry,
-  RendererFacade,
-} from "../../../../../src/ui/renderer/contract";
+import type { ActivityEntry } from "./entry";
+import type { RendererFacade } from "../../contract/facade";
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;

@@ -593,7 +593,7 @@ async function attest(selected) {
 
       "apps/desktop/renderer/window/controller.ts",
       "apps/desktop/renderer/window/configure.ts",
-      "src/ui/renderer/connection/clock.ts",
+      "apps/desktop/renderer/computer/connection/clock.ts",
       "apps/desktop/chat/verification.ts",
       "apps/desktop/bridge/readonly.ts",
     ].map((inputPath) => {
@@ -646,7 +646,7 @@ async function attest(selected) {
       "apps/desktop/renderer/command/run.ts",
       "apps/desktop/renderer/window/controller.ts",
       "apps/desktop/renderer/window/configure.ts",
-      "src/ui/renderer/connection/clock.ts",
+      "apps/desktop/renderer/computer/connection/clock.ts",
       "apps/desktop/renderer/shell/shell.tsx",
       "apps/desktop/core/host.ts",
       "apps/desktop/core/authority.ts",
@@ -694,7 +694,7 @@ async function attest(selected) {
       "apps/desktop/renderer/window/configure.ts",
       "apps/desktop/renderer/chat/conversation/adopt.ts",
       "apps/desktop/renderer/chat/readonly/adopt.ts",
-      "src/ui/renderer/connection/clock.ts",
+      "apps/desktop/renderer/computer/connection/clock.ts",
       "src/pkg/product-settings/conversation.ts",
       "apps/desktop/chat/startup.ts",
       "apps/desktop/chat/model.ts",
@@ -705,7 +705,7 @@ async function attest(selected) {
       "apps/desktop/bridge/conversation.ts",
       ...(selected.chatTyped
         ? [
-            // Type-only renderer/contract.ts is erased, not a runtime input.
+            // Type-only renderer/contract/ is erased, not a runtime input.
             // The exact whole-source tree check above still binds its bytes.
             "apps/desktop/renderer/chat/direct/direct.tsx",
             "apps/desktop/renderer/chat/direct/model.ts",

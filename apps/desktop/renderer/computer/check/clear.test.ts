@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import type { RendererFacade } from "../../../../../src/ui/renderer/contract";
+import type { RendererFacade } from "../../contract/facade";
 import { clearEarlierResult } from "./clear";
 
 const facade = (...answers: (object | Error)[]) => {

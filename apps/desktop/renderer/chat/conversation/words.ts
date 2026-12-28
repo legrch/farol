@@ -1,5 +1,5 @@
 // What the owner reads of a conversation.
-import type { Intent } from "../../../../../src/ui/renderer/contract";
+import type { Intent } from "../../contract/intent";
 
 export const unknownResult =
   "The result is unknown. The preview may still exist. Do not repeat this action.";

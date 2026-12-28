@@ -1,7 +1,7 @@
 import type {
   ConnectionRuntime,
   ConnectionStatusView,
-} from "../renderer/status";
+} from "../ipc/computer/status";
 import { connectionChecking, connectionRuntime } from "../connector/projection";
 import {
   connectionFacts,
@@ -9,8 +9,8 @@ import {
   connectionTone,
   connectionWords,
   type ConnectionTone,
-} from "../renderer/tone";
-import { onboardingFacts } from "../../../src/ui/onboarding";
+} from "../ipc/computer/tone";
+import { onboardingFacts } from "../ipc/computer/onboarding";
 import type { ProductSettings } from "../../../src/pkg/product-settings/contract";
 import { menuBarIconState } from "./tray";
 

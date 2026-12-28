@@ -1,4 +1,4 @@
-import type { RendererFacade } from "../../../../../src/ui/renderer/contract";
+import type { RendererFacade } from "../../contract/facade";
 import { act } from "./act";
 import type { Outcome } from "./model";
 

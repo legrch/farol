@@ -1,10 +1,8 @@
 import { useRef, useState } from "react";
-import type {
-  RendererFacade,
-  WindowSnapshot,
-} from "../../../../src/ui/renderer/contract";
-import { setupSections } from "../pages/setup/sections";
-import { Overlay } from "../overlay";
+import type { RendererFacade } from "../contract/facade";
+import type { WindowSnapshot } from "../contract/snapshot";
+import { setupSections } from "../checkpoint/sections";
+import { Overlay } from "../kit/overlay";
 import { pages } from "./pages";
 
 export function Search({

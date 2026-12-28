@@ -5,12 +5,10 @@ import {
   ProductTaskCommandSchema,
   type ProductTaskCommand,
 } from "../../../../../src/modules/chat/contract/product-task";
-import type {
-  Destination,
-  Intent,
-  PreloadApi,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
+import type { Destination } from "../../contract/destination";
+import type { Intent } from "../../contract/intent";
+import type { PreloadApi } from "../../contract/preload";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import { refused } from "../../kit/intent";
 
 type Task = WindowSnapshot["tasks"]["tasks"][number];

@@ -1,15 +1,14 @@
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it } from "vitest";
-import { UnresolvedActionsContent } from "../../apps/desktop/renderer/unresolved";
-import {
-  commandAllowed,
-  dependencyFences,
-  earlierClientSentence,
-} from "../../src/ui/renderer/command-eligibility";
-import type { Intent, WindowSnapshot } from "../../src/ui/renderer/contract";
+import { UnresolvedActionsContent } from "../../apps/desktop/renderer/command/sheet";
+import { commandAllowed } from "../../apps/desktop/renderer/command/allowed";
+import { dependencyFences } from "../../apps/desktop/renderer/command/fences";
+import { earlierClientSentence } from "../../apps/desktop/renderer/computer/connection/earlier";
+import type { Intent } from "../../apps/desktop/renderer/contract/intent";
+import type { WindowSnapshot } from "../../apps/desktop/renderer/contract/snapshot";
 import { setupStepCheck } from "../../apps/desktop/renderer/pages/setup/gate";
-import { initial } from "../../apps/desktop/renderer/snapshot";
+import { initial } from "../../apps/desktop/renderer/window/snapshot";
 import { buildId, readySettings } from "./setup-fixture";
 
 // What the window does with a Stop or a start that only waited for an earlier
@@ -67,36 +66,6 @@ describe.each([stop, start])("a result of %s over an earlier client", (id) => {
       expect(commandAllowed(held, kind)).toBe(again);
       expect(dependencyFences(held, "computer").unknown).toBe(true);
     }
-  });
-});
-
-describe("the sentence over an earlier client", () => {
-  const said = (phase: Phase | undefined, ofStop: boolean, given = code) =>
-    earlierClientSentence(given, ofStop, snapshot(stop, phase));
-
-  it("asks nothing of the owner while Go is asking", () => {
-    expect(said("closing", true)).toBe(
-      "The previous connection is still closing. Farol checks again by itself.",
-    );
-    expect(said("closing", false)).toBe(
-      "The previous connection is still closing. You may start again when it has closed.",
-    );
-  });
-
-  it("says what is known after the last question and once it closed", () => {
-    for (const ofStop of [true, false])
-      expect(said("open", ofStop)).toBe(
-        "The previous connection has not closed, and Farol has stopped checking. Restarting your Mac ends it.",
-      );
-    expect(said("closed", true)).toBe("The previous connection has closed.");
-    expect(said("closed", false)).toBe(
-      "The previous connection has closed. You may start again.",
-    );
-  });
-
-  it("is silent for another code and where Go says nothing", () => {
-    expect(said(undefined, true)).toBeNull();
-    expect(said("closing", true, "CONNECTOR_STOP_UNCONFIRMED")).toBeNull();
   });
 });
 

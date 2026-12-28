@@ -1,6 +1,6 @@
 // What a refused change of the saved settings says, whichever command made it.
-import { STOP_INTENT } from "../../../../../src/ui/renderer/command-eligibility";
-import type { Intent } from "../../../../../src/ui/renderer/contract";
+import { STOP_INTENT } from "../../command/stop";
+import type { Intent } from "../../contract/intent";
 import { CHANGE_NOT_SAVED, HELD_CHANGE } from "./held";
 
 export const STOP_UNFINISHED = "AUTHORITY_STOP_UNFINISHED";
@@ -78,3 +78,7 @@ export function everyStepRefusal(
     )?.said ?? null
   );
 }
+
+/** Said of every command that needed the settings: nothing is wrong with what it was for. */
+export const SETTINGS_UNUSABLE =
+  "Farol could not use its settings just now. Try again; if it keeps failing, quit and reopen Farol.";

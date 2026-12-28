@@ -5,7 +5,7 @@ import { readySettings } from "../../../../../tests/renderer/setup-fixture";
 import { computerSetup } from "../../computer/connection/ready";
 import { connectionPresentation } from "../../computer/connection/model";
 import { setupChecklist } from "../setup/checklist";
-import { unavailableConnectionStatus } from "../../status";
+import { unavailableConnectionStatus } from "../../../ipc/computer/status";
 import {
   mount,
   restoredSetup,

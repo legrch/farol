@@ -186,7 +186,7 @@ try {
     path.join(temp, "fixture.cjs"),
   );
   await build({
-    entryPoints: ["src/ui/renderer/entry.tsx"],
+    entryPoints: ["apps/desktop/renderer/window/entry.tsx"],
     outfile: path.join(temp, "shell.js"),
     bundle: true,
     platform: "browser",
@@ -196,7 +196,7 @@ try {
     target: ["chrome145"],
   });
   await fs.copyFile(
-    "src/ui/renderer/shell.html",
+    "apps/desktop/renderer/shell/shell.html",
     path.join(temp, "shell.html"),
   );
   await fs.writeFile(
@@ -204,7 +204,7 @@ try {
     (
       await Promise.all(
         [
-          "src/ui/renderer/shell.css",
+          "apps/desktop/renderer/shell/shell.css",
           "apps/desktop/renderer/pages/home/home.css",
           "apps/desktop/renderer/pages/setup/setup.css",
           "apps/desktop/renderer/chat/archive/archive.css",

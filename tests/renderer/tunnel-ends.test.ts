@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import { createConnectorCommands } from "../../apps/desktop/connector/command";
-import { commandAllowed } from "../../src/ui/renderer/command-eligibility";
-import type { WindowSnapshot } from "../../src/ui/renderer/contract";
+import { commandAllowed } from "../../apps/desktop/renderer/command/allowed";
+import type { WindowSnapshot } from "../../apps/desktop/renderer/contract/snapshot";
 import { WindowController } from "../../apps/desktop/renderer/window/controller";
 import answers from "../fixtures/connect-failed-client.json";
 import { openAdmission } from "../support/desktop-admission";
 import { fixture } from "./fixture";
 import { setupStepCheck } from "../../apps/desktop/renderer/pages/setup/gate";
-import { initial } from "../../apps/desktop/renderer/snapshot";
+import { initial } from "../../apps/desktop/renderer/window/snapshot";
 import { buildId, readySettings } from "./setup-fixture";
 
 // What the owner reads in the setup step where the connection helper ended or

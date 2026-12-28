@@ -5,12 +5,10 @@ import type {
 } from "../../../../../src/pkg/product-settings/contract";
 import { separateAppVerificationScopeCurrent } from "../../../../../src/pkg/product-settings/verification";
 import { computerSetup } from "../connection/ready";
-import type {
-  RendererFacade,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
-import { intention } from "../../intents";
-import type { Actions } from "../../page";
+import type { RendererFacade } from "../../contract/facade";
+import type { WindowSnapshot } from "../../contract/snapshot";
+import { intention } from "../../command/intents";
+import type { Actions } from "../../command/actions";
 
 /**
  * The separate test as the page offers it: its scope where the settings allow

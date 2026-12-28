@@ -1,5 +1,5 @@
 // The steps of an unfinished setup.
-import type { RendererFacade } from "../../../../../src/ui/renderer/contract";
+import type { RendererFacade } from "../../contract/facade";
 import type { Steps } from "./kinds";
 
 export function SetupSteps({

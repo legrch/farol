@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { WindowController } from "../../apps/desktop/renderer/window/controller";
-import { unavailableConnectionStatus } from "../../apps/desktop/renderer/status";
+import { unavailableConnectionStatus } from "../../apps/desktop/ipc/computer/status";
 import { fixture, bootstrap, deferred } from "./fixture";
 
 const view = (revision: number, state: "recent_transport" | "unavailable") => ({

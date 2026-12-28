@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ProductConfigurationEvidence } from "../../../../../src/pkg/product-settings/contract";
-import type { WindowSnapshot } from "../../../../../src/ui/renderer/contract";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import { settings } from "../../../../../tests/renderer/fixture";
 import {
   createEditRegistry,
@@ -11,8 +11,10 @@ import {
   settlesAcknowledgedEdit,
   type EditOwner,
   type ObservationInput,
+  type EditReceipt,
+  type ObservedEdit,
 } from "./edits";
-import { initial, type EditReceipt, type ObservedEdit } from "../../snapshot";
+import { initial } from "../../window/snapshot";
 
 type Preview = EditReceipt["preview"];
 type Mutation = Extract<

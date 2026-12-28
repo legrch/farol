@@ -1,14 +1,10 @@
 // The writes whose answer was lost, and the read of the saved settings that
 // lets them go.
-import {
-  answeredByRead,
-  outcomeUnconfirmed,
-} from "../../../../src/ui/renderer/command-eligibility";
-import type {
-  Intent,
-  NativeRefreshResult,
-  WindowSnapshot,
-} from "../../../../src/ui/renderer/contract";
+import { answeredByRead } from "../command/saved";
+import { outcomeUnconfirmed } from "../command/unconfirmed";
+import type { Intent } from "../contract/intent";
+import type { NativeRefreshResult } from "../contract/facade";
+import type { WindowSnapshot } from "../contract/snapshot";
 import type { Change } from "../kit/change";
 import type { Dispatch } from "./dispatch";
 import { intentPatch } from "./latch";

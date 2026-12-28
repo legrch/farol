@@ -6,7 +6,7 @@
 // work. The open holes are listed exactly: a new one and a closed one fail.
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
-import type { Destination } from "../../src/ui/renderer/contract";
+import type { Destination } from "../../apps/desktop/renderer/contract/destination";
 import {
   ProductConfigurationCommandSchema,
   ProductConfigurationResultSchema,
@@ -17,12 +17,12 @@ import {
 import {
   classifyConfigurationResponse,
   configurationEffectOutcome,
-} from "../../src/ui/outcome";
-import { chatGptPreSubmitRemedy } from "../../src/ui/remedy";
+} from "../../apps/desktop/renderer/command/outcome";
+import { chatGptPreSubmitRemedy } from "../../apps/desktop/renderer/computer/check/remedy";
 import {
   changeRefusal,
   writtenRefusal,
-} from "../../apps/desktop/renderer/intents";
+} from "../../apps/desktop/renderer/command/words";
 import { everyStepRefusal } from "../../apps/desktop/renderer/computer/settings/refusals";
 import {
   connectorSetupCodes,

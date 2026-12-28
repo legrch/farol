@@ -1,6 +1,6 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
-import { commandAllowed } from "../../../../../src/ui/renderer/command-eligibility";
-import type { RendererFacade } from "../../../../../src/ui/renderer/contract";
+import { commandAllowed } from "../../command/allowed";
+import type { RendererFacade } from "../../contract/facade";
 import {
   connectionOf,
   idle,

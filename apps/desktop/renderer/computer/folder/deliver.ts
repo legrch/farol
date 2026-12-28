@@ -1,9 +1,7 @@
 // The owner's two steps after a guarded edit whose result was not delivered:
 // look at its outcome, then record that it was seen. Neither repeats the edit.
-import type {
-  Intent,
-  RendererFacade,
-} from "../../../../../src/ui/renderer/contract";
+import type { Intent } from "../../contract/intent";
+import type { RendererFacade } from "../../contract/facade";
 import { refused } from "../../kit/intent";
 
 type Port = Pick<RendererFacade, "configure" | "getSnapshot">;

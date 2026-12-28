@@ -1,4 +1,4 @@
-import type { Intent } from "../../../../src/ui/renderer/contract";
+import type { Intent } from "../contract/intent";
 
 /** Only bounded upper-case identifiers may reach the UI as a diagnostic code. */
 export function displayCode(value: string): string {

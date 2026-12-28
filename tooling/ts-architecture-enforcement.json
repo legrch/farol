@@ -2,7 +2,7 @@
   "version": 1,
   "source": "5b490cdf765ad86cffe363d8106e39bbe6b1236f",
   "migrated": {
-    "TS_LAYER_FOLDER": ["apps", "boot", "desktop", "pkg", "task", "ui"],
+    "TS_LAYER_FOLDER": ["apps", "boot", "desktop", "pkg", "task"],
     "TS_FOLDER_WORD": [
       "agent",
       "apps",
@@ -11,8 +11,7 @@
       "computer",
       "desktop",
       "release",
-      "task",
-      "ui"
+      "task"
     ],
     "TS_FILE_WORD": ["boot", "task"],
     "TS_TEST_MISSING": ["boot", "task"],
@@ -25,8 +24,7 @@
       "desktop",
       "pkg",
       "release",
-      "task",
-      "ui"
+      "task"
     ],
     "TS_BOOT_TEST": [
       "agent",
@@ -37,8 +35,7 @@
       "desktop",
       "pkg",
       "release",
-      "task",
-      "ui"
+      "task"
     ],
     "TS_BOOT_LOGIC": [
       "agent",
@@ -49,8 +46,7 @@
       "desktop",
       "pkg",
       "release",
-      "task",
-      "ui"
+      "task"
     ],
     "TS_APP_MODULE_INTERNAL": [
       "agent",
@@ -59,8 +55,7 @@
       "computer",
       "pkg",
       "release",
-      "task",
-      "ui"
+      "task"
     ],
     "TS_RENDERER_IMPORT": [
       "agent",
@@ -69,8 +64,7 @@
       "computer",
       "pkg",
       "release",
-      "task",
-      "ui"
+      "task"
     ]
   },
   "exceptions": [],
@@ -236,41 +230,6 @@
       "detail": "File name is not one lowercase word: setup-entry"
     },
     {
-      "code": "TS_FILE_WORD",
-      "file": "src/ui/about-panel-document.ts",
-      "detail": "File name is not one lowercase word: about-panel-document"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/ui/renderer/command-eligibility.ts",
-      "detail": "File name is not one lowercase word: command-eligibility"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/ui/renderer/connection-guide.tsx",
-      "detail": "File name is not one lowercase word: connection-guide"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/ui/renderer/design-icons.ts",
-      "detail": "File name is not one lowercase word: design-icons"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/ui/renderer/sign-in-presentation.ts",
-      "detail": "File name is not one lowercase word: sign-in-presentation"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/ui/setup-completion.ts",
-      "detail": "File name is not one lowercase word: setup-completion"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/ui/update-block-message.ts",
-      "detail": "File name is not one lowercase word: update-block-message"
-    },
-    {
       "code": "TS_FOLDER_WORD",
       "file": "src/pkg/artifact-tree-digest",
       "detail": "Folder name is not one lowercase word: artifact-tree-digest"
@@ -324,81 +283,6 @@
       "code": "TS_LAYER_FOLDER",
       "file": "src/modules/release/domain",
       "detail": "Files directly in grouping folder: domain (target domain/<concept>/)"
-    },
-    {
-      "code": "TS_RENDERER_IMPORT",
-      "file": "apps/desktop/configuration/ports.ts",
-      "detail": "Imports the renderer: src/ui/setup-completion.ts"
-    },
-    {
-      "code": "TS_RENDERER_IMPORT",
-      "file": "apps/desktop/configuration/support.ts",
-      "detail": "Imports the renderer: src/ui/setup-completion.ts"
-    },
-    {
-      "code": "TS_RENDERER_IMPORT",
-      "file": "apps/desktop/connector/projection.ts",
-      "detail": "Imports the renderer: apps/desktop/renderer/status.ts"
-    },
-    {
-      "code": "TS_RENDERER_IMPORT",
-      "file": "apps/desktop/connector/status.ts",
-      "detail": "Imports the renderer: apps/desktop/renderer/status.ts"
-    },
-    {
-      "code": "TS_RENDERER_IMPORT",
-      "file": "apps/desktop/connector/supervisor.ts",
-      "detail": "Imports the renderer: apps/desktop/renderer/status.ts"
-    },
-    {
-      "code": "TS_RENDERER_IMPORT",
-      "file": "apps/desktop/host/reason.ts",
-      "detail": "Imports the renderer: src/ui/update-block-message.ts"
-    },
-    {
-      "code": "TS_RENDERER_IMPORT",
-      "file": "apps/desktop/host/state.ts",
-      "detail": "Imports the renderer: src/ui/setup-completion.ts"
-    },
-    {
-      "code": "TS_RENDERER_IMPORT",
-      "file": "apps/desktop/runtime/status.ts",
-      "detail": "Imports the renderer: apps/desktop/renderer/status.ts"
-    },
-    {
-      "code": "TS_RENDERER_IMPORT",
-      "file": "apps/desktop/shell/about.ts",
-      "detail": "Imports the renderer: src/ui/about-panel-document.ts"
-    },
-    {
-      "code": "TS_RENDERER_IMPORT",
-      "file": "apps/desktop/shell/attached.ts",
-      "detail": "Imports the renderer: apps/desktop/renderer/status.ts"
-    },
-    {
-      "code": "TS_RENDERER_IMPORT",
-      "file": "apps/desktop/shell/menubar.ts",
-      "detail": "Imports the renderer: apps/desktop/renderer/status.ts"
-    },
-    {
-      "code": "TS_RENDERER_IMPORT",
-      "file": "apps/desktop/shell/menubar.ts",
-      "detail": "Imports the renderer: apps/desktop/renderer/tone.ts"
-    },
-    {
-      "code": "TS_RENDERER_IMPORT",
-      "file": "apps/desktop/shell/menubar.ts",
-      "detail": "Imports the renderer: src/ui/onboarding.ts"
-    },
-    {
-      "code": "TS_RENDERER_IMPORT",
-      "file": "apps/desktop/shell/tray.ts",
-      "detail": "Imports the renderer: apps/desktop/renderer/tone.ts"
-    },
-    {
-      "code": "TS_RENDERER_IMPORT",
-      "file": "apps/desktop/window/diagnostic.ts",
-      "detail": "Imports the renderer: apps/desktop/renderer/diagnostic.ts"
     },
     {
       "code": "TS_TEST_MISSING",
@@ -504,46 +388,6 @@
       "code": "TS_TEST_MISSING",
       "file": "src/pkg/product-settings/setup-entry.ts",
       "detail": "File with behavior has no co-located test: setup-entry.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/ui/about-panel-document.ts",
-      "detail": "File with behavior has no co-located test: about-panel-document.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/ui/renderer/command-eligibility.ts",
-      "detail": "File with behavior has no co-located test: command-eligibility.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/ui/renderer/connection-guide.tsx",
-      "detail": "File with behavior has no co-located test: connection-guide.test.tsx"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/ui/renderer/design-icons.ts",
-      "detail": "File with behavior has no co-located test: design-icons.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/ui/renderer/entry.tsx",
-      "detail": "File with behavior has no co-located test: entry.test.tsx"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/ui/renderer/sign-in-presentation.ts",
-      "detail": "File with behavior has no co-located test: sign-in-presentation.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/ui/setup-completion.ts",
-      "detail": "File with behavior has no co-located test: setup-completion.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/ui/update-block-message.ts",
-      "detail": "File with behavior has no co-located test: update-block-message.test.ts"
     }
   ]
 }

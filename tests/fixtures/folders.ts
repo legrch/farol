@@ -2,11 +2,9 @@ import type {
   ProductConfigurationCommand,
   ProductSettings,
 } from "../../src/pkg/product-settings/contract";
-import type {
-  Intent,
-  RendererFacade,
-  WindowSnapshot,
-} from "../../src/ui/renderer/contract";
+import type { Intent } from "../../apps/desktop/renderer/contract/intent";
+import type { RendererFacade } from "../../apps/desktop/renderer/contract/facade";
+import type { WindowSnapshot } from "../../apps/desktop/renderer/contract/snapshot";
 import type { FolderPort } from "../../apps/desktop/renderer/computer/folder/change";
 import { folderSetup } from "../../apps/desktop/renderer/computer/folder/flow";
 import { fixtureBuildId, guidedSettingsFixture } from "./guided-onboarding";

@@ -5,10 +5,8 @@ import {
   type UpdatesProjection,
 } from "../../../ipc/release/updates";
 import { updateOutcomeUnresolved } from "../../../../../src/modules/release/contract/installed";
-import type {
-  RendererFacade,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
+import type { RendererFacade } from "../../contract/facade";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import {
   automaticUpdateAvailable,
   automaticUpdateEnabled,

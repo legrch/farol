@@ -6,7 +6,7 @@ import {
   type UpdatesAPI,
   type UpdatesState,
 } from "../../../ipc/release/updates";
-import { keepFocus } from "../../focus";
+import { keepFocus } from "../../kit/focus";
 import {
   panelButtons,
   panelClose,

@@ -1,15 +1,13 @@
 // What the commands of a folder prepare and adopt: the check a later read may
 // confirm, and the one Apply, observation and delivery of a guarded edit.
 import type { ProductConfigurationEvidence } from "../../../../../src/pkg/product-settings/contract";
-import { workspaceEditToAcknowledge } from "../../../../../src/ui/delivery";
-import type {
-  Intent,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
+import { workspaceEditToAcknowledge } from "./delivery";
+import type { Intent } from "../../contract/intent";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import {
   workspaceReadbackBinding,
   type WorkspaceReadbackBinding,
-} from "../../../../../src/ui/workspace";
+} from "./access";
 import type { Change } from "../../kit/change";
 import { refused, unknown } from "../../kit/intent";
 import type { Answer, Begin, Command } from "../../kit/steps";

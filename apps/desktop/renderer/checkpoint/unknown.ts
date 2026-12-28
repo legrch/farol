@@ -1,15 +1,11 @@
 // Which step owns what nobody confirmed.
 import { connectorRuntimeUncertain } from "../../../../src/pkg/product-settings/uncertainty";
-import {
-  attemptOutgrown,
-  deliveredUnknownEdit,
-  onlyFileMark,
-  outcomeUnconfirmed,
-} from "../../../../src/ui/renderer/command-eligibility";
-import type {
-  Intent,
-  WindowSnapshot,
-} from "../../../../src/ui/renderer/contract";
+import { attemptOutgrown } from "../computer/connection/recovery";
+import { deliveredUnknownEdit } from "../computer/folder/delivery";
+import { onlyFileMark } from "../computer/folder/mark";
+import { outcomeUnconfirmed } from "../command/unconfirmed";
+import type { Intent } from "../contract/intent";
+import type { WindowSnapshot } from "../contract/snapshot";
 import { savedSettings, type SetupCheckpoint } from "./model";
 
 /**

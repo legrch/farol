@@ -1,10 +1,8 @@
 import { act } from "react";
 import { describe, expect, it } from "vitest";
 import type { ProductSettings } from "../../src/pkg/product-settings/contract";
-import type {
-  RendererFacade,
-  WindowSnapshot,
-} from "../../src/ui/renderer/contract";
+import type { RendererFacade } from "../../apps/desktop/renderer/contract/facade";
+import type { WindowSnapshot } from "../../apps/desktop/renderer/contract/snapshot";
 import type { SetupCheckpoint } from "../../apps/desktop/renderer/checkpoint/model";
 import { buildId, mount, readySettings, workspaceId } from "./setup-fixture";
 

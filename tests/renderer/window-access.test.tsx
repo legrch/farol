@@ -1,7 +1,7 @@
 import { StrictMode, act, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Overlay } from "../../apps/desktop/renderer/overlay";
+import { Overlay } from "../../apps/desktop/renderer/kit/overlay";
 import { ConnectionTestButton } from "../../apps/desktop/renderer/computer/check/probe";
 import type { InstalledUpdateView } from "../../src/modules/release/contract/installed";
 import { mount, readySettings } from "./setup-fixture";

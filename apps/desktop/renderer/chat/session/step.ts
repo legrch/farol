@@ -1,6 +1,6 @@
 // When the setup step "sign in" is done, and what is said of it.
-import { SIGN_IN_PAGE_NOT_READY } from "../../../../../src/ui/remedy";
-import { signInPresentation } from "../../../../../src/ui/renderer/sign-in-presentation";
+import { SIGN_IN_PAGE_NOT_READY } from "./words";
+import { signInPresentation } from "./presentation";
 import { savedSettings, type StepCheck } from "../../checkpoint/model";
 import { readStep } from "../../checkpoint/read";
 import { tellStep } from "../../checkpoint/tell";

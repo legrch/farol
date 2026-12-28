@@ -1,12 +1,10 @@
 // Connects this Mac: finds the helper, saves a typed key or starts what is
 // saved, and checks the result.
-import {
-  recoverableKeyFence,
-  STOP_INTENT,
-} from "../../../../../src/ui/renderer/command-eligibility";
+import { recoverableKeyFence } from "./recovery";
+import { STOP_INTENT } from "../../command/stop";
 import { computerSetup } from "./ready";
-import type { WindowSnapshot } from "../../../../../src/ui/renderer/contract";
-import type { Actions } from "../../page";
+import type { WindowSnapshot } from "../../contract/snapshot";
+import type { Actions } from "../../command/actions";
 import { recoveryClaim } from "./model";
 
 export type ConnectPort = Readonly<{

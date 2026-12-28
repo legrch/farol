@@ -10,7 +10,7 @@ import type { ProductConfigurationResult } from "../../../src/pkg/product-settin
 import {
   classifyConfigurationResponse,
   configurationEffectOutcome,
-} from "../../../src/ui/outcome.ts";
+} from "../renderer/command/outcome.ts";
 
 const snapshot = { status: "error", error: "SETTINGS_CORRUPT" } as const;
 const failure = (

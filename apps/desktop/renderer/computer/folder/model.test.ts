@@ -4,8 +4,8 @@ import {
   guidedSettingsFixture,
 } from "../../../../../tests/fixtures/guided-onboarding";
 import type { ProductSettings } from "../../../../../src/pkg/product-settings/contract";
-import type { WindowSnapshot } from "../../../../../src/ui/renderer/contract";
-import { commandsReady, foldersPage } from "./model";
+import type { WindowSnapshot } from "../../contract/snapshot";
+import { commandsReady, folderDisplayName, foldersPage } from "./model";
 
 type Input = {
   change?: (settings: ProductSettings) => void;
@@ -288,4 +288,13 @@ describe("the page's notes", () => {
     expect(full.lapsed).toBe(true);
     expect(full.tooMany).toContain("Remove one first.");
   });
+});
+
+it("displays actual folders rather than internal test labels", () => {
+  const folder = {
+    ...guidedSettingsFixture().computer.workspaces[0]!,
+    root: "/tmp/another-project",
+    label: "Internal test fixture",
+  };
+  expect(folderDisplayName(folder)).toBe("another-project");
 });

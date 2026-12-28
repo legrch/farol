@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cardOf, finished } from "../../../../../tests/renderer/home-snapshot";
-import { unavailableConnectionStatus } from "../../status";
+import { unavailableConnectionStatus } from "../../../ipc/computer/status";
 
 describe("the progress", () => {
   it.each([

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { WindowSnapshot } from "../../../../src/ui/renderer/contract";
+import type { WindowSnapshot } from "../contract/snapshot";
 import { versionDetails } from "./model";
 
 /** The version at the foot of the sidebar, and its build details. */

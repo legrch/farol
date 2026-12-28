@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type {
-  ActivityEntry,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
+import type { ActivityEntry } from "./entry";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import {
   activityGroupResult,
   activityItems,

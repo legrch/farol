@@ -7,21 +7,17 @@ import {
   type ProductSettings,
 } from "../../../../../src/pkg/product-settings/contract";
 import { pendingStarts } from "./cancel";
-import {
-  anyStopUnconfirmed,
-  dependencyFences,
-  recoverableKeyFence,
-} from "../../../../../src/ui/renderer/command-eligibility";
-import type {
-  Intent,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
+import { anyStopUnconfirmed } from "../../command/stop";
+import { dependencyFences } from "../../command/fences";
+import { recoverableKeyFence } from "./recovery";
+import type { Intent } from "../../contract/intent";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import {
   connectionFacts,
   connectionState,
   connectionTone,
   connectionWords,
-} from "../../tone";
+} from "../../../ipc/computer/tone";
 import { computerSetup } from "./ready";
 import { connectionStep } from "./step";
 import { connectorVerificationInFlight } from "./verifying";

@@ -8,7 +8,9 @@ import {
   updateCheckAllowed,
   updateCommandState,
 } from "../../release/update/model";
-import { Group, Command, type Actions, type PageProps } from "../../page";
+import { Group } from "../../kit/group";
+import { Command } from "../../command/button";
+import { type Actions, type PageProps } from "../../command/actions";
 import { codexNotice } from "./codex";
 
 // Also shown where the settings were never read and no page can stand.

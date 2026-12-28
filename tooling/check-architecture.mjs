@@ -39,8 +39,8 @@ const migrationCodes = [
   "TS_RENDERER_IMPORT",
 ];
 // A finding's scope is its module under src/modules, otherwise the second
-// path segment: src/apps -> apps, src/boot -> boot, src/pkg -> pkg, src/ui ->
-// ui, apps/desktop -> desktop.
+// path segment: src/apps -> apps, src/boot -> boot, src/pkg -> pkg,
+// apps/desktop -> desktop.
 const scopes = [
   "agent",
   "apps",
@@ -51,7 +51,6 @@ const scopes = [
   "pkg",
   "release",
   "task",
-  "ui",
 ];
 const scopeOf = (file) => {
   const parts = file.split("/");
@@ -70,18 +69,18 @@ const enforcement = enforcementSwitch({
   command: "node tooling/check-architecture.mjs",
 });
 // What the window runs. The rest of the source never depends on it: what both
-// sides need belongs to neither tree.
-const rendererTree = /^(?:apps\/desktop\/renderer|src\/ui)\//u;
+// sides need belongs to `apps/desktop/ipc`.
+const rendererTree = /^apps\/desktop\/renderer\//u;
 // A page composes entities, the shell composes pages and the window composes the
 // operations of them all; nothing that a page may compose knows one.
 const pageTree = /^apps\/desktop\/renderer\/pages\//u;
 const composedTree =
   /^apps\/desktop\/renderer\/(?!(?:pages|shell|window)\/)[^/]+\//u;
 // Plain schemas and types: they may lean on nothing a process owns. A module's
-// published contract is plain values too.
+// published contract and the product's settings are plain values too.
 const boundaryTree = /^apps\/desktop\/ipc\//u;
 const boundaryTargets =
-  /^(?:apps\/desktop\/ipc|src\/pkg\/ipc|src\/modules\/[a-z0-9]+\/contract)\//u;
+  /^(?:apps\/desktop\/ipc|src\/pkg\/ipc|src\/pkg\/product-settings|src\/modules\/[a-z0-9]+\/contract)\//u;
 const goModules = ["chat", "computer", "release", "task"];
 const bootLineBudget = 400;
 const word = /^[a-z][a-z0-9]*$/u;
@@ -326,7 +325,6 @@ export function checkArchitecture(root, options = {}) {
       return { kind: "application", application: parts[2] };
     }
     if (parts[1] === "boot" && parts.length > 2) return { kind: "boot" };
-    if (parts[1] === "ui" && parts.length > 2) return { kind: "ui" };
     if (parts[1] === "pkg" && parts[2] === "kernel" && parts.length > 4) {
       const layer = parts[3];
       return ["domain", "app", "infra"].includes(layer)

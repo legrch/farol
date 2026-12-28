@@ -1,25 +1,23 @@
 import {
   shouldAdoptConfigurationSnapshot,
   type ConfigurationRequestOrder,
-} from "../../../../src/ui/order";
+} from "./order";
 import {
   workspaceReadbackConfirms,
   type WorkspaceReadbackBinding,
-} from "../../../../src/ui/workspace";
+} from "../computer/folder/access";
 import type {
   ConnectionStatusBootstrap,
   ConnectionStatusRead,
-} from "../../../../src/ui/renderer/connection/clock";
-import type {
-  ActivityEntry,
-  Intent,
-  NativeRefreshResult,
-  PreloadApi,
-  WindowSnapshot,
-} from "../../../../src/ui/renderer/contract";
+} from "../computer/connection/clock";
+import type { ActivityEntry } from "../computer/activity/entry";
+import type { Intent } from "../contract/intent";
+import type { NativeRefreshResult } from "../contract/facade";
+import type { PreloadApi } from "../contract/preload";
+import type { WindowSnapshot } from "../contract/snapshot";
 import type { ChatHistoryContext } from "../../../../src/pkg/ipc/history";
 import { engineDown } from "../../../../src/pkg/ipc/runtime";
-import { BootstrapProjectionSchema } from "../snapshot";
+import { BootstrapProjectionSchema } from "./snapshot";
 
 /*
  * The window's native readback and its ordering. This module decides which

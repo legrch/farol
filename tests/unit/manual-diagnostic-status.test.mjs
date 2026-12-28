@@ -8,7 +8,7 @@ import { connectorStatus } from "../../apps/desktop/connector/supervisor.ts";
 import {
   connectionState,
   connectionTone,
-} from "../../apps/desktop/renderer/tone.ts";
+} from "../../apps/desktop/ipc/computer/tone.ts";
 import { connectorHost } from "../support/connector-host.ts";
 
 // Exercise the actual supervisor capture/current functions against a

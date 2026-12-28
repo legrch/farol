@@ -10,11 +10,9 @@ import {
   ProductConfigurationResultSchema,
   type ProductConfigurationCommand,
 } from "../../../../src/pkg/product-settings/contract";
-import type {
-  Intent,
-  PreloadApi,
-  WindowSnapshot,
-} from "../../../../src/ui/renderer/contract";
+import type { Intent } from "../contract/intent";
+import type { PreloadApi } from "../contract/preload";
+import type { WindowSnapshot } from "../contract/snapshot";
 import type { Change } from "../kit/change";
 import type { SignIn } from "../chat/session/observation";
 import {

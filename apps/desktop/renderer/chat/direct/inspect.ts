@@ -1,4 +1,4 @@
-import type { RendererFacade } from "../../../../../src/ui/renderer/contract";
+import type { RendererFacade } from "../../contract/facade";
 import type { Outcome } from "../conversation/model";
 import { fenced, inspectAttempt, inspectPrefix } from "./model";
 

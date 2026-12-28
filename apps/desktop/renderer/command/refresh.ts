@@ -1,13 +1,12 @@
 // The read of a page: it answers a pending change of the folders and does what
 // the step of the page needs after a read.
-import type {
-  Intent,
-  RendererFacade,
-} from "../../../../src/ui/renderer/contract";
+import type { Intent } from "../contract/intent";
+import type { RendererFacade } from "../contract/facade";
 import { folderSetupByWindow } from "../computer/folder/flow";
-import type { FeedbackPage } from "../feedback";
-import { actionFeedback, intention } from "../intents";
-import type { Actions, PageProps } from "../page";
+import type { FeedbackPage } from "./feedback";
+import { actionFeedback } from "./words";
+import { intention } from "./intents";
+import type { Actions, PageProps } from "./actions";
 import type { Receipts } from "./permitted";
 
 export type RefreshPage = Readonly<{

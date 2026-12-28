@@ -1,22 +1,24 @@
 // How the result of a step is told: in its entity's words, and in what every
 // step says.
-import { folderLimitRefusal } from "../../../../src/ui/access";
-import { connectorRefusal } from "../../../../src/ui/remedy";
-import { SETTINGS_UNUSABLE } from "../../../../src/ui/root";
+import { folderLimitRefusal } from "../computer/folder/limit";
 import {
-  commandAllowed,
-  dependencyFences,
-  earlierClientSaid,
-  recoverableKeyFence,
-  STOP_UNCONFIRMED,
-  unconfirmedStop,
-} from "../../../../src/ui/renderer/command-eligibility";
-import type { Intent } from "../../../../src/ui/renderer/contract";
-import {
+  connectorRefusal,
   helperRefusal,
   keyRejected,
   startLimitRefusal,
 } from "../computer/connection/refusals";
+import {
+  SETTINGS_UNUSABLE,
+  everyStepRefusal,
+  NOT_SAVED,
+  refusedOverChange,
+} from "../computer/settings/refusals";
+import { commandAllowed } from "../command/allowed";
+import { dependencyFences } from "../command/fences";
+import { earlierClientSaid } from "../computer/connection/earlier";
+import { recoverableKeyFence } from "../computer/connection/recovery";
+import { STOP_UNCONFIRMED, unconfirmedStop } from "../command/stop";
+import type { Intent } from "../contract/intent";
 import {
   changeHeld,
   HELD_CHANGE,
@@ -26,11 +28,6 @@ import {
   savedCaveat,
   WITHHELD_SINCE,
 } from "../computer/settings/held";
-import {
-  everyStepRefusal,
-  NOT_SAVED,
-  refusedOverChange,
-} from "../computer/settings/refusals";
 import {
   savedSettings,
   stepNames,

@@ -2,7 +2,7 @@ import {
   sameHistoryContext,
   type ChatHistoryContext,
 } from "../../../../src/pkg/ipc/history";
-import type { WindowSnapshot } from "../../../../src/ui/renderer/contract";
+import type { WindowSnapshot } from "../contract/snapshot";
 
 /** Revisions captured before a read, compared again when its reply arrives. */
 export type ReadRevisions = Readonly<{

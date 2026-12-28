@@ -1,13 +1,11 @@
 // What every folder operation needs of its window, and the part they share.
 import type { ProductConfigurationCommand } from "../../../../../src/pkg/product-settings/contract";
 import { STOPPED_BY_OWNER } from "../connection/cancel";
-import { STOP_INTENT } from "../../../../../src/ui/renderer/command-eligibility";
-import type {
-  Intent,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
-import type { WorkspaceAccessPort } from "../../../../../src/ui/workspace";
-import type { ActionDispatch } from "../../page";
+import { STOP_INTENT } from "../../command/stop";
+import type { Intent } from "../../contract/intent";
+import type { WindowSnapshot } from "../../contract/snapshot";
+import type { WorkspaceAccessPort } from "./access";
+import type { ActionDispatch } from "../../command/actions";
 import type { FolderFlow } from "./flow";
 
 export type FolderPort = Readonly<{

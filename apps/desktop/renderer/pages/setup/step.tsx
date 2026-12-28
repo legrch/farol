@@ -8,10 +8,15 @@ import { AddToChatGPT } from "../../computer/check/check";
 import { Connection } from "../../computer/connection/connection";
 import { connectionPresentation } from "../../computer/connection/model";
 import { Folders } from "../../computer/folder/folders";
-import { retainedSetupIntents, type PageFeedback } from "../../feedback";
-import { changeRefusal, intention } from "../../intents";
-import { GateNotice, type PageProps } from "../../page";
-import { connectionWords } from "../../tone";
+import {
+  retainedSetupIntents,
+  type PageFeedback,
+} from "../../command/feedback";
+import { changeRefusal } from "../../command/words";
+import { intention } from "../../command/intents";
+import { GateNotice } from "../../kit/gate";
+import { type PageProps } from "../../command/actions";
+import { connectionWords } from "../../../ipc/computer/tone";
 import { setupStepCheck, stepInputsChanged } from "./gate";
 
 const views: Readonly<Record<SetupCheckpoint, ComponentType<PageProps>>> = {

@@ -1,9 +1,7 @@
 // What the commands of the connection prepare and what their replies prove.
-import { FLOW_STOP_INTENT } from "../../../../../src/ui/renderer/command-eligibility";
-import type {
-  Intent,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
+import { FLOW_STOP_INTENT } from "../../command/stop";
+import type { Intent } from "../../contract/intent";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import type { Change } from "../../kit/change";
 import { outcomeUnknown, refused } from "../../kit/intent";
 import type { Answer, Begin, Command } from "../../kit/steps";

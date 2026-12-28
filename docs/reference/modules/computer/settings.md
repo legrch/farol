@@ -138,8 +138,8 @@ record.
   (`domain/settings.Complete`): the sign-in, every folder, the connection and the
   app's answer over it. It refuses an incomplete one with `SETUP_INCOMPLETE` and
   writes nothing. A finished setup stays finished and is not judged again. The
-  window shows the same steps from `src/ui/setup-completion.ts`, which decides
-  nothing.
+  window shows the same steps from
+  `apps/desktop/renderer/checkpoint/completion.ts`, which decides nothing.
 - The desktop's zod schema of the document, which checks what it shows.
 
 Go parses every input at the boundary, applies the rule and the invalidations of

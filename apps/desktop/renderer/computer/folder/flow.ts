@@ -1,10 +1,8 @@
 // The one folder change of a window. It outlives the page that started it.
-import type {
-  Intent,
-  RendererFacade,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
-import { GuidedWorkspaceAccess } from "../../../../../src/ui/workspace";
+import type { Intent } from "../../contract/intent";
+import type { RendererFacade } from "../../contract/facade";
+import type { WindowSnapshot } from "../../contract/snapshot";
+import { GuidedWorkspaceAccess } from "./access";
 
 export type FolderFlow = {
   access: GuidedWorkspaceAccess;

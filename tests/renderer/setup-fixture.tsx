@@ -4,19 +4,19 @@ import { afterEach, expect, vi } from "vitest";
 import { Setup } from "../../apps/desktop/renderer/pages/setup/setup";
 import { Settings } from "../../apps/desktop/renderer/pages/settings/settings";
 import { Shell } from "../../apps/desktop/renderer/shell/shell";
-import { Services } from "../../src/ui/renderer/services";
+import { Services } from "../../apps/desktop/renderer/shell/services";
 import { WindowController } from "../../apps/desktop/renderer/window/controller";
-import type { RendererFacade } from "../../src/ui/renderer/contract";
+import type { RendererFacade } from "../../apps/desktop/renderer/contract/facade";
 import {
   ProductSettingsSchema,
   type ProductSettings,
   type ProductConfigurationCommand,
 } from "../../src/pkg/product-settings/contract";
+import type { WindowSnapshot } from "../../apps/desktop/renderer/contract/snapshot";
 import type {
   SetupStep,
   SettingsPage,
-  WindowSnapshot,
-} from "../../src/ui/renderer/contract";
+} from "../../apps/desktop/renderer/navigation/destinations";
 import { bootstrap, fixture, settings, signInReply } from "./fixture";
 
 // Scripted renderer/IPC evidence only: no native filesystem, account or tunnel.

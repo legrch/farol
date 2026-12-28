@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
-import type { WindowSnapshot } from "../../../../../src/ui/renderer/contract";
-import { initial } from "../../snapshot";
+import type { WindowSnapshot } from "../../contract/snapshot";
+import { initial } from "../../window/snapshot";
 import { createRecord } from "./record";
 
 const event = {

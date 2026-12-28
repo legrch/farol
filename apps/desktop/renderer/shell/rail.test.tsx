@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import { bootstrap, fixture } from "../../../../tests/renderer/fixture";
 import { WindowController } from "../window/controller";
-import { useSetupIntents } from "../feedback";
+import { useSetupIntents } from "../command/feedback";
 import { Rail } from "./rail";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });

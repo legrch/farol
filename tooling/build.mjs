@@ -243,7 +243,7 @@ await Promise.all([
   }),
   build({
     bundle: true,
-    entryPoints: ["src/ui/renderer/entry.tsx"],
+    entryPoints: ["apps/desktop/renderer/window/entry.tsx"],
     outfile: "_output/build/app/shell.js",
     platform: "browser",
     jsx: "automatic",
@@ -291,11 +291,11 @@ await Promise.all([
     const bytes = await readBuildInput(source);
     await fs.writeFile(path.join(output, name), bytes, { mode: 0o600 });
   }),
-  readBuildInput("src/ui/renderer/shell.html").then((bytes) =>
+  readBuildInput("apps/desktop/renderer/shell/shell.html").then((bytes) =>
     fs.writeFile("_output/build/app/shell.html", bytes),
   ),
   Promise.all([
-    readBuildInput("src/ui/renderer/shell.css"),
+    readBuildInput("apps/desktop/renderer/shell/shell.css"),
     readBuildInput("apps/desktop/renderer/pages/home/home.css"),
     readBuildInput("apps/desktop/renderer/pages/setup/setup.css"),
     readBuildInput("apps/desktop/renderer/chat/archive/archive.css"),

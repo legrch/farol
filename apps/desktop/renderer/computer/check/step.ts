@@ -1,15 +1,9 @@
 // When the setup step "add to ChatGPT" is done, and what is said of it.
-import { chatGptPreSubmitRemedy } from "../../../../../src/ui/remedy";
+import { appCommands, provenByCheck } from "./kinds";
+import { chatGptPreSubmitRemedy } from "./remedy";
 import { savedSettings, type StepCheck } from "../../checkpoint/model";
 import { readStep } from "../../checkpoint/read";
 import { tellStep } from "../../checkpoint/tell";
-
-/** The actions whose goal the passing step proves. */
-export const provenByCheck = [
-  "connector.verify-app",
-  "connector.verify-separate-app",
-  "connector.check-attachment",
-] as const;
 
 export const attachmentStep: StepCheck = (
   snapshot,
@@ -18,17 +12,8 @@ export const attachmentStep: StepCheck = (
 ) => {
   const seen = readStep(snapshot, inputsChanged, local, {
     step: "attachment",
-    commands: [
-      "connector.select-chatgpt-app",
-      "connector.verify-app",
-      "connector.verify-separate-app",
-      "connector.check-attachment",
-    ],
-    confirming: [
-      "connector.verify-app",
-      "connector.verify-separate-app",
-      "connector.check-attachment",
-    ],
+    commands: appCommands,
+    confirming: provenByCheck,
     fence: "attachment",
     live: true,
     checked: savedSettings(snapshot)?.connectors.secureMcp.attachment != null,

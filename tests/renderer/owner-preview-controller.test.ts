@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { canSetInstallOnQuitPreference } from "../../apps/desktop/renderer/snapshot";
+import { canSetInstallOnQuitPreference } from "../../apps/desktop/renderer/release/update/eligible";
 import { WindowController } from "../../apps/desktop/renderer/window/controller";
 import { automaticUpdateAvailable } from "../../apps/desktop/renderer/release/update/model";
 import { bootstrap, fixture } from "./fixture";

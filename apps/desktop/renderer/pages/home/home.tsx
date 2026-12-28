@@ -1,16 +1,14 @@
 // The page: a read-only landing with explicit local diagnostics on demand. It
 // keeps the order of the cards and sends the few commands they offer.
 import { useMemo, useState } from "react";
-import { commandAllowed } from "../../../../../src/ui/renderer/command-eligibility";
-import type {
-  RendererFacade,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
+import { commandAllowed } from "../../command/allowed";
+import type { RendererFacade } from "../../contract/facade";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import { folderRefusal } from "../../computer/folder/refusals";
 import { changeHeld } from "../../computer/settings/held";
 import { everyStepRefusal } from "../../computer/settings/refusals";
-import { retainedSetupIntents, useSetupIntents } from "../../feedback";
-import { writtenRefusal } from "../../intents";
+import { retainedSetupIntents, useSetupIntents } from "../../command/feedback";
+import { writtenRefusal } from "../../command/words";
 import { NeedsAttention } from "./attention";
 import { HeldCard } from "./held";
 import { connectionUnderWay } from "./facts";

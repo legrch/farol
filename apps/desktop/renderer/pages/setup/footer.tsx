@@ -1,5 +1,5 @@
 import type { SetupPage } from "./model";
-import type { SetupSection } from "./sections";
+import type { SetupSection } from "../../checkpoint/sections";
 
 /** The way between the steps. */
 export function SetupFooter({

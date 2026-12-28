@@ -2,14 +2,12 @@
   "extends": "./tsconfig.json",
   "compilerOptions": { "types": [], "lib": ["ES2022", "DOM", "DOM.Iterable"] },
   "include": [
-    "src/ui/**/*.ts",
-    "src/ui/**/*.tsx",
+    "apps/desktop/renderer/**/*.ts",
     "apps/desktop/renderer/**/*.tsx"
   ],
   "exclude": [
     "node_modules",
-    "src/ui/**/*.test.ts",
-    "src/ui/**/*.test.tsx",
+    "apps/desktop/renderer/**/*.test.ts",
     "apps/desktop/renderer/**/*.test.tsx"
   ]
 }

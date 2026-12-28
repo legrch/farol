@@ -1,15 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
-import { ConfigurationRequestOrder } from "../../../../src/ui/order";
+import { ConfigurationRequestOrder } from "./order";
 import {
   workspaceReadbackBinding,
   type WorkspaceReadbackBinding,
-} from "../../../../src/ui/workspace";
-import type {
-  ActivityEntry,
-  Intent,
-  NativeRefreshResult,
-  WindowSnapshot,
-} from "../../../../src/ui/renderer/contract";
+} from "../computer/folder/access";
+import type { ActivityEntry } from "../computer/activity/entry";
+import type { Intent } from "../contract/intent";
+import type { NativeRefreshResult } from "../contract/facade";
+import type { WindowSnapshot } from "../contract/snapshot";
 import {
   bootstrap,
   deferred,
@@ -17,7 +15,7 @@ import {
   task as fixtureTask,
 } from "../../../../tests/renderer/fixture";
 import { createReadback } from "./readback";
-import { initial } from "../snapshot";
+import { initial } from "./snapshot";
 
 // Parsed adapter fixtures with a fake bridge; no native host or live provider.
 const buildId = "3".repeat(64);

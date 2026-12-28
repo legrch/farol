@@ -1,6 +1,6 @@
 // The check, and the check an opening Updates surface asks for.
 import { updateOutcomeUnresolved } from "../../../../../src/modules/release/contract/installed";
-import type { Intent } from "../../../../../src/ui/renderer/contract";
+import type { Intent } from "../../contract/intent";
 import { updateCheckAllowed, updateCommandState } from "./model";
 import { sendUpdate, type UpdateIntentPorts } from "./send";
 

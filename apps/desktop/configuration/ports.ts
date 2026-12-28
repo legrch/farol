@@ -3,7 +3,7 @@ import type {
   ProductConfigurationResult,
   ApprovedProductWorkspace,
 } from "../../../src/pkg/product-settings/contract";
-import type { SetupCompletionContext } from "../../../src/ui/setup-completion";
+import type { SetupCompletionContext } from "../ipc/computer/completion";
 import type {
   ChatGptRoute,
   ChatGptSignInBlockLedger,

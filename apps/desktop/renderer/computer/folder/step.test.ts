@@ -1,8 +1,6 @@
 import { expect, it } from "vitest";
-import type {
-  Intent,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
+import type { Intent } from "../../contract/intent";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import {
   buildId,
   readySettings,

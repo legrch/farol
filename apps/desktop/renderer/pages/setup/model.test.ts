@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import type { WindowSnapshot } from "../../../../../src/ui/renderer/contract";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import {
   buildId,
   readySettings,

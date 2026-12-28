@@ -1,5 +1,5 @@
 import { ReadConversationPromptSchema } from "../../../../../src/pkg/product-settings/conversation";
-import type { RendererFacade } from "../../../../../src/ui/renderer/contract";
+import type { RendererFacade } from "../../contract/facade";
 import { conversationDraftKey } from "../conversation/draft";
 import type { Outcome } from "../conversation/model";
 import { currentPreview, fenced, startIntention } from "./model";

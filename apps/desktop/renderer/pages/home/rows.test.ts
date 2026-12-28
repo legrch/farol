@@ -1,10 +1,8 @@
 import { expect, it } from "vitest";
-import type {
-  ActivityEntry,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
+import type { ActivityEntry } from "../../computer/activity/entry";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import { task } from "../../../../../tests/renderer/fixture";
-import { initial } from "../../snapshot";
+import { initial } from "../../window/snapshot";
 import {
   attentionRows,
   recentGroups,

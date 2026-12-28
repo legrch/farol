@@ -7,7 +7,7 @@ import {
   menuBarAttentionTemplate1x,
   menuBarAttentionTemplate2x,
 } from "./assets";
-import type { ConnectionTone } from "../renderer/tone";
+import type { ConnectionTone } from "../ipc/computer/tone";
 
 type IconState = "filled" | "hollow" | "attention";
 // Filled says more than calm does: a recent poll and a current attachment.
