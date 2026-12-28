@@ -86,6 +86,30 @@ func TestAFieldFitsOnlyItsOwnMember(t *testing.T) {
 	}
 }
 
+// panics reports whether serve ends the program.
+func panics(serve func()) (ended bool) {
+	defer func() { ended = recover() != nil }()
+	serve()
+	return
+}
+
+// A method that answers another message is found before it runs, also where that
+// message would fit.
+func TestAMethodThatAnswersAnotherMessageIsNotServed(t *testing.T) {
+	other := Call[wire.ChatOperationKey, *chatv1.OperationKey]{Request: "ChatOperationKey", Response: "ChatOperationKey", Ended: acknowledge.Ended}
+	service := &ledger{}
+	method := opened(t, service)
+	for name, served := range map[string]Served{
+		"read":   other.Read(passed),
+		"effect": other.Effect(passed),
+		"once":   other.Once(func(string) error { return nil }, "repeated", passed),
+	} {
+		if !panics(func() { served(method) }) || service.calls != 0 {
+			t.Error(name)
+		}
+	}
+}
+
 // A message that does not have the fields of its shape is served by nobody.
 func TestAContractThatDoesNotFitIsNotServed(t *testing.T) {
 	call := Call[wire.ChatOperationKey, *chatv1.OperationRecord]{Request: "ChatOperationKey", Response: "ChatOperationKey", Ended: acknowledge.Ended}
@@ -94,14 +118,9 @@ func TestAContractThatDoesNotFitIsNotServed(t *testing.T) {
 		"effect": func() { call.Effect(passed) },
 		"once":   func() { call.Once(func(string) error { return nil }, "repeated", passed) },
 	} {
-		func() {
-			defer func() {
-				if recover() == nil {
-					t.Error(name)
-				}
-			}()
-			serve()
-		}()
+		if !panics(serve) {
+			t.Error(name)
+		}
 	}
 	call.Result = func(out *chatv1.OperationRecord) (any, error) {
 		return wire.ChatOperationKey{OperationId: out.GetOperationId()}, nil

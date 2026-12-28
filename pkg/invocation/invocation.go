@@ -59,7 +59,8 @@ type Call[Body any, Out proto.Message] struct {
 	Ended func(*Body) error
 	// Result is an answer as the wire spells it. It is left out where Out has the
 	// fields of Response, and then the message spells itself. Serving a method
-	// that has neither panics: its answers would be lost after it ran.
+	// that has neither, or that answers another message, panics: its answers would
+	// be lost after it ran.
 	Result func(Out) (any, error)
 }
 
@@ -92,15 +93,21 @@ func (c Call[Body, Out]) ask(ctx context.Context, method rpc.Method, operation s
 	}
 	// The method starts when it has its request. A call that ended before that
 	// acted on nothing; after that the method's own answer stands. Call decodes
-	// nothing for a caller that left or once it returned.
+	// nothing for a caller that left or once it returned; one that left while it
+	// decoded is seen here.
 	started, info := false, &connect.CallInfo{}
 	if operation != "" {
 		info.RequestHeader().Set(operationHeader, operation)
 	}
 	message, err := method.Call(ctx, info, func(in proto.Message) error {
-		err := protojson.Unmarshal(admitted, in)
-		started = err == nil
-		return err
+		if err := protojson.Unmarshal(admitted, in); err != nil {
+			return err
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		started = true
+		return nil
 	})
 	if err != nil {
 		if !started && (ctx.Err() != nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)) {
@@ -144,10 +151,22 @@ func (c Call[Body, Out]) spell(out Out) (json.RawMessage, error) {
 // mustFit ends the program over a contract that the wire has outgrown, as a bad
 // pattern does: whatever composes the method finds it.
 func (c Call[Body, Out]) mustFit() {
-	var out Out
-	if message := out.ProtoReflect().Descriptor(); c.Result == nil && !fits(message, c.Response) {
+	if message := c.answers(); c.Result == nil && !fits(message, c.Response) {
 		panic("invocation: " + string(message.FullName()) + " does not have the fields of " + c.Response)
 	}
+}
+
+// mustAnswer ends the program over a method that answers another message than
+// Out: that would be known only after it ran.
+func (c Call[Body, Out]) mustAnswer(method rpc.Method) {
+	if own, message := method.Descriptor().Output().FullName(), c.answers().FullName(); own != message {
+		panic("invocation: " + string(method.Descriptor().FullName()) + " answers " + string(own) + ", not " + string(message))
+	}
+}
+
+func (c Call[Body, Out]) answers() protoreflect.MessageDescriptor {
+	var out Out
+	return out.ProtoReflect().Descriptor()
 }
 
 // Served makes the desktop method of an opened one.
@@ -183,6 +202,7 @@ func (c Call[Body, Out]) Effect(failed Failed) Served { return c.served(true, fa
 func (c Call[Body, Out]) Once(claim func(string) error, repeated string, failed Failed) Served {
 	c.mustFit()
 	return func(method rpc.Method) envelope.Method {
+		c.mustAnswer(method)
 		return envelope.Method{Handle: func(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
 			body, err := c.Admit(request)
 			if err != nil || request.OperationID == "" {
@@ -211,6 +231,7 @@ func (s Served) Beside() Served {
 func (c Call[Body, Out]) served(effect bool, failed Failed) Served {
 	c.mustFit()
 	return func(method rpc.Method) envelope.Method {
+		c.mustAnswer(method)
 		return envelope.Method{Handle: func(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
 			body, err := c.Admit(request)
 			if err != nil || (request.OperationID != "") != effect {

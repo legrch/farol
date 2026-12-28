@@ -73,6 +73,32 @@ func around(do func(ctx context.Context, next func() error) error) connect.Serve
 
 func passed(err error) (*envelope.Outcome, error) { return nil, err }
 
+// leaving is a caller that leaves while its request is decoded: right after the
+// call looked for the last time whether it is still there.
+type leaving struct {
+	context.Context
+	decoding, left bool
+}
+
+func (l *leaving) Err() error {
+	if l.left {
+		return context.Canceled
+	}
+	l.left = l.decoding
+	return nil
+}
+
+// asking tells when the method asks for its request.
+type asking struct {
+	connect.ServerStream
+	decoding *bool
+}
+
+func (a asking) Receive(message any) error {
+	*a.decoding = true
+	return a.ServerStream.Receive(message)
+}
+
 func TestAMethodWithoutANameHasNone(t *testing.T) {
 	file, err := protodesc.NewFile(&descriptorpb.FileDescriptorProto{
 		Name: proto.String("plain.proto"), Syntax: proto.String("proto3"),
@@ -164,6 +190,26 @@ func TestACallThatEndsIsRefusedOnlyBeforeItsMethodBegan(t *testing.T) {
 				t.Error(out, err, service.calls)
 			}
 		})
+	}
+}
+
+func TestACallerThatLeavesWhileItsRequestIsDecodedReachesNoMethod(t *testing.T) {
+	spent := 0
+	claim := func(string) error { spent++; return nil }
+	for name, served := range map[string]Served{"effect": acknowledge.Effect(passed), "once": acknowledge.Once(claim, "repeated", passed)} {
+		service, caller := &ledger{}, &leaving{Context: t.Context()}
+		method := opened(t, service, func(next connect.ServerFunc) connect.ServerFunc {
+			return func(ctx context.Context, spec connect.Spec, stream connect.ServerStream) error {
+				return next(ctx, spec, asking{stream, &caller.decoding})
+			}
+		})
+		out, err := served(method).Handle(caller, envelope.Request{OperationID: "operation", Body: json.RawMessage(body)})
+		if out != nil || !errors.Is(err, errEnded) || service.calls != 0 || !caller.left {
+			t.Error(name, out, err, service.calls)
+		}
+	}
+	if spent != 1 {
+		t.Error("the operation ID is spent once", spent)
 	}
 }
 
