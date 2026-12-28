@@ -30,7 +30,7 @@ import type { runSelfTestCommand } from "../window/diagnostic";
 import type {
   DesktopUpdatesPanel,
   UPDATES_PANEL_SIZE as UpdatesPanelSize,
-} from "../updates-panel";
+} from "./updates";
 
 // The renderer-to-main IPC table: every channel the one trusted main window may
 // speak on, in the order main registered them, each with the sender check it

@@ -226,7 +226,7 @@ try {
       .update(await fs.readFile(path.join(temp, file)))
       .digest("hex");
   await build({
-    entryPoints: ["src/apps/desktop/surface-layout.ts"],
+    entryPoints: ["apps/desktop/window/layout.ts"],
     outfile: path.join(temp, "native-layout.cjs"),
     bundle: true,
     platform: "node",

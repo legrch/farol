@@ -11,10 +11,7 @@ import {
   type ProductTask,
 } from "../../../src/modules/chat/contract/product-task";
 import type { TaskLifecycle } from "../runtime/lifecycle";
-import type {
-  ShellOverlay,
-  SurfaceSection,
-} from "../../../src/apps/desktop/surface-layout";
+import type { ShellOverlay, SurfaceSection } from "../window/layout";
 
 // The `task.*` commands the renderer sends: activate, create, rename, pin,
 // close and cancel. Main keeps every owner, the surface and the layout; each

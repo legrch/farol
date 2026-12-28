@@ -6,7 +6,7 @@ import type {
   Rectangle,
   WebContentsView,
 } from "electron";
-import { deriveSurfaceLayout } from "../../../src/apps/desktop/surface-layout";
+import { deriveSurfaceLayout } from "../window/layout";
 import { channels } from "../../../src/pkg/ipc/channels";
 import {
   sectionForShortcut,

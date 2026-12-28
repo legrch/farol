@@ -19,7 +19,7 @@ vi.mock("./about", () => ({
     }
   },
 }));
-vi.mock("../updates-panel", () => ({
+vi.mock("./updates", () => ({
   DesktopUpdatesPanel: class {
     constructor(readonly admitted: () => boolean) {
       panels.updates.push(this);

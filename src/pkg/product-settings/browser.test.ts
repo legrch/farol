@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { compactBrowserSelected, embeddedBrowserSelected } from "./browser";
-import { deriveSurfaceLayout } from "../../apps/desktop/surface-layout";
+import { deriveSurfaceLayout } from "../../../apps/desktop/window/layout";
 
 describe("Browser presentation selection", () => {
   it.each(["preview", "dev"] as const)(

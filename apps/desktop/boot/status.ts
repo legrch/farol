@@ -29,7 +29,7 @@ import { createRuntimeStatus, type EnginePort } from "../runtime/status";
 import { runSelfTestCommand } from "../window/diagnostic";
 import { createIpc } from "../shell/ipc";
 import { bindPageNotice } from "../chat/notice";
-import { UPDATES_PANEL_SIZE } from "../updates-panel";
+import { UPDATES_PANEL_SIZE } from "../shell/updates";
 import type { AuthorityStep } from "./authority";
 import type { DesktopBase } from "./base";
 import type { ChatStep } from "./chat";

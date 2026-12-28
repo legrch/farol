@@ -9,7 +9,7 @@ import {
   signInCells,
 } from "./state";
 import { CHATGPT_HOME } from "../../../src/apps/desktop/chatgpt/policy";
-import { shellGeometry } from "../../../src/apps/desktop/surface-layout";
+import { shellGeometry } from "../window/layout";
 import { defaultNavigationShortcuts } from "../../../src/pkg/ipc/shortcuts";
 
 describe("quit cells", () => {

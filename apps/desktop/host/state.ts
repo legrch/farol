@@ -16,7 +16,7 @@ import type { EngineState } from "../../../src/pkg/ipc/runtime";
 import type { BrowserWindow, WebContentsView } from "electron";
 import { CHATGPT_HOME } from "../../../src/apps/desktop/chatgpt/policy";
 import type { ProductConfigurationService } from "../configuration/product";
-import { shellGeometry } from "../../../src/apps/desktop/surface-layout";
+import { shellGeometry } from "../window/layout";
 import {
   defaultNavigationShortcuts,
   type NavigationShortcuts,

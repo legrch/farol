@@ -3,7 +3,7 @@ import { pathToFileURL } from "node:url";
 import {
   updatesChannels,
   type UpdatesProjection,
-} from "../../apps/desktop/ipc/release/updates";
+} from "../ipc/release/updates";
 
 const harness = vi.hoisted(() => ({
   windows: [] as any[],
@@ -73,10 +73,7 @@ vi.mock("electron", () => {
 });
 import { BrowserWindow } from "electron";
 import fs from "node:fs";
-import {
-  DesktopUpdatesPanel,
-  UPDATES_PANEL_SIZE,
-} from "../../apps/desktop/updates-panel";
+import { DesktopUpdatesPanel, UPDATES_PANEL_SIZE } from "./updates";
 
 const projection: UpdatesProjection = {
   update: { phase: "idle", checkedAt: null },
@@ -644,10 +641,7 @@ describe("Updates panel native fixture (no Electron process or installed updater
 
 describe("updates panel layout", () => {
   const css = fs.readFileSync(
-    new URL(
-      "../../apps/desktop/renderer/release/update/update.css",
-      import.meta.url,
-    ),
+    new URL("../renderer/release/update/update.css", import.meta.url),
     "utf8",
   );
   it("is compact, close to the About panel", () => {

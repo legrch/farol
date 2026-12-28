@@ -10,7 +10,7 @@ import { parse } from "@babel/parser";
 import type { Rectangle } from "electron";
 import { describe, expect, it, vi } from "vitest";
 import { NativeViewVisibility, type NativeViewHost } from "./visibility";
-import { deriveSurfaceLayout } from "../../../src/apps/desktop/surface-layout";
+import { deriveSurfaceLayout } from "../window/layout";
 import { preventEmbeddedWindowDrag } from "../window/drag";
 import { ShellLayoutSchema } from "../../../src/pkg/ipc/shell";
 import {
