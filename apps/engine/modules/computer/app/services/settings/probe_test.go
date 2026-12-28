@@ -27,14 +27,14 @@ type program struct {
 	let     chan struct{}
 	runs    atomic.Int32
 	ended   atomic.Bool
-	asked   settings.Codex
+	asked   settings.CodexPick
 	bounded bool
 }
 
-func (p *program) Check(ctx context.Context, chosen settings.Codex) (settings.Checked, *settings.SchemaRefusal, error) {
+func (p *program) Check(ctx context.Context, pick settings.CodexPick) (settings.Checked, *settings.SchemaRefusal, error) {
 	p.runs.Add(1)
 	defer p.ended.Store(true)
-	p.asked = chosen
+	p.asked = pick
 	_, p.bounded = ctx.Deadline()
 	select {
 	case <-p.let:
@@ -95,7 +95,7 @@ func TestAPublicationHasTheChosenCodexCheckedBesideIt(t *testing.T) {
 		if w.order() != "withdraw publish" || p.runs.Load() != 1 || p.ended.Load() || provenOf(t, s) != nil {
 			t.Fatal("not beside the publication", p.runs.Load())
 		}
-		if p.asked != (settings.Codex{ExecutablePath: "/x/codex", ExecutableSHA256: chosenDigest}) || !p.bounded {
+		if p.asked.Path != "/x/codex" || *p.asked.Expected != (settings.Codex{ExecutablePath: "/x/codex", ExecutableSHA256: chosenDigest}) || !p.bounded {
 			t.Fatal("asked", p.asked, p.bounded)
 		}
 		s.deps.Publication = func(context.Context) (func(), string) {
@@ -205,7 +205,7 @@ func TestTheCheckRunsOnlyWhatIsChosenWhenItBegins(t *testing.T) {
 		"another file": {edit(func(d *document.Object) (*document.Object, error) {
 			return d.With("nativeHosts.codex.executableSha256", otherDigest).With("revision", d.Count("revision")+1), nil
 		}), otherDigest},
-		"his own check": {func(t *testing.T, s *Service) { s.stated(checked("/x/codex", chosenDigest, provenMessage))() }, ""},
+		"his own check": {func(t *testing.T, s *Service) { s.beside(measuredOf(chosenDigest, true))() }, ""},
 		"unread":        {func(_ *testing.T, s *Service) { s.unread = true }, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -223,7 +223,11 @@ func TestTheCheckRunsOnlyWhatIsChosenWhenItBegins(t *testing.T) {
 				now.meanwhile(t, s)
 				close(reading)
 				synctest.Wait()
-				if p.asked.ExecutableSHA256 != now.runs || s.probing.begun != (now.runs != "") {
+				ran := ""
+				if p.asked.Expected != nil {
+					ran = p.asked.Expected.ExecutableSHA256
+				}
+				if ran != now.runs || s.probing.begun != (now.runs != "") {
 					t.Fatal("ran", p.asked, s.probing.begun)
 				}
 			})
@@ -287,7 +291,7 @@ func TestTheEndOfTheServiceDropsAResultThatWaitsForItsTurn(t *testing.T) {
 func TestWhatTheOwnerDidMeanwhileStands(t *testing.T) {
 	for name, meanwhile := range map[string]func(*testing.T, *Service){
 		"his own check": func(t *testing.T, s *Service) {
-			s.stated(checked("/x/codex", chosenDigest, provenMessage))()
+			s.beside(measuredOf(chosenDigest, true))()
 		},
 		"another file": func(t *testing.T, s *Service) {
 			if made := change(t, s, ChangeCommand{Edit: func(d *document.Object) (*document.Object, error) {

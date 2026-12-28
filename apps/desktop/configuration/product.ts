@@ -306,10 +306,6 @@ export class ProductConfigurationService {
     });
   }
 
-  async recordCodexHost(input: unknown): Promise<MutationResult> {
-    return this.ask("codexHost", input);
-  }
-
   // One command of Go's owner of the connector key, with what it answered
   // beside the settings. It takes the same turn as a change of the document.
   custody<Call extends keyof CustodyCalls>(
@@ -356,16 +352,6 @@ export class ProductConfigurationService {
       } catch {
         return { status: "unavailable" };
       }
-    });
-  }
-
-  async recordCodexHostFailure(
-    input: unknown,
-    version?: string | null,
-  ): Promise<MutationResult> {
-    return this.ask("codexHostFailure", {
-      failure: input,
-      ...(version ? { version } : {}),
     });
   }
 

@@ -8,10 +8,11 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
 // ApplyCommand is one command of the computer's owner as the desktop asks it, with
-// the one change it makes: exactly one of Change, Add and Verify.
+// the one change it makes: exactly one of Change, Add, Verify and Codex.
 type ApplyCommand struct {
 	// Command is the command as JSON text, as the desktop parsed it: the digests of
 	// a stop are taken over it.
@@ -19,6 +20,7 @@ type ApplyCommand struct {
 	Change  *capability.AuthorityChange
 	Add     *capability.AuthorityAddition
 	Verify  *capability.AuthorityVerification
+	Codex   *capability.CodexChoice
 }
 
 // ApplyResult is its answer. What the owner of the folders adds is absent where it
@@ -32,25 +34,21 @@ type ApplyResult struct {
 	// WorkspaceID names a folder that was added.
 	WorkspaceID string
 	Verified    *capability.AuthorityVerified
+	// Found is what a check of a Codex proved, once that is saved, and Failed why it
+	// proved nothing, whatever became of the record of that.
+	Found  *domain.Checked
+	Failed domain.CodexCode
 }
-
-// codexFailed is the change that records a failed check of a Codex.
-const codexFailed = "codexHostFailure"
 
 // Apply reads one command of the owner and makes its change under Change.
 func (s *Service) Apply(ctx context.Context, command ApplyCommand) (*ApplyResult, error) {
 	result := &ApplyResult{}
+	if command.Codex != nil {
+		return result, s.choose(ctx, command, result)
+	}
 	change, read := s.read(command, result)
 	if !read {
 		result.Status, result.Code = Refused, codeInput
-		return result, nil
-	}
-	// A failed check of a Codex that is not the saved one says nothing about it. It
-	// is no change to admit or to stop anything for, and the desktop shows why the
-	// check failed.
-	failed := command.Change != nil && command.Change.Kind == codexFailed
-	if failed && s.deps.Changes.Unchanged(ctx, *command.Change) {
-		result.Status = Done
 		return result, nil
 	}
 	// A desktop that quits, or has not said what it knows, admits no command.
@@ -58,22 +56,27 @@ func (s *Service) Apply(ctx context.Context, command ApplyCommand) (*ApplyResult
 		result.Status, result.Code = Refused, codeTransition
 		return result, nil
 	}
-	s.deps.Commanded(ctx, false)
-	defer s.deps.Commanded(ctx, true)
 	// The change itself is the owner's write: what such a write takes away is
 	// marked until it is saved, and only such a write ends what is marked. A check
-	// of a folder also writes when it fails and before it has succeeded, and the
-	// record of a failed Codex check is a failure too, so neither is such a write.
-	if command.Verify == nil && !failed {
+	// of a folder also writes when it fails and before it has succeeded, so it is no
+	// such write.
+	if command.Verify == nil {
 		change = s.byOwner(change)
 	}
+	return result, s.admitted(ctx, change, result)
+}
+
+// admitted makes the change of one command and answers it.
+func (s *Service) admitted(ctx context.Context, change ChangeCommand, result *ApplyResult) error {
+	s.deps.Commanded(ctx, false)
+	defer s.deps.Commanded(ctx, true)
 	changed, err := s.Change(ctx, change)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	result.Status, result.Code, result.Held = changed.Status, changed.Code, changed.Held
 	result.ConnectorStopped, result.SettingsStopped = changed.ConnectorStopped, changed.SettingsStopped
-	return result, nil
+	return nil
 }
 
 // read reads one command; false where it is none. A command names what is admitted

@@ -15,9 +15,6 @@ import (
 // measurement that proves neither control is held too: it may say that Codex lacks
 // the message proof.
 
-// hostKind records what the desktop measured of its Codex.
-const hostKind = "codexHost"
-
 // measurement is what is held of it, read and written under mu.
 type measurement struct {
 	enabled bool
@@ -117,29 +114,11 @@ func (s *Service) wanted() bool {
 	return enabled || owed != nil && owed()
 }
 
-// stated is what a change says was proven of the host, for ChangeCommand.Beside: it
-// is held from the turn of that change, so that its publication carries it. An input
-// that says nothing of the controls holds nothing, and undo is nil.
-func (s *Service) stated(asked Asked) func() (undo func()) {
-	return func() func() {
-		if asked.Kind != hostKind {
-			return nil
-		}
-		input, err := asked.input()
-		if err != nil {
-			return nil
-		}
-		return s.measure(input)
-	}
-}
-
-// measure holds what a checked host says of the controls.
-func (s *Service) measure(checked *document.Object) (undo func()) {
-	next, err := settings.ControlsOf(checked)
-	if err != nil || next == nil {
-		return nil
-	}
-	return s.remember(next)
+// beside states what a check proved of the further controls, for
+// ChangeCommand.Beside: it is held from the turn of that change, so that its
+// publication carries it.
+func (s *Service) beside(controls *settings.Controls) func() (undo func()) {
+	return func() func() { return s.remember(controls) }
 }
 
 // remember holds one measurement in the place of the last.

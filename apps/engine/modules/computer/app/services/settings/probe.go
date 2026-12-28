@@ -7,7 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
-// probeLimit bounds the check of the chosen Codex. Its program has shorter limits
+// probeLimit bounds the check of the chosen Codex that nobody asked for. Its program has shorter limits
 // of its own, and the file is read in full before and after it.
 const probeLimit = time.Minute
 
@@ -65,7 +65,7 @@ func (s *Service) probe(ctx context.Context) {
 	bounded, done := s.deps.WithTimeout(ctx, probeLimit)
 	defer done()
 	begun := s.deps.Now()
-	found, refused, err := s.deps.Codex.Check(bounded, *chosen)
+	found, refused, err := s.deps.Codex.Check(bounded, settings.CodexPick{Path: chosen.ExecutablePath, Expected: chosen})
 	if refused != nil && s.deps.Refusals != nil && ctx.Err() == nil {
 		s.deps.Refusals.Refused(ctx, *refused, s.deps.Now().Sub(begun))
 	}

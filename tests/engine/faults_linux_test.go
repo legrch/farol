@@ -161,6 +161,10 @@ func (e *engine) commanded(operation string, change wire.ComputerAuthorityChange
 		return strings.TrimSpace(outcome.Status + " " + value(outcome.Code))
 	}
 	made := e.changed(outcome)
+	// A check of a Codex that found nothing out made no change.
+	if made.Codex != nil && made.Codex.Code != nil {
+		return "refused " + *made.Codex.Code
+	}
 	return strings.TrimSpace(made.Status + " " + value(made.Code))
 }
 
@@ -257,11 +261,11 @@ func flows() []flow {
 			return f.Connectors.SecureMcp.TunnelID != nil && f.Connectors.SecureMcp.Credential == "stored"
 		}},
 		{name: "codex choice", setup: started("read"), act: func(e *engine, operation string) string {
-			return e.commanded(operation, codexChoice())
+			return e.commanded(operation, e.fx.codexChoice(e.t))
 		}, made: func(f settingsFile) bool { return set(f.NativeHosts.Codex) }},
 		{name: "codex removal", setup: func(t *testing.T, fx *fixture) *engine {
 			e := started("read")(t, fx)
-			e.authority("codex", codexChoice())
+			e.authority("codex", fx.codexChoice(t))
 			return e
 		}, act: func(e *engine, operation string) string {
 			return e.commanded(operation, command("host.remove-codex", "clearCodexHost", map[string]any{}))

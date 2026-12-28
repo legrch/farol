@@ -23,7 +23,7 @@ const (
 )
 
 // One command of the owner with the one change it makes: a change of the settings,
-// an approval of a folder or a verification of one.
+// an approval of a folder, a verification of one or the check of a Codex.
 type AuthorityChange struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The command as the desktop parsed it, as JSON text: the digests of a stop are
@@ -32,6 +32,7 @@ type AuthorityChange struct {
 	Change        *SettingsDocumentChange `protobuf:"bytes,2,opt,name=change,proto3" json:"change,omitempty"`
 	Add           *AuthorityAdd           `protobuf:"bytes,3,opt,name=add,proto3" json:"add,omitempty"`
 	Verify        *AuthorityVerify        `protobuf:"bytes,4,opt,name=verify,proto3" json:"verify,omitempty"`
+	Codex         *AuthorityCodex         `protobuf:"bytes,5,opt,name=codex,proto3" json:"codex,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -94,6 +95,120 @@ func (x *AuthorityChange) GetVerify() *AuthorityVerify {
 	return nil
 }
 
+func (x *AuthorityChange) GetCodex() *AuthorityCodex {
+	if x != nil {
+		return x.Codex
+	}
+	return nil
+}
+
+// Has a Codex checked and saves what was found. Without a path that is the saved
+// one. A path may be a link.
+type AuthorityCodex struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Path  *string                `protobuf:"bytes,1,opt,name=path,proto3,oneof" json:"path,omitempty"`
+	// What a search read there; anything else is stale and does not run.
+	Expected      *AuthorityCodexExpected `protobuf:"bytes,2,opt,name=expected,proto3" json:"expected,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AuthorityCodex) Reset() {
+	*x = AuthorityCodex{}
+	mi := &file_computer_v1_authority_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AuthorityCodex) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AuthorityCodex) ProtoMessage() {}
+
+func (x *AuthorityCodex) ProtoReflect() protoreflect.Message {
+	mi := &file_computer_v1_authority_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AuthorityCodex.ProtoReflect.Descriptor instead.
+func (*AuthorityCodex) Descriptor() ([]byte, []int) {
+	return file_computer_v1_authority_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *AuthorityCodex) GetPath() string {
+	if x != nil && x.Path != nil {
+		return *x.Path
+	}
+	return ""
+}
+
+func (x *AuthorityCodex) GetExpected() *AuthorityCodexExpected {
+	if x != nil {
+		return x.Expected
+	}
+	return nil
+}
+
+type AuthorityCodexExpected struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	CanonicalPath string                 `protobuf:"bytes,1,opt,name=canonical_path,json=canonicalPath,proto3" json:"canonical_path,omitempty"`
+	Sha256        string                 `protobuf:"bytes,2,opt,name=sha256,proto3" json:"sha256,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AuthorityCodexExpected) Reset() {
+	*x = AuthorityCodexExpected{}
+	mi := &file_computer_v1_authority_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AuthorityCodexExpected) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AuthorityCodexExpected) ProtoMessage() {}
+
+func (x *AuthorityCodexExpected) ProtoReflect() protoreflect.Message {
+	mi := &file_computer_v1_authority_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AuthorityCodexExpected.ProtoReflect.Descriptor instead.
+func (*AuthorityCodexExpected) Descriptor() ([]byte, []int) {
+	return file_computer_v1_authority_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *AuthorityCodexExpected) GetCanonicalPath() string {
+	if x != nil {
+		return x.CanonicalPath
+	}
+	return ""
+}
+
+func (x *AuthorityCodexExpected) GetSha256() string {
+	if x != nil {
+		return x.Sha256
+	}
+	return ""
+}
+
 // Approves the pending pick, or what was picked just now.
 type AuthorityAdd struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -106,7 +221,7 @@ type AuthorityAdd struct {
 
 func (x *AuthorityAdd) Reset() {
 	*x = AuthorityAdd{}
-	mi := &file_computer_v1_authority_proto_msgTypes[1]
+	mi := &file_computer_v1_authority_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -118,7 +233,7 @@ func (x *AuthorityAdd) String() string {
 func (*AuthorityAdd) ProtoMessage() {}
 
 func (x *AuthorityAdd) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_authority_proto_msgTypes[1]
+	mi := &file_computer_v1_authority_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -131,7 +246,7 @@ func (x *AuthorityAdd) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuthorityAdd.ProtoReflect.Descriptor instead.
 func (*AuthorityAdd) Descriptor() ([]byte, []int) {
-	return file_computer_v1_authority_proto_rawDescGZIP(), []int{1}
+	return file_computer_v1_authority_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *AuthorityAdd) GetSelectionId() string {
@@ -168,7 +283,7 @@ type AuthorityVerify struct {
 
 func (x *AuthorityVerify) Reset() {
 	*x = AuthorityVerify{}
-	mi := &file_computer_v1_authority_proto_msgTypes[2]
+	mi := &file_computer_v1_authority_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -180,7 +295,7 @@ func (x *AuthorityVerify) String() string {
 func (*AuthorityVerify) ProtoMessage() {}
 
 func (x *AuthorityVerify) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_authority_proto_msgTypes[2]
+	mi := &file_computer_v1_authority_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -193,7 +308,7 @@ func (x *AuthorityVerify) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuthorityVerify.ProtoReflect.Descriptor instead.
 func (*AuthorityVerify) Descriptor() ([]byte, []int) {
-	return file_computer_v1_authority_proto_rawDescGZIP(), []int{2}
+	return file_computer_v1_authority_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *AuthorityVerify) GetWorkspaceId() string {
@@ -239,13 +354,15 @@ type AuthorityChanged struct {
 	WorkspaceId      *string `protobuf:"bytes,8,opt,name=workspace_id,json=workspaceId,proto3,oneof" json:"workspace_id,omitempty"`
 	WritableByOthers *bool   `protobuf:"varint,9,opt,name=writable_by_others,json=writableByOthers,proto3,oneof" json:"writable_by_others,omitempty"`
 	Drift            *string `protobuf:"bytes,10,opt,name=drift,proto3,oneof" json:"drift,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// Only of a Codex that was checked.
+	Codex         *AuthorityCodexChecked `protobuf:"bytes,11,opt,name=codex,proto3" json:"codex,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *AuthorityChanged) Reset() {
 	*x = AuthorityChanged{}
-	mi := &file_computer_v1_authority_proto_msgTypes[3]
+	mi := &file_computer_v1_authority_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -257,7 +374,7 @@ func (x *AuthorityChanged) String() string {
 func (*AuthorityChanged) ProtoMessage() {}
 
 func (x *AuthorityChanged) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_authority_proto_msgTypes[3]
+	mi := &file_computer_v1_authority_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -270,7 +387,7 @@ func (x *AuthorityChanged) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuthorityChanged.ProtoReflect.Descriptor instead.
 func (*AuthorityChanged) Descriptor() ([]byte, []int) {
-	return file_computer_v1_authority_proto_rawDescGZIP(), []int{3}
+	return file_computer_v1_authority_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *AuthorityChanged) GetStatus() string {
@@ -343,6 +460,218 @@ func (x *AuthorityChanged) GetDrift() string {
 	return ""
 }
 
+func (x *AuthorityChanged) GetCodex() *AuthorityCodexChecked {
+	if x != nil {
+		return x.Codex
+	}
+	return nil
+}
+
+// Either what was proven, once it is saved, or the closed code of why nothing was.
+type AuthorityCodexChecked struct {
+	state         protoimpl.MessageState  `protogen:"open.v1"`
+	Code          *string                 `protobuf:"bytes,1,opt,name=code,proto3,oneof" json:"code,omitempty"`
+	Evidence      *AuthorityCodexEvidence `protobuf:"bytes,2,opt,name=evidence,proto3" json:"evidence,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AuthorityCodexChecked) Reset() {
+	*x = AuthorityCodexChecked{}
+	mi := &file_computer_v1_authority_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AuthorityCodexChecked) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AuthorityCodexChecked) ProtoMessage() {}
+
+func (x *AuthorityCodexChecked) ProtoReflect() protoreflect.Message {
+	mi := &file_computer_v1_authority_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AuthorityCodexChecked.ProtoReflect.Descriptor instead.
+func (*AuthorityCodexChecked) Descriptor() ([]byte, []int) {
+	return file_computer_v1_authority_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *AuthorityCodexChecked) GetCode() string {
+	if x != nil && x.Code != nil {
+		return *x.Code
+	}
+	return ""
+}
+
+func (x *AuthorityCodexChecked) GetEvidence() *AuthorityCodexEvidence {
+	if x != nil {
+		return x.Evidence
+	}
+	return nil
+}
+
+type AuthorityCodexEvidence struct {
+	state            protoimpl.MessageState      `protogen:"open.v1"`
+	Version          string                      `protobuf:"bytes,1,opt,name=version,proto3" json:"version,omitempty"`
+	Protocol         string                      `protobuf:"bytes,2,opt,name=protocol,proto3" json:"protocol,omitempty"`
+	ExecutableSha256 string                      `protobuf:"bytes,3,opt,name=executable_sha256,json=executableSha256,proto3" json:"executable_sha256,omitempty"`
+	SchemaSha256     string                      `protobuf:"bytes,4,opt,name=schema_sha256,json=schemaSha256,proto3" json:"schema_sha256,omitempty"`
+	Capabilities     *AuthorityCodexCapabilities `protobuf:"bytes,5,opt,name=capabilities,proto3" json:"capabilities,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *AuthorityCodexEvidence) Reset() {
+	*x = AuthorityCodexEvidence{}
+	mi := &file_computer_v1_authority_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AuthorityCodexEvidence) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AuthorityCodexEvidence) ProtoMessage() {}
+
+func (x *AuthorityCodexEvidence) ProtoReflect() protoreflect.Message {
+	mi := &file_computer_v1_authority_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AuthorityCodexEvidence.ProtoReflect.Descriptor instead.
+func (*AuthorityCodexEvidence) Descriptor() ([]byte, []int) {
+	return file_computer_v1_authority_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *AuthorityCodexEvidence) GetVersion() string {
+	if x != nil {
+		return x.Version
+	}
+	return ""
+}
+
+func (x *AuthorityCodexEvidence) GetProtocol() string {
+	if x != nil {
+		return x.Protocol
+	}
+	return ""
+}
+
+func (x *AuthorityCodexEvidence) GetExecutableSha256() string {
+	if x != nil {
+		return x.ExecutableSha256
+	}
+	return ""
+}
+
+func (x *AuthorityCodexEvidence) GetSchemaSha256() string {
+	if x != nil {
+		return x.SchemaSha256
+	}
+	return ""
+}
+
+func (x *AuthorityCodexEvidence) GetCapabilities() *AuthorityCodexCapabilities {
+	if x != nil {
+		return x.Capabilities
+	}
+	return nil
+}
+
+type AuthorityCodexCapabilities struct {
+	state                 protoimpl.MessageState `protogen:"open.v1"`
+	DynamicTools          bool                   `protobuf:"varint,1,opt,name=dynamic_tools,json=dynamicTools,proto3" json:"dynamic_tools,omitempty"`
+	CorrelatedToolCalls   bool                   `protobuf:"varint,2,opt,name=correlated_tool_calls,json=correlatedToolCalls,proto3" json:"correlated_tool_calls,omitempty"`
+	DescendantObservation bool                   `protobuf:"varint,3,opt,name=descendant_observation,json=descendantObservation,proto3" json:"descendant_observation,omitempty"`
+	CollabObservation     bool                   `protobuf:"varint,4,opt,name=collab_observation,json=collabObservation,proto3" json:"collab_observation,omitempty"`
+	Compaction            bool                   `protobuf:"varint,5,opt,name=compaction,proto3" json:"compaction,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
+}
+
+func (x *AuthorityCodexCapabilities) Reset() {
+	*x = AuthorityCodexCapabilities{}
+	mi := &file_computer_v1_authority_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AuthorityCodexCapabilities) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AuthorityCodexCapabilities) ProtoMessage() {}
+
+func (x *AuthorityCodexCapabilities) ProtoReflect() protoreflect.Message {
+	mi := &file_computer_v1_authority_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AuthorityCodexCapabilities.ProtoReflect.Descriptor instead.
+func (*AuthorityCodexCapabilities) Descriptor() ([]byte, []int) {
+	return file_computer_v1_authority_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *AuthorityCodexCapabilities) GetDynamicTools() bool {
+	if x != nil {
+		return x.DynamicTools
+	}
+	return false
+}
+
+func (x *AuthorityCodexCapabilities) GetCorrelatedToolCalls() bool {
+	if x != nil {
+		return x.CorrelatedToolCalls
+	}
+	return false
+}
+
+func (x *AuthorityCodexCapabilities) GetDescendantObservation() bool {
+	if x != nil {
+		return x.DescendantObservation
+	}
+	return false
+}
+
+func (x *AuthorityCodexCapabilities) GetCollabObservation() bool {
+	if x != nil {
+		return x.CollabObservation
+	}
+	return false
+}
+
+func (x *AuthorityCodexCapabilities) GetCompaction() bool {
+	if x != nil {
+		return x.Compaction
+	}
+	return false
+}
+
 type AuthorityHold struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// An update or a check.
@@ -353,7 +682,7 @@ type AuthorityHold struct {
 
 func (x *AuthorityHold) Reset() {
 	*x = AuthorityHold{}
-	mi := &file_computer_v1_authority_proto_msgTypes[4]
+	mi := &file_computer_v1_authority_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -365,7 +694,7 @@ func (x *AuthorityHold) String() string {
 func (*AuthorityHold) ProtoMessage() {}
 
 func (x *AuthorityHold) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_authority_proto_msgTypes[4]
+	mi := &file_computer_v1_authority_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -378,7 +707,7 @@ func (x *AuthorityHold) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuthorityHold.ProtoReflect.Descriptor instead.
 func (*AuthorityHold) Descriptor() ([]byte, []int) {
-	return file_computer_v1_authority_proto_rawDescGZIP(), []int{4}
+	return file_computer_v1_authority_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *AuthorityHold) GetKind() string {
@@ -404,7 +733,7 @@ type AuthorityHeld struct {
 
 func (x *AuthorityHeld) Reset() {
 	*x = AuthorityHeld{}
-	mi := &file_computer_v1_authority_proto_msgTypes[5]
+	mi := &file_computer_v1_authority_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -416,7 +745,7 @@ func (x *AuthorityHeld) String() string {
 func (*AuthorityHeld) ProtoMessage() {}
 
 func (x *AuthorityHeld) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_authority_proto_msgTypes[5]
+	mi := &file_computer_v1_authority_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -429,7 +758,7 @@ func (x *AuthorityHeld) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuthorityHeld.ProtoReflect.Descriptor instead.
 func (*AuthorityHeld) Descriptor() ([]byte, []int) {
-	return file_computer_v1_authority_proto_rawDescGZIP(), []int{5}
+	return file_computer_v1_authority_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *AuthorityHeld) GetStatus() string {
@@ -490,7 +819,7 @@ type AuthorityRelease struct {
 
 func (x *AuthorityRelease) Reset() {
 	*x = AuthorityRelease{}
-	mi := &file_computer_v1_authority_proto_msgTypes[6]
+	mi := &file_computer_v1_authority_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -502,7 +831,7 @@ func (x *AuthorityRelease) String() string {
 func (*AuthorityRelease) ProtoMessage() {}
 
 func (x *AuthorityRelease) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_authority_proto_msgTypes[6]
+	mi := &file_computer_v1_authority_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -515,7 +844,7 @@ func (x *AuthorityRelease) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuthorityRelease.ProtoReflect.Descriptor instead.
 func (*AuthorityRelease) Descriptor() ([]byte, []int) {
-	return file_computer_v1_authority_proto_rawDescGZIP(), []int{6}
+	return file_computer_v1_authority_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *AuthorityRelease) GetId() string {
@@ -534,7 +863,7 @@ type AuthorityReleased struct {
 
 func (x *AuthorityReleased) Reset() {
 	*x = AuthorityReleased{}
-	mi := &file_computer_v1_authority_proto_msgTypes[7]
+	mi := &file_computer_v1_authority_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -546,7 +875,7 @@ func (x *AuthorityReleased) String() string {
 func (*AuthorityReleased) ProtoMessage() {}
 
 func (x *AuthorityReleased) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_authority_proto_msgTypes[7]
+	mi := &file_computer_v1_authority_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -559,7 +888,7 @@ func (x *AuthorityReleased) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuthorityReleased.ProtoReflect.Descriptor instead.
 func (*AuthorityReleased) Descriptor() ([]byte, []int) {
-	return file_computer_v1_authority_proto_rawDescGZIP(), []int{7}
+	return file_computer_v1_authority_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *AuthorityReleased) GetStatus() string {
@@ -573,12 +902,20 @@ var File_computer_v1_authority_proto protoreflect.FileDescriptor
 
 const file_computer_v1_authority_proto_rawDesc = "" +
 	"\n" +
-	"\x1bcomputer/v1/authority.proto\x12\x11farol.computer.v1\x1a\x18computer/v1/folder.proto\x1a\x1acomputer/v1/settings.proto\x1a\x14method/v1/name.proto\"\xdd\x01\n" +
+	"\x1bcomputer/v1/authority.proto\x12\x11farol.computer.v1\x1a\x18computer/v1/folder.proto\x1a\x1acomputer/v1/settings.proto\x1a\x14method/v1/name.proto\"\x96\x02\n" +
 	"\x0fAuthorityChange\x12\x18\n" +
 	"\acommand\x18\x01 \x01(\tR\acommand\x12A\n" +
 	"\x06change\x18\x02 \x01(\v2).farol.computer.v1.SettingsDocumentChangeR\x06change\x121\n" +
 	"\x03add\x18\x03 \x01(\v2\x1f.farol.computer.v1.AuthorityAddR\x03add\x12:\n" +
-	"\x06verify\x18\x04 \x01(\v2\".farol.computer.v1.AuthorityVerifyR\x06verify\"\xa8\x01\n" +
+	"\x06verify\x18\x04 \x01(\v2\".farol.computer.v1.AuthorityVerifyR\x06verify\x127\n" +
+	"\x05codex\x18\x05 \x01(\v2!.farol.computer.v1.AuthorityCodexR\x05codex\"y\n" +
+	"\x0eAuthorityCodex\x12\x17\n" +
+	"\x04path\x18\x01 \x01(\tH\x00R\x04path\x88\x01\x01\x12E\n" +
+	"\bexpected\x18\x02 \x01(\v2).farol.computer.v1.AuthorityCodexExpectedR\bexpectedB\a\n" +
+	"\x05_path\"W\n" +
+	"\x16AuthorityCodexExpected\x12%\n" +
+	"\x0ecanonical_path\x18\x01 \x01(\tR\rcanonicalPath\x12\x16\n" +
+	"\x06sha256\x18\x02 \x01(\tR\x06sha256\"\xa8\x01\n" +
 	"\fAuthorityAdd\x12&\n" +
 	"\fselection_id\x18\x01 \x01(\tH\x00R\vselectionId\x88\x01\x01\x127\n" +
 	"\x06picked\x18\x02 \x01(\v2\x1f.farol.computer.v1.FolderPickedR\x06picked\x12\x1b\n" +
@@ -593,7 +930,7 @@ const file_computer_v1_authority_proto_rawDesc = "" +
 	"\t_check_idB\x14\n" +
 	"\x12_expected_revisionB\n" +
 	"\n" +
-	"\b_runtime\"\xb7\x03\n" +
+	"\b_runtime\"\xf7\x03\n" +
 	"\x10AuthorityChanged\x12\x16\n" +
 	"\x06status\x18\x01 \x01(\tR\x06status\x12\x17\n" +
 	"\x04code\x18\x02 \x01(\tH\x00R\x04code\x88\x01\x01\x12\x18\n" +
@@ -605,7 +942,8 @@ const file_computer_v1_authority_proto_rawDesc = "" +
 	"\fworkspace_id\x18\b \x01(\tH\x03R\vworkspaceId\x88\x01\x01\x121\n" +
 	"\x12writable_by_others\x18\t \x01(\bH\x04R\x10writableByOthers\x88\x01\x01\x12\x19\n" +
 	"\x05drift\x18\n" +
-	" \x01(\tH\x05R\x05drift\x88\x01\x01B\a\n" +
+	" \x01(\tH\x05R\x05drift\x88\x01\x01\x12>\n" +
+	"\x05codex\x18\v \x01(\v2(.farol.computer.v1.AuthorityCodexCheckedR\x05codexB\a\n" +
 	"\x05_codeB\n" +
 	"\n" +
 	"\b_held_byB\n" +
@@ -613,7 +951,25 @@ const file_computer_v1_authority_proto_rawDesc = "" +
 	"\b_runningB\x0f\n" +
 	"\r_workspace_idB\x15\n" +
 	"\x13_writable_by_othersB\b\n" +
-	"\x06_drift\"#\n" +
+	"\x06_drift\"\x80\x01\n" +
+	"\x15AuthorityCodexChecked\x12\x17\n" +
+	"\x04code\x18\x01 \x01(\tH\x00R\x04code\x88\x01\x01\x12E\n" +
+	"\bevidence\x18\x02 \x01(\v2).farol.computer.v1.AuthorityCodexEvidenceR\bevidenceB\a\n" +
+	"\x05_code\"\xf3\x01\n" +
+	"\x16AuthorityCodexEvidence\x12\x18\n" +
+	"\aversion\x18\x01 \x01(\tR\aversion\x12\x1a\n" +
+	"\bprotocol\x18\x02 \x01(\tR\bprotocol\x12+\n" +
+	"\x11executable_sha256\x18\x03 \x01(\tR\x10executableSha256\x12#\n" +
+	"\rschema_sha256\x18\x04 \x01(\tR\fschemaSha256\x12Q\n" +
+	"\fcapabilities\x18\x05 \x01(\v2-.farol.computer.v1.AuthorityCodexCapabilitiesR\fcapabilities\"\xfb\x01\n" +
+	"\x1aAuthorityCodexCapabilities\x12#\n" +
+	"\rdynamic_tools\x18\x01 \x01(\bR\fdynamicTools\x122\n" +
+	"\x15correlated_tool_calls\x18\x02 \x01(\bR\x13correlatedToolCalls\x125\n" +
+	"\x16descendant_observation\x18\x03 \x01(\bR\x15descendantObservation\x12-\n" +
+	"\x12collab_observation\x18\x04 \x01(\bR\x11collabObservation\x12\x1e\n" +
+	"\n" +
+	"compaction\x18\x05 \x01(\bR\n" +
+	"compaction\"#\n" +
 	"\rAuthorityHold\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\"\xa5\x02\n" +
 	"\rAuthorityHeld\x12\x16\n" +
@@ -653,38 +1009,48 @@ func file_computer_v1_authority_proto_rawDescGZIP() []byte {
 	return file_computer_v1_authority_proto_rawDescData
 }
 
-var file_computer_v1_authority_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_computer_v1_authority_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
 var file_computer_v1_authority_proto_goTypes = []any{
-	(*AuthorityChange)(nil),        // 0: farol.computer.v1.AuthorityChange
-	(*AuthorityAdd)(nil),           // 1: farol.computer.v1.AuthorityAdd
-	(*AuthorityVerify)(nil),        // 2: farol.computer.v1.AuthorityVerify
-	(*AuthorityChanged)(nil),       // 3: farol.computer.v1.AuthorityChanged
-	(*AuthorityHold)(nil),          // 4: farol.computer.v1.AuthorityHold
-	(*AuthorityHeld)(nil),          // 5: farol.computer.v1.AuthorityHeld
-	(*AuthorityRelease)(nil),       // 6: farol.computer.v1.AuthorityRelease
-	(*AuthorityReleased)(nil),      // 7: farol.computer.v1.AuthorityReleased
-	(*SettingsDocumentChange)(nil), // 8: farol.computer.v1.SettingsDocumentChange
-	(*FolderPicked)(nil),           // 9: farol.computer.v1.FolderPicked
-	(*SettingsState)(nil),          // 10: farol.computer.v1.SettingsState
+	(*AuthorityChange)(nil),            // 0: farol.computer.v1.AuthorityChange
+	(*AuthorityCodex)(nil),             // 1: farol.computer.v1.AuthorityCodex
+	(*AuthorityCodexExpected)(nil),     // 2: farol.computer.v1.AuthorityCodexExpected
+	(*AuthorityAdd)(nil),               // 3: farol.computer.v1.AuthorityAdd
+	(*AuthorityVerify)(nil),            // 4: farol.computer.v1.AuthorityVerify
+	(*AuthorityChanged)(nil),           // 5: farol.computer.v1.AuthorityChanged
+	(*AuthorityCodexChecked)(nil),      // 6: farol.computer.v1.AuthorityCodexChecked
+	(*AuthorityCodexEvidence)(nil),     // 7: farol.computer.v1.AuthorityCodexEvidence
+	(*AuthorityCodexCapabilities)(nil), // 8: farol.computer.v1.AuthorityCodexCapabilities
+	(*AuthorityHold)(nil),              // 9: farol.computer.v1.AuthorityHold
+	(*AuthorityHeld)(nil),              // 10: farol.computer.v1.AuthorityHeld
+	(*AuthorityRelease)(nil),           // 11: farol.computer.v1.AuthorityRelease
+	(*AuthorityReleased)(nil),          // 12: farol.computer.v1.AuthorityReleased
+	(*SettingsDocumentChange)(nil),     // 13: farol.computer.v1.SettingsDocumentChange
+	(*FolderPicked)(nil),               // 14: farol.computer.v1.FolderPicked
+	(*SettingsState)(nil),              // 15: farol.computer.v1.SettingsState
 }
 var file_computer_v1_authority_proto_depIdxs = []int32{
-	8,  // 0: farol.computer.v1.AuthorityChange.change:type_name -> farol.computer.v1.SettingsDocumentChange
-	1,  // 1: farol.computer.v1.AuthorityChange.add:type_name -> farol.computer.v1.AuthorityAdd
-	2,  // 2: farol.computer.v1.AuthorityChange.verify:type_name -> farol.computer.v1.AuthorityVerify
-	9,  // 3: farol.computer.v1.AuthorityAdd.picked:type_name -> farol.computer.v1.FolderPicked
-	10, // 4: farol.computer.v1.AuthorityChanged.state:type_name -> farol.computer.v1.SettingsState
-	10, // 5: farol.computer.v1.AuthorityHeld.state:type_name -> farol.computer.v1.SettingsState
-	0,  // 6: farol.computer.v1.AuthorityService.ChangeAuthority:input_type -> farol.computer.v1.AuthorityChange
-	4,  // 7: farol.computer.v1.AuthorityService.HoldAuthority:input_type -> farol.computer.v1.AuthorityHold
-	6,  // 8: farol.computer.v1.AuthorityService.ReleaseAuthority:input_type -> farol.computer.v1.AuthorityRelease
-	3,  // 9: farol.computer.v1.AuthorityService.ChangeAuthority:output_type -> farol.computer.v1.AuthorityChanged
-	5,  // 10: farol.computer.v1.AuthorityService.HoldAuthority:output_type -> farol.computer.v1.AuthorityHeld
-	7,  // 11: farol.computer.v1.AuthorityService.ReleaseAuthority:output_type -> farol.computer.v1.AuthorityReleased
-	9,  // [9:12] is the sub-list for method output_type
-	6,  // [6:9] is the sub-list for method input_type
-	6,  // [6:6] is the sub-list for extension type_name
-	6,  // [6:6] is the sub-list for extension extendee
-	0,  // [0:6] is the sub-list for field type_name
+	13, // 0: farol.computer.v1.AuthorityChange.change:type_name -> farol.computer.v1.SettingsDocumentChange
+	3,  // 1: farol.computer.v1.AuthorityChange.add:type_name -> farol.computer.v1.AuthorityAdd
+	4,  // 2: farol.computer.v1.AuthorityChange.verify:type_name -> farol.computer.v1.AuthorityVerify
+	1,  // 3: farol.computer.v1.AuthorityChange.codex:type_name -> farol.computer.v1.AuthorityCodex
+	2,  // 4: farol.computer.v1.AuthorityCodex.expected:type_name -> farol.computer.v1.AuthorityCodexExpected
+	14, // 5: farol.computer.v1.AuthorityAdd.picked:type_name -> farol.computer.v1.FolderPicked
+	15, // 6: farol.computer.v1.AuthorityChanged.state:type_name -> farol.computer.v1.SettingsState
+	6,  // 7: farol.computer.v1.AuthorityChanged.codex:type_name -> farol.computer.v1.AuthorityCodexChecked
+	7,  // 8: farol.computer.v1.AuthorityCodexChecked.evidence:type_name -> farol.computer.v1.AuthorityCodexEvidence
+	8,  // 9: farol.computer.v1.AuthorityCodexEvidence.capabilities:type_name -> farol.computer.v1.AuthorityCodexCapabilities
+	15, // 10: farol.computer.v1.AuthorityHeld.state:type_name -> farol.computer.v1.SettingsState
+	0,  // 11: farol.computer.v1.AuthorityService.ChangeAuthority:input_type -> farol.computer.v1.AuthorityChange
+	9,  // 12: farol.computer.v1.AuthorityService.HoldAuthority:input_type -> farol.computer.v1.AuthorityHold
+	11, // 13: farol.computer.v1.AuthorityService.ReleaseAuthority:input_type -> farol.computer.v1.AuthorityRelease
+	5,  // 14: farol.computer.v1.AuthorityService.ChangeAuthority:output_type -> farol.computer.v1.AuthorityChanged
+	10, // 15: farol.computer.v1.AuthorityService.HoldAuthority:output_type -> farol.computer.v1.AuthorityHeld
+	12, // 16: farol.computer.v1.AuthorityService.ReleaseAuthority:output_type -> farol.computer.v1.AuthorityReleased
+	14, // [14:17] is the sub-list for method output_type
+	11, // [11:14] is the sub-list for method input_type
+	11, // [11:11] is the sub-list for extension type_name
+	11, // [11:11] is the sub-list for extension extendee
+	0,  // [0:11] is the sub-list for field type_name
 }
 
 func init() { file_computer_v1_authority_proto_init() }
@@ -695,16 +1061,18 @@ func file_computer_v1_authority_proto_init() {
 	file_computer_v1_folder_proto_init()
 	file_computer_v1_settings_proto_init()
 	file_computer_v1_authority_proto_msgTypes[1].OneofWrappers = []any{}
-	file_computer_v1_authority_proto_msgTypes[2].OneofWrappers = []any{}
 	file_computer_v1_authority_proto_msgTypes[3].OneofWrappers = []any{}
+	file_computer_v1_authority_proto_msgTypes[4].OneofWrappers = []any{}
 	file_computer_v1_authority_proto_msgTypes[5].OneofWrappers = []any{}
+	file_computer_v1_authority_proto_msgTypes[6].OneofWrappers = []any{}
+	file_computer_v1_authority_proto_msgTypes[10].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_computer_v1_authority_proto_rawDesc), len(file_computer_v1_authority_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   8,
+			NumMessages:   13,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

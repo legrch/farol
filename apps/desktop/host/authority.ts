@@ -9,6 +9,7 @@ import {
 } from "../bridge/computer/authority";
 import type {
   ComputerAuthorityAdd,
+  ComputerAuthorityCodex,
   ComputerAuthorityVerify,
   SettingsDocumentChange,
 } from "../bridge/wire";
@@ -23,7 +24,8 @@ import type { DesktopFactsOwner } from "./facts";
 export type AuthorityEffect =
   | Readonly<{ change: SettingsDocumentChange }>
   | Readonly<{ add: ComputerAuthorityAdd }>
-  | Readonly<{ verify: ComputerAuthorityVerify }>;
+  | Readonly<{ verify: ComputerAuthorityVerify }>
+  | Readonly<{ codex: ComputerAuthorityCodex }>;
 
 export type DesktopAuthorityPorts = Readonly<{
   link: () => AuthorityLink | null;
@@ -31,10 +33,29 @@ export type DesktopAuthorityPorts = Readonly<{
   warn: (event: string, detail: string) => void;
 }>;
 
-/** Go takes the record of a failed check of Codex for no change of the owner. */
-const owners = (effect: AuthorityEffect): boolean =>
-  "add" in effect ||
-  ("change" in effect && effect.change.kind !== "codexHostFailure");
+/**
+ * A check of a folder is no word of the owner, nor is the record of a check that
+ * found no Codex.
+ */
+const owners = (effect: AuthorityEffect, reply: AuthorityReply): boolean =>
+  !("verify" in effect) && reply.answer?.codex?.code === undefined;
+
+/**
+ * The owner's change of the settings as the next engine can compare it with what
+ * is saved. What a choice of a Codex saves only Go knows, and its program is
+ * never run again for that: another Codex ends the Task route, so the choice is
+ * compared as an end of it. A check of the saved Codex chooses nothing.
+ */
+function changeOf(
+  command: ProductConfigurationCommand,
+  effect: AuthorityEffect,
+): SettingsDocumentChange | undefined {
+  if ("change" in effect) return effect.change;
+  return command.kind === "host.select-codex" ||
+    command.kind === "host.select-discovered-codex"
+    ? { kind: "clearCodexRoute", now: new Date().toISOString(), input: "{}" }
+    : undefined;
+}
 
 // What an engine answered as unknown is that engine's own to hold, as its state
 // says. Without an answer nobody else knows of the change.
@@ -93,14 +114,13 @@ export function createDesktopAuthority(ports: DesktopAuthorityPorts) {
         ...effect,
       });
       if (reply.answer) refused(command.kind, reply.answer);
-      if (!owners(effect)) return reply;
+      if (!owners(effect, reply)) return reply;
+      const made = changeOf(command, effect);
       if (reply.status === "done") {
         const withheld = reply.answer?.state.withheld === true;
         for (const earlier of before)
-          if (!withheld || ("change" in effect && same(earlier, effect.change)))
-            open.delete(earlier);
-      } else if ("change" in effect && mayBeOpen(reply))
-        open.add(effect.change);
+          if (!withheld || (made && same(earlier, made))) open.delete(earlier);
+      } else if (made && mayBeOpen(reply)) open.add(made);
       return reply;
     } finally {
       asked -= 1;

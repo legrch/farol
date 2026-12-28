@@ -76,37 +76,6 @@ func TestAnAnnouncedChangeIsTakenBack(t *testing.T) {
 	}
 }
 
-// A change changes nothing only over a document that the file is known to have.
-func TestWhatLeavesTheSettingsAsTheyAre(t *testing.T) {
-	const other = `{"failure":"unsupported","selectedPath":"/y/codex","canonicalPath":"/y/codex"}`
-	revision := uint64(1)
-	for name, row := range map[string]struct {
-		saved     *document.Object
-		unread    bool
-		input     string
-		revision  *uint64
-		unchanged bool
-	}{
-		"another file":             {handedOver(t), false, other, nil, true},
-		"the saved file":           {handedOver(t), false, `{"failure":"unsupported","selectedPath":"/x/codex"}`, nil, false},
-		"a link to the saved file": {handedOver(t), false, `{"failure":"unsupported","selectedPath":"/y/link","canonicalPath":"/x/codex"}`, nil, false},
-		"no saved Codex":           {handedOver(t).With("nativeHosts.codex", nil), false, other, nil, false},
-		"a file not read back":     {handedOver(t), true, other, nil, false},
-		"no document":              {nil, false, other, nil, false},
-		"an input that is none":    {handedOver(t), false, `{"failure":"else"}`, nil, false},
-		"asked over a revision":    {handedOver(t), false, other, &revision, false},
-	} {
-		s := New(Dependencies{})
-		s.held, s.unread = row.saved, row.unread
-		s.mark()
-		got := Changes{Settings: s}.Unchanged(t.Context(), capability.AuthorityChange{Kind: "codexHostFailure", Now: "2026-12-23T00:00:00.000Z",
-			Input: []byte(row.input), Revision: row.revision})
-		if got != row.unchanged {
-			t.Error(name, got)
-		}
-	}
-}
-
 // memory is the settings file in memory. lose makes a written replacement
 // unknown.
 type memory struct {

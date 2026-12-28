@@ -108,6 +108,7 @@ func (a *authorityArea) compose() {
 		Connector: startsvc.Connector{Tunnel: a.tunnel, Slot: a.slot, Session: session, Starts: a.starts,
 			Ended: func(live bool) { a.resume.Ended(live) }},
 		Receipts: r.launch.receipts, Desktop: a.facts, Changes: settingssvc.Changes{Settings: a.settings}, Folders: foldersvc.Approvals{Folders: a.folders},
+		Codex: settingssvc.Codexes{Settings: a.settings},
 		Slot: a.slot, Executing: func() bool { return !r.connector.Commands().CommandsEnded(context.Background(), 0) },
 		Commanded: r.connectionCommanded, HandedOff: r.handedOff(), Now: time.Now, NewID: profile.NewID, AfterFunc: context.AfterFunc,
 	})
@@ -173,7 +174,7 @@ func (a *authorityArea) folderAdmissions() folderrpc.Admissions {
 	return folderrpc.Admissions{Facts: a.admissions, Enter: a.facts.EnterEdit}
 }
 
-// codexCheck checks a Codex, one that the desktop names or the chosen one, in
+// codexCheck checks a Codex, one that the owner picked or the chosen one, in
 // folders of its own below the folder of the state directory that the desktop's own
 // check used, so that what that one left is swept too.
 func codexCheck(directory string) *probesvc.Service {

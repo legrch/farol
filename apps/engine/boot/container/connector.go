@@ -46,7 +46,6 @@ import (
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
-	probesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/probe"
 	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	routesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/route"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
@@ -146,9 +145,6 @@ type connectionOwners struct {
 	// judge is connection as the tunnel's owner asks it, nil without one.
 	judge      computercapability.TunnelJudge
 	codexRoute *routesvc.Service
-	// codexCheck checks a Codex for the settings document: the one that the desktop
-	// names, and the chosen one by itself.
-	codexCheck *probesvc.Service
 	// log is the operations log of this backend.
 	log *auditsvc.Lifetime
 }

@@ -43,7 +43,8 @@ func (s *Server) Register(server *connect.Server) {
 }
 
 // Methods are the desktop methods of the opened ones. claim spends an effect's
-// operation ID before the effect. A change lasts as long as a stop, and neither of
+// operation ID before the effect. A change may last as long as a stop or the check of
+// a Codex, and neither of
 // the others may wait behind it, nor it hold a push of the facts back, so all run
 // beside the other calls. A hold belongs to the connection it was taken over.
 func Methods(opened map[string]rpc.Method, claim func(string) error) map[string]envelope.Method {

@@ -24,7 +24,8 @@ func (s *Server) ChangeAuthority(ctx context.Context, in *computerv1.AuthorityCh
 	}
 	out := &computerv1.AuthorityChanged{Status: statuses[result.Status], Code: optional(result.Code),
 		Stopped: result.ConnectorStopped, Recorded: result.SettingsStopped, State: state,
-		HeldBy: optional(string(result.HeldBy)), Running: optional(string(result.Running)), WorkspaceId: optional(result.WorkspaceID)}
+		HeldBy: optional(string(result.HeldBy)), Running: optional(string(result.Running)), WorkspaceId: optional(result.WorkspaceID),
+		Codex: checked(result)}
 	if verified := result.Verified; verified != nil {
 		out.WritableByOthers, out.Drift = &verified.WritableByOthers, optional(string(verified.Drift))
 	}

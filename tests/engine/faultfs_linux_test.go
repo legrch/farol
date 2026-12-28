@@ -350,6 +350,9 @@ func (c trapped) what() (kind, file string) {
 	return "rename", c.named(2, 3)
 }
 
+// codexWork is the folder that a check of a Codex works below.
+const codexWork = "state/codex-host-probe"
+
 // own is the file's name below the fixture's root where it is one of the
 // engine's: its state, its profile and the folder of the connector's key.
 func (d *disk) own(file string) (string, bool) {
@@ -358,6 +361,11 @@ func (d *disk) own(file string) (string, bool) {
 		return "", false
 	}
 	if first, _, _ := strings.Cut(relative, string(filepath.Separator)); first != "state" && first != "farol-private" {
+		return "", false
+	}
+	// What a check of a Codex works with is gone after it, and holds nothing of the
+	// change.
+	if relative == codexWork || strings.HasPrefix(relative, codexWork+string(filepath.Separator)) {
 		return "", false
 	}
 	return varying.ReplaceAllString(relative, "*"), true

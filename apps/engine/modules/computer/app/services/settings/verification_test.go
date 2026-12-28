@@ -5,20 +5,20 @@ import (
 	"testing"
 	"testing/synctest"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
 var chosenDigest, otherDigest = strings.Repeat("a", 64), strings.Repeat("d", 64)
 
-var provenMessage = `,"taskControls":{"message":{"kind":"codex-message-schema/v1","protocol":"codex-app-server/v2","baseSchemaSha256":"` + chosenDigest +
-	`","schemaSha256":"` + otherDigest + `"}}`
-
-// checked is a check of the Codex at path, with what it says of the controls.
-func checked(path, digest, controls string) Asked {
-	return Asked{Kind: hostKind, Now: "2030-01-01T00:00:00.000Z", Input: []byte(`{"executablePath":"` + path + `","executableSha256":"` + digest +
-		`","version":"1.2.3","protocol":"codex-app-server/v2","schemaSha256":"` + strings.Repeat("b", 64) + `","buildId":"` + strings.Repeat("c", 64) + `","taskSource":null` + controls + `}`)}
+// measuredOf is what a check of the Codex with that digest says of the controls.
+func measuredOf(digest string, message bool) *settings.Controls {
+	controls := &settings.Controls{ExecutableSHA256: digest}
+	if message {
+		controls.Message = &settings.Control{Kind: "codex-message-schema/v1", Protocol: "codex-app-server/v2",
+			BaseSchemaSHA256: strings.Repeat("e", 64), SchemaSHA256: otherDigest}
+	}
+	return controls
 }
 
 // overARoute is a saved document with a task route over the checked Codex at /x/codex.
@@ -34,13 +34,12 @@ func enable(t *testing.T, s *Service) {
 	}
 }
 
-func recordHost(t *testing.T, s *Service, asked Asked) Outcome {
+// recordHost saves the Codex at /x/codex with what its check says of the controls.
+func recordHost(t *testing.T, s *Service, controls *settings.Controls) Outcome {
 	t.Helper()
-	result, err := s.Record(t.Context(), RecordCommand{asked})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return result.Outcome
+	host := settings.Host{ExecutablePath: "/x/codex", ExecutableSHA256: controls.ExecutableSHA256, Version: "1.2.3", Protocol: "codex-app-server/v2",
+		SchemaSHA256: strings.Repeat("b", 64), BuildID: strings.Repeat("c", 64)}
+	return change(t, s, ChangeCommand{Rule: settings.RecordHost(host, "2030-01-01T00:00:00.000Z"), Saved: host.Replaces, Host: true, Beside: s.beside(controls)})
 }
 
 func provenOf(t *testing.T, s *Service) *settings.Controls {
@@ -59,7 +58,7 @@ func TestMeasuredControlsTravelBesideTheSavedFacts(t *testing.T) {
 	if provenOf(t, off) != nil {
 		t.Fatal("something was invented")
 	}
-	outcome(t, recordHost(t, off, checked("/x/codex", chosenDigest, provenMessage)), Done, "")
+	outcome(t, recordHost(t, off, measuredOf(chosenDigest, true)), Done, "")
 	if _, err := off.Publish(t.Context(), PublishCommand{}); err != nil || w.carried != nil || off.behind() {
 		t.Fatal("a launch without control published a proof", w.carried, err)
 	}
@@ -72,21 +71,18 @@ func TestMeasuredControlsTravelBesideTheSavedFacts(t *testing.T) {
 	if s.behind() {
 		t.Fatal("something was invented")
 	}
-	outcome(t, recordHost(t, s, checked("/x/codex", chosenDigest, provenMessage)), Done, "")
+	outcome(t, recordHost(t, s, measuredOf(chosenDigest, true)), Done, "")
 	if got := w.carried; got == nil || got.ExecutableSHA256 != chosenDigest || got.Message == nil || got.Message.SchemaSHA256 != otherDigest || got.Interrupt != nil || s.behind() {
 		t.Fatalf("published %+v", got)
 	}
-	// The same measurement again, and an input that says nothing, owe nothing.
+	// The same measurement again owes nothing.
 	first := w.carried
-	for _, same := range []Asked{checked("/x/codex", chosenDigest, provenMessage), checked("/x/codex", chosenDigest, ""),
-		{Kind: "codexHostFailure", Input: []byte(`{"failure":"unreachable"}`)}} {
-		if undo := s.stated(same)(); s.behind() || !provenOf(t, s).Same(first) || (undo == nil) != !strings.Contains(string(same.Input), "taskControls") {
-			t.Fatal("moved by", string(same.Input))
-		}
+	if s.beside(measuredOf(chosenDigest, true))(); s.behind() || !provenOf(t, s).Same(first) {
+		t.Fatal("moved")
 	}
 	// A check that proves nothing withdraws what an earlier one proved, and still
 	// says that this Codex was asked.
-	outcome(t, recordHost(t, s, checked("/x/codex", chosenDigest, `,"taskControls":{}`)), Done, "")
+	outcome(t, recordHost(t, s, measuredOf(chosenDigest, false)), Done, "")
 	if got := w.carried; got == nil || got.ExecutableSHA256 != chosenDigest || got.Message != nil || s.behind() {
 		t.Fatalf("a withdrawn proof stayed published %+v", got)
 	}
@@ -102,14 +98,14 @@ func TestAMeasurementIsTakenInItsChangesTurn(t *testing.T) {
 		w.on = map[string]func(){"saved": func() {
 			go func() {
 				defer close(over)
-				outcome(t, recordHost(t, s, checked("/x/codex", otherDigest, provenMessage)), Done, "")
+				outcome(t, recordHost(t, s, measuredOf(otherDigest, true)), Done, "")
 			}()
 			synctest.Wait()
 			if got := provenOf(t, s); got == nil || got.ExecutableSHA256 != chosenDigest {
 				t.Errorf("held in the turn of the first: %+v", got)
 			}
 		}}
-		outcome(t, recordHost(t, s, checked("/x/codex", chosenDigest, provenMessage)), Done, "")
+		outcome(t, recordHost(t, s, measuredOf(chosenDigest, true)), Done, "")
 		<-over
 		if got := provenOf(t, s); got.ExecutableSHA256 != otherDigest {
 			t.Fatalf("held after the second: %+v", got)
@@ -117,7 +113,7 @@ func TestAMeasurementIsTakenInItsChangesTurn(t *testing.T) {
 	})
 }
 
-// A measurement counts only with its written change, whoever asked for that, and a
+// A measurement counts only with its written change, and a
 // change that is not written leaves what was proven before it.
 func TestAMeasurementCountsOnlyWithItsWrittenRecord(t *testing.T) {
 	for name, row := range map[string]struct {
@@ -128,29 +124,16 @@ func TestAMeasurementCountsOnlyWithItsWrittenRecord(t *testing.T) {
 		"refused": {func(w *world) { w.save = errPort }, false},
 		"unknown": {func(w *world) { w.publish = errPort }, false},
 	} {
-		for _, applied := range []bool{false, true} {
-			s, w := open(t, verified(t))
-			enable(t, s)
-			before := &settings.Controls{ExecutableSHA256: otherDigest}
-			s.measured.held, s.measured.served = before, before
-			seen := false
-			row.fail(w)
-			w.on = map[string]func(){"withdraw": func() { seen = provenOf(t, s).ExecutableSHA256 == chosenDigest }}
-			asked := checked("/x/codex", chosenDigest, provenMessage)
-			if applied {
-				apply, err := Changes{Settings: s}.Applied(capability.AuthorityChange(asked))
-				if err != nil {
-					t.Fatal(err)
-				}
-				if _, err := apply(t.Context()); err != nil {
-					t.Fatal(err)
-				}
-			} else {
-				recordHost(t, s, asked)
-			}
-			if got := provenOf(t, s); !seen || (got != before) != row.counts {
-				t.Errorf("%s applied %t: stated %t, held %+v", name, applied, seen, got)
-			}
+		s, w := open(t, verified(t))
+		enable(t, s)
+		before := &settings.Controls{ExecutableSHA256: otherDigest}
+		s.measured.held, s.measured.served = before, before
+		seen := false
+		row.fail(w)
+		w.on = map[string]func(){"withdraw": func() { seen = provenOf(t, s).ExecutableSHA256 == chosenDigest }}
+		recordHost(t, s, measuredOf(chosenDigest, true))
+		if got := provenOf(t, s); !seen || (got != before) != row.counts {
+			t.Errorf("%s: stated %t, held %+v", name, seen, got)
 		}
 	}
 }
@@ -158,8 +141,8 @@ func TestAMeasurementCountsOnlyWithItsWrittenRecord(t *testing.T) {
 // A later measurement is its own to take back.
 func TestAMeasurementIsTakenBackOnlyByItself(t *testing.T) {
 	s, _ := open(t, verified(t))
-	first := s.stated(checked("/x/codex", chosenDigest, provenMessage))()
-	second := s.stated(checked("/x/codex", otherDigest, provenMessage))()
+	first := s.beside(measuredOf(chosenDigest, true))()
+	second := s.beside(measuredOf(otherDigest, true))()
 	first()
 	if got := provenOf(t, s); got == nil || got.ExecutableSHA256 != otherDigest {
 		t.Fatalf("the later one was taken back: %+v", got)
@@ -208,11 +191,11 @@ func TestUnprovenNamesTheChosenCodexOnlyWhereAMeasurementIsWanted(t *testing.T) 
 			t.Fatal(name, got)
 		}
 	}
-	on.stated(checked("/x/codex", otherDigest, provenMessage))()
+	on.beside(measuredOf(otherDigest, true))()
 	if on.unproven(saved) == nil {
 		t.Fatal("another file's measurement counted")
 	}
-	on.stated(checked("/x/codex", chosenDigest, provenMessage))()
+	on.beside(measuredOf(chosenDigest, true))()
 	if got := on.unproven(saved); got != nil {
 		t.Fatal("asked again", got)
 	}

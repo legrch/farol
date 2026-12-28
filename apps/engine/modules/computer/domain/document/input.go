@@ -70,11 +70,23 @@ func hostSource(host *Object) bool {
 	return source.Text("handoff.status") != "supported" || source.Text("handoff.contract.version") == host.Text("version")
 }
 
-// controlWitness is the proof of one further control of a host. It travels to
-// the publications and no saved form has a place for it.
-func controlWitness(kind string) check {
-	return strict(nil, field{"kind", exactly(kind)}, field{"protocol", exactly("codex-app-server/v2")},
-		field{"baseSchemaSha256", digest}, field{"schemaSha256", digest})
+// checkedHost is what one check says of a Codex host, as the settings save it.
+var checkedHost = strict(hostSource, field{"executablePath", absolute}, field{"executableSha256", digest},
+	field{"version", version}, field{"protocol", exactly("codex-app-server/v2")},
+	field{"schemaSha256", digest}, field{"buildId", digest}, field{"taskSource", nullable(taskEvidence)})
+
+// Host reads what a check says of a host, in its saved shape. Whatever else is
+// there, or a source of another host, is none.
+func Host(value any) (*Object, error) {
+	out, _, ok := checkedHost(value, true)
+	if !ok {
+		return nil, ErrShape
+	}
+	read := out.(*Object)
+	if Halved(Compact(read)) {
+		return nil, ErrShape
+	}
+	return read, nil
 }
 
 var inputs = map[string]check{
@@ -118,18 +130,7 @@ var inputs = map[string]check{
 	"visitStep": strict(nil, field{"step", stepID}),
 	"journey": strict(nil, field{"currentStep", stepID}, field{"dismissed", boolean()},
 		field{"signIn", nullable(signInSeen)}),
-	"observeChatGpt": strict(nil, field{"observation", chatGptSighting}, field{"preserve", boolean()}),
-	"codexHost": strict(hostSource, field{"executablePath", anyText()}, field{"executableSha256", digest},
-		field{"version", version}, field{"protocol", exactly("codex-app-server/v2")},
-		field{"schemaSha256", digest}, field{"buildId", digest},
-		field{"taskSource", otherwise(null, nullable(taskEvidence))},
-		field{"taskControls", optional(strict(nil,
-			field{"messageLacking", optional(exactly(true))},
-			field{"message", optional(controlWitness("codex-message-schema/v1"))},
-			field{"interrupt", optional(controlWitness("codex-interrupt-schema/v1"))}))},
-		field{"selectedPath", optional(anyText())}, field{"missingPath", optional(anyText())}),
-	"codexHostFailure": strict(nil, field{"failure", oneOf("unreachable", "unsupported")}, field{"version", optional(version)},
-		field{"selectedPath", optional(anyText())}, field{"canonicalPath", optional(anyText())}),
+	"observeChatGpt":  strict(nil, field{"observation", chatGptSighting}, field{"preserve", boolean()}),
 	"clearCodexHost":  strict(nil),
 	"keep":            strict(nil),
 	"clearCodexRoute": strict(nil),

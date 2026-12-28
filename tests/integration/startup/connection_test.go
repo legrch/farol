@@ -328,10 +328,7 @@ func TestACheckHoldsTheConnectorUntilTheOwnersStop(t *testing.T) {
 // Every command of the owner that changes the authority is judged by Go over the
 // slot of a check: only a right taken away ends the check, the rest wait.
 func TestOnlyARightTakenAwayEndsACheck(t *testing.T) {
-	const (
-		folder  = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
-		failure = `"failure":"unreachable"`
-	)
+	const folder = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
 	change := func(command, kind, members string) wire.ComputerAuthorityChange {
 		if members != "" {
 			members = `,` + members
@@ -341,17 +338,18 @@ func TestOnlyARightTakenAwayEndsACheck(t *testing.T) {
 	}
 	root, id := "/synthetic", folder
 	waits := map[string]wire.ComputerAuthorityChange{
-		"rename":       rename("Held"),
-		"add":          {Command: `{"kind":"computer.add-workspace"}`, Add: &wire.ComputerAuthorityAdd{Picked: &wire.FolderPicked{Answer: "chosen", Root: &root}}},
-		"verify":       {Command: `{"kind":"computer.verify-workspace","workspaceId":"` + folder + `"}`, Verify: &wire.ComputerAuthorityVerify{WorkspaceId: id}},
-		"more access":  change("computer.update-access", "access", `"workspaceId":"`+folder+`","access":"write"`),
-		"exclusions":   change("computer.update-exclusions", "exclude", `"workspaceId":"`+folder+`","excludedPaths":[]`),
-		"history":      change("computer.update-git-history", "history", `"workspaceId":"`+folder+`","approved":true`),
-		"commands":     change("computer.update-commands", "commands", `"commands":"none"`),
-		"file policy":  change("computer.update-file-policy", "policy", `"filePolicy":"approved-roots-v1"`),
-		"select":       change("host.select-codex", "codexHostFailure", failure),
-		"discovered":   change("host.select-discovered-codex", "codexHostFailure", failure),
-		"verify codex": change("host.verify-codex", "codexHostFailure", failure),
+		"rename":      rename("Held"),
+		"add":         {Command: `{"kind":"computer.add-workspace"}`, Add: &wire.ComputerAuthorityAdd{Picked: &wire.FolderPicked{Answer: "chosen", Root: &root}}},
+		"verify":      {Command: `{"kind":"computer.verify-workspace","workspaceId":"` + folder + `"}`, Verify: &wire.ComputerAuthorityVerify{WorkspaceId: id}},
+		"more access": change("computer.update-access", "access", `"workspaceId":"`+folder+`","access":"write"`),
+		"exclusions":  change("computer.update-exclusions", "exclude", `"workspaceId":"`+folder+`","excludedPaths":[]`),
+		"history":     change("computer.update-git-history", "history", `"workspaceId":"`+folder+`","approved":true`),
+		"commands":    change("computer.update-commands", "commands", `"commands":"none"`),
+		"file policy": change("computer.update-file-policy", "policy", `"filePolicy":"approved-roots-v1"`),
+		"select":      {Command: `{"kind":"host.select-codex"}`, Codex: &wire.ComputerAuthorityCodex{Path: &root}},
+		"discovered": {Command: `{"kind":"host.select-discovered-codex","path":"` + root + `"}`, Codex: &wire.ComputerAuthorityCodex{Path: &root,
+			Expected: &wire.ComputerAuthorityCodexExpected{CanonicalPath: root, Sha256: strings.Repeat("a", 64)}}},
+		"verify codex": {Command: `{"kind":"host.verify-codex"}`, Codex: &wire.ComputerAuthorityCodex{}},
 		"remove codex": change("host.remove-codex", "clearCodexHost", ""),
 		"clear route":  change("host.clear-codex-tasks", "clearCodexRoute", ""),
 	}

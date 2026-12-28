@@ -222,7 +222,7 @@ export class PendingCalls {
     // sequence and effect fences are module operation IDs.
     if ([...this.pending.values()].some((item) => item.callerId === id))
       return new BridgeError("refused", "duplicate_request_id");
-    if (!validCallDeadline(call.timeoutMs, call.deadlineAtMillis, method))
+    if (!validCallDeadline(call.timeoutMs, call.deadlineAtMillis, method, body))
       return new BridgeError("refused", "invalid_deadline");
     const polling = isPolling(method);
     if (!validCallBody({ id, body, operationId, lane, polling }))

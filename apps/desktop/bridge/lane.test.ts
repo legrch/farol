@@ -8,6 +8,7 @@ import {
   validCallDeadline,
   wireRequestId,
 } from "./lane.ts";
+import type { Json } from "./wire.ts";
 
 describe("laneOf", () => {
   it("names the three read lanes and nothing else", () => {
@@ -97,6 +98,24 @@ describe("validCallDeadline", () => {
       );
     },
   );
+
+  it("lets a change that has a Codex checked wait as long, and no other", () => {
+    const method = "computer.authority.change";
+    const asks = (timeoutMs: number, body: Json, name = method) =>
+      validCallDeadline(timeoutMs, undefined, name, body);
+    const codex = { command: "{}", codex: {} };
+    expect(asks(75_000, codex)).toBe(true);
+    expect(asks(75_001, codex)).toBe(false);
+    expect(asks(75_000, codex, "computer.authority.hold")).toBe(false);
+    for (const body of [
+      { command: "{}", change: {} },
+      ["codex"],
+      "codex",
+      null,
+    ])
+      expect(asks(30_001, body)).toBe(false);
+    expect(asks(30_000, { command: "{}" })).toBe(true);
+  });
 
   it("accepts a positive budget up to thirty seconds", () => {
     expect(validCallDeadline(1, undefined)).toBe(true);

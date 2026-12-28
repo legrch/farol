@@ -82,18 +82,6 @@ var edits = map[string]func(input *document.Object, asked Asked, buildID string)
 		}
 		return ChangeCommand{Edit: settings.Observe(seen, asked.Now, in.Flag("preserve"))}, nil
 	},
-	"codexHost": func(in *document.Object, asked Asked, _ string) (ChangeCommand, error) {
-		host, err := settings.HostOf(in)
-		if err != nil {
-			return ChangeCommand{}, err
-		}
-		return ChangeCommand{Rule: settings.RecordHost(host, asked.Now), Saved: host.Replaces, Host: true}, nil
-	},
-	"codexHostFailure": func(in *document.Object, _ Asked, _ string) (ChangeCommand, error) {
-		failed := settings.HostFailed(in.Text("failure"), in.Text("version"))
-		return ChangeCommand{Rule: settings.OfSavedHost(in.Text("selectedPath"), in.Text("canonicalPath"), failed),
-			SkipUnchanged: true, Host: true}, nil
-	},
 	"clearCodexHost": func(*document.Object, Asked, string) (ChangeCommand, error) {
 		return ChangeCommand{Edit: settings.ClearHost, Host: true}, nil
 	},
@@ -157,11 +145,10 @@ func (asked Asked) Decided() (settings.Change, error) {
 // recordable are the changes the desktop may ask for by itself: what it measured
 // and what the owner prefers. Any other kind is refused, a new one too: a change
 // of the authority belongs to its owner, and the records of the key, the connector
-// and the edits to theirs. The two kinds of a checked host have both ways.
+// and the edits to theirs.
 var recordable = map[string]bool{
 	"general": true, "visitStep": true, "journey": true, "observeChatGpt": true, "capture": true,
 	"selectClient": true, "selectApp": true,
-	"codexHost": true, "codexHostFailure": true,
 }
 
 // RecordCommand is one change the desktop asks for by itself.
@@ -170,8 +157,7 @@ type RecordCommand struct{ Asked }
 // RecordResult is its answer.
 type RecordResult struct{ Outcome }
 
-// Record makes one change of the desktop's own, with what it says of the host. A
-// kind that is another owner's, or an input that is no change, is refused before
+// Record makes one change of the desktop's own. A kind that is another owner's, or an input that is no change, is refused before
 // anything is asked, and so is any while an update holds the authority.
 func (s *Service) Record(ctx context.Context, command RecordCommand) (*RecordResult, error) {
 	change, err := command.Asked.Command(s.deps.BuildID)
@@ -185,7 +171,6 @@ func (s *Service) Record(ctx context.Context, command RecordCommand) (*RecordRes
 		}
 		defer leave()
 	}
-	change.Beside = s.stated(command.Asked)
 	result, err := s.Change(ctx, change)
 	if err != nil {
 		return nil, err

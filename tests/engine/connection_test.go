@@ -428,13 +428,51 @@ func command(kind, change string, input map[string]any, members ...string) wire.
 		Change: &wire.SettingsDocumentChange{Kind: change, Now: "2026-12-23T00:00:00.000Z", Input: encoded(input)}}
 }
 
-func codexChoice() wire.ComputerAuthorityChange { return codexAt("/usr/bin/true") }
+// codexSchema is the generated schema that the tests of the check read.
+const codexSchema = "../../apps/engine/modules/task/infra/clients/probe/testdata/schema.json"
 
-// codexAt is the owner's choice of that Codex file.
-func codexAt(path string) wire.ComputerAuthorityChange {
-	return command("host.select-codex", "codexHost", map[string]any{"executablePath": path,
-		"executableSha256": digest("codex"), "version": "1.2.3", "protocol": "codex-app-server/v2",
-		"schemaSha256": digest("schema"), "buildId": buildID, "taskSource": nil})
+// codexAt is the owner's choice of that Codex, a script below the fixture's root that
+// says a version and copies a schema. Nothing here is evidence of a real one.
+func (fx *fixture) codexAt(t *testing.T, name string) wire.ComputerAuthorityChange {
+	t.Helper()
+	directory := filepath.Join(fx.root, "codex", name)
+	path := filepath.Join(directory, "codex")
+	if _, err := os.Lstat(path); err != nil {
+		raw, err := os.ReadFile(codexSchema)
+		must(t, err)
+		var schema map[string]json.RawMessage
+		must(t, json.Unmarshal(raw, &schema))
+		for name, text := range schema {
+			file := filepath.Join(directory, "schema", name)
+			must(t, os.MkdirAll(filepath.Dir(file), 0o700))
+			must(t, os.WriteFile(file, text, 0o600))
+		}
+		script := `#!/bin/sh
+case "$*" in
+--version) echo 'codex-cli 1.2.3' ;;
+"app-server generate-json-schema --experimental --out "*) cp -R '` + filepath.Join(directory, "schema") + `' "$5" ;;
+*) exit 64 ;;
+esac
+`
+		// No child that is being started may hold it open for writing.
+		syscall.ForkLock.RLock()
+		err = os.WriteFile(path, []byte(script), 0o700)
+		syscall.ForkLock.RUnlock()
+		must(t, err)
+	}
+	return wire.ComputerAuthorityChange{Command: `{"kind":"host.select-codex"}`, Codex: &wire.ComputerAuthorityCodex{Path: &path}}
+}
+
+func (fx *fixture) codexChoice(t *testing.T) wire.ComputerAuthorityChange {
+	t.Helper()
+	return fx.codexAt(t, "chosen")
+}
+
+// breaksCodex has every later check of that Codex fail.
+func (fx *fixture) breaksCodex(t *testing.T, name string) {
+	t.Helper()
+	fx.codexAt(t, name)
+	must(t, os.RemoveAll(filepath.Join(fx.root, "codex", name, "schema")))
 }
 
 func (e *engine) changed(outcome wire.Outcome) wire.ComputerAuthorityChanged {

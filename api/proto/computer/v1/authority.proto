@@ -15,7 +15,8 @@ option go_package = "github.com/legrch/farol/gen/computer/v1;computerv1";
 // api/desktop/v1/schema.json decides which bodies are admitted. A message has
 // the name of its shape there, without "Computer", and the same JSON fields.
 //
-// A change lasts as long as a stop, and neither of the others may wait behind it.
+// A change lasts as long as a stop, and one with a check of a Codex as long as that
+// before it. Neither of the others may wait behind it.
 service AuthorityService {
   // Admits one command of the owner, stops the connector where the change needs
   // it and makes the change.
@@ -34,7 +35,7 @@ service AuthorityService {
 }
 
 // One command of the owner with the one change it makes: a change of the settings,
-// an approval of a folder or a verification of one.
+// an approval of a folder, a verification of one or the check of a Codex.
 message AuthorityChange {
   // The command as the desktop parsed it, as JSON text: the digests of a stop are
   // taken over it.
@@ -42,6 +43,20 @@ message AuthorityChange {
   SettingsDocumentChange change = 2;
   AuthorityAdd add = 3;
   AuthorityVerify verify = 4;
+  AuthorityCodex codex = 5;
+}
+
+// Has a Codex checked and saves what was found. Without a path that is the saved
+// one. A path may be a link.
+message AuthorityCodex {
+  optional string path = 1;
+  // What a search read there; anything else is stale and does not run.
+  AuthorityCodexExpected expected = 2;
+}
+
+message AuthorityCodexExpected {
+  string canonical_path = 1;
+  string sha256 = 2;
 }
 
 // Approves the pending pick, or what was picked just now.
@@ -73,6 +88,30 @@ message AuthorityChanged {
   optional string workspace_id = 8;
   optional bool writable_by_others = 9;
   optional string drift = 10;
+  // Only of a Codex that was checked.
+  AuthorityCodexChecked codex = 11;
+}
+
+// Either what was proven, once it is saved, or the closed code of why nothing was.
+message AuthorityCodexChecked {
+  optional string code = 1;
+  AuthorityCodexEvidence evidence = 2;
+}
+
+message AuthorityCodexEvidence {
+  string version = 1;
+  string protocol = 2;
+  string executable_sha256 = 3;
+  string schema_sha256 = 4;
+  AuthorityCodexCapabilities capabilities = 5;
+}
+
+message AuthorityCodexCapabilities {
+  bool dynamic_tools = 1;
+  bool correlated_tool_calls = 2;
+  bool descendant_observation = 3;
+  bool collab_observation = 4;
+  bool compaction = 5;
 }
 
 message AuthorityHold {

@@ -1,13 +1,23 @@
+import type { ChildProcessWithoutNullStreams } from "node:child_process";
+import { EventEmitter } from "node:events";
+import { PassThrough } from "node:stream";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { changeAuthority, holdAuthority, type Held } from "./authority.ts";
-import type { Client } from "../client.ts";
+import { Client } from "../client.ts";
 import {
   BridgeError,
   ReadExpiredError,
   RequestNotSentError,
 } from "../errors.ts";
+import { Decoder, frame } from "../frame.ts";
 import { SettingsDocuments } from "./settings.ts";
-import type { Context, Json, Outcome, SettingsDocumentState } from "../wire.ts";
+import type {
+  Context,
+  Json,
+  Outcome,
+  Request,
+  SettingsDocumentState,
+} from "../wire.ts";
 
 const peer: Context = { profileId: "profile", backendGeneration: "backend" };
 const state = (sequence: string): SettingsDocumentState => ({
@@ -80,6 +90,63 @@ describe("a change of the authority on the pipe", () => {
     expect(reply).toMatchObject({ status: "done", answer: changed() });
     expect(h.calls).toEqual([{ method: "computer.authority.change", body }]);
     expect(h.served).toEqual(["4"]);
+  });
+
+  // The real client in front of a core that answers this late.
+  const core = async (after: number) => {
+    const child = Object.assign(new EventEmitter(), {
+      pid: 123,
+      exitCode: null,
+      signalCode: null,
+      stdin: new PassThrough(),
+      stdout: new PassThrough(),
+      stderr: new PassThrough(),
+      kill: vi.fn(() => true),
+    });
+    const decoder = new Decoder();
+    child.stdin.on("data", (bytes: Buffer) =>
+      decoder.push(bytes, (value) => {
+        const { id, method, params } = value as Request;
+        const { operationId } = params;
+        const hello = method === "core.handshake";
+        const data = hello
+          ? {
+              protocolMajor: 1,
+              protocolMinor: 0,
+              buildId: "build",
+              ...peer,
+              capabilities: [],
+              maxFrameBytes: 1048576,
+            }
+          : changed();
+        const result = { status: "ok", requestId: id, context: peer, data };
+        const answered = { ...result, ...(operationId ? { operationId } : {}) };
+        const say = () =>
+          child.stdout.write(frame({ jsonrpc: "2.0", id, result: answered }));
+        if (hello) say();
+        else setTimeout(say, after);
+      }),
+    );
+    const client = new Client(
+      child as unknown as ChildProcessWithoutNullStreams,
+      true,
+    );
+    const hello = { protocolMajor: 1, protocolMinor: 0, buildId: "build" };
+    await client.handshake({ ...hello, profileId: "profile" }, 1000);
+    return new SettingsDocuments(client, () => undefined);
+  };
+
+  it.each([
+    ["a change that has a Codex checked", { codex: {} }, 74_000, "done"],
+    ["one nobody answers", { codex: {} }, 76_000, "unknown"],
+    ["any other change", { change: body.change }, 29_000, "done"],
+    ["any other change, no longer", { change: body.change }, 31_000, "unknown"],
+  ])("waits its own time for %s", async (_, effect, after, status) => {
+    const link = await core(after);
+    vi.useFakeTimers();
+    const asked = changeAuthority(link, { command: body.command, ...effect });
+    await vi.advanceTimersByTimeAsync(80_000);
+    await expect(asked).resolves.toMatchObject({ status });
   });
 
   it.each(["refused", "unknown"] as const)(

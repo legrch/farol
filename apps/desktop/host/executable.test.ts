@@ -1,11 +1,4 @@
-import {
-  mkdir,
-  mkdtemp,
-  realpath,
-  rm,
-  symlink,
-  writeFile,
-} from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -13,8 +6,8 @@ import { ProductConfigurationResultSchema } from "../ipc/configuration/contract"
 import { TUNNEL_CLIENT } from "../connector/client";
 import { createExecutableHost, type ExecutableHostPorts } from "./executable";
 
-// The Codex and tunnel-client selection and verification over real temporary
-// files, with the probes and the settings service scripted. Nothing here runs a
+// The choice of a Codex, and that of a tunnel client with its verification, over
+// real temporary files, with the probe and the settings service scripted. Nothing here runs a
 // real binary or checks a signature: the probes are the sole authority on that
 // and are covered by their own tests. Every owner is read through a getter the
 // test can change after the factory is built, so a test proves a value is taken
@@ -24,7 +17,6 @@ type Recorded = { ok: true } | { ok: false; error: string };
 
 const snapshot = { status: "error", error: "SETTINGS_READ_FAILED" } as const;
 const sha = (character: string) => character.repeat(64);
-const command = { kind: "host.verify-codex" } as const;
 const roots: string[] = [];
 
 async function scratch(): Promise<string> {
@@ -47,23 +39,6 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-const codexProbe = {
-  executablePath: "/fixture/codex",
-  executableSha256: sha("a"),
-  version: "1.2.3",
-  protocol: "codex-app-server/v2",
-  schemaSha256: sha("b"),
-  // What the record is given whole; only the handoff's answer is read here.
-  taskSource: { handoff: { status: "supported" } },
-  capabilities: {
-    dynamicTools: true,
-    correlatedToolCalls: true,
-    descendantObservation: true,
-    collabObservation: true,
-    compaction: true,
-  },
-};
-
 function tunnelProbe(executablePath: string) {
   return {
     executablePath,
@@ -79,46 +54,13 @@ async function fixture() {
     present: true,
     window: { id: "window" } as { id: string } | null,
     env: {} as Record<string, string | undefined>,
-    // The Codex the settings hold, where they hold one.
-    saved: undefined as string | undefined,
     dialog: { canceled: false, filePaths: [] as string[] },
-    codexProbe: vi.fn(
-      async (..._arguments: unknown[]) => codexProbe as unknown,
-    ),
     tunnelProbe: vi.fn(async (..._arguments: unknown[]) => ({}) as unknown),
-    recordCodexHost: vi.fn(async (_input: unknown): Promise<Recorded> => ({
-      ok: true,
-    })),
-    recordCodexHostFailure: vi.fn(
-      async (_input: unknown): Promise<Recorded> => ({
-        ok: true,
-      }),
-    ),
     recordTunnel: vi.fn(async (_input: unknown): Promise<Recorded> => ({
       ok: true,
     })),
   };
-  // Go's change of the document, as what the command asks of it.
-  const authorityCommands = {
-    change: async (asked: unknown, kind: string, input: object) => {
-      expect(asked).toBe(command);
-      const result =
-        kind === "codexHost"
-          ? await state.recordCodexHost(input)
-          : await state.recordCodexHostFailure(input);
-      return result.ok ? { ok: true, snapshot } : { ...result, snapshot };
-    },
-  };
   const configuration = {
-    snapshot: () =>
-      state.saved === undefined
-        ? snapshot
-        : {
-            status: "ready",
-            settings: {
-              nativeHosts: { codex: { executablePath: state.saved } },
-            },
-          },
     recordSecureMcpTunnelClient: async (input: unknown) => {
       const result = await state.recordTunnel(input);
       return result.ok ? { ok: true, snapshot } : { ...result, snapshot };
@@ -135,13 +77,10 @@ async function fixture() {
   }));
   const ports = {
     configuration: () => (state.present ? configuration : null),
-    authorityCommands: () => authorityCommands,
     window: () => state.window,
     showOpenDialog,
-    buildIdentity: { buildId: sha("c") },
     directory,
     configurationFailure: failure,
-    probeCodexHost: (...input: unknown[]) => state.codexProbe(...input),
     probeTunnelClient: (...input: unknown[]) => state.tunnelProbe(...input),
     env: state.env,
   };
@@ -253,245 +192,6 @@ describe("selectedCodexExecutable", () => {
       s.state.dialog = { canceled: false, filePaths: [value] };
       expect(await s.subject.selectedCodexExecutable()).toBe("invalid");
     }
-  });
-});
-
-describe("verifyCodexExecutable", () => {
-  it("refuses without a settings service before probing", async () => {
-    const s = await fixture();
-    s.state.present = false;
-    expect(
-      await s.subject.verifyCodexExecutable(command, "/fixture/codex"),
-    ).toEqual(failed("SETTINGS_UNAVAILABLE"));
-    expect(s.state.codexProbe).not.toHaveBeenCalled();
-  });
-
-  it("probes the selection, records the probed contract and returns its evidence", async () => {
-    const s = await fixture();
-    const target = await file(s.directory, "codex");
-    const result = await s.subject.verifyCodexExecutable(command, target);
-    expect(s.state.codexProbe).toHaveBeenCalledWith({
-      executablePath: target,
-    });
-    expect(s.state.recordCodexHost).toHaveBeenCalledWith({
-      executablePath: "/fixture/codex",
-      executableSha256: sha("a"),
-      version: "1.2.3",
-      protocol: "codex-app-server/v2",
-      schemaSha256: sha("b"),
-      taskSource: { handoff: { status: "supported" } },
-      buildId: sha("c"),
-      selectedPath: target,
-    });
-    expect(result).toEqual({
-      ok: true,
-      snapshot,
-      evidence: {
-        kind: "host.codex-probe",
-        version: "1.2.3",
-        protocol: "codex-app-server/v2",
-        executableSha256: sha("a"),
-        schemaSha256: sha("b"),
-        capabilities: codexProbe.capabilities,
-      },
-    });
-    expect(s.state.recordCodexHostFailure).not.toHaveBeenCalled();
-  });
-
-  it("hands a discovery expectation to the probe only when one was supplied", async () => {
-    const s = await fixture();
-    const target = await file(s.directory, "codex");
-    const expected = { canonicalPath: target, sha256: sha("d") };
-    await s.subject.verifyCodexExecutable(command, target, expected);
-    expect(s.state.codexProbe).toHaveBeenLastCalledWith({
-      executablePath: target,
-      expectedDiscovery: expected,
-    });
-  });
-
-  it("returns a refused record unchanged and shows no evidence", async () => {
-    const s = await fixture();
-    s.state.recordCodexHost.mockResolvedValue({
-      ok: false,
-      error: "SETTINGS_WRITE_FAILED",
-    });
-    expect(
-      await s.subject.verifyCodexExecutable(command, "/fixture/codex"),
-    ).toEqual(failed("SETTINGS_WRITE_FAILED"));
-    expect(s.state.recordCodexHostFailure).not.toHaveBeenCalled();
-  });
-
-  const unproven = {
-    ...codexProbe,
-    taskSource: {
-      handoff: {
-        status: "unavailable",
-        code: "CODEX_HOST_HANDOFF_UNAVAILABLE",
-      },
-    },
-  };
-
-  // Go decides which Codex may take the place of the saved one. Here is only what
-  // it is told of the files.
-  it("shows Go's refusal of a Codex that proves less, and records no failure", async () => {
-    const s = await fixture();
-    s.state.saved = await file(s.directory, "kept", "codex");
-    const picked = await file(s.directory, "picked", "codex");
-    s.state.codexProbe.mockResolvedValue(unproven);
-    s.state.recordCodexHost.mockResolvedValue({
-      ok: false,
-      error: "CODEX_HOST_INCOMPATIBLE",
-    });
-    expect(await s.subject.verifyCodexExecutable(command, picked)).toEqual(
-      failed("CODEX_HOST_INCOMPATIBLE"),
-    );
-    const told = s.state.recordCodexHost.mock.calls[0]![0];
-    expect(told).toMatchObject({ selectedPath: picked });
-    expect(told).not.toHaveProperty("missingPath");
-    expect(s.state.recordCodexHostFailure).not.toHaveBeenCalled();
-  });
-
-  it("tells Go that the saved file is gone, also where its folder is", async () => {
-    const s = await fixture();
-    const picked = await file(s.directory, "picked", "codex");
-    s.state.codexProbe.mockResolvedValue(unproven);
-    for (const gone of [
-      path.join(s.directory, "gone", "codex"),
-      path.join(picked, "codex"),
-    ]) {
-      s.state.saved = gone;
-      await s.subject.verifyCodexExecutable(command, picked);
-      expect(s.state.recordCodexHost).toHaveBeenLastCalledWith(
-        expect.objectContaining({ selectedPath: picked, missingPath: gone }),
-      );
-    }
-  });
-
-  it("does not call a saved file gone that it could not look at", async () => {
-    const s = await fixture();
-    // A link that leads to itself: neither found nor known to be missing.
-    s.state.saved = path.join(s.directory, "loop");
-    await symlink(s.state.saved, s.state.saved);
-    const picked = await file(s.directory, "picked", "codex");
-    s.state.codexProbe.mockResolvedValue(unproven);
-    await s.subject.verifyCodexExecutable(command, picked);
-    expect(s.state.recordCodexHost).toHaveBeenCalledTimes(1);
-    expect(s.state.recordCodexHost.mock.calls[0]![0]).not.toHaveProperty(
-      "missingPath",
-    );
-  });
-
-  it("tells Go which file a failed check was of, also through a link", async () => {
-    const s = await fixture();
-    s.state.saved = await file(s.directory, "kept", "codex");
-    const link = path.join(s.directory, "codex-link");
-    await symlink(s.state.saved, link);
-    const picked = await file(s.directory, "picked", "codex");
-    s.state.codexProbe.mockRejectedValue(new Error("CODEX_HOST_PROBE_FAILED"));
-    for (const checked of [s.state.saved, link, picked]) {
-      expect(await s.subject.verifyCodexExecutable(command, checked)).toEqual(
-        failed("CODEX_HOST_PROBE_FAILED"),
-      );
-    }
-    await rm(s.state.saved);
-    await s.subject.verifyCodexExecutable(command, s.state.saved);
-    const failure = "unreachable";
-    expect(
-      s.state.recordCodexHostFailure.mock.calls.map(([input]) => input),
-    ).toEqual([
-      {
-        failure,
-        selectedPath: s.state.saved,
-        canonicalPath: s.state.saved,
-      },
-      { failure, selectedPath: link, canonicalPath: s.state.saved },
-      { failure, selectedPath: picked, canonicalPath: picked },
-      { failure, selectedPath: s.state.saved },
-    ]);
-  });
-
-  it("refuses a stale discovery candidate without recording a failure", async () => {
-    const s = await fixture();
-    s.state.codexProbe.mockRejectedValue(
-      new Error("CODEX_HOST_DISCOVERY_CANDIDATE_STALE"),
-    );
-    expect(
-      await s.subject.verifyCodexExecutable(command, "/fixture/codex"),
-    ).toEqual(failed("CODEX_HOST_DISCOVERY_CANDIDATE_STALE"));
-    expect(s.state.recordCodexHostFailure).not.toHaveBeenCalled();
-    expect(s.state.recordCodexHost).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    ["CODEX_HOST_INCOMPATIBLE", "unsupported", "CODEX_HOST_INCOMPATIBLE"],
-    [
-      "CODEX_HOST_SELECTION_INVALID",
-      "unreachable",
-      "CODEX_HOST_SELECTION_INVALID",
-    ],
-    [
-      "CODEX_HOST_EXECUTABLE_UNSAFE",
-      "unreachable",
-      "CODEX_HOST_EXECUTABLE_UNSAFE",
-    ],
-    ["SOMETHING_ELSE", "unreachable", "CODEX_HOST_PROBE_FAILED"],
-  ])(
-    "records %s as %s, then refuses with %s",
-    async (thrown, kind, refusal) => {
-      const s = await fixture();
-      s.state.codexProbe.mockRejectedValue(new Error(thrown));
-      expect(
-        await s.subject.verifyCodexExecutable(command, "/fixture/codex"),
-      ).toEqual(failed(refusal));
-      expect(s.state.recordCodexHostFailure).toHaveBeenCalledExactlyOnceWith({
-        failure: kind,
-        selectedPath: "/fixture/codex",
-      });
-    },
-  );
-
-  it("records the version an inspector refused", async () => {
-    const s = await fixture();
-    s.state.codexProbe.mockRejectedValue(
-      Object.assign(new Error("CODEX_HOST_INCOMPATIBLE"), {
-        refused: {
-          code: "CODEX_HOST_COMPACTION_UNAVAILABLE",
-          version: "0.177.4",
-        },
-      }),
-    );
-    await s.subject.verifyCodexExecutable(command, "/fixture/codex");
-    expect(s.state.recordCodexHostFailure).toHaveBeenCalledExactlyOnceWith({
-      failure: "unsupported",
-      version: "0.177.4",
-      selectedPath: "/fixture/codex",
-    });
-  });
-
-  it("treats a thrown non-error as an unreachable host", async () => {
-    const s = await fixture();
-    s.state.codexProbe.mockRejectedValue("boom");
-    expect(
-      await s.subject.verifyCodexExecutable(command, "/fixture/codex"),
-    ).toEqual(failed("CODEX_HOST_PROBE_FAILED"));
-    expect(s.state.recordCodexHostFailure).toHaveBeenCalledExactlyOnceWith({
-      failure: "unreachable",
-      selectedPath: "/fixture/codex",
-    });
-  });
-
-  it("returns the failure record's own refusal and does not map the probe error", async () => {
-    const s = await fixture();
-    s.state.codexProbe.mockRejectedValue(
-      new Error("CODEX_HOST_EXECUTABLE_UNSAFE"),
-    );
-    s.state.recordCodexHostFailure.mockResolvedValue({
-      ok: false,
-      error: "SETTINGS_WRITE_FAILED",
-    });
-    expect(
-      await s.subject.verifyCodexExecutable(command, "/fixture/codex"),
-    ).toEqual(failed("SETTINGS_WRITE_FAILED"));
   });
 });
 

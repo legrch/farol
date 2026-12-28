@@ -293,13 +293,14 @@ func TestAWriteThatConfirmsNothingKeepsARefusedRemovalHeld(t *testing.T) {
 		// unbound saves the second folder without its identity, so that its check
 		// binds it first; gone takes it from the disk.
 		unbound, gone bool
-		write         func(folder string) wire.ComputerAuthorityChange
+		// broken has a saved Codex that fails its next check.
+		broken bool
+		write  func(folder string) wire.ComputerAuthorityChange
 	}{
 		"a check of a missing folder": {gone: true, write: verify},
 		"a check that binds a folder": {unbound: true, write: verify},
-		"a failed Codex check": {write: func(string) wire.ComputerAuthorityChange {
-			return wire.ComputerAuthorityChange{Command: `{"kind":"host.verify-codex"}`,
-				Change: &wire.SettingsDocumentChange{Kind: "codexHostFailure", Now: "2026-12-23T00:00:00.000Z", Input: `{"failure":"unreachable"}`}}
+		"a failed Codex check": {broken: true, write: func(string) wire.ComputerAuthorityChange {
+			return wire.ComputerAuthorityChange{Command: `{"kind":"host.verify-codex"}`, Codex: &wire.ComputerAuthorityCodex{}}
 		}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -322,6 +323,10 @@ func TestAWriteThatConfirmsNothingKeepsARefusedRemovalHeld(t *testing.T) {
 				e.push(fx.standIn(t), false)
 			}
 
+			if row.broken {
+				e.authority("codex", fx.codexChoice(t))
+				fx.breaksCodex(t, "chosen")
+			}
 			must(t, os.Chmod(fx.state, 0o500))
 			t.Cleanup(func() { _ = os.Chmod(fx.state, 0o700) })
 			refused := e.changed(e.ok("computer.authority.change", fx.takeAway(), "take-away"))
@@ -333,6 +338,9 @@ func TestAWriteThatConfirmsNothingKeepsARefusedRemovalHeld(t *testing.T) {
 				must(t, os.Remove(second))
 			}
 			made := e.changed(e.ok("computer.authority.change", row.write(other), "after"))
+			if row.broken && (made.Codex == nil || value(made.Codex.Code) != "CODEX_HOST_PROBE_FAILED") {
+				t.Fatalf("the check did not fail: %s %s %+v", made.Status, value(made.Code), made.Codex)
+			}
 			if made.State.Served != "none" {
 				t.Fatalf("served the removed folder again: %s %s, served %s", made.Status, value(made.Code), made.State.Served)
 			}

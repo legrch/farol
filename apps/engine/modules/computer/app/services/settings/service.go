@@ -138,10 +138,13 @@ type Dependencies struct {
 	// Work begins one record of the desktop, false while an update holds the
 	// authority. Without it nothing refuses one.
 	Work func() (leave func(), begun bool)
-	// Codex checks the chosen Codex, once in this engine. Without it none is checked
-	// by itself.
+	// Codex checks the chosen Codex, by itself once in this engine, and each that a
+	// command of the owner names. Without it none is checked.
 	Codex peer.CodexProbe
-	// Refusals is told which schema proof refused in that check. It may be absent.
+	// CodexFiles looks at where a path leads after such a command. Without it nobody
+	// can say that the saved Codex is gone.
+	CodexFiles client.CodexFiles
+	// Refusals is told which schema proof refused in a check. It may be absent.
 	Refusals capability.CodexLog
 }
 
@@ -175,6 +178,8 @@ type Service struct {
 	measured measurement
 	// probing is the check that measures it without being asked.
 	probing probing
+	// picks orders the checks that commands of the owner asked for.
+	picks picking
 	// leases are the holds of admitted edits. A hold ends without a turn.
 	leases map[string]peer.DocumentLease
 	// owed says a write withdrew the approval and published none. It is not

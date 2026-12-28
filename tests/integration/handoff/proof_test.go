@@ -9,7 +9,9 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
@@ -25,6 +27,7 @@ func TestAnUnprovenCodexHasWhatItCannotProveRefused(t *testing.T) {
 	m.disconnect()
 	m.controls = nil
 	m.selectCodex(m.version)
+	m.route(time.Hour)
 	m.connect()
 	m.refused("task.handoff.create", m.creating("goal"), "create-0", "TASK_CAPABILITY_UNAVAILABLE")
 	m.reached(0, 0, 0, 0)
@@ -32,6 +35,7 @@ func TestAnUnprovenCodexHasWhatItCannotProveRefused(t *testing.T) {
 	m.disconnect()
 	m.controls = []string{"message"}
 	m.selectCodex(m.version)
+	m.route(time.Hour)
 	m.connect()
 	made := m.create("create-1", "goal")
 	m.refused("task.handoff.stop", stopping(made, "create-1"), "stop-1", "TASK_CAPABILITY_UNAVAILABLE")
@@ -49,29 +53,36 @@ func TestAnotherCodexThatProvesLessTakesNoPlace(t *testing.T) {
 		must(t, err)
 		return string(raw)
 	}
-	other := m.executable + "-other"
-	less := m.checked()
-	less["executablePath"], less["selectedPath"], less["taskControls"] = other, other, map[string]any{}
-	witness := map[string]any{"executablePath": other, "executableSha256": m.sha256, "baseSchemaSha256": less["schemaSha256"],
-		"status": "unavailable", "code": "CODEX_HOST_HANDOFF_UNAVAILABLE"}
-	less["taskSource"] = map[string]any{"handoff": witness, "followup": witness}
-	// The connector runs, and goes on: what failed is no change to stop it for.
-	failure := map[string]any{"failure": "unsupported", "version": "0.1.0", "selectedPath": other, "canonicalPath": other}
-	if got := m.change("host.select-codex", "codexHostFailure", failure); got.Status != "done" || got.Code != nil || got.Stopped || got.Recorded {
-		t.Fatal("over a running connector ", got.Status, " ", text(got.Code), got.Stopped, got.Recorded)
+	directory := filepath.Join(m.stand, "other")
+	must(t, os.Mkdir(directory, 0700))
+	other := filepath.Join(directory, "codex")
+	script, err := os.ReadFile(m.executable)
+	must(t, err)
+	syscall.ForkLock.RLock()
+	err = os.WriteFile(other, []byte(strings.ReplaceAll(string(script), "'"+m.stand+"'", "'"+directory+"'")), 0700)
+	syscall.ForkLock.RUnlock()
+	must(t, err)
+	ran := func() bool {
+		_, err := os.Stat(filepath.Join(directory, "checked"))
+		return err == nil
 	}
-	if got := m.change("host.verify-codex", "codexHostFailure", map[string]any{"failure": "unsupported", "selectedPath": m.executable}); got.Status != "refused" || text(got.Code) != "CONNECTOR_STOP_REQUIRED" {
-		t.Fatal("the saved one over a running connector ", got.Status, " ", text(got.Code))
+	// The connector runs, and goes on: no program runs beside it.
+	if got := m.pick(other); got.Status != "refused" || text(got.Code) != "CONNECTOR_STOP_REQUIRED" || got.Stopped || got.Recorded || ran() {
+		t.Fatal("over a running connector ", got.Status, " ", text(got.Code), got.Stopped, got.Recorded)
 	}
 	first := m.create("create-0", "goal")
 	m.codex.finish(t, threadOf(first), "done")
 	m.is(first, "create-0", "completed")
 	m.disconnect()
 	before := config()
-	if got := m.change("host.select-codex", "codexHost", less); got.Status != "refused" || text(got.Code) != "CODEX_HOST_INCOMPATIBLE" {
+	m.lay(directory, m.version, emptied("v2/ProjectListParams.json"))
+	if got := m.pick(other); got.Status != "refused" || text(got.Code) != "CODEX_HOST_INCOMPATIBLE" || got.Codex != nil || !ran() {
 		t.Fatal(got.Status, " ", text(got.Code))
 	}
-	m.decide("host.select-codex", "codexHostFailure", failure)
+	m.lay(directory, m.version, emptied("v2/ThreadListParams.json"))
+	if got := m.pick(other); got.Status != "done" || got.Codex == nil || text(got.Codex.Code) != "CODEX_HOST_INCOMPATIBLE" {
+		t.Fatalf("%s %s %+v", got.Status, text(got.Code), got.Codex)
+	}
 	if config() != before {
 		t.Fatal("the settings were written")
 	}
@@ -79,8 +90,11 @@ func TestAnotherCodexThatProvesLessTakesNoPlace(t *testing.T) {
 	made := m.create("create-1", "goal")
 	m.stops(made, "create-1", "stop-1", "ok")
 	m.disconnect()
-	less["missingPath"] = m.executable
-	m.decide("host.select-codex", "codexHost", less)
+	m.lay(directory, m.version, emptied("v2/ProjectListParams.json"))
+	must(t, os.Remove(m.executable))
+	if got := m.pick(other); got.Status != "done" || got.Codex == nil || got.Codex.Evidence == nil {
+		t.Fatalf("over one that is gone: %s %s %+v", got.Status, text(got.Code), got.Codex)
+	}
 	if config() == before {
 		t.Fatal("a Codex that is gone was kept")
 	}

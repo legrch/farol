@@ -169,11 +169,26 @@ describe("an owner's change that may not be saved", () => {
     code: "SETTINGS_WRITE_FAILED",
     answer: { state: { ...(withheld ? { withheld } : {}) } },
   });
+  const probeFailed = (status: string, withheld?: true) => ({
+    status,
+    code: "SETTINGS_WRITE_FAILED",
+    answer: {
+      state: { ...(withheld ? { withheld } : {}) },
+      codex: { code: "CODEX_HOST_PROBE_FAILED" },
+    },
+  });
+  const choices = ["host.select-codex", "host.select-discovered-codex"];
+  const as = (kind: string) =>
+    ({ kind }) as unknown as ProductConfigurationCommand;
   function setup() {
     const h = harness();
-    const makes = (effect: AuthorityEffect, reply: object) => {
+    const makes = (
+      effect: AuthorityEffect,
+      reply: object,
+      asked: ProductConfigurationCommand = command,
+    ) => {
       h.ask.mockResolvedValueOnce(reply as never);
-      return h.authority.change(command, effect);
+      return h.authority.change(asked, effect);
     };
     const kinds = () => h.authority.unanswered().map(({ kind }) => kind);
     return { ...h, makes, kinds };
@@ -190,7 +205,7 @@ describe("an owner's change that may not be saved", () => {
     ]);
     // Neither a check, nor a record of a failure, nor a refused change ends it.
     await h.makes({ verify: { workspaceId: "w" } }, DONE);
-    await h.makes(change("codexHostFailure"), DONE);
+    await h.makes({ codex: {} }, probeFailed("done"));
     await h.makes(change("rename"), answered("refused"));
     expect(h.kinds()).toEqual(["remove", "access"]);
     await h.makes(change("rename"), DONE);
@@ -208,7 +223,7 @@ describe("an owner's change that may not be saved", () => {
     await h.makes(change("exclude"), { status: "refused", unrun: true });
     await h.makes({ verify: { workspaceId: "w" } }, LOST);
     await h.makes({ add: { access: "read" } }, LOST);
-    await h.makes(change("codexHostFailure"), LOST);
+    await h.makes({ codex: {} }, LOST);
     expect(h.kinds()).toEqual([]);
     // What it withholds may be in its memory alone.
     await h.makes(change("remove"), answered("refused", true));
@@ -228,6 +243,51 @@ describe("an owner's change that may not be saved", () => {
     await h.makes({ change: { ...again.change, now: "later" } }, withheld);
     expect(h.kinds()).toEqual(["remove"]);
     await h.makes(change("remove"), DONE);
+    expect(h.kinds()).toEqual([]);
+  });
+
+  // Before its answer nobody here knows what a choice of a Codex changed, so the
+  // next engine is told of the one thing it may take away, and runs nothing.
+  it.each(choices)(
+    "names a lost %s as an end of the Task route",
+    async (kind) => {
+      for (const reply of [
+        LOST,
+        answered("unknown", true),
+        answered("refused", true),
+      ]) {
+        const h = setup();
+        await h.makes({ codex: { path: "/c" } }, reply, as(kind));
+        expect(h.authority.unanswered()).toEqual([
+          { kind: "clearCodexRoute", now: expect.any(String), input: "{}" },
+        ]);
+        // The next choice that is made settles it, whatever is withheld besides.
+        const withheld = { ...DONE, answer: { state: { withheld: true } } };
+        await h.makes({ codex: { path: "/d" } }, withheld, as(kind));
+        expect(h.kinds()).toEqual([]);
+      }
+    },
+  );
+
+  it("names no choice that was answered, that found no Codex or that chose none", async () => {
+    const h = setup();
+    const chosen = as(choices[0]!);
+    const codex = { codex: { path: "/c" } };
+    await h.makes(codex, DONE, chosen);
+    await h.makes(codex, answered("refused"), chosen);
+    await h.makes(codex, { status: "refused", unrun: true }, chosen);
+    await h.makes(codex, probeFailed("unknown", true), chosen);
+    await h.makes(codex, probeFailed("refused", true), chosen);
+    await h.makes({ codex: {} }, LOST, as("host.verify-codex"));
+    expect(h.kinds()).toEqual([]);
+  });
+
+  it("is ended by a Codex that was found, as by any change of his", async () => {
+    const h = setup();
+    await h.makes(change("remove"), LOST);
+    await h.makes({ codex: {} }, probeFailed("done"), as("host.verify-codex"));
+    expect(h.kinds()).toEqual(["remove"]);
+    await h.makes({ codex: {} }, DONE, as("host.verify-codex"));
     expect(h.kinds()).toEqual([]);
   });
 

@@ -1,14 +1,12 @@
 package settings
 
 import (
-	"errors"
 	"strings"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/policy"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
 // first is a document with nothing set up.
@@ -51,13 +49,14 @@ func TestAnInputThatIsNoChangeIsNotRead(t *testing.T) {
 		{"journey", `{"currentStep":"chatgpt","dismissed":true,"signIn":{"state":"authenticated"}}`},
 		{"journey", `{"currentStep":"chatgpt","dismissed":true,"signIn":{"state":"signed in","binding":null,"check":null}}`},
 		{"observeChatGpt", `{"observation":{"state":"signed_out","profile":"p"},"preserve":false}`},
-		{"codexHostFailure", `{"failure":"failed"}`},
+		// The settings' owner checks a Codex itself.
+		{"codexHost", `{}`},
+		{"codexHostFailure", `{"failure":"unreachable"}`},
 		{"clearCodexHost", `{"also":1}`},
 		{"keep", `{"also":1}`},
 		{"codexRoute", `{}`},
 		// Another text would be saved in the place of half of a pair.
 		{"rename", `{"name":"a\ud83d"}`},
-		{"codexHost", string(checked(`/x/codex\ud83d`, digest, "").Input)},
 	} {
 		if command, err := (Asked{Kind: row.kind, Input: []byte(row.input)}).Command(""); err == nil || command.change() != nil {
 			t.Errorf("%s %s was read", row.kind, row.input)
@@ -65,11 +64,11 @@ func TestAnInputThatIsNoChangeIsNotRead(t *testing.T) {
 	}
 }
 
-// A pair is one character, and an escape that a path only spells is none.
-func TestAPathWithAPairIsReadAsItIs(t *testing.T) {
-	for _, path := range []string{`/x/\ud83d\ude00`, `/x/\\ud83d`} {
-		if _, err := checked(path, strings.Repeat("a", 64), "").Command(""); err != nil {
-			t.Error(path, err)
+// A pair is one character, and an escape that a name only spells is none.
+func TestANameWithAPairIsReadAsItIs(t *testing.T) {
+	for _, name := range []string{`\ud83d\ude00`, `\\ud83d`} {
+		if _, err := (Asked{Kind: "rename", Input: []byte(`{"name":"` + name + `"}`)}).Command(""); err != nil {
+			t.Error(name, err)
 		}
 	}
 }
@@ -108,20 +107,6 @@ func TestEveryRuledKindHasItsRule(t *testing.T) {
 	}
 }
 
-// handedOver is a document whose saved Codex has a proven handoff.
-func handedOver(t *testing.T) *document.Object {
-	t.Helper()
-	held, err := document.Default("00000000-0000-4000-8000-000000000001")
-	if err != nil {
-		t.Fatal(err)
-	}
-	codex, err := document.Decode([]byte(`{"executablePath":"/x/codex","localVerification":{},"taskSource":{"evidence":{"handoff":{"status":"supported"}}}}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return held.With("nativeHosts.codex", codex)
-}
-
 func TestCommandAsksOfTheWrite(t *testing.T) {
 	revision := uint64(4)
 	digest := strings.Repeat("a", 64)
@@ -154,32 +139,6 @@ func TestCommandAsksOfTheWrite(t *testing.T) {
 			next, err := c.Rule(held)
 			return c.SkipUnchanged && next == held && err == nil
 		}},
-		// The paths of a check reach the rule that weighs them.
-		{"codexHost", `{"executablePath":"/y/codex","selectedPath":"/y/codex","executableSha256":"` + digest +
-			`","version":"1.2.4","protocol":"codex-app-server/v2","schemaSha256":"` + digest + `","buildId":"` + digest + `"}`,
-			func(c *ChangeCommand) bool {
-				_, err := c.Rule(handedOver(t))
-				return c.Host && c.Edit == nil && errors.Is(err, settings.HostIncompatible) &&
-					errors.Is(c.Saved(handedOver(t)), settings.HostIncompatible)
-			}},
-		{"codexHost", `{"executablePath":"/y/codex","selectedPath":"/y/codex","missingPath":"/x/codex","executableSha256":"` + digest +
-			`","version":"1.2.4","protocol":"codex-app-server/v2","schemaSha256":"` + digest + `","buildId":"` + digest + `"}`,
-			func(c *ChangeCommand) bool {
-				next, err := c.Rule(handedOver(t))
-				return err == nil && next.Text("nativeHosts.codex.executablePath") == "/y/codex" && c.Saved(handedOver(t)) == nil
-			}},
-		{"codexHostFailure", `{"failure":"unreachable","selectedPath":"/y/codex","canonicalPath":"/y/codex"}`,
-			func(c *ChangeCommand) bool {
-				held := handedOver(t)
-				next, err := c.Rule(held)
-				return c.Host && c.SkipUnchanged && err == nil && next == held
-			}},
-		{"codexHostFailure", `{"failure":"unreachable","selectedPath":"/y/link","canonicalPath":"/x/codex"}`,
-			func(c *ChangeCommand) bool {
-				held := handedOver(t)
-				next, err := c.Rule(held)
-				return err == nil && next != held
-			}},
 		{"clearCodexHost", `{}`, func(c *ChangeCommand) bool { return c.Host }},
 	} {
 		command, err := (Asked{Kind: row.kind, Revision: &revision, Input: []byte(row.input)}).Command("")
@@ -318,14 +277,11 @@ func TestOnlyWhatTheDesktopRecordsIsReadFromIt(t *testing.T) {
 		"observeChatGpt": `{"observation":{"state":"signed_out"},"preserve":false}`,
 		"selectClient":   `{"executablePath":"/x","executableSha256":"` + digest + `","version":"1.0.0","protocol":"openai-tunnel-client/v1"}`,
 		"selectApp":      `{"name":"Farol","tunnelId":"tunnel_fixture","connectorGeneration":1}`,
-		"codexHost":      "", "codexHostFailure": `{"failure":"unreachable"}`,
 	}
 	applied := map[string]string{
 		"rename": `{"name":"A"}`, "remove": `{` + folder + `}`, "exclude": `{` + folder + `,"excludedPaths":[]}`,
 		"access": `{` + folder + `,"access":"write"}`, "history": `{` + folder + `,"approved":true}`, "commands": `{"commands":"workspace"}`,
 		"policy": `{"filePolicy":"approved-roots-v1"}`, "clearCodexHost": `{}`, "clearCodexRoute": `{}`, "keep": `{}`,
-		// These two have both ways.
-		"codexHost": "", "codexHostFailure": `{"failure":"unreachable"}`,
 	}
 	others := map[string]string{
 		"add":    `{"id":"i","home":"/h","root":"/r","label":"l","access":"write",` + identity + `}`,

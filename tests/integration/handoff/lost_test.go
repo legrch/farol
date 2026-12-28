@@ -4,6 +4,7 @@ package handoff_test
 
 import (
 	"testing"
+	"time"
 
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
@@ -72,9 +73,8 @@ func TestACorrectionCodexNeverShowedIsNeverKnown(t *testing.T) {
 }
 
 // The proofs are held in memory only. Until the next engine has had Codex checked
-// again, a correction it cannot look for stays pending, however its turn ended,
-// and so it does after a check that could not read the message schema. A check
-// that reads it then finds the correction, or shows a Codex that keeps no IDs.
+// again, a correction it cannot look for stays pending, however its turn ended.
+// A check then finds the correction, or shows a Codex that keeps no IDs.
 func TestACorrectionIsNotGivenUpBeforeCodexIsCheckedAgain(t *testing.T) {
 	t.Parallel()
 	for name, keeps := range map[string]bool{"found by the next proof": true, "never known without it": false} {
@@ -94,20 +94,14 @@ func TestACorrectionIsNotGivenUpBeforeCodexIsCheckedAgain(t *testing.T) {
 				t.Fatalf("status %+v pending %s", seen, text(seen.Row.Pending))
 			}
 			m.disconnect()
-			proofs := m.controls
-			m.controls, m.unreadSchema = []string{"interrupt"}, true
-			m.selectCodex(m.version)
-			m.connect()
-			if seen := m.status(made); text(seen.Row.Pending) != "message" || seen.Row.Lifecycle != "running" {
-				t.Fatalf("status after a check that read no proof %+v pending %s", seen, text(seen.Row.Pending))
-			}
-			m.disconnect()
-			m.controls, m.unreadSchema = proofs, false
 			state, code := "known", ""
-			if !keeps {
+			if keeps {
+				m.selectCodex(m.version)
+			} else {
 				m.controls, state, code = []string{"interrupt"}, "outcome_unknown", "TASK_OUTCOME_NEVER_KNOWN"
+				m.selectCodex(m.version)
+				m.routed("killed", time.Hour)
 			}
-			m.selectCodex(m.version)
 			m.connect()
 			m.is(made, "create-1", "completed")
 			if stored := m.operation("message-1"); stored.Receipt.State != state || stored.Receipt.Code != code {

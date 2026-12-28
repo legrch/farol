@@ -49,11 +49,41 @@ type AuthorityChanges interface {
 	// is stopped for it, and by unmade where it is then not made. An input that is
 	// no change announces nothing.
 	Announced(AuthorityChange) func(context.Context) (unmade func(refused bool) (code string))
-	// Unchanged reports a change that would leave the settings as they are shown:
-	// there is nothing to stop anything for.
-	Unchanged(context.Context, AuthorityChange) bool
 	// ByOwner marks what is announced and made under it as the owner's own write.
 	ByOwner(context.Context) context.Context
+}
+
+// AuthorityCodex is the settings document's owner as a command has a Codex checked
+// and its result saved.
+type AuthorityCodex interface {
+	// Check runs the program, bounded, and waits for no change under way. Nothing is
+	// saved or told by it. An error says that ctx ended, and the program with it.
+	Check(context.Context, CodexChoice) (CodexChecked, error)
+}
+
+// CodexChoice names the Codex to check. Without a Path that is the saved one.
+// Expected is the file that a search read there.
+type CodexChoice struct {
+	Path     string
+	Expected *settings.Codex
+}
+
+// CodexChecked is what a check found, and the one change it asks for.
+type CodexChecked struct {
+	// Unconfigured: the saved Codex was to be checked and there is none.
+	Unconfigured bool
+	// Found is what was proven. Without it Failed says why nothing was.
+	Found  *settings.Checked
+	Failed settings.CodexCode
+	// Report tells the log which schema proof refused, where one did.
+	Report func(context.Context)
+	// Apply and Announce are those of an admitted change. They are nil where there is
+	// nothing to save.
+	Apply    func(context.Context) (Recorded, error)
+	Announce func(context.Context) (unmade func(refused bool) (code string))
+	// Unchanged reports a failure that says nothing about the settings as they are
+	// shown. It is nil for a Codex that was found.
+	Unchanged func(context.Context) bool
 }
 
 // AuthorityFolders is the folders' owner as an admitted command has a folder

@@ -4,6 +4,7 @@ import {
   type ProductConfigurationResult,
 } from "../ipc/configuration/contract";
 import type { AuthorityReply } from "../bridge/computer/authority";
+import type { ComputerAuthorityCodex } from "../bridge/wire";
 import { notSaved, unrecordedEffect } from "../connector/unrecorded";
 import type { AuthorityEffect, DesktopAuthority } from "../host/authority";
 import type { ProductConfigurationService } from "./product";
@@ -40,6 +41,17 @@ export type AuthorityCommand = Extract<
 export function changesComputerAuthority(kind: string): boolean {
   return (kinds as readonly string[]).includes(kind);
 }
+
+/** The commands that have Go check a Codex and save what it found. */
+export type CodexCommand = Extract<
+  AuthorityCommand,
+  {
+    kind:
+      | "host.select-codex"
+      | "host.select-discovered-codex"
+      | "host.verify-codex";
+  }
+>;
 
 type Refused = Extract<ProductConfigurationResult, { ok: false }>["error"];
 
@@ -117,7 +129,31 @@ export function createAuthorityCommands(ports: AuthorityCommandPorts) {
     });
   }
 
-  return Object.freeze({ change });
+  /**
+   * One Codex for Go to check: the one at `path`, or without it the saved one.
+   * Whatever became of the settings is said before what the check found.
+   */
+  async function codex(
+    command: CodexCommand,
+    named: ComputerAuthorityCodex,
+  ): Promise<ProductConfigurationResult> {
+    const reply = await ports.authority.change(command, { codex: named });
+    if (reply.status !== "done")
+      return ports.configurationFailure(authorityFailure(reply));
+    const { code, evidence } = reply.answer?.codex ?? {};
+    if (code !== undefined) return ports.configurationFailure(code);
+    const caveat = caveatOf(reply.code);
+    return ProductConfigurationResultSchema.parse({
+      ok: true,
+      snapshot: ports.configuration()!.snapshot(),
+      ...(caveat ? { caveat } : {}),
+      ...(evidence
+        ? { evidence: { kind: "host.codex-probe", ...evidence } }
+        : {}),
+    });
+  }
+
+  return Object.freeze({ change, codex });
 }
 
 export type AuthorityCommands = ReturnType<typeof createAuthorityCommands>;

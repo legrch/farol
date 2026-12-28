@@ -114,7 +114,7 @@ func routed(t *testing.T, fx *fixture) {
 	t.Helper()
 	e := fx.start(t)
 	e.approve(fx.workspace, "read")
-	e.authority("codex", codexChoice())
+	e.authority("codex", fx.codexChoice(t))
 	e.end(t)
 	var file map[string]any
 	must(t, json.Unmarshal(fx.saved(t), &file))
@@ -143,7 +143,7 @@ func TestARefusedChoiceOfAnotherCodexHoldsTheTaskRoute(t *testing.T) {
 		t.Fatalf("the route is not served: %s %s, %+v", answer.Status, value(answer.Code), answer.State)
 	}
 	faults.arm(&saving, noSpace)
-	refused := e.changed(e.ok("computer.authority.change", codexAt("/usr/bin/false"), "another"))
+	refused := e.changed(e.ok("computer.authority.change", fx.codexAt(t, "another"), "another"))
 	if _, fired := faults.disarm(); !fired || refused.Status == "done" {
 		t.Fatalf("the refused choice: %s %s, %+v", refused.Status, value(refused.Code), refused.State)
 	}
@@ -153,7 +153,7 @@ func TestARefusedChoiceOfAnotherCodexHoldsTheTaskRoute(t *testing.T) {
 	}
 	next, answer := fx.relaunched(t)
 	closed(t, answer)
-	if made := next.authority("again", codexAt("/usr/bin/false")); made.State.Withheld != nil || fx.marked(t) != "" {
+	if made := next.authority("again", fx.codexAt(t, "another")); made.State.Withheld != nil || fx.marked(t) != "" {
 		t.Fatalf("%+v, the mark %q", made.State, fx.marked(t))
 	}
 	next.end(t)

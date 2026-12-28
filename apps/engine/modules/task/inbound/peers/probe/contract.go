@@ -4,21 +4,43 @@ package probe
 
 import (
 	"context"
+	"unicode/utf8"
 
 	app "github.com/legrch/farol/apps/engine/modules/task/app/services/probe"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
 
-// Request names the one file that may run: this path with these bytes.
-type Request struct{ ExecutablePath, ExecutableSHA256 string }
+// Expected is the file that a name has to lead to: its canonical path and the
+// digest of its bytes.
+type Expected struct{ CanonicalPath, SHA256 string }
+
+// Request names one file, which may be a link. With Expected nothing but that file
+// runs.
+type Request struct {
+	ExecutablePath string
+	Expected       *Expected
+}
+
+// Proof is what one check of the schema says: digests, or the closed code of why
+// there is none. Both are empty where nothing was asked.
+type Proof struct{ Code, BaseSchemaSHA256, SchemaSHA256 string }
 
 // Control is the proof of one further control.
 type Control struct{ Kind, Protocol, BaseSchemaSHA256, SchemaSHA256 string }
 
+// Capabilities are what the baseline check found. It refuses a file without one of
+// them.
+type Capabilities struct {
+	DynamicTools, CorrelatedToolCalls, DescendantObservation, CollabObservation, Compaction bool
+}
+
 // Found is what the check read of the file. A control without a proof is nil.
 type Found struct {
 	ExecutablePath, ExecutableSHA256, Version, Protocol, SchemaSHA256 string
-	Message, Interrupt                                                *Control
+	Capabilities                                                      Capabilities
+	// Handoff and Followup are the two proofs of a Task source.
+	Handoff, Followup  Proof
+	Message, Interrupt *Control
 	// MessageLacking says that this Codex was read and lacks what a message needs.
 	MessageLacking bool
 }
@@ -27,14 +49,17 @@ type Found struct {
 type Refusal struct{ Proof, Code string }
 
 // Response is one check that was made. Found is nil where the baseline refused the
-// file, which Refused then names.
+// file: Refused then names its check and Failed is why nothing else was read.
 type Response struct {
 	Found   *Found
 	Refused *Refusal
+	Failed  *Failure
 }
 
 // Failure is why nothing was found out: a closed code, with no path and no output.
-type Failure struct{ Code string }
+// Only an incompatible file has a Check, which refused it, and a Version, where one
+// was read.
+type Failure struct{ Code, Check, Version string }
 
 func (f *Failure) Error() string { return f.Code }
 
@@ -60,21 +85,32 @@ func (c *Contract) Check(ctx context.Context, in Request) (*Response, error) {
 	if c == nil || c.service == nil || ctx == nil || ctx.Err() != nil {
 		return nil, &Failure{Code: codex.ProbeFailed}
 	}
-	result, err := c.service.Check(ctx, app.CheckQuery{Path: in.ExecutablePath,
-		Expected: &codex.Expected{Path: in.ExecutablePath, SHA256: in.ExecutableSHA256}})
+	query := app.CheckQuery{Path: in.ExecutablePath}
+	if in.Expected != nil {
+		query.Expected = &codex.Expected{Path: in.Expected.CanonicalPath, SHA256: in.Expected.SHA256}
+	}
+	result, err := c.service.Check(ctx, query)
 	if ctx.Err() != nil || err != nil || result == nil {
 		return nil, &Failure{Code: codex.ProbeFailed}
 	}
 	if failed := result.Refused; failed != nil {
+		said := &Failure{Code: failed.Code, Check: failed.Detail, Version: failed.Version}
 		refused := failed.Refused()
 		if refused == nil {
-			return nil, &Failure{Code: failed.Code}
+			return nil, said
 		}
-		return &Response{Refused: refusal(refused)}, nil
+		return &Response{Refused: refusal(refused), Failed: said}, nil
 	}
 	probed := result.Probed
+	// A path that is no text would be saved as another one.
+	if !utf8.ValidString(probed.Path) {
+		return nil, &Failure{Code: codex.ProbeFailed}
+	}
 	return &Response{Refused: refusal(probed.Refused()), Found: &Found{ExecutablePath: probed.Path, ExecutableSHA256: probed.SHA256,
 		Version: probed.Version, Protocol: probed.Protocol, SchemaSHA256: probed.SchemaSHA256,
+		// What the baseline check does not find, it refuses.
+		Capabilities: Capabilities{DynamicTools: true, CorrelatedToolCalls: true, DescendantObservation: true, CollabObservation: true, Compaction: true},
+		Handoff:      Proof(probed.Handoff), Followup: Proof(probed.Followup),
 		Message: control(probed, codex.MessageKind, probed.Message), Interrupt: control(probed, codex.InterruptKind, probed.Interrupt),
 		MessageLacking: probed.Message.Code == codex.MessageLacking}}, nil
 }

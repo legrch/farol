@@ -16,21 +16,6 @@ type Controls struct {
 	MessageLacking bool
 }
 
-// ControlsOf reads what the input of a checked host says of them, nil where it
-// says nothing.
-func ControlsOf(checked *document.Object) (*Controls, error) {
-	stated := checked.At("taskControls")
-	if stated == nil {
-		return nil, nil
-	}
-	controls, err := as[Controls](stated)
-	if err != nil {
-		return nil, err
-	}
-	controls.ExecutableSHA256 = checked.Text("executableSha256")
-	return &controls, nil
-}
-
 // Same reports two measurements that say the same. No measurement is not one that
 // proved nothing.
 func (c *Controls) Same(other *Controls) bool {
@@ -61,11 +46,14 @@ func ChosenCodex(saved *document.Object) *Codex {
 }
 
 // Checked is what one check found of a Codex file: the file it ran, what that said
-// of itself and what it proves of the further controls.
+// of itself and what it proves.
 type Checked struct {
 	Codex
 	Version, Protocol, SchemaSHA256 string
-	Controls                        Controls
+	Capabilities                    Capabilities
+	// Handoff and Followup are the two parts of a Task source.
+	Handoff, Followup Proof
+	Controls          Controls
 }
 
 // SchemaRefusal is the first proof that refused a Codex file, and its closed code.

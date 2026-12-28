@@ -443,11 +443,37 @@ func (d *desktop) command() run {
 	if kind == routeRow {
 		return d.routed(input, revision, now)
 	}
+	if kind == "codexHost" || kind == "codexHostFailure" {
+		return d.checkedCodex(kind, input, now)
+	}
 	command, err := (service.Asked{Kind: kind, Now: now, Revision: revision, Input: input}).Command("")
 	if err != nil {
 		return nil
 	}
 	return makes(command)
+}
+
+// checkedCodex is the change that the owner of the settings makes of a check, for
+// what the desktop recorded of its own.
+func (d *desktop) checkedCodex(kind string, input []byte, now string) run {
+	value, err := document.Decode(input)
+	must(d.t, err)
+	read, _ := value.(*document.Object)
+	if kind == "codexHostFailure" {
+		if failure := read.Text("failure"); failure != "unreachable" && failure != "unsupported" {
+			return nil
+		}
+		return makes(service.ChangeCommand{Rule: settings.HostFailed(read.Text("failure"), read.Text("version")), SkipUnchanged: true, Host: true})
+	}
+	if _, held := read.Member("taskSource"); !held {
+		read = read.With("taskSource", nil)
+	}
+	if read, err = document.Host(read); err != nil {
+		return nil
+	}
+	host := settings.Host{ExecutablePath: read.Text("executablePath"), ExecutableSHA256: read.Text("executableSha256"), Version: read.Text("version"),
+		Protocol: read.Text("protocol"), SchemaSHA256: read.Text("schemaSha256"), BuildID: read.Text("buildId"), TaskSource: read.At("taskSource")}
+	return makes(service.ChangeCommand{Rule: settings.RecordHost(host, now), Saved: host.Replaces, Host: true})
 }
 
 type journalEntry struct {

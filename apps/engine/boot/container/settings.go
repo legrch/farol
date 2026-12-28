@@ -110,13 +110,12 @@ func (r *nativeRuntime) startDocument(ctx context.Context, area *settingsArea, d
 	}
 	// wire: the writer over Task's readers. A first run names this computer.
 	tasks, models := taskReaders()
-	r.codexCheck = codexCheck(directory)
 	area.writer = settingssvc.New(settingssvc.Dependencies{Documents: files, Held: files.Held(), Timers: systemclock.System{}, History: r.store, Stops: r.store, Tasks: tasks, Models: models, Leases: leases,
 		NewID: func() string { return area.launch.ComputerID }, Delivery: area.launch.SettingsMutations, WithTimeout: context.WithTimeout,
 		// An owed publication is made under the reservation, which the owner of
 		// the authority takes once it is composed; before that it is refused.
 		Hold: func(ctx context.Context) (func(), bool) { return r.reserving.HoldSettled(ctx) }, Now: time.Now,
-		Codex: probepeer.Codex{Task: probect.New(r.codexCheck)}, Refusals: auditsvc.NewCodex(r.log, time.Now),
+		Codex: probepeer.Codex{Task: probect.New(codexCheck(directory))}, CodexFiles: filesystem.Codex{}, Refusals: auditsvc.NewCodex(r.log, time.Now),
 		BuildID: r.buildID, Work: hostsvc.Desktop{Owner: r.desktopFacts}.Work,
 		Publication: func(ctx context.Context) (func(), string) { return r.reserving.HoldPublication(ctx) },
 		// A settled read of the settings waits for a change under way too.
@@ -331,7 +330,6 @@ func (r *nativeRuntime) typed() (map[string]envelope.Method, error) {
 		}),
 		bind.Session(r.fresh != nil, r.session),
 		bind.Route(r.codexRoute, claim),
-		bind.Probe(r.codexCheck),
 		bind.Registry(r.liveTasks),
 		bind.HandoffOwner(r.handoff.Owner()),
 		bind.Launch(r.launch.lifetime, r.launch.fence, r.launch.kept),

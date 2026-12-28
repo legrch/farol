@@ -16,31 +16,6 @@ func member(t *testing.T, raw string) *document.Object {
 	return read
 }
 
-// A check that says nothing of the controls is no measurement, and one that proves
-// neither is.
-func TestControlsAreReadBesideTheCheckedFile(t *testing.T) {
-	const witness = `{"kind":"k","protocol":"p","baseSchemaSha256":"b","schemaSha256":"s"}`
-	proven := Control{Kind: "k", Protocol: "p", BaseSchemaSHA256: "b", SchemaSHA256: "s"}
-	for name, row := range map[string]struct {
-		input string
-		want  *Controls
-	}{
-		"nothing said":   {`{"executableSha256":"x"}`, nil},
-		"nothing proven": {`{"executableSha256":"x","taskControls":{}}`, &Controls{ExecutableSHA256: "x"}},
-		"lacking":        {`{"executableSha256":"x","taskControls":{"messageLacking":true}}`, &Controls{ExecutableSHA256: "x", MessageLacking: true}},
-		"both": {`{"executableSha256":"x","taskControls":{"message":` + witness + `,"interrupt":` + witness + `}}`,
-			&Controls{ExecutableSHA256: "x", Message: &proven, Interrupt: &proven}},
-	} {
-		got, err := ControlsOf(member(t, row.input))
-		if err != nil || !got.Same(row.want) {
-			t.Errorf("%s: %+v %v", name, got, err)
-		}
-	}
-	if _, err := ControlsOf(member(t, `{"taskControls":{"message":"odd"}}`)); err == nil {
-		t.Error("an odd witness was read")
-	}
-}
-
 func TestTwoMeasurementsAreTheSameOnlyInEveryPart(t *testing.T) {
 	one := func() *Controls {
 		return &Controls{ExecutableSHA256: "x", Message: &Control{Kind: "k"}, Interrupt: &Control{Kind: "k"}}

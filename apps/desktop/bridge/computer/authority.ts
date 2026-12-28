@@ -43,6 +43,9 @@ export type NotHeld = Readonly<{
 
 // A change lasts as long as a stop.
 const changeMillis = 30_000;
+// Before a change with a Codex Go checks that for up to 30 s, waits for the end
+// of the program and looks at where its path leads.
+const checkMillis = 75_000;
 const holdMillis = 15_000;
 // A release that never reached the core is asked again after this long.
 const resendMillis = 100;
@@ -63,7 +66,10 @@ export async function changeAuthority(
     "computer.authority.change",
     body as unknown as Json,
     { body: "ComputerAuthorityChange", answer: "ComputerAuthorityChanged" },
-    { effect: true, timeoutMs: changeMillis },
+    {
+      effect: true,
+      timeoutMs: body.codex === undefined ? changeMillis : checkMillis,
+    },
   );
 }
 

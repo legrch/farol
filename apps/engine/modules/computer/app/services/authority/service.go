@@ -85,6 +85,8 @@ type Dependencies struct {
 	// Changes and Folders make what an admitted command of the owner asks for.
 	Changes capability.AuthorityChanges
 	Folders capability.AuthorityFolders
+	// Codex checks what a command names before that is admitted.
+	Codex capability.AuthorityCodex
 	// Slot is the connector's one task as a check holds it.
 	Slot capability.CheckSlot
 	// Executing reports a command of the connector that runs on after its start was

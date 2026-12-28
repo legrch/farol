@@ -33,10 +33,6 @@ func verifying() ApplyCommand {
 		Verify: &capability.AuthorityVerification{WorkspaceID: "w", Revision: &revision}}
 }
 
-func codex(command, kind string) ApplyCommand {
-	return ApplyCommand{Command: `{"kind":"` + command + `"}`, Change: &capability.AuthorityChange{Kind: kind, Now: "n", Input: []byte(`{}`)}}
-}
-
 func TestACommandCarriesWhatItsOwnersSaid(t *testing.T) {
 	s, w := open(t)
 	if lost := asks(t, s, renaming()); lost.Status != Unknown || lost.Code != "LOST" || lost.ConnectorStopped || !slices.Equal(w.commanded, []bool{false, true}) {
@@ -115,11 +111,9 @@ func TestOnlyTheOwnersWriteCarriesHisMark(t *testing.T) {
 		command ApplyCommand
 		marked  []string
 	}{
-		"a rename":             {renaming(), []string{"announce rename", "apply rename"}},
-		"a checked Codex":      {codex("host.select-codex", "codexHost"), []string{"announce codexHost", "apply codexHost"}},
-		"an approval":          {adding(), []string{"add"}},
-		"a verification":       {verifying(), nil},
-		"a failed Codex check": {codex("host.verify-codex", codexFailed), nil},
+		"a rename":       {renaming(), []string{"announce rename", "apply rename"}},
+		"an approval":    {adding(), []string{"add"}},
+		"a verification": {verifying(), nil},
 	} {
 		s, w := open(t)
 		asks(t, s, row.command)
@@ -136,31 +130,6 @@ func TestAChangeReachesTheOwnerOfTheSettingsAsAsked(t *testing.T) {
 	asks(t, s, command)
 	if len(w.changes) != 1 || w.changes[0].Kind != "rename" || w.changes[0].Now != "n" || *w.changes[0].Revision != 7 || string(w.changes[0].Input) != `{"name":"a"}` {
 		t.Fatalf("%+v", w.changes)
-	}
-}
-
-// A failed check that changes nothing is done at once, whatever the owner of the
-// authority would say of a change and while a desktop quits. Any other change is
-// the owner's to admit, one that changes nothing too.
-func TestAFailedCheckThatChangesNothingAsksForNoAdmission(t *testing.T) {
-	for name, row := range map[string]struct {
-		kind, command     string
-		unchanged, closed bool
-		status            Status
-		asked             bool
-	}{
-		"another file":                  {codexFailed, "host.select-codex", true, false, Done, false},
-		"another file as Farol quits":   {codexFailed, "host.select-codex", true, true, Done, false},
-		"the saved file":                {codexFailed, "host.verify-codex", false, false, Unknown, true},
-		"the saved file as Farol quits": {codexFailed, "host.verify-codex", false, true, Refused, false},
-		"a checked Codex":               {"codexHost", "host.select-codex", true, false, Unknown, true},
-	} {
-		s, w := open(t)
-		w.unchanged, w.closed = row.unchanged, row.closed
-		got := asks(t, s, codex(row.command, row.kind))
-		if got.Status != row.status || (len(w.commanded) == 2) != row.asked || (len(w.asked) > 0) != row.asked {
-			t.Errorf("%s: %+v, asked %v", name, got, w.asked)
-		}
 	}
 }
 
