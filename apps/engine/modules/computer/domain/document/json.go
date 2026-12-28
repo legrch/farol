@@ -5,6 +5,7 @@
 package document
 
 import (
+	"bytes"
 	"errors"
 	"math"
 	"slices"
@@ -265,6 +266,13 @@ func Decode(raw []byte) (any, error) {
 		return nil, ErrSyntax
 	}
 	return value, nil
+}
+
+// Halved reports text with half of a surrogate pair in what Compact spelled: a
+// document holds it and spells it as its escape. encoding/json would put another
+// character in its place, and a change would save that.
+func Halved(spelled []byte) bool {
+	return bytes.Contains(bytes.ReplaceAll(spelled, []byte(`\\`), nil), []byte(`\ud`))
 }
 
 // The file is bounded, so only nesting could exhaust the stack.

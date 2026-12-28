@@ -102,13 +102,18 @@ var edits = map[string]func(input *document.Object, asked Asked, buildID string)
 	},
 }
 
-// input reads the raw text of an input, which enters here alone.
+// input reads the raw text of an input, which enters here alone. Text that nobody
+// could carry on as it is, a path for one, is no input.
 func (asked Asked) input() (*document.Object, error) {
 	value, err := document.Decode(asked.Input)
 	if err != nil {
 		return nil, err
 	}
-	return document.Input(asked.Kind, value)
+	input, err := document.Input(asked.Kind, value)
+	if err != nil || document.Halved(document.Compact(input)) {
+		return nil, errInput
+	}
+	return input, nil
 }
 
 // Command reads one change. buildID is the running build, over which a first

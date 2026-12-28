@@ -33,7 +33,7 @@ func Change(kind, now string, input *document.Object) (settings.Change, error) {
 		return nil, errInput
 	}
 	command := change{Kind: kind, Now: now, Input: document.Compact(input)}
-	if halved(command.Input) {
+	if document.Halved(command.Input) {
 		return nil, errInput
 	}
 	return func(before *document.Object) (*document.Object, error) {
@@ -80,15 +80,8 @@ func run(read facts, command change) (any, error) {
 func strict(raw []byte, into any) error {
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
-	if halved(raw) || decoder.Decode(into) != nil {
+	if document.Halved(raw) || decoder.Decode(into) != nil {
 		return errInput
 	}
 	return nil
-}
-
-// halved reports text with half of a surrogate pair, which a document holds and
-// spells as its escape. A decoder would put another character in its place, and
-// the change would save that.
-func halved(raw []byte) bool {
-	return bytes.Contains(bytes.ReplaceAll(raw, []byte(`\\`), nil), []byte(`\ud`))
 }

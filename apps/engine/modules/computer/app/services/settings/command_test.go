@@ -55,9 +55,21 @@ func TestAnInputThatIsNoChangeIsNotRead(t *testing.T) {
 		{"clearCodexHost", `{"also":1}`},
 		{"keep", `{"also":1}`},
 		{"codexRoute", `{}`},
+		// Another text would be saved in the place of half of a pair.
+		{"rename", `{"name":"a\ud83d"}`},
+		{"codexHost", string(checked(`/x/codex\ud83d`, digest, "").Input)},
 	} {
 		if command, err := (Asked{Kind: row.kind, Input: []byte(row.input)}).Command(""); err == nil || command.change() != nil {
 			t.Errorf("%s %s was read", row.kind, row.input)
+		}
+	}
+}
+
+// A pair is one character, and an escape that a path only spells is none.
+func TestAPathWithAPairIsReadAsItIs(t *testing.T) {
+	for _, path := range []string{`/x/\ud83d\ude00`, `/x/\\ud83d`} {
+		if _, err := checked(path, strings.Repeat("a", 64), "").Command(""); err != nil {
+			t.Error(path, err)
 		}
 	}
 }
@@ -238,25 +250,57 @@ func TestAFirstFinishIsJudgedHere(t *testing.T) {
 	}
 }
 
+// finished is a document that can be saved, of a setup that the build of verified
+// has completed.
+func finished(t *testing.T) *document.Object {
+	t.Helper()
+	const at = `"2026-10-04T09:00:00.000Z"`
+	build, digest := `"`+strings.Repeat("c", 64)+`"`, `"`+strings.Repeat("d", 64)+`"`
+	saved := verified(t).With("setup.chatgpt.reachable", "reachable")
+	for member, text := range map[string]string{
+		"connectors.secureMcp.tunnelId":   `"t"`,
+		"connectors.secureMcp.credential": `"stored"`,
+		"connectors.secureMcp.tunnelClient": `{"executablePath":"/x","executableSha256":` + digest +
+			`,"version":"1.0.0","protocol":"openai-tunnel-client/v1","verifiedAt":` + at + `}`,
+		"connectors.secureMcp.chatgptApp": `{"name":"Farol","tunnelId":"t","connectorGeneration":1}`,
+		"connectors.secureMcp.runtime": `{"state":"ready","connectorGeneration":1,"runtimeGeneration":` + digest +
+			`,"computerGeneration":1,"buildId":` + build + `,"observedAt":` + at + `}`,
+		"connectors.secureMcp.attachment": `{"tunnelId":"t","workspaceId":"` + folderID + `","connectorGeneration":1,"runtimeGeneration":` + digest +
+			`,"computerGeneration":1,"buildId":` + build + `,"challengeSha256":` + digest + `,"receiptSha256":` + digest + `,"verifiedAt":` + at + `}`,
+		"setup.chatgpt.verified": `{"profile":"p","configRevision":1,"workspaceId":null,"runtimeGeneration":"r","buildId":` + build + `,"protocol":"p","verifiedAt":` + at + `}`,
+		"setup.connect.verified": `{"profile":"p","configRevision":1,"workspaceId":"` + folderID + `","runtimeGeneration":` + digest +
+			`,"buildId":` + build + `,"protocol":"p","verifiedAt":` + at + `}`,
+	} {
+		value, err := document.Decode([]byte(text))
+		if err != nil {
+			t.Fatal(member, err)
+		}
+		saved = saved.With(member, value)
+	}
+	saved, err := document.Parse(saved)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return saved
+}
+
 // The build that judges a recorded Finish is the running one, which the service is
 // told and no request names.
 func TestARecordedFinishIsJudgedUnderTheRunningBuild(t *testing.T) {
-	build := strings.Repeat("a", 64)
+	build := strings.Repeat("c", 64)
 	finish := RecordCommand{Asked: Asked{Kind: "journey", Input: []byte(signedInFinish("authenticated", build))}}
 	for running, judged := range map[string]bool{build: true, strings.Repeat("b", 64): false, "": false} {
-		saved := first(t)
-		for _, member := range setUp(t, build).Keys() {
-			for _, part := range setUp(t, build).At(member).Keys() {
-				saved = saved.With(member+"."+part, setUp(t, build).At(member).Get(part))
-			}
-		}
-		s, _ := open(t, saved)
+		s, _ := open(t, finished(t))
 		s.deps.BuildID = running
 		result, err := s.Record(t.Context(), finish)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if complete := result.Code != "SETUP_INCOMPLETE"; complete != judged {
+		status, code := Refused, "SETUP_INCOMPLETE"
+		if judged {
+			status, code = Done, ""
+		}
+		if result.Status != status || result.Code != code || result.Document.Flag("setup.journey.dismissed") != judged {
 			t.Errorf("under %.1s: %+v", running, result.Outcome)
 		}
 	}

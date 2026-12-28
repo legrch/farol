@@ -236,13 +236,14 @@ func (s *Service) remeasure(ctx context.Context, checked []byte) Outcome {
 	if current := s.current(); current == nil || !s.recheck(current, checked) {
 		return s.refused(codeInvalid)
 	}
-	if s.authority != nil && !s.lost() && s.behind() && s.amending(ctx) != nil {
-		return s.refused(codeUnavailable)
-	}
+	untold := s.authority != nil && !s.lost() && s.behind() && s.amending(ctx) != nil
 	// A state is shown all the same: what is wanted of the desktop changed.
 	s.mu.lock()
 	s.mark()
 	s.mu.unlock()
+	if untold {
+		return s.judged(s.refused(codeUnavailable))
+	}
 	return s.judged(s.done())
 }
 

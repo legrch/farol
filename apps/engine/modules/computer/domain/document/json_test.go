@@ -24,6 +24,18 @@ func TestDecodeThenCompactSpellsAsJSONStringifyDoes(t *testing.T) {
 	}
 }
 
+func TestHalfOfAPairIsFoundInWhatIsSpelled(t *testing.T) {
+	for text, halved := range map[string]bool{
+		`"a\ud83d"`: true, `{"\udc00":1}`: true, `["\\\ud83d"]`: true,
+		`"\ud83d\ude00"`: false, `"\\ud83d"`: false, `"\u0001"`: false, `{}`: false,
+	} {
+		value, err := Decode([]byte(text))
+		if err != nil || Halved(Compact(value)) != halved {
+			t.Errorf("%s: %v", text, err)
+		}
+	}
+}
+
 func TestDecodeRefusesWhatJSONParseRefuses(t *testing.T) {
 	for _, text := range []string{"", "{", "[1,]", `{"a":1,}`, `{a:1}`, "01", "1.", ".1", "+1", "1e", "tru", "{} {}",
 		"\"\n\"", `"\x"`, `"\u12"`, "\ufeff{}", `{"a" 1}`, "NaN"} {

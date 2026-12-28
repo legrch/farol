@@ -298,8 +298,12 @@ func TestAMeasurementIsToldOnlyWherePublicationsCarryIt(t *testing.T) {
 	s, w = open(t, overARoute(t))
 	enable(t, s)
 	w.amend = errPort
+	before, _ = s.Snapshot(t.Context(), SnapshotQuery{})
 	if got, err := s.Publish(t.Context(), PublishCommand{Measured: good}); err != nil || got.Status != Refused || got.Code != codeUnavailable || !s.behind() {
 		t.Fatal("counted as carried", got, err)
+	} else if got.Sequence <= before.Sequence || s.unproven(got.Document) != nil {
+		// The desktop takes only a newer state, and asks for no second check.
+		t.Fatal("held, and not shown", got, before.Sequence)
 	}
 }
 
