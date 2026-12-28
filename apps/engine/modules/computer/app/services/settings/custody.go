@@ -86,7 +86,7 @@ func (r Credentials) ClearPending(ctx context.Context, expected connector.Pendin
 
 // Attach records the answered challenge, which proves what became of the check.
 func (r Credentials) Attach(ctx context.Context, proof connector.AttachmentProof, at time.Time) capability.Recorded {
-	now := at.UTC().Format("2006-01-02T15:04:05.000Z")
+	now := stamp(at)
 	command := rule(func(s connector.Settings) (connector.Delta, error) { return connector.Attach(s, proof, now) })
 	// The selection may have moved since the proof was read: the writer asks in
 	// its own turn.

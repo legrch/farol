@@ -282,6 +282,10 @@
     {
       "why": "A member of a refusal in memory, answered to the caller. No codec writes it.",
       "added": ["Excluded"]
+    },
+    {
+      "why": "The answer about one edit (domain/mutation/outcome.go) lives in memory: no codec writes it, and the record keeps its own phase.",
+      "added": ["Phase", "Publication", "durable", "memory_only"]
     }
   ],
   "computer-access": [

@@ -23,8 +23,8 @@ import (
 
 // memory is the settings file in memory.
 type memory struct {
-	saved           *document.Object
-	refuses, broken bool
+	saved  *document.Object
+	broken bool
 }
 
 func (m *memory) Load() (*document.Object, error) {
@@ -35,9 +35,6 @@ func (m *memory) Load() (*document.Object, error) {
 }
 
 func (m *memory) Save(next *document.Object, fence repo.DocumentFence) (bool, error) {
-	if m.refuses {
-		return false, errors.New("disk full")
-	}
 	for _, check := range []func() error{fence.BeforeWrite, fence.BeforePublication} {
 		if check != nil {
 			if err := check(); err != nil {

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
 func asks(t *testing.T, s *Service, command ApplyCommand) *ApplyResult {
@@ -201,6 +202,7 @@ func TestAFolderCommandIsMadeAsItsCommandNamesIt(t *testing.T) {
 		{verify(`,"expectedRevision":"7"`, capability.AuthorityVerification{Revision: &none}), false},
 		{verify(``, capability.AuthorityVerification{Revision: &seven}), false},
 		{verify(`,"confirms":{}`, capability.AuthorityVerification{}), false},
+		{verify(``, capability.AuthorityVerification{Confirms: &authority.RootIdentity{}}), false},
 	} {
 		w.commanded, w.added, w.verified = nil, nil, nil
 		got := asks(t, s, row.command)

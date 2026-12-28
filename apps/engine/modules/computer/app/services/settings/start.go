@@ -32,8 +32,6 @@ func (r Starts) change(ctx context.Context, rule func(connector.Settings) (conne
 	return made(ctx, r.Settings, ChangeCommand{Rule: settings.Recorded(rule)}, said)
 }
 
-func stamp(at time.Time) string { return at.UTC().Format("2006-01-02T15:04:05.000Z") }
-
 // Stopped withdraws the live records of a stopped connector.
 func (r Starts) Stopped(ctx context.Context, stop connector.Stop, at time.Time) capability.Recorded {
 	return r.change(ctx, func(s connector.Settings) (connector.Delta, error) {
