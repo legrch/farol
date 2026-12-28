@@ -41,7 +41,7 @@ export type { ProductSettingsStoreOptions, ProductConfigurationDependencies };
 // Nothing is written, repaired or decided by this process. A change of the
 // Computer's authority is none of these: it is asked in configuration/authority.
 
-/** What the service asks of the core; see bridge/settings. */
+/** What the service asks of the core; see bridge/computer/settings. */
 export type SettingsLink = Pick<
   SettingsDocuments,
   "change" | "follow" | "custody" | "settled"
