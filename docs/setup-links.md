@@ -37,7 +37,6 @@ fix's baseline. The removed Model page has no remaining navigation caller.
 | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
 | Shell “Review unresolved actions”                                      | Unresolved actions sheet                                                                                        |
 | ChatGPT placeholder for an unknown or pending open                     | Unresolved actions sheet                                                                                        |
-| Update sheet action-details link                                       | Unresolved actions sheet, only while unresolved actions exist                                                   |
 | Home attention action/workspace-edit row                               | Unresolved actions sheet                                                                                        |
 | Home action inspector “Inspect action details”                         | Unresolved actions sheet                                                                                        |
 | Chat options “Inspect action details”                                  | Unresolved actions sheet, only for pending or unknown actions                                                   |

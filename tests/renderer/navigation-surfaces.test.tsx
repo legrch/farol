@@ -76,17 +76,20 @@ describe("closed renderer destinations", () => {
       destination: { area: "home", homeView } as Partial<Destination>,
       selector: ".home-candidate",
     })),
-    ...sheets.map((sheet) => ({
-      name: `sheet/${sheet}`,
-      destination: {
-        area: sheet === "chat-conversations" ? "chatgpt" : "home",
-      } as Partial<Destination>,
-      selector:
-        sheet === "chat-conversations"
-          ? 'dialog[aria-label="Chat conversations"]'
-          : "dialog",
-      sheet,
-    })),
+    // The "update" name opens the native panel: the shell draws nothing for it.
+    ...sheets
+      .filter((sheet) => sheet !== "update")
+      .map((sheet) => ({
+        name: `sheet/${sheet}`,
+        destination: {
+          area: sheet === "chat-conversations" ? "chatgpt" : "home",
+        } as Partial<Destination>,
+        selector:
+          sheet === "chat-conversations"
+            ? 'dialog[aria-label="Chat conversations"]'
+            : "dialog",
+        sheet,
+      })),
   ];
   it.each(surfaces)("renders a real surface for $name", async (surface) => {
     const h = await mount({ page: "general", shell: true });
@@ -589,12 +592,6 @@ describe("former callers open their real home", () => {
       control: ".native-browser-placeholder button",
     },
     {
-      name: "update sheet action-details link",
-      from: "update",
-      to: "unresolved-actions",
-      text: "Unresolved actions",
-    },
-    {
       name: "Chat options action-details link",
       from: "task",
       to: "unresolved-actions",
@@ -606,22 +603,11 @@ describe("former callers open their real home", () => {
     value.connectors.secureMcp.runtime = null;
     value.computer.workspaces[0]!.accessCheck = null;
     const h = await mount({ page: "general", shell: true, value });
-    if (
-      ["rail", "browser", "update", "attention", "inspector"].includes(
-        caller.from,
-      )
-    )
+    if (["rail", "browser", "attention", "inspector"].includes(caller.from))
       await unknown(h);
     await act(async () => {
       if (caller.from === "browser") h.c.navigate({ area: "chatgpt" });
-      else if (caller.from === "update") {
-        h.f.emit("update", {
-          phase: "failed",
-          code: "UPDATE_FAILED",
-          recoveryRequired: false,
-        });
-        h.c.overlay("update");
-      } else if (caller.from === "task") {
+      else if (caller.from === "task") {
         h.f.emit("tasks", {
           revision: 1,
           tasks: [

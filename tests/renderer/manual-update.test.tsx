@@ -1,9 +1,7 @@
-import { act } from "react";
-import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import { updateCheckAllowed } from "../../apps/desktop/renderer/release/update/model";
 import { WindowController } from "../../src/ui/renderer/controller";
-import { AutomaticUpdateChoice } from "../../apps/desktop/renderer/release/update/choice";
+import { projectUpdates } from "../../apps/desktop/renderer/release/update/owner";
 import {
   confirmedRestartAllowed,
   updateVersionLabel,
@@ -408,27 +406,7 @@ it.each([
         automaticUpdatePreference: preference,
       },
     };
-    const host = document.createElement("div");
-    document.body.append(host);
-    const root = createRoot(host);
-    cleanups.push(async () => {
-      await act(async () => root.unmount());
-    });
-    await act(async () =>
-      root.render(<AutomaticUpdateChoice snapshot={snapshot} facade={c} />),
-    );
-    const checkbox = host.querySelector<HTMLInputElement>(
-      'input[type="checkbox"]',
-    )!;
-    expect(checkbox.checked).toBe(checked);
-    expect(host.querySelectorAll('input[type="checkbox"]')).toHaveLength(1);
-    expect(checkbox.closest("label")?.textContent).toContain(
-      "Automatically install updates",
-    );
-    expect(
-      document.getElementById(checkbox.getAttribute("aria-describedby")!)
-        ?.textContent,
-    ).toBe("Download and install updates when idle.");
+    expect(projectUpdates(snapshot).automaticEnabled).toBe(checked);
   },
 );
 it.each(["pending", "unknown"] as const)(
@@ -444,20 +422,7 @@ it.each(["pending", "unknown"] as const)(
       },
       intents: { update: { id: "update", state, code: null } satisfies Intent },
     };
-    const host = document.createElement("div");
-    document.body.append(host);
-    const rendered = createRoot(host);
-    cleanups.push(async () => {
-      await act(async () => rendered.unmount());
-    });
-    await act(async () =>
-      rendered.render(<AutomaticUpdateChoice snapshot={snapshot} facade={c} />),
-    );
-    const checkbox = host.querySelector<HTMLInputElement>(
-      'input[type="checkbox"]',
-    )!;
-    expect(checkbox.disabled).toBe(true);
-    await act(async () => checkbox.click());
+    expect(projectUpdates(snapshot).allowed.automatic).toBe(false);
     expect(f.api.installedUpdate).not.toHaveBeenCalled();
   },
 );

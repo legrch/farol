@@ -168,7 +168,7 @@ describe("what the window shows of the engine", () => {
   it("closes an open sheet as the engine stops, also while an update is applied", async () => {
     const w = await window_("running");
     const behind = () => w.host.querySelector("main")!.hasAttribute("inert");
-    await act(async () => w.c.overlay("update"));
+    await act(async () => w.c.overlay("update-recovery"));
     await act(async () =>
       w.f.emit("update", { phase: "applying", version: "0.1.9" }),
     );
@@ -187,7 +187,7 @@ describe("what the window shows of the engine", () => {
     async (_label, close) => {
       const w = await window_("running");
       await w.become("stopped");
-      await act(async () => w.c.overlay("update"));
+      await act(async () => w.c.overlay("update-recovery"));
       await act(async () =>
         w.f.emit("update", { phase: "applying", version: "0.1.9" }),
       );

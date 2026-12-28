@@ -1,5 +1,5 @@
-// What may be done with an update now, and what the panel and the sheet show of
-// it. The two views word it differently; both sets of words are here.
+// What may be done with an update now, and what the panel and the recovery sheet
+// show of it. The two views word it differently; both sets of words are here.
 import {
   canRecheckUpdateAdmission,
   updateOutcomeUnresolved,
@@ -243,174 +243,18 @@ export function panelClose(update: InstalledUpdateView | undefined): string {
     : "Close";
 }
 
-// The sheet: inside the shell, over the whole window snapshot. In recovery mode
-// it only shows what an unfinished installation recorded.
+// The sheet: inside the shell, over the whole window snapshot. It only shows
+// what an unfinished installation recorded.
 
-const updateSheetTitles: Record<InstalledUpdateView["phase"], string> = {
-  available: "Update available",
-  ready: "Ready to install",
-  failed: "The update did not finish",
-  checking: "Checking for updates",
-  downloading: "Downloading update",
-  applying: "Restarting to update",
-  unavailable: "Updates unavailable",
-  idle: "Update status",
-};
-
-export function sheetTitle(
-  snapshot: WindowSnapshot,
-  recoveryMode: boolean,
-): string {
+export function recoverySentence(snapshot: WindowSnapshot): string {
   const update = snapshot.update;
-  const intent = snapshot.intents.update;
-  return recoveryMode
-    ? "Update recovery"
-    : update.phase === "downloading" && update.progress?.stage === "verifying"
-      ? "Checking update"
-      : intent?.state === "unknown"
-        ? "Update status unconfirmed"
-        : intent?.state === "pending" && update.phase === "idle"
-          ? "Checking for updates"
-          : snapshot.status !== "current"
-            ? "Update status unconfirmed"
-            : update.phase === "idle" && update.checkedAt !== null
-              ? "You’re up to date"
-              : update.phase === "failed" &&
-                  updateOutcomeUnresolved(update.code)
-                ? "Update result not confirmed"
-                : update.phase === "failed" &&
-                    update.code === "UPDATE_NETWORK_FAILURE"
-                  ? "Update network request failed"
-                  : updateSheetTitles[update.phase];
+  return update.phase === "failed" && update.recoveryRequired
+    ? updateResultMessage("failed", true, update.code, update.retryAt)
+    : "No interrupted update needs recovery.";
 }
 
-export function sheetSentence(
-  snapshot: WindowSnapshot,
-  recoveryMode: boolean,
-): string | null {
-  const update = snapshot.update;
-  const intent = snapshot.intents.update;
-  const recovery = update.phase === "failed" && update.recoveryRequired;
-  return !recoveryMode && snapshot.status !== "current"
-    ? "Update status could not be confirmed."
-    : recoveryMode && !recovery
-      ? "No interrupted update needs recovery."
-      : update.phase === "ready"
-        ? `Version ${updateVersionLabel(update.version)} is ready to install.${
-            update.installsByItself && !update.blockedBy
-              ? " Farol installs it by itself when idle."
-              : ""
-          }`
-        : update.phase === "available"
-          ? `Version ${updateVersionLabel(update.version)} is available to download.`
-          : update.phase === "failed"
-            ? update.code === "UPDATE_ROLLED_BACK" &&
-              !update.recoveryRequired &&
-              snapshot.installedVersion
-              ? `The update didn't finish. Farol ${snapshot.installedVersion.version} is still installed and works.`
-              : updateResultMessage(
-                  "failed",
-                  update.recoveryRequired,
-                  update.code,
-                  update.retryAt,
-                )
-            : update.phase === "unavailable"
-              ? updateResultMessage("unavailable", false, update.code)
-              : update.phase === "applying"
-                ? `Applying version ${update.version}…`
-                : update.phase === "checking"
-                  ? "Checking for updates…"
-                  : update.phase === "downloading"
-                    ? updateDownloadMessage(update)
-                    : intent?.state === "unknown"
-                      ? "Update status could not be confirmed."
-                      : intent?.state === "pending"
-                        ? "Checking update status…"
-                        : update.checkedAt === null
-                          ? "Update availability has not been checked."
-                          : null;
-}
-
-/** The hold on a ready version, where it leaves the owner something to do. */
-export function sheetIssue(
-  snapshot: WindowSnapshot,
-  recoveryMode: boolean,
-): Readonly<{ alert: boolean; title: string; text: string }> | null {
-  const update = snapshot.update;
-  if (recoveryMode || update.phase !== "ready") return null;
-  const blockedBy = update.blockedBy;
-  if (!blockedBy || installClearsHold(update)) return null;
-  const allowed = confirmedRestartAllowed(update);
-  const held = updateHoldMessage(blockedBy, update.installsByItself);
-  return {
-    alert: !allowed,
-    title: allowed ? "Restart postponed" : "Update needs attention",
-    text:
-      allowed && !isConfirmedBrowserBlock(blockedBy)
-        ? `The last restart did not begin. ${held} You can try again.`
-        : held,
-  };
-}
-
-/** A button that is absent here is not drawn. */
-export function sheetButtons(
-  snapshot: WindowSnapshot,
-  recoveryMode: boolean,
-): Readonly<{
-  dismiss?: Readonly<{ label: string }> | undefined;
-  skip?: Button;
-  later?: Button;
-  download?: Button;
-  restart?: Button;
-  /** The sheet may be closed here without touching the update. */
-  localDismiss: boolean;
-}> {
-  const update = snapshot.update;
-  const intent = snapshot.intents.update;
-  const disabled =
-    snapshot.status !== "current" ||
-    intent?.state === "pending" ||
-    intent?.state === "unknown";
-  const recovery = update.phase === "failed" && update.recoveryRequired;
-  const release =
-    !recoveryMode && (update.phase === "available" || update.phase === "ready");
-  const localDismiss =
-    !release ||
-    disabled ||
-    ((update.phase === "available" || update.phase === "ready") &&
-      update.deferred);
-  const dismiss =
-    localDismiss && update.phase !== "applying"
-      ? {
-          label: recoveryMode
-            ? recovery
-              ? "Cancel"
-              : "Done"
-            : update.phase === "idle"
-              ? "Done"
-              : update.phase === "failed" || update.phase === "unavailable"
-                ? "Dismiss"
-                : "Continue working",
-        }
-      : undefined;
-  if (
-    recoveryMode ||
-    (update.phase !== "available" && update.phase !== "ready")
-  )
-    return { dismiss, localDismiss };
-  const later = { disabled: disabled || update.deferred || !update.offer };
-  return update.phase === "available"
-    ? {
-        dismiss,
-        localDismiss,
-        skip: { disabled: disabled || !update.offer },
-        later,
-        download: { disabled: disabled || !update.offer },
-      }
-    : {
-        dismiss,
-        localDismiss,
-        later: { disabled: disabled || !update.offer },
-        restart: { disabled: disabled || !confirmedRestartAllowed(update) },
-      };
+export function recoveryDismiss(update: InstalledUpdateView): string {
+  return update.phase === "failed" && update.recoveryRequired
+    ? "Cancel"
+    : "Done";
 }

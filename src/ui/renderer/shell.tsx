@@ -755,11 +755,8 @@ export function Shell() {
       {state.overlay === "search" && (
         <Search snapshot={state} facade={facade} />
       )}{" "}
-      {state.overlay === "update" && (
-        <Update snapshot={state} facade={facade} />
-      )}{" "}
       {state.overlay === "update-recovery" && (
-        <Update snapshot={state} facade={facade} recoveryMode />
+        <Update snapshot={state} facade={facade} />
       )}{" "}
       {state.overlay === "unresolved-actions" && (
         <Overlay

@@ -11,11 +11,12 @@ import {
   InstalledUpdateViewSchema,
 } from "../../src/modules/release/contract/installed";
 import { bootstrap, fixture, deferred } from "./fixture";
+import { confirmedRestartAllowed } from "../../apps/desktop/renderer/release/update/model";
 
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
-// DOM-only notice/sheet fixtures: no host dispatch, browser layout or live updater proof.
+// DOM-only notice fixtures: no host dispatch, browser layout or live updater proof.
 HTMLDialogElement.prototype.showModal = function () {
   this.open = true;
 };
@@ -77,138 +78,9 @@ function button(host: Element, label: string): HTMLButtonElement {
   if (!found) throw new Error(`BUTTON_MISSING:${label}`);
   return found;
 }
-it.each([
-  ["UPDATE_ROLLED_BACK", false, true],
-  ["UPDATE_SOURCE_IDENTITY_UNCONFIRMED", false, false],
-  ["UPDATE_HELPER_EXITED", false, false],
-  ["UPDATE_DOWNLOAD_FAILED", false, false],
-  ["UPDATE_ADOPTION_TREE_MISMATCH", false, false],
-  ["UPDATE_HANDOFF_UNKNOWN", true, false],
-  ["UPDATE_ROLLED_BACK", true, false],
-] as const)(
-  "reserves health reassurance for verified rollback: %s, recoveryRequired=%s",
-  async (code, recoveryRequired, verified) => {
-    const { host, c, f } = await mount({
-      phase: "failed",
-      code,
-      recoveryRequired,
-    });
-    await act(async () => c.overlay("update"));
-    const dialog = host.querySelector("dialog")!;
-    const status = dialog.querySelector('[role="status"]')!.textContent;
-    if (verified)
-      expect(status).toBe(
-        `The update didn't finish. Farol ${bootstrap().build.version} is still installed and works.`,
-      );
-    else {
-      expect(status).not.toContain("still installed and works");
-      expect(status).toContain(
-        code === "UPDATE_ADOPTION_TREE_MISMATCH"
-          ? "doesn’t match its published release"
-          : recoveryRequired
-            ? "needs recovery"
-            : "The update did not finish",
-      );
-    }
-    const destination = c.getSnapshot().destination;
-    if (recoveryRequired) {
-      expect(button(dialog, "Unresolved actions").disabled).toBe(false);
-      await act(async () => button(dialog, "Unresolved actions").click());
-      expect(c.getSnapshot().overlay).toBe("unresolved-actions");
-      expect(c.getSnapshot().destination).toBe(destination);
-      expect(
-        host.querySelector('dialog[aria-label="Unresolved actions"]')
-          ?.textContent,
-      ).toContain(code);
-    } else {
-      await act(async () => button(dialog, "Dismiss").click());
-      await act(async () => button(host, "Settings").click());
-      expect(c.getSnapshot().destination).toMatchObject({
-        area: "settings",
-        page: "general",
-      });
-    }
-    expect(button(host, "Save support file…").disabled).toBe(false);
-    expect(c.getSnapshot().update).toMatchObject({ code, recoveryRequired });
-    expect(f.api.installedUpdate).not.toHaveBeenCalled();
-  },
-);
-it.each(["available", "ready"] as const)(
-  "uses one atomic automatic update choice in the %s sheet and preserves an unknown save",
-  async (phase) => {
-    const legacy: InstalledUpdateView = {
-      ...(phase === "ready" ? { phase, blockedBy: null } : { phase }),
-      offer: "offer-a",
-      version: available.version,
-      deferred: false,
-      automaticUpdatePreference: { status: "confirmed", enabled: true },
-      installOnQuitPreference: {
-        status: "confirmed",
-        scope: "install-on-normal-quit",
-        enabled: true,
-      },
-    };
-    const { host, c, f } = await mount(legacy);
-    await act(async () =>
-      host.querySelector<HTMLButtonElement>(".rail .update-action")!.click(),
-    );
-    const checkbox = () =>
-      host.querySelector<HTMLInputElement>('dialog input[type="checkbox"]')!;
-    expect(host.querySelectorAll('dialog input[type="checkbox"]')).toHaveLength(
-      1,
-    );
-    expect(checkbox().closest("label")?.textContent).toContain(
-      "Automatically install updates",
-    );
-    expect(checkbox().checked).toBe(false);
-    expect(host.textContent).toContain(
-      "Download and install updates when idle.",
-    );
-    expect(host.textContent).not.toContain(
-      "Install downloaded updates when I quit Farol",
-    );
-    expect(host.textContent).not.toContain(
-      "Automatic downloads do not grant permission",
-    );
-    expect(f.api.installedUpdate).not.toHaveBeenCalled();
-    const waiting = deferred<unknown>();
-    vi.mocked(f.api.installedUpdate).mockReturnValueOnce(waiting.promise);
-    await act(async () => {
-      checkbox().click();
-      checkbox().click();
-    });
-    expect(checkbox().disabled).toBe(true);
-    expect(f.api.installedUpdate).toHaveBeenCalledExactlyOnceWith({
-      kind: "set-automatic-update-preference",
-      enabled: true,
-      scope: "download-and-install",
-    });
-    await act(async () => waiting.reject(new Error("reply lost")));
-    const original = c.getSnapshot().intents["update-automatic-downloads"];
-    expect(original?.state).toBe("unknown");
-    await act(async () => {
-      c.overlay("none");
-      f.emit("update", legacy);
-    });
-    await act(async () =>
-      host.querySelector<HTMLButtonElement>(".rail .update-action")!.click(),
-    );
-    expect(checkbox().disabled).toBe(true);
-    expect(host.querySelector("dialog")?.textContent).toContain(
-      "Do not repeat this change",
-    );
-    expect(host.querySelector("dialog")?.textContent).not.toContain(
-      "Diagnostics",
-    );
-    expect(c.getSnapshot().intents["update-automatic-downloads"]).toBe(
-      original,
-    );
-    expect(button(host, "Remind Me Later").disabled).toBe(false);
-  },
-);
 
-it("never grants automatic updating in a Dev sheet", async () => {
-  const { host, f } = await mount(
+it("never grants automatic updating in a Dev window", async () => {
+  const { c, f } = await mount(
     {
       phase: "available",
       offer: "offer-a",
@@ -218,15 +90,7 @@ it("never grants automatic updating in a Dev sheet", async () => {
     },
     "dev",
   );
-  await act(async () =>
-    host.querySelector<HTMLButtonElement>(".rail .update-action")!.click(),
-  );
-  const checkbox = host.querySelector<HTMLInputElement>(
-    'dialog input[type="checkbox"]',
-  )!;
-  expect(checkbox.disabled).toBe(true);
-  expect(checkbox.checked).toBe(false);
-  await act(async () => checkbox.click());
+  expect((await c.setAutomaticDownloads(true)).state).toBe("refused");
   expect(f.api.installedUpdate).not.toHaveBeenCalled();
 });
 
@@ -247,7 +111,7 @@ it.each([
     notice: { key: "failure:first", seen: false, blockedBy: null },
   },
 ] satisfies InstalledUpdateView[])(
-  "dismisses only the quiet %j notice and retains rail/sheet and release truth",
+  "dismisses only the quiet %j notice and retains the rail and release truth",
   async (view) => {
     const { host, c, f } = await mount(view);
     expect(host.querySelector('[aria-label="Update notice"]')).not.toBeNull();
@@ -266,17 +130,6 @@ it.each([
       kind: "notice-seen",
       noticeKey: view.notice!.key,
     });
-    await act(async () =>
-      host.querySelector<HTMLButtonElement>(".rail .update-action")!.click(),
-    );
-    expect(host.querySelector("dialog h2")?.textContent).toBe(
-      view.phase === "available"
-        ? "Update available"
-        : view.phase === "ready"
-          ? "Ready to install"
-          : "The update did not finish",
-    );
-    expect(f.api.installedUpdate).toHaveBeenCalledTimes(1);
   },
 );
 it("describes a network request failure without implying which update step failed", async () => {
@@ -289,17 +142,6 @@ it("describes a network request failure without implying which update step faile
   const notice = host.querySelector('[aria-label="Update notice"]');
   expect(notice?.textContent).toContain("Update network request failed");
   expect(notice?.textContent).toContain("couldn't get update data from GitHub");
-});
-it("viewing the sheet acknowledges the exact notice once under StrictMode without an update operation", async () => {
-  const { host, c, f } = await mount();
-  vi.mocked(f.api.installedUpdate).mockResolvedValue(withSeen(available));
-  await act(async () => button(host, "View update").click());
-  expect(host.querySelector("dialog h2")?.textContent).toBe("Update available");
-  expect(c.getSnapshot().update).toEqual(withSeen(available));
-  expect(f.api.installedUpdate).toHaveBeenCalledExactlyOnceWith({
-    kind: "notice-seen",
-    noticeKey: available.notice!.key,
-  });
 });
 it("reopened windows hide a seen version while a newer version and failure each surface again", async () => {
   const { host, f } = await mount(withSeen(available));
@@ -359,8 +201,8 @@ it("lost notice replies stay unknown and cannot be retried or used to release an
     offer: "offer-a",
   });
 });
-it("a known notice preference refusal remains retained without adding technical warnings to the update dialog", async () => {
-  const { host, f } = await mount();
+it("a known notice preference refusal remains retained without holding the download", async () => {
+  const { host, c, f } = await mount();
   vi.mocked(f.api.installedUpdate).mockResolvedValue({
     ...available,
     notice: {
@@ -370,20 +212,12 @@ it("a known notice preference refusal remains retained without adding technical 
   });
   await act(async () => button(host, "Dismiss update notice").click());
   expect(host.querySelector('[aria-label="Update notice"]')).toBeNull();
-  await act(async () =>
-    host.querySelector<HTMLButtonElement>(".rail .update-action")!.click(),
-  );
-  expect(host.querySelector("dialog")?.textContent).not.toContain(
-    "Saved update notices could not be confirmed",
-  );
-  expect(host.querySelector("dialog")?.textContent).not.toContain(
-    "Update actions retain their separate safety checks",
-  );
-  expect(host.querySelector("dialog")?.textContent).not.toContain(
-    "Update actions are paused",
-  );
-  expect(button(host, "Download Update").disabled).toBe(false);
+  expect(c.getSnapshot().intents["update-notice"]?.state).toBe("refused");
   expect(f.api.installedUpdate).toHaveBeenCalledTimes(1);
+  vi.mocked(f.api.installedUpdate).mockResolvedValue({ phase: "downloading" });
+  await act(async () =>
+    expect((await c.update("download", "offer-a")).state).toBe("applied"),
+  );
 });
 it("acknowledging a notice never clears an unknown update intention even after a fresh status event", async () => {
   const { host, c, f } = await mount();
@@ -422,7 +256,7 @@ it("a late acknowledgement reply cannot overwrite a newer update event", async (
     host.querySelector('[aria-label="Update notice"]')?.textContent,
   ).toContain("0.2.1");
 });
-it("unknown release state remains inspectable and cannot be acknowledged", async () => {
+it("unknown release state stays and cannot be acknowledged", async () => {
   const failed: InstalledUpdateView = {
     phase: "failed",
     code: "UPDATE_HANDOFF_UNKNOWN",
@@ -433,13 +267,6 @@ it("unknown release state remains inspectable and cannot be acknowledged", async
   expect(button(host, "Dismiss update notice").disabled).toBe(false);
   await act(async () => button(host, "Dismiss update notice").click());
   expect(host.querySelector('[aria-label="Update notice"]')).toBeNull();
-  await act(async () =>
-    host.querySelector<HTMLButtonElement>(".rail .update-action")!.click(),
-  );
-  expect(host.querySelector("dialog")?.textContent).not.toContain(
-    "UPDATE_HANDOFF_UNKNOWN",
-  );
-  expect(button(host, "Unresolved actions").disabled).toBe(false);
   expect(c.getSnapshot().update).toMatchObject({
     code: "UPDATE_HANDOFF_UNKNOWN",
   });
@@ -516,19 +343,7 @@ it.each([
   expect(notice.textContent).not.toContain("Ready to install");
   expect(notice.textContent).not.toContain("Do not retry this update action");
   expect(button(notice, "Dismiss update notice").disabled).toBe(false);
-  await act(async () => button(notice, "View update").click());
-  expect(host.querySelector("dialog")?.textContent).toContain(
-    "close open ChatGPT sessions and interrupt work",
-  );
-  expect(button(host, "Install and Relaunch").disabled).toBe(false);
-  // Looking at the sheet may mark the notice seen; it installs nothing.
-  expect(
-    vi
-      .mocked(f.api.installedUpdate)
-      .mock.calls.filter(
-        ([command]) => (command as { kind: string }).kind !== "notice-seen",
-      ),
-  ).toEqual([]);
+  expect(f.api.installedUpdate).not.toHaveBeenCalled();
 });
 it("notice contracts reject unbound or malformed commands and metadata", () => {
   expect(
@@ -576,27 +391,12 @@ it("offers one manual admission check for a ready update despite a separate save
       blockedBy: "UPDATE_NOTICE_OUTCOME_UNKNOWN",
     },
   };
-  const { host, c, f } = await mount(ready);
-  await act(async () => button(host, "View update").click());
-  expect(button(host, "Install and Relaunch").disabled).toBe(false);
-  expect(host.querySelector("dialog")?.textContent).not.toContain(
-    "Update needs attention",
-  );
-  expect(host.querySelector("dialog")?.textContent).not.toContain(
-    "Saved update notices could not be confirmed",
-  );
-  expect(host.querySelector(".update-actions")?.textContent).not.toContain(
-    "Unresolved actions",
-  );
-  expect(host.querySelector("dialog")?.textContent).toContain(
-    "Restart postponed",
-  );
-  expect(c.getSnapshot().update).toEqual(ready);
+  const { c, f } = await mount(ready);
   vi.mocked(f.api.installedUpdate).mockResolvedValue({
     phase: "applying",
     version: ready.version,
   });
-  await act(async () => button(host, "Install and Relaunch").click());
+  await act(async () => c.update("restart-confirmed", ready.version));
   expect(f.api.installedUpdate).toHaveBeenCalledExactlyOnceWith({
     kind: "restart-confirmed",
     version: ready.version,
@@ -627,7 +427,7 @@ it("retains separate admission and notice reasons without rewriting the destinat
   expect(c.getSnapshot().update).toEqual(ready);
 });
 
-it("keeps confirmation available with truthful feedback when its fresh admission remains busy", async () => {
+it("keeps confirmation available when its fresh admission remains busy", async () => {
   const ready: InstalledUpdateView = {
     phase: "ready",
     offer: "offer-a",
@@ -636,36 +436,28 @@ it("keeps confirmation available with truthful feedback when its fresh admission
     blockedBy: null,
     notice: { ...available.notice!, seen: true },
   };
-  const { host, c, f } = await mount(ready);
-  await act(async () => c.overlay("update"));
+  const { c, f } = await mount(ready);
   vi.mocked(f.api.installedUpdate).mockResolvedValue({
     ...ready,
     deferred: true,
     blockedBy: "UPDATE_WORK_PENDING",
   });
-  await act(async () => button(host, "Install and Relaunch").click());
+  await act(async () => c.update("restart-confirmed", ready.version));
   expect(f.api.installedUpdate).toHaveBeenCalledExactlyOnceWith({
     kind: "restart-confirmed",
     version: ready.version,
   });
-  const dialog = host.querySelector("dialog")!;
-  expect(dialog.textContent).toContain("Restart postponed");
-  expect(dialog.textContent).toContain("The last restart did not begin");
-  expect(dialog.textContent).toContain(
-    "Farol could not confirm that other work",
-  );
-  expect(dialog.textContent).not.toContain("installs it by itself");
-  expect(button(dialog, "Install and Relaunch").disabled).toBe(false);
-  expect(dialog.querySelector(".update-actions")?.textContent).not.toContain(
-    "Unresolved actions",
-  );
-  expect(c.getSnapshot().update.phase).toBe("ready");
+  expect(c.getSnapshot().update).toMatchObject({
+    phase: "ready",
+    blockedBy: "UPDATE_WORK_PENDING",
+  });
+  expect(confirmedRestartAllowed(c.getSnapshot().update)).toBe(true);
 });
 
 it.each([true, false])(
   "says the update installs by itself only when the updater does: %s",
   async (installsByItself) => {
-    const { host, c } = await mount({
+    const { host } = await mount({
       phase: "ready",
       offer: "offer-a",
       version: available.version,
@@ -678,11 +470,5 @@ it.each([true, false])(
     expect(notice.textContent?.includes("installs it by itself")).toBe(
       installsByItself,
     );
-    await act(async () => c.overlay("update"));
-    expect(
-      host
-        .querySelector("dialog")!
-        .textContent?.includes("installs it by itself"),
-    ).toBe(installsByItself);
   },
 );

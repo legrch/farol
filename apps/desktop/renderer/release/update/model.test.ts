@@ -9,10 +9,8 @@ import {
   panelHold,
   panelSentence,
   panelTitle,
-  sheetButtons,
-  sheetIssue,
-  sheetSentence,
-  sheetTitle,
+  recoveryDismiss,
+  recoverySentence,
 } from "./model";
 
 const offered = { version: "1.0.0", deferred: false, offer: "owner.1" };
@@ -55,45 +53,22 @@ const sheet = (update: InstalledUpdateView): WindowSnapshot => ({
   status: "current",
   update,
 });
-const drawn = (buttons: object) =>
-  Object.keys(buttons).filter((key) => key !== "localDismiss");
+const drawn = (buttons: object) => Object.keys(buttons);
 
-// Per phase: the panel's title, sentence and buttons, then the sheet's.
+// Per phase: the panel's title, sentence and buttons.
 it.each([
   [
     "idle",
     "Farol Updates",
     "Update availability has not been checked.",
     ["check"],
-    "Update status",
-    "Update availability has not been checked.",
-    ["dismiss"],
   ],
-  [
-    "checked",
-    "You’re up to date",
-    null,
-    ["check"],
-    "You’re up to date",
-    null,
-    ["dismiss"],
-  ],
-  [
-    "checking",
-    "Checking for updates",
-    null,
-    ["check"],
-    "Checking for updates",
-    "Checking for updates…",
-    ["dismiss"],
-  ],
+  ["checked", "You’re up to date", null, ["check"]],
+  ["checking", "Checking for updates", null, ["check"]],
   [
     "available",
     "A new version is available",
     "Farol 1.0.0 is available to download.",
-    ["skip", "later", "download"],
-    "Update available",
-    "Version 1.0.0 is available to download.",
     ["skip", "later", "download"],
   ],
   [
@@ -101,71 +76,38 @@ it.each([
     "Downloading update",
     "Downloading update in the background. Keep working.",
     [],
-    "Downloading update",
-    "Downloading update in the background. Keep working.",
-    ["dismiss"],
   ],
   [
     "ready",
     "Ready to install",
     "Farol 1.0.0 is ready to install.",
     ["later", "restart"],
-    "Ready to install",
-    "Version 1.0.0 is ready to install.",
-    ["later", "restart"],
   ],
-  [
-    "applying",
-    "Restarting to update",
-    null,
-    [],
-    "Restarting to update",
-    "Applying version 1.0.0…",
-    [],
-  ],
+  ["applying", "Restarting to update", null, []],
   [
     "failed",
     "The update did not finish",
     "The update did not finish. Check for updates to try again.",
     ["check"],
-    "The update did not finish",
-    "The update did not finish. Check for updates to try again.",
-    ["dismiss"],
   ],
   [
     "recovery",
     "The update did not finish",
     "The update result needs recovery. Farol checks it again the next time it starts.",
     ["check", "recovery"],
-    "The update did not finish",
-    "The update result needs recovery. Farol checks it again the next time it starts.",
-    ["dismiss"],
   ],
   [
     "unavailable",
     "Updates unavailable",
     "Update checks are available in an installed Farol.",
     ["check"],
-    "Updates unavailable",
-    "Farol cannot confirm update availability in this session.",
-    ["dismiss"],
   ],
-] as const)(
-  "shows %s in both views",
-  (name, title, sentence, buttons, heading, copy, actions) => {
-    const view = views[name];
-    expect(panelTitle(panel(view))).toBe(title);
-    expect(panelSentence(view)).toBe(sentence);
-    expect(drawn(panelButtons(panel(view)))).toEqual(buttons);
-    expect(sheetTitle(sheet(view), false)).toBe(heading);
-    expect(sheetSentence(sheet(view), false)).toBe(copy);
-    expect(
-      Object.entries(sheetButtons(sheet(view), false))
-        .filter(([key, value]) => key !== "localDismiss" && value)
-        .map(([key]) => key),
-    ).toEqual(actions);
-  },
-);
+] as const)("shows %s in the panel", (name, title, sentence, buttons) => {
+  const view = views[name];
+  expect(panelTitle(panel(view))).toBe(title);
+  expect(panelSentence(view)).toBe(sentence);
+  expect(drawn(panelButtons(panel(view)))).toEqual(buttons);
+});
 
 describe("the model", () => {
   it("says so where the panel has no projection", () => {
@@ -192,29 +134,18 @@ describe("the model", () => {
   it("shows a hold that installing does not clear", () => {
     const busy = { ...views.ready, blockedBy: "UPDATE_BROWSER_BUSY" };
     const draft = { ...views.ready, blockedBy: "UPDATE_BROWSER_DRAFT" };
-    const odd = { ...views.ready, blockedBy: "UPDATE_ODD" };
     expect(panelHold(busy)).toContain("ChatGPT response");
     expect(panelHold(draft)).toBeNull();
-    expect(sheetIssue(sheet(draft), false)).toBeNull();
-    expect(sheetIssue(sheet(busy), false)).toMatchObject({
-      alert: false,
-      title: "Restart postponed",
-    });
-    expect(sheetIssue(sheet(odd), false)).toMatchObject({
-      alert: true,
-      title: "Update needs attention",
-    });
-    expect(sheetIssue(sheet(busy), true)).toBeNull();
   });
 
-  it("only shows in recovery mode", () => {
-    expect(sheetTitle(sheet(views.recovery), true)).toBe("Update recovery");
-    expect(sheetSentence(sheet(views.ready), true)).toBe(
-      "No interrupted update needs recovery.",
-    );
-    expect(sheetButtons(sheet(views.recovery), true)).toEqual({
-      dismiss: { label: "Cancel" },
-      localDismiss: true,
-    });
+  it("says in the recovery sheet only what an unfinished install recorded", () => {
+    expect(recoverySentence(sheet(views.recovery))).toContain("needs recovery");
+    expect(recoveryDismiss(views.recovery)).toBe("Cancel");
+    for (const view of [views.ready, views.failed]) {
+      expect(recoverySentence(sheet(view))).toBe(
+        "No interrupted update needs recovery.",
+      );
+      expect(recoveryDismiss(view)).toBe("Done");
+    }
   });
 });

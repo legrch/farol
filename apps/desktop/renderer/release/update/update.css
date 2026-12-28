@@ -57,17 +57,6 @@
   margin: 0 0 6px;
   overflow-wrap: anywhere;
 }
-.update-sheet .update-release {
-  margin: 3px 0 20px;
-  font-size: 0.75rem;
-}
-.update-sheet .update-release summary {
-  color: var(--accent);
-  cursor: pointer;
-}
-.update-sheet .update-notes {
-  margin-top: 10px;
-}
 .automatic-update-choice {
   margin: 18px 0 0;
   padding: 12px 0 0;
@@ -105,17 +94,6 @@
   flex-shrink: 0;
   accent-color: var(--accent);
 }
-.automatic-update-choice p,
-.update-issue {
-  font-size: 0.75rem;
-  color: var(--muted);
-}
-.update-issue {
-  margin: 14px 0;
-}
-.update-issue p {
-  margin: 6px 0;
-}
 .update-actions {
   display: flex;
   flex-wrap: wrap;
@@ -144,9 +122,6 @@
   }
   .update-symbol {
     padding: 9px;
-  }
-  .update-actions .primary {
-    width: 100%;
   }
 }
 .update-notice {
