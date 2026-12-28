@@ -101,11 +101,11 @@ type SchemaRefusal struct{ Proof, Code string }
 
 // The schema proofs, as a refusal names them.
 const (
-	BaseProof      = "base"
-	HandoffProof   = "handoff"
-	FollowupProof  = "followup"
-	MessageProof   = "message"
-	InterruptProof = "interrupt"
+	baseProof      = "base"
+	handoffProof   = "handoff"
+	followupProof  = "followup"
+	messageProof   = "message"
+	interruptProof = "interrupt"
 )
 
 // Refused is nil where every proof stands.
@@ -113,7 +113,7 @@ func (p Probed) Refused() *SchemaRefusal {
 	for _, read := range []struct {
 		proof   string
 		witness Witness
-	}{{HandoffProof, p.Handoff}, {FollowupProof, p.Followup}, {MessageProof, p.Message}, {InterruptProof, p.Interrupt}} {
+	}{{handoffProof, p.Handoff}, {followupProof, p.Followup}, {messageProof, p.Message}, {interruptProof, p.Interrupt}} {
 		if read.witness.Code != "" {
 			return &SchemaRefusal{Proof: read.proof, Code: read.witness.Code}
 		}
@@ -127,7 +127,7 @@ func (f *Failure) Refused() *SchemaRefusal {
 	if f == nil || f.Code != Incompatible {
 		return nil
 	}
-	return &SchemaRefusal{Proof: BaseProof, Code: cmp.Or(f.Detail, f.Code)}
+	return &SchemaRefusal{Proof: baseProof, Code: cmp.Or(f.Detail, f.Code)}
 }
 
 // Selected is the Codex that the saved settings name, with its saved proof.

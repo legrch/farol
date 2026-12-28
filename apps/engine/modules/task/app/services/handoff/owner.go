@@ -23,9 +23,9 @@ type Owner struct {
 	ways capability.HandoffOwners
 }
 
-// NewOwner needs of d the Origin, Journal, Lifetime and Clock. Grants are never
+// newOwner needs of d the Origin, Journal, Lifetime and Clock. Grants are never
 // asked.
-func NewOwner(d Dependencies, ways capability.HandoffOwners) (*Owner, error) {
+func newOwner(d Dependencies, ways capability.HandoffOwners) (*Owner, error) {
 	if d.Origin == (codexdomain.ProfileOrigin{}) || d.Journal == nil || d.Lifetime == nil || d.Clock == nil || ways == nil {
 		return nil, task.ErrUnavailable
 	}

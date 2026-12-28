@@ -6,9 +6,9 @@ import "fmt"
 
 const (
 	MaxSteps       = 128
-	MaxEdges       = 1024
-	MaxIDBytes     = 128
-	MaxOutputBytes = 65536
+	maxEdges       = 1024
+	maxIDBytes     = 128
+	maxOutputBytes = 65536
 )
 
 type Capability string
@@ -70,7 +70,7 @@ func Capture(plan Plan) (Plan, error) {
 	}
 	edges := 0
 	for _, step := range plan.Steps {
-		if len(step.Dependencies) > MaxEdges-edges || len(step.Required) > 5 {
+		if len(step.Dependencies) > maxEdges-edges || len(step.Required) > 5 {
 			return Plan{}, fmt.Errorf("workflow: capture exceeds metadata bounds")
 		}
 		edges += len(step.Dependencies)
@@ -88,7 +88,7 @@ func Capture(plan Plan) (Plan, error) {
 
 // ID accepts short ASCII identity metadata, never prompts or transcripts.
 func ID(s string) bool {
-	if len(s) == 0 || len(s) > MaxIDBytes {
+	if len(s) == 0 || len(s) > maxIDBytes {
 		return false
 	}
 	for i := range s {
@@ -132,7 +132,7 @@ func Validate(plan Plan) error {
 			}
 			operations[operation] = true
 		}
-		if (step.Output.Kind != OutputText && step.Output.Kind != OutputJSON) || step.Output.MaxBytes <= 0 || step.Output.MaxBytes > MaxOutputBytes {
+		if (step.Output.Kind != OutputText && step.Output.Kind != OutputJSON) || step.Output.MaxBytes <= 0 || step.Output.MaxBytes > maxOutputBytes {
 			return fmt.Errorf("workflow: invalid output expectation for step %s", step.ID)
 		}
 		if len(step.Required) > 5 {
@@ -146,8 +146,8 @@ func Validate(plan Plan) error {
 			capabilities[capability] = true
 		}
 		edges += len(step.Dependencies)
-		if edges > MaxEdges {
-			return fmt.Errorf("workflow: dependency count exceeds %d", MaxEdges)
+		if edges > maxEdges {
+			return fmt.Errorf("workflow: dependency count exceeds %d", maxEdges)
 		}
 	}
 	for _, step := range plan.Steps {

@@ -59,12 +59,12 @@ func TestRefusedNamesTheFirstProofThatRefused(t *testing.T) {
 		want   *SchemaRefusal
 	}{
 		"none":      {func(p *Probed) { p.Interrupt = p.Message }, nil},
-		"interrupt": {func(*Probed) {}, &SchemaRefusal{InterruptProof, InterruptLacking}},
-		"message":   {func(p *Probed) { p.Message = lacks(MessageLacking) }, &SchemaRefusal{MessageProof, MessageLacking}},
+		"interrupt": {func(*Probed) {}, &SchemaRefusal{interruptProof, InterruptLacking}},
+		"message":   {func(p *Probed) { p.Message = lacks(MessageLacking) }, &SchemaRefusal{messageProof, MessageLacking}},
 		"followup": {func(p *Probed) { p.Followup, p.Message = lacks(FollowupLacking), lacks(MessageLacking) },
-			&SchemaRefusal{FollowupProof, FollowupLacking}},
+			&SchemaRefusal{followupProof, FollowupLacking}},
 		"handoff": {func(p *Probed) { p.Handoff, p.Followup = lacks(TaskSourceUnconfirmed), lacks(FollowupLacking) },
-			&SchemaRefusal{HandoffProof, TaskSourceUnconfirmed}},
+			&SchemaRefusal{handoffProof, TaskSourceUnconfirmed}},
 		// A control that nobody asked for refused nothing.
 		"no control asked": {func(p *Probed) { p.Message, p.Interrupt = Witness{}, Witness{} }, nil},
 	} {
@@ -74,10 +74,10 @@ func TestRefusedNamesTheFirstProofThatRefused(t *testing.T) {
 			t.Errorf("%s: %+v", name, got)
 		}
 	}
-	if got := (&Failure{Code: Incompatible, Detail: CompactionLacking, Version: "1.0.0"}).Refused(); got == nil || *got != (SchemaRefusal{BaseProof, CompactionLacking}) {
+	if got := (&Failure{Code: Incompatible, Detail: CompactionLacking, Version: "1.0.0"}).Refused(); got == nil || *got != (SchemaRefusal{baseProof, CompactionLacking}) {
 		t.Error("the baseline", got)
 	}
-	if got := (&Failure{Code: Incompatible}).Refused(); got == nil || *got != (SchemaRefusal{BaseProof, Incompatible}) {
+	if got := (&Failure{Code: Incompatible}).Refused(); got == nil || *got != (SchemaRefusal{baseProof, Incompatible}) {
 		t.Error("a baseline without its check", got)
 	}
 	for _, code := range []string{CandidateStale, ProbeFailed, SelectionInvalid, ExecutableUnsafe} {

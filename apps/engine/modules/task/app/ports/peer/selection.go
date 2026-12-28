@@ -26,5 +26,5 @@ type SelectedLease struct {
 	Current  func(context.Context) error
 }
 
-// SelectedAdmission admits one read under the lease of its socket.
-type SelectedAdmission func(context.Context) (SelectedLease, error)
+// selectedAdmission admits one read under the lease of its socket.
+type selectedAdmission func(context.Context) (SelectedLease, error)

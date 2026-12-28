@@ -59,8 +59,8 @@ func TestProtocolFailuresAreStickyAndNeverRetainCompletion(t *testing.T) {
 		"null-denials":       fixtureInit + strings.Replace(fixtureResult, `"permission_denials":[]`, `"permission_denials":null`, 1),
 		"nil-denial":         fixtureInit + strings.Replace(fixtureResult, `"permission_denials":[]`, `"permission_denials":[null]`, 1),
 		"unknown-success":    fixtureInit + strings.Replace(fixtureResult, "success", "not_success", 1),
-		"oversized-stream":   strings.Repeat("x", StreamLimit+1),
-		"oversized-result":   fixtureInit + strings.Replace(fixtureResult, "fixture final", strings.Repeat("x", ResultLimit+1), 1),
+		"oversized-stream":   strings.Repeat("x", streamLimit+1),
+		"oversized-result":   fixtureInit + strings.Replace(fixtureResult, "fixture final", strings.Repeat("x", resultLimit+1), 1),
 		"nul":                fixtureInit + "\x00\n",
 		"invalid-utf8":       fixtureInit + string([]byte{0xff, '\n'}),
 	}

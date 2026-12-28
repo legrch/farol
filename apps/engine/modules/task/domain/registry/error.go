@@ -8,7 +8,7 @@ import "errors"
 var (
 	ErrCapacity  = errors.New("TASK_CAPACITY_REACHED")
 	ErrDuplicate = errors.New("LIVE_TASK_IDENTITY_DUPLICATE")
-	ErrOccupied  = errors.New("LIVE_TASK_REGISTRY_NOT_EMPTY")
+	errOccupied  = errors.New("LIVE_TASK_REGISTRY_NOT_EMPTY")
 	ErrValue     = errors.New("live task value is not storable")
 	ErrRevision  = errors.New("live task revision is exhausted")
 	ErrMissing   = errors.New("TASK_NOT_FOUND")

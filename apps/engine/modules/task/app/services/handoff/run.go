@@ -125,7 +125,7 @@ func NewRun(d RunDependencies) *Run {
 			if err != nil {
 				return nil, err
 			}
-			return NewOwner(parts, d.Ways)
+			return newOwner(parts, d.Ways)
 		})
 	}
 	return r

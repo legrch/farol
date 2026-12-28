@@ -32,9 +32,9 @@ type Budget struct {
 	Available            map[Capability]bool
 }
 
-// ValidateOutcomes rejects corrupt or foreign progress before scheduling. An
+// validateOutcomes rejects corrupt or foreign progress before scheduling. An
 // absent map entry is Waiting; an explicitly recorded entry needs a known state.
-func ValidateOutcomes(plan Plan, outcomes map[string]Outcome) error {
+func validateOutcomes(plan Plan, outcomes map[string]Outcome) error {
 	if err := Validate(plan); err != nil {
 		return err
 	}
@@ -54,7 +54,7 @@ func ValidateOutcomes(plan Plan, outcomes map[string]Outcome) error {
 // effects. Ambiguous execution occupies capacity until original observation
 // resolves it, and is never selected again. Approval holds occupy no capacity.
 func Ready(plan Plan, outcomes map[string]Outcome, budget Budget) []string {
-	if budget.Slots <= 0 || budget.Paused || budget.ParentClosed || ValidateOutcomes(plan, outcomes) != nil {
+	if budget.Slots <= 0 || budget.Paused || budget.ParentClosed || validateOutcomes(plan, outcomes) != nil {
 		return nil
 	}
 	remaining := budget.Slots
@@ -102,7 +102,7 @@ type StepProgress struct {
 }
 
 func Project(plan Plan, outcomes map[string]Outcome) ([]StepProgress, error) {
-	if err := ValidateOutcomes(plan, outcomes); err != nil {
+	if err := validateOutcomes(plan, outcomes); err != nil {
 		return nil, err
 	}
 	progress := make([]StepProgress, 0, len(plan.Steps))

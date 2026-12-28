@@ -73,7 +73,7 @@ func (e *engine) switchedOff() *engine {
 
 func (e *engine) owner(ways capability.HandoffOwners) *Owner {
 	e.t.Helper()
-	o, err := NewOwner(e.d, ways)
+	o, err := newOwner(e.d, ways)
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -161,7 +161,7 @@ func TestAnOwnersStopTakenByAnotherCallBetweenItsWaysIsHeld(t *testing.T) {
 	d := e.d
 	lifetime := &contested{HandoffLifetime: e.d.Lifetime}
 	d.Lifetime = lifetime
-	o, err := NewOwner(d, (&ownerWay{e: e}).stopsOnly())
+	o, err := newOwner(d, (&ownerWay{e: e}).stopsOnly())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -341,7 +341,7 @@ func TestTheOwnersListPutsWorkFirstThenTheLastHeardOf(t *testing.T) {
 	}
 	d := e.d
 	d.Journal = listed{rows: rows}
-	o, err := NewOwner(d, &ownerWay{e: e})
+	o, err := newOwner(d, &ownerWay{e: e})
 	if err != nil {
 		t.Fatal(err)
 	}

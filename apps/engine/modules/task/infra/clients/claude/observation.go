@@ -129,7 +129,7 @@ func (h *Host) read(ctx context.Context, progress func(task.Reference) error) er
 }
 
 func hostRange(q peer.ClaudeRead, r peer.ClaudeObservation) bool {
-	if r.Handle != q.Handle || len(r.Stdout) > StreamLimit || len(r.Stderr) > StreamLimit || r.StdoutNext != q.StdoutOffset+uint64(len(r.Stdout)) || r.StderrNext != q.StderrOffset+uint64(len(r.Stderr)) || r.StdoutNext > r.StdoutBytes || r.StderrNext > r.StderrBytes || r.StdoutBytes > 4<<20 || r.StderrBytes > (4<<20)-r.StdoutBytes {
+	if r.Handle != q.Handle || len(r.Stdout) > streamLimit || len(r.Stderr) > streamLimit || r.StdoutNext != q.StdoutOffset+uint64(len(r.Stdout)) || r.StderrNext != q.StderrOffset+uint64(len(r.Stderr)) || r.StdoutNext > r.StdoutBytes || r.StderrNext > r.StderrBytes || r.StdoutBytes > 4<<20 || r.StderrBytes > (4<<20)-r.StdoutBytes {
 		return false
 	}
 	if r.State != "running" && r.State != "terminal" && r.State != "unknown" || r.RootState != "running" && r.RootState != "exited" {

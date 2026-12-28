@@ -9,10 +9,10 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
 
-const MaxCatalogueBytes = 1 << 20
-const CatalogueInvalid = "TASK_MODEL_CATALOGUE_INVALID"
+const maxCatalogueBytes = 1 << 20
+const catalogueInvalid = "TASK_MODEL_CATALOGUE_INVALID"
 const CatalogueUnavailable = "TASK_MODEL_CATALOGUE_UNAVAILABLE"
-const CatalogueConfigUnavailable = "TASK_MODEL_CONFIG_UNAVAILABLE"
+const catalogueConfigUnavailable = "TASK_MODEL_CONFIG_UNAVAILABLE"
 
 type CatalogueFailure struct{ Code string }
 
@@ -60,15 +60,15 @@ func (s *Service) Describe(_ context.Context, query DescribeQuery) (*DescribeRes
 	if s == nil || s.decoder == nil || s.catalogue == nil {
 		return nil, &CatalogueFailure{Code: CatalogueUnavailable}
 	}
-	if !taskName(harness) || len(catalogueJSON) > MaxCatalogueBytes {
-		return nil, &CatalogueFailure{Code: CatalogueInvalid}
+	if !taskName(harness) || len(catalogueJSON) > maxCatalogueBytes {
+		return nil, &CatalogueFailure{Code: catalogueInvalid}
 	}
 	catalogue, err := s.catalogue.DecodeCatalogue(append([]byte(nil), catalogueJSON...))
 	if err != nil || !validCatalogue(catalogue) {
-		return nil, &CatalogueFailure{Code: CatalogueInvalid}
+		return nil, &CatalogueFailure{Code: catalogueInvalid}
 	}
 	out := &DescribeResult{Harness: strings.Clone(harness), Catalogue: cloneCatalogue(catalogue), Configured: make([]ConfiguredModel, 0)}
-	configError := CatalogueConfigUnavailable
+	configError := catalogueConfigUnavailable
 	out.ConfigError = &configError
 	if len(configJSON) > MaxPolicyBytes {
 		return out, nil
