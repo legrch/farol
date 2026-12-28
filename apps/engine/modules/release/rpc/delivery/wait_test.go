@@ -14,6 +14,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	releasev1 "github.com/legrch/farol/gen/release/v1"
+	"github.com/legrch/farol/gen/release/v1/releasev1connect"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 func TestWaitTellsWhatMoved(t *testing.T) {
@@ -85,12 +88,35 @@ func TestAStateIsOneOfTheWire(t *testing.T) {
 		`{"state":"failed","stage":"transferring","receivedBytes":"7","code":"UPDATE_DISK_FULL","reason":"why","unknown":true,"retryAt":"1700"}`: {
 			State: work.Failed, Stage: work.Transferring, Received: 7, Failure: &delivery.Failure{Code: delivery.NoRoom, Reason: "why", RetryAt: 1700, Unknown: true},
 		},
+		// The exact bytes of a result, with what JSON for a page escapes.
+		`{"state":"done","result":{"handle":"/a\u003cb\u003e","downloadId":"` + digest[:32] + `"}}`: {State: work.Done, Result: &owner.DownloadResult{Handle: "/a<b>", ID: digest[:32]}},
+		// Text that is not valid is replaced.
+		`{"state":"failed","code":"UPDATE_DISK_FULL","reason":"a�","unknown":false}`: {State: work.Failed, Failure: &delivery.Failure{Code: delivery.NoRoom, Reason: "a\xff"}},
 	} {
-		got, err := json.Marshal(stateOf(at))
-		if err != nil || string(got) != want || wire.Validate("ReleaseDeliveryState", got) != nil {
-			t.Errorf("%s, %v, want %s", got, err, want)
+		if got := told(t, at); got != want {
+			t.Errorf("%s, want %s", got, want)
 		}
 	}
+}
+
+// standing is a service whose work is where a test says.
+type standing struct {
+	releasev1connect.DeliveryServiceHandler
+	at *work.WaitResult
+}
+
+func (s standing) Wait(context.Context, *releasev1.DeliveryWait) (*releasev1.DeliveryState, error) {
+	return stateOf(s.at), nil
+}
+
+// told is the answer of a wait, as the desktop gets it.
+func told(t *testing.T, at *work.WaitResult) string {
+	t.Helper()
+	out, err := methodsOf(t, standing{at: at})["release.delivery.wait"].Handle(t.Context(), envelope.Request{Body: json.RawMessage(`{"work":"w","deadlineMillis":"1"}`)})
+	if err != nil || out.Status != "ok" {
+		t.Fatal(out, err)
+	}
+	return string(out.Data)
 }
 
 func TestEveryResultIsWrittenInItsShape(t *testing.T) {
@@ -115,9 +141,9 @@ func TestEveryResultIsWrittenInItsShape(t *testing.T) {
 // What was done and cannot be told is no refusal: the start after it judges the disk.
 func TestAResultThatCannotBeWrittenIsUnknown(t *testing.T) {
 	for name, result := range map[string]any{"none": nil, "another": struct{}{}, "broken": &owner.SettleResult{Outcome: owner.Offered, Manifest: []byte("{")}} {
-		got, err := json.Marshal(stateOf(&work.WaitResult{State: work.Done, Result: result}))
-		if want := `{"state":"failed","code":"` + string(delivery.StagingUnknown) + `","unknown":true}`; err != nil || string(got) != want {
-			t.Errorf("%s: %s %v", name, got, err)
+		got := told(t, &work.WaitResult{State: work.Done, Result: result})
+		if want := `{"state":"failed","code":"` + string(delivery.StagingUnknown) + `","unknown":true}`; got != want {
+			t.Errorf("%s: %s", name, got)
 		}
 	}
 }

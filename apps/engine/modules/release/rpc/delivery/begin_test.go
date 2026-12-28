@@ -53,6 +53,13 @@ func TestAnUpdateIsBroughtIn(t *testing.T) {
 	}
 }
 
+func TestABeginAnswersTheNameOfItsWork(t *testing.T) {
+	d := newWorld().desktop(t)
+	if out := d.call("begin", map[string]any{"kind": "settle", "root": root, "body": starting}); out.Status != "ok" || string(out.Data) != `{"work":"w1"}` {
+		t.Errorf("%+v %s", out, out.Data)
+	}
+}
+
 func same(t *testing.T, got json.RawMessage, want string) bool {
 	t.Helper()
 	var a, b any

@@ -121,7 +121,7 @@ func TestCancelOfASweepEndsWithItsRequest(t *testing.T) {
 
 func TestCancelWithoutASweepAnswersAtOnce(t *testing.T) {
 	d := newWorld().desktop(t)
-	if out := d.call("cancel", map[string]any{"kind": "sweep"}); out.Status != "ok" {
+	if out := d.call("cancel", map[string]any{"kind": "sweep"}); out.Status != "ok" || string(out.Data) != "{}" {
 		t.Errorf("%+v", out)
 	}
 	if out := d.call("begin", map[string]any{"kind": "sweep", "root": root, "body": sweeping}); out.Code != "update_delivery_busy" {

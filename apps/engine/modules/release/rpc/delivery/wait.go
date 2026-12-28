@@ -4,35 +4,37 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 
 	owner "github.com/legrch/farol/apps/engine/modules/release/app/services/delivery"
 	"github.com/legrch/farol/apps/engine/modules/release/app/services/sweep"
 	"github.com/legrch/farol/apps/engine/modules/release/app/services/work"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/pkg/envelope"
+	releasev1 "github.com/legrch/farol/gen/release/v1"
 	"github.com/legrch/farol/pkg/exchange"
+	"github.com/legrch/farol/pkg/invocation"
 )
 
 var errResult = errors.New("release_delivery_result_unknown")
 
-// wait answers where the work is, at the latest at the deadline of the request.
-func (a *Adapter) wait(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
-	var body wire.ReleaseDeliveryWait
-	if envelope.DecodeBody(r, "ReleaseDeliveryWait", &body) != nil {
-		return envelope.InvalidRequest()
-	}
-	until, err := exchange.Deadline(envelope.Uint(body.DeadlineMillis))
+var waiting = invocation.Call[wire.ReleaseDeliveryWait, *releasev1.DeliveryState]{
+	Request: "ReleaseDeliveryWait", Response: "ReleaseDeliveryState", Ended: ended[wire.ReleaseDeliveryWait],
+}
+
+// Wait answers where the work is, at the latest at the deadline of the request.
+func (s *Server) Wait(ctx context.Context, in *releasev1.DeliveryWait) (*releasev1.DeliveryState, error) {
+	until, err := exchange.Deadline(in.GetDeadlineMillis())
 	if err != nil {
-		return envelope.InvalidRequest()
+		return nil, errRequest
 	}
 	ctx, cancel := context.WithDeadline(ctx, until)
 	defer cancel()
-	at, err := a.works.Wait(ctx, work.WaitQuery{Work: body.Work})
+	at, err := s.works.Wait(ctx, work.WaitQuery{Work: in.GetWork()})
 	if err != nil {
-		return refusal(err)
+		return nil, err
 	}
-	return answered(stateOf(at))
+	return stateOf(at), nil
 }
 
 // written is the JSON of a result in the shape of its kind.
@@ -66,7 +68,7 @@ func written(result any) (json.RawMessage, error) {
 
 // stateOf is where the work is. A result that cannot be written has failed: what
 // it left on disk is not known by its answer.
-func stateOf(at *work.WaitResult) wire.ReleaseDeliveryState {
+func stateOf(at *work.WaitResult) *releasev1.DeliveryState {
 	failure := at.Failure
 	var result json.RawMessage
 	if at.State == work.Done {
@@ -75,15 +77,18 @@ func stateOf(at *work.WaitResult) wire.ReleaseDeliveryState {
 			failure = delivery.Uncertain(delivery.StagingUnknown)
 		}
 	}
-	out := wire.ReleaseDeliveryState{State: string(at.State), Stage: some(string(at.Stage)), Result: result}
+	out := &releasev1.DeliveryState{State: string(at.State), Stage: some(string(at.Stage)), Result: result}
 	if at.Stage != "" {
-		out.ReceivedBytes = decimal(at.Received)
+		received := uint64(at.Received)
+		out.ReceivedBytes = &received
 	}
 	if failure != nil {
 		code := string(failure.Code)
-		out.State, out.Code, out.Reason, out.Unknown = string(work.Failed), &code, some(failure.Reason), &failure.Unknown
+		out.State, out.Code, out.Unknown = string(work.Failed), &code, &failure.Unknown
+		out.Reason = some(strings.ToValidUTF8(failure.Reason, "\uFFFD"))
 		if failure.RetryAt > 0 {
-			out.RetryAt = decimal(failure.RetryAt)
+			at := uint64(failure.RetryAt)
+			out.RetryAt = &at
 		}
 	}
 	return out

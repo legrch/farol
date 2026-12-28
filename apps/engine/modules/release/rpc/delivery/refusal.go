@@ -1,6 +1,7 @@
 package delivery
 
 import (
+	"context"
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/release/app/services/work"
@@ -25,6 +26,10 @@ func refusal(err error) (*envelope.Outcome, error) {
 	}
 	return nil, err
 }
+
+// ended answers a call that ended before the service was asked: nothing was done,
+// and the desktop reads it as unknown.
+func ended[Body any](*Body) error { return context.Canceled }
 
 func refused(code string) (*envelope.Outcome, error) {
 	return &envelope.Outcome{Status: "refused", Code: code}, nil

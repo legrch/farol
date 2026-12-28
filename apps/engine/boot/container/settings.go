@@ -373,6 +373,7 @@ func (r *nativeRuntime) typed() (map[string]envelope.Method, error) {
 		// A launch without a settings document has no owner of the key either.
 		bind.Custody(r.custody, state, claim),
 		bind.Folders(r.folders, state, r.folderAdmissions, claim),
+		bind.Delivery(r.delivery),
 		bind.Support(evidencerpc.Where(r.document != nil && r.support != nil, r.support), claim),
 	)
 }

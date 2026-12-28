@@ -8,7 +8,6 @@ package container
 import (
 	"context"
 	"errors"
-	"maps"
 	"os"
 	"time"
 
@@ -42,7 +41,6 @@ import (
 	slotcommand "github.com/legrch/farol/apps/engine/modules/release/command/slot"
 	updatercommand "github.com/legrch/farol/apps/engine/modules/release/command/updater"
 	imagect "github.com/legrch/farol/apps/engine/modules/release/contracts/image"
-	deliverydesktop "github.com/legrch/farol/apps/engine/modules/release/desktop/delivery"
 	updatedesktop "github.com/legrch/farol/apps/engine/modules/release/desktop/update"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/signature"
 	updaterdomain "github.com/legrch/farol/apps/engine/modules/release/domain/updater"
@@ -59,6 +57,7 @@ import (
 	updaternative "github.com/legrch/farol/apps/engine/modules/release/infra/native/updater"
 	verificationnative "github.com/legrch/farol/apps/engine/modules/release/infra/native/verification"
 	deliveryrepo "github.com/legrch/farol/apps/engine/modules/release/infra/repos/delivery"
+	deliveryrpc "github.com/legrch/farol/apps/engine/modules/release/rpc/delivery"
 	registryrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/registry"
 	"github.com/legrch/farol/pkg/assembly"
 	"github.com/legrch/farol/pkg/envelope"
@@ -75,10 +74,12 @@ type releaseArea struct {
 }
 
 // updateOwners is what serve keeps of updates from its first step on. helpers is
-// how the desktop launcher keeps an installer helper alive.
+// how the desktop launcher keeps an installer helper alive. updates and delivery,
+// the typed server of its work, are there together or not at all.
 type updateOwners struct {
-	updates *installedUpdates
-	helpers *desktoplauncher.Channel
+	updates  *installedUpdates
+	delivery *deliveryrpc.Server
+	helpers  *desktoplauncher.Channel
 }
 
 // inheritedOwners takes the launcher's pipes over before serve starts any child:
@@ -332,20 +333,18 @@ func composeDelivery(image interface {
 // work of the owner of what it brings in and of the one that removes the images of
 // earlier versions.
 type installedUpdates struct {
-	updater  *updatedesktop.Adapter
-	work     *worksvc.Service
-	delivery *deliverydesktop.Adapter
+	updater *updatedesktop.Adapter
+	work    *worksvc.Service
 }
 
-func (a *releaseArea) installed() *installedUpdates {
+func (a *releaseArea) installed() updateOwners {
 	works := worksvc.New(worksvc.Dependencies{Gate: updaternative.Gates{}.Gate(), Timers: updaternative.Clock{}, NewID: envelope.NewID})
-	return &installedUpdates{updater: a.updates(), work: works, delivery: deliverydesktop.New(works, a.delivery(), sweepsvc.New(sweepnative.New()))}
+	return updateOwners{helpers: a.helpers, updates: &installedUpdates{updater: a.updates(), work: works},
+		delivery: deliveryrpc.New(works, a.delivery(), sweepsvc.New(sweepnative.New()))}
 }
 
 func (u *installedUpdates) methods() map[string]envelope.Method {
-	all := u.updater.Methods()
-	maps.Copy(all, u.delivery.Methods())
-	return all
+	return u.updater.Methods()
 }
 
 // shutdown ends the updater first, so that it asks for nothing more, and then

@@ -3,7 +3,6 @@ package delivery
 import (
 	"encoding/json"
 	"path"
-	"strconv"
 	"strings"
 	"unicode"
 
@@ -12,7 +11,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
 )
 
@@ -78,17 +76,4 @@ func sweptOf(swept *sweep.NextResult) wire.ReleaseDeliverySwept {
 		out.Kept = append(out.Kept, strings.ToValidUTF8(line[:min(len(line), keptBytes)], ""))
 	}
 	return out
-}
-
-func decimal(value int64) *string {
-	text := strconv.FormatInt(value, 10)
-	return &text
-}
-
-func answered(value any) (*envelope.Outcome, error) {
-	data, err := json.Marshal(value)
-	if err != nil {
-		return nil, err
-	}
-	return &envelope.Outcome{Status: "ok", Data: data}, nil
 }

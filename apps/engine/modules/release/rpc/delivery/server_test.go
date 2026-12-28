@@ -11,6 +11,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/repo"
 	owner "github.com/legrch/farol/apps/engine/modules/release/app/services/delivery"
@@ -24,8 +25,11 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/release/domain/settled"
 	sweeprule "github.com/legrch/farol/apps/engine/modules/release/domain/sweep"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/gen/release/v1/releasev1connect"
 	"github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/invocation"
+	"github.com/legrch/netgex/rpc"
 )
 
 const root = "/profile/installed-updates"
@@ -159,8 +163,9 @@ func newWorld() *world {
 
 // desktop is the other end of the pipe.
 type desktop struct {
-	*Adapter
-	t *testing.T
+	*Server
+	t       *testing.T
+	methods map[string]envelope.Method
 	// begun counts the works that began.
 	sent, begun int
 }
@@ -168,12 +173,26 @@ type desktop struct {
 func (w *world) desktop(t *testing.T) *desktop {
 	t.Helper()
 	m, d := machine{}, &desktop{t: t}
-	d.Adapter = New(work.New(work.Dependencies{Gate: new(sync.Mutex), Timers: clock.System{},
+	d.Server = New(work.New(work.Dependencies{Gate: new(sync.Mutex), Timers: clock.System{},
 		NewID: func() (string, error) { d.begun++; return "w" + strconv.Itoa(d.begun), nil }}), owner.New(owner.Dependencies{
 		Search: w, Fresh: m, Archives: w, Packages: w, Records: m, Updates: restarts{}, Folders: m, Processes: m, Image: m, Clock: m,
 		ID: func() string { return strings.Repeat("c", 32) },
 	}), sweep.New(images{w: w}))
+	d.methods = methodsOf(t, d.Server)
 	return d
+}
+
+// methodsOf are the desktop methods over service, opened as boot does.
+func methodsOf(t *testing.T, service releasev1connect.DeliveryServiceHandler) map[string]envelope.Method {
+	t.Helper()
+	server := connect.NewServer()
+	releasev1connect.RegisterDeliveryServiceHandler(server, service)
+	opened, err := rpc.Bind(server, invocation.Name, releasev1connect.DeliveryServiceBeginProcedure,
+		releasev1connect.DeliveryServiceWaitProcedure, releasev1connect.DeliveryServiceCancelProcedure)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return Methods(opened)
 }
 
 // close ends the core.
@@ -193,7 +212,7 @@ func (d *desktop) call(method string, body any) *envelope.Outcome {
 	if method != "wait" {
 		r.OperationID = "o" + strconv.Itoa(d.sent)
 	}
-	out, err := d.Methods()["release.delivery."+method].Handle(d.t.Context(), r)
+	out, err := d.methods["release.delivery."+method].Handle(d.t.Context(), r)
 	if err != nil {
 		d.t.Fatal(method, err)
 	}
@@ -257,10 +276,63 @@ func failed(t *testing.T, state wire.ReleaseDeliveryState, code delivery.Code, u
 }
 
 func TestWhatWaitsRunsBesideTheReader(t *testing.T) {
-	for name, method := range newWorld().desktop(t).Methods() {
+	methods := newWorld().desktop(t).methods
+	if len(methods) != 3 {
+		t.Error(len(methods))
+	}
+	for name, method := range methods {
 		if method.Concurrent != (name != "release.delivery.begin") {
 			t.Errorf("%s: concurrent %v", name, method.Concurrent)
 		}
+	}
+}
+
+// A begin and a cancel name their operation, and a wait has none.
+func TestOnlyAnEffectNamesItsOperation(t *testing.T) {
+	d := newWorld().desktop(t)
+	for method, body := range map[string]string{
+		"begin":  `{"kind":"discard","root":"` + root + `","body":{"handle":"/h"}}`,
+		"cancel": `{}`,
+		"wait":   `{"work":"w1","deadlineMillis":"` + strconv.FormatInt(time.Now().Add(time.Second).UnixMilli(), 10) + `"}`,
+	} {
+		r := envelope.Request{Body: json.RawMessage(body)}
+		if method == "wait" {
+			r.OperationID = "o"
+		}
+		out, err := d.methods["release.delivery."+method].Handle(t.Context(), r)
+		if err != nil || out.Status != "refused" || out.Code != "invalid_ingress_request" || d.begun != 0 {
+			t.Error(method, out, err)
+		}
+	}
+}
+
+// A caller that left before its method began reached no owner. What the desktop then
+// knows is nothing, not a refusal.
+func TestACallerThatLeftReachesNoOwner(t *testing.T) {
+	d := newWorld().desktop(t)
+	left, leave := context.WithCancel(t.Context())
+	leave()
+	for _, request := range []struct{ method, body string }{
+		{"begin", `{"kind":"discard","root":"` + root + `","body":{"handle":"/h"}}`},
+		{"cancel", `{}`},
+		{"cancel", `{"kind":"sweep"}`},
+		{"wait", `{"work":"w1","deadlineMillis":"` + strconv.FormatInt(time.Now().Add(time.Second).UnixMilli(), 10) + `"}`},
+	} {
+		r := envelope.Request{Body: json.RawMessage(request.body)}
+		if request.method != "wait" {
+			r.OperationID = "o"
+		}
+		if out, err := d.methods["release.delivery."+request.method].Handle(left, r); out != nil || !errors.Is(err, context.Canceled) {
+			t.Error(request, out, err)
+		}
+	}
+	if d.begun != 0 {
+		t.Error("a work began")
+	}
+	// Neither cancel was heard.
+	d.found()
+	if state := d.do("sweep", sweeping); state.State != "done" {
+		t.Errorf("%+v", state)
 	}
 }
 

@@ -1,11 +1,18 @@
 package delivery
 
 import (
+	"context"
 	"errors"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/release/app/services/work"
 )
+
+func TestACallThatEndedBeforeItsMethodIsCancelled(t *testing.T) {
+	if err := ended(new(int)); !errors.Is(err, context.Canceled) {
+		t.Error(err)
+	}
+}
 
 func TestARefusalHasItsCodeAndAnyOtherErrorStays(t *testing.T) {
 	for want, err := range map[string]error{
