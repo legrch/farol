@@ -303,6 +303,8 @@ const scopes = [
 // The kits that move bytes between a peer and a module's adapter: the envelope of
 // a call, its framed server and the private socket. They know no application.
 const framedKits = new Set(["envelope", "server", "socket"]);
+// The kit of a call and its answer, whose Request only its server makes.
+const envelopeKit = "pkg/envelope";
 // The framed kit that asks a typed method. It alone reaches the call libraries,
 // and only the typed adapters and boot reach it.
 const callKit = "pkg/invocation";
@@ -1813,6 +1815,23 @@ function selected(tokens, alias) {
   return names;
 }
 
+// ADR-0007: whether a request of the envelope kit is made here: a value of it, a
+// new one or a variable. An adapter takes the request of its caller, and passing
+// that one on is no call of its own.
+function makesRequest(tokens, alias) {
+  return tokens.some(
+    (token, i) =>
+      token.kind === "identifier" &&
+      token.value === alias &&
+      tokens[i - 1]?.value !== "." &&
+      tokens[i + 1]?.value === "." &&
+      tokens[i + 2]?.value === "Request" &&
+      (tokens[i + 3]?.value === "{" ||
+        (tokens[i - 1]?.value === "(" && tokens[i - 2]?.value === "new") ||
+        tokens[i - 2]?.value === "var"),
+  );
+}
+
 function localRule(from, to, target, source) {
   // ADR-0005: only the composition root assembles.
   if (target === "pkg/assembly" && from.kind !== "boot")
@@ -2431,6 +2450,17 @@ export function checkGoArchitecture(root, options = {}) {
         (specifier === "C" || specifier.split("/")[0].includes("."))
       )
         add("GO_KIT_DEPENDENCY", file, specifier);
+      if (
+        zone.kind === "module" &&
+        inboundKinds.has(zone.layer) &&
+        specifier === `${modulePath}/${envelopeKit}` &&
+        (alias === "." || makesRequest(parsed.tokens, alias))
+      )
+        add(
+          "GO_INBOUND_CALL",
+          file,
+          "Makes an envelope.Request: ask a typed function, not a Method",
+        );
       if (
         zone.kind === "framed" &&
         specifier === `${modulePath}/gen/desktop/v1`
