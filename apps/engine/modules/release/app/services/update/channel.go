@@ -39,6 +39,19 @@ func (s *Service) Lose(context.Context, LoseCommand) (*LoseResult, error) {
 	return &LoseResult{}, nil
 }
 
+// Lose ends the channel of the updater, and admits no further open, also when none
+// came yet.
+func (l *Lifetime) Lose(ctx context.Context, command LoseCommand) (*LoseResult, error) {
+	l.mu.lock()
+	l.lost = true
+	service := l.service
+	l.mu.unlock()
+	if service == nil {
+		return &LoseResult{}, nil
+	}
+	return service.Lose(ctx, command)
+}
+
 // oldest is the outstanding effect issued first. The caller holds the gate.
 func (s *Service) oldest() uint64 {
 	var oldest uint64

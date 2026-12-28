@@ -11,6 +11,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	owner "github.com/legrch/farol/apps/engine/modules/release/app/services/update"
 	rules "github.com/legrch/farol/apps/engine/modules/release/domain/update"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -58,12 +59,13 @@ func (s *testTimers) all() []chan time.Time {
 }
 
 type fixture struct {
-	t       *testing.T
-	adapter *Adapter
-	methods map[string]envelope.Method
-	clock   *testClock
-	timers  *testTimers
-	// pipe is the context of the connection; hangUp ends it.
+	t *testing.T
+	// lifetime is the updater behind the methods.
+	lifetime *owner.Lifetime
+	methods  map[string]envelope.Method
+	clock    *testClock
+	timers   *testTimers
+	// pipe is the context of the connection; hangUp ends both.
 	pipe     context.Context
 	hangUp   context.CancelFunc
 	requests int
@@ -77,10 +79,33 @@ func (present) Available() bool { return true }
 
 func setup(t *testing.T) *fixture {
 	clock, timers := &testClock{now: 1_000}, &testTimers{}
-	adapter := New(Dependencies{Clock: clock, Timers: timers, Gate: &sync.Mutex{}, Keeper: present{}})
-	pipe, hangUp := context.WithCancel(context.Background())
-	t.Cleanup(hangUp)
-	return &fixture{t: t, adapter: adapter, methods: adapter.Methods(), clock: clock, timers: timers, pipe: pipe, hangUp: hangUp}
+	lifetime := owner.NewLifetime(owner.Dependencies{
+		Clock: clock, Timers: timers, Gate: &sync.Mutex{}, Keeper: present{}, NewID: envelope.NewID,
+	})
+	methods := New(lifetime).Methods()
+	pipe, end := context.WithCancel(context.Background())
+	t.Cleanup(end)
+	return &fixture{t: t, lifetime: lifetime, methods: methods, clock: clock, timers: timers, pipe: pipe, hangUp: func() {
+		// The server tells the methods and then ends what still runs.
+		for _, method := range methods {
+			if method.PeerGone != nil {
+				method.PeerGone()
+			}
+		}
+		end()
+	}}
+}
+
+// built reports whether an open made the updater.
+func (f *fixture) built() bool {
+	_, err := f.lifetime.Opened()
+	return err == nil
+}
+
+// shutdown is the end of the core.
+func (f *fixture) shutdown() error {
+	_, err := f.lifetime.Shutdown(context.Background(), owner.ShutdownCommand{})
+	return err
 }
 
 // bubble runs one test under simulated time and ends it as the core does, which
@@ -90,7 +115,7 @@ func bubble(t *testing.T, run func(*fixture)) {
 	synctest.Test(t, func(t *testing.T) {
 		f := setup(t)
 		defer func() {
-			_ = f.adapter.Shutdown()
+			_ = f.shutdown()
 			f.hangUp()
 			synctest.Wait()
 		}()
@@ -374,7 +399,7 @@ func bodies() map[string]map[string]any {
 }
 
 func TestOneMethodForEachOfTheService(t *testing.T) {
-	methods := New(Dependencies{}).Methods()
+	methods := New(nil).Methods()
 	declared := []string{}
 	for _, name := range wire.MethodNames() {
 		if short, ok := strings.CutPrefix(name, "release.update."); ok {
@@ -405,7 +430,7 @@ func TestEveryMethodBeforeOpenIsRefusedAndRunsNothing(t *testing.T) {
 				is(t, f.call("release.update."+name, bodies()[name]), "refused", "update_not_open")
 			}
 		}
-		if f.adapter.current() != nil || len(f.timers.all()) != 0 {
+		if f.built() || len(f.timers.all()) != 0 {
 			t.Fatal("something was built")
 		}
 	})
@@ -436,7 +461,7 @@ func TestARequestOfAnotherShapeIsRefused(t *testing.T) {
 				}
 			}
 		}
-		if f.adapter.current() != nil {
+		if f.built() {
 			t.Fatal("a refused open built the service")
 		}
 	})

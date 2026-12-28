@@ -49,7 +49,7 @@ func TestACloseThatIsGivenUpIsAskedAgain(t *testing.T) {
 		is(t, f.reply(write, map[string]any{"result": "confirmed", "enabled": true, "scope": "install-on-normal-quit"}), "ok", "")
 		is(t, f.perform(second, nil), "ok", "")
 		decode[wire.ReleaseUpdatePreference](t, result(t, written))
-		if err := f.adapter.Shutdown(); err != nil {
+		if err := f.shutdown(); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -64,7 +64,7 @@ func TestShutdownWithAWriteOutIsNotClean(t *testing.T) {
 		f.take(rules.WriteQuitPreference)
 		closing := f.command("close")
 		started := time.Now()
-		if err := f.adapter.Shutdown(); err != errUnconfirmed {
+		if err := f.shutdown(); err != errUnconfirmed {
 			t.Fatal("reported", err)
 		}
 		if time.Since(started) != 0 {
@@ -73,7 +73,7 @@ func TestShutdownWithAWriteOutIsNotClean(t *testing.T) {
 		is(t, result(t, closing), "unknown", "update_close_unconfirmed")
 		decode[wire.ReleaseUpdatePreference](t, result(t, written))
 		// Again, and after it, the same.
-		if err := f.adapter.Shutdown(); err != errUnconfirmed {
+		if err := f.shutdown(); err != errUnconfirmed {
 			t.Fatal("reported", err)
 		}
 		is(t, f.call("release.update.open", deadlined(map[string]any{"ports": ported()})), "unavailable", "update_unavailable")
@@ -90,7 +90,7 @@ func TestShutdownWithADownloadOutOrQueuedIsClean(t *testing.T) {
 				f.answer(rules.Publish, doneBody)
 				f.take(rules.Transfer)
 			}
-			if err := f.adapter.Shutdown(); err != nil {
+			if err := f.shutdown(); err != nil {
 				t.Fatal(taken, err)
 			}
 			is(t, result(t, download), "ok", "")
@@ -106,7 +106,7 @@ func TestShutdownWithADownloadOutOrQueuedIsClean(t *testing.T) {
 func TestShutdownDuringOpen(t *testing.T) {
 	bubble(t, func(f *fixture) {
 		open := f.start("release.update.open", deadlined(map[string]any{"ports": ported()}))
-		if err := f.adapter.Shutdown(); err != nil {
+		if err := f.shutdown(); err != nil {
 			t.Fatal(err)
 		}
 		synctest.Wait()

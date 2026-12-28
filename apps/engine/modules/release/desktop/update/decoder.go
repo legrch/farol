@@ -69,7 +69,7 @@ func refusal(code, recovery, retryAt *string, others bool) (rules.Answer, bool) 
 	if code == nil || recovery == nil || end > maximumBytes || others {
 		return nil, false
 	}
-	if !accepted(*code) {
+	if !rules.Refusable(*code) {
 		return rules.Lost{}, true
 	}
 	return rules.Refused{Code: *code, Recovery: requirements[*recovery], RetryAt: int64(end)}, true
@@ -109,7 +109,7 @@ func recovery(raw json.RawMessage) (rules.Answer, bool) {
 			out.Retained, out.Package = true, admitted(*body.Restored.Package)
 		}
 		if by := body.Restored.BlockedBy; by != nil {
-			if !out.Retained || !accepted(*by) {
+			if !out.Retained || !rules.Refusable(*by) {
 				return nil, false
 			}
 			out.BlockedBy = *by
@@ -181,7 +181,7 @@ func handoff(raw json.RawMessage) (rules.Answer, bool) {
 		return lost(body.Result, body.Code != nil)
 	case body.Code == nil:
 		return nil, false
-	case !accepted(*body.Code):
+	case !rules.Refusable(*body.Code):
 		return rules.Lost{}, true
 	}
 	return rules.Handoff{Status: rules.HandoffStatus(body.Result), Code: *body.Code}, true
@@ -195,7 +195,7 @@ func notice(raw json.RawMessage) (rules.Answer, bool) {
 	switch {
 	case body.Result != "notice" || body.Notice == nil:
 		return lost(body.Result, body.Notice != nil)
-	case body.Notice.BlockedBy != nil && !accepted(*body.Notice.BlockedBy):
+	case body.Notice.BlockedBy != nil && !rules.Refusable(*body.Notice.BlockedBy):
 		return rules.Lost{}, true
 	}
 	return rules.Notice{Key: body.Notice.Key, Seen: body.Notice.Seen, BlockedBy: value(body.Notice.BlockedBy)}, true
@@ -220,7 +220,7 @@ func choice(raw json.RawMessage, fenced rules.PreferenceStatus) (rules.Answer, b
 		return lost(body.Result, body.Enabled != nil || body.Scope != nil || body.Code != nil)
 	case body.Code == nil:
 		return nil, false
-	case !accepted(*body.Code):
+	case !rules.Refusable(*body.Code):
 		return rules.Lost{}, true
 	}
 	return out, true

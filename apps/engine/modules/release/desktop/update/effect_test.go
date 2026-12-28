@@ -118,12 +118,9 @@ func TestThreeEffectsCanBeOutAtOnce(t *testing.T) {
 func TestAnEffectThatCannotBeSentEndsTheChannel(t *testing.T) {
 	bubble(t, func(f *fixture) {
 		f.opened(ported())
-		outcome, err := f.adapter.hand("request", rules.Effect{ID: 7, Kind: rules.MarkSeen, Key: strings.Repeat("k", 769)})
+		outcome, err := New(f.lifetime).hand("request", rules.Effect{ID: 7, Kind: rules.MarkSeen, Key: strings.Repeat("k", 769)})
 		if err != nil || outcome.Status != "unavailable" || !f.state().Lost {
 			t.Fatal(outcome, err)
-		}
-		if _, held := f.adapter.kindOf(7); held {
-			t.Fatal("an unsent effect can be answered")
 		}
 	})
 }

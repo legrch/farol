@@ -142,7 +142,7 @@ func TestAnEffectAnsweredBeforeItsBoundStartsNoOwner(t *testing.T) {
 	f.started(rules.Restored{})
 	f.described()
 	f.timers.created = func() {
-		f.service.Answer(context.Background(), AnswerCommand{Effect: f.service.oldest(), Answer: rules.Notice{Key: "noticed"}})
+		f.service.Answer(context.Background(), AnswerCommand{Effect: f.service.oldest(), Kind: rules.DescribeNotice, Answer: rules.Notice{Key: "noticed"}})
 	}
 	f.take(rules.DescribeNotice)
 	select {

@@ -50,6 +50,21 @@ func (s *Service) Next(ctx context.Context, _ NextCommand) (*NextResult, error) 
 	}
 }
 
+// Next is that of the opened updater. The desktop asks beside its open, so it
+// waits for the open until ctx ends. One that is there is seen even when ctx has
+// ended as well.
+func (l *Lifetime) Next(ctx context.Context, command NextCommand) (*NextResult, error) {
+	select {
+	case <-l.opened:
+	case <-ctx.Done():
+	}
+	service, err := l.Opened()
+	if err != nil {
+		return nil, err
+	}
+	return service.Next(ctx, command)
+}
+
 // take hands out the oldest effect that still may leave. The hand-out is an input
 // of its own, so it reads the clock and asks the rules under the same gate.
 func (s *Service) take(ctx context.Context) (rules.Effect, bool, error) {
@@ -92,13 +107,15 @@ func (s *Service) unkept(ctx context.Context, effect rules.Effect) bool {
 		return false
 	}
 	// Refused only once the channel is lost, which the next look finds.
-	_, _ = s.Answer(ctx, AnswerCommand{Effect: effect.ID, Answer: rules.Handoff{Status: rules.Blocked, Code: helperUnkept}})
+	_, _ = s.Answer(ctx, AnswerCommand{Effect: effect.ID, Kind: effect.Kind, Answer: rules.Handoff{Status: rules.Blocked, Code: helperUnkept}})
 	return true
 }
 
-// AnswerCommand answers one effect the consumer took.
+// AnswerCommand answers one effect the consumer took. Kind is what the consumer
+// took it for, and Answer is nil when what it said is no answer of that kind.
 type AnswerCommand struct {
 	Effect uint64
+	Kind   rules.EffectKind
 	Answer rules.Answer
 }
 
@@ -112,10 +129,12 @@ func (s *Service) Answer(_ context.Context, command AnswerCommand) (*AnswerResul
 	now := s.read()
 	s.gate.Lock()
 	defer s.gate.Unlock()
-	if !s.issued[command.Effect].taken {
+	held := s.issued[command.Effect]
+	if !held.taken {
 		return &AnswerResult{Rejection: rules.NotOutstanding}, nil
 	}
-	if _, expired := command.Answer.(rules.Expired); expired {
+	// The effect stays outstanding and can still be answered.
+	if _, expired := command.Answer.(rules.Expired); expired || command.Answer == nil || held.kind != command.Kind {
 		return &AnswerResult{Rejection: rules.Mismatched}, nil
 	}
 	return &AnswerResult{Rejection: s.reduce(now, rules.Reply{Effect: command.Effect, Answer: command.Answer})}, nil

@@ -143,11 +143,11 @@ func (f *fixture) desktop(random *rand.Rand, taken *atomic.Int64, seen *coverage
 				}})
 			}
 			if random.IntN(10) == 0 {
-				f.service.Answer(ctx, AnswerCommand{Effect: effect.ID, Answer: rules.Expired{}})
+				f.service.Answer(ctx, AnswerCommand{Effect: effect.ID, Kind: effect.Kind, Answer: rules.Expired{}})
 			}
 			answer := plausible(random, effect)
-			f.service.Answer(ctx, AnswerCommand{Effect: effect.ID, Answer: answer})
-			result, _ := f.service.Answer(ctx, AnswerCommand{Effect: effect.ID, Answer: answer})
+			f.service.Answer(ctx, AnswerCommand{Effect: effect.ID, Kind: effect.Kind, Answer: answer})
+			result, _ := f.service.Answer(ctx, AnswerCommand{Effect: effect.ID, Kind: effect.Kind, Answer: answer})
 			if result.Rejection != rules.NotOutstanding {
 				f.t.Errorf("second answer of %s: %d", effect.Kind, result.Rejection)
 			}

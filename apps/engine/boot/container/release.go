@@ -32,6 +32,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/release/app/services/recovery"
 	"github.com/legrch/farol/apps/engine/modules/release/app/services/search"
 	sweepsvc "github.com/legrch/farol/apps/engine/modules/release/app/services/sweep"
+	updatesvc "github.com/legrch/farol/apps/engine/modules/release/app/services/update"
 	updaterapp "github.com/legrch/farol/apps/engine/modules/release/app/services/updater"
 	"github.com/legrch/farol/apps/engine/modules/release/app/services/verify"
 	"github.com/legrch/farol/apps/engine/modules/release/app/services/wait"
@@ -67,7 +68,7 @@ import (
 // from.
 type releaseArea struct {
 	updaterService assembly.Once[*updaterapp.Service]
-	updateAdapter  assembly.Once[*updatedesktop.Adapter]
+	installedOnce  assembly.Once[*updatesvc.Lifetime]
 	bringing       assembly.Once[*deliverysvc.Service]
 	// helpers is the launcher's side of a helper's life; only serve has one.
 	helpers *desktoplauncher.Channel
@@ -230,11 +231,11 @@ func (a *releaseArea) images() *imagect.Contract {
 	return imagect.New(imagesvc.New(treenative.Measurer{}))
 }
 
-// updates is the installed updater's methods on serve. Its service is built when
-// the desktop opens it, so this opens and starts nothing.
-func (a *releaseArea) updates() *updatedesktop.Adapter {
-	return a.updateAdapter.Get(func() *updatedesktop.Adapter {
-		return updatedesktop.New(updatedesktop.Dependencies{Clock: updaternative.Clock{}, Timers: updaternative.Clock{}, Gate: updaternative.Gates{}.Gate(), Keeper: a.helpers})
+// updates is the installed updater on serve. It is built when the desktop opens it,
+// so this opens and starts nothing.
+func (a *releaseArea) updates() *updatesvc.Lifetime {
+	return a.installedOnce.Get(func() *updatesvc.Lifetime {
+		return updatesvc.NewLifetime(updatesvc.Dependencies{Clock: updaternative.Clock{}, Timers: updaternative.Clock{}, Gate: updaternative.Gates{}.Gate(), Keeper: a.helpers, NewID: envelope.NewID})
 	})
 }
 
@@ -333,7 +334,7 @@ func composeDelivery(image interface {
 // work of the owner of what it brings in and of the one that removes the images of
 // earlier versions.
 type installedUpdates struct {
-	updater *updatedesktop.Adapter
+	updater *updatesvc.Lifetime
 	work    *worksvc.Service
 }
 
@@ -344,14 +345,14 @@ func (a *releaseArea) installed() updateOwners {
 }
 
 func (u *installedUpdates) methods() map[string]envelope.Method {
-	return u.updater.Methods()
+	return updatedesktop.New(u.updater).Methods()
 }
 
 // shutdown ends the updater first, so that it asks for nothing more, and then
 // stops what was being brought in: no child of it outlives the core but an
 // installer helper, which goes on.
 func (u *installedUpdates) shutdown() error {
-	ended := u.updater.Shutdown()
+	_, ended := u.updater.Shutdown(context.Background(), updatesvc.ShutdownCommand{})
 	_, err := u.work.Close(context.Background(), worksvc.CloseCommand{})
 	return errors.Join(ended, err)
 }

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	rules "github.com/legrch/farol/apps/engine/modules/release/domain/update"
@@ -392,4 +393,53 @@ func TestAnObservationNeverOvertakesAnotherPublication(t *testing.T) {
 	if !slices.Equal(shown, []int64{20, 20, 40}) {
 		t.Fatal(shown)
 	}
+}
+
+// What does not fit the effect leaves it outstanding, and what was never taken is
+// asked about first.
+func TestAnAnswerOfAnotherKindLeavesTheEffect(t *testing.T) {
+	f := setup(t, rules.Ports{})
+	p := f.call(f.initialize)
+	send := func(effect uint64, kind rules.EffectKind, answer rules.Answer, want rules.Rejection) {
+		t.Helper()
+		result, err := f.service.Answer(t.Context(), AnswerCommand{Effect: effect, Kind: kind, Answer: answer})
+		if err != nil || result.Rejection != want {
+			t.Fatalf("%s %v: %+v %v, want %d", kind, answer, result, err, want)
+		}
+	}
+	// Issued, and not taken yet.
+	send(1, rules.Discover, nil, rules.NotOutstanding)
+	effect := f.take(rules.RecoverRetained)
+	send(effect.ID+1, rules.RecoverRetained, nil, rules.NotOutstanding)
+	send(effect.ID, rules.Discover, rules.Lost{}, rules.Mismatched)
+	send(effect.ID, rules.Discover, rules.Restored{}, rules.Mismatched)
+	send(effect.ID, rules.RecoverRetained, nil, rules.Mismatched)
+	if !p.running() {
+		t.Fatal("a refused answer ended the command")
+	}
+	send(effect.ID, rules.RecoverRetained, rules.Restored{}, rules.Applied)
+	send(effect.ID, rules.RecoverRetained, nil, rules.NotOutstanding)
+	p.succeeds()
+}
+
+func TestTheConsumerWaitsForAnOpen(t *testing.T) {
+	alive(t, func(t *testing.T, s *stand) {
+		waiting, leave := context.WithTimeout(t.Context(), time.Second)
+		defer leave()
+		if _, err := s.Next(waiting, NextCommand{}); !errors.Is(err, ErrNotOpen) {
+			t.Fatal(err)
+		}
+		taken := make(chan rules.Effect, 1)
+		go func() { taken <- s.take(rules.RecoverRetained) }()
+		synctest.Wait()
+		if len(taken) != 0 {
+			t.Fatal("something was handed out before an open")
+		}
+		s.open(t.Context(), rules.Ports{})
+		s.answer(<-taken, rules.Restored{})
+		// An open that is there is seen also by a consumer that has gone.
+		if _, err := s.Next(gaveUp(t.Context()), NextCommand{}); !errors.Is(err, context.Canceled) {
+			t.Error(err)
+		}
+	})
 }

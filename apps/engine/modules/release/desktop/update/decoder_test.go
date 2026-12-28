@@ -927,7 +927,7 @@ func legacyView(fields map[string]any) map[string]any {
 
 // observe records the state the adapter shows whenever it changed.
 func (r *replay) observe() {
-	if r.tape == nil || r.f.adapter.current() == nil {
+	if r.tape == nil || !r.f.built() {
 		return
 	}
 	state := r.tape.ref(r.f.t, legacyView(plain(r.f.t, r.f.state())))
@@ -964,7 +964,7 @@ func (p *tape) send(r *replay, step map[string]any, name string, body map[string
 // unasked is whether the driver sends a Quit without asking the host what it
 // can install: Go is busy or not yet initialized, so it cannot apply.
 func (p *tape) unasked(r *replay) bool {
-	busy := r.f.adapter.current() == nil || r.f.state().Initializing
+	busy := !r.f.built() || r.f.state().Initializing
 	for _, kind := range []rules.EffectKind{
 		rules.WriteAutomatic, rules.WriteQuitPreference, rules.RecoverRetained, rules.Discover, rules.Transfer,
 		rules.Import, rules.Retain, rules.SkipBuild, rules.DeferBuild, rules.Apply,

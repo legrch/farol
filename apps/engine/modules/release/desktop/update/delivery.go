@@ -21,32 +21,24 @@ func (a *Adapter) answer() envelope.Method {
 		if !effect(r, "ReleaseUpdateAnswer", &body) {
 			return envelope.InvalidRequest()
 		}
-		service := a.current()
-		if service == nil {
-			return notOpen()
+		service, err := a.lifetime.Opened()
+		if err != nil {
+			return failed(err)
 		}
-		id := envelope.Uint(body.Effect)
-		kind, found := a.kindOf(id)
-		if !found {
-			return refused(codeNotOutstanding)
-		}
-		if string(kind) != body.Kind {
-			return refused(codeMismatched)
-		}
+		kind := rules.EffectKind(body.Kind)
+		// A body that is no answer of its kind is none at all.
 		answer, ok := decodeAnswer(kind, body.Body)
 		if !ok {
-			return refused(codeMismatched)
+			answer = nil
 		}
-		result, err := service.Answer(ctx, owner.AnswerCommand{Effect: id, Answer: answer})
+		result, err := service.Answer(ctx, owner.AnswerCommand{Effect: envelope.Uint(body.Effect), Kind: kind, Answer: answer})
 		if err != nil {
 			return failed(err)
 		}
 		switch result.Rejection {
 		case rules.Applied:
-			a.forget(id)
 			return empty()
 		case rules.NotOutstanding:
-			a.forget(id)
 			return refused(codeNotOutstanding)
 		}
 		return refused(codeMismatched)
@@ -65,9 +57,9 @@ func (a *Adapter) progress() envelope.Method {
 		if !ok {
 			return envelope.InvalidRequest()
 		}
-		service := a.current()
-		if service == nil {
-			return notOpen()
+		service, err := a.lifetime.Opened()
+		if err != nil {
+			return failed(err)
 		}
 		result, err := service.Progress(ctx, owner.ProgressCommand{Effect: envelope.Uint(body.Effect), Progress: observed})
 		if err != nil {

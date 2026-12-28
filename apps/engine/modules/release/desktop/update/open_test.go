@@ -12,14 +12,14 @@ import (
 func TestOpenMakesTheOneServiceOfTheLifetime(t *testing.T) {
 	bubble(t, func(f *fixture) {
 		open := f.start("release.update.open", deadlined(map[string]any{"ports": ported("notice")}))
-		service := f.adapter.current()
+		service, _ := f.lifetime.Opened()
 		// The same ports again answer what there is, without waiting.
 		again := decode[wire.ReleaseUpdateState](t, f.call("release.update.open", deadlined(map[string]any{"ports": ported("notice")})))
-		if !again.Initializing || f.adapter.current() != service {
+		if !again.Initializing {
 			t.Fatalf("%+v", again)
 		}
 		is(t, f.call("release.update.open", deadlined(map[string]any{"ports": ported()})), "refused", "update_ports_mismatch")
-		if f.adapter.current() != service {
+		if same, _ := f.lifetime.Opened(); service == nil || same != service {
 			t.Fatal("another service")
 		}
 		f.answer(rules.RecoverRetained, nothing)
@@ -49,7 +49,7 @@ func TestNothingRunsBeforeOpen(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := setup(t)
 		f.hangUp()
-		if err := f.adapter.Shutdown(); err != nil || len(f.timers.all()) != 0 || f.adapter.current() != nil {
+		if err := f.shutdown(); err != nil || len(f.timers.all()) != 0 || f.built() {
 			t.Fatal(err)
 		}
 		is(t, f.call("release.update.open", deadlined(map[string]any{"ports": every()})), "unavailable", "update_unavailable")

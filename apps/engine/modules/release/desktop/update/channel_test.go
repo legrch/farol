@@ -57,7 +57,7 @@ func TestALostPipeWithADownloadOut(t *testing.T) {
 		}
 		is(t, f.reply(transfer, staged), "refused", "update_effect_not_outstanding")
 		is(t, f.call("release.update.progress", map[string]any{"effect": value(transfer.Effect), "stage": "verifying"}), "refused", "update_effect_not_outstanding")
-		if err := f.adapter.Shutdown(); err != nil {
+		if err := f.shutdown(); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -73,7 +73,7 @@ func TestALostPipeWithAWriteOut(t *testing.T) {
 		gone(t, written)
 		f.lostChannel()
 		is(t, f.call("release.update.close", deadlined(nil)), "unknown", "update_close_unconfirmed")
-		if err := f.adapter.Shutdown(); !errors.Is(err, errUnconfirmed) {
+		if err := f.shutdown(); !errors.Is(err, errUnconfirmed) {
 			t.Fatal("reported clean", err)
 		}
 	})
@@ -89,7 +89,7 @@ func TestALostPipeWithSomethingQueued(t *testing.T) {
 		gone(t, written)
 		f.lostChannel()
 		is(t, f.call("release.update.close", deadlined(nil)), "ok", "")
-		if err := f.adapter.Shutdown(); err != nil {
+		if err := f.shutdown(); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -124,9 +124,6 @@ func TestAnUndeliveredEffectEndsTheChannel(t *testing.T) {
 		reply(poll(), false)
 		is(t, result(t, check), "ok", "")
 		f.lostChannel()
-		if _, kept := f.adapter.carried[request.RequestID]; kept {
-			t.Fatal("an answered request is retained")
-		}
 	})
 }
 
@@ -249,7 +246,7 @@ func TestAWaitingCommandLeavesThePipeReaderFree(t *testing.T) {
 		if state := f.state(); !state.Lost {
 			t.Fatalf("Lose was not called: %+v", state)
 		}
-		if err := f.adapter.Shutdown(); err != nil {
+		if err := f.shutdown(); err != nil {
 			t.Fatal(err)
 		}
 	})
