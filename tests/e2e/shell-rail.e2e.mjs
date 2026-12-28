@@ -210,6 +210,8 @@ try {
           "apps/desktop/renderer/chat/archive/archive.css",
           "apps/desktop/renderer/computer/activity/activity.css",
           "apps/desktop/renderer/computer/folder/folder.css",
+          "apps/desktop/renderer/computer/connection/connection.css",
+          "apps/desktop/renderer/computer/check/check.css",
         ].map((p) => fs.readFile(p, "utf8")),
       )
     ).join("\n"),

@@ -167,11 +167,6 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "apps/desktop/renderer/connection-presentation.ts",
-      "detail": "File name is not one lowercase word: connection-presentation"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "apps/desktop/renderer/native-refusal.ts",
       "detail": "File name is not one lowercase word: native-refusal"
     },
@@ -624,11 +619,6 @@
       "code": "TS_TEST_MISSING",
       "file": "apps/desktop/go-core-quit-closers.ts",
       "detail": "File with behavior has no co-located test: go-core-quit-closers.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/renderer/connection-presentation.ts",
-      "detail": "File with behavior has no co-located test: connection-presentation.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",

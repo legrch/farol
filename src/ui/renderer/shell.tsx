@@ -1,4 +1,4 @@
-import { ConnectionTestButton } from "../../../apps/desktop/renderer/probe";
+import { ConnectionTestButton } from "../../../apps/desktop/renderer/computer/check/probe";
 import { fullCheckNotSent } from "../../../apps/desktop/renderer/fullcheck";
 import { ChatBrowser } from "../../../apps/desktop/renderer/browser";
 import { PageNoticeBar } from "../../../apps/desktop/renderer/notice";
@@ -16,7 +16,7 @@ import { PanelBoundary } from "./boundary";
 import { Settings, useSetupIntents } from "./settings";
 import type { WindowSnapshot } from "./contract";
 import { unresolvedActions } from "../../../apps/desktop/renderer/actions";
-import { connectionPresentation } from "../../../apps/desktop/renderer/connection-presentation";
+import { connectionPresentation } from "../../../apps/desktop/renderer/computer/connection/model";
 import { TaskEditor } from "./task";
 import { Home } from "./home";
 import { DeepTestPrompt } from "./deep";

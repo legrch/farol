@@ -4,10 +4,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ProductSettingsSchema,
   type ProductConfigurationCommand,
-} from "../../../src/pkg/product-settings/contract";
-import type { RendererFacade } from "../../../src/ui/renderer/contract";
-import { AddToChatGPT } from "./connect";
-import type { Actions, PageProps } from "./page";
+} from "../../../../../src/pkg/product-settings/contract";
+import type { RendererFacade } from "../../../../../src/ui/renderer/contract";
+import { AddToChatGPT } from "./check";
+import type { Actions, PageProps } from "../../page";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 

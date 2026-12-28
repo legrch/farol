@@ -845,23 +845,6 @@ kbd {
   gap: 6px;
   margin: 14px 0;
 }
-/* Credential inputs use the form width instead of their intrinsic width. */
-.connection-credentials .setting-row {
-  display: grid;
-  grid-template-columns: minmax(7rem, 0.25fr) minmax(0, 1fr);
-}
-.connection-credentials .field {
-  width: 100%;
-  min-width: 0;
-  box-sizing: border-box;
-  margin: 0;
-}
-@media (max-width: 720px) {
-  .connection-credentials .setting-row {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 6px;
-  }
-}
 /* Saved connection actions keep their own spacing at normal window widths. */
 .settings-group[aria-label="This Mac connection"] > button + button {
   margin-inline-start: 8px;
@@ -1559,20 +1542,6 @@ kbd {
     display: none;
   }
 }
-
-.connection-test-control {
-  position: relative;
-  flex: none;
-}
-.connection-test-control[data-toolbar] {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.connection-test-menu-trigger {
-  min-width: 30px;
-  padding-inline: 8px;
-}
 .sheet.connection-tests-menu {
   inset: 54px 16px auto auto;
   margin: 0;
@@ -1587,32 +1556,6 @@ kbd {
 .connection-tests-menu .sheet-content > button {
   width: 100%;
   text-align: left;
-}
-.connection-test-control[data-toolbar] .connection-test-feedback {
-  position: static;
-  width: 230px;
-  max-width: 22vw;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-  font-size: 0.6875rem;
-  line-height: 1.2;
-  overflow-wrap: anywhere;
-}
-.connection-test-feedback {
-  position: absolute;
-  right: 0;
-  top: calc(100% + 8px);
-  width: 300px;
-  max-width: calc(100vw - 24px);
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface, white);
-  box-shadow: 0 4px 12px #0002;
-  font-size: 0.75rem;
-  z-index: 5;
 }
 body.native-updates-document {
   overflow: auto;
