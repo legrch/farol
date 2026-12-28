@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { OperationMetadataSchema } from "../../apps/desktop/renderer/operations-contract";
+import { OperationMetadataSchema } from "../../apps/desktop/ipc/operations/row";
 import { ProductConfigurationCommandSchema } from "../../src/pkg/product-settings/contract";
 
 describe("configuration command kinds as operation metadata", () => {

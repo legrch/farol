@@ -2,7 +2,7 @@ import type {
   OperationMetadata,
   OperationReport,
   OperationsRecorder,
-} from "../renderer/operations-contract";
+} from "./recorder";
 import { closedAnswer } from "./answer";
 
 /** The report of an answer, or of what was thrown in its place. */

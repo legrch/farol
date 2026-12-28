@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
-import { mappedOperationOutcome } from "./operation-outcomes";
-import { pendingCodes } from "./pendingcodes";
+import { mappedOperationOutcome } from "./outcomes";
+import { pendingCodes } from "./pending";
 
 it("lists each pending code once and keeps it classified as pending", () => {
   expect(pendingCodes.length).toBeGreaterThan(0);

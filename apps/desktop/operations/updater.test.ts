@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import type { InstalledUpdaterPorts } from "../../../src/modules/release/contract/updater";
-import type { OperationsRecorder } from "../renderer/operations-contract";
+import type { OperationsRecorder } from "./recorder";
 import { recordedUpdaterPorts } from "./updater";
 
 function fixture(applyOnQuit = true) {

@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import { expect, it } from "vitest";
-import { operationCodesByOutcome } from "../../apps/desktop/renderer/operation-outcomes";
-import { operationKinds } from "../../apps/desktop/renderer/operations-vocabulary";
+import { operationCodesByOutcome } from "../../apps/desktop/ipc/operations/outcomes";
+import { operationKinds } from "../../apps/desktop/ipc/operations/kinds";
 import {
   render,
   target,

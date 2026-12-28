@@ -33,10 +33,12 @@ export function render(kinds, codesByOutcome) {
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const load = (name) =>
-    import(pathToFileURL(path.join(root, "apps/desktop/renderer", name)).href);
+    import(
+      pathToFileURL(path.join(root, "apps/desktop/ipc/operations", name)).href
+    );
   const [vocabulary, outcomes] = await Promise.all([
-    load("operations-vocabulary.ts"),
-    load("operation-outcomes.ts"),
+    load("kinds.ts"),
+    load("outcomes.ts"),
   ]);
   fs.writeFileSync(
     path.join(root, target),
