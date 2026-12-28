@@ -170,7 +170,11 @@ func (c *Connector) Route(parts *Parts, slot *Slot, ceiling capability.Connector
 		read = selection
 	}
 	if c.writer().Records != nil {
-		maps.Copy(methods, c.mutationMethods(slot))
+		writes, err := c.mutationMethods(slot)
+		if err != nil {
+			return nil, err
+		}
+		maps.Copy(methods, writes)
 		if selected := c.Shell(); selected != nil {
 			maps.Copy(methods, c.processMethods(slot, selected))
 		}
@@ -180,6 +184,21 @@ func (c *Connector) Route(parts *Parts, slot *Slot, ceiling capability.Connector
 	}
 	parts.Methods, parts.Built = methods, renewal
 	return read, nil
+}
+
+// slotCheck confirms that a request's execution still names slot.
+func (c *Connector) slotCheck(slot *Slot) func(context.Context, domain.Execution) error {
+	return func(ctx context.Context, current domain.Execution) error {
+		return c.CheckMutationSlot(ctx, slot, current)
+	}
+}
+
+// mutationMethods are the writes of slot, none where composition serves none.
+func (c *Connector) mutationMethods(slot *Slot) (map[string]envelope.Method, error) {
+	if c.Mutations == nil {
+		return nil, nil
+	}
+	return c.Mutations(c.MutationConnector, c.SlotPort(slot), c.slotCheck(slot))
 }
 
 // Start starts the slot's endpoint with its socket methods.

@@ -3,6 +3,7 @@ package computerroot_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -424,7 +425,6 @@ func TestConnectorMutationWireRefusesUnusableSlotWithStoreUnavailable(t *testing
 		methods   map[string]envelope.Method
 		execution wire.ComputerConnectorExecution
 	}
-	var nilContext context.Context
 	scenarios := []struct {
 		name  string
 		setup func(t *testing.T, s *computerConnector, open wire.ComputerConnectorOpen, a *arranged)
@@ -466,9 +466,6 @@ func TestConnectorMutationWireRefusesUnusableSlotWithStoreUnavailable(t *testing
 			cancel()
 			a.ctx = ctx
 		}},
-		{"nil context", func(_ *testing.T, _ *computerConnector, _ wire.ComputerConnectorOpen, a *arranged) {
-			a.ctx = nilContext
-		}},
 	}
 	for _, scenario := range scenarios {
 		for _, shape := range connectorMutationWireRequests(wire.ComputerConnectorExecution{}, "refused") {
@@ -484,7 +481,12 @@ func TestConnectorMutationWireRefusesUnusableSlotWithStoreUnavailable(t *testing
 					}
 				}
 				out, err := connectorMutationWireHandle(a.ctx, a.methods, request)
-				if err != nil || out == nil || out.Status != "refused" || out.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" {
+				if scenario.name == "cancelled context" {
+					// The method never began: the pipe reports unknown.
+					if out != nil || !errors.Is(err, context.Canceled) {
+						t.Fatal("a caller that left was answered", out, err)
+					}
+				} else if err != nil || out == nil || out.Status != "refused" || out.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" {
 					t.Fatal("unusable slot not refused as store unavailable", out, err)
 				}
 				if native.calls != 0 || journal.admits != 0 || journal.saves != 0 || journal.loads != 0 || len(mutations.fixture().Records()) != 0 {

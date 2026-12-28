@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -97,5 +98,21 @@ func TestSlotRouteReadsTheSlotsRouteOfTheMoment(t *testing.T) {
 	parts.Route = &Route{}
 	if selected() != parts.Route {
 		t.Fatal("a stale route")
+	}
+}
+
+// The writes of a slot are composition's, over this connector and that slot.
+func TestSlotWritesAreThoseOfTheSlot(t *testing.T) {
+	c, slot := &Connector{}, &Slot{}
+	if methods, err := c.mutationMethods(slot); methods != nil || err != nil {
+		t.Fatal("writes without a composition", err)
+	}
+	var served capability.Slot
+	c.Mutations = func(_ func() *mutationsvc.Connector, over capability.Slot, check func(context.Context, domain.Execution) error) (map[string]envelope.Method, error) {
+		served = over
+		return map[string]envelope.Method{"one": {}}, errRouteDial
+	}
+	if methods, err := c.mutationMethods(slot); len(methods) != 1 || err != errRouteDial || served != capability.Slot(c.SlotPort(slot)) {
+		t.Fatal(methods, err)
 	}
 }
