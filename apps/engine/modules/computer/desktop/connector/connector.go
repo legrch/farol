@@ -49,7 +49,7 @@ type Dependencies struct {
 	// Reads adds the socket methods of one slot another module owns, with the
 	// selection the Open reports. It runs under the connector owner's current
 	// publication and nil adds nothing.
-	Reads func(*Slot) (map[string]envelope.Method, *domain.CodexRead)
+	Reads func(*Slot) (map[string]envelope.Method, *domain.CodexRead, error)
 	// Typed are the calls of a slot's socket that the typed contract serves.
 	Typed Typed
 	// Mutations serves the writes of one slot over the typed contract, over the

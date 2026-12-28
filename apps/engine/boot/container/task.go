@@ -22,7 +22,6 @@ import (
 	publicationct "github.com/legrch/farol/apps/engine/modules/computer/contracts/publication"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	policydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/policy"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	documentpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peer/policy"
 	reservationpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peer/reservation"
@@ -32,6 +31,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
 	discoverapp "github.com/legrch/farol/apps/engine/modules/task/app/services/discover"
+	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	modelapp "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
 	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/registry"
@@ -46,7 +46,6 @@ import (
 	sourcect "github.com/legrch/farol/apps/engine/modules/task/contracts/source"
 	"github.com/legrch/farol/apps/engine/modules/task/contracts/thread"
 	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
-	handoffdesktop "github.com/legrch/farol/apps/engine/modules/task/desktop/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	claude "github.com/legrch/farol/apps/engine/modules/task/infra/clients/claude"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
@@ -110,7 +109,7 @@ func selectedRead(hostID string, reader thread.Reader) *delegation.HostRead {
 // codexMethods is the selected Codex read of one connector slot, sealed to the
 // current publication under the slot owner's gate; each socket operation takes
 // its own read lease of the slot. handoff is nil where no launch composed one.
-func codexMethods(lifetime context.Context, root *publication.Service, read *delegation.HostRead, handoff *handoffdesktop.Ingress, slot *connectordesktop.Slot) (map[string]envelope.Method, *connectordomain.CodexRead) {
+func codexMethods(lifetime context.Context, root *publication.Service, read *delegation.HostRead, handoff *handoffsvc.Run, slot *connectordesktop.Slot) (map[string]envelope.Method, *connectordomain.CodexRead, error) {
 	parts := slot.Attachment()
 	methods, selected := read.Methods(lifetime, codexclient.PublishedOwner(parts.WithPublication, func() (*codexclient.AuthoritySnapshot, controlct.Reference, error) {
 		held, err := root.Held(context.Background(), publication.HeldQuery{State: true, Known: true})
@@ -119,11 +118,12 @@ func codexMethods(lifetime context.Context, root *publication.Service, read *del
 		}
 		return publicationpeer.Named(held.Known.Carried())
 	}), parts.ReadLease)
-	// Where the launch turned the handoff on, its methods join the read's.
-	return handoff.Methods(methods, handoffdesktop.Slot{Read: parts.ReadLease, Published: parts.Published,
-		Write: func(ctx context.Context) (time.Time, func(context.Context) error, error) {
-			return parts.Lease(ctx, authority.Write)
-		}}), connectordesktop.SelectedRead(selected)
+	served, err := handoffMethods(handoff, parts)
+	if err != nil {
+		return nil, nil, err
+	}
+	joined, err := envelope.Merge(methods, served)
+	return joined, connectordesktop.SelectedRead(selected), err
 }
 
 // NewTaskRuntime composes one turn's runtime over the provider its binding

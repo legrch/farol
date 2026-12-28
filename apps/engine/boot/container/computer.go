@@ -5,6 +5,7 @@ import (
 	"context"
 	"maps"
 	"sync"
+	"time"
 
 	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	conversation "github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
@@ -33,6 +34,8 @@ import (
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
 	handoffdesktop "github.com/legrch/farol/apps/engine/modules/task/desktop/handoff"
 	taskpublication "github.com/legrch/farol/apps/engine/modules/task/desktop/publication"
@@ -79,7 +82,7 @@ type ComputerIngress struct {
 	mutations *settingsdesktop.Owner
 	processes computercapability.ShellSelection
 	codexRead *delegation.HostRead
-	handoff   *handoffdesktop.Ingress
+	handoff   *handoffsvc.Run
 }
 
 // computerArea wires one backend's Computer: its file policies, ingress,
@@ -320,4 +323,16 @@ func ComputerMethods(held rootinfra.Root, root *publication.Service, route *conn
 func peerOf(held rootinfra.Root) wire.Context {
 	identity := held.Identity()
 	return wire.Context{ProfileId: identity.ProfileID, BackendGeneration: identity.BackendGeneration}
+}
+
+// handoffMethods are those of the handoff for one connector slot, where the launch
+// turned it on.
+func handoffMethods(handoff *handoffsvc.Run, parts *connectordesktop.Parts) (map[string]envelope.Method, error) {
+	served := handoff.Over(capability.HandoffSlot{Read: parts.ReadLease, Published: parts.Published, Stopped: envelope.StopOf,
+		Write: func(ctx context.Context) (time.Time, func(context.Context) error, error) {
+			return parts.Lease(ctx, authority.Write)
+		}})
+	return envelope.Merge(
+		envelope.When(served.Sees(), func() map[string]envelope.Method { return handoffdesktop.Reads(served) }),
+		envelope.When(served.Controls(), func() map[string]envelope.Method { return handoffdesktop.Changes(served) }))
 }

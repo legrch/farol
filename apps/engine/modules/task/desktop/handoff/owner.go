@@ -7,7 +7,6 @@ package handoff
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"time"
 
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
@@ -22,7 +21,7 @@ const (
 	ownerStop = "task.owner.stop"
 )
 
-// Owned are the owner's operations of one lifetime.
+// Owned are the owner's operations.
 type Owned interface {
 	List(context.Context) ([]handoffsvc.OwnedRow, error)
 	Stop(context.Context, handoffsvc.OwnerStop) (*handoffsvc.StopResult, error)
@@ -30,43 +29,19 @@ type Owned interface {
 
 // OwnerMethods are for the host pipe and no other: the connector serves a closed
 // list of names that has neither.
-func (g *Ingress) OwnerMethods() map[string]envelope.Method {
-	if g == nil || g.owned == nil {
-		return nil
-	}
+func OwnerMethods(owned Owned) map[string]envelope.Method {
 	return map[string]envelope.Method{
-		ownerList: {Shared: true, Handle: g.listOwned},
+		ownerList: {Shared: true, Handle: listOwned(owned)},
 		// Codex may take its time over an interrupt, and the pipe goes on.
-		ownerStop: {Concurrent: true, Handle: g.stopOwned},
+		ownerStop: {Concurrent: true, Handle: stopOwned(owned)},
 	}
 }
 
-// own runs one owner's call over the lifetime.
-func (g *Ingress) own(effect bool, run func(Owned) (*envelope.Outcome, error)) (*envelope.Outcome, error) {
-	g.mu.Lock()
-	admitted := g.admitted(effect)
-	g.ownerCalled = g.ownerCalled || admitted
-	g.mu.Unlock()
-	if !admitted {
-		return failure(task.ErrUnavailable)
-	}
-	defer g.leave(effect)
-	owned, err := g.owned()
-	if task.Unproved(err) {
-		// The journal may hold the change this one repeats.
-		return failure(task.ErrUnknown)
-	}
-	if err != nil || owned == nil {
-		return failure(task.ErrUnavailable)
-	}
-	return run(owned)
-}
-
-func (g *Ingress) listOwned(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
-	if ctx == nil || r.OperationID != "" || ipc.ValidateJSON(r.Body) != nil || wire.Validate("Empty", r.Body) != nil {
-		return envelope.InvalidRequest()
-	}
-	return g.own(false, func(owned Owned) (*envelope.Outcome, error) {
+func listOwned(owned Owned) func(context.Context, envelope.Request) (*envelope.Outcome, error) {
+	return func(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
+		if ctx == nil || r.OperationID != "" || ipc.ValidateJSON(r.Body) != nil || wire.Validate("Empty", r.Body) != nil {
+			return envelope.InvalidRequest()
+		}
 		rows, err := owned.List(ctx)
 		if err != nil {
 			return failure(err)
@@ -76,26 +51,17 @@ func (g *Ingress) listOwned(ctx context.Context, r envelope.Request) (*envelope.
 			return failure(task.ErrUnknown)
 		}
 		return out, nil
-	})
+	}
 }
 
-// stopOwned has the body of task.handoff.stop and its answer. The deadline bounds
-// the call; nothing else of it can end.
-func (g *Ingress) stopOwned(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
-	var in wire.TaskHandoffStop
-	if ctx == nil || r.OperationID == "" || ipc.ValidateJSON(r.Body) != nil || wire.Validate("TaskHandoffStop", r.Body) != nil || json.Unmarshal(r.Body, &in) != nil {
-		return envelope.InvalidRequest()
-	}
-	bounded, cancel, err := g.budget.Effect(ctx, in.DeadlineMillis)
-	if errors.Is(err, task.ErrInvalid) {
-		return failure(err)
-	}
-	if err != nil {
-		return failure(task.ErrUnavailable)
-	}
-	defer cancel()
-	return g.own(true, func(owned Owned) (*envelope.Outcome, error) {
-		stopped, err := owned.Stop(bounded, handoffsvc.OwnerStop{OperationID: r.OperationID, TaskID: in.TaskId, DispatchID: in.DispatchId})
+// stopOwned has the body of task.handoff.stop and its answer.
+func stopOwned(owned Owned) func(context.Context, envelope.Request) (*envelope.Outcome, error) {
+	return func(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
+		var in wire.TaskHandoffStop
+		if ctx == nil || r.OperationID == "" || ipc.ValidateJSON(r.Body) != nil || wire.Validate("TaskHandoffStop", r.Body) != nil || json.Unmarshal(r.Body, &in) != nil {
+			return envelope.InvalidRequest()
+		}
+		stopped, err := owned.Stop(ctx, handoffsvc.OwnerStop{OperationID: r.OperationID, TaskID: in.TaskId, DispatchID: in.DispatchId, DeadlineMillis: in.DeadlineMillis})
 		if err != nil {
 			return failure(err)
 		}
@@ -105,7 +71,7 @@ func (g *Ingress) stopOwned(ctx context.Context, r envelope.Request) (*envelope.
 			return failure(task.ErrUnknown)
 		}
 		return certain(out, value), nil
-	})
+	}
 }
 
 func wireOwned(rows []handoffsvc.OwnedRow) wire.TaskHandoffOwnedList {

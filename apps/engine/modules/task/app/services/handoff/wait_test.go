@@ -28,7 +28,7 @@ func TestAWaitForATurnEndsWithTheExecutionAndLeavesItsCall(t *testing.T) {
 	over, waited, inside := make(chan struct{}), make(chan error, 1), make(chan struct{})
 	ctx := budget.Ending(t.Context(), over)
 	go func() {
-		_, err := Patient(occupied{entered: inside}, deadlines()).Hold(ctx)
+		_, err := patient{occupied{entered: inside}, deadlines()}.Hold(ctx)
 		waited <- err
 	}()
 	<-inside

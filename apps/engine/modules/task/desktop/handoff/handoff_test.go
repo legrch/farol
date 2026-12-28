@@ -198,7 +198,7 @@ type engine struct {
 	codex       *server
 	publication *approved
 	shared      *profile.Shared[*owned]
-	ingress     *Ingress
+	run         *handoffsvc.Run
 	methods     map[string]envelope.Method
 	opens       int
 	// writes has the kind of each lease a call took, and lease the end of the last.
@@ -229,7 +229,8 @@ func running(t *testing.T) *engine {
 			return e.lease, func(context.Context) error { return nil }, nil
 		}
 	}
-	e.ingress = New(Config{Rights: Rights{See: true, Control: true}, Grants: e.publication, Budget: deadlines(), Retire: e.shared.Retire,
+	e.run = handoffsvc.NewRun(handoffsvc.RunDependencies{Rights: handoffsvc.Rights{See: true, Control: true}, Grants: e.publication, Budget: deadlines(), Retire: e.shared.Retire,
+		Clock: e.publication, WithDeadline: context.WithDeadline,
 		Open: func() (none handoffsvc.Dependencies, err error) {
 			lifetime, err := e.shared.Open()
 			if err != nil {
@@ -239,8 +240,8 @@ func running(t *testing.T) *engine {
 			return handoffsvc.Dependencies{Origin: e.publication.grant.Origin, Journal: kept, Lifetime: served,
 				Grants: e.publication, Revisions: e.publication, IDs: id.Random{}, Clock: e.publication}, err
 		}})
-	e.methods = e.ingress.Methods(nil, Slot{Read: leased(false), Write: leased(true), Published: func(context.Context) error { return nil }})
-	t.Cleanup(func() { _ = e.ingress.Retire(context.Background()) })
+	e.methods = methods(e.run.Over(capability.HandoffSlot{Read: leased(false), Write: leased(true), Published: func(context.Context) error { return nil }, Stopped: envelope.StopOf}))
+	t.Cleanup(func() { _ = e.run.Retire(context.Background()) })
 	return e
 }
 
@@ -397,7 +398,7 @@ func TestAChangeThatWaitsForItsTurnEndsWithItsConnector(t *testing.T) {
 
 func TestATaskIsCreatedAndReadThroughTheSharedLifetime(t *testing.T) {
 	e := running(t)
-	codex, publication, shared, ingress, methods := e.codex, e.publication, e.shared, e.ingress, e.methods
+	codex, publication, shared, run, methods := e.codex, e.publication, e.shared, e.run, e.methods
 
 	var catalogued wire.TaskHandoffCatalogue
 	call(t, methods, "task.handoff.catalogue", "", struct{}{}, &catalogued)
@@ -454,7 +455,7 @@ func TestATaskIsCreatedAndReadThroughTheSharedLifetime(t *testing.T) {
 	}
 
 	// The run ends once: every client is closed and nothing is served after.
-	if err := ingress.Retire(context.Background()); err != nil || e.opens != 1 {
+	if err := run.Retire(context.Background()); err != nil || e.opens != 1 {
 		t.Fatal(err, e.opens)
 	}
 	for _, client := range publication.clients {

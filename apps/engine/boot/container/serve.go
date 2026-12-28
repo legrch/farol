@@ -43,6 +43,7 @@ import (
 	stageinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/stage"
 	evidencerpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/evidence"
 	folderrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/folder"
+	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/registry"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
 	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
@@ -95,7 +96,7 @@ type owners struct {
 	history                  *chathandoff.HistoryReader
 	retiredArchive           *chatarchive.Service
 	codexRead                *selection.Service
-	handoff                  *handoffdesktop.Ingress
+	handoff                  *handoffsvc.Run
 	liveTasks                *registry.Service
 	operations               *chatoperation.Service
 	support                  func() evidencerpc.Publisher // the support report over the connector's log
@@ -382,7 +383,7 @@ func (r *nativeRuntime) methods() (map[string]envelope.Method, error) {
 	// only through Go delivery policy: no second public edit/ACK path avoids it.
 	merged, err := envelope.Merge(typed,
 		envelope.When(r.history != nil, func() map[string]envelope.Method { return conversation.Methods(conversationct.NewHistory(r.history)) }),
-		r.ingress.Methods(), r.handoff.OwnerMethods(),
+		r.ingress.Methods(), envelope.When(r.handoff.Owner() != nil, func() map[string]envelope.Method { return handoffdesktop.OwnerMethods(r.handoff.Owner()) }),
 		envelope.When(r.connector != nil, func() map[string]envelope.Method { return r.connector.Methods() }),
 		envelope.When(r.fresh != nil, r.freshSessionMethods),
 		envelope.When(r.connection != nil, r.authority.Methods))

@@ -13,11 +13,6 @@ type patient struct {
 	budget capability.Budget
 }
 
-// Patient is lifetime for calls of a connector.
-func Patient(lifetime capability.HandoffLifetime, budget capability.Budget) capability.HandoffLifetime {
-	return patient{lifetime, budget}
-}
-
 func (p patient) Hold(ctx context.Context) (func(), error) {
 	execution, cancel := p.budget.Execution(ctx)
 	defer cancel()

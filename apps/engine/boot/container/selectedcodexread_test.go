@@ -25,6 +25,7 @@ import (
 	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	"github.com/legrch/farol/apps/engine/modules/task/contracts/thread"
 	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
+	handoffdesktop "github.com/legrch/farol/apps/engine/modules/task/desktop/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -507,7 +508,7 @@ func TestTaskOwnerMethodsNeedNoRightOfTheConnector(t *testing.T) {
 			if got, want := h.run.handedOff()(), map[bool]string{false: "none", true: "unknown"}[rights.See]; got != want {
 				t.Fatal("an unfinished task", got)
 			}
-			methods := h.run.handoff.OwnerMethods()
+			methods := handoffdesktop.OwnerMethods(h.run.handoff.Owner())
 			if names := slices.Sorted(maps.Keys(methods)); !slices.Equal(names, []string{"task.owner.list", "task.owner.stop"}) {
 				t.Fatal("host pipe", names)
 			}
