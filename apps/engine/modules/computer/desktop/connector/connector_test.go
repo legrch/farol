@@ -14,6 +14,7 @@ import (
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
@@ -43,9 +44,12 @@ func connectorDependencies(t *testing.T) Dependencies {
 		},
 		Writer: func() Writer { return Writer{} }, Shell: func() capability.ShellSelection { return nil },
 		Journal: connectorJournalStub{}, Clock: connectorClockStub{}, Admission: connectorAdmission{},
-		Dial:      routeDial,
-		Observe:   func(processsvc.Seal) (processsvc.ObservationWorkspace, error) { return nil, errors.New("no workspace") },
-		ValidRoot: func(string) bool { return true }, Digests: digestDouble{},
+		Dial:    routeDial,
+		Observe: func(processsvc.Seal) (processsvc.ObservationWorkspace, error) { return nil, errors.New("no workspace") },
+		Bound: func(b domain.Binding) wire.ComputerConnectorBinding {
+			return wire.ComputerConnectorBinding{RuntimeId: b.RuntimeID, ConnectorGeneration: b.ConnectorGeneration}
+		},
+		IDs: idsDouble{}, Codec: codecDouble{}, Digests: digestDouble{},
 		Verifies: func(*session.Service[*Parts], session.SlotHandle) (map[string]envelope.Method, error) {
 			return nil, nil
 		}}
@@ -73,7 +77,9 @@ func TestNewRefusesAnIncompleteComposition(t *testing.T) {
 		"clock":        func(d *Dependencies) { d.Clock = nil },
 		"dial":         func(d *Dependencies) { d.Dial = nil },
 		"observe":      func(d *Dependencies) { d.Observe = nil },
-		"root":         func(d *Dependencies) { d.ValidRoot = nil },
+		"binding":      func(d *Dependencies) { d.Bound = nil },
+		"ids":          func(d *Dependencies) { d.IDs = nil },
+		"codec":        func(d *Dependencies) { d.Codec = nil },
 		"digests":      func(d *Dependencies) { d.Digests = nil },
 		"verifies":     func(d *Dependencies) { d.Verifies = nil },
 		"admission":    func(d *Dependencies) { d.Admission = nil },
@@ -149,3 +155,7 @@ func (*connectorOpenAdmission) Leave()                          {}
 
 // digestDouble stands for the digests; nothing here takes one.
 type digestDouble struct{ capability.ConnectorDigester }
+
+// idsDouble and codecDouble stand for the host edge; nothing here opens.
+type idsDouble struct{ client.IDs }
+type codecDouble struct{ client.ConnectorCodec }

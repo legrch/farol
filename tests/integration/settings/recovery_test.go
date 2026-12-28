@@ -29,12 +29,12 @@ import (
 	resumesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/resume"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
-	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
+	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	folderrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/folder"
@@ -232,7 +232,7 @@ func compose(t *testing.T) *composed {
 			}), nil
 		},
 		Store: accessrepo.NewPublication(func() accessrepo.Held { return held }, workspacect.StoreUnavailable),
-		Codec: connectordesktop.Digest{},
+		Codec: connectorinfra.Digest{},
 		Identity: func() repo.PublicationIdentity {
 			return repo.PublicationIdentity{ProfileID: scope.ProfileID, BackendGeneration: "backend", OwnerID: scope.OwnerID, ComputerID: composedComputer}
 		},

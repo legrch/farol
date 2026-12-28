@@ -64,19 +64,24 @@ type Dependencies struct {
 	// Log is the root's operations log, nil where this connector offers none.
 	Log OperationLog
 
-	Journal      repo.ConnectorJournal
-	Clock        port.Clock
-	Dial         func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (client.ConnectorTransport, error)
+	Journal repo.ConnectorJournal
+	Clock   port.Clock
+	Dial    func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (client.ConnectorTransport, error)
+	// Bound is the wire's form of the binding an endpoint is started for.
+	Bound func(domain.Binding) wire.ComputerConnectorBinding
+	// IDs and Codec are the host edge of an Open.
+	IDs          client.IDs
+	Codec        client.ConnectorCodec
 	Admission    client.Admission
 	OriginalStop repo.OriginalStopValidator
 	Restriction  repo.StopRestriction
 	// AuditFilter is selected by trusted composition only; nil makes audit
 	// text unavailable.
 	AuditFilter processsvc.AuditScalarFilter
+	// AuditCodec measures the audit details a process may keep.
+	AuditCodec client.AuditCodec
 	// Observe selects the physical workspace observer of one original seal.
 	Observe func(processsvc.Seal) (processsvc.ObservationWorkspace, error)
-	// ValidRoot accepts a lifecycle root.
-	ValidRoot func(string) bool
 	// Digests makes the digests of the session's evidence.
 	Digests capability.ConnectorDigester
 }
@@ -94,7 +99,7 @@ type Connector struct {
 // Restriction refuses the Close that needs it.
 func New(ctx context.Context, d Dependencies) (*Connector, error) {
 	if ctx == nil || ctx.Err() != nil || d.Publications == nil || d.Claims == nil || d.Identify == nil || d.Native == nil ||
-		d.Status == nil || d.Authority == nil || d.Writer == nil || d.Shell == nil || d.Journal == nil || d.Clock == nil || d.Dial == nil || d.Observe == nil || d.ValidRoot == nil || d.Verifies == nil {
+		d.Status == nil || d.Authority == nil || d.Writer == nil || d.Shell == nil || d.Journal == nil || d.Clock == nil || d.Dial == nil || d.Observe == nil || d.Bound == nil || d.IDs == nil || d.Codec == nil || d.Verifies == nil {
 		return nil, workspacect.StoreUnavailable()
 	}
 	d.Lifetime, d.Cancel = context.WithCancel(ctx)
@@ -102,7 +107,7 @@ func New(ctx context.Context, d Dependencies) (*Connector, error) {
 	var err error
 	c.Service, err = session.New(session.Dependencies[*Parts]{Lifetime: d.Lifetime, Cancel: d.Cancel, Admission: d.Admission, Clock: d.Clock,
 		Timers: systemclock.System{}, Root: c, OriginalStop: d.OriginalStop, Restriction: d.Restriction, Unavailable: workspacect.StoreUnavailable,
-		Settings: c, Gate: Gate{Publications: d.Publications}, Home: c, IDs: IDs{}, Codec: Codec{LifecycleRoot: d.ValidRoot}, Parts: c, Journal: c, Observer: c, Checks: c, Verifier: c, Digests: d.Digests})
+		Settings: c, Gate: Gate{Publications: d.Publications}, Home: c, IDs: d.IDs, Codec: d.Codec, Parts: c, Journal: c, Observer: c, Checks: c, Verifier: c, Digests: d.Digests})
 	if err != nil {
 		d.Cancel()
 		return nil, workspacect.StoreUnavailable()

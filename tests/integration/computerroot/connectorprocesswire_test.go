@@ -14,10 +14,10 @@ import (
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	processct "github.com/legrch/farol/apps/engine/modules/computer/contracts/process"
-	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	nativeprocess "github.com/legrch/farol/apps/engine/modules/computer/infra/process"
+	processinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/process"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
 	processrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/process"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -159,7 +159,7 @@ func TestConnectorProcessWireRetainsOnlyPreFilteredAuditCommand(t *testing.T) {
 			s.mutations().fixture().Gate().Lock()
 			command := processsvc.Inspect(s.mutations().fixture().Records()["wire-process"].Process).AuditCommand
 			s.mutations().fixture().Gate().Unlock()
-			details := processsvc.ProjectAuditWithCommand(processsvc.AuditInput{}, command, test.filter, connectordesktop.AuditCodec{})
+			details := processsvc.ProjectAuditWithCommand(processsvc.AuditInput{}, command, test.filter, processinfra.AuditCodec{})
 			encoded, err := json.Marshal(details)
 			if err != nil || details.Command.State != test.state || details.Command.Text != test.text || strings.Contains(string(encoded), "PRIVATE-") {
 				t.Fatal("unfiltered input escaped into audit data")

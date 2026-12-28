@@ -35,6 +35,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	nativeboot "github.com/legrch/farol/apps/engine/modules/computer/infra/boot"
+	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
@@ -170,7 +171,7 @@ func (a *computerArea) stopOwner() *connectorsvc.OriginalStopOwner {
 func (a *computerArea) checkOwner() *connectorsvc.ConnectionCheckOwner {
 	return a.checks.Get(func() *connectorsvc.ConnectionCheckOwner {
 		return connectorsvc.NewConnectionCheckOwner(
-			a.owned.store, sessionsvc.Checks{Sessions: a.owned.connector.Sessions()}, connectordesktop.Digest{}, connectorsvc.ConnectionCheckScope{
+			a.owned.store, sessionsvc.Checks{Sessions: a.owned.connector.Sessions()}, connectorinfra.Digest{}, connectorsvc.ConnectionCheckScope{
 				ProfileID: a.launch.Profile.ProfileID, OwnerID: a.launch.OwnerID,
 				ComputerID: a.launch.ComputerID,
 			},
@@ -235,7 +236,7 @@ func ComputerPublication(held rootinfra.Root) (root *publication.Service, operat
 			operations, err = operationsvc.New(operationsvc.Dependencies{Gate: state, Revoked: revoked, Valid: envelope.ValidID, Unavailable: workspacect.StoreUnavailable})
 			return publication.ClaimFunc(held.Claim), err
 		},
-		Store: heldStore(held), Codec: connectordesktop.Digest{}, Identity: held.Identity,
+		Store: heldStore(held), Codec: connectorinfra.Digest{}, Identity: held.Identity,
 		Clock: held.Clock, Timers: systemclock.System{}, NewID: envelope.NewID, Unavailable: workspacect.StoreUnavailable,
 		PublicationUnknown: publication.PublicationUnknown})
 	return root, operations, err

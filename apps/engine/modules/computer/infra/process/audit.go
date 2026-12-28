@@ -1,10 +1,13 @@
 package process
 
 import (
+	"encoding/json"
 	"errors"
-	"github.com/m-mizutani/masq"
 	"log/slog"
 	"regexp"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/m-mizutani/masq"
 )
 
 // NewScalarFilter masks the complete scalar when a supported credential shape
@@ -22,4 +25,30 @@ func NewScalarFilter() func(string) (string, error) {
 		}
 		return result.Value.String(), nil
 	}
+}
+
+// AuditCodec owns the encoded form of the audit details this adapter sends;
+// the application bounds one audit entry by its length.
+type AuditCodec struct{}
+
+type auditExcerpt struct {
+	State  string `json:"state"`
+	Reason string `json:"reason,omitempty"`
+	Text   string `json:"text,omitempty"`
+}
+
+type auditDetails struct {
+	Command auditExcerpt `json:"command"`
+	Stdout  auditExcerpt `json:"stdout"`
+	Stderr  auditExcerpt `json:"stderr"`
+}
+
+func auditRecord(details client.AuditDetails) auditDetails {
+	return auditDetails{Command: auditExcerpt(details.Command), Stdout: auditExcerpt(details.Stdout), Stderr: auditExcerpt(details.Stderr)}
+}
+
+// Size is the encoded length of details.
+func (AuditCodec) Size(details client.AuditDetails) (int, error) {
+	encoded, err := json.Marshal(auditRecord(details))
+	return len(encoded), err
 }

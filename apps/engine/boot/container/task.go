@@ -23,6 +23,7 @@ import (
 	publicationct "github.com/legrch/farol/apps/engine/modules/computer/contracts/publication"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 	documentpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peer/policy"
 	reservationpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peer/reservation"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
@@ -114,7 +115,7 @@ func codexMethods(lifetime context.Context, root *publication.Service, read *del
 		return nil, nil, err
 	}
 	joined, err := envelope.Merge(methods, served)
-	return joined, connectordesktop.SelectedRead(selected), err
+	return joined, connectorinfra.SelectedRead(selected), err
 }
 
 // NewTaskRuntime composes one turn's runtime over the provider its binding

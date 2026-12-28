@@ -19,16 +19,27 @@ func PublicationToWire(p domain.Publication) wire.ComputerAuthorityPublication {
 	return wire.ComputerAuthorityPublication{Fence: p.Fence, StoreRevision: p.StoreRevision, SettingsRevision: p.SettingsRevision, Generation: p.Generation, ApprovalDigest: p.ApprovalDigest, PublishOperationId: p.PublishOperationID}
 }
 
+// BindingFromWire is the domain's form of a binding.
+func BindingFromWire(b wire.ComputerConnectorBinding) domain.Binding {
+	return domain.Binding{BuildID: b.BuildId, ProfileID: b.ProfileId, BackendGeneration: b.BackendGeneration, RuntimeID: b.RuntimeId, ConnectorGeneration: b.ConnectorGeneration}
+}
+
+// EndpointFromWire is the domain's form of an endpoint.
+func EndpointFromWire(e wire.ComputerConnectorEndpoint) domain.Endpoint {
+	return domain.Endpoint{Binding: BindingFromWire(e.Binding), SocketPath: e.SocketPath, Token: e.Token}
+}
+
+// ExecutionFromWire is the domain's form of an execution.
+func ExecutionFromWire(e wire.ComputerConnectorExecution) domain.Execution {
+	return domain.Execution{OwnerID: e.OwnerId, SessionID: e.SessionId, TaskID: e.TaskId, TaskEpoch: e.TaskEpoch, ParticipantID: e.ParticipantId, TurnID: e.TurnId, Generation: e.Generation}
+}
+
 // OpenedFromWire is the domain's form of an opened connector. An optional value
 // gets storage of its own.
 func OpenedFromWire(o wire.ComputerConnectorOpened) domain.Opened {
-	b, e := o.Endpoint.Binding, o.Execution
 	opened := domain.Opened{
-		Endpoint: domain.Endpoint{
-			Binding:    domain.Binding{BuildID: b.BuildId, ProfileID: b.ProfileId, BackendGeneration: b.BackendGeneration, RuntimeID: b.RuntimeId, ConnectorGeneration: b.ConnectorGeneration},
-			SocketPath: o.Endpoint.SocketPath, Token: o.Endpoint.Token,
-		},
-		Execution:            domain.Execution{OwnerID: e.OwnerId, SessionID: e.SessionId, TaskID: e.TaskId, TaskEpoch: e.TaskEpoch, ParticipantID: e.ParticipantId, TurnID: e.TurnId, Generation: e.Generation},
+		Endpoint:             EndpointFromWire(o.Endpoint),
+		Execution:            ExecutionFromWire(o.Execution),
 		AdmissionOperationID: o.AdmissionOperationId,
 		LaunchFile:           copied(o.LaunchFile),
 		LaunchSHA256:         copied(o.LaunchSha256),

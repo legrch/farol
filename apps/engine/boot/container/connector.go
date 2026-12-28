@@ -23,6 +23,7 @@ import (
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	resumesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/resume"
+	sessionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	startsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
@@ -37,6 +38,7 @@ import (
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	tunnelinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/tunnel"
+	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/connector"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/workspace"
 	imagect "github.com/legrch/farol/apps/engine/modules/release/contracts/image"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
@@ -105,7 +107,7 @@ func ComputerConnector(ctx context.Context, held rootinfra.Root, root *publicati
 	}
 	connector, err = connectordesktop.New(ctx, connectordesktop.Dependencies{
 		Publications: root, Claims: held.Claim,
-		Identify: connectordesktop.IdentityOf(func() string { return buildID }, held.Identity),
+		Identify: sessionsvc.IdentityOf(func() string { return buildID }, held.Identity),
 		Native:   held.Native,
 		Status: func(ctx context.Context) (uint64, bool, error) {
 			status, err := held.Store().Status(ctx)
@@ -118,7 +120,8 @@ func ComputerConnector(ctx context.Context, held rootinfra.Root, root *publicati
 			return codexMethods(connector.Lifetime, root, codex(), handoff(), slot)
 		},
 		Typed: typed, Verifies: bind.SlotConnector[*connectordesktop.Parts], Mutations: bind.SlotMutation, Processes: bind.SlotProcess, Journal: journal, Clock: clock, Dial: start, Admission: admission.New(), OriginalStop: originalStop, Restriction: restriction,
-		AuditFilter: processinfra.NewScalarFilter(), Observe: connectordesktop.Observer(processinfra.NewObservationWorkspace), ValidRoot: profile.ValidPath, Digests: connectorinfra.Digest{},
+		AuditFilter: processinfra.NewScalarFilter(), AuditCodec: processinfra.AuditCodec{}, Observe: connectordesktop.Observer(processinfra.NewObservationWorkspace), Bound: connectorinfra.BindingToWire,
+		IDs: connectorrpc.IDs{}, Codec: connectorinfra.Codec{LifecycleRoot: profile.ValidPath}, Digests: connectorinfra.Digest{},
 	})
 	return connector, err
 }

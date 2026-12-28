@@ -62,14 +62,14 @@ func (s *computerConnector) Open(ctx context.Context, operation string, in wire.
 	command := session.OpenCommand{OperationID: operation, Publication: mapping.PublicationFromWire(in.Publication), RuntimeID: in.RuntimeId,
 		ConnectorGeneration: in.ConnectorGeneration, LaunchDigest: in.LaunchDigest, Challenge: in.ChallengeSha256, LifecycleRoot: in.LifecycleRoot}
 	if in.RecoveryFrom != nil {
-		from := connectordesktop.BindingFromWire(*in.RecoveryFrom)
+		from := mapping.BindingFromWire(*in.RecoveryFrom)
 		command.RecoveryFrom = &from
 	}
 	out, err := s.Service.Open(ctx, command)
 	if err != nil {
 		return nil, err
 	}
-	opened := connectordesktop.OpenedToWire(out.Opened)
+	opened := connectorinfra.OpenedToWire(out.Opened)
 	return &opened, nil
 }
 
@@ -82,7 +82,7 @@ func (s *computerConnector) Close(ctx context.Context, operation string, in wire
 		parent = *in.OriginalStopParent
 	}
 	closed := &wire.ComputerConnectorClosed{Binding: in.Binding, Closed: true}
-	receipt := connectordomain.CloseReceipt{Binding: connectordesktop.BindingFromWire(in.Binding)}
+	receipt := connectordomain.CloseReceipt{Binding: mapping.BindingFromWire(in.Binding)}
 	_, err := s.Service.Close(ctx, session.CloseCommand{OperationID: operation, Binding: receipt.Binding, OriginalStopParent: parent,
 		Ordinary: in.Reason == nil, OwnerStop: in.Reason != nil && *in.Reason == "owner_stop",
 		OwnerID: id.OwnerID, ComputerID: id.ComputerID, Ledger: s.Ledger(),
@@ -396,7 +396,7 @@ func (r *connectorUnadmittedReaders) join(t *testing.T) int32 {
 }
 
 func (e *connectorEndpointFixture) Endpoint() connectordomain.Endpoint {
-	return connectordesktop.EndpointFromWire(e.value)
+	return mapping.EndpointFromWire(e.value)
 }
 
 func (e *connectorEndpointFixture) Retire() {}

@@ -41,7 +41,7 @@ func (c *Connector) processDependencies() processsvc.ConnectorDependencies {
 		OwnerID: id.OwnerID, ComputerID: id.ComputerID, ProfileID: id.ProfileID,
 		Reservations: reservations, Results: results, Outputs: outputs, Publisher: publisher, Observe: c.Observe,
 		Clock: c.Clock, Timers: systemclock.System{}, Gate: func() processsvc.Gate { return &sync.Mutex{} },
-		Lifetime: c.Lifetime, Filter: c.AuditFilter, Codec: AuditCodec{}, Slots: c.auditSlots, Valid: envelope.ValidID, Retirement: processRetirement}
+		Lifetime: c.Lifetime, Filter: c.AuditFilter, Codec: c.AuditCodec, Slots: c.auditSlots, Valid: envelope.ValidID, Retirement: processRetirement}
 }
 
 // processRetirement is the refusal a failed process drain leaves on the ledger.

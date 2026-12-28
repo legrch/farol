@@ -223,7 +223,7 @@ func (c *Connector) processMethods(slot *Slot, selected capability.ShellSelectio
 
 // Start starts the slot's endpoint with its socket methods.
 func (c *Connector) Start(lifetime context.Context, parts *Parts, binding domain.Binding) (client.ConnectorTransport, error) {
-	return c.Dial(lifetime, BindingToWire(binding), parts.Methods)
+	return c.Dial(lifetime, c.Bound(binding), parts.Methods)
 }
 
 // peerOf is the ingress context of a connector identity.
