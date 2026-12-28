@@ -93,7 +93,6 @@ async function run() {
       },
     });
   const stubs = {
-    codexAgentOperationActive: no,
     operationsStore: () => operations,
     openedOperationsStore: none,
     liveTaskRoutes: new Map(),
@@ -112,7 +111,6 @@ async function run() {
     chatGptWindowPresentationOption: () => ({}),
     applyLayout: none,
     initializeLiveTaskState: nothing,
-    recoverAgentRecord: nothing,
     installIpc: none,
     installApplicationMenu: none,
     nativeMenuBarEnabled: no,
@@ -153,7 +151,6 @@ async function run() {
     done,
     composeAuthority(base, {
       desktopAdmission: () => done.desktopAdmission,
-      codexAgentOperationActive: no,
       installedUpdates: () => done.installedUpdates,
       e2eTunnelClientExecutable: () => undefined,
     }),

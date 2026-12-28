@@ -155,7 +155,6 @@ export type ConfigurationAssemblyPorts = Readonly<
           { ok: false }
         >["connectorAttempt"],
       ) => ProductConfigurationResult;
-      codexAgentOperationActive: () => boolean;
       embeddedBrowserEnabled: () => boolean;
       chatGptConversationAdmissionFailure: () => ProductConfigurationResult | null;
     }
@@ -210,7 +209,6 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       configurationFailure,
       folderLink: () => desktopGoCore()?.documents ?? null,
       authority: ports.desktopAuthority,
-      codexAgentOperationActive: ports.codexAgentOperationActive,
       desktopAdmission,
       runtime: ports.runtime,
       selectedWorkspace: ports.selectedWorkspace,
@@ -281,7 +279,6 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       authorityCommands: ports.authorityCommands,
       connectorRunning,
       configurationFailure,
-      codexAgentOperationActive: ports.codexAgentOperationActive,
       selectedCodexExecutable: ports.selectedCodexExecutable,
       e2eCodexExecutable: ports.e2eCodexExecutable,
       verifyCodexExecutable: ports.verifyCodexExecutable,

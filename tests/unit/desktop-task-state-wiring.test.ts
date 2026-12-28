@@ -15,12 +15,6 @@ const owned = (name: string) =>
   path.resolve(import.meta.dirname, "../../apps/desktop", name);
 
 describe("task state in the composition", () => {
-  it("counts a result still owed as an operation", async () => {
-    expect(await flatSource(owned("task/assembly.ts"))).toContain(
-      "codexAgentOperationActive: agentRecords.agentResultOwed,",
-    );
-  });
-
   it("observes only a command that parses", async () => {
     expect(await flatSource(owned("task/dispatch.ts"))).toContain(
       'const parsed = ProductTaskCommandSchema.safeParse(value); if (!parsed.success) return runProductTaskCommandObserved(value); return observeOperation( ports.operationsStore(), { source: "Codex", kind: `task.${parsed.data.kind}`, target: {} }, () => runProductTaskCommandObserved(value), );',

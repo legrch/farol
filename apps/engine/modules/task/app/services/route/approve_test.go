@@ -80,7 +80,6 @@ func TestApproveRefusals(t *testing.T) {
 	}
 	rows := map[string]row{
 		"no choice":              {func(_ *world, c *ApproveCommand) { c.ProjectID = "" }, codex.Failure{Code: "SETTINGS_INPUT_INVALID"}, ""},
-		"an Agent works":         {func(w *world, _ *ApproveCommand) { w.admits = "CODEX_HOST_TASK_IN_PROGRESS" }, codex.Failure{Code: "CODEX_HOST_TASK_IN_PROGRESS"}, "admits"},
 		"a connector runs":       {func(w *world, _ *ApproveCommand) { w.admits = "CONNECTOR_STOP_REQUIRED" }, codex.Failure{Code: "CONNECTOR_STOP_REQUIRED"}, "admits"},
 		"no admission":           {func(w *world, _ *ApproveCommand) { w.failures["admits"] = errors.New("x") }, codex.Failure{Code: "SETTINGS_UNAVAILABLE"}, "admits"},
 		"no settings":            {func(w *world, _ *ApproveCommand) { w.failures["facts"] = errors.New("x") }, codex.Failure{Code: "SETTINGS_UNAVAILABLE"}, "facts"},

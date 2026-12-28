@@ -7,8 +7,6 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
-const agentBody = `{"phase":"running","workspaceId":"w","parentDelivery":"pending","workspaceEnforcement":"verified","resultAvailable":true,"assignmentBindingSha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","observation":"current"}`
-
 func TestObserveRoundTripsEveryFact(t *testing.T) {
 	h := opened(t)
 	h.admit()
@@ -34,14 +32,6 @@ func TestObserveRoundTripsEveryFact(t *testing.T) {
 	if got := observe(`"conversation":{}`).ConversationUrl; got != nil {
 		t.Fatal(*got)
 	}
-	started := observe(`"agent":{"summary":` + agentBody + `}`).Agent
-	if started == nil || started.Phase != "running" || *started.Observation != "current" || !started.ResultAvailable ||
-		started.ParentDelivery != "pending" || started.WorkspaceEnforcement != "verified" || started.AssignmentBindingSha256 == nil {
-		t.Fatalf("%+v", started)
-	}
-	if got := observe(`"agent":{}`).Agent; got != nil {
-		t.Fatalf("%+v", got)
-	}
 	source, code := "retained_agent", "CODE"
 	want := &wire.TaskRegistryContext{Epoch: "9007199254740991", Phase: "blocked", Source: &source, Code: &code}
 	if got := observe(`"context":{"summary":{"epoch":"9007199254740991","phase":"blocked","source":"retained_agent","code":"CODE"}}`).Context; !reflect.DeepEqual(got, want) {
@@ -50,17 +40,11 @@ func TestObserveRoundTripsEveryFact(t *testing.T) {
 	if got := observe(`"context":{}`).Context; got != nil {
 		t.Fatalf("%+v", got)
 	}
-	for _, body := range []string{`{"taskId":"t"}`, `{"taskId":"t","window":"opened","activity":"idle"}`} {
+	// The last is the fact about a working Agent, which no desktop reports.
+	for _, body := range []string{`{"taskId":"t"}`, `{"taskId":"t","window":"opened","activity":"idle"}`, `{"taskId":"t","agent":{}}`} {
 		h.refused("task.registry.observe", h.of(body), "invalid_ingress_request")
 	}
 	// The sender's parser decides; this backend still refuses what its own rule
 	// cannot take.
 	h.refused("task.registry.observe", h.of(`{"taskId":"t","conversation":{"url":"chatgpt.com"}}`), "TASK_COMMAND_INVALID")
-}
-
-func TestATaskWithARunningAgentIsNotClosed(t *testing.T) {
-	h := opened(t)
-	h.admit()
-	h.change("task.registry.observe", h.of(`{"taskId":"t","agent":{"summary":`+agentBody+`}}`))
-	h.refused("task.registry.close", h.of(`{"taskId":"t"}`), "AGENT_ALREADY_RUNNING")
 }

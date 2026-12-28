@@ -40,7 +40,6 @@ export type ConfigurationHostPorts = Readonly<{
   configurationFailure: (
     code: Extract<ProductConfigurationResult, { ok: false }>["error"],
   ) => ProductConfigurationResult;
-  codexAgentOperationActive: () => boolean;
   selectedCodexExecutable: () => Promise<string | "cancelled" | "invalid">;
   e2eCodexExecutable: () => string | "invalid" | undefined;
   verifyCodexExecutable: (
@@ -63,7 +62,6 @@ export function createConfigurationHost(ports: ConfigurationHostPorts) {
     authorityCommands,
     connectorRunning,
     configurationFailure,
-    codexAgentOperationActive,
     selectedCodexExecutable,
     e2eCodexExecutable,
     verifyCodexExecutable,
@@ -71,12 +69,10 @@ export function createConfigurationHost(ports: ConfigurationHostPorts) {
     discoverExecutables,
   } = ports;
 
-  // Go refuses a host that would change under an Agent or a running connector,
+  // Go refuses a host that would change under a running connector,
   // as it is written. Asked here first, so that no picker or probe is opened for
   // a command that would be refused.
   function hostRefusal(): ProductConfigurationResult | null {
-    if (codexAgentOperationActive())
-      return configurationFailure("CODEX_HOST_TASK_IN_PROGRESS");
     return connectorRunning()
       ? configurationFailure("CONNECTOR_STOP_REQUIRED")
       : null;

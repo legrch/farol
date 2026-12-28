@@ -26,7 +26,6 @@ var codes = []struct {
 	{registry.ErrStale, "TASK_TURN_STALE"},
 	{registry.ErrValue, "TASK_COMMAND_INVALID"},
 	{registry.ErrRevision, owner.ErrUnavailable.Code()},
-	{registry.ErrBusy, "AGENT_ALREADY_RUNNING"},
 	{registry.ErrPending, "TASK_OPERATION_IN_PROGRESS"},
 	{registry.ErrFixtures, "TASKS_UNAVAILABLE"},
 	{registry.ErrUnwritable, "TASK_STATE_UNAVAILABLE"},

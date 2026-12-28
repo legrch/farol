@@ -292,7 +292,6 @@ async function harness({ recovered = false } = {}) {
         counter: "2",
         quit: false,
         update: false,
-        agent: false,
         configuring: false,
         fresh: true,
         resources: {

@@ -17,8 +17,7 @@
 // a time the settings owner's turn (inside which the stop journal's lock is
 // taken), the stop journal's, the lifecycle's, the connector's or the receipt's
 // own. mu guards
-// the holder alone and is held across no call but the write to memory that
-// records what an Agent admission left. Because nothing waits for the
+// the holder alone and is held across no call. Because nothing waits for the
 // reservation, an owner that asks for it under a lock of its own cannot
 // deadlock; the connector key owner asks for it before its gate. names guards
 // the holds that the desktop keeps by name, and is let go before one of them is

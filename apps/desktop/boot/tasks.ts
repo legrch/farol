@@ -50,7 +50,6 @@ export function composeTasks(
     chatGptE2eOrigin: cells.chat.e2eOrigin.get,
     chatGptRoute: cells.chat.route.get,
     desktopAdmission: later.desktopAdmission,
-    agentChanged: () => void done.desktopFacts.changed(),
     operationsStore: () => workspaces.operationsStore(),
     selectedTaskId: cells.surface.selectedTaskId.get,
     setSelectedTaskId: cells.surface.selectedTaskId.set,

@@ -223,7 +223,6 @@ function main(root: string, real?: TaskRegistryBridge) {
     env: {},
     demoMode: false,
     expectedTasks: [],
-    agentChanged: () => undefined,
     agentInputs: () => "/nonexistent/product-agent-inputs",
     window: () => ({
       webContents: {

@@ -43,15 +43,12 @@ const (
 	ContextStep Step = "context"
 	// RouteStep disposes of the task's page.
 	RouteStep Step = "route"
-	// AgentStep records that what became of the Agent an earlier version gave
-	// the task is not known.
-	AgentStep Step = "agent"
 	// PageStep cancels the page's own work.
 	PageStep Step = "page"
 )
 
-// The refusals of a command that no change of the tasks makes. ErrMissing and
-// ErrBusy are those of the changes themselves.
+// The refusals of a command that no change of the tasks makes. ErrMissing is
+// that of the changes themselves.
 var (
 	ErrPending    = errors.New("TASK_OPERATION_IN_PROGRESS")
 	ErrFixtures   = errors.New("TASKS_UNAVAILABLE")
@@ -72,7 +69,7 @@ func (r Registry) Steps(c Command) ([]Step, error) {
 	case c.Pending:
 		return nil, ErrPending
 	}
-	task, found := r.Task(c.Task)
+	_, found := r.Task(c.Task)
 	// Showing a task changes nothing of the stored ones.
 	if c.Verb == ActivateTask {
 		if !found {
@@ -99,8 +96,6 @@ func (r Registry) Steps(c Command) ([]Step, error) {
 		return nil, nil
 	case CloseTask:
 		switch {
-		case task.Agent.pending():
-			return nil, ErrBusy
 		case c.Busy:
 			return nil, ErrPending
 		case !found:
@@ -112,8 +107,6 @@ func (r Registry) Steps(c Command) ([]Step, error) {
 		switch {
 		case !found:
 			return nil, ErrMissing
-		case task.Agent.pending():
-			return []Step{AgentStep}, nil
 		case !c.Route:
 			return nil, ErrMissing
 		}

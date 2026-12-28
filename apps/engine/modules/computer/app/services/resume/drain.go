@@ -31,7 +31,7 @@ const (
 func work(held *document.Object, state capability.ResumeState, facts capability.ResumeFacts) connector.Work {
 	return connector.Work{
 		PendingEdit: held.Get("computer.pendingEdit") != nil,
-		Editing:     facts.Editing, Agent: facts.Agent, Task: facts.Task,
+		Editing:     facts.Editing, Task: facts.Task,
 		Starting: state.Starting, Running: state.Running,
 	}
 }

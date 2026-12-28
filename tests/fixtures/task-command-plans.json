@@ -4,5 +4,5 @@
   "rename": [[]],
   "pin": [[]],
   "close": [["remove", "context", "route"]],
-  "cancel": [["agent"], ["page"]]
+  "cancel": [["page"]]
 }

@@ -218,8 +218,8 @@ func (e *engine) Prepare(ctx context.Context) error {
 	return nil
 }
 
-// Tell pushes the facts. The host runs from no private copy of an app, works no
-// Agent of its own and has no window, and its session is a fresh one.
+// Tell pushes the facts. The host runs from no private copy of an app and has no
+// window, and its session is a fresh one.
 func (e *engine) Tell(ctx context.Context, facts client.HostFacts) error {
 	e.told++
 	resources := wire.ComputerDesktopResources{Executable: e.command.Path, Directory: filepath.Dir(e.command.Path),

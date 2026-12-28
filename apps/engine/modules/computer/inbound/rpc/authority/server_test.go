@@ -213,7 +213,6 @@ type still struct {
 }
 
 func (still) Closed() bool                   { return false }
-func (still) AgentActive() bool              { return false }
 func (still) Running() bool                  { return false }
 func (still) Starting() bool                 { return false }
 func (still) QuietForUpdate() (func(), bool) { return func() {}, true }

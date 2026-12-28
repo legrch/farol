@@ -17,7 +17,6 @@ export type TaskCloseRefusal =
   | "TASKS_UNAVAILABLE"
   | "TASK_NOT_FOUND"
   | "TASK_STATE_UNAVAILABLE"
-  | "AGENT_ALREADY_RUNNING"
   // The removal may be saved; private state is kept.
   | "TASK_OUTCOME_UNKNOWN";
 

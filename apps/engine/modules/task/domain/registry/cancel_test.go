@@ -61,11 +61,6 @@ func TestOnlyRunningWorkIsCancelled(t *testing.T) {
 	}
 	r := at(t, Running)
 	want(r, nil)
-	// An Agent that owes a result is cancelled by its own path.
-	for _, agent := range []AgentSummary{summary(AgentRunning, DeliveryNone), summary(AgentCompleted, DeliveryPending)} {
-		want(ok(t)(r.SetAgent("task-1", agent)), ErrBusy)
-	}
-	want(ok(t)(r.SetAgent("task-1", summary(AgentCompleted, DeliveryAcknowledged))), nil)
 	if _, err := r.StartCancel("missing"); err != ErrMissing {
 		t.Fatal(err)
 	}

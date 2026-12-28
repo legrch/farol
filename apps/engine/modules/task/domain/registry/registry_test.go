@@ -160,15 +160,10 @@ func (d *driver) step(r Registry) (string, Registry, error) {
 	if len(r.entries) > 0 && d.random.IntN(3) > 0 {
 		id = r.entries[d.random.IntN(len(r.entries))].task.ID
 	}
-	agent := AgentSummary{
-		Presence: Reported, WorkspaceID: "w", Delivery: Delivery(d.pick("not_applicable", "pending", "acknowledged")),
-		Enforcement: EnforcementVerified,
-		Phase:       AgentPhase(d.pick("running", "completed", "cancelled", "failed", "outcome_unknown")),
-	}
 	var next Registry
 	var err error
 	op := d.pick("owner", "start", "finish", "observe", "window",
-		"agent", "context", "conversation", "rename", "pin", "close")
+		"context", "conversation", "rename", "pin", "close")
 	if d.random.IntN(60) == 0 {
 		op = "restart"
 	}
@@ -192,11 +187,6 @@ func (d *driver) step(r Registry) (string, Registry, error) {
 		next, err = r.Observe(id, Activity(d.pick("idle", "running", "outcome_unknown")))
 	case "window":
 		next, err = r.Window(id, d.random.IntN(2) == 0)
-	case "agent":
-		if d.random.IntN(5) == 0 {
-			agent = AgentSummary{Presence: Cleared}
-		}
-		next, err = r.SetAgent(id, agent)
 	case "context":
 		next, err = r.SetContext(id, ContextSummary{Presence: Reported, Epoch: 1, Phase: ContextStage(d.pick("active", "blocked", "outcome_unknown"))})
 	case "conversation":
@@ -287,12 +277,12 @@ func TestRandomTransitionsKeepTheInvariants(t *testing.T) {
 		}
 	}
 	for _, op := range []string{"owner", "start", "finish", "observe", "window",
-		"agent", "context", "conversation", "rename", "pin", "close", "restart"} {
+		"context", "conversation", "rename", "pin", "close", "restart"} {
 		if done[op] == 0 {
 			t.Errorf("no %s ever succeeded", op)
 		}
 	}
-	for _, want := range []error{ErrCapacity, ErrDuplicate, ErrMissing, ErrIdle, ErrStale, ErrBusy, ErrValue} {
+	for _, want := range []error{ErrCapacity, ErrDuplicate, ErrMissing, ErrIdle, ErrStale, ErrValue} {
 		if refusals[want] == 0 {
 			t.Errorf("never refused with %v", want)
 		}

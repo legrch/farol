@@ -148,11 +148,6 @@ message RegistryConversation {
   optional string url = 1;
 }
 
-message RegistryAgentReport {
-  // Absent clears it.
-  RegistryAgent summary = 1;
-}
-
 message RegistryContextReport {
   // Absent clears it.
   RegistryContext summary = 1;
@@ -165,8 +160,8 @@ message RegistryObserve {
   optional string window = 3;
   optional string activity = 4;
   RegistryConversation conversation = 5;
-  RegistryAgentReport agent = 6;
   RegistryContextReport context = 7;
+  reserved 6;
 }
 
 message RegistryEdit {

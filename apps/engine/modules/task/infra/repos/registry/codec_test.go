@@ -153,3 +153,21 @@ func TestDecodeRefusesWhatTheSchemaRefuses(t *testing.T) {
 		}
 	}
 }
+
+// The codec reads and writes an Agent that owes a result as it stands: only the
+// domain's restore settles it, so that an open sees the change and saves it.
+func TestTheCodecDoesNotSettleAnOwingAgent(t *testing.T) {
+	task := registry.Task{ID: "a", SessionID: "a", TurnID: "a", Label: "a", Lifecycle: registry.Running}
+	task.Agent = registry.AgentSummary{
+		Presence: registry.Reported, Phase: registry.AgentCompleted, WorkspaceID: "w", ResultAvailable: true,
+		Delivery: registry.DeliveryPending, Enforcement: registry.EnforcementVerified,
+	}
+	data, err := encode(registry.Stored{Revision: 2, Tasks: []registry.Task{task}}, time.UnixMilli(0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	back, err := decode(data)
+	if err != nil || back.Revision != 2 || back.Tasks[0] != task {
+		t.Fatal(err, back)
+	}
+}

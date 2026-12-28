@@ -24,8 +24,7 @@ func within(t *testing.T, call func()) {
 
 func TestADrainedServiceTakesResultsAndNoNewWork(t *testing.T) {
 	w, id := running(t)
-	quiet, agented := w.admit(), w.admit()
-	must[*ObserveResult](t)(w.s.Observe(background, ObserveCommand{ID: agented, TurnID: w.turnOf(agented), Agent: agent(registry.AgentRunning)}))
+	quiet := w.admit()
 	drained := must[*DrainResult](t)(w.s.Drain(background, DrainCommand{}))
 	if drained.Revision != w.read().Revision {
 		t.Fatalf("%+v", drained)
@@ -57,7 +56,8 @@ func TestADrainedServiceTakesResultsAndNoNewWork(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.lifecycle(id, registry.Unknown)
-	must[*ObserveResult](t)(w.s.Observe(background, ObserveCommand{ID: agented, TurnID: w.turnOf(agented), Agent: agent(registry.AgentCancelled)}))
+	seen := registry.ActivityUnknown
+	must[*ObserveResult](t)(w.s.Observe(background, ObserveCommand{ID: quiet, TurnID: w.turnOf(quiet), Activity: &seen}))
 	// It is not reversible: opening again only answers the state.
 	must[*OpenResult](t)(w.s.Open(background, OpenCommand{}))
 	_, err := w.s.Admit(background, AdmitCommand{})

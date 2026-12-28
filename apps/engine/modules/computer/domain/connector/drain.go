@@ -53,8 +53,6 @@ type Work struct {
 	Starting bool
 	// Authority: a change of the Computer's authority holds its reservation.
 	Authority bool
-	// Agent: a native Agent is working.
-	Agent bool
 	// Running: the connector process runs.
 	Running bool
 	// Task: a ChatGPT or Codex host task may be using a running connector.
@@ -64,6 +62,6 @@ type Work struct {
 // Quiet reports that nothing is running or pending. A running connector is only
 // stopped when no task is using it either.
 func (w Work) Quiet() bool {
-	return !w.PendingEdit && !w.Slot && !w.Editing && !w.Starting && !w.Authority && !w.Agent &&
+	return !w.PendingEdit && !w.Slot && !w.Editing && !w.Starting && !w.Authority &&
 		!(w.Running && w.Task)
 }

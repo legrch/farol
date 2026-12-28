@@ -110,6 +110,16 @@ func (a AgentSummary) pending() bool {
 		(a.Phase == AgentRunning || (a.Phase == AgentCompleted && a.Delivery != DeliveryAcknowledged))
 }
 
+// abandoned is what is left of an Agent that owes a result. No version runs one
+// and nothing can take its result, so what became of it is not known. What says
+// which assignment it was and where it ran is kept.
+func (a AgentSummary) abandoned() AgentSummary {
+	return AgentSummary{
+		Presence: Reported, Binding: a.Binding, Phase: AgentUnknown, WorkspaceID: a.WorkspaceID,
+		Delivery: DeliveryNone, Enforcement: EnforcementNone,
+	}
+}
+
 func (a AgentSummary) valid() bool {
 	if a.Presence != Reported {
 		return a.Presence <= Cleared && a == AgentSummary{Presence: a.Presence}

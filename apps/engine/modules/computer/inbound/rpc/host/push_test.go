@@ -43,11 +43,11 @@ func TestThePushNamesTheDigestOfAPinnedCopy(t *testing.T) {
 // Every field of a push reaches the owner of the facts.
 func TestThePushCarriesEveryFact(t *testing.T) {
 	s := serve(t)
-	s.ok("computer.desktop.facts", `{"counter":"18446744073709551615","quit":false,"update":false,"agent":true,"configuring":true,"fresh":true,`+
+	s.ok("computer.desktop.facts", `{"counter":"18446744073709551615","quit":false,"update":false,"configuring":true,"fresh":true,`+
 		`"resources":{"executable":"/run","directory":"/code","pinned":false,"home":"/home","temp":"/temp",`+
 		`"client":{"path":"/client","sha256":"`+strings.Repeat("b", 64)+`"},"runtime":"installed"}}`, `{"applied":true}`)
 	held, err := s.owner.Facts(context.Background(), app.FactsQuery{})
-	if err != nil || !held.Agent || !held.Configuring || !held.Fresh || held.Told == nil {
+	if err != nil || !held.Configuring || !held.Fresh || held.Told == nil {
 		t.Fatalf("%+v %v", held, err)
 	}
 	told := *held.Told

@@ -5,9 +5,9 @@ const said = (id: string, code: string) =>
   folderRefusal({ id, state: "refused", code });
 
 it("tells a change of the folders, and no command that changes nothing", () => {
-  const code = "CODEX_HOST_TASK_IN_PROGRESS";
+  const code = "AUTHORITY_CHANGE_IN_PROGRESS";
   expect(said("settings:computer.remove-workspace:one", code)).toContain(
-    "an agent task is working",
+    "another change in Farol",
   );
   expect(said("settings:computer.verify-workspace:one", code)).toBeNull();
   expect(said("settings:connector.start:", code)).toBeNull();

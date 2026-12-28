@@ -58,9 +58,9 @@ it("tells a refused change under the step that stays done", () => {
   const result = foldersStep(snapshot(), false, [
     refused(
       `settings:computer.update-access:${workspaceId}`,
-      "CODEX_HOST_TASK_IN_PROGRESS",
+      "AUTHORITY_CHANGE_IN_PROGRESS",
     ),
   ]);
   expect(result.allowed).toBe(true);
-  expect(result.actionError?.cause).toContain("an agent task is working");
+  expect(result.actionError?.cause).toContain("another change in Farol");
 });

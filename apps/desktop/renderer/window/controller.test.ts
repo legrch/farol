@@ -2804,7 +2804,7 @@ it("R18 preserves valid refusal, unknown task result and distinct requested task
   ).toBe("refused");
   vi.mocked(f.api.task).mockResolvedValueOnce({
     ok: false,
-    error: "AGENT_ASSIGNMENT_OUTCOME_UNKNOWN",
+    error: "TASK_OUTCOME_UNKNOWN",
     state: { revision: 1, tasks: [] },
   });
   expect((await c.task({ kind: "task.create-chatgpt" }, "new-a")).state).toBe(

@@ -50,7 +50,6 @@ function harness() {
       chatGptReadonlyTask: busy,
       directChatStart: busy,
       workspaceEdit: busy,
-      codexAgent: busy,
       connectorStart: busy,
       engineRestart: () => false,
       engineDown: () => false,

@@ -153,7 +153,6 @@ describe("the check of Codex nobody asked for", () => {
         chatGptReadonlyTask: () => false,
         directChatStart: () => false,
         workspaceEdit: () => false,
-        codexAgent: () => false,
         connectorStart: () => false,
         engineRestart: () => false,
         engineDown: () => false,

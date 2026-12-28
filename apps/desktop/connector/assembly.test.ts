@@ -30,7 +30,6 @@ function fixture() {
     chatGptReadonlyTask: () => false,
     directChatStart: () => false,
     workspaceEdit: () => false,
-    codexAgent: () => false,
     connectorStart: () => state.startInFlight.get() !== null,
     engineRestart: () => false,
     engineDown: () => false,

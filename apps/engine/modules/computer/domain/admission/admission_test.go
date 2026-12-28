@@ -18,8 +18,9 @@ func TestCommandsReplayDesktopRows(t *testing.T) {
 		Cases []struct {
 			Name             string
 			Changes, Drained bool
-			// One answer per state: the Agent, the connector and the drain,
-			// counted as bits 4, 2 and 1.
+			// One answer per state: an Agent, the connector and the drain,
+			// counted as bits 4, 2 and 1. No desktop has a working Agent, so
+			// the states with that bit are not replayed.
 			Refusals []string
 		}
 	}
@@ -39,8 +40,8 @@ func TestCommandsReplayDesktopRows(t *testing.T) {
 		if len(row.Refusals) != 8 {
 			t.Fatal(row.Name, "has not every state")
 		}
-		for state, want := range row.Refusals {
-			facts := Facts{AgentActive: state&4 != 0, ConnectorRunning: state&2 != 0, Drainable: state&1 != 0}
+		for state, want := range row.Refusals[:4] {
+			facts := Facts{ConnectorRunning: state&2 != 0, Drainable: state&1 != 0}
 			if got := rule.Refusal(facts); got != want {
 				t.Fatalf("%s over %+v: %q, the desktop %q", row.Name, facts, got, want)
 			}

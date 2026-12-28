@@ -12,7 +12,6 @@ import { observeOperation } from "../operations/observe";
 import { createProductTasksState } from "../shell/demo";
 import { tasksOf } from "./owner";
 import { assembleTaskDispatch, type DispatchAssemblyPorts } from "./dispatch";
-import { createAgentRecords } from "./agent";
 import { createRemoteTaskOwner } from "./remote";
 import { createTaskRoutes, type TaskRoutesPorts } from "./route";
 import { createTaskSurface, type TaskSurfacePorts } from "./surface";
@@ -29,8 +28,6 @@ type DemoPorts = Parameters<typeof createProductTasksState>[0];
 export type TaskAssemblyPorts = Readonly<{
   // Where an earlier version kept the inputs of its Agents.
   agentInputs: () => string;
-  /** A task changed: Go is told whether one still owes an Agent's result. */
-  agentChanged: () => void;
   // The Go core, which owns the live tasks; null while there is none.
   desktopGoCore: () => Pick<DesktopGoCore, "liveTasks"> | null;
   env: Readonly<Record<string, string | undefined>>;
@@ -82,12 +79,7 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
       ports.applyLayout();
       ports.publishLayout();
     },
-    // Every change of what is held passes here, the record of an earlier
-    // version's Agent included: Go is told whether one still counts.
-    publishTasksState: () => {
-      ports.agentChanged();
-      publishTasksState();
-    },
+    publishTasksState,
   });
 
   // Not while the engine is lost, up to the end of its restart: the tasks are
@@ -197,11 +189,6 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
     return taskSurface().openLiveTaskSurface(taskId);
   }
 
-  const agentRecords = createAgentRecords({
-    owner: taskOwner,
-    publishTasksState,
-  });
-
   const thread = assembleTaskThread({
     owner: taskOwner,
     liveTaskRoutes,
@@ -230,7 +217,6 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
     openLiveTaskSurface,
     chatGptTaskAdmissionReady: ports.chatGptTaskAdmissionReady,
     createLiveChatGptRoute,
-    recordAgentUnknown: agentRecords.recordAgentUnknown,
     operationsStore: ports.operationsStore,
   });
 
@@ -239,8 +225,6 @@ export function assembleTasks(ports: TaskAssemblyPorts) {
     liveTaskRoutes,
     managedChatGptRoutes,
     taskMutations,
-    codexAgentOperationActive: agentRecords.agentResultOwed,
-    recoverAgentRecord: agentRecords.recoverAgentRecord,
     productTasksState,
     initializeLiveTaskState,
     recoverTaskContexts,

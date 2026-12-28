@@ -87,12 +87,10 @@ function scene() {
   const events: string[] = [];
   const state: {
     snapshot: Snapshot;
-    agentActive: boolean;
     connectorRunning: boolean;
     goCore: unknown;
   } = {
     snapshot: ready(),
-    agentActive: false,
     connectorRunning: false,
     goCore: null,
   };
@@ -142,7 +140,6 @@ function scene() {
     },
     connectorRunning: () => state.connectorRunning,
     configurationFailure: failure,
-    codexAgentOperationActive: vi.fn(() => state.agentActive),
     selectedCodexExecutable,
     e2eCodexExecutable: vi.fn((): string | undefined => undefined),
     verifyCodexExecutable,
@@ -181,16 +178,6 @@ async function occupied(s: Scene) {
 }
 
 describe("host.select-codex", () => {
-  it("refuses first while a Codex task is active", async () => {
-    const s = scene();
-    s.state.agentActive = true;
-    expect(await s.run({ kind: "host.select-codex" })).toMatchObject({
-      ok: false,
-      error: "CODEX_HOST_TASK_IN_PROGRESS",
-    });
-    expect(s.selectedCodexExecutable).not.toHaveBeenCalled();
-  });
-
   it.each([
     ["cancelled", "CODEX_HOST_PICKER_CANCELLED"],
     ["invalid", "CODEX_HOST_SELECTION_INVALID"],
@@ -292,15 +279,6 @@ describe("host.select-discovered-codex", () => {
     expect(s.verifyCodexExecutable).not.toHaveBeenCalled();
   });
 
-  it("refuses first while a Codex task is active", async () => {
-    const s = scene();
-    s.state.agentActive = true;
-    expect(await s.run(select)).toMatchObject({
-      error: "CODEX_HOST_TASK_IN_PROGRESS",
-    });
-    expect(s.boundary.reverifyDiscoveredCandidate).not.toHaveBeenCalled();
-  });
-
   it.each([
     ["stale", "CODEX_HOST_DISCOVERY_CANDIDATE_STALE"],
     ["declined", "CODEX_HOST_PICKER_CANCELLED"],
@@ -338,15 +316,6 @@ describe("host.select-discovered-codex", () => {
 });
 
 describe("host.verify-codex", () => {
-  it("refuses first while a Codex task is active", async () => {
-    const s = scene();
-    s.state.agentActive = true;
-    expect(await s.run({ kind: "host.verify-codex" })).toMatchObject({
-      error: "CODEX_HOST_TASK_IN_PROGRESS",
-    });
-    expect(s.configuration.snapshot).not.toHaveBeenCalled();
-  });
-
   it.each([
     ["unreadable settings", unavailableSnapshot],
     ["no selected host", ready({ codex: null })],
@@ -406,15 +375,6 @@ describe("host.clear-codex-tasks", () => {
 });
 
 describe("host.remove-codex", () => {
-  it("refuses while a Codex task is active", async () => {
-    const s = scene();
-    s.state.agentActive = true;
-    expect(await s.run({ kind: "host.remove-codex" })).toMatchObject({
-      error: "CODEX_HOST_TASK_IN_PROGRESS",
-    });
-    expect(s.configuration.clearCodexHost).not.toHaveBeenCalled();
-  });
-
   it("clears the saved host and returns the parsed result", async () => {
     const s = scene();
     expect(await s.run({ kind: "host.remove-codex" })).toMatchObject({

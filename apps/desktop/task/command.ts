@@ -6,10 +6,7 @@ import {
   type TaskOwner,
   type TaskQuery,
 } from "./owner";
-import {
-  ProductTaskCommandResultSchema,
-  type ProductTask,
-} from "../ipc/task/task";
+import { ProductTaskCommandResultSchema } from "../ipc/task/task";
 import type { TaskLifecycle } from "../runtime/lifecycle";
 import type { ShellOverlay, SurfaceSection } from "../window/layout";
 
@@ -37,9 +34,7 @@ export type TaskCommandError =
   | "TASK_OUTCOME_UNKNOWN"
   | "TASK_NOT_RUNNING"
   | "TASK_CANCEL_FAILED"
-  | "TASK_CANCEL_PAGE_CHANGED"
-  | "AGENT_ALREADY_RUNNING"
-  | "AGENT_ASSIGNMENT_OUTCOME_UNKNOWN";
+  | "TASK_CANCEL_PAGE_CHANGED";
 
 export type TaskCommand =
   | Readonly<{ kind: "task.create-chatgpt" }>
@@ -119,8 +114,6 @@ export type TaskCommandsPorts<Result> = Readonly<{
   openLiveTaskSurface: (taskId: string) => Promise<boolean>;
   chatGptTaskAdmissionReady: () => boolean;
   createLiveChatGptRoute: (taskId: string, label: string) => TaskRoute;
-  // Records that what became of an earlier version's Agent is not known.
-  recordAgentUnknown: (task: ProductTask) => Promise<void>;
 }>;
 
 export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
@@ -148,7 +141,6 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
     openLiveTaskSurface,
     chatGptTaskAdmissionReady,
     createLiveChatGptRoute,
-    recordAgentUnknown,
   } = ports;
 
   // What a rename or a pin that was not kept answers.
@@ -312,13 +304,6 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
           if (!judged.ok) return refused(judged.code);
           // What the desktop holds no more of is nothing it can stop.
           if (!task || !ref) return taskFailure("TASK_NOT_FOUND");
-          if (judged.steps[0] === "agent") {
-            // An earlier version's Agent: nothing is left to stop or to take,
-            // and what became of it is not known. The record says so, and the
-            // task can be closed.
-            await recordAgentUnknown(task);
-            return taskFailure("AGENT_ASSIGNMENT_OUTCOME_UNKNOWN");
-          }
           // Go passes only a Cancel with a page.
           if (!route) return taskFailure("TASK_NOT_FOUND");
           const admitted = await owner.cancel(ref);
@@ -332,7 +317,6 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
             }
             return taskFailure(
               admitted.code === "TASK_NOT_FOUND" ||
-                admitted.code === "AGENT_ALREADY_RUNNING" ||
                 admitted.code === "TASK_STATE_UNAVAILABLE"
                 ? admitted.code
                 : "TASK_NOT_RUNNING",

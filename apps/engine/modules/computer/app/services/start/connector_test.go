@@ -145,7 +145,6 @@ func (around) Status(context.Context) (journal.StopLedger, error) { return journ
 func (around) HasUnconfirmedStop(context.Context) (bool, error)   { return false, nil }
 func (around) Current(context.Context) *document.Object           { return nil }
 func (around) Closed() bool                                       { return false }
-func (around) AgentActive() bool                                  { return false }
 
 // Over the real slot no check begins from the Stop of an idle connector to the
 // end of the change, but for the one that a verification of a folder is.

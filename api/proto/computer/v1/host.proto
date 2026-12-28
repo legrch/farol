@@ -54,7 +54,7 @@ message DesktopFactsRequest {
   uint64 counter = 1;
   bool quit = 2;
   bool update = 3;
-  bool agent = 4;
+  reserved 4;
   bool configuring = 5;
   bool fresh = 6;
   DesktopResources resources = 7;

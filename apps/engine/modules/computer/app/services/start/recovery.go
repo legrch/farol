@@ -156,7 +156,7 @@ func (a *attempt) recover(original Transport, observed func() bool, resumed func
 // closed or changing, nothing of unknown outcome, a saved key and a held fence.
 func (s *Service) steady(ctx context.Context) (connector.Settings, *document.Object, bool) {
 	desktop := s.deps.Desktop
-	if desktop.Closed() || desktop.Configuring() || desktop.AgentActive() || s.unresolved() {
+	if desktop.Closed() || desktop.Configuring() || s.unresolved() {
 		return connector.Settings{}, nil, false
 	}
 	held, shown, known := s.held(ctx)

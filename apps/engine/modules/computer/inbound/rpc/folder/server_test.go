@@ -100,7 +100,7 @@ func (a *recorder) Acknowledge(ctx context.Context, c service.AcknowledgeCommand
 }
 
 // told is what this process holds.
-var told = service.Facts{Agent: true, Connecting: true}
+var told = service.Facts{Editing: true, Connecting: true}
 
 // shownState is the state of every answer as the desktop reads it.
 const shownState = `"state":{"sequence":"4","served":"none"}`

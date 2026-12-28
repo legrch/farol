@@ -26,7 +26,6 @@ func TestARefusalKeepsItsCodeAndCertainty(t *testing.T) {
 		{registry.ErrStale, "refused", "TASK_TURN_STALE"},
 		{registry.ErrValue, "refused", "TASK_COMMAND_INVALID"},
 		{registry.ErrRevision, "refused", "TASK_STATE_UNAVAILABLE"},
-		{registry.ErrBusy, "refused", "AGENT_ALREADY_RUNNING"},
 	} {
 		out, err := refusal(fmt.Errorf("wrapped: %w", c.err))
 		if err != nil || out.Status != c.status || out.Code != c.code {

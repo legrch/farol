@@ -5,7 +5,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createTaskLifecycle } from "../../apps/desktop/runtime/lifecycle";
 import { createTaskCommands } from "../../apps/desktop/task/command";
 import { TaskMutationGate } from "../../apps/desktop/task/gate";
-import { createAgentRecords } from "../../apps/desktop/task/agent";
 import { createTaskSurface } from "../../apps/desktop/task/surface";
 import { activationObligations } from "../../apps/desktop/update/obligations";
 import {
@@ -20,7 +19,7 @@ import type { ProductTask } from "../../apps/desktop/ipc/task/task";
 // it: a save that did not happen is refused (`TASK_STATE_UNAVAILABLE`), and one
 // that cannot be shown to have happened is unknown and ends further changes.
 // Each row states what is shown, what the file holds and what an update would
-// be told. The owner, the Agent record, the surface, the commands, the close
+// be told. The owner, the surface, the commands, the close
 // lifecycle and the obligations reader are the production ones; the registry is
 // the tests' fake of the Go one, and only the window and the route are scripted.
 // How Go classifies a failing filesystem call is `apps/engine/modules/task/infra/repos/registry`'s tests'.
@@ -159,10 +158,6 @@ async function build(seed: ProductTask[]) {
     applyLayout: () => undefined,
     publishLayout: () => undefined,
     publishTasksState: surface.publishTasksState,
-    recordAgentUnknown: createAgentRecords({
-      owner,
-      publishTasksState: () => surface.publishTasksState(),
-    }).recordAgentUnknown,
     openLiveTaskSurface: async () => true,
     chatGptTaskAdmissionReady: () => true,
     createLiveChatGptRoute: () => route,
@@ -185,12 +180,6 @@ async function build(seed: ProductTask[]) {
         tasks: ProductTask[];
       };
       return record.tasks.map((value) => [value.taskId, value.lifecycle]);
-    },
-    async agents() {
-      const record = JSON.parse(await fs.readFile(file, "utf8")) as {
-        tasks: ProductTask[];
-      };
-      return record.tasks.map((value) => [value.taskId, value.agent?.phase]);
     },
     async owes() {
       const report = await activationObligations(userData);
@@ -228,30 +217,6 @@ describe.each(points)("a change whose save is %s", (point) => {
         : "TASK_STATE_UNAVAILABLE",
     });
     await untouched(h);
-  });
-
-  it("Cancel of an earlier version's running Agent: unknown, and it stays running unless recorded", async () => {
-    const h = await started([
-      {
-        ...task("a"),
-        agent: {
-          phase: "running",
-          workspaceId: "00000000-0000-4000-8000-000000000001",
-          parentDelivery: "not_applicable",
-          workspaceEnforcement: "not_applicable",
-          resultAvailable: false,
-        },
-      },
-    ]);
-    h.fail(point);
-    await expect(
-      h.commands.run({ kind: "task.cancel", taskId: "a" }),
-    ).resolves.toMatchObject({
-      ok: false,
-      error: "AGENT_ASSIGNMENT_OUTCOME_UNKNOWN",
-    });
-    expect(h.owner.state?.tasks[0]?.agent?.phase).toBe("running");
-    expect(await h.owes()).toEqual(["AGENT_RUNNING:1"]);
   });
 
   it("Cancel: the receipt states the click", async () => {
@@ -308,93 +273,4 @@ describe.each(points)("a change whose save is %s", (point) => {
       ? expect(quit).rejects.toThrow("LIVE_TASK_SAVE_UNCONFIRMED")
       : expect(quit).resolves.toBeUndefined());
   });
-});
-
-// Go restores whatever the file holds, so a start can find several.
-it("at start records every Agent that owes a result, one refused write stopping none", async () => {
-  const given = (
-    id: string,
-    phase: "running" | "completed" | "cancelled",
-  ): ProductTask => ({
-    ...task(id),
-    agent: {
-      phase,
-      workspaceId: "00000000-0000-4000-8000-000000000001",
-      parentDelivery: phase === "completed" ? "pending" : "not_applicable",
-      workspaceEnforcement: "not_applicable",
-      resultAvailable: phase === "completed",
-    },
-  });
-  const h = await started([
-    given("a", "running"),
-    given("b", "completed"),
-    given("c", "running"),
-    given("d", "cancelled"),
-    given("e", "running"),
-  ]);
-  const records = createAgentRecords({
-    owner: h.owner,
-    publishTasksState: () => h.surface.publishTasksState(),
-  });
-  const close = (taskId: string) =>
-    h.commands.run({ kind: "task.close", taskId });
-
-  h.fail("not saved");
-  await records.recoverAgentRecord();
-  expect(await h.agents()).toEqual([
-    ["a", "running"],
-    ["b", "outcome_unknown"],
-    ["c", "outcome_unknown"],
-    ["d", "cancelled"],
-    ["e", "outcome_unknown"],
-  ]);
-  expect(await h.owes()).toEqual(["AGENT_RUNNING:1"]);
-  await expect(close("a")).resolves.toMatchObject({
-    error: "AGENT_ALREADY_RUNNING",
-  });
-
-  await records.recoverAgentRecord();
-  expect(await h.agents()).toEqual([
-    ["a", "outcome_unknown"],
-    ["b", "outcome_unknown"],
-    ["c", "outcome_unknown"],
-    ["d", "cancelled"],
-    ["e", "outcome_unknown"],
-  ]);
-  // Neither an update nor Quit waits for what nobody can take any more.
-  expect(records.agentResultOwed()).toBe(false);
-  expect(await h.owes()).toEqual([]);
-  for (const taskId of ["a", "b", "c", "d", "e"])
-    await expect(close(taskId)).resolves.toMatchObject({ ok: true });
-  expect(await h.agents()).toEqual([]);
-});
-
-it("a Cancel gives a finished Agent's task its way out when the start could not record it", async () => {
-  const h = await started([
-    {
-      ...task("a"),
-      agent: {
-        phase: "completed",
-        workspaceId: "00000000-0000-4000-8000-000000000001",
-        parentDelivery: "pending",
-        workspaceEnforcement: "verified",
-        resultAvailable: true,
-      },
-    },
-  ]);
-  expect(await h.owes()).toEqual(["AGENT_RESULT_UNDELIVERED:1"]);
-  await expect(
-    h.commands.run({ kind: "task.close", taskId: "a" }),
-  ).resolves.toMatchObject({ ok: false, error: "AGENT_ALREADY_RUNNING" });
-  await expect(
-    h.commands.run({ kind: "task.cancel", taskId: "a" }),
-  ).resolves.toMatchObject({
-    ok: false,
-    error: "AGENT_ASSIGNMENT_OUTCOME_UNKNOWN",
-  });
-  expect(await h.agents()).toEqual([["a", "outcome_unknown"]]);
-  expect(await h.owes()).toEqual([]);
-  await expect(
-    h.commands.run({ kind: "task.close", taskId: "a" }),
-  ).resolves.toMatchObject({ ok: true });
 });

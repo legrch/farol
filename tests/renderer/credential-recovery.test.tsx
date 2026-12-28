@@ -452,7 +452,6 @@ function setupReply(
       chatGptReadonlyTask: idle,
       directChatStart: idle,
       workspaceEdit: idle,
-      codexAgent: idle,
       connectorStart: idle,
       engineRestart: idle,
       engineDown: idle,
