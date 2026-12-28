@@ -5,6 +5,7 @@ import (
 	registryapp "github.com/legrch/farol/apps/engine/modules/task/app/services/registry"
 	routeapp "github.com/legrch/farol/apps/engine/modules/task/app/services/route"
 	codexrpc "github.com/legrch/farol/apps/engine/modules/task/rpc/codex"
+	policyrpc "github.com/legrch/farol/apps/engine/modules/task/rpc/policy"
 	registryrpc "github.com/legrch/farol/apps/engine/modules/task/rpc/registry"
 	routerpc "github.com/legrch/farol/apps/engine/modules/task/rpc/route"
 	"github.com/legrch/farol/gen/task/v1/taskv1connect"
@@ -20,6 +21,17 @@ func Codex(discovery codexrpc.Discovery) invocation.Group {
 		Procedures: []string{taskv1connect.CodexServiceDiscoverProcedure},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{codexrpc.Methods(opened)}
+		},
+	}
+}
+
+// Policy is the two reads of Task's model policy, which every launch has.
+func Policy(owner policyrpc.Owner) invocation.Group {
+	return invocation.Group{
+		Register:   func(server *connect.Server) { policyrpc.New(owner).Register(server) },
+		Procedures: []string{taskv1connect.PolicyServiceResolveProcedure, taskv1connect.PolicyServiceDescribeProcedure},
+		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
+			return []map[string]envelope.Method{policyrpc.Methods(opened)}
 		},
 	}
 }

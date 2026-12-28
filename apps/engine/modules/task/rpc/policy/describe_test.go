@@ -1,4 +1,4 @@
-package model
+package policy
 
 import (
 	"context"
@@ -8,29 +8,14 @@ import (
 	"strings"
 	"testing"
 
-	modelapp "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
-	modelct "github.com/legrch/farol/apps/engine/modules/task/contracts/policy"
-	modelnative "github.com/legrch/farol/apps/engine/modules/task/infra/policy"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
-// composeService builds the real decoder, digester and service exactly as boot does.
-func composeService() (*modelapp.Service, modelnative.JSONDecoder) {
-	decoder := modelnative.JSONDecoder{}
-	return modelapp.New(decoder, modelnative.SHA256Digester{}, []string{"codex"}), decoder
-}
-
-// registry is the production method set, built exactly as boot builds it, so
-// every outcome test reaches its handler through the real registration.
-func registry() map[string]envelope.Method {
-	service, decoder := composeService()
-	return Methods(modelct.New(service), modelct.NewCatalogue(modelapp.NewCatalogue(service, decoder)))
-}
-
 // compose is the describe action alone, taken from the production registry.
-func compose() map[string]envelope.Method {
-	return map[string]envelope.Method{"task.models.describe": registry()["task.models.describe"]}
+func compose(t *testing.T) map[string]envelope.Method {
+	t.Helper()
+	return map[string]envelope.Method{"task.models.describe": registry(t)["task.models.describe"]}
 }
 
 // catalogueConfigFixture is this test's own policy config, independent of the
@@ -40,7 +25,7 @@ const catalogueConfigFixture = `{"defaultHarness":"codex","harnesses":{"codex":{
 const catalogueFixture = `{"status":"ready","source":"model/list","scope":"fixture-account","observedAt":1,"models":[{"id":"fixture","model":"fixture-model","displayName":"Fixture","hidden":true,"supportedEfforts":["high"]}]}`
 
 func TestTaskModelCatalogueUsesTaskGoOwnerWithoutLifecycle(t *testing.T) {
-	methods := compose()
+	methods := compose(t)
 	method := methods["task.models.describe"]
 	if len(methods) != 1 || !method.Concurrent {
 		t.Fatal("catalogue read must not activate Task lifecycle")
@@ -69,7 +54,7 @@ func TestTaskModelCatalogueUsesTaskGoOwnerWithoutLifecycle(t *testing.T) {
 }
 
 func TestTaskModelCatalogueIngressAndCancellation(t *testing.T) {
-	method := compose()["task.models.describe"]
+	method := compose(t)["task.models.describe"]
 	for _, raw := range []string{
 		`{}`, `{"revision":"01","config":null,"harness":"codex","catalogue":{}}`,
 		`{"revision":"1","config":null,"harness":"codex","catalogue":{},"grant":true}`,
@@ -136,6 +121,12 @@ func catalogueModels(count int, id func(int) string) string {
 	return b.String()
 }
 
+// escapedCatalogue is within every limit but that of its bytes: each character of
+// a display name is written as an escape.
+func escapedCatalogue() string {
+	return strings.ReplaceAll(catalogueModels(2000, func(i int) string { return "i" + strconv.Itoa(i) }), `"displayName":""`, `"displayName":"`+strings.Repeat(`\u0061`, 120)+`"`)
+}
+
 // whitespaceTo grows a JSON object to an exact byte size with whitespace
 // inside it, because whitespace outside a raw member is not retained.
 func whitespaceTo(object string, size int) string {
@@ -143,7 +134,7 @@ func whitespaceTo(object string, size int) string {
 }
 
 func TestTaskModelCatalogueOutcomesAreExact(t *testing.T) {
-	method := compose()["task.models.describe"]
+	method := compose(t)["task.models.describe"]
 	const rev = `"1"`
 	const codex = `"codex"`
 	refused := envelope.Outcome{Status: "refused", Code: catalogueRefused}
@@ -216,7 +207,8 @@ func TestTaskModelCatalogueOutcomesAreExact(t *testing.T) {
 		{name: "config nested 30 deep", body: build(rev, nested(30), codex, catalogueFixture), want: configGone("codex")},
 		{name: "config nested 40 deep", body: build(rev, nested(40), codex, catalogueFixture), want: refused},
 		{name: "config exactly 1 MiB", body: build(rev, whitespaceTo(policyOne, 1<<20), codex, catalogueFixture), want: okFixture("1")},
-		{name: "config 1 MiB plus one byte", body: build(rev, whitespaceTo(policyOne, 1<<20+1), codex, catalogueFixture), want: configGone("codex")},
+		// The kit carries raw JSON compacted, so the limits count no padding.
+		{name: "config padded past 1 MiB", body: build(rev, whitespaceTo(policyOne, 1<<20+1), codex, catalogueFixture), want: okFixture("1")},
 		{name: "catalogue null", body: build(rev, catalogueConfigFixture, codex, `null`), want: unavailable},
 		{name: "catalogue empty object", body: build(rev, catalogueConfigFixture, codex, `{}`), want: unavailable},
 		{name: "catalogue string", body: build(rev, catalogueConfigFixture, codex, `"x"`), want: unavailable},
@@ -236,7 +228,8 @@ func TestTaskModelCatalogueOutcomesAreExact(t *testing.T) {
 		{name: "catalogue duplicate model ids", body: build(rev, catalogueConfigFixture, codex, catalogueModels(2, func(int) string { return "same" })), want: catalogueOK("1", "codex", catalogueModels(2, func(int) string { return "same" }), `null`, catalogueSmallNo)},
 		{name: "catalogue duplicate model names first wins", body: build(rev, catalogueConfigFixture, codex, `{"status":"ready","source":"model/list","scope":"s","observedAt":1,"models":[{"id":"a","model":"fixture-model","displayName":"","hidden":true,"supportedEfforts":[]},{"id":"b","model":"fixture-model","displayName":"","hidden":false,"supportedEfforts":["high"]}]}`), want: catalogueOK("1", "codex", `{"status":"ready","source":"model/list","scope":"s","observedAt":1,"models":[{"id":"a","model":"fixture-model","displayName":"","hidden":true,"supportedEfforts":[]},{"id":"b","model":"fixture-model","displayName":"","hidden":false,"supportedEfforts":["high"]}]}`, `null`, `[{"alias":"small","model":"fixture-model","defaultEffort":"high","available":"yes","effortAvailable":false}]`)},
 		{name: "catalogue exactly 1 MiB", body: build(rev, catalogueConfigFixture, codex, whitespaceTo(unavailableCatalogue, 1<<20)), want: catalogueOK("1", "codex", unavailableCatalogue, `null`, catalogueSmallUnk)},
-		{name: "catalogue 1 MiB plus one byte", body: build(rev, catalogueConfigFixture, codex, whitespaceTo(unavailableCatalogue, 1<<20+1)), want: unavailable},
+		{name: "catalogue padded past 1 MiB", body: build(rev, catalogueConfigFixture, codex, whitespaceTo(unavailableCatalogue, 1<<20+1)), want: catalogueOK("1", "codex", unavailableCatalogue, `null`, catalogueSmallUnk)},
+		{name: "catalogue over 1 MiB of content", body: build(rev, catalogueConfigFixture, codex, escapedCatalogue()), want: unavailable},
 		{name: "cancelled context on valid request", body: valid, cancelled: true, want: unavailable},
 	}
 	for _, tc := range cases {
@@ -258,7 +251,7 @@ func TestTaskModelCatalogueOutcomesAreExact(t *testing.T) {
 }
 
 func TestTaskModelCatalogueMethodSetIsClosedAndConcurrent(t *testing.T) {
-	methods := compose()
+	methods := compose(t)
 	if len(methods) != 1 {
 		t.Fatalf("method set %d, want exactly task.models.describe", len(methods))
 	}

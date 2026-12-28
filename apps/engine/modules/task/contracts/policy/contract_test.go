@@ -12,6 +12,8 @@ import (
 	native "github.com/legrch/farol/apps/engine/modules/task/infra/policy"
 )
 
+const catalogueConfig = `{"defaultHarness":"codex","harnesses":{"codex":{"defaultModel":"z","models":{"z":{"model":"present","defaultEffort":"high"},"a":{"model":"missing"},"b":{"model":"present"}}}}}`
+
 func newPolicy() *contract.Contract {
 	return contract.New(app.New(native.JSONDecoder{}, native.SHA256Digester{}, []string{"codex"}))
 }
@@ -75,10 +77,8 @@ func TestTypedNilServiceIsUnavailable(t *testing.T) {
 // retaining keeps what each call gave and answered, as a service that holds on
 // to its values would.
 type retaining struct {
-	query     app.ResolveQuery
-	described app.DescribeQuery
-	effort    string
-	view      *app.DescribeResult
+	query  app.ResolveQuery
+	effort string
 }
 
 func (r *retaining) Resolve(_ context.Context, query app.ResolveQuery) (*app.ResolveResult, error) {
@@ -86,14 +86,9 @@ func (r *retaining) Resolve(_ context.Context, query app.ResolveQuery) (*app.Res
 	return &app.ResolveResult{Status: app.Ready, ConfigSHA256: strings.Repeat("a", 64), Selection: &app.Selection{Harness: "codex", ModelAlias: "z", Model: "present", Effort: &r.effort}}, nil
 }
 
-func (r *retaining) Describe(_ context.Context, query app.DescribeQuery) (*app.DescribeResult, error) {
-	r.described = query
-	return r.view, nil
-}
-
 func TestCallerBytesDoNotReachWhatTheServiceHolds(t *testing.T) {
 	held := &retaining{}
-	config, selection, catalogue := []byte("config"), []byte("selection"), []byte("catalogue")
+	config, selection := []byte("config"), []byte("selection")
 	if _, err := contract.New(held).Resolve(context.Background(), contract.Request{Config: config, Selection: selection}); err != nil {
 		t.Fatal(err)
 	}
@@ -101,49 +96,27 @@ func TestCallerBytesDoNotReachWhatTheServiceHolds(t *testing.T) {
 	if string(held.query.Config) != "config" || string(held.query.Selection) != "selection" {
 		t.Fatalf("held %q %q", held.query.Config, held.query.Selection)
 	}
-	config[0] = 'c'
-	contract.NewCatalogue(held).Describe(context.Background(), contract.CatalogueRequest{Config: config, Catalogue: catalogue, Harness: "codex"})
-	config[0], catalogue[0] = 'x', 'x'
-	if string(held.described.Config) != "config" || string(held.described.Catalogue) != "catalogue" || held.described.Harness != "codex" {
-		t.Fatalf("held %q %q %q", held.described.Config, held.described.Catalogue, held.described.Harness)
-	}
 }
 
 func TestChangedResponsesDoNotReachWhatTheServiceHolds(t *testing.T) {
-	configError, effort, available := "config-error", "high", true
-	held := &retaining{effort: "high", view: &app.DescribeResult{Harness: "codex", ConfigError: &configError,
-		Catalogue:  client.TaskRuntimeCatalogue{Status: "ready", Models: []client.TaskRuntimeModel{{ID: "one", SupportedEfforts: []string{"high"}, DefaultEffort: &effort}}},
-		Configured: []app.ConfiguredModel{{Alias: "z", DefaultEffort: &effort, EffortAvailable: &available}}}}
+	held := &retaining{effort: "high"}
 	resolved, err := contract.New(held).Resolve(context.Background(), contract.Request{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	*resolved.Selection.Effort = "changed"
-	described, err := contract.NewCatalogue(held).Describe(context.Background(), contract.CatalogueRequest{Harness: "codex"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	*described.ConfigError = "changed"
-	*described.Configured[0].DefaultEffort = "changed"
-	*described.Configured[0].EffortAvailable = false
-	*described.Catalogue.Models[0].DefaultEffort = "changed"
-	described.Catalogue.Models[0].SupportedEfforts[0] = "changed"
-	if held.effort != "high" || configError != "config-error" || effort != "high" || !available || held.view.Catalogue.Models[0].SupportedEfforts[0] != "high" {
-		t.Fatalf("held %q %q %q %v %+v", held.effort, configError, effort, available, held.view.Catalogue.Models[0])
+	if held.effort != "high" {
+		t.Fatalf("held %q", held.effort)
 	}
 }
 
 // A value beyond the service's limit is refused by its length, so the contract
 // does not copy it first.
 func TestOversizedValuesAreNotCopied(t *testing.T) {
-	config, selection, catalogue := make([]byte, app.MaxPolicyBytes+1), make([]byte, app.MaxSelectionBytes+1), make([]byte, app.MaxCatalogueBytes+1)
+	config, selection := make([]byte, app.MaxPolicyBytes+1), make([]byte, app.MaxSelectionBytes+1)
 	held := &retaining{}
 	_, _ = contract.New(held).Resolve(context.Background(), contract.Request{Config: config, Selection: selection})
 	if &held.query.Config[0] != &config[0] || &held.query.Selection[0] != &selection[0] {
 		t.Fatal("an oversized request was copied")
-	}
-	_, _ = contract.NewCatalogue(held).Describe(context.Background(), contract.CatalogueRequest{Config: config, Catalogue: catalogue})
-	if &held.described.Config[0] != &config[0] || &held.described.Catalogue[0] != &catalogue[0] {
-		t.Fatal("an oversized catalogue was copied")
 	}
 }

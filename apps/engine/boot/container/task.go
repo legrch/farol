@@ -81,12 +81,7 @@ import (
 func ServeMethods(tunnel *tunnelsvc.Service) (map[string]envelope.Method, error) {
 	decoder := modelnative.JSONDecoder{}
 	service := modelapp.New(decoder, modelnative.SHA256Digester{}, []string{"codex"})
-	methods := model.Methods(modelct.New(service), modelct.NewCatalogue(modelapp.NewCatalogue(service, decoder)))
-	typed, err := invocation.Open(bind.Codex(codexDiscovery()), bind.Tunnel(tunnel))
-	if err != nil {
-		return nil, err
-	}
-	return envelope.Merge(methods, typed)
+	return invocation.Open(bind.Codex(codexDiscovery()), bind.Tunnel(tunnel), bind.Policy(modelapp.NewCatalogue(service, decoder)))
 }
 
 // codexDiscovery looks for Codex in this account's places.
