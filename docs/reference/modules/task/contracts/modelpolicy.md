@@ -19,8 +19,9 @@ Missing effort uses the configured default only; a model catalogue cannot supply
 another default. The output carries a binding only for `ready`. Alias/harness
 ordering does not change identity; changes to any configured model do.
 
-Raw policy is bounded to 1 MiB and selection to 4096 bytes, including whitespace;
-the enclosing existing desktop frame limit also applies. JSON rejects unknown
+Raw policy is bounded to 1 MiB and selection to 4096 bytes. The desktop method
+carries both compacted, so padding does not count there; the enclosing existing
+desktop frame limit also applies. JSON rejects unknown
 or duplicate keys, malformed UTF-8, unpaired surrogate escapes, explicit null
 optionals and invalid value types. Names, models, efforts and counts retain the
 existing ASCII rules. These raw-input restrictions are stronger than accepting
@@ -33,9 +34,10 @@ names. Each read is one original request; an unavailable, lost, crossed or stale
 reply refuses without a TS resolver or retry. No await may move an old binding
 onto a newer revision.
 
-The desktop adapter `apps/engine/modules/task/desktop/model` serves
-`task.model.resolve` and the read-only `task.models.describe`, mapping each request
-and its closed outcomes; `boot` only composes the services and registers them.
+`apps/engine/modules/task/rpc/policy` serves `task.model.resolve` and the read-only
+`task.models.describe` over the contract `api/proto/task/v1/policy.proto`, mapping
+each request and its closed outcomes; `boot` only composes the service and
+registers them.
 `task.models.describe` has had no caller since the desktop command
 `host.refresh-codex-task-models` was removed on 2026-12-25; the schema still holds
 it. Task's same model-policy service validates the complete saved configuration and

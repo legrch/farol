@@ -1,27 +1,46 @@
-package policy_test
+package policy
 
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	app "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
-	contract "github.com/legrch/farol/apps/engine/modules/task/contracts/policy"
 	native "github.com/legrch/farol/apps/engine/modules/task/infra/policy"
+	taskv1 "github.com/legrch/farol/gen/task/v1"
 )
 
 const catalogueConfig = `{"defaultHarness":"codex","harnesses":{"codex":{"defaultModel":"z","models":{"z":{"model":"present","defaultEffort":"high"},"a":{"model":"missing"},"b":{"model":"present"}}}}}`
 const catalogueReady = `{"status":"ready","source":"model/list","scope":"fixture","observedAt":0,"models":[{"id":"one","model":"present","displayName":"First","hidden":true,"supportedEfforts":[]},{"id":"two","model":"present","displayName":"Second","hidden":false,"supportedEfforts":["high"]}]}`
 
-func newCatalogue() *contract.CatalogueContract {
-	return contract.NewCatalogue(app.NewCatalogue(app.New(native.JSONDecoder{}, native.SHA256Digester{}, []string{"codex"}), native.JSONDecoder{}))
+func described(owner Owner, config, catalogue, harness string) (*view, error) {
+	answer, err := New(owner).Describe(context.Background(), &taskv1.ModelCatalogueRequest{Config: []byte(config), Catalogue: []byte(catalogue), Harness: harness})
+	if err != nil {
+		return nil, err
+	}
+	result, err := owner.Describe(context.Background(), app.DescribeQuery{Config: []byte(config), Catalogue: []byte(catalogue), Harness: harness})
+	if err != nil {
+		return nil, err
+	}
+	out := viewed(result)
+	// The answer carries the view as it spells itself.
+	if raw, err := json.Marshal(out); err != nil || string(raw) != string(answer.GetView()) {
+		return nil, fmt.Errorf("the answer carries another view: %s %v", answer.GetView(), err)
+	}
+	return &out, nil
 }
-func describe(t *testing.T, config, catalogue string) *contract.CatalogueResponse {
+
+func newOwner() Owner {
+	return app.NewCatalogue(app.New(native.JSONDecoder{}, native.SHA256Digester{}, []string{"codex"}), native.JSONDecoder{})
+}
+
+func describe(t *testing.T, config, catalogue string) *view {
 	t.Helper()
-	out, err := newCatalogue().Describe(context.Background(), contract.CatalogueRequest{Config: []byte(config), Catalogue: []byte(catalogue), Harness: "codex"})
+	out, err := described(newOwner(), config, catalogue, "codex")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,23 +147,31 @@ func (d cancellingCatalogue) DecodeCatalogue(raw []byte) (client.TaskRuntimeCata
 func TestCatalogueCancellationAndFailures(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	request := contract.CatalogueRequest{Config: []byte(catalogueConfig), Catalogue: []byte(catalogueReady), Harness: "codex"}
+	request := &taskv1.ModelCatalogueRequest{Config: []byte(catalogueConfig), Catalogue: []byte(catalogueReady), Harness: "codex"}
 	ctxAfter, cancelAfter := context.WithCancel(context.Background())
-	after := contract.NewCatalogue(app.NewCatalogue(app.New(native.JSONDecoder{}, nil, nil), cancellingCatalogue{cancel: cancelAfter}))
-	for _, tt := range []struct {
-		contract *contract.CatalogueContract
-		ctx      context.Context
-	}{{nil, context.Background()}, {newCatalogue(), nil}, {newCatalogue(), ctx}, {after, ctxAfter}, {contract.NewCatalogue(app.NewCatalogue(nil, native.JSONDecoder{})), context.Background()}, {contract.NewCatalogue(app.NewCatalogue(app.New(native.JSONDecoder{}, nil, nil), nil)), context.Background()}, {contract.NewCatalogue(nil), context.Background()}} {
-		if out, err := tt.contract.Describe(tt.ctx, request); out != nil || err == nil || err.Error() != "TASK_MODEL_CATALOGUE_UNAVAILABLE" {
-			t.Fatalf("unexpected %v %v", out, err)
+	after := app.NewCatalogue(app.New(native.JSONDecoder{}, nil, nil), cancellingCatalogue{cancel: cancelAfter})
+	for i, tt := range []struct {
+		owner Owner
+		ctx   context.Context
+	}{{newOwner(), ctx}, {after, ctxAfter}, {app.NewCatalogue(nil, native.JSONDecoder{}), context.Background()}, {app.NewCatalogue(app.New(native.JSONDecoder{}, nil, nil), nil), context.Background()}, {(*app.Service)(nil), context.Background()}} {
+		if out, err := New(tt.owner).Describe(tt.ctx, request); out != nil || err == nil {
+			t.Fatalf("%d: unexpected %v %v", i, out, err)
 		}
 	}
-	for _, bad := range []contract.CatalogueRequest{{Harness: "Bad", Catalogue: request.Catalogue}, {Harness: "codex", Catalogue: []byte(`null`)}} {
-		if out, err := newCatalogue().Describe(context.Background(), bad); out != nil || err == nil || err.Error() != "TASK_MODEL_CATALOGUE_INVALID" {
+	for _, bad := range [][2]string{{"Bad", catalogueReady}, {"codex", `null`}} {
+		var failure *app.CatalogueFailure
+		if out, err := described(newOwner(), catalogueConfig, bad[1], bad[0]); out != nil || !errors.As(err, &failure) || failure.Code != "TASK_MODEL_CATALOGUE_INVALID" {
 			t.Fatalf("unexpected invalid %v %v", out, err)
 		}
 	}
 }
+
+func TestACatalogueOfNoStateIsNotSpelled(t *testing.T) {
+	if raw, err := json.Marshal(viewed(&app.DescribeResult{})); err == nil || !errors.Is(err, errStatus) {
+		t.Fatalf("%s %v", raw, err)
+	}
+}
+
 func TestCatalogueDoesNotChangeResolution(t *testing.T) {
 	service := app.New(native.JSONDecoder{}, native.SHA256Digester{}, []string{"codex"})
 	query := app.ResolveQuery{Config: []byte(catalogueConfig), Selection: []byte(`{}`)}
@@ -163,13 +190,5 @@ func TestCatalogueDoesNotChangeResolution(t *testing.T) {
 	b, _ := json.Marshal(after)
 	if string(a) != string(b) || after.Status != app.Ready {
 		t.Fatalf("resolution changed %s %s", a, b)
-	}
-}
-
-func TestCatalogueTypedNilServiceIsUnavailable(t *testing.T) {
-	var missing *app.Service
-	out, err := contract.NewCatalogue(app.NewCatalogue(missing, native.JSONDecoder{})).Describe(context.Background(), contract.CatalogueRequest{Config: []byte(catalogueConfig), Catalogue: []byte(catalogueReady), Harness: "codex"})
-	if out != nil || err == nil || err.Error() != "TASK_MODEL_CATALOGUE_UNAVAILABLE" {
-		t.Fatal(out, err)
 	}
 }

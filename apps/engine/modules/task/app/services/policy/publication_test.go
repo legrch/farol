@@ -1,4 +1,4 @@
-package publication
+package policy_test
 
 import (
 	"context"
@@ -31,7 +31,7 @@ func (c *lateCancel) Err() error {
 
 func TestModelsMapsTheCodexSelection(t *testing.T) {
 	policy := modelPolicy()
-	resolver := Models(policy)
+	resolver := modelapp.Models{Policy: policy}
 	config := []byte(`{"defaultHarness":"codex","harnesses":{"codex":{"defaultModel":"small","models":{"small":{"model":"fixture-model","defaultEffort":"high"}}}}}`)
 	identity, err := policy.Identity(context.Background(), modelapp.IdentityQuery{Config: config})
 	if err != nil {
@@ -50,14 +50,14 @@ func TestModelsMapsTheCodexSelection(t *testing.T) {
 }
 
 func TestModelsRefusesWithoutALiveOwner(t *testing.T) {
-	resolver := Models(modelPolicy())
+	resolver := modelapp.Models{Policy: modelPolicy()}
 	for name, call := range map[string]func() (capability.TaskSourceModelResolution, error){
 		"nil context": func() (capability.TaskSourceModelResolution, error) { return resolver.ResolveTaskSourceModel(nil, nil) },
 		"late cancel": func() (capability.TaskSourceModelResolution, error) {
 			return resolver.ResolveTaskSourceModel(&lateCancel{Context: context.Background()}, nil)
 		},
 		"absent owner": func() (capability.TaskSourceModelResolution, error) {
-			return Models(nil).ResolveTaskSourceModel(context.Background(), nil)
+			return modelapp.Models{}.ResolveTaskSourceModel(context.Background(), nil)
 		},
 	} {
 		if got, err := call(); !errors.Is(err, task.ErrUnavailable) || got != (capability.TaskSourceModelResolution{}) {
@@ -68,7 +68,7 @@ func TestModelsRefusesWithoutALiveOwner(t *testing.T) {
 
 func TestTaskSourceModelResolverMapsTheCodexSelection(t *testing.T) {
 	policy := modelPolicy()
-	resolver := Models(policy)
+	resolver := modelapp.Models{Policy: policy}
 	config := []byte(`{"defaultHarness":"codex","harnesses":{"codex":{"defaultModel":"small","models":{"small":{"model":"fixture-model","defaultEffort":"high"}}}}}`)
 	identity, err := policy.Identity(context.Background(), modelapp.IdentityQuery{Config: config})
 	if err != nil {
@@ -92,7 +92,7 @@ func TestTaskSourceModelResolverMapsTheCodexSelection(t *testing.T) {
 			return resolver.ResolveTaskSourceModel(&lateCancel{Context: context.Background()}, config)
 		},
 		"absent owner": func() (capability.TaskSourceModelResolution, error) {
-			return Models(nil).ResolveTaskSourceModel(context.Background(), config)
+			return modelapp.Models{}.ResolveTaskSourceModel(context.Background(), config)
 		},
 	} {
 		if got, err := call(); !errors.Is(err, task.ErrUnavailable) || got != (capability.TaskSourceModelResolution{}) {

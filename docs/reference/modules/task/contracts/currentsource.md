@@ -10,8 +10,8 @@ The call graph is the settings writer's publication of the saved document
 method of its own → the Task desktop adapter
 `apps/engine/modules/task/desktop/publication` → current-settings decoder and existing
 configured-model policy owner → the Task publication join. The Task app uses a
-consumer-owned model resolver; the same adapter maps the independent
-model-policy values. There is no application-service import of a sibling service
+consumer-owned model resolver, which `app/services/policy` answers in its own
+package. There is no application-service import of a sibling service
 and no second selection engine.
 
 `app/services/publication` owns that join over its own source and grant values.

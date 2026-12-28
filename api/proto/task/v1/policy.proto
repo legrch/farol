@@ -1,0 +1,57 @@
+syntax = "proto3";
+
+package farol.task.v1;
+
+import "method/v1/name.proto";
+
+option go_package = "github.com/legrch/farol/gen/task/v1;taskv1";
+
+// The saved model policy. api/desktop/v1/schema.json decides which bodies are
+// admitted. A message has the name of its shape there without the word Task, and
+// a request the same JSON fields. Both methods are pure reads: the revision is
+// the caller's own and comes back with the answer.
+service PolicyService {
+  // Resolves one selection of harness, model and effort over the saved policy.
+  rpc Resolve(ModelPolicyRequest) returns (ModelPolicyResponse) {
+    option (farol.method.v1.outer_name) = "task.model.resolve";
+  }
+  // Holds the configured models against the observed catalogue of one harness.
+  rpc Describe(ModelCatalogueRequest) returns (ModelCatalogueResponse) {
+    option (farol.method.v1.outer_name) = "task.models.describe";
+  }
+}
+
+// The saved policy and the requested selection, each the raw JSON of the caller.
+message ModelPolicyRequest {
+  uint64 revision = 1;
+  bytes config = 2;
+  bytes selection = 3;
+}
+
+message ModelPolicySelection {
+  string harness = 1;
+  string model_alias = 2;
+  string model = 3;
+  optional string effort = 4;
+}
+
+message ModelPolicyResponse {
+  uint64 revision = 1;
+  string status = 2;
+  // These two only where the status is ready.
+  ModelPolicySelection selection = 3;
+  optional string config_sha256 = 4;
+}
+
+message ModelCatalogueRequest {
+  uint64 revision = 1;
+  bytes config = 2;
+  string harness = 3;
+  bytes catalogue = 4;
+}
+
+message ModelCatalogueResponse {
+  uint64 revision = 1;
+  // The raw JSON of what the policy owner makes of the two.
+  bytes view = 2;
+}

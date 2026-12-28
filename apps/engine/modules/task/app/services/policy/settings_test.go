@@ -1,4 +1,4 @@
-package settings
+package policy_test
 
 import (
 	"context"
@@ -33,7 +33,7 @@ func TestTaskSettingsIdentityMapsEveryPolicyStatus(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			got, err := Policy(c.service).IdentifyTaskPolicy(c.raw)
+			got, err := modelapp.Identities{Policy: c.service}.IdentifyTaskPolicy(c.raw)
 			if (err != nil) != c.wantErr || got != c.want {
 				t.Fatalf("identity = %#v, %v; want %#v, error %v", got, err, c.want, c.wantErr)
 			}

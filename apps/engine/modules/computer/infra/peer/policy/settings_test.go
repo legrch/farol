@@ -1,10 +1,12 @@
-package settings
+package policy
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	modelapp "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
 	settingsapp "github.com/legrch/farol/apps/engine/modules/task/app/services/settings"
 	contract "github.com/legrch/farol/apps/engine/modules/task/contracts/settings"
@@ -16,7 +18,7 @@ import (
 // exactly as boot does.
 func compose() func(context.Context, []byte, []byte) (bool, error) {
 	policy := modelapp.New(modelnative.JSONDecoder{}, modelnative.SHA256Digester{}, []string{"codex"})
-	return Compared(contract.New(settingsapp.New(settingsnative.JSONDecoder{}, Policy(policy), settingsnative.JSONComparator{})))
+	return Tasks{Settings: contract.New(settingsapp.New(settingsnative.JSONDecoder{}, modelapp.Identities{Policy: policy}, settingsnative.JSONComparator{}))}.compared
 }
 
 // Synthetic saved settings prove CPU-only comparison, never host, account or
@@ -50,6 +52,36 @@ const compareParsedFixture = `{"status":"parsed",
 const compareInvalidFixture = `{"status":"settings-invalid"}`
 
 var compareChangedFixture = strings.Replace(compareParsedFixture, "fixture-model-v4", "fixture-model-v5", 1)
+
+// comparing answers as it is told and keeps what it was asked.
+type comparing struct {
+	asked  contract.Request
+	answer *contract.Response
+	fails  error
+}
+
+func (c *comparing) Compare(_ context.Context, request contract.Request) (*contract.Response, error) {
+	c.asked = request
+	return c.answer, c.fails
+}
+
+func TestTasksCompareTheFactsOfBothDocuments(t *testing.T) {
+	owner := &comparing{answer: &contract.Response{Changed: true}}
+	first, err := document.Default("00000000-0000-4000-8000-000000000001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	changed, err := Tasks{Settings: owner}.Changed(t.Context(), first, first.With("computer.generation", 2.0))
+	before, after := string(owner.asked.Before), string(owner.asked.Candidate)
+	if err != nil || !changed || !strings.Contains(before, `"generation":"1"`) || !strings.Contains(after, `"generation":"2"`) {
+		t.Fatalf("%v %v\n%s\n%s", changed, err, before, after)
+	}
+	for _, failing := range []*comparing{{}, {answer: &contract.Response{}, fails: errors.New("unavailable")}} {
+		if changed, err := (Tasks{Settings: failing}).Changed(t.Context(), first, first); changed || err == nil || err.Error() != "TASK_CURRENT_SETTINGS_UNAVAILABLE" {
+			t.Fatal(changed, err)
+		}
+	}
+}
 
 func TestComparedAnswersChangeOrEquality(t *testing.T) {
 	invalid, parsed := compareInvalidFixture, compareParsedFixture

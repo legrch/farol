@@ -24,6 +24,7 @@ import (
 	policydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/policy"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	documentpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peer/policy"
 	reservationpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peer/reservation"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
@@ -46,9 +47,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/contracts/thread"
 	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
 	handoffdesktop "github.com/legrch/farol/apps/engine/modules/task/desktop/handoff"
-	"github.com/legrch/farol/apps/engine/modules/task/desktop/model"
-	taskpublication "github.com/legrch/farol/apps/engine/modules/task/desktop/publication"
-	"github.com/legrch/farol/apps/engine/modules/task/desktop/settings"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	claude "github.com/legrch/farol/apps/engine/modules/task/infra/clients/claude"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
@@ -81,12 +79,7 @@ import (
 func ServeMethods(tunnel *tunnelsvc.Service) (map[string]envelope.Method, error) {
 	decoder := modelnative.JSONDecoder{}
 	service := modelapp.New(decoder, modelnative.SHA256Digester{}, []string{"codex"})
-	methods := model.Methods(modelct.New(service), modelct.NewCatalogue(modelapp.NewCatalogue(service, decoder)))
-	typed, err := invocation.Open(bind.Codex(codexDiscovery()), bind.Tunnel(tunnel))
-	if err != nil {
-		return nil, err
-	}
-	return envelope.Merge(methods, typed)
+	return invocation.Open(bind.Codex(codexDiscovery()), bind.Tunnel(tunnel), bind.Policy(modelapp.NewCatalogue(service, decoder)))
 }
 
 // codexDiscovery looks for Codex in this account's places.
@@ -96,17 +89,17 @@ func codexDiscovery() *discoverapp.Service {
 }
 
 // taskReaders answers in process what the settings writer asks of Task.
-func taskReaders() (policydesktop.Tasks, policydesktop.Models) {
+func taskReaders() (documentpeer.Tasks, documentpeer.Models) {
 	policy := modelapp.New(modelnative.JSONDecoder{}, modelnative.SHA256Digester{}, []string{"codex"})
-	current := settingsct.New(settingsapp.New(settingsnative.JSONDecoder{}, settings.Policy(policy), settingsnative.JSONComparator{}))
-	return policydesktop.Tasks{Compare: settings.Compared(current)}, policydesktop.Models{Resolve: model.Ready(modelct.New(policy))}
+	current := settingsct.New(settingsapp.New(settingsnative.JSONDecoder{}, modelapp.Identities{Policy: policy}, settingsnative.JSONComparator{}))
+	return documentpeer.Tasks{Settings: current}, documentpeer.Models{Policy: modelct.New(policy)}
 }
 
 // TaskCurrentSource derives what a publication carries for Task from the saved
 // facts of its request.
 func TaskCurrentSource() *sourcect.Contract {
 	policy := modelapp.New(modelnative.JSONDecoder{}, modelnative.SHA256Digester{}, []string{"codex"})
-	return sourcect.New(sourceapp.New(settingsnative.JSONDecoder{}, taskpublication.Models(policy)))
+	return sourcect.New(sourceapp.New(settingsnative.JSONDecoder{}, modelapp.Models{Policy: policy}))
 }
 
 // selectedRead is the launcher's read of one host over a published reader.

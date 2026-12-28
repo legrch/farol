@@ -1,4 +1,4 @@
-package model
+package policy
 
 import (
 	"context"
@@ -6,22 +6,20 @@ import (
 	"reflect"
 	"testing"
 
-	modelct "github.com/legrch/farol/apps/engine/modules/task/contracts/policy"
-
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
-// composeResolve is the resolve action alone, so its method set stays closed.
 // composeResolve is the resolve action alone, taken from the production registry.
-func composeResolve() map[string]envelope.Method {
-	return map[string]envelope.Method{"task.model.resolve": registry()["task.model.resolve"]}
+func composeResolve(t *testing.T) map[string]envelope.Method {
+	t.Helper()
+	return map[string]envelope.Method{"task.model.resolve": registry(t)["task.model.resolve"]}
 }
 
 const modelPolicyFixture = `{"defaultHarness":"codex","harnesses":{"codex":{"defaultModel":"small","models":{"small":{"model":"fixture-model","defaultEffort":"high"}}}}}`
 
 func TestTaskModelPolicyUsesCompiledGoOwnerWithoutTaskActivation(t *testing.T) {
-	method := composeResolve()["task.model.resolve"]
+	method := composeResolve(t)["task.model.resolve"]
 	raw := []byte(`{"revision":"9007199254740991","config":` + modelPolicyFixture + `,"selection":{}}`)
 	out, err := method.Handle(context.Background(), envelope.Request{RequestID: "policy", Body: raw})
 	if err != nil || out == nil || out.Status != "ok" || wire.Validate("TaskModelPolicyResponse", out.Data) != nil {
@@ -31,13 +29,13 @@ func TestTaskModelPolicyUsesCompiledGoOwnerWithoutTaskActivation(t *testing.T) {
 	if json.Unmarshal(out.Data, &response) != nil || response.Status != "ready" || response.Revision != "9007199254740991" || response.Selection == nil || response.Selection.Model != "fixture-model" || response.ConfigSha256 == nil {
 		t.Fatalf("wrong policy binding: %#v", response)
 	}
-	if len(composeResolve()) != 1 {
+	if len(composeResolve(t)) != 1 {
 		t.Fatal("pure policy composition must not activate Task/provider lifecycle")
 	}
 }
 
 func TestTaskModelPolicyRequestBoundaries(t *testing.T) {
-	method := composeResolve()["task.model.resolve"]
+	method := composeResolve(t)["task.model.resolve"]
 	for _, raw := range []string{
 		`{}`, `{"revision":"01","config":null,"selection":{}}`,
 		`{"revision":"1","config":null,"selection":{},"supportedHarnesses":["other"]}`,
@@ -143,7 +141,7 @@ func policyOutcomeCases() []policyOutcomeCase {
 }
 
 func TestTaskModelPolicyOutcomesAreExact(t *testing.T) {
-	method := composeResolve()["task.model.resolve"]
+	method := composeResolve(t)["task.model.resolve"]
 	for _, c := range policyOutcomeCases() {
 		t.Run(c.name, func(t *testing.T) {
 			ctx := context.Background()
@@ -164,26 +162,12 @@ func TestTaskModelPolicyOutcomesAreExact(t *testing.T) {
 }
 
 func TestTaskModelPolicyMethodSetIsClosedAndConcurrent(t *testing.T) {
-	methods := composeResolve()
+	methods := composeResolve(t)
 	method, ok := methods["task.model.resolve"]
 	if len(methods) != 1 || !ok {
 		t.Fatalf("method set = %v, want exactly task.model.resolve", methods)
 	}
 	if !method.Concurrent || method.Handle == nil || method.AfterReply != nil {
 		t.Fatalf("method = concurrent %v handle %v afterReply %v", method.Concurrent, method.Handle != nil, method.AfterReply != nil)
-	}
-}
-
-func TestReadyAnswersInProcess(t *testing.T) {
-	service, _ := composeService()
-	ready := Ready(modelct.New(service))
-	for _, row := range []struct {
-		config string
-		want   bool
-	}{{modelPolicyFixture, true}, {`null`, false}} {
-		got, err := ready(t.Context(), []byte(row.config), []byte(`{"harness":"codex"}`))
-		if err != nil || got != row.want {
-			t.Errorf("%s: %v %v", row.config, got, err)
-		}
 	}
 }

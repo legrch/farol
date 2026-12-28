@@ -1,7 +1,7 @@
 # Current Task settings comparison
 
 The Go settings writer asks Task, in process, whether a change moves what Task
-was authorized for: `apps/engine/modules/task/desktop/settings.Compared` over
+was authorized for: `apps/engine/modules/computer/infra/peer/policy` over Task's
 `contracts/settings` and `app/services/settings`. There is no wire method. This
 capability does not open a provider, activate Task lifecycle or register Task
 tools.
@@ -13,9 +13,9 @@ resulting values. Device/inode identities and generation/revision correlations
 stay decimal strings. No clock, settings store or native authority is owned by
 this service. `boot` only composes the services.
 
-Task policy identity comes through a consumer-owned port. The same desktop
-adapter maps the existing model-policy owner's full configured-policy identity,
-including supported and unsupported harnesses. Missing and invalid policy retain
+Task policy identity comes through a consumer-owned port, which
+`app/services/policy.Identities` implements beside the policy service. It answers
+the full configured-policy identity, including supported and unsupported harnesses. Missing and invalid policy retain
 their distinct existing classes; selecting only a successful Codex model would miss changes elsewhere.
 
 Facts contain parsed/invalid status, full saved route and Codex host provenance,
