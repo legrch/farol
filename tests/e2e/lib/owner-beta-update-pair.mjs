@@ -399,12 +399,12 @@ export async function checkCandidate(expected, provenance = sourceIdentity) {
     PUBLICATION_ADAPTER,
     LEGACY_PUBLICATION_ADAPTER,
   ].map((name) => path.join(engine, name));
-  const layouts = [await present(adapter), await present(legacyAdapter)];
+  const placed = [await present(adapter), await present(legacyAdapter)];
   // An adapter in both places does not say which one was built.
-  check(!layouts.every(Boolean), "HELPER_PROTOCOL_UNSUPPORTED");
-  if (layouts.some(Boolean)) {
+  check(!placed.every(Boolean), "HELPER_PROTOCOL_UNSUPPORTED");
+  if (placed.some(Boolean)) {
     const source = (
-      await readBounded(layouts[0] ? adapter : legacyAdapter, 128 * 1024)
+      await readBounded(placed[0] ? adapter : legacyAdapter, 128 * 1024)
     ).toString("utf8");
     check(
       PUBLICATION_DECLARATION.test(activeGo(source)) &&
