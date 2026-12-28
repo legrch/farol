@@ -969,6 +969,10 @@
         "UPDATE_SUPERVISOR_INPUT_CHANGED",
         "UPDATE_SUPERVISOR_INPUT_UNSAFE"
       ]
+    },
+    {
+      "why": "No row holds it: the About panel throws it inside the desktop, and the menu that opens the panel answers with DESKTOP_ABOUT_PRESENTATION_FAILED, which the release reads.",
+      "added": ["DESKTOP_ABOUT_DATE_INVALID", "DESKTOP_ABOUT_ICON_INVALID"]
     }
   ],
   "chat-conversation": [
