@@ -30,7 +30,7 @@ import type { ChatHistoryContext } from "../../pkg/ipc/history";
 
 /** F0 is a window-local presentation facade, not the Desktop/Core wire API. */
 export type PreloadApi = Readonly<{
-  openUpdates?(): void;
+  openUpdates(): void;
   publishUpdates?(value: UpdatesProjection): void;
   onUpdatesCommand?(listener: (value: unknown) => void): () => void;
   settleUpdates?(value: { sequence: number }): void;
@@ -400,6 +400,7 @@ export interface RendererFacade {
   travel(direction: -1 | 1): void;
   toggleSidebar(compact: boolean): void;
   overlay(kind: WindowSnapshot["overlay"]): void;
+  openUpdates(): void;
   dismissOverlay(): void;
   appearance(value: Appearance): void;
   returnToSetup(): void;

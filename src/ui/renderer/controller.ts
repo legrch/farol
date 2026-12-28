@@ -1402,13 +1402,13 @@ export class WindowController implements RendererFacade {
         ? this.sheetsHeld()
         : this.state.update.phase === "applying";
     if (this.disposed || held) return;
-    if (kind === "update" && this.api.openUpdates) {
-      this.api.openUpdates();
-      return;
-    }
     this.presentationRevision++;
     this.patch({ overlay: kind });
     this.presentation();
+  }
+  openUpdates(): void {
+    if (this.disposed || this.state.update.phase === "applying") return;
+    this.api.openUpdates();
   }
   dismissOverlay(): void {
     if (this.disposed || this.sheetsHeld()) return;
@@ -1504,7 +1504,7 @@ export class WindowController implements RendererFacade {
     else if (action.action === "open-quick-switcher") this.overlay("search");
     else if (action.action === "close-overlay") this.dismissOverlay();
     else if (action.action === "open-updates") {
-      this.overlay("update");
+      this.openUpdates();
       this.updates.requestCheckOnOpen(this.booting);
     } else {
       if (

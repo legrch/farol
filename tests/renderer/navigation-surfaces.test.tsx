@@ -76,20 +76,17 @@ describe("closed renderer destinations", () => {
       destination: { area: "home", homeView } as Partial<Destination>,
       selector: ".home-candidate",
     })),
-    // The "update" name opens the native panel: the shell draws nothing for it.
-    ...sheets
-      .filter((sheet) => sheet !== "update")
-      .map((sheet) => ({
-        name: `sheet/${sheet}`,
-        destination: {
-          area: sheet === "chat-conversations" ? "chatgpt" : "home",
-        } as Partial<Destination>,
-        selector:
-          sheet === "chat-conversations"
-            ? 'dialog[aria-label="Chat conversations"]'
-            : "dialog",
-        sheet,
-      })),
+    ...sheets.map((sheet) => ({
+      name: `sheet/${sheet}`,
+      destination: {
+        area: sheet === "chat-conversations" ? "chatgpt" : "home",
+      } as Partial<Destination>,
+      selector:
+        sheet === "chat-conversations"
+          ? 'dialog[aria-label="Chat conversations"]'
+          : "dialog",
+      sheet,
+    })),
   ];
   it.each(surfaces)("renders a real surface for $name", async (surface) => {
     const h = await mount({ page: "general", shell: true });

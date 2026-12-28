@@ -438,7 +438,7 @@ export function Shell() {
                   ? `Version ${updateVersionLabel(state.update.version)}`
                   : undefined
               }
-              onClick={() => facade.overlay("update")}
+              onClick={() => facade.openUpdates()}
             >
               <Icon
                 name={

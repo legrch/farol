@@ -127,7 +127,7 @@ export function UpdateNotice({
                       : "Ready to install. Farol will restart when you choose."
               : "A new version is available when you’re ready."}
         </p>
-        <button onClick={() => facade.overlay("update")}>View update</button>
+        <button onClick={() => facade.openUpdates()}>View update</button>
       </div>
       <button
         aria-label="Dismiss update notice"

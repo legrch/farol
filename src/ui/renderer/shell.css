@@ -494,14 +494,6 @@ kbd {
     margin: 0;
   }
 }
-.update-options {
-  margin: 16px 0;
-  color: var(--muted);
-  font-size: 0.75rem;
-}
-.update-options > summary {
-  cursor: pointer;
-}
 .rail .attention-action {
   color: var(--warn);
 }

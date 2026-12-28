@@ -70,7 +70,7 @@ it("uses a fixed local document mode", () => {
 });
 it("opens an observer without checking, changing the shell overlay or projecting private state", async () => {
   const f = await owner();
-  f.c.overlay("update");
+  f.c.openUpdates();
   expect(f.open).toHaveBeenCalledOnce();
   expect(f.c.getSnapshot().overlay).toBe("none");
   expect(f.f.api.installedUpdate).not.toHaveBeenCalled();
@@ -131,7 +131,7 @@ it("retains command UNKNOWN when newer ready events arrive, with no relay retry"
     expect(f.api.settleUpdates).toHaveBeenCalledWith({ sequence: 1 }),
   );
   f.f.emit("update", ready);
-  f.c.overlay("update");
+  f.c.openUpdates();
   f.receive({ sequence: 2, intent: { kind: "check" } });
   f.receive({
     sequence: 3,
@@ -187,7 +187,7 @@ it("rechecks version and applying admission at the existing owner", async () => 
     sequence: 2,
     intent: { kind: "restart-confirmed", version: "0.4.1" },
   });
-  f.c.overlay("update");
+  f.c.openUpdates();
   expect(f.f.api.installedUpdate).not.toHaveBeenCalled();
   expect(f.open).not.toHaveBeenCalled();
 });

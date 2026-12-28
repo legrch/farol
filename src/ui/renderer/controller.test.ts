@@ -2468,7 +2468,7 @@ describe("F0 window owner", () => {
     const f = fixture();
     const c = new WindowController(f.api);
     await c.start();
-    c.overlay("update");
+    c.overlay("update-recovery");
     f.emit("update", { phase: "applying", version: "1.0" });
     const state = c.getSnapshot();
     const action = sectionIntent("computer");
@@ -2977,14 +2977,14 @@ it.each([
     c.navigate({ area: "activity" });
     c.navigate({ area: "settings", page: "appearance" });
     c.travel(-1);
-    c.overlay("update");
+    c.overlay("update-recovery");
     f.emit("update", { phase: "applying", version: "1.0" });
     const before = c.getSnapshot();
     vi.mocked(f.api.layout).mockClear();
     try {
       act(c);
       expect(c.getSnapshot()).toBe(before);
-      expect(c.getSnapshot().overlay).toBe("update");
+      expect(c.getSnapshot().overlay).toBe("update-recovery");
       expect(f.api.layout).not.toHaveBeenCalled();
       // A newer settled update projection releases the presentation fence.
       f.emit("update", { phase: "idle", checkedAt: null });
@@ -3007,7 +3007,7 @@ it.each([
     const c = new WindowController(f.api);
     await c.start();
     c.overlay("unresolved-actions");
-    c.overlay("update");
+    c.overlay("update-recovery");
     f.emit("update", { phase: "applying", version: "1.0" });
     const before = c.getSnapshot();
     vi.mocked(f.api.layout).mockClear();
@@ -3020,7 +3020,7 @@ it.each([
       });
       expect(c.getSnapshot().destination).toEqual(before.destination);
       expect(c.getSnapshot().sidebar).toBe(before.sidebar);
-      expect(c.getSnapshot().overlay).toBe("update");
+      expect(c.getSnapshot().overlay).toBe("update-recovery");
       expect(f.api.layout).not.toHaveBeenCalled();
     } finally {
       c.dispose();
@@ -3040,9 +3040,11 @@ it("R24 Escape cannot dismiss applying and native update action uses the shared 
   await vi.waitFor(() =>
     expect(f.api.installedUpdate).toHaveBeenCalledWith({ kind: "check" }),
   );
+  expect(f.api.openUpdates).toHaveBeenCalledOnce();
+  c.overlay("update-recovery");
   f.emit("update", { phase: "applying", version: "1.0" });
   c.overlay("none");
-  expect(c.getSnapshot().overlay).toBe("update");
+  expect(c.getSnapshot().overlay).toBe("update-recovery");
   c.dispose();
 });
 

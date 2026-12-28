@@ -768,7 +768,7 @@ it("keeps the update indicator in the rail only while an update needs attention"
   expect(host.querySelector(".toolbar .update-action")).toBeNull();
   const rail = button(host.querySelector(".rail")!, "Update available");
   await act(async () => rail.click());
-  expect(c.getSnapshot().overlay).toBe("update");
+  expect(f.api.openUpdates).toHaveBeenCalledOnce();
   expect(rail.parentElement).toBe(host.querySelector(".rail-footer"));
   expect(
     rail.parentElement
@@ -1311,7 +1311,7 @@ it("R24 checking follows recovery eligibility without offering a downgrade", asy
   ]) {
     await act(async () => {
       f.emit("update", update);
-      c.overlay("update");
+      c.overlay("update-recovery");
     });
     expect(host.querySelector(".update-check")).toBeNull();
   }
@@ -1511,7 +1511,8 @@ it("Recovery overlay stays isolated from Updates and closes without dispatch", a
   expect(host.querySelector("dialog")).toBeNull();
   expect(host.querySelector("main")?.hasAttribute("inert")).toBe(false);
   expect(document.activeElement).toBe(trigger);
-  await act(async () => c.overlay("update"));
+  await act(async () => c.openUpdates());
+  expect(f.api.openUpdates).toHaveBeenCalledOnce();
   expect(f.api.installedUpdate).not.toHaveBeenCalled();
 });
 it.each([
@@ -2226,7 +2227,7 @@ it.each<WindowSnapshot["update"]>([
     await act(async () => f.emit("update", update));
     vi.mocked(f.api.installedUpdate).mockClear();
     await act(async () => openUpdates(f));
-    expect(c.getSnapshot().overlay).toBe("update");
+    expect(f.api.openUpdates).toHaveBeenCalledOnce();
     expect(c.getSnapshot().update).toEqual(update);
     expect(f.api.installedUpdate).not.toHaveBeenCalled();
   },
@@ -2354,9 +2355,8 @@ it("native menu rechecks an available release while its rail opens the saved off
   );
   vi.mocked(f.api.installedUpdate).mockClear();
   await act(async () => button(host, "Update available").click());
-  expect(c.getSnapshot().overlay).toBe("update");
+  expect(f.api.openUpdates).toHaveBeenCalledOnce();
   expect(f.api.installedUpdate).not.toHaveBeenCalled();
-  await act(async () => c.overlay("none"));
   vi.mocked(f.api.installedUpdate).mockResolvedValueOnce({
     phase: "idle",
     checkedAt: 1000,
@@ -2735,7 +2735,7 @@ it("retains the permanent ChatGPT rail and browser layout while Computer is unre
     kind: "chatgpt.present-browser",
   });
   expect(f.api.task).not.toHaveBeenCalled();
-  await act(async () => c.overlay("update"));
+  await act(async () => c.overlay("update-recovery"));
   expect(vi.mocked(f.api.layout).mock.calls.at(-1)?.[5]).toBe("task-menu");
   await act(async () => c.dismissOverlay());
   expect(vi.mocked(f.api.layout).mock.calls.at(-1)?.[5]).toBe("none");
