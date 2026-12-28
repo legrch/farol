@@ -28,7 +28,7 @@ func (s *Service) Deliver(ctx context.Context, req DeliverCommand) (*DeliverResu
 			continue
 		}
 		r, err := s.tasks.Read(ctx, step.TaskID, step.DeliveryOperationID)
-		if err != nil || !validRecord(r, step.TaskID, step.DeliveryOperationID, "deliver") || r.Found {
+		if err != nil || !r.Answers(step.TaskID, step.DeliveryOperationID, "deliver") || r.Found {
 			continue
 		}
 		// Ignore the outward ACK: the report reads the original durable operation.

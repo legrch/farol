@@ -28,13 +28,13 @@ func (s *Service) Cancel(ctx context.Context, req CancelCommand) (*CancelResult,
 			continue
 		}
 		original, err := s.tasks.Read(ctx, step.TaskID, step.CancelOperationID)
-		if err != nil || !validRecord(original, step.TaskID, step.CancelOperationID, "cancel") || original.Found {
+		if err != nil || !original.Answers(step.TaskID, step.CancelOperationID, "cancel") || original.Found {
 			continue
 		}
 		r, err := s.tasks.Cancel(ctx, capability.WorkflowTarget{TaskID: step.TaskID, OperationID: step.CancelOperationID, ExpectedDispatchID: step.OperationID, Reference: v.records[step.ID].Reference})
 		// Treat ambiguous cancellation as requested; never send it again via another key.
 		o.CancelRequested = true
-		if err == nil && validRecord(r, step.TaskID, step.CancelOperationID, "cancel") && r.Found && r.State == wf.ReceiptRefused {
+		if err == nil && r.Answers(step.TaskID, step.CancelOperationID, "cancel") && r.Found && r.State == wf.ReceiptRefused {
 			o.CancelRequested = false
 		}
 		v.outcomes[step.ID] = o
