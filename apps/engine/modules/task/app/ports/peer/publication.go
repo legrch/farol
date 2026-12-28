@@ -6,12 +6,31 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-// The values of one publication join: the Task source the desktop transports,
-// the approval the Computer owner granted and the metadata the two agree on.
-// All are passive copies; none is authority.
+// The values of one publication join: the facts a publication says of the saved
+// settings, the Task source derived from them, the approval the Computer owner
+// granted and the metadata the two agree on. All are passive copies; none is
+// authority.
 
-// TaskPublicationSource is the transported Task source. Generations and
-// instants keep their wire spelling; the join parses them.
+// TaskPublicationFacts is what one publication says beside its approval: the
+// saved settings at one moment, and what was measured of its Codex, which is
+// saved nowhere.
+type TaskPublicationFacts struct {
+	Snapshot  []byte
+	NowMillis int64
+	Controls  *TaskPublicationControls
+}
+
+// TaskPublicationControls is one measurement of an executable. One that proves
+// neither control still says that this file was asked.
+type TaskPublicationControls struct {
+	ExecutableSHA256   string
+	Message, Interrupt *TaskPublicationControl
+	// MessageLacking says that this executable lacks what a message needs.
+	MessageLacking bool
+}
+
+// TaskPublicationSource is the derived Task source. Generations and instants
+// keep their spelling; the join parses them.
 type TaskPublicationSource struct {
 	ProjectID, WorkspaceID                                          string
 	Project, Writer                                                 task.Root

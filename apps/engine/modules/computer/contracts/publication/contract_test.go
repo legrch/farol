@@ -12,25 +12,32 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/pkg/clock"
 )
 
-// The publication service is real; no check here reaches its Store, codec or
-// timers.
+// The publication service is real. Of its Store only the status after a
+// withdrawal is read, and no check here lets a bound run out.
 type unused struct {
 	repo.PublicationStore
 	client.PublicationCodec
-	client.Timers
 }
+
+func (unused) Status(context.Context) (repo.ApprovalStatus, error) { return repo.ApprovalStatus{}, nil }
 
 func root(t *testing.T, identity func() repo.PublicationIdentity) *app.Service {
 	t.Helper()
+	return rooted(t, &sync.Mutex{}, identity)
+}
+
+func rooted(t *testing.T, effects app.Gate, identity func() repo.PublicationIdentity) *app.Service {
+	t.Helper()
 	refused := errors.New("root unavailable")
-	service, err := app.New(app.Dependencies{Effects: &sync.Mutex{}, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{}, State: &sync.Mutex{},
+	service, err := app.New(app.Dependencies{Effects: effects, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{}, State: &sync.Mutex{},
 		Claims: func(app.Gate, func() bool) (app.Claims, error) {
 			return app.ClaimFunc(func(string) error { return nil }), nil
 		},
-		Store: unused{}, Codec: unused{}, Timers: unused{}, Identity: identity,
-		Clock: func() port.Clock { return nil }, NewID: func() (string, error) { return "", refused },
+		Store: unused{}, Codec: unused{}, Timers: clock.System{}, Identity: identity,
+		Clock: func() port.Clock { return clock.System{} }, NewID: func() (string, error) { return "", refused },
 		Unavailable: func() error { return refused }, PublicationUnknown: func() error { return refused }})
 	if err != nil {
 		t.Fatal(err)
@@ -196,4 +203,36 @@ func TestAnEndedContextReachesTheOwner(t *testing.T) {
 	if err := c.WithCurrent(ctx, func(Current) error { seen++; return nil }); err != nil || seen != 1 {
 		t.Fatal(seen, err)
 	}
+}
+
+// The settings document's withdrawal waits for an admission under way. Meanwhile
+// the fence is the published one, and the bar alone says that nothing is current.
+func TestAWithdrawalThatWaitsIsTold(t *testing.T) {
+	effects := &sync.Mutex{}
+	service := rooted(t, effects, func() repo.PublicationIdentity { return repo.PublicationIdentity{} })
+	fixture := app.FixtureOf(service)
+	fixture.SetRevision(3)
+	fixture.SetKnown(&app.Known{Publication: connector.Publication{Fence: "3"}, Task: "carried"})
+	c := New(service)
+	if current(t, c).Withdrawing {
+		t.Fatal("no withdrawal was asked")
+	}
+	effects.Lock()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		if _, err := service.DeactivateAfterAdmission(context.Background(), app.DeactivateAfterAdmissionCommand{OperationID: "document-change"}); err != nil {
+			t.Error(err)
+		}
+	}()
+	for deadline := time.Now().Add(5 * time.Second); !current(t, c).Withdrawing; time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the withdrawal is not told")
+		}
+	}
+	if held := current(t, c); held.Fence != "3" || held.Revision != 3 {
+		t.Fatalf("%+v", held)
+	}
+	effects.Unlock()
+	<-done
 }

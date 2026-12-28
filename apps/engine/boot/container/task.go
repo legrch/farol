@@ -17,11 +17,11 @@ import (
 	execution "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
+	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	processct "github.com/legrch/farol/apps/engine/modules/computer/contracts/process"
 	publicationct "github.com/legrch/farol/apps/engine/modules/computer/contracts/publication"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
-	policydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/policy"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	documentpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peer/policy"
 	reservationpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peer/reservation"
@@ -37,13 +37,11 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/registry"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
 	settingsapp "github.com/legrch/farol/apps/engine/modules/task/app/services/settings"
-	sourceapp "github.com/legrch/farol/apps/engine/modules/task/app/services/source"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/workflow"
 	controlct "github.com/legrch/farol/apps/engine/modules/task/contracts/control"
 	modelct "github.com/legrch/farol/apps/engine/modules/task/contracts/policy"
 	reservationct "github.com/legrch/farol/apps/engine/modules/task/contracts/reservation"
 	settingsct "github.com/legrch/farol/apps/engine/modules/task/contracts/settings"
-	sourcect "github.com/legrch/farol/apps/engine/modules/task/contracts/source"
 	"github.com/legrch/farol/apps/engine/modules/task/contracts/thread"
 	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -92,13 +90,6 @@ func taskReaders() (documentpeer.Tasks, documentpeer.Models) {
 	policy := modelapp.New(modelnative.JSONDecoder{}, modelnative.SHA256Digester{}, []string{"codex"})
 	current := settingsct.New(settingsapp.New(settingsnative.JSONDecoder{}, modelapp.Identities{Policy: policy}, settingsnative.JSONComparator{}))
 	return documentpeer.Tasks{Settings: current}, documentpeer.Models{Policy: modelct.New(policy)}
-}
-
-// TaskCurrentSource derives what a publication carries for Task from the saved
-// facts of its request.
-func TaskCurrentSource() *sourcect.Contract {
-	policy := modelapp.New(modelnative.JSONDecoder{}, modelnative.SHA256Digester{}, []string{"codex"})
-	return sourcect.New(sourceapp.New(settingsnative.JSONDecoder{}, modelapp.Models{Policy: policy}))
 }
 
 // selectedRead is the launcher's read of one host over a published reader.
@@ -317,7 +308,7 @@ func (a *taskArea) compose(r *nativeRuntime, read delegation.ReadLaunch) {
 	a.read = read
 	r.codexRead = a.codexRead()
 	r.ingress.codexRead = selectedRead(read.HostID, thread.ReaderFunc(r.ReadSelectedCodex))
-	r.handoff = a.handoff(policydesktop.Measured(r.settings))
+	r.handoff = a.handoff(documentpeer.Measured(settingssvc.Measurements{Settings: r.settings}.Last))
 	r.ingress.handoff = r.handoff
 	// Only a launch that may control tasks publishes the proofs that offer it.
 	// Without that the owner may still have to stop a task an earlier one made.

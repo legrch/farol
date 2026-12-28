@@ -2,12 +2,19 @@ package publication
 
 import (
 	"context"
+	"errors"
 	"math"
 	"strconv"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
+
+var errPublicationUnknown = errors.New("COMPUTER_PUBLICATION_UNKNOWN")
+
+// PublicationUnknown is the outcome of a publication whose Store effect may
+// have happened, as composition gives it to the Service.
+func PublicationUnknown() error { return errPublicationUnknown }
 
 // Prepared is one validated publication request: the parsed approval, the
 // opaque Task selection derived for it, the exact decimal fence and expected

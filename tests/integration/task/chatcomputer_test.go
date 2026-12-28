@@ -458,7 +458,7 @@ func TestChatComputerAdmissionUnderAReplacedPublicationIsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	admit := func(operation string, receipt wire.ComputerAuthorityPublication) (*computerpeer.IntentReceipt, error) {
-		return p.ingress.Admit(context.Background(), operation, readIntentAdmission{Publication: receipt, SessionId: "session", TaskId: "task", TurnId: "turn", WorkspaceIds: []string{p.metadata.WorkspaceId}})
+		return p.ingress.Admit(context.Background(), operation, readIntentAdmission{Publication: receipt, SessionId: "session", TaskId: "task", TurnId: "turn", WorkspaceIds: []string{p.metadata.WorkspaceID}})
 	}
 	out, err := admit("admit-replaced", *replaced)
 	var refused *failure.Error

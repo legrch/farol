@@ -37,7 +37,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
-	taskpublication "github.com/legrch/farol/apps/engine/modules/task/desktop/publication"
+	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peer/publication"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/assembly"
 	systemclock "github.com/legrch/farol/pkg/clock"
@@ -76,7 +76,7 @@ type ComputerIngress struct {
 	operations          *operationsvc.Service // claim set of this lifetime over the state lock
 	route               *connectordesktop.Holder
 	typed               connectordesktop.Typed // the calls of the typed contract
-	taskCurrentSource   taskpublication.Resolver
+	taskCurrentSource   publicationpeer.Resolver
 	// The late parts: trusted composition assigns them after the connector is
 	// built, and the connector reads them when it calls.
 	mutations *settingsdesktop.Owner
@@ -183,7 +183,7 @@ func (s *ComputerIngress) connection() *connectionpeer.Peer {
 // Settings queries use a real current publication, independently of that Chat
 // membership.
 func newComputerIngress(store *accessrepo.Store, chat *chatlifecycle.Service, native computerstore.Workspace, peer wire.Context, ownerID, computerID string) (*ComputerIngress, error) {
-	if err := settingsdesktop.Composable(peer, ownerID, computerID, store != nil, chat != nil, native != nil); err != nil {
+	if err := rootinfra.Composable(peer, ownerID, computerID, store != nil, chat != nil, native != nil); err != nil {
 		return nil, err
 	}
 	continuityOwner, err := continuitysvc.New(store)
@@ -233,7 +233,7 @@ func ComputerPublication(held rootinfra.Root) (root *publication.Service, operat
 		},
 		Store: heldStore(held), Codec: connectordesktop.Digest{}, Identity: held.Identity,
 		Clock: held.Clock, Timers: systemclock.System{}, NewID: envelope.NewID, Unavailable: workspacect.StoreUnavailable,
-		PublicationUnknown: settingsdesktop.PublicationUnknown})
+		PublicationUnknown: publication.PublicationUnknown})
 	return root, operations, err
 }
 

@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -82,14 +81,6 @@ func IdentityOf(buildID func() string, identity func() repo.PublicationIdentity)
 		root := identity()
 		return client.ConnectorIdentity{BuildID: buildID(), ProfileID: root.ProfileID, BackendGeneration: root.BackendGeneration,
 			OwnerID: root.OwnerID, ComputerID: root.ComputerID}
-	}
-}
-
-// Approval reads a publication's current approval through the root's authority
-// over the wire form of that publication.
-func Approval[L capability.CurrentOwnerApproval](authority func(context.Context, wire.ComputerAuthorityPublication) (L, error)) func(context.Context, domain.Publication) (capability.CurrentOwnerApproval, error) {
-	return func(ctx context.Context, publication domain.Publication) (capability.CurrentOwnerApproval, error) {
-		return authority(ctx, PublicationToWire(publication))
 	}
 }
 

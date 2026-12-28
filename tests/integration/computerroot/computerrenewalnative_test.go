@@ -120,14 +120,12 @@ func TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation(t *test
 	if unix.Lstat(workspace, &ws) != nil || unix.Lstat(state, &st) != nil {
 		t.Fatal("fixture physical identity unavailable")
 	}
-	raw, err := json.Marshal(map[string]any{"ownerId": ownerID, "computerId": computerID, "generation": 1,
-		"workspaces":    []any{map[string]any{"workspaceId": workspaceID, "root": workspace, "access": "write", "rootIdentity": map[string]string{"device": fmt.Sprint(ws.Dev), "inode": fmt.Sprint(ws.Ino)}}},
-		"excludedPaths": []any{}, "capabilities": []string{"workspace.list", "workspace.read", "workspace.search", "workspace.write"}, "network": "none", "commands": "none", "filePolicy": "approved-roots-v1", "expiresAt": start.Add(authority.TaskGrantLifetime).UnixMilli()})
-	if err != nil {
-		t.Fatal(err)
-	}
-	renewable := true
-	publication, err := root.publisher().Publish(ctx, id("original-owner-publication"), wire.ComputerAuthorityPublishRequest{Fence: fence.Fence, ExpectedStoreRevision: fence.StoreRevision, SettingsRevision: "1", Approval: raw, RenewableOwnerConsent: &renewable})
+	approval := authority.Approval{OwnerID: ownerID, ComputerID: computerID, Generation: 1,
+		Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: workspaceID, Root: workspace, Access: authority.WriteAccess,
+			RootIdentity: authority.RootIdentity{Device: fmt.Sprint(ws.Dev), Inode: fmt.Sprint(ws.Ino)}}},
+		Capabilities: []authority.Capability{authority.List, authority.Read, authority.Search, authority.Write}, Network: authority.NoNetwork, Commands: authority.NoCommands, FilePolicy: authority.RootScopedFiles,
+		ExpiresAt: time.UnixMilli(start.Add(authority.TaskGrantLifetime).UnixMilli()).UTC()}
+	publication, err := root.Publish(ctx, id("original-owner-publication"), publishing{withdrawn: *fence, SettingsRevision: "1", Approval: approval, Renewable: true})
 	if err != nil {
 		t.Fatal(err)
 	}

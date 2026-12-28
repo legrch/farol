@@ -20,7 +20,6 @@ import (
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
-	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
 type ownerRoot struct{ name string }
@@ -47,7 +46,7 @@ func ownerDependencies(t *testing.T) OwnerDependencies {
 			return repo.PublicationIdentity{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"}
 		},
 		Renew: func(context.Context) error { return nil },
-		Authority: func(context.Context, wire.ComputerAuthorityPublication) (capability.CurrentOwnerApproval, error) {
+		Authority: func(context.Context, connector.Publication) (capability.CurrentOwnerApproval, error) {
 			return nil, errors.New("authority")
 		},
 		Clock: func() port.Clock { return nil }, Fallback: ownerClock{time.Unix(1, 0)},
@@ -151,8 +150,8 @@ func TestOwnerReadsItsRootWhenCalled(t *testing.T) {
 		return repo.PublicationIdentity{ProfileID: "profile", OwnerID: name, ComputerID: "computer"}
 	}
 	d.Clock = func() port.Clock { return clock }
-	var requested wire.ComputerAuthorityPublication
-	d.Authority = func(_ context.Context, publication wire.ComputerAuthorityPublication) (capability.CurrentOwnerApproval, error) {
+	var requested connector.Publication
+	d.Authority = func(_ context.Context, publication connector.Publication) (capability.CurrentOwnerApproval, error) {
 		requested = publication
 		return nil, nil
 	}
@@ -171,11 +170,11 @@ func TestOwnerReadsItsRootWhenCalled(t *testing.T) {
 		t.Fatal("scratch", scratch)
 	}
 	want := connector.Publication{Fence: "1", StoreRevision: "2", SettingsRevision: "3", Generation: "4", ApprovalDigest: "5", PublishOperationID: "6"}
-	if _, err := scratch.Authority(context.Background(), want); err != nil || requested != publicationToWire(want) {
+	if _, err := scratch.Authority(context.Background(), want); err != nil || requested != want {
 		t.Fatal("authority", requested, err)
 	}
-	requested = wire.ComputerAuthorityPublication{}
-	if _, err := m.Authority(context.Background(), want); err != nil || requested != publicationToWire(want) {
+	requested = connector.Publication{}
+	if _, err := m.Authority(context.Background(), want); err != nil || requested != want {
 		t.Fatal("authority of an edit", requested, err)
 	}
 }
@@ -245,18 +244,5 @@ func TestOwnerStepsOfRetirementAndClose(t *testing.T) {
 	}
 	if out, err := complete.Delivery(&exchangeStore{}); out == nil || err != nil {
 		t.Fatal("delivery", out, err)
-	}
-}
-
-func TestApprovalKeepsTheAuthoritysAnswer(t *testing.T) {
-	refusal := errors.New("refused")
-	want := wire.ComputerAuthorityPublication{Fence: "1"}
-	var asked wire.ComputerAuthorityPublication
-	approval := Approval(func(_ context.Context, requested wire.ComputerAuthorityPublication) (capability.CurrentOwnerApproval, error) {
-		asked = requested
-		return nil, refusal
-	})
-	if out, err := approval(context.Background(), want); out != nil || err != refusal || asked != want {
-		t.Fatal(out, err, asked)
 	}
 }

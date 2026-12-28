@@ -49,6 +49,7 @@ import (
 	routesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/route"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
 	tasksvc "github.com/legrch/farol/apps/engine/modules/task/app/services/task"
+	sourcect "github.com/legrch/farol/apps/engine/modules/task/contracts/source"
 	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	progress "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
@@ -112,7 +113,7 @@ func ComputerConnector(ctx context.Context, held rootinfra.Root, root *publicati
 			status, err := held.Store().Status(ctx)
 			return status.Generation, status.ApprovalPresent, err
 		},
-		Authority: connectordesktop.Approval(settingsAuthority(held, root)),
+		Authority: settingsAuthority(held, root),
 		Writer:    func() connectordesktop.Writer { return connectordesktop.WriterOf(mutations().Writer(root)) },
 		Shell:     shell,
 		Reads: func(slot *connectordesktop.Slot) (map[string]envelope.Method, *connectordomain.CodexRead, error) {
@@ -266,7 +267,7 @@ func closeTunnel(s *tunnelsvc.Service) error {
 // them on, and the owner's own methods of the host pipe with or without that.
 // Nothing opens until the first call. measured is what the desktop proved last of
 // its Codex, which the owner's stop asks in every launch.
-func (a *taskArea) handoff(measured func() *wire.TaskSourceControls) *handoffsvc.Run {
+func (a *taskArea) handoff(measured func() *sourcect.Controls) *handoffsvc.Run {
 	shared, current, chats := a.sharedLifetime(), a.owned.ingress, a.owned.conversations
 	grants := publicationpeer.Grants{Publication: taskPublication(current.published), HostID: a.read.HostID, Scratch: shared.Scratch(),
 		Verifier: a.codexOf().native.Verifier, Now: a.codexOf().read.Now, See: a.read.Handoff.See, Control: a.read.Handoff.Control,

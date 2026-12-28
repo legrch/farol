@@ -27,13 +27,13 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/intent"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/result"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
-	policydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/policy"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	storeport "github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
+	sourcect "github.com/legrch/farol/apps/engine/modules/task/contracts/source"
 	"github.com/legrch/farol/apps/engine/modules/task/contracts/thread"
 	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -316,7 +316,7 @@ func TestNativeLaunchWithoutACodexReadComposesNoHandoff(t *testing.T) {
 	}
 	saved, _ := chosen.(*document.Object)
 	wanted, err := r.settings.Unproven(t.Context(), settingssvc.UnprovenQuery{Document: saved})
-	if err != nil || wanted.Codex != nil || policydesktop.Measured(r.settings)() != nil {
+	if err != nil || wanted.Codex != nil || (settingssvc.Measurements{Settings: r.settings}).Last() != nil {
 		t.Fatal("a measurement is asked for", wanted, err)
 	}
 	if err := r.closeCodexRead(); err != nil {
@@ -585,7 +585,7 @@ func TestNativeCodexReadKnownPreClientRefusalAllowsQuitAndRetirement(t *testing.
 				t.Fatal("fixture did not prove successful opening with a pre-client metadata refusal")
 			}
 			// Restoration does not retry initialization or give this failed owner a reader.
-			if err := publishTaskReadMetadata(t, p, &p.metadata, &wire.TaskCodexReadSelection{ThreadId: "thread-exact", TurnId: "turn-1"}); err != nil {
+			if err := publishTaskReadMetadata(t, p, &p.metadata, &sourcect.ReadReference{ThreadID: "thread-exact", TurnID: "turn-1"}); err != nil {
 				t.Fatal(err)
 			}
 			out, err = f.run.ReadSelectedCodex(context.Background(), thread.Request{})

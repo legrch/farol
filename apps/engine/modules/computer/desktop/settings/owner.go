@@ -19,7 +19,6 @@ import (
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	wire "github.com/legrch/farol/gen/desktop/v1"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
 )
@@ -35,7 +34,7 @@ type OwnerDependencies struct {
 	// Renew refreshes the current approval; Authority resolves the settings
 	// authority of a publication.
 	Renew     func(context.Context) error
-	Authority func(context.Context, wire.ComputerAuthorityPublication) (capability.CurrentOwnerApproval, error)
+	Authority func(context.Context, connector.Publication) (capability.CurrentOwnerApproval, error)
 	// Clock is the root's; Fallback serves a root without one.
 	Clock    func() port.Clock
 	Fallback port.Clock
@@ -116,7 +115,7 @@ func (o *Owner) ready() bool {
 // Mutation is the engine of the edits over this owner as it is now.
 func (o *Owner) Mutation() Mutation {
 	id := o.Identity()
-	return Mutation{OwnerID: id.OwnerID, ProfileID: id.ProfileID, ComputerID: id.ComputerID, Authority: o.approval,
+	return Mutation{OwnerID: id.OwnerID, ProfileID: id.ProfileID, ComputerID: id.ComputerID, Authority: o.Authority,
 		Repository: o.Writes.Repository, Native: o.Writes.Native, Digester: o.Writes.Digester,
 		Clock: o.Clock(), Fallback: o.Fallback}
 }
@@ -130,11 +129,6 @@ func (o *Owner) Edits() *editsvc.Edits {
 	return editsvc.New(editsvc.Dependencies{Ledger: o.Records, Renew: o.Renew, Valid: envelope.ValidID,
 		Sizes:  func() client.MutationDigester { return o.Writes.Digester },
 		Engine: func() capability.SettingsEngine { return o.Mutation() }})
-}
-
-// approval is the authority of one publication.
-func (o *Owner) approval(ctx context.Context, publication connector.Publication) (capability.CurrentOwnerApproval, error) {
-	return o.Authority(ctx, publicationToWire(publication))
 }
 
 // Scratch is what the self-test's scratch effects read of one owner, field for
@@ -162,7 +156,7 @@ func (o *Owner) Scratch() (s Scratch) {
 	}
 	id := o.Identity()
 	s.Identity = selftestsvc.Owner{OwnerID: id.OwnerID, ProfileID: id.ProfileID, ComputerID: id.ComputerID}
-	s.Renew, s.Clock, s.Authority = o.Renew, o.Clock(), o.approval
+	s.Renew, s.Clock, s.Authority = o.Renew, o.Clock(), o.Authority
 	return s
 }
 
@@ -226,11 +220,4 @@ func (o *Owner) Delivery(store delivery.Store) (*delivery.Delivery, error) {
 		Identity: delivery.Identity{ProfileID: id.ProfileID, OwnerID: id.OwnerID, ComputerID: id.ComputerID},
 		Gate:     new(sync.Mutex), ServiceGate: new(sync.Mutex),
 		Store: store, Outcomes: o.Edits(), Clock: cmp.Or(o.Clock(), o.Fallback), NewID: envelope.NewID})
-}
-
-// Approval narrows the root's authority lease to the approval the ledger reads.
-func Approval[L capability.CurrentOwnerApproval](authority func(context.Context, wire.ComputerAuthorityPublication) (L, error)) func(context.Context, wire.ComputerAuthorityPublication) (capability.CurrentOwnerApproval, error) {
-	return func(ctx context.Context, publication wire.ComputerAuthorityPublication) (capability.CurrentOwnerApproval, error) {
-		return authority(ctx, publication)
-	}
 }

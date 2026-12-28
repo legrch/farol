@@ -12,14 +12,12 @@ import (
 	"testing"
 	"time"
 
-	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	controlct "github.com/legrch/farol/apps/engine/modules/task/contracts/control"
-	taskpublication "github.com/legrch/farol/apps/engine/modules/task/desktop/publication"
+	sourcect "github.com/legrch/farol/apps/engine/modules/task/contracts/source"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peer/publication"
-	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
@@ -35,24 +33,19 @@ func (s *ComputerIngress) currentCodexReadAuthority(ctx context.Context, hostID,
 }
 
 // publishedPair joins a source and its read pair as publication does.
-func publishedPair(p *taskPublicationFixture, source *wire.TaskCodexSource, read *wire.TaskCodexReadSelection) (*peer.TaskPublication, *peer.TaskPublicationRead, error) {
-	approval, err := settingsdesktop.ParseApproval(p.approval, "owner", "computer")
-	if err != nil {
-		return nil, nil, err
-	}
-	return taskpublication.Join(context.Background(), source, read, p.ingress.peer.ProfileId, publishedGrant(approval))
+func publishedPair(p *taskPublicationFixture, source *sourcect.CodexSource, read *sourcect.ReadReference) (*peer.TaskPublication, *peer.TaskPublicationRead, error) {
+	return derivedPair(p, source, read, p.approval.Clone())
 }
 
-func publishTaskReadMetadata(t *testing.T, p *taskPublicationFixture, source *wire.TaskCodexSource, read *wire.TaskCodexReadSelection) error {
+func publishTaskReadMetadata(t *testing.T, p *taskPublicationFixture, source *sourcect.CodexSource, read *sourcect.ReadReference) error {
 	t.Helper()
 	p.sequence++
 	d, err := p.ingress.Deactivate(context.Background(), fmt.Sprintf("read-withdraw-%d", p.sequence))
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = p.ingress.Publish(context.Background(), fmt.Sprintf("read-publish-%d", p.sequence), wire.ComputerAuthorityPublishRequest{
-		Fence: d.Fence, ExpectedStoreRevision: d.StoreRevision, SettingsRevision: fmt.Sprint(p.sequence),
-		Approval: p.approval, TaskCurrentSettings: p.sourceFacts(t, source, read),
+	_, err = p.ingress.Publish(context.Background(), fmt.Sprintf("read-publish-%d", p.sequence), publishing{withdrawn: *d, SettingsRevision: fmt.Sprint(p.sequence),
+		Approval: p.approval, Facts: p.sourceFacts(t, source, read),
 	})
 	return err
 }
@@ -69,7 +62,7 @@ func assertTaskReadMetadataHasNoEffects(t *testing.T, p *taskPublicationFixture)
 
 func TestTaskReadPublicationLegacyAbsence(t *testing.T) {
 	p := newTaskPublicationFixture(t)
-	for _, source := range []*wire.TaskCodexSource{nil, &p.metadata} {
+	for _, source := range []*sourcect.CodexSource{nil, &p.metadata} {
 		if _, read, err := publishedPair(p, nil, nil); err != nil || read != nil {
 			t.Fatal("legacy absence rejected", read, err)
 		}
@@ -90,14 +83,14 @@ func TestTaskReadPublicationLegacyAbsence(t *testing.T) {
 
 func TestTaskReadPublicationExactPairCopies(t *testing.T) {
 	p := newTaskPublicationFixture(t)
-	selected := wire.TaskCodexReadSelection{ThreadId: "019a106c-42a2-7a82-9540-58482fa9618b", TurnId: "Turn_09-Az"}
-	want := controlct.Reference{ThreadID: selected.ThreadId, TurnID: selected.TurnId}
+	selected := sourcect.ReadReference{ThreadID: "019a106c-42a2-7a82-9540-58482fa9618b", TurnID: "Turn_09-Az"}
+	want := controlct.Reference{ThreadID: selected.ThreadID, TurnID: selected.TurnID}
 	_, parsed, err := publishedPair(p, &p.metadata, &selected)
-	if err != nil || parsed == nil || *parsed != (peer.TaskPublicationRead{ThreadID: selected.ThreadId, TurnID: selected.TurnId}) {
+	if err != nil || parsed == nil || *parsed != (peer.TaskPublicationRead{ThreadID: selected.ThreadID, TurnID: selected.TurnID}) {
 		t.Fatal("parser did not value-copy exact metadata", parsed, err)
 	}
 	parsed.TurnID = "changed-parser-copy"
-	if selected.TurnId != want.TurnID {
+	if selected.TurnID != want.TurnID {
 		t.Fatal("parser copy aliases input")
 	}
 	if err := publishTaskReadMetadata(t, p, &p.metadata, &selected); err != nil {
@@ -111,9 +104,9 @@ func TestTaskReadPublicationExactPairCopies(t *testing.T) {
 	if err != nil || a != original || ref != want || a.Followup.Selection != a.Selection {
 		t.Fatal("read pair did not join original snapshot", a, ref, err)
 	}
-	selected.ThreadId, selected.TurnId = "changed-caller-thread", "changed-caller-turn"
+	selected.ThreadID, selected.TurnID = "changed-caller-thread", "changed-caller-turn"
 	*p.metadata.Effort = "changed-effort"
-	p.metadata.Followup.SchemaSha256 = strings.Repeat("f", 64)
+	p.metadata.Followup.SchemaSHA256 = strings.Repeat("f", 64)
 	a.Selection.Binding.Model = "changed-returned-snapshot"
 	ref.ThreadID, ref.TurnID = "changed-returned-thread", "changed-returned-turn"
 	_, copied, err := p.ingress.currentCodexPublication(context.Background(), p.input.HostID, p.input.ScratchRoot)
@@ -130,10 +123,10 @@ func TestTaskReadPublicationExactPairCopies(t *testing.T) {
 
 func TestTaskReadPublicationCurrentPairReplacement(t *testing.T) {
 	p := newTaskPublicationFixture(t)
-	for i, selected := range []wire.TaskCodexReadSelection{
-		{ThreadId: "thread-A", TurnId: "turn-A"},
-		{ThreadId: "thread-A", TurnId: "turn-B"},
-		{ThreadId: "thread-C", TurnId: "turn-C"},
+	for i, selected := range []sourcect.ReadReference{
+		{ThreadID: "thread-A", TurnID: "turn-A"},
+		{ThreadID: "thread-A", TurnID: "turn-B"},
+		{ThreadID: "thread-C", TurnID: "turn-C"},
 	} {
 		m := p.metadata
 		m.Model = fmt.Sprintf("published-model-%d", i)
@@ -142,7 +135,7 @@ func TestTaskReadPublicationCurrentPairReplacement(t *testing.T) {
 		}
 		a, ref, err := p.ingress.currentCodexReadAuthority(context.Background(), p.input.HostID, p.input.ScratchRoot)
 		ordinary, ordinaryErr := p.read()
-		if err != nil || ordinaryErr != nil || a != ordinary || a.Selection.Binding.Model != m.Model || ref != (controlct.Reference{ThreadID: selected.ThreadId, TurnID: selected.TurnId}) {
+		if err != nil || ordinaryErr != nil || a != ordinary || a.Selection.Binding.Model != m.Model || ref != (controlct.Reference{ThreadID: selected.ThreadID, TurnID: selected.TurnID}) {
 			t.Fatal("current publication mixed or retained an old pair", a, ref, err, ordinaryErr)
 		}
 	}
@@ -162,7 +155,7 @@ func TestTaskReadPublicationCurrentPairReplacement(t *testing.T) {
 func TestTaskReadPublicationIDBoundary(t *testing.T) {
 	p := newTaskPublicationFixture(t)
 	for _, id := range []string{"A", "z", "0", "_", "-", "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-", strings.Repeat("A", 120)} {
-		selected := wire.TaskCodexReadSelection{ThreadId: id, TurnId: id}
+		selected := sourcect.ReadReference{ThreadID: id, TurnID: id}
 		if err := publishTaskReadMetadata(t, p, &p.metadata, &selected); err != nil {
 			t.Fatalf("valid exact ID %q rejected: %v", id, err)
 		}
@@ -181,11 +174,11 @@ func TestTaskReadPublicationRejectsBeforeStoreUpdate(t *testing.T) {
 				p := newTaskPublicationFixture(t)
 				p.publish(t, &p.metadata)
 				old, updates, revision, claims := p.ingress.known(), p.store.updates, p.store.revision, p.ingress.claims().Len()
-				selected := wire.TaskCodexReadSelection{ThreadId: "thread", TurnId: "turn"}
+				selected := sourcect.ReadReference{ThreadID: "thread", TurnID: "turn"}
 				if field == "thread" {
-					selected.ThreadId = id
+					selected.ThreadID = id
 				} else {
-					selected.TurnId = id
+					selected.TurnID = id
 				}
 				if joined, parsed, err := publishedPair(p, &p.metadata, &selected); !errors.Is(err, task.ErrUnavailable) || joined != nil || parsed != nil {
 					t.Fatal("pure parser accepted malformed or partial pair", parsed, err)
@@ -202,7 +195,7 @@ func TestTaskReadPublicationRejectsBeforeStoreUpdate(t *testing.T) {
 	}
 	t.Run("nil-source", func(t *testing.T) {
 		p := newTaskPublicationFixture(t)
-		selected := wire.TaskCodexReadSelection{ThreadId: "thread", TurnId: "turn"}
+		selected := sourcect.ReadReference{ThreadID: "thread", TurnID: "turn"}
 		if _, parsed, err := publishedPair(p, nil, &selected); !errors.Is(err, task.ErrUnavailable) || parsed != nil {
 			t.Fatal("pure parser accepted read without parsed source", parsed, err)
 		}
@@ -217,7 +210,7 @@ func TestTaskReadPublicationNegativeGuards(t *testing.T) {
 	for _, mode := range []string{"unknown", "unknown-commit", "withdrawn", "exhausted", "crossed", "zero-fence", "no-publication", "no-source", "nil-owner", "nil-context", "cancelled", "empty-host", "invalid-host", "long-host", "empty-scratch", "relative-scratch", "root-scratch", "unclean-scratch", "spaced-scratch"} {
 		t.Run(mode, func(t *testing.T) {
 			p := newTaskPublicationFixture(t)
-			selected := wire.TaskCodexReadSelection{ThreadId: "thread", TurnId: "turn"}
+			selected := sourcect.ReadReference{ThreadID: "thread", TurnID: "turn"}
 			if err := publishTaskReadMetadata(t, p, &p.metadata, &selected); err != nil {
 				t.Fatal(err)
 			}
@@ -284,7 +277,7 @@ func TestTaskReadPublicationNegativeGuards(t *testing.T) {
 
 func TestTaskReadPublicationIgnoresEffectsLockAndIO(t *testing.T) {
 	p := newTaskPublicationFixture(t)
-	selected := wire.TaskCodexReadSelection{ThreadId: "thread", TurnId: "turn"}
+	selected := sourcect.ReadReference{ThreadID: "thread", TurnID: "turn"}
 	if err := publishTaskReadMetadata(t, p, &p.metadata, &selected); err != nil {
 		t.Fatal(err)
 	}
@@ -297,7 +290,7 @@ func TestTaskReadPublicationIgnoresEffectsLockAndIO(t *testing.T) {
 	done := make(chan error, 1)
 	go func() {
 		a, ref, err := p.ingress.currentCodexReadAuthority(context.Background(), p.input.HostID, p.input.ScratchRoot)
-		if err == nil && (a.State != codexclient.AuthorityReady || ref != (controlct.Reference{ThreadID: selected.ThreadId, TurnID: selected.TurnId})) {
+		if err == nil && (a.State != codexclient.AuthorityReady || ref != (controlct.Reference{ThreadID: selected.ThreadID, TurnID: selected.TurnID})) {
 			err = errors.New("exact metadata lost")
 		}
 		done <- err
@@ -333,7 +326,7 @@ func TestTaskReadPublicationVisitsOnce(t *testing.T) {
 	if err := root.publishOver(held); err != nil {
 		t.Fatal(err)
 	}
-	selected := wire.TaskCodexReadSelection{ThreadId: "thread", TurnId: "turn"}
+	selected := sourcect.ReadReference{ThreadID: "thread", TurnID: "turn"}
 	if err := publishTaskReadMetadata(t, p, &p.metadata, &selected); err != nil {
 		t.Fatal(err)
 	}

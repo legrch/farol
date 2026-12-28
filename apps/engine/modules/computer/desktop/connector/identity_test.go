@@ -17,7 +17,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -351,18 +350,5 @@ func TestIdentityOfReadsTheBuildAndTheRootWhenCalled(t *testing.T) {
 	want := client.ConnectorIdentity{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", ComputerID: "computer"}
 	if got := identity(); got != want {
 		t.Fatal(got)
-	}
-}
-
-func TestApprovalAsksTheAuthorityForTheWirePublication(t *testing.T) {
-	want := domain.Publication{Fence: "1", StoreRevision: "2", SettingsRevision: "3", Generation: "4", ApprovalDigest: "5", PublishOperationID: "6"}
-	refusal := errors.New("refused")
-	var asked wire.ComputerAuthorityPublication
-	approval := Approval(func(_ context.Context, requested wire.ComputerAuthorityPublication) (capability.CurrentOwnerApproval, error) {
-		asked = requested
-		return nil, refusal
-	})
-	if out, err := approval(context.Background(), want); out != nil || err != refusal || asked != PublicationToWire(want) {
-		t.Fatal(out, err, asked)
 	}
 }

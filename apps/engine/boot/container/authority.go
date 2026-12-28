@@ -21,26 +21,26 @@ import (
 	startsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	servercommand "github.com/legrch/farol/apps/engine/modules/computer/command/server"
-	approvalct "github.com/legrch/farol/apps/engine/modules/computer/contracts/approval"
 	routect "github.com/legrch/farol/apps/engine/modules/computer/contracts/route"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
-	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
+	documentpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peer/policy"
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	tunnelinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/tunnel"
 	folderrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/folder"
 	modelapp "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
+	publicationsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/publication"
 	routesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/route"
-	taskpublication "github.com/legrch/farol/apps/engine/modules/task/desktop/publication"
+	sourceapp "github.com/legrch/farol/apps/engine/modules/task/app/services/source"
+	sourcect "github.com/legrch/farol/apps/engine/modules/task/contracts/source"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/probe"
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peer/publication"
 	routepeer "github.com/legrch/farol/apps/engine/modules/task/infra/peer/route"
 	modelnative "github.com/legrch/farol/apps/engine/modules/task/infra/policy"
 	settingsnative "github.com/legrch/farol/apps/engine/modules/task/infra/settings"
-	wire "github.com/legrch/farol/gen/desktop/v1"
 	systemclock "github.com/legrch/farol/pkg/clock"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/profile"
 )
 
@@ -174,27 +174,23 @@ func (a *authorityArea) codexRoutes(commanded func(context.Context, bool)) *rout
 	})
 }
 
-// SettingsPublisher publishes the owner's approval at a root, with what one
-// publication carries for Task: source derives it from the request's saved facts
-// and Computer's projection of the approval published with them.
-func SettingsPublisher(held rootinfra.Root, root *publication.Service, source taskpublication.Resolver) settingsdesktop.Publisher {
-	identity := held.Identity()
-	return settingsdesktop.Publisher{OwnerID: identity.OwnerID, ComputerID: identity.ComputerID, Root: root,
-		Select: func(ctx context.Context, in wire.ComputerAuthorityPublishRequest, approval authority.Approval) (any, error) {
-			return publicationpeer.Carry(ctx, taskpublication.Joined(source, identity.ProfileID), in.TaskCurrentSettings, approvalct.Project(approval))
-		}}
+// TaskCurrentSource derives what a publication carries for Task from the saved
+// facts of its request.
+func TaskCurrentSource() *sourcect.Contract {
+	policy := modelapp.New(modelnative.JSONDecoder{}, modelnative.SHA256Digester{}, []string{"codex"})
+	return sourcect.New(sourceapp.New(settingsnative.JSONDecoder{}, modelapp.Models{Policy: policy}))
 }
 
-func (s *ComputerIngress) publisher() settingsdesktop.Publisher {
-	return SettingsPublisher(s.held, s.root, s.taskCurrentSource)
+// TaskCarrier derives what a publication of one profile carries for Task: the
+// saved facts source answers for, joined with the approval published with them.
+func TaskCarrier(profileID string, source publicationpeer.Resolver) documentpeer.Carrier {
+	joined := publicationsvc.Profile{Publication: publicationsvc.New(publicationpeer.Sources{Owner: source}), ProfileID: profileID}
+	return documentpeer.Carrier{Task: publicationpeer.Carrier{Join: joined}}
 }
 
-// Publish publishes the owner's approval at this root.
-func (s *ComputerIngress) Publish(ctx context.Context, operation string, in wire.ComputerAuthorityPublishRequest) (*wire.ComputerAuthorityPublication, error) {
-	return s.publisher().Publish(ctx, operation, in)
-}
-
-// Deactivate withdraws the owner's authority at this root.
-func (s *ComputerIngress) Deactivate(ctx context.Context, operation string) (*wire.ComputerAuthorityDeactivateResponse, error) {
-	return s.publisher().Deactivate(ctx, operation)
+// SettingsDocuments serves the approval of the saved settings at a root, with
+// what one publication carries for Task over source.
+func SettingsDocuments(held rootinfra.Root, root *publication.Service, source publicationpeer.Resolver) *publication.Documents {
+	return publication.NewDocuments(publication.DocumentDependencies{Root: root, Gate: new(sync.Mutex),
+		Tasks: TaskCarrier(held.Identity().ProfileID, source), NewID: envelope.NewID, Now: time.Now})
 }

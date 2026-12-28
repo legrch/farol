@@ -1,0 +1,207 @@
+{
+  "approvalDigest": "6a8d3483e17967fcc853e7d7eee7831e25051411941ff84f9959b14a640c8f3a",
+  "codex": {
+    "State": "ready",
+    "Selection": {
+      "Binding": {
+        "Provider": "codex",
+        "ProfileID": "profile",
+        "HostID": "",
+        "ProjectID": "10000000-0000-4000-8000-000000000002",
+        "WorkspaceID": "10000000-0000-4000-8000-000000000001",
+        "Project": {
+          "Path": "/fixture/project",
+          "Device": "1",
+          "Inode": "100",
+          "GitCommonDirectory": "/fixture/project/.git"
+        },
+        "Writer": {
+          "Path": "/fixture/writer",
+          "Device": "18446744073709551615",
+          "Inode": "9007199254740993",
+          "GitCommonDirectory": "/fixture/project/.git"
+        },
+        "ModelAlias": "preferred",
+        "Model": "fixture-model-v4",
+        "Effort": "high",
+        "ConfigDigest": "80fed36b84bb9198015ee4fb8a991eb6f07e487e222daf71e7821830ea47fd93"
+      },
+      "ExecutablePath": "/fixture/bin/codex",
+      "ExecutableSHA256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "SocketPath": "/fixture/proxy.sock",
+      "ExpectedCodexHome": "/fixture/codex-home",
+      "ScratchRoot": "",
+      "Protocol": "codex-app-server/v2",
+      "SchemaSHA256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "Sandbox": "workspace-write",
+      "ApprovalPolicy": "on-request",
+      "GrantedAt": "2026-10-04T09:50:00Z",
+      "ExpiresAt": "2026-10-04T10:50:00Z",
+      "ScratchDevice": 0,
+      "ScratchInode": 0,
+      "StopOnly": false
+    },
+    "HostGeneration": 7,
+    "ComputerGeneration": 11,
+    "GrantHostGeneration": 7,
+    "GrantComputerGeneration": 11,
+    "Approved": true,
+    "Access": "write",
+    "VerifiedWorkspaceID": "10000000-0000-4000-8000-000000000001",
+    "VerifiedComputerGeneration": 11,
+    "Handoff": {
+      "ExecutablePath": "/fixture/bin/codex",
+      "ExecutableSHA256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "Protocol": "codex-app-server/v2",
+      "SchemaSHA256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "HostGeneration": 7,
+      "ProjectBoundCreateStatus": true
+    },
+    "Followup": {
+      "Selection": {
+        "Binding": {
+          "Provider": "codex",
+          "ProfileID": "profile",
+          "HostID": "",
+          "ProjectID": "10000000-0000-4000-8000-000000000002",
+          "WorkspaceID": "10000000-0000-4000-8000-000000000001",
+          "Project": {
+            "Path": "/fixture/project",
+            "Device": "1",
+            "Inode": "100",
+            "GitCommonDirectory": "/fixture/project/.git"
+          },
+          "Writer": {
+            "Path": "/fixture/writer",
+            "Device": "18446744073709551615",
+            "Inode": "9007199254740993",
+            "GitCommonDirectory": "/fixture/project/.git"
+          },
+          "ModelAlias": "preferred",
+          "Model": "fixture-model-v4",
+          "Effort": "high",
+          "ConfigDigest": "80fed36b84bb9198015ee4fb8a991eb6f07e487e222daf71e7821830ea47fd93"
+        },
+        "ExecutablePath": "/fixture/bin/codex",
+        "ExecutableSHA256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "SocketPath": "/fixture/proxy.sock",
+        "ExpectedCodexHome": "/fixture/codex-home",
+        "ScratchRoot": "",
+        "Protocol": "codex-app-server/v2",
+        "SchemaSHA256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "Sandbox": "workspace-write",
+        "ApprovalPolicy": "on-request",
+        "GrantedAt": "2026-10-04T09:50:00Z",
+        "ExpiresAt": "2026-10-04T10:50:00Z",
+        "ScratchDevice": 0,
+        "ScratchInode": 0,
+        "StopOnly": false
+      },
+      "Witness": {
+        "Kind": "codex-followup-schema/v1",
+        "Protocol": "codex-app-server/v2",
+        "BaseSchemaSHA256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "SchemaSHA256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      }
+    },
+    "Interrupt": {
+      "Selection": {
+        "Binding": {
+          "Provider": "codex",
+          "ProfileID": "profile",
+          "HostID": "",
+          "ProjectID": "10000000-0000-4000-8000-000000000002",
+          "WorkspaceID": "10000000-0000-4000-8000-000000000001",
+          "Project": {
+            "Path": "/fixture/project",
+            "Device": "1",
+            "Inode": "100",
+            "GitCommonDirectory": "/fixture/project/.git"
+          },
+          "Writer": {
+            "Path": "/fixture/writer",
+            "Device": "18446744073709551615",
+            "Inode": "9007199254740993",
+            "GitCommonDirectory": "/fixture/project/.git"
+          },
+          "ModelAlias": "preferred",
+          "Model": "fixture-model-v4",
+          "Effort": "high",
+          "ConfigDigest": "80fed36b84bb9198015ee4fb8a991eb6f07e487e222daf71e7821830ea47fd93"
+        },
+        "ExecutablePath": "/fixture/bin/codex",
+        "ExecutableSHA256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "SocketPath": "/fixture/proxy.sock",
+        "ExpectedCodexHome": "/fixture/codex-home",
+        "ScratchRoot": "",
+        "Protocol": "codex-app-server/v2",
+        "SchemaSHA256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "Sandbox": "workspace-write",
+        "ApprovalPolicy": "on-request",
+        "GrantedAt": "2026-10-04T09:50:00Z",
+        "ExpiresAt": "2026-10-04T10:50:00Z",
+        "ScratchDevice": 0,
+        "ScratchInode": 0,
+        "StopOnly": false
+      },
+      "Witness": {
+        "Kind": "codex-interrupt-schema/v1",
+        "Protocol": "codex-app-server/v2",
+        "BaseSchemaSHA256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "SchemaSHA256": "9999999999999999999999999999999999999999999999999999999999999999"
+      }
+    },
+    "Message": {
+      "Selection": {
+        "Binding": {
+          "Provider": "codex",
+          "ProfileID": "profile",
+          "HostID": "",
+          "ProjectID": "10000000-0000-4000-8000-000000000002",
+          "WorkspaceID": "10000000-0000-4000-8000-000000000001",
+          "Project": {
+            "Path": "/fixture/project",
+            "Device": "1",
+            "Inode": "100",
+            "GitCommonDirectory": "/fixture/project/.git"
+          },
+          "Writer": {
+            "Path": "/fixture/writer",
+            "Device": "18446744073709551615",
+            "Inode": "9007199254740993",
+            "GitCommonDirectory": "/fixture/project/.git"
+          },
+          "ModelAlias": "preferred",
+          "Model": "fixture-model-v4",
+          "Effort": "high",
+          "ConfigDigest": "80fed36b84bb9198015ee4fb8a991eb6f07e487e222daf71e7821830ea47fd93"
+        },
+        "ExecutablePath": "/fixture/bin/codex",
+        "ExecutableSHA256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "SocketPath": "/fixture/proxy.sock",
+        "ExpectedCodexHome": "/fixture/codex-home",
+        "ScratchRoot": "",
+        "Protocol": "codex-app-server/v2",
+        "SchemaSHA256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "Sandbox": "workspace-write",
+        "ApprovalPolicy": "on-request",
+        "GrantedAt": "2026-10-04T09:50:00Z",
+        "ExpiresAt": "2026-10-04T10:50:00Z",
+        "ScratchDevice": 0,
+        "ScratchInode": 0,
+        "StopOnly": false
+      },
+      "Witness": {
+        "Kind": "codex-message-schema/v1",
+        "Protocol": "codex-app-server/v2",
+        "BaseSchemaSHA256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "SchemaSHA256": "8888888888888888888888888888888888888888888888888888888888888888"
+      }
+    },
+    "Measured": true
+  },
+  "read": {
+    "ThreadID": "10000000-0000-4000-8000-000000000004",
+    "TurnID": "turn-exact"
+  }
+}

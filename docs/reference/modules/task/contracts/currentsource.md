@@ -6,19 +6,22 @@ exact thread/turn read reference. It does not launch a provider, issue admission
 activate Task lifecycle or register Task tools.
 
 The call graph is the settings writer's publication of the saved document
-(`computer/desktop/policy`) → Computer's in-process publisher, with no wire
-method of its own → the Task desktop adapter
-`apps/engine/modules/task/desktop/publication` → current-settings decoder and existing
-configured-model policy owner → the Task publication join. The Task app uses a
-consumer-owned model resolver, which `app/services/policy` answers in its own
-package. There is no application-service import of a sibling service
-and no second selection engine.
+(`Documents` in `computer/app/services/publication`), with no wire method of its
+own → `computer/infra/peer/policy`, which gives Task the facts
+(`contracts/source`) and Computer's projection of the approval
+(`computer/contracts/approval`) → `infra/peer/publication` → the Task publication
+service → current-settings decoder and existing configured-model policy owner.
+The Task app uses a consumer-owned model resolver, which `app/services/policy`
+answers in its own package. There is no application-service import of a sibling
+service and no second selection engine.
 
-`app/services/publication` owns that join over its own source and grant values.
-`boot` hands Computer's published approval (`computer/contracts/approval`) to
-`infra/peer/publication`, which maps it to the grant, has the desktop adapter
-derive and join, and shapes the result with `infra/clients/codex` into the
-selection the Computer publication carries.
+`app/services/publication` owns the derivation and the join over its own source
+and grant values: it refuses a source or a measurement with a value of another
+form, adds what was measured beside the saved facts and joins the source with the
+grant. `infra/peer/publication` maps the approval to that grant, asks the source's
+owner through its contract, and shapes the result with `infra/clients/codex` into
+the selection the Computer publication carries. No value of it passes through the
+desktop's wire.
 
 The same peer reads that selection back through
 `computer/contracts/publication`. One visit under the root's fence and state
@@ -27,20 +30,20 @@ visit, and only then binds the host, private scratch and nested follow-up
 selection. Whether the publication belongs to a Task backend and owner is
 compared from both identities on each selection, never stored.
 
-Electron parses/defaults ProductSettings and transports an immutable JSON facts
-snapshot with the same sampled millisecond clock used for approval mapping. This
-is its remaining schema/transport responsibility. Go owns workspace selection,
+The engine's settings writer makes the facts of a saved document: the snapshot
+of its settings and the one sampled millisecond clock that the approval is mapped
+with. The desktop sends the command that changes the document and the controls it
+measured, never the snapshot or the clock. Go owns workspace selection,
 provenance and schema joins, model/config identity, generation matching, excluded
 path and Git restrictions, grant eligibility, and optional exact-read selection.
 The former production TypeScript eligibility functions are retained only as a
 test oracle. A Go failure cannot select that oracle or another saved route.
 
-`TaskCurrentSourceFacts` contains bounded `snapshot` and canonical signed safe
-integer `nowMillis` strings. The enclosing frame limit also applies. The closed
-publication schema refuses the former positive `taskCodex` and `taskCodexRead`
-input fields. Normal desktop publication always supplies facts. Computer-only
-Go consumers may omit them to publish no Task metadata; omission clears the old
-source/read pair and grants no fallback.
+The facts of a publication are the bounded snapshot, the moment in milliseconds
+as a safe integer and the controls measured since, all in the engine's own
+values: no wire definition names them. The settings writer always supplies them.
+Computer-only Go consumers may omit them to publish no Task metadata; omission
+clears the old source/read pair and grants no fallback.
 
 The pure owner returns `available` with source and optional read, or `absent`
 without either. Invalid facts, dependency failure or cancellation refuse the
@@ -52,10 +55,10 @@ publication. Its withdrawal, correlation, unknown-storage and retained-client
 fences remain authoritative. Saved metadata is never physical qualification.
 
 Portable tests compare the real composed Go owner with the preserved TypeScript
-oracle, and exercise real Go derivation through the existing framed publication
-with controlled persistence. They cover provenance/time/UUID refusal, complete
+oracle, and exercise real Go derivation through the root's own publication with
+controlled persistence. They cover provenance/time/UUID refusal, complete
 model identity, clearing an old pair, cancellation and withdrawal during
-derivation, crossed approval, and refusal of the retired positive ingress.
+derivation, and crossed approval.
 Native, packaged, installed and live-provider acceptance remains NOT RUN.
 
 This capability's source cutover retires the active TypeScript source/read

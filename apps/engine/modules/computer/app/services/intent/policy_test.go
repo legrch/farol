@@ -19,13 +19,17 @@ func TestPolicyNarrowsAnApprovalToReading(t *testing.T) {
 	approval.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "secret"}, {WorkspaceID: "more", Path: "other"}}
 	valid := func(id string) bool { return id != "" }
 	unavailable := func() error { return errUnavailable }
-	got, err := intentsvc.Policy(approval, []string{"work"}, valid, unavailable)
-	want := authority.Policy{FilePolicy: approval.FilePolicy, Capabilities: []authority.Capability{authority.List, authority.Read}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: approval.ExpiresAt,
-		Workspaces:    []authority.Scope{{WorkspaceID: "work", Root: "/disposable", Mode: authority.Subtree, Access: authority.ReadAccess}},
-		ExcludedPaths: []authority.Exclusion{{WorkspaceID: "work", Path: "secret"}}}
-	if err != nil || !reflect.DeepEqual(got, want) {
-		t.Fatal(got, err)
+	for _, files := range []authority.FilePolicy{authority.LegacyProtectedFiles, authority.RootScopedFiles} {
+		approval.FilePolicy = files
+		got, err := intentsvc.Policy(approval, []string{"work"}, valid, unavailable)
+		want := authority.Policy{FilePolicy: approval.FilePolicy, Capabilities: []authority.Capability{authority.List, authority.Read}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: approval.ExpiresAt,
+			Workspaces:    []authority.Scope{{WorkspaceID: "work", Root: "/disposable", Mode: authority.Subtree, Access: authority.ReadAccess}},
+			ExcludedPaths: []authority.Exclusion{{WorkspaceID: "work", Path: "secret"}}}
+		if err != nil || !reflect.DeepEqual(got, want) {
+			t.Fatal(files, got, err)
+		}
 	}
+	var err error
 	many := make([]string, 33)
 	for i := range many {
 		many[i] = strconv.Itoa(i)

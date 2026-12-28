@@ -3,6 +3,7 @@ package peer
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -48,6 +49,22 @@ type Served struct {
 // acknowledged nor an error.
 type DocumentPublisher interface {
 	Publish(ctx context.Context, saved *document.Object, measured *settings.Controls) (acknowledged bool, err error)
+}
+
+// DocumentFacts is what a publication of the saved settings says beside its
+// approval: their facts at one moment and what was measured of their Codex.
+type DocumentFacts struct {
+	Snapshot  []byte
+	NowMillis int64
+	Controls  *settings.Controls
+}
+
+// DocumentCarrier has the owner of the tasks derive what a publication carries
+// for it from those facts and the approval they are published with. The value is
+// that owner's: the publication keeps it and hands it back. Nil facts say
+// nothing of a task.
+type DocumentCarrier interface {
+	Carry(ctx context.Context, facts *DocumentFacts, approval authority.Approval) (carried any, err error)
 }
 
 // DocumentTasks says whether a change moves what running Tasks were given.

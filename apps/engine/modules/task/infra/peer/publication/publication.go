@@ -82,7 +82,7 @@ func (p Publication) Current(ctx context.Context, hostID, scratch string) (codex
 	}
 	err := p.published.WithCurrent(ctx, func(held publicationct.Current) error {
 		carried := Selected(held.Carried)
-		if err := task.Readable(task.Visit{Unknown: held.Unknown, Exhausted: held.Exhausted, Published: held.Published,
+		if err := task.Readable(task.Visit{Unknown: held.Unknown, Exhausted: held.Exhausted, Withdrawing: held.Withdrawing, Published: held.Published,
 			Selected: carried.Codex != nil, Fence: held.Fence, Revision: held.Revision}); err != nil {
 			return err
 		}

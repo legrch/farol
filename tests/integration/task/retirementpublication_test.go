@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
 // Real ingress owner with controlled persistence and Chat/Task fixtures. No
@@ -22,9 +21,7 @@ func TestRetirementPublicationCannotReopenThroughFreshWithdrawal(t *testing.T) {
 	if err != nil {
 		t.Fatal("negative pump withdrawal refused", err)
 	}
-	result, err := p.ingress.Publish(context.Background(), "late-settings-publication", wire.ComputerAuthorityPublishRequest{
-		Fence: d.Fence, ExpectedStoreRevision: d.StoreRevision, SettingsRevision: "2", Approval: p.approval, TaskCurrentSettings: p.sourceFacts(t, &p.metadata, nil),
-	})
+	result, err := p.ingress.Publish(context.Background(), "late-settings-publication", publishing{withdrawn: *d, SettingsRevision: "2", Approval: p.approval, Facts: p.sourceFacts(t, &p.metadata, nil)})
 	if result != nil || err == nil || p.store.updates != before || p.store.revision != revision || p.ingress.rootState().Active() {
 		t.Fatal("retired owner accepted publication or changed persisted approval", result, err)
 	}
@@ -55,9 +52,7 @@ func TestRetirementPublicationJoinsOriginalInflightBeforeFreezing(t *testing.T) 
 	p.ingress.store = store
 	published := make(chan error, 1)
 	go func() {
-		_, err := p.ingress.Publish(context.Background(), "original-publication", wire.ComputerAuthorityPublishRequest{
-			Fence: d.Fence, ExpectedStoreRevision: d.StoreRevision, SettingsRevision: "1", Approval: p.approval,
-		})
+		_, err := p.ingress.Publish(context.Background(), "original-publication", publishing{withdrawn: *d, SettingsRevision: "1", Approval: p.approval})
 		published <- err
 	}()
 	<-store.entered
@@ -84,9 +79,7 @@ func TestRetirementPublicationJoinsOriginalInflightBeforeFreezing(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := p.ingress.Publish(context.Background(), "late-publication", wire.ComputerAuthorityPublishRequest{
-		Fence: latest.Fence, ExpectedStoreRevision: latest.StoreRevision, SettingsRevision: "2", Approval: p.approval,
-	}); err == nil || p.store.updates != 1 {
+	if _, err := p.ingress.Publish(context.Background(), "late-publication", publishing{withdrawn: *latest, SettingsRevision: "2", Approval: p.approval}); err == nil || p.store.updates != 1 {
 		t.Fatal("publication reopened after drain", err)
 	}
 }
