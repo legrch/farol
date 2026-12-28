@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Intent } from "../../contract/intent";
 import type { WindowSnapshot } from "../../contract/snapshot";
-import { initial } from "../../snapshot";
+import { initial } from "../../window/snapshot";
 import {
   followsSelectedTask,
   sendTask,

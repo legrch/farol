@@ -5,10 +5,10 @@ import { Shell } from "../../apps/desktop/renderer/shell/shell";
 import { UpdateNotice } from "../../apps/desktop/renderer/release/update/notice";
 import { Services } from "../../apps/desktop/renderer/shell/services";
 import { WindowController } from "../../apps/desktop/renderer/window/controller";
-import type { InstalledUpdateView } from "../../src/modules/release/contract/installed";
 import {
   InstalledUpdateCommandSchema,
   InstalledUpdateViewSchema,
+  type InstalledUpdateView,
 } from "../../src/modules/release/contract/installed";
 import { bootstrap, fixture, deferred } from "./fixture";
 import { confirmedRestartAllowed } from "../../apps/desktop/renderer/release/update/model";

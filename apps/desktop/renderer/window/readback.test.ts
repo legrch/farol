@@ -15,7 +15,7 @@ import {
   task as fixtureTask,
 } from "../../../../tests/renderer/fixture";
 import { createReadback } from "./readback";
-import { initial } from "../snapshot";
+import { initial } from "./snapshot";
 
 // Parsed adapter fixtures with a fake bridge; no native host or live provider.
 const buildId = "3".repeat(64);

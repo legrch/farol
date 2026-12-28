@@ -9,8 +9,8 @@ import {
 import { isCompactShell } from "../../../../src/pkg/shell-layout/geometry";
 import type { RendererFacade } from "../contract/facade";
 import type { WindowSnapshot } from "../contract/snapshot";
-import { keepFocus } from "../focus";
-import { sidebarPreferenceKey } from "../sidebar";
+import { keepFocus } from "../kit/focus";
+import { sidebarPreferenceKey } from "./sidebar";
 
 export function useKeptFocus() {
   const frame = useRef<HTMLDivElement>(null);

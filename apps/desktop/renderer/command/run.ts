@@ -8,9 +8,10 @@ import type { Destination } from "../contract/destination";
 import type { Intent } from "../contract/intent";
 import type { RendererFacade } from "../contract/facade";
 import { folderSetupByWindow } from "../computer/folder/flow";
-import type { FeedbackPage } from "../feedback";
-import { actionFeedback, intention } from "../intents";
-import type { ActionDispatch, Actions } from "../page";
+import type { FeedbackPage } from "./feedback";
+import { actionFeedback } from "./words";
+import { intention } from "./intents";
+import type { ActionDispatch, Actions } from "./actions";
 import { permitted, type Receipts } from "./permitted";
 
 export type RunWindow = Readonly<{

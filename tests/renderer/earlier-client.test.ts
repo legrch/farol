@@ -1,14 +1,14 @@
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it } from "vitest";
-import { UnresolvedActionsContent } from "../../apps/desktop/renderer/unresolved";
+import { UnresolvedActionsContent } from "../../apps/desktop/renderer/command/sheet";
 import { commandAllowed } from "../../apps/desktop/renderer/command/allowed";
 import { dependencyFences } from "../../apps/desktop/renderer/command/fences";
 import { earlierClientSentence } from "../../apps/desktop/renderer/computer/connection/earlier";
 import type { Intent } from "../../apps/desktop/renderer/contract/intent";
 import type { WindowSnapshot } from "../../apps/desktop/renderer/contract/snapshot";
 import { setupStepCheck } from "../../apps/desktop/renderer/pages/setup/gate";
-import { initial } from "../../apps/desktop/renderer/snapshot";
+import { initial } from "../../apps/desktop/renderer/window/snapshot";
 import { buildId, readySettings } from "./setup-fixture";
 
 // What the window does with a Stop or a start that only waited for an earlier

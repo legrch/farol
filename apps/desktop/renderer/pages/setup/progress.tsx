@@ -1,4 +1,5 @@
-import type { SetupChecklistEntry, SetupSection } from "./sections";
+import type { SetupChecklistEntry } from "./sections";
+import type { SetupSection } from "../../checkpoint/sections";
 
 /** Inline, read-only progress. Navigation cannot bypass a step's check. */
 export function SetupProgress({

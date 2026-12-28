@@ -11,8 +11,10 @@ import {
   settlesAcknowledgedEdit,
   type EditOwner,
   type ObservationInput,
+  type EditReceipt,
+  type ObservedEdit,
 } from "./edits";
-import { initial, type EditReceipt, type ObservedEdit } from "../../snapshot";
+import { initial } from "../../window/snapshot";
 
 type Preview = EditReceipt["preview"];
 type Mutation = Extract<

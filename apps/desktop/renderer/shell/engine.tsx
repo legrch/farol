@@ -3,7 +3,7 @@ import type { Intent } from "../contract/intent";
 import type { RendererFacade } from "../contract/facade";
 import type { WindowSnapshot } from "../contract/snapshot";
 import { commandAllowed } from "../command/allowed";
-import { actionFeedback } from "../intents";
+import { actionFeedback } from "../command/words";
 import type {
   EngineAction,
   EngineState,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { initial } from "../../snapshot";
+import { initial } from "../../window/snapshot";
 import { settings } from "../../../../../tests/renderer/fixture";
 import type { ProductSettings } from "../../../../../src/pkg/product-settings/contract";
 import { overtakenStart, pendingStarts, STOPPED_BY_OWNER } from "./cancel";

@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { initial } from "../snapshot";
+import { initial } from "../window/snapshot";
 import { createStore } from "../window/store";
 import { createHost } from "./host";
 

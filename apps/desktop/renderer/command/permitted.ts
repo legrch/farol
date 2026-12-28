@@ -1,9 +1,9 @@
 // What a page may send now.
 import { commandAllowed } from "./allowed";
 import type { WindowSnapshot } from "../contract/snapshot";
-import type { useSettingsFeedback } from "../feedback";
-import { settledEdit } from "../intents";
-import type { Actions } from "../page";
+import type { useSettingsFeedback } from "./feedback";
+import { settledEdit } from "./intents";
+import type { Actions } from "./actions";
 
 /** What this window keeps of its pages' commands. */
 export type Receipts = ReturnType<typeof useSettingsFeedback>;

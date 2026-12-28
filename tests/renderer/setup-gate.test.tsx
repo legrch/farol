@@ -2,7 +2,7 @@ import { commandAllowed } from "../../apps/desktop/renderer/command/allowed";
 import {
   actionFeedback,
   changeRefusal,
-} from "../../apps/desktop/renderer/intents";
+} from "../../apps/desktop/renderer/command/words";
 import { describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import type { Intent } from "../../apps/desktop/renderer/contract/intent";

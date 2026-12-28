@@ -6,7 +6,9 @@ import type { RendererFacade } from "../../contract/facade";
 import type { WindowSnapshot } from "../../contract/snapshot";
 import { refusalAnswered } from "../../computer/check/attempt";
 import { connectorRefusal } from "../../computer/connection/refusals";
-import { actionNames, stepOf, unresolvedActions } from "../../actions";
+import { actionNames } from "../../command/names";
+import { stepOf } from "../../checkpoint/control";
+import { unresolvedActions } from "../../command/unresolved";
 import {
   activityCategory,
   activityGroupResult,

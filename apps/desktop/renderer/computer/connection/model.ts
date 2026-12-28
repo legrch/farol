@@ -17,7 +17,7 @@ import {
   connectionState,
   connectionTone,
   connectionWords,
-} from "../../tone";
+} from "../../../ipc/computer/tone";
 import { computerSetup } from "./ready";
 import { connectionStep } from "./step";
 import { connectorVerificationInFlight } from "./verifying";

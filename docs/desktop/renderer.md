@@ -14,6 +14,15 @@ the embedded page and what the host asks of the window. Each entity's `adopt.ts`
 says what its commands prepare and what a reply leaves; `window/kinds.ts` is the
 one table from a command's kind to it.
 
+An entity (`chat/`, `computer/`, `release/`, `task/`) keeps its own rules and
+words. `command/` holds what is asked of every command: whether it may be sent,
+what holds it up, what its outcome says and what is still unresolved; where
+a rule is an entity's, it asks that entity's named function. `checkpoint/` holds
+the Setup steps, `contract/` the types of the window, `kit/` what names no
+entity, and `pages/` and `shell/` compose them. An entity imports none of
+`pages/`, `shell/` and `window/`. What the main process reads as well lives in
+`apps/desktop/ipc/`.
+
 Commands are explicit user intentions. A synchronous per-window latch coalesces
 concurrent controls for one intention, and retains uncertain outcomes. This does
 not provide durable exactly-once execution. The authoritative backend still owns

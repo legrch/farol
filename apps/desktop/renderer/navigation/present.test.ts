@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Destination } from "../contract/destination";
 import type { Intent } from "../contract/intent";
 import type { WindowSnapshot } from "../contract/snapshot";
-import { initial } from "../snapshot";
+import { initial } from "../window/snapshot";
 import {
   browserPresentationDue,
   ownOpenUnsettled,

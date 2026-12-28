@@ -7,8 +7,8 @@ import type {
 import { folderAccessChecked } from "../../../ipc/computer/access";
 import { folderLimitNotice } from "./limit";
 import type { WindowSnapshot } from "../../contract/snapshot";
-import { changeRefusal } from "../../intents";
-import type { Actions } from "../../page";
+import { changeRefusal } from "../../command/words";
+import type { Actions } from "../../command/actions";
 import { everyStepRefusal } from "../settings/refusals";
 import type { FolderFlow } from "./flow";
 

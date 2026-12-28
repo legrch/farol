@@ -1,9 +1,11 @@
 // The sign-in step of Setup and Settings.
 import { engineDown } from "../../../../../src/pkg/ipc/runtime";
 import { signInPresentation } from "./presentation";
-import { retainedSetupIntents } from "../../feedback";
-import { actionFeedback } from "../../intents";
-import { Command, GateNotice, type PageProps } from "../../page";
+import { retainedSetupIntents } from "../../command/feedback";
+import { actionFeedback } from "../../command/words";
+import { Command } from "../../command/button";
+import { GateNotice } from "../../kit/gate";
+import { type PageProps } from "../../command/actions";
 import { signInStep } from "./step";
 
 export function SignInStep({ snapshot, facade, actions }: PageProps) {

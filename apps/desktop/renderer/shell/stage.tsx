@@ -1,11 +1,11 @@
 import type { RefObject } from "react";
-import { unresolvedActions } from "../actions";
-import { ChatBrowser } from "../browser";
+import { unresolvedActions } from "../command/unresolved";
+import { ChatBrowser } from "../navigation/placeholder";
 import { Activity } from "../computer/activity/activity";
 import type { ActivityFilter } from "../computer/activity/model";
-import type { useSetupIntents } from "../feedback";
+import type { useSetupIntents } from "../command/feedback";
 import { PanelBoundary } from "../kit/boundary";
-import { PageNoticeBar } from "../notice";
+import { PageNoticeBar } from "./notice";
 import { Home } from "../pages/home/home";
 import { Settings } from "../pages/settings/settings";
 import { Setup } from "../pages/setup/setup";

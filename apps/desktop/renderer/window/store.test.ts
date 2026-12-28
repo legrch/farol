@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import type { Change } from "../kit/change";
-import { initial } from "../snapshot";
+import { initial } from "./snapshot";
 import { createStore } from "./store";
 
 it("asks each consequence in order and publishes their sum once", () => {

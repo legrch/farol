@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { WindowSnapshot } from "../contract/snapshot";
-import { setupSections } from "../pages/setup/sections";
+import { setupSections } from "../checkpoint/sections";
 import { title } from "./heading";
 
 function snap(

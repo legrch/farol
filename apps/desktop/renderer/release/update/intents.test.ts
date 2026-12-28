@@ -3,7 +3,7 @@ import type { InstalledUpdateView } from "../../../../../src/modules/release/con
 import type { Intent } from "../../contract/intent";
 import type { RendererFacade } from "../../contract/facade";
 import type { WindowSnapshot } from "../../contract/snapshot";
-import { initial } from "../../snapshot";
+import { initial } from "../../window/snapshot";
 import { createUpdateIntents } from "./intents";
 
 type Command = Readonly<{ kind: string; [key: string]: unknown }>;

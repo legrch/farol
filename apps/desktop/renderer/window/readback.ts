@@ -17,7 +17,7 @@ import type { PreloadApi } from "../contract/preload";
 import type { WindowSnapshot } from "../contract/snapshot";
 import type { ChatHistoryContext } from "../../../../src/pkg/ipc/history";
 import { engineDown } from "../../../../src/pkg/ipc/runtime";
-import { BootstrapProjectionSchema } from "../snapshot";
+import { BootstrapProjectionSchema } from "./snapshot";
 
 /*
  * The window's native readback and its ordering. This module decides which

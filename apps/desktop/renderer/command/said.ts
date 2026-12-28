@@ -2,7 +2,7 @@
 import { fencesNothing } from "./export";
 import { toMakeAgain } from "./unconfirmed";
 import { unconfirmedStop } from "./stop";
-import type { PageFeedback } from "../feedback";
+import type { PageFeedback } from "./feedback";
 
 /** A sentence that asks for a refresh is not said while none can help. */
 export function saidText(

@@ -24,7 +24,7 @@ import { createVisits, movesLayout, type Visits } from "../navigation/visits";
 import { createCompletion } from "../pages/setup/completion";
 import { createUpdateView } from "../release/update/adopt";
 import { createUpdateIntents } from "../release/update/intents";
-import { BootstrapProjectionSchema, initial } from "../snapshot";
+import { BootstrapProjectionSchema, initial } from "./snapshot";
 import { createBoot, type Boot } from "./boot";
 import { createConfigure } from "./configure";
 import { createDispatch } from "./dispatch";

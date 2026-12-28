@@ -1,6 +1,5 @@
 import type { ProductConfigurationEvidence } from "../../../../../src/pkg/product-settings/contract";
 import type { WindowSnapshot } from "../../contract/snapshot";
-import type { EditReceipt, ObservedEdit, SubmittedEdit } from "../../snapshot";
 
 /** Who an edit preview belongs to: one build, one computer, one generation. */
 export type EditOwner = Pick<
@@ -230,3 +229,26 @@ export function createEditRegistry(ports: EditRegistryPorts): EditRegistry {
     },
   };
 }
+
+type EditPreview = Extract<
+  ProductConfigurationEvidence,
+  { kind: "computer.workspace-edit-preview" }
+>;
+export type EditReceipt = Readonly<{
+  preview: EditPreview;
+  configuration: WindowSnapshot["configuration"];
+  buildId: string;
+  computerId: string;
+  generation: number;
+}>;
+export type SubmittedEdit = Readonly<{
+  intention: string;
+  receipt: EditReceipt | null;
+}>;
+export type ObservedEdit = Readonly<{
+  submitted: SubmittedEdit;
+  configuration: WindowSnapshot["configuration"];
+  evidence: WindowSnapshot["evidence"];
+  state: "applied" | "refused";
+  code: string | null;
+}>;

@@ -3,14 +3,14 @@
 import { useEffect, useRef, useState } from "react";
 import type { RendererFacade } from "../../contract/facade";
 import type { WindowSnapshot } from "../../contract/snapshot";
-import { retainedSetupIntents, useSetupIntents } from "../../feedback";
+import { retainedSetupIntents, useSetupIntents } from "../../command/feedback";
 import { advance } from "./advance";
 import { SetupFooter } from "./footer";
 import { setupPage } from "./model";
 import { SetupPanel } from "./panel";
 import { SetupOverview } from "./overview";
 import { SetupProgress } from "./progress";
-import type { SetupSection } from "./sections";
+import type { SetupSection } from "../../checkpoint/sections";
 
 type Props = {
   snapshot: WindowSnapshot;

@@ -285,51 +285,6 @@
       "detail": "Files directly in grouping folder: domain (target domain/<concept>/)"
     },
     {
-      "code": "TS_RENDERER_IMPORT",
-      "file": "apps/desktop/connector/projection.ts",
-      "detail": "Imports the renderer: apps/desktop/renderer/status.ts"
-    },
-    {
-      "code": "TS_RENDERER_IMPORT",
-      "file": "apps/desktop/connector/status.ts",
-      "detail": "Imports the renderer: apps/desktop/renderer/status.ts"
-    },
-    {
-      "code": "TS_RENDERER_IMPORT",
-      "file": "apps/desktop/connector/supervisor.ts",
-      "detail": "Imports the renderer: apps/desktop/renderer/status.ts"
-    },
-    {
-      "code": "TS_RENDERER_IMPORT",
-      "file": "apps/desktop/runtime/status.ts",
-      "detail": "Imports the renderer: apps/desktop/renderer/status.ts"
-    },
-    {
-      "code": "TS_RENDERER_IMPORT",
-      "file": "apps/desktop/shell/attached.ts",
-      "detail": "Imports the renderer: apps/desktop/renderer/status.ts"
-    },
-    {
-      "code": "TS_RENDERER_IMPORT",
-      "file": "apps/desktop/shell/menubar.ts",
-      "detail": "Imports the renderer: apps/desktop/renderer/status.ts"
-    },
-    {
-      "code": "TS_RENDERER_IMPORT",
-      "file": "apps/desktop/shell/menubar.ts",
-      "detail": "Imports the renderer: apps/desktop/renderer/tone.ts"
-    },
-    {
-      "code": "TS_RENDERER_IMPORT",
-      "file": "apps/desktop/shell/tray.ts",
-      "detail": "Imports the renderer: apps/desktop/renderer/tone.ts"
-    },
-    {
-      "code": "TS_RENDERER_IMPORT",
-      "file": "apps/desktop/window/diagnostic.ts",
-      "detail": "Imports the renderer: apps/desktop/renderer/diagnostic.ts"
-    },
-    {
       "code": "TS_TEST_MISSING",
       "file": "apps/desktop/bridge/connector-host.ts",
       "detail": "File with behavior has no co-located test: connector-host.test.ts"

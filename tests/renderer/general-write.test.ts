@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { unresolvedActions } from "../../apps/desktop/renderer/actions";
+import { unresolvedActions } from "../../apps/desktop/renderer/command/unresolved";
 import { commandAllowed } from "../../apps/desktop/renderer/command/allowed";
 import { WindowController } from "../../apps/desktop/renderer/window/controller";
 import { bootstrap, fixture } from "./fixture";

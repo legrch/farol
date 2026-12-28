@@ -6,7 +6,7 @@ import {
 } from "../../../../tests/fixtures/guided-onboarding";
 import type { Intent } from "../contract/intent";
 import type { WindowSnapshot } from "../contract/snapshot";
-import { initial } from "../snapshot";
+import { initial } from "../window/snapshot";
 import { commandAllowed } from "./allowed";
 
 const current: WindowSnapshot = {

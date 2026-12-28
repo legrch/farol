@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import type { RendererFacade } from "../contract/facade";
 import type { WindowSnapshot } from "../contract/snapshot";
-import { sidebarPreferenceKey } from "../sidebar";
+import { sidebarPreferenceKey } from "./sidebar";
 import {
   useScrollPositions,
   useSidebarPreference,

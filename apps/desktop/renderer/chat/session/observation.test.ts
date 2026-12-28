@@ -4,7 +4,7 @@ import type { Destination } from "../../contract/destination";
 import type { Intent } from "../../contract/intent";
 import type { WindowSnapshot } from "../../contract/snapshot";
 import { settings, signInReply } from "../../../../../tests/renderer/fixture";
-import { initial } from "../../snapshot";
+import { initial } from "../../window/snapshot";
 import {
   createSignIn,
   signInCheckToRetain,

@@ -8,7 +8,7 @@ import {
   mappedOperationCodes,
   mappedOperationOutcome,
 } from "../../apps/desktop/ipc/operations/outcomes";
-import { SelfTestResponseSchema } from "../../apps/desktop/renderer/diagnostic";
+import { SelfTestResponseSchema } from "../../apps/desktop/ipc/computer/selftest";
 import {
   ProductTaskCommandResultSchema,
   type ProductTask,

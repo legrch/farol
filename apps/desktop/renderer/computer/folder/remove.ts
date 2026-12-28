@@ -1,5 +1,5 @@
 import { onboardingFacts } from "../../../ipc/computer/onboarding";
-import { intention, soleIntent } from "../../intents";
+import { intention, soleIntent } from "../../command/intents";
 import { beginChange, type FolderPort } from "./change";
 import { connected, hold } from "./flow";
 import { updateFolder } from "./update";

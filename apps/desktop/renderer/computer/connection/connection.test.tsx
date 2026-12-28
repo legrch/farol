@@ -7,7 +7,7 @@ import {
 } from "../../../../../src/pkg/product-settings/contract";
 import type { RendererFacade } from "../../contract/facade";
 import { Connection } from "./connection";
-import type { Actions, PageProps } from "../../page";
+import type { Actions, PageProps } from "../../command/actions";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 

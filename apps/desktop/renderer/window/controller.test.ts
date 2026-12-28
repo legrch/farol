@@ -2,7 +2,7 @@ import { readySettings } from "../../../../tests/renderer/setup-fixture";
 import { computerSetup } from "../computer/connection/ready";
 import { workspaceReadbackBinding } from "../computer/folder/access";
 import { describe, it, expect, onTestFinished, vi } from "vitest";
-import { canSetInstallOnQuitPreference } from "../snapshot";
+import { canSetInstallOnQuitPreference } from "../release/update/eligible";
 import { WindowController } from "./controller";
 import type { WindowSnapshot } from "../contract/snapshot";
 import {

@@ -7,7 +7,7 @@ import answers from "../fixtures/connect-failed-client.json";
 import { openAdmission } from "../support/desktop-admission";
 import { fixture } from "./fixture";
 import { setupStepCheck } from "../../apps/desktop/renderer/pages/setup/gate";
-import { initial } from "../../apps/desktop/renderer/snapshot";
+import { initial } from "../../apps/desktop/renderer/window/snapshot";
 import { buildId, readySettings } from "./setup-fixture";
 
 // What the owner reads in the setup step where the connection helper ended or

@@ -1,8 +1,11 @@
 // The page of the owner's ChatGPT app and its test.
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { retainedSetupIntents, useSettingsFeedback } from "../../feedback";
-import type { PageProps } from "../../page";
+import {
+  retainedSetupIntents,
+  useSettingsFeedback,
+} from "../../command/feedback";
+import type { PageProps } from "../../command/actions";
 import { AppSection } from "./app";
 import { useAppName } from "./draft";
 import {

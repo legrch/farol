@@ -22,7 +22,7 @@ import { chatGptPreSubmitRemedy } from "../../apps/desktop/renderer/computer/che
 import {
   changeRefusal,
   writtenRefusal,
-} from "../../apps/desktop/renderer/intents";
+} from "../../apps/desktop/renderer/command/words";
 import { everyStepRefusal } from "../../apps/desktop/renderer/computer/settings/refusals";
 import {
   connectorSetupCodes,

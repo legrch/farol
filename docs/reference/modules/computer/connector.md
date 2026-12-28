@@ -1131,7 +1131,7 @@ is recovered; a Stop of the owner ends it.
 | `stopped`         | anything else, a core that is gone included               | over a saved runtime "Not connected", with Connect as the one step: a repair of the saved                 |
 
 One function reads these with the transport observation
-(`apps/desktop/renderer/tone.ts`). Home, the rail light, Connect, the setup
+(`apps/desktop/ipc/computer/tone.ts`). Home, the rail light, Connect, the setup
 overview, the menu bar icon and the tray say what it says, so a connection in
 doubt is never calm in one of them and in attention in another. The main process
 and the window hand it what each knows and it alone says what counts: a limited

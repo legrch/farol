@@ -17,7 +17,7 @@ import type { WindowState } from "../../../src/pkg/ipc/shell";
 import type { DesktopGoCore } from "../core/host";
 import type { RuntimeReady } from "./start";
 import { withGoSays } from "../connector/launch";
-import type { ConnectionRuntime } from "../renderer/status";
+import type { ConnectionRuntime } from "../ipc/computer/status";
 
 // The renderer's runtime status: the bootstrap payload the renderer reads once
 // at load and the product mark. Main keeps every owner: each `let` there is a

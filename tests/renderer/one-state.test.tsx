@@ -12,7 +12,7 @@ import type { ProductSettings } from "../../src/pkg/product-settings/contract";
 import {
   unavailableConnectionStatus,
   type ConnectionStatusView,
-} from "../../apps/desktop/renderer/status";
+} from "../../apps/desktop/ipc/computer/status";
 import type { ConnectionSeen } from "../../apps/desktop/bridge/connection";
 import {
   connectionChecking,

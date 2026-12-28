@@ -1,0 +1,118 @@
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Intent } from "../../contract/intent";
+import type { RendererFacade } from "../../contract/facade";
+import type { WindowSnapshot } from "../../contract/snapshot";
+import type { PageProps } from "../../command/actions";
+import { WorkspaceEditResults } from "./results";
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+const operationId = "44444444-4444-4444-8444-444444444444";
+const hosts: { unmount(): void; host: HTMLElement }[] = [];
+afterEach(() => {
+  for (const m of hosts.splice(0)) {
+    act(() => m.unmount());
+    m.host.remove();
+  }
+});
+const intent = (id: string, state: Intent["state"], code: string | null) =>
+  ({ id, state, code }) as Intent;
+function render(
+  options: {
+    pendingEdit?: boolean;
+    folderRemoved?: boolean;
+    delivery?: boolean;
+    intents?: object;
+  } = {},
+) {
+  const settings = {
+    computer: {
+      workspaces: options.folderRemoved ? [] : [{ workspaceId: "kept" }],
+      pendingEdit: options.pendingEdit
+        ? { operationId, workspaceId: "kept", relativePath: "notes.md" }
+        : null,
+    },
+  } as unknown as PageProps["settings"];
+  const snapshot = {
+    status: "current",
+    intents: options.intents ?? {},
+    workspaceEditDelivery: options.delivery ? operationId : null,
+    configuration: { status: "ready", settings },
+  } as unknown as WindowSnapshot;
+  const facade = {
+    getSnapshot: () => snapshot,
+    observeWorkspaceEdit: vi.fn(),
+    acknowledgeWorkspaceEdit: vi.fn(),
+  } as unknown as RendererFacade;
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  hosts.push({ unmount: () => root.unmount(), host });
+  act(() =>
+    root.render(
+      createElement(WorkspaceEditResults, { snapshot, facade, settings }),
+    ),
+  );
+  const button = (label: string) =>
+    [...host.querySelectorAll("button")].find((b) => b.textContent === label);
+  return { host, facade, button };
+}
+
+describe("WorkspaceEditResults", () => {
+  it("says why an edit that would lose metadata was refused", () => {
+    const id = `settings:computer.apply-workspace-edit:${operationId}`;
+    const r = render({
+      delivery: true,
+      intents: {
+        [id]: intent(id, "refused", "WORKSPACE_METADATA_NOT_KEPT"),
+      },
+    });
+    expect(r.host.textContent).toContain("Edit not applied");
+  });
+  it("says that an observation found the settings unusable", () => {
+    const id = `observe:${operationId}`;
+    const r = render({
+      delivery: true,
+      intents: { [id]: intent(id, "refused", "SETTINGS_UNAVAILABLE") },
+    });
+    expect(r.host.textContent).toContain(
+      "Farol could not use its settings just now. Try again",
+    );
+  });
+  it("renders nothing without an operation", () => {
+    expect(render().host.textContent).toBe("");
+  });
+  it("observes a pending edit and labels an unobserved submission", () => {
+    const r = render({ pendingEdit: true });
+    expect(r.host.textContent).toContain(
+      "Edit submission: Not observed in this window.",
+    );
+    act(() => r.button("Observe existing edit")!.click());
+    expect(r.facade.observeWorkspaceEdit).toHaveBeenCalledExactlyOnceWith(
+      operationId,
+    );
+  });
+  it("asks to observe an edit whose folder was removed, and claims nothing of it", () => {
+    const r = render({ pendingEdit: true, folderRemoved: true });
+    expect(r.host.textContent).toContain(
+      "The folder of this edit was removed. Observe the edit to see what Farol recorded.",
+    );
+    expect(r.host.textContent).not.toContain("never knew");
+    expect(r.host.textContent).not.toContain("without repeating the edit");
+    expect(r.button("Observe existing edit")!.disabled).toBe(false);
+  });
+  it("records delivery and explains an unknown acknowledgement", () => {
+    const r = render({
+      delivery: true,
+      intents: {
+        [`ack:${operationId}`]: intent(`ack:${operationId}`, "unknown", "LOST"),
+      },
+    });
+    expect(r.host.textContent).toContain(
+      "Result acknowledgement: Outcome unknown. LOST Do not repeat acknowledgement; delivery is unconfirmed.",
+    );
+    expect(r.button("Record result delivery")!.disabled).toBe(true);
+  });
+});

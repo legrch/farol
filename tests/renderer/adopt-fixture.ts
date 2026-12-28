@@ -1,5 +1,5 @@
 // The replies and windows that the tests of what each entity adopts share.
-import { initial } from "../../apps/desktop/renderer/snapshot";
+import { initial } from "../../apps/desktop/renderer/window/snapshot";
 import type { Answer, Answered } from "../../apps/desktop/renderer/kit/steps";
 import { classifyConfigurationResponse } from "../../apps/desktop/renderer/command/outcome";
 import type { WindowSnapshot } from "../../apps/desktop/renderer/contract/snapshot";

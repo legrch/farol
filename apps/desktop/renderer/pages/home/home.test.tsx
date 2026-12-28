@@ -13,7 +13,7 @@ import type {
   ProductConfigurationCommand,
   ProductSettings,
 } from "../../../../../src/pkg/product-settings/contract";
-import { unavailableConnectionStatus } from "../../status";
+import { unavailableConnectionStatus } from "../../../ipc/computer/status";
 import {
   bootstrap,
   fixture,

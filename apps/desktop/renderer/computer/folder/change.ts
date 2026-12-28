@@ -5,7 +5,7 @@ import { STOP_INTENT } from "../../command/stop";
 import type { Intent } from "../../contract/intent";
 import type { WindowSnapshot } from "../../contract/snapshot";
 import type { WorkspaceAccessPort } from "./access";
-import type { ActionDispatch } from "../../page";
+import type { ActionDispatch } from "../../command/actions";
 import type { FolderFlow } from "./flow";
 
 export type FolderPort = Readonly<{

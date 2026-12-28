@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { earlierClientRowCause, stopRowCause } from "../../actions";
+import { earlierClientRowCause, stopRowCause } from "../connection/unresolved";
 import { engineDown } from "../../../../../src/pkg/ipc/runtime";
 import {
   operationSources,

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { initial } from "../snapshot";
+import { initial } from "../window/snapshot";
 import {
   anyStopUnconfirmed,
   FLOW_STOP_INTENT,

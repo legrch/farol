@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { WindowSnapshot } from "../../contract/snapshot";
-import { initial } from "../../snapshot";
+import { initial } from "../../window/snapshot";
 import { browserMayShow, showsBrowser } from "./browser";
 
 const known: WindowSnapshot = {

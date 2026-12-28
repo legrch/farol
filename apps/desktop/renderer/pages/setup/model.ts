@@ -8,12 +8,11 @@ import type { SetupCheckpoint } from "../../checkpoint/model";
 import { connectionPresentation } from "../../computer/connection/model";
 import { setupChecklist } from "./checklist";
 import { setupStepCheck, stepInputsChanged } from "./gate";
+import { adjacentSetupSection, type SetupChecklistEntry } from "./sections";
 import {
-  adjacentSetupSection,
   visibleSetupSection,
-  type SetupChecklistEntry,
   type SetupSection,
-} from "./sections";
+} from "../../checkpoint/sections";
 
 const context: Record<SetupSection, { title: string; description: string }> = {
   overview: {

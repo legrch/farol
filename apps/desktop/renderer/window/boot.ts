@@ -22,7 +22,7 @@ import type { Layout } from "../navigation/layout";
 import type { Visits } from "../navigation/visits";
 import type { UpdateView } from "../release/update/adopt";
 import type { UpdateIntents } from "../release/update/intents";
-import { BootstrapProjectionSchema } from "../snapshot";
+import { BootstrapProjectionSchema } from "./snapshot";
 import type { Readback } from "./readback";
 import type { Session } from "./session";
 

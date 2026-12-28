@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { initial } from "../snapshot";
+import { initial } from "./snapshot";
 import type { Intent } from "../contract/intent";
 import type { WindowSnapshot } from "../contract/snapshot";
 import {

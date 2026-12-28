@@ -3,7 +3,7 @@
 import { useLayoutEffect, useRef } from "react";
 import type { RendererFacade } from "../../contract/facade";
 import type { WindowSnapshot } from "../../contract/snapshot";
-import { Overlay } from "../../overlay";
+import { Overlay } from "../../kit/overlay";
 import { recoveryDismiss, recoverySentence } from "./model";
 
 export function Update({

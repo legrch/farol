@@ -14,7 +14,7 @@ import {
   type History,
   type SectionNavigationAction,
 } from "./history";
-import { home } from "../snapshot";
+import { home } from "./home";
 
 const at = (area: Destination["area"], taskId = ""): Destination => ({
   area,

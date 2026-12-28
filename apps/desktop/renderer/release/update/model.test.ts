@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { InstalledUpdateView } from "../../../../../src/modules/release/contract/installed";
 import type { WindowSnapshot } from "../../contract/snapshot";
 import type { UpdatesState } from "../../../ipc/release/updates";
-import { initial } from "../../snapshot";
+import { initial } from "../../window/snapshot";
 import {
   panelButtons,
   panelClose,

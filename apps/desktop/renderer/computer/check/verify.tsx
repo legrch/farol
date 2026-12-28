@@ -1,7 +1,9 @@
 import type { ReactNode } from "react";
 import type { RendererFacade } from "../../contract/facade";
 import type { WindowSnapshot } from "../../contract/snapshot";
-import { Command, GateNotice, type Actions } from "../../page";
+import { Command } from "../../command/button";
+import { GateNotice } from "../../kit/gate";
+import { type Actions } from "../../command/actions";
 import type { CheckPage } from "./model";
 
 /** The test's section: what the check says now, and what to do about it. */

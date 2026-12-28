@@ -5,7 +5,7 @@ import type { ActivityEntry } from "../../computer/activity/entry";
 import type { WindowSnapshot } from "../../contract/snapshot";
 import { fixture } from "../../../../../tests/renderer/fixture";
 import { connectionPresentation } from "../../computer/connection/model";
-import { unavailableConnectionStatus } from "../../status";
+import { unavailableConnectionStatus } from "../../../ipc/computer/status";
 import {
   event,
   mount,

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { WindowSnapshot } from "../contract/snapshot";
-import { initial } from "../snapshot";
+import { initial } from "./snapshot";
 import {
   bootstrapPatch,
   createBoot,

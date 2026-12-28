@@ -1,9 +1,13 @@
 // The connection's step of Setup: the page "connect this Mac".
 import { useEffect, useRef, useState } from "react";
 import { ConnectorRuntimeKeySchema } from "../../../../../src/pkg/product-settings/contract";
-import { retainedSetupIntents, useSettingsFeedback } from "../../feedback";
-import { Command, type PageProps } from "../../page";
-import { SetupWalkthrough } from "../../walkthrough";
+import {
+  retainedSetupIntents,
+  useSettingsFeedback,
+} from "../../command/feedback";
+import { Command } from "../../command/button";
+import { type PageProps } from "../../command/actions";
+import { SetupWalkthrough } from "../../checkpoint/walkthrough";
 import { flowResumes } from "../folder/flow";
 import { useFlowResumes } from "../folder/resumes";
 import { connectMac } from "./connect";

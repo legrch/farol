@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { WindowSnapshot } from "../../contract/snapshot";
-import { initial } from "../../snapshot";
+import { initial } from "../../window/snapshot";
 import { recoveryRetryPatch, withoutForeignRecovery } from "./recovery";
 
 const state = (patch: Partial<WindowSnapshot> = {}): WindowSnapshot => ({

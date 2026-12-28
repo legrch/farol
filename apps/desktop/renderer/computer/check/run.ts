@@ -7,8 +7,8 @@ import { separateAppVerificationScopeCurrent } from "../../../../../src/pkg/prod
 import { computerSetup } from "../connection/ready";
 import type { RendererFacade } from "../../contract/facade";
 import type { WindowSnapshot } from "../../contract/snapshot";
-import { intention } from "../../intents";
-import type { Actions } from "../../page";
+import { intention } from "../../command/intents";
+import type { Actions } from "../../command/actions";
 
 /**
  * The separate test as the page offers it: its scope where the settings allow

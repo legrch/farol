@@ -8,7 +8,7 @@ import type { ActivityEntry } from "../../apps/desktop/renderer/computer/activit
 import type { WindowSnapshot } from "../../apps/desktop/renderer/contract/snapshot";
 import { bootstrap, fixture } from "./fixture";
 import { readySettings } from "./setup-fixture";
-import { unavailableConnectionStatus } from "../../apps/desktop/renderer/status";
+import { unavailableConnectionStatus } from "../../apps/desktop/ipc/computer/status";
 
 const mounted: (() => Promise<void>)[] = [];
 /** Takes down what `mount` put up; each test file calls it after each test. */

@@ -5,7 +5,7 @@ import type { RendererFacade } from "../../contract/facade";
 import {
   canSetInstallOnQuitPreference,
   installOnQuitPreferenceEligible,
-} from "../../snapshot";
+} from "./eligible";
 import {
   dispatchUpdate,
   invokeTrackedUpdate,

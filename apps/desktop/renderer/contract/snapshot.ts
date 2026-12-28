@@ -6,7 +6,10 @@ import type {
 import type { ProductTasksState } from "../../../../src/modules/chat/contract/product-task";
 import type { ActivityEntry } from "../computer/activity/entry";
 import type { EngineState, PageNotice } from "../../../../src/pkg/ipc/runtime";
-import type { ConnectionStatusView, ConnectionRuntime } from "../status";
+import type {
+  ConnectionStatusView,
+  ConnectionRuntime,
+} from "../../ipc/computer/status";
 import type { CredentialRecovery } from "../../../../src/pkg/product-settings/uncertainty";
 import type { SignInObservation } from "../chat/session/seen";
 import type { Destination } from "./destination";
