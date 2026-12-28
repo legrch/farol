@@ -372,8 +372,9 @@ and writes nothing:
 A read-only task has no record and no copy: its one Send is the Go read intent
 (see [admission](admission.md)). `app/services/read` takes its steps in order,
 from the admission to the Send, and `inbound/rpc/read` serves them as
-`chat.readonly.*`; `app/services/dispatch` sends a queued turn once
-(`chat.conversation.dispatch`). [One-shot operations](oneshot.md) has the steps.
+`chat.readonly.*`. `app/services/dispatch` takes the one progress step of a turn
+(`chat.conversation.observe`): it sends a queued one once and looks at the page of a
+sent one. [One-shot operations](oneshot.md) has the steps.
 An attachment task has both. `chat.task.prepare`, `submit`, `finish` and `cancel`
 serve it, and nothing in the desktop calls them: the app asks only `recover` and
 `current`.
@@ -440,7 +441,7 @@ A command may have reached a browser from the moment a `chat.browser.next` poll
 is given it, and is unknown without an answer from then on. A command that no
 poll was given had no effect: it is taken back under the lock that delivers, its
 turn ends durably (`NOT_DISPATCHED`, or `SEND_NOT_SENT` once its page was prepared)
-and its dispatch is refused with `CHAT_LIFECYCLE_UNAVAILABLE`. In the journal the
+and the progress step that asked for it is done. In the journal the
 turn's `cancel` takes the place of the pending `reserve`, so an earlier release
 reads a turn that was cancelled in the queue. An observation that no poll was given
 read nothing: it answers like one that found no news, and the turn goes on. Until
