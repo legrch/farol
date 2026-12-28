@@ -16,7 +16,7 @@ import (
 // unless it succeeds. An absent lifetime is a refused input.
 func Select(ctx context.Context, present bool, lifetime *profilesvc.Service, turn capability.ProfileTurn, build func(repo.SelectedJournal, clientport.ProfileClient, peerport.Authority) (*Ingress, error)) (*Ingress, error) {
 	if !present {
-		return nil, &Failure{Code: "TASK_RUNTIME_INPUT_INVALID"}
+		return nil, profilesvc.Refuse("TASK_RUNTIME_INPUT_INVALID")
 	}
 	var ingress *Ingress
 	_, err := lifetime.Select(ctx, profilesvc.SelectCommand{Turn: turn,

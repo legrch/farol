@@ -50,13 +50,13 @@ func admissionScope(b task.CurrentBinding) task.AdmissionBinding {
 // authority, before any provider is built.
 func checkRuntime(route repo.SelectedJournal, selected task.Binding, authority peer.Authority) error {
 	if Missing(route) {
-		return &Failure{Code: "TASK_RUNTIME_OWNER_UNAVAILABLE"}
+		return profilesvc.Refuse("TASK_RUNTIME_OWNER_UNAVAILABLE")
 	}
 	if !admissionScope(route.Selection()).Valid() || !selected.Valid() {
-		return &Failure{Code: "TASK_RUNTIME_INPUT_INVALID"}
+		return profilesvc.Refuse("TASK_RUNTIME_INPUT_INVALID")
 	}
 	if Missing(authority) {
-		return &Failure{Code: "TASK_RUNTIME_AUTHORITY_UNAVAILABLE"}
+		return profilesvc.Refuse("TASK_RUNTIME_AUTHORITY_UNAVAILABLE")
 	}
 	return nil
 }
@@ -65,7 +65,7 @@ func checkRuntime(route repo.SelectedJournal, selected task.Binding, authority p
 // admission scope.
 func checkSelection(route repo.SelectedJournal, selected, invocation task.Binding, scope task.AdmissionBinding) error {
 	if invocation != selected || scope != admissionScope(route.Selection()) {
-		return &Failure{Code: "TASK_RUNTIME_IDENTITY_MISMATCH"}
+		return profilesvc.Refuse("TASK_RUNTIME_IDENTITY_MISMATCH")
 	}
 	return nil
 }
@@ -74,7 +74,7 @@ func checkSelection(route repo.SelectedJournal, selected, invocation task.Bindin
 func checkHost(prerequisites ...any) error {
 	for _, v := range prerequisites {
 		if Missing(v) {
-			return &Failure{Code: "TASK_RUNTIME_CLAUDE_HOST_UNAVAILABLE"}
+			return profilesvc.Refuse("TASK_RUNTIME_CLAUDE_HOST_UNAVAILABLE")
 		}
 	}
 	return nil
@@ -160,20 +160,20 @@ func selectedProvider(in Inputs) (client.Provider, error) {
 	switch in.Binding.Provider {
 	case task.Codex:
 		if Missing(in.Codex) {
-			return nil, &Failure{Code: "TASK_RUNTIME_CODEX_ADAPTER_UNAVAILABLE"}
+			return nil, profilesvc.Refuse("TASK_RUNTIME_CODEX_ADAPTER_UNAVAILABLE")
 		}
 		// The concrete Client keeps its owning lifetime. Root closes it; this per-turn facade does not.
 		return in.Codex, nil
 	case task.Claude:
 		return claudeProvider(in)
 	default:
-		return nil, &Failure{Code: "TASK_RUNTIME_INPUT_INVALID"}
+		return nil, profilesvc.Refuse("TASK_RUNTIME_INPUT_INVALID")
 	}
 }
 
 func claudeProvider(in Inputs) (client.Provider, error) {
 	if Missing(in.Claude) {
-		return nil, &Failure{Code: "TASK_RUNTIME_CLAUDE_SELECTION_UNAVAILABLE"}
+		return nil, profilesvc.Refuse("TASK_RUNTIME_CLAUDE_SELECTION_UNAVAILABLE")
 	}
 	selected, scope := in.Claude.Selected()
 	if err := checkSelection(in.Route, in.Binding, selected, scope); err != nil {
@@ -187,7 +187,7 @@ func claudeProvider(in Inputs) (client.Provider, error) {
 		return in.Claude.Native(in.Route)
 	}
 	if Missing(contract) {
-		return nil, &Failure{Code: "TASK_RUNTIME_COMPUTER_PROCESS_UNAVAILABLE"}
+		return nil, profilesvc.Refuse("TASK_RUNTIME_COMPUTER_PROCESS_UNAVAILABLE")
 	}
 	if err := in.Claude.Preselect(); err != nil {
 		return nil, profilesvc.RuntimeFailure(err)
@@ -195,7 +195,7 @@ func claudeProvider(in Inputs) (client.Provider, error) {
 	// A preselected contract cannot supply the missing deferred native
 	// composition or its qualification. Neither authority nor a Host is
 	// inferred from a Prepare echo.
-	return nil, &Failure{Code: "TASK_RUNTIME_CLAUDE_HOST_UNAVAILABLE"}
+	return nil, profilesvc.Refuse("TASK_RUNTIME_CLAUDE_HOST_UNAVAILABLE")
 }
 
 // Composition is what trusted composition chose to build one turn's runtime.
@@ -227,7 +227,7 @@ func Compose(in Composition) (*Runtime, error) {
 		return nil, err
 	}
 	if Missing(in.Provider) {
-		return nil, &Failure{Code: "TASK_RUNTIME_PROVIDER_UNAVAILABLE"}
+		return nil, profilesvc.Refuse("TASK_RUNTIME_PROVIDER_UNAVAILABLE")
 	}
 	delivery := in.Delivery
 	if Missing(delivery) {

@@ -319,6 +319,6 @@ func TestTaskWireUnselectedRouteDoesNotAdvertiseCapability(t *testing.T) {
 func TestTaskIngressConstructorRefusesTheParentBeforeComposingARuntime(t *testing.T) {
 	for _, parent := range []controlct.Parent{{}, {ThreadID: "parent"}, {TurnID: "turn"}} {
 		_, err := container.NewTaskIngress(TaskRuntimeInputs{}, parent)
-		taskIngressTestFailure(t, err, "TASK_INPUT_INVALID")
+		taskRuntimeTestFailure(t, err, "TASK_INPUT_INVALID")
 	}
 }

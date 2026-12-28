@@ -73,7 +73,7 @@ func TestSelectComposesTheFacadeInsideSelection(t *testing.T) {
 		return nil, nil
 	}
 	g, err := Select(ctx, false, nil, capability.ProfileTurn{}, refuse)
-	delegationTestFailure(t, err, "TASK_RUNTIME_INPUT_INVALID")
+	delegationTestComposed(t, err, "TASK_RUNTIME_INPUT_INVALID")
 	if g != nil {
 		t.Fatal(g)
 	}

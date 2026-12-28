@@ -140,6 +140,8 @@ type workflowProfileFixture struct {
 	composer *workflowProfileComposer
 	delivery *workflowProfileDelivery
 	selected *TaskIngress
+	// chosen is the turn that selected was chosen for.
+	chosen   task.CurrentBinding
 	workflow *WorkflowProfile
 }
 
@@ -169,7 +171,7 @@ func workflowProfileSetup(t *testing.T, lost bool, epoch uint64) *workflowProfil
 	selected := f.selectTurn(t, epoch)
 	b := f.input.Selection.Binding
 	composer := &workflowProfileComposer{selection: capability.WorkflowSelection{Provider: string(b.Provider), ProjectID: b.ProjectID, WorkspaceID: b.WorkspaceID, ModelAlias: b.ModelAlias, Effort: b.Effort}}
-	x := &workflowProfileFixture{taskProfileTestFixture: f, store: store, root: root, composer: composer, delivery: delivery, selected: selected}
+	x := &workflowProfileFixture{taskProfileTestFixture: f, store: store, root: root, composer: composer, delivery: delivery, selected: selected, chosen: f.scope(epoch)}
 	x.workflow, err = f.profile.captureWorkflow(context.Background(), x.inputForWorkflow())
 	if err != nil {
 		t.Fatal(err)
@@ -178,7 +180,7 @@ func workflowProfileSetup(t *testing.T, lost bool, epoch uint64) *workflowProfil
 }
 
 func (f *workflowProfileFixture) inputForWorkflow() profile.CaptureCommand {
-	b := f.selected.Scope()
+	b := f.chosen
 	return profile.CaptureCommand{Scope: []task.CurrentBinding{{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID}}, ChatHandle: f.input.ChatHandle, Parent: task.Parent(f.input.Parent), Capacity: 1, Composer: f.composer}
 }
 
@@ -395,7 +397,7 @@ func TestWorkflowProfileReadsOriginalEpochWhileMutationRouteStaysSelected(t *tes
 	if _, err := f.workflow.Reconnect(ctx, "workflow", workflowProfileBudget()); err != nil {
 		t.Fatal(err)
 	}
-	f.selected = f.selectTurn(t, 2)
+	f.selected, f.chosen = f.selectTurn(t, 2), f.scope(2)
 	input := f.inputForWorkflow()
 	current, err := f.profile.captureWorkflow(ctx, input)
 	if err != nil {
@@ -869,7 +871,7 @@ func TestWorkflowProfileEarlierTurnOfAnotherChatHandleIsNotAdopted(t *testing.T)
 	next := chatComputerInput(true)
 	next.PreviousHandle = &f.parent.ID
 	f.input.ChatHandle = f.chat.start(t, "next-parent", next).ID
-	f.selected = f.selectTurn(t, 2)
+	f.selected, f.chosen = f.selectTurn(t, 2), f.scope(2)
 	current, err := f.profile.captureWorkflow(ctx, f.inputForWorkflow())
 	if err != nil {
 		t.Fatal(err)

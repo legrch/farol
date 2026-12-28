@@ -433,6 +433,15 @@ func (f *taskIngressTestFixture) selectTurn(t *testing.T, epoch uint64) {
 	f.route, f.ingress = route, ingress
 }
 
+// taskRuntimeTestFailure expects what refuses the composition of a turn.
+func taskRuntimeTestFailure(t *testing.T, err error, code string) {
+	t.Helper()
+	var failure *TaskRuntimeFailure
+	if !errors.As(err, &failure) || failure.Code != code {
+		t.Fatalf("error=%v want=%s", err, code)
+	}
+}
+
 func taskIngressTestFailure(t *testing.T, err error, code string) {
 	t.Helper()
 	var failure *TaskIngressFailure
@@ -580,16 +589,16 @@ func TestTaskIngressBodiesCannotSupplyAuthorityAndMissingPrerequisitesClassify(t
 	}
 	parent := controlct.Parent{ThreadID: "parent", TurnID: "parent-turn"}
 	_, err := container.NewTaskIngress(TaskRuntimeInputs{}, parent)
-	taskIngressTestFailure(t, err, "TASK_RUNTIME_OWNER_UNAVAILABLE")
+	taskRuntimeTestFailure(t, err, "TASK_RUNTIME_OWNER_UNAVAILABLE")
 	f := taskIngressTestSetup(t, false)
 	_, err = container.NewTaskIngress(TaskRuntimeInputs{Route: f.route, Binding: f.authority.binding, Authority: f.authority}, parent)
-	taskIngressTestFailure(t, err, "TASK_RUNTIME_CODEX_ADAPTER_UNAVAILABLE")
+	taskRuntimeTestFailure(t, err, "TASK_RUNTIME_CODEX_ADAPTER_UNAVAILABLE")
 	_, err = container.NewTaskIngress(TaskRuntimeInputs{Route: f.route, Binding: f.authority.binding, Authority: f.authority, Codex: f.client}, controlct.Parent{})
-	taskIngressTestFailure(t, err, "TASK_INPUT_INVALID")
+	taskRuntimeTestFailure(t, err, "TASK_INPUT_INVALID")
 	claude := f.authority.binding
 	claude.Provider = task.Claude
 	_, err = container.NewTaskIngress(TaskRuntimeInputs{Route: f.route, Binding: claude, Authority: f.authority}, parent)
-	taskIngressTestFailure(t, err, "TASK_RUNTIME_CLAUDE_SELECTION_UNAVAILABLE")
+	taskRuntimeTestFailure(t, err, "TASK_RUNTIME_CLAUDE_SELECTION_UNAVAILABLE")
 	if f.pipe.launches.Load() != 0 {
 		t.Fatal("missing prerequisite probed provider")
 	}

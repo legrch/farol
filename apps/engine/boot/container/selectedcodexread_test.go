@@ -29,7 +29,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	sourcect "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
 	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/thread"
-	"github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/delegation"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -869,7 +868,7 @@ func TestAClosingRunWithdrawsBeforeItEndsTheRead(t *testing.T) {
 // What the handoff alone knows about its end reaches the caller of the run.
 func TestTaskHandoffUnknownOpeningReachesTheEndOfTheRun(t *testing.T) {
 	h := composeHandoff(t, func(h *handoffRun) {
-		h.opening = &delegation.Failure{Code: "TASK_RUNTIME_OUTCOME_UNKNOWN"}
+		h.opening = profilesvc.Refuse("TASK_RUNTIME_OUTCOME_UNKNOWN")
 	})
 	if listed := h.list(); listed.Status != "unknown" || listed.Code == nil || *listed.Code != task.ErrUnknown.Error() {
 		t.Fatal("an unknown opening was told as a plain refusal", listed)

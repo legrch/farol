@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/delegation"
 	claudeclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/claude"
@@ -19,7 +20,7 @@ type (
 	TaskRuntimeInputs  = delegation.Inputs
 	ClaudeTaskInputs   = claudeclient.Deferred
 	TaskRuntime        = delegation.Runtime
-	TaskRuntimeFailure = delegation.Failure
+	TaskRuntimeFailure = profilesvc.Failure
 )
 
 // Private one-task in-memory backing port, not a shipping persistence engine.

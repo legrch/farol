@@ -86,15 +86,22 @@ func (in CodexTaskTurn) turn() capability.ProfileTurn {
 func (f *taskProfileTestFixture) selectTurn(t *testing.T, epoch uint64) *TaskIngress {
 	t.Helper()
 	in := f.input
-	in.Scope.TaskEpoch = epoch
-	if epoch > 1 {
-		in.Scope.TurnID = "task-follow-up"
-	}
+	in.Scope = f.scope(epoch)
 	g, err := f.profile.SelectCodex(context.Background(), in.turn())
 	if err != nil {
 		t.Fatal(err)
 	}
 	return g
+}
+
+// scope is the turn that selectTurn selects at epoch.
+func (f *taskProfileTestFixture) scope(epoch uint64) task.CurrentBinding {
+	scope := f.input.Scope
+	scope.TaskEpoch = epoch
+	if epoch > 1 {
+		scope.TurnID = "task-follow-up"
+	}
+	return scope
 }
 
 // retained is the lifetime's own copy of what it selected.
