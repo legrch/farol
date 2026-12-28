@@ -152,7 +152,7 @@ func openDiskMode(ctx context.Context, root string, cleanup nativeCleanup, creat
 	if err != nil {
 		return nil, constructorError(refuse(err), ConstructorCleanupNotAcquired)
 	}
-	d := &disk{root: root, dir: dir, lock: -1, syncDirectory: unix.Fsync, syncSnapshot: unix.Fsync, publishMark: publish, cleanup: cleanup}
+	d := &disk{root: root, dir: dir, lock: -1, syncDirectory: unix.Fsync, syncSnapshot: unix.Fsync, publishMark: descriptor.RenameNew, cleanup: cleanup}
 	fail := func(primary error) (*disk, error) {
 		closed := d.close()
 		status := ConstructorCleanupConfirmed
@@ -330,7 +330,7 @@ func (d *disk) create(raw []byte) error {
 		err = f.Sync()
 	}
 	if err = errors.Join(err, d.closeFile(f)); err == nil {
-		err = publish(d.dir, firstName, stateName)
+		err = descriptor.RenameNew(d.dir, firstName, stateName)
 	}
 	if err != nil {
 		return refuse(err, unix.Unlinkat(d.dir, firstName, 0))

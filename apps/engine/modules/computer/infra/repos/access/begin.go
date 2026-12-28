@@ -103,7 +103,7 @@ func (d *disk) begin(w witnessed, raw []byte) error {
 		}
 		return err
 	}
-	if err := publish(d.dir, w.first(), w.name); err != nil {
+	if err := descriptor.RenameNew(d.dir, w.first(), w.name); err != nil {
 		return &CommitFailure{Unknown: true, cause: err}
 	}
 	if err := d.syncDirectory(d.dir); err != nil {
@@ -135,7 +135,7 @@ func (d *disk) finish(w witnessed, maximum int64, holds func([]byte) bool) (err 
 	if err != nil || !holds(raw) {
 		return refuse(err)
 	}
-	if err = publish(d.dir, w.first(), w.name); err != nil {
+	if err = descriptor.RenameNew(d.dir, w.first(), w.name); err != nil {
 		return refuse(err)
 	}
 	if err = d.syncDirectory(d.dir); err != nil {

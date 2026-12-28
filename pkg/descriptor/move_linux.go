@@ -21,6 +21,12 @@ func Rename(from int, name string, to int, target string, flags uint) error {
 	return Unimplemented(unix.Renameat2(from, name, to, target, flags))
 }
 
+// RenameNew gives an entry of a pinned directory another name in it, never over
+// an entry that has that name, and follows no link.
+func RenameNew(dir int, from, to string) error {
+	return Rename(dir, from, dir, to, unix.RENAME_NOREPLACE)
+}
+
 func single(name string) bool {
 	return name != "" && name != "." && name != ".." && !strings.Contains(name, "/")
 }

@@ -47,7 +47,7 @@ func ForDrain(root string, profile func() error) (*Drain, error) {
 	if err != nil {
 		return nil, err
 	}
-	d := &Drain{Repo: r, profile: profile, publish: publish, rootFD: -1, mutationFD: -1, directoryFD: -1, admissionFD: -1}
+	d := &Drain{Repo: r, profile: profile, publish: descriptor.RenameNew, rootFD: -1, mutationFD: -1, directoryFD: -1, admissionFD: -1}
 	// Read the markers under the same directory as the admission lock.
 	// Each listing gets its own cursor, including repeated work checks.
 	r.pinned = func() (int, error) {

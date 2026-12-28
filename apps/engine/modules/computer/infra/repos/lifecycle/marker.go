@@ -8,6 +8,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
+	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/durable"
 	"github.com/legrch/farol/pkg/limit"
 )
@@ -95,7 +96,7 @@ func (r *Repo) Mark(name string) (created bool, err error) {
 		if written != nil && !domain.Closes(name) {
 			return false, errors.Join(written, unix.Unlinkat(dir, temporary, 0))
 		}
-		if err := publish(dir, temporary, name); err != nil {
+		if err := descriptor.RenameNew(dir, temporary, name); err != nil {
 			// Another writer may have taken the name in between.
 			if errors.Is(err, unix.EEXIST) {
 				var there bool
