@@ -1,0 +1,114 @@
+// What may be done with the preview of one file, without drawing.
+import { folderAccessChecked } from "../../../../../src/ui/access";
+import type {
+  Intent,
+  WindowSnapshot,
+} from "../../../../../src/ui/renderer/contract";
+import { settings } from "../conversation/model";
+
+export const preparePrefix = "chat-readonly:prepare:";
+const discardPrefix = "chat-readonly:discard:";
+
+type Retained = NonNullable<WindowSnapshot["readPreview"]>;
+
+export const discardIntention = (preview: Retained): string =>
+  `${discardPrefix}${preview.prepareIntention}:${preview.value.operationId}`;
+export const accountIntention = (
+  action: "inspect" | "approve",
+  preview: Retained,
+): string =>
+  `chat-readonly:${action}:${preview.prepareIntention}:${preview.value.operationId}`;
+export const sendIntention = (operationId: string): string =>
+  `chat-readonly:send:${operationId}`;
+
+/**
+ * Only a settled busy refusal proves the preview was not sent. A lost, unknown
+ * or generic refused submission keeps its one attempt.
+ */
+export function sendableAgain(submission: Intent): boolean {
+  return (
+    submission.state === "refused" &&
+    submission.code === "CHATGPT_CONVERSATION_BUSY"
+  );
+}
+
+export function verifiedWorkspace(
+  snapshot: WindowSnapshot,
+  workspaceId: string,
+) {
+  const value = settings(snapshot);
+  const workspace = value?.computer.workspaces.find(
+    (item) => item.workspaceId === workspaceId,
+  );
+  const check = value?.setup.computer.verified;
+  // Mirror the existing prepare boundary, including its single verified folder.
+  // A saved access badge is presentation evidence, never an authority grant.
+  return value &&
+    workspace?.access === "read" &&
+    snapshot.buildId &&
+    check?.workspaceId === workspaceId &&
+    check.configRevision === value.computer.generation &&
+    folderAccessChecked(value, workspace, snapshot.buildId) &&
+    value.setup.chatgpt.verified
+    ? workspace
+    : null;
+}
+
+export function unresolvedPrepare(snapshot: WindowSnapshot): boolean {
+  return Object.values(snapshot.intents).some((intent) => {
+    if (!intent.id.startsWith(preparePrefix)) return false;
+    if (intent.state === "refused")
+      return [
+        "CHATGPT_TASK_REQUIRES_REVIEW",
+        "CHATGPT_TASK_PREVIEW_PENDING",
+        "CHATGPT_TASK_IN_PROGRESS",
+      ].includes(intent.code ?? "");
+    return !Object.values(snapshot.intents).some(
+      (discard) =>
+        discard.id.startsWith(`${discardPrefix}${intent.id}:`) &&
+        discard.state === "applied",
+    );
+  });
+}
+
+function discarded(snapshot: WindowSnapshot, operationId: string): boolean {
+  const suffix = `:${operationId}`;
+  return Object.values(snapshot.intents).some((intent) => {
+    if (
+      intent.state !== "applied" ||
+      !intent.id.startsWith(`${discardPrefix}${preparePrefix}`) ||
+      !intent.id.endsWith(suffix)
+    )
+      return false;
+    const prepareId = intent.id.slice(discardPrefix.length, -suffix.length);
+    return snapshot.intents[prepareId]?.state === "applied";
+  });
+}
+
+/** The preview evidence a confirmed Discard has not retired. */
+export function previewEvidence(snapshot: WindowSnapshot) {
+  const evidence = snapshot.evidence;
+  // A successful exact Discard can leave evidence behind when its response
+  // snapshot loses the request-order race. Project only that operation away;
+  // refused/unknown intents and other operations remain visible and fenced.
+  return evidence?.value.kind === "chatgpt.readonly-task-preview" &&
+    !discarded(snapshot, evidence.value.operationId)
+    ? evidence
+    : null;
+}
+
+/** The retained preview that may be acted on now. */
+export function boundPreview(snapshot: WindowSnapshot) {
+  const retained = snapshot.readPreview;
+  return snapshot.status === "current" &&
+    retained &&
+    retained.prepareIntention.startsWith(preparePrefix) &&
+    retained.revision === settings(snapshot)?.revision &&
+    retained.buildId === snapshot.buildId &&
+    snapshot.intents[retained.prepareIntention]?.state === "applied" &&
+    snapshot.intents[retained.evidenceIntention]?.state === "applied" &&
+    !discarded(snapshot, retained.value.operationId) &&
+    verifiedWorkspace(snapshot, retained.value.workspaceId)
+    ? retained
+    : null;
+}

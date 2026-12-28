@@ -1,0 +1,52 @@
+import { expect, it } from "vitest";
+import {
+  applied,
+  bound,
+  previewFixture,
+  retained,
+  value,
+  workspaceId,
+} from "../../../../../tests/renderer/preview-fixture";
+import {
+  boundPreview,
+  previewEvidence,
+  sendableAgain,
+  unresolvedPrepare,
+  verifiedWorkspace,
+} from "./model";
+
+const of = (over: object = {}) => previewFixture(over).facade.getSnapshot();
+const held = { readPreview: retained(), intents: applied };
+const discardId = `chat-readonly:discard:${bound}`;
+const gone = {
+  ...applied,
+  [discardId]: { id: discardId, state: "applied" },
+};
+
+it("offers only the verified read folder of this build", () => {
+  expect(verifiedWorkspace(of(), workspaceId)).not.toBeNull();
+  expect(verifiedWorkspace(of(), "other")).toBeNull();
+  expect(verifiedWorkspace(of({ buildId: "other" }), workspaceId)).toBeNull();
+});
+
+it("binds a preview only to an applied prepare of this window", () => {
+  expect(boundPreview(of(held))).not.toBeNull();
+  expect(boundPreview(of({ ...held, intents: {} }))).toBeNull();
+  expect(boundPreview(of({ ...held, status: "stale" }))).toBeNull();
+  expect(boundPreview(of({ ...held, intents: gone }))).toBeNull();
+});
+
+it("leaves nothing of a discarded preview and keeps every other", () => {
+  const evidence = { value };
+  expect(previewEvidence(of({ evidence }))).toBe(evidence);
+  expect(previewEvidence(of({ evidence, intents: gone }))).toBeNull();
+  expect(unresolvedPrepare(of(held))).toBe(true);
+  expect(unresolvedPrepare(of({ intents: gone }))).toBe(false);
+});
+
+it("allows another send only after a settled busy refusal", () => {
+  const busy = { id: "s", code: "CHATGPT_CONVERSATION_BUSY" };
+  expect(sendableAgain({ ...busy, state: "refused" })).toBe(true);
+  expect(sendableAgain({ ...busy, state: "unknown" })).toBe(false);
+  expect(sendableAgain({ id: "s", code: null, state: "refused" })).toBe(false);
+});

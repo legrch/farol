@@ -1,7 +1,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
-import type { RendererFacade } from "./contract";
+import type { RendererFacade } from "../../../../../src/ui/renderer/contract";
 import { PreviousSelfTests } from "./previous";
 
 (

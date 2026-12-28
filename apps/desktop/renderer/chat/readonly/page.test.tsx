@@ -2,18 +2,18 @@ import { StrictMode, act, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ChatReadonly } from "./readonly";
-import { WindowController } from "./controller";
-import { projectReadConversation } from "../../../apps/desktop/chat/projection";
-import type { ReadConversationProjection } from "../../../apps/desktop/bridge/conversation";
-import type { ProductConfigurationEvidence } from "../../pkg/product-settings/contract";
-import { ProductSettingsSchema } from "../../pkg/product-settings/contract";
+import { ChatReadonly } from "./page";
+import { WindowController } from "../../../../../src/ui/renderer/controller";
+import { projectReadConversation } from "../../../chat/projection";
+import type { ReadConversationProjection } from "../../../bridge/conversation";
+import type { ProductConfigurationEvidence } from "../../../../../src/pkg/product-settings/contract";
+import { ProductSettingsSchema } from "../../../../../src/pkg/product-settings/contract";
 import {
   bootstrap,
   deferred,
   fixture,
   settings,
-} from "../../../tests/renderer/fixture";
+} from "../../../../../tests/renderer/fixture";
 
 // Component/controller fixtures only. No native picker, file read, provider,
 // installed application, or visible browser verification is performed here.
