@@ -7,6 +7,7 @@ import type {
   WindowSnapshot,
 } from "../../../../../src/ui/renderer/contract";
 import { folderRefusal } from "../../computer/folder/refusals";
+import { changeHeld } from "../../computer/settings/held";
 import { everyStepRefusal } from "../../computer/settings/refusals";
 import { retainedSetupIntents, useSetupIntents } from "../../feedback";
 import { writtenRefusal } from "../../intents";
@@ -79,6 +80,18 @@ export function Home({ snapshot, facade }: Props) {
     }
   }
   async function keepSettings() {
+    const latest = facade.getSnapshot();
+    // The card may be of a change that is no longer held.
+    if (
+      !changeHeld(latest) ||
+      !commandAllowed(
+        latest,
+        "computer.keep-settings",
+        undefined,
+        retainedSetupIntents(facade, latest),
+      )
+    )
+      return;
     setKeepResult("");
     const result = await facade.configure(
       { kind: "computer.keep-settings" },
