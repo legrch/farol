@@ -327,10 +327,8 @@ func TestReadNativeDiagnosticCrossesServiceContractAndWire(t *testing.T) {
 	if out.Status != "refused" || result.Stage == nil || *result.Stage != "policy" || result.Reason == nil || *result.Reason != "policy_denied" || result.Retry != "never" || native.calls != 1 {
 		t.Fatalf("diagnostic lost: %+v", result)
 	}
-	authorize := ReadAuthorization(only(contract))
-	authorized := invokeRead(t, authorize, body)
-	var proof wire.ComputerReadDiagnosticAuthorizationResponse
-	if json.Unmarshal(authorized.Data, &proof) != nil || authorized.Status != "ok" || result.DiagnosticBinding == nil || len(proof.DiagnosticBinding) != 64 || *result.DiagnosticBinding != proof.DiagnosticBinding || native.calls != 1 {
+	binding := authorizeRead(context.Background(), only(contract), asRead(body))
+	if result.DiagnosticBinding == nil || len(binding) != 64 || *result.DiagnosticBinding != binding || native.calls != 1 {
 		t.Fatal("authorization did not bind the original refusal without another read")
 	}
 }

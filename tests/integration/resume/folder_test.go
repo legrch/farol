@@ -41,16 +41,16 @@ const workspace = "00000000-0000-4000-8000-000000000002"
 // desktop's facts, the connector, the stop journal, the lifecycle and the read
 // of the folder.
 type around struct {
-	owner                   *app.Service
-	file                    *memory
-	root                    string
-	facts                   capability.ResumeFacts
-	running, agent, pending bool
-	slot                    *admission.Slot
-	lifecycle               error
-	measured                authority.RootIdentity
-	asked                   []string
-	revision                uint64
+	owner            *app.Service
+	file             *memory
+	root             string
+	facts            capability.ResumeFacts
+	running, pending bool
+	slot             *admission.Slot
+	lifecycle        error
+	measured         authority.RootIdentity
+	asked            []string
+	revision         uint64
 	// reading runs while the folder is inspected.
 	reading func()
 }
@@ -113,7 +113,6 @@ type admissions struct {
 
 func (d admissions) Facts() capability.ResumeFacts { return d.a.facts }
 func (d admissions) Closed() bool                  { return false }
-func (d admissions) AgentActive() bool             { return d.a.agent }
 
 // The folder owner's ports.
 type browser struct {
@@ -257,7 +256,6 @@ func TestARefusedFolderCheckReadsNothing(t *testing.T) {
 		"pending stop": {func(a *around, _ *authorityapp.Service) { a.pending = true }, "AUTHORITY_STOP_UNFINISHED"},
 		"quitting":     {func(a *around, _ *authorityapp.Service) { a.facts.Closed = true }, "AUTHORITY_CHANGE_IN_PROGRESS"},
 		"running":      {func(a *around, _ *authorityapp.Service) { a.running = true }, "CONNECTOR_STOP_REQUIRED"},
-		"agent":        {func(a *around, _ *authorityapp.Service) { a.agent = true }, "CODEX_HOST_TASK_IN_PROGRESS"},
 	} {
 		folders, a, admit := checking(t)
 		one.given(a, admit)

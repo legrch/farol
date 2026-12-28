@@ -59,13 +59,11 @@ function folderCommands(
       snapshot: configuration.snapshot(),
     }),
     folderLink: () => host.documents,
-    codexAgentOperationActive: idle,
     authority: coreAuthority(host),
     desktopAdmission: openAdmission({
       chatGptReadonlyTask: idle,
       directChatStart: idle,
       workspaceEdit: idle,
-      codexAgent: idle,
       connectorStart: idle,
       engineRestart: () => false,
       engineDown: () => false,

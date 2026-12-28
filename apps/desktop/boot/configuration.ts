@@ -100,7 +100,6 @@ export function composeConfiguration(
     deepTestAcknowledgements: done.deepTestAcknowledgements,
     deepTestRequests: done.deepTestRequests,
     configurationFailure: base.configurationFailure,
-    codexAgentOperationActive: done.codexAgentOperationActive,
     productTasksState: done.productTasksState,
     embeddedBrowserEnabled: base.embeddedBrowserEnabled,
     applyLayout: done.applyLayout,

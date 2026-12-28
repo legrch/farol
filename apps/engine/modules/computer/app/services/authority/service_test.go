@@ -66,9 +66,9 @@ type world struct {
 	failures map[string]bool
 	on       map[string]func()
 
-	closed, agent, running, busy, starting, unresolved bool
-	pending, continuity, unconfirmed                   bool
-	claimed, open                                      bool
+	closed, running, busy, starting, unresolved bool
+	pending, continuity, unconfirmed            bool
+	claimed, open                               bool
 	// checking: a check that lasts between its calls has the slot.
 	checking   bool
 	generation string
@@ -226,9 +226,8 @@ func (w *world) Closed() bool {
 	}
 	return w.closed
 }
-func (w *world) AgentActive() bool { return w.agent }
 func (w *world) Facts() capability.ResumeFacts {
-	return capability.ResumeFacts{Closed: w.closed, Agent: w.agent, Editing: w.editing}
+	return capability.ResumeFacts{Closed: w.closed, Editing: w.editing}
 }
 func (w *world) QuietForUpdate() (func(), bool) {
 	if w.working {

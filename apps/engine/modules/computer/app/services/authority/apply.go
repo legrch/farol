@@ -191,7 +191,7 @@ func (s *Service) verify(asked capability.AuthorityVerification, result *ApplyRe
 // the change is made.
 func (s *Service) folderFacts(connecting bool) capability.AuthorityFacts {
 	held := s.deps.Desktop.Facts()
-	return capability.AuthorityFacts{Agent: held.Agent, Connecting: connecting, Closed: held.Closed, Editing: held.Editing}
+	return capability.AuthorityFacts{Connecting: connecting, Closed: held.Closed, Editing: held.Editing}
 }
 
 // byOwner has the change announced and made as the owner's write.

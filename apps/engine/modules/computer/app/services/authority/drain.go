@@ -150,11 +150,11 @@ func (d *drain) withdrawn(ctx context.Context) Outcome {
 	return d.s.refused(ctx, codeTransition)
 }
 
-// holds says the stop may still write: no Quit, update or Agent, no unresolved
+// holds says the stop may still write: no Quit or update, no unresolved
 // connector effect, and the generations it was admitted over, none unknown.
 func (d *drain) holds(ctx context.Context) bool {
 	deps := d.s.deps
-	if deps.Desktop.Closed() || deps.Desktop.AgentActive() || deps.Connector.Unresolved() {
+	if deps.Desktop.Closed() || deps.Connector.Unresolved() {
 		return false
 	}
 	shown := deps.Records.Current(ctx)

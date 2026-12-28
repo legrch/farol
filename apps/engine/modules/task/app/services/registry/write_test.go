@@ -64,7 +64,6 @@ func kinds() []kind {
 		{"window", idle, observe(ObserveCommand{Opened: &failed})},
 		{"activity", idle, observe(ObserveCommand{Activity: &shown})},
 		{"conversation", idle, observe(ObserveCommand{Conversation: &url})},
-		{"agent", idle, observe(ObserveCommand{Agent: agent(registry.AgentFailed)})},
 		{"context cleared", reported, observe(ObserveCommand{Context: &registry.ContextSummary{Presence: registry.Cleared}})},
 		{"context report", idle, observe(ObserveCommand{Context: &summary})},
 		{"rename", idle, edit(EditCommand{Label: &label})},

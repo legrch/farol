@@ -24,7 +24,6 @@ import {
   ProductTaskSchema,
   ProductTasksStateSchema,
   type ProductTask,
-  type ProductTaskAgent,
   type ProductTaskContext,
   type ProductTaskLifecycle,
   type ProductTasksState,
@@ -40,10 +39,6 @@ type Held = Readonly<{
   tasks: ProductTask[];
   urls: Map<string, string | null>;
 }>;
-
-const pending = (agent: ProductTaskAgent | null | undefined): boolean =>
-  agent?.phase === "running" ||
-  (agent?.phase === "completed" && agent.parentDelivery !== "acknowledged");
 
 const same = (a: unknown, b: unknown): boolean =>
   JSON.stringify(a) === JSON.stringify(b);
@@ -131,9 +126,6 @@ export class TestRegistry {
   setLifecycle(taskId: string, lifecycle: ProductTaskLifecycle): boolean {
     return this.write(taskId, { lifecycle });
   }
-  setAgent(taskId: string, agent: ProductTaskAgent | null): boolean {
-    return this.write(taskId, { agent });
-  }
   setContext(taskId: string, context: ProductTaskContext | null): boolean {
     return this.write(taskId, { context });
   }
@@ -205,17 +197,7 @@ function judgedFacts(
   query: TaskQuery,
   task: ProductTask | null,
 ): Record<string, string> {
-  const facts: Record<string, string> = {
-    task: !task
-      ? "none"
-      : task.agent?.phase === "running"
-        ? "running"
-        : pending(task.agent)
-          ? "undelivered"
-          : task.agent?.phase === "outcome_unknown"
-            ? "unresolved"
-            : "idle",
-  };
+  const facts: Record<string, string> = { task: task ? "idle" : "none" };
   for (const name of [
     "closed",
     "demo",
@@ -259,6 +241,22 @@ export function judge(
       : { status: "done", value: orderSteps(answer) };
   };
 }
+
+type Agent = NonNullable<ProductTask["agent"]>;
+
+// An Agent of an earlier version that runs, or whose result nobody took.
+const owes = (agent: ProductTask["agent"]): boolean =>
+  agent?.phase === "running" ||
+  (agent?.phase === "completed" && agent.parentDelivery !== "acknowledged");
+
+// What Go leaves of one: which it was and where it ran.
+const abandoned = ({ observation: _observation, ...agent }: Agent): Agent => ({
+  ...agent,
+  phase: "outcome_unknown",
+  parentDelivery: "not_applicable",
+  workspaceEnforcement: "not_applicable",
+  resultAvailable: false,
+});
 
 // As the wire carries a task: a cleared summary is left out.
 const wired = (task: ProductTask): ProductTask => {
@@ -425,9 +423,6 @@ export function fakeRegistry(options: FakeOptions = {}): FakeRegistry {
         else if (lifecycle === "running") move(draft, index, "completed");
       } else if ("conversation" in fact) {
         draft.urls.set(ref.taskId, fact.conversation);
-      } else if ("agent" in fact) {
-        if (fact.agent !== null || task.agent !== undefined)
-          patch(draft, index, { agent: fact.agent });
       } else if (fact.context !== null || task.context !== undefined)
         patch(draft, index, { context: fact.context });
       return answered(ref.taskId);
@@ -459,9 +454,16 @@ export function fakeRegistry(options: FakeOptions = {}): FakeRegistry {
         const draft = copy(registry.held) as Draft;
         let reconciled = false;
         draft.tasks = draft.tasks.map((task) => {
-          if (task.lifecycle !== "running") return task;
+          const owing = owes(task.agent);
+          if (task.lifecycle !== "running" && !owing) return task;
           reconciled = true;
-          return { ...task, lifecycle: "outcome_unknown" };
+          return {
+            ...task,
+            ...(task.lifecycle === "running"
+              ? { lifecycle: "outcome_unknown" as const }
+              : {}),
+            ...(owing ? { agent: abandoned(task.agent!) } : {}),
+          };
         });
         if (reconciled) {
           draft.revision += 1;
@@ -552,7 +554,6 @@ export function fakeRegistry(options: FakeOptions = {}): FakeRegistry {
       const task = registry.get(ref.taskId);
       if (!task) return refused("TASK_NOT_FOUND");
       if (task.turnId !== ref.turnId) return refused("TASK_TURN_STALE");
-      if (pending(task.agent)) return refused("AGENT_ALREADY_RUNNING");
       if (task.lifecycle !== "running") return refused("TASK_NOT_RUNNING");
       const name = randomUUID();
       tickets.set(ref.taskId, {
@@ -606,8 +607,6 @@ export function fakeRegistry(options: FakeOptions = {}): FakeRegistry {
         {},
         (draft) => {
           const index = find(draft, ref);
-          if (pending(draft.tasks[index]!.agent))
-            refuse("AGENT_ALREADY_RUNNING");
           draft.tasks.splice(index, 1);
           draft.urls.delete(ref.taskId);
           draft.revision += 1;

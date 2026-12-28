@@ -30,7 +30,7 @@ var (
 func (d Desktop) facts() FactsResult {
 	held, err := d.Owner.Facts(context.Background(), FactsQuery{})
 	if err != nil {
-		return FactsResult{Closed: true, Quit: true, Agent: true, Configuring: true, Editing: true, Task: true}
+		return FactsResult{Closed: true, Quit: true, Configuring: true, Editing: true, Task: true}
 	}
 	return *held
 }
@@ -40,9 +40,6 @@ func (d Desktop) Closed() bool { return d.facts().Closed }
 
 // Quitting reports a Quit.
 func (d Desktop) Quitting() bool { return d.facts().Quit }
-
-// AgentActive reports a native Agent.
-func (d Desktop) AgentActive() bool { return d.facts().Agent }
 
 // Configuring reports a configuration request being served.
 func (d Desktop) Configuring() bool { return d.facts().Configuring }
@@ -96,7 +93,7 @@ func (d Desktop) Directories() (home, temp string, ok bool) {
 // Facts is the desktop's admissions at one moment.
 func (d Desktop) Facts() capability.ResumeFacts {
 	held := d.facts()
-	return capability.ResumeFacts{Closed: held.Closed, Agent: held.Agent, Editing: held.Editing, Task: held.Task}
+	return capability.ResumeFacts{Closed: held.Closed, Editing: held.Editing, Task: held.Task}
 }
 
 // Quiet holds tasks and edits off until release; false where something is under
@@ -104,7 +101,7 @@ func (d Desktop) Facts() capability.ResumeFacts {
 func (d Desktop) Quiet() (func(), bool) { return d.quiet(QuietCommand{}) }
 
 // QuietForUpdate is Quiet as an installed update asks for it: also over a closed
-// desktop, and without asking about an Agent. It holds Work off too.
+// desktop. It holds Work off too.
 func (d Desktop) QuietForUpdate() (func(), bool) { return d.quiet(QuietCommand{Update: true}) }
 
 func (d Desktop) quiet(command QuietCommand) (func(), bool) {

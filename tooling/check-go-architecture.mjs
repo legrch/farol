@@ -303,6 +303,8 @@ const scopes = [
 // The kits that move bytes between a peer and a module's adapter: the envelope of
 // a call, its framed server and the private socket. They know no application.
 const framedKits = new Set(["envelope", "server", "socket"]);
+// The kit of a call and its answer, whose Request only its server makes.
+const envelopeKit = "pkg/envelope";
 // The framed kit that asks a typed method. It alone reaches the call libraries,
 // and only the typed adapters and boot reach it.
 const callKit = "pkg/invocation";
@@ -1934,6 +1936,55 @@ function selected(tokens, alias) {
   return names;
 }
 
+// ADR-0007: whether a request of the envelope kit is made here: a value of it, a
+// new one or a variable. An adapter takes the request of its caller, and passing
+// that one on is no call of its own.
+function makesRequest(tokens, alias) {
+  const at = (i) => tokens[i]?.value;
+  return tokens.some((token, i) => {
+    if (
+      token.kind !== "identifier" ||
+      token.value !== alias ||
+      at(i - 1) === "." ||
+      at(i + 1) !== "." ||
+      at(i + 2) !== "Request"
+    )
+      return false;
+    if (at(i - 1) === "(" && at(i - 2) === "new") return true;
+    if (at(i + 3) === "{") return !isResult(tokens, i);
+    return isVariable(tokens, i);
+  });
+}
+
+// Whether the type at i is the result of a function whose body follows it: only
+// there does a type stand behind a closed list of parameters.
+function isResult(tokens, i) {
+  let before = i - 1;
+  while (["*", "]"].includes(tokens[before]?.value)) {
+    if (tokens[before].value === "]")
+      while (before > 0 && tokens[before].value !== "[") before--;
+    before--;
+  }
+  return tokens[before]?.value === ")";
+}
+
+// Whether the type at i is that of a declared variable, alone, beside others or in
+// a group.
+function isVariable(tokens, i) {
+  let before = i - 1;
+  if (tokens[before]?.kind !== "identifier") return false;
+  while (tokens[before - 1]?.value === ",") before -= 2;
+  if (tokens[before - 1]?.value === "var") return true;
+  // Back to the bracket that holds it: a group of variables opens behind var.
+  for (let depth = 0; before >= 0; before--) {
+    const { value } = tokens[before];
+    if ([")", "}", "]"].includes(value)) depth++;
+    else if (["(", "{", "["].includes(value) && depth-- === 0)
+      return value === "(" && tokens[before - 1]?.value === "var";
+  }
+  return false;
+}
+
 function localRule(from, to, target, source) {
   // ADR-0005: only the composition root assembles.
   if (target === "pkg/assembly" && from.kind !== "boot")
@@ -2560,6 +2611,17 @@ export function checkGoArchitecture(root, options = {}) {
         (specifier === "C" || specifier.split("/")[0].includes("."))
       )
         add("GO_KIT_DEPENDENCY", file, specifier);
+      if (
+        zone.kind === "module" &&
+        inboundKinds.has(zone.layer) &&
+        specifier === `${modulePath}/${envelopeKit}` &&
+        (alias === "." || makesRequest(parsed.tokens, alias))
+      )
+        add(
+          "GO_INBOUND_CALL",
+          file,
+          "Makes an envelope.Request: ask a typed function, not a Method",
+        );
       if (
         zone.kind === "framed" &&
         specifier === `${modulePath}/gen/desktop/v1`

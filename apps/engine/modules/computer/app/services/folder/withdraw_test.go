@@ -35,7 +35,6 @@ func TestALaunchThatCannotWithdrawIsNotSettled(t *testing.T) {
 		code    string
 	}{
 		"quit":    {facts: Facts{Closed: true}, code: rules.CodeAuthority},
-		"agent":   {facts: Facts{Agent: true}, code: rules.CodeConnector},
 		"running": {running: true, code: rules.CodeConnector},
 	} {
 		w, s := opened(t, "ready")

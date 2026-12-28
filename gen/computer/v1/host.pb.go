@@ -185,7 +185,6 @@ type DesktopFactsRequest struct {
 	Counter       uint64                 `protobuf:"varint,1,opt,name=counter,proto3" json:"counter,omitempty"`
 	Quit          bool                   `protobuf:"varint,2,opt,name=quit,proto3" json:"quit,omitempty"`
 	Update        bool                   `protobuf:"varint,3,opt,name=update,proto3" json:"update,omitempty"`
-	Agent         bool                   `protobuf:"varint,4,opt,name=agent,proto3" json:"agent,omitempty"`
 	Configuring   bool                   `protobuf:"varint,5,opt,name=configuring,proto3" json:"configuring,omitempty"`
 	Fresh         bool                   `protobuf:"varint,6,opt,name=fresh,proto3" json:"fresh,omitempty"`
 	Resources     *DesktopResources      `protobuf:"bytes,7,opt,name=resources,proto3" json:"resources,omitempty"`
@@ -240,13 +239,6 @@ func (x *DesktopFactsRequest) GetQuit() bool {
 func (x *DesktopFactsRequest) GetUpdate() bool {
 	if x != nil {
 		return x.Update
-	}
-	return false
-}
-
-func (x *DesktopFactsRequest) GetAgent() bool {
-	if x != nil {
-		return x.Agent
 	}
 	return false
 }
@@ -515,15 +507,14 @@ const file_computer_v1_host_proto_rawDesc = "" +
 	"\x05_homeB\a\n" +
 	"\x05_tempB\n" +
 	"\n" +
-	"\b_runtime\"\xec\x01\n" +
+	"\b_runtime\"\xdc\x01\n" +
 	"\x13DesktopFactsRequest\x12\x18\n" +
 	"\acounter\x18\x01 \x01(\x04R\acounter\x12\x12\n" +
 	"\x04quit\x18\x02 \x01(\bR\x04quit\x12\x16\n" +
-	"\x06update\x18\x03 \x01(\bR\x06update\x12\x14\n" +
-	"\x05agent\x18\x04 \x01(\bR\x05agent\x12 \n" +
+	"\x06update\x18\x03 \x01(\bR\x06update\x12 \n" +
 	"\vconfiguring\x18\x05 \x01(\bR\vconfiguring\x12\x14\n" +
 	"\x05fresh\x18\x06 \x01(\bR\x05fresh\x12A\n" +
-	"\tresources\x18\a \x01(\v2#.farol.computer.v1.DesktopResourcesR\tresources\"0\n" +
+	"\tresources\x18\a \x01(\v2#.farol.computer.v1.DesktopResourcesR\tresourcesJ\x04\b\x04\x10\x05\"0\n" +
 	"\x14DesktopFactsResponse\x12\x18\n" +
 	"\aapplied\x18\x01 \x01(\bR\aapplied\"L\n" +
 	"\x13DesktopEnterRequest\x12\x12\n" +

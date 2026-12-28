@@ -22,9 +22,6 @@ func TestAnApprovalAnswersAsItsOwnerDid(t *testing.T) {
 	}
 	pending := must[*PickResult](t)(s.Pick(ctx, PickCommand{Picked: picked}))
 	held := capability.AuthorityAddition{SelectionID: pending.SelectionID, Access: authority.WriteAccess}
-	if got := approve(capability.AuthorityFacts{Agent: true}, held); got.Status != Refused || got.Code != rules.CodeAgent || got.WorkspaceID != "" {
-		t.Fatalf("%+v", got)
-	}
 	first := approve(capability.AuthorityFacts{}, held)
 	if first.Status != Done || first.Code != "" || first.WorkspaceID == "" {
 		t.Fatalf("%+v", first)

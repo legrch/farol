@@ -7,15 +7,16 @@ import (
 	log "github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/evidence"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
-	"github.com/legrch/farol/pkg/envelope"
+	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/ipc"
 	"google.golang.org/protobuf/encoding/protojson"
 )
 
 // Read is the publication one request body asks for, decoded by the wire's own
 // shape; nothing else is a request.
 func Read(raw []byte) (service.PublishCommand, bool) {
-	body, err := exporting.Admit(envelope.Request{Body: raw})
-	if err != nil {
+	var body wire.SupportExportRequest
+	if ipc.ValidateJSON(raw) != nil || wire.Validate(exporting.Request, raw) != nil || json.Unmarshal(raw, &body) != nil {
 		return service.PublishCommand{}, false
 	}
 	// As a call does: the admitted values are decoded into the contract.

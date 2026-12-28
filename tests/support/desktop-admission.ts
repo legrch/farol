@@ -50,7 +50,6 @@ export function coreAuthority(
       measure: () => ({
         quit: false,
         update: false,
-        agent: false,
         configuring: false,
         fresh: true,
       }),
@@ -118,9 +117,6 @@ export function admissionFixture<T extends object>(
     chatGptReadonlyTask: () => Boolean(state.pendingChatGptReadonlyTask),
     directChatStart: () => Boolean(state.directChatStart),
     workspaceEdit: () => Boolean(state.pendingWorkspaceEdit),
-    codexAgent: () =>
-      (state.codexAgentOperationActive as (() => boolean) | undefined)?.() ??
-      false,
     connectorStart: () => Boolean(state.connectorStartInFlight),
     engineRestart: () => false,
     engineDown: () => false,

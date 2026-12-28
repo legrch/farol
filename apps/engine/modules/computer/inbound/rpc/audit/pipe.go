@@ -1,6 +1,9 @@
 package audit
 
 import (
+	"context"
+
+	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/netgex/rpc"
 )
@@ -23,9 +26,9 @@ type Pipes struct {
 
 // Host is what the desktop's own pipe calls. It looks nothing up, so it has no
 // authority.
-func (p Pipes) Host() map[string]envelope.Method { return Methods(p.Desktop, envelope.Method{}) }
+func (p Pipes) Host() map[string]envelope.Method { return Methods(p.Desktop, nil) }
 
 // Socket is what the process of one attachment calls, under its path authority.
-func (p Pipes) Socket(authorize envelope.Method) map[string]envelope.Method {
+func (p Pipes) Socket(authorize func(context.Context, workspacect.ReadRequest) string) map[string]envelope.Method {
 	return Methods(p.Attached, authorize)
 }

@@ -74,7 +74,10 @@ puts such values. The checker does not refuse it. It is a change of its own.
 admits only the new places. A file in an old one, `inbound/desktop` too, is
 `GO_UNCLASSIFIED`. The import rules are the same as before, but for
 `GO_DESKTOP_DEPENDENCY` of ADR-0002: it went with the desktop adapters, and
-`GO_RPC_DEPENDENCY` holds the packages that were under it.
+`GO_RPC_DEPENDENCY` holds the packages that were under it. `GO_INBOUND_CALL`
+refuses an adapter that makes a request of the envelope kit: what one adapter
+asks of another part of its module is a typed function, not a method called
+with JSON.
 
 ## Consequences
 

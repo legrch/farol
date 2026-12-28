@@ -166,7 +166,7 @@ func (a *authorityArea) host() (tunnelsvc.Host, bool) {
 // admissions is what the folder commands ask before they change anything.
 func (a *authorityArea) admissions() foldersvc.Facts {
 	held := a.facts.Facts()
-	return foldersvc.Facts{Agent: held.Agent, Closed: held.Closed, Connecting: a.slot.Busy()}
+	return foldersvc.Facts{Closed: held.Closed, Connecting: a.slot.Busy()}
 }
 
 // folderAdmissions is what the folder commands ask around their owner. Each

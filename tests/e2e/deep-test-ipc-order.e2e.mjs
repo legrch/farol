@@ -53,7 +53,7 @@ const authority = {hold:async(kind)=>{ held.push(kind); return {held:true,releas
 const desktopAdmission = new DesktopAdmission({
   chatGptReadonlyTask:()=>pendingChatGptReadonlyTask!==null,
   directChatStart:()=>false,
-  workspaceEdit:()=>false, codexAgent:()=>false,
+  workspaceEdit:()=>false,
   connectorStart:()=>connectorStartInFlight!==null,
   engineRestart:()=>false, engineDown:()=>false,
 }, facts);

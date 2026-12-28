@@ -153,7 +153,6 @@ export async function connectStandIn(
     counter: "2",
     quit: false,
     update: false,
-    agent: false,
     configuring: false,
     fresh: false,
     resources: {

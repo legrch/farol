@@ -70,7 +70,7 @@ func TestNoWireCommandSavesARoute(t *testing.T) {
 	launch.OwnerID = "owner-desktop"
 	route := approvable(t, launch)
 	s := beginOn(t, launch)
-	s.push("1", false, false)
+	s.push("1", false)
 	saved := func() []byte {
 		raw, err := os.ReadFile(filepath.Join(launch.StateDirectory, "config.json"))
 		if err != nil {

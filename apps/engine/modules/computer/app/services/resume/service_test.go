@@ -344,7 +344,7 @@ func (w *world) Changed() { w.note("changed") }
 func (w *world) Quiet() (func(), bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if w.facts.Closed || w.facts.Agent || w.facts.Editing || w.facts.Task || w.configuring {
+	if w.facts.Closed || w.facts.Editing || w.facts.Task || w.configuring {
 		return nil, false
 	}
 	w.standing++

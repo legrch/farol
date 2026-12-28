@@ -1,8 +1,7 @@
 // Package folder holds the rules of the owner's folder commands that change no
-// saved value by themselves: the refusal codes the renderer knows, what a pick
-// and a preview of an edit are worth and for how long, and the admissions a
-// command is judged under. The changes of the saved document are the rules of
-// domain/settings.
+// saved value by themselves: the refusal codes the renderer knows and what a
+// pick and a preview of an edit are worth and for how long. The changes of the
+// saved document are the rules of domain/settings.
 package folder
 
 import "slices"
@@ -13,7 +12,6 @@ const (
 	CodeInput           = "SETTINGS_INPUT_INVALID"
 	CodeWriteFailed     = "SETTINGS_WRITE_FAILED"
 	CodeAuthority       = "AUTHORITY_CHANGE_IN_PROGRESS"
-	CodeAgent           = "CODEX_HOST_TASK_IN_PROGRESS"
 	CodeConnector       = "CONNECTOR_STOP_REQUIRED"
 	CodeCancelled       = "WORKSPACE_PICKER_CANCELLED"
 	CodeSelection       = "WORKSPACE_SELECTION_INVALID"

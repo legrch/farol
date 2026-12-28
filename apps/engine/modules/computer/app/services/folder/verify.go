@@ -65,11 +65,11 @@ func (v *verification) refuse(code string) *VerifyResult { return v.answer(refus
 
 // stale answers a refusal of a bound folder and withdraws its evidence first, so
 // that a row cannot keep claiming access that will be refused. That only reduces
-// authority. It never runs while a connector or an Agent holds the approval, and
+// authority. It never runs while a connector holds the approval, and
 // a withdrawal that fails is answered instead of the refusal.
 func (v *verification) stale(ctx context.Context, code string) *VerifyResult {
 	facts := v.command.Facts
-	if v.bound == nil || facts.Agent || v.s.running(facts) {
+	if v.bound == nil || v.s.running(facts) {
 		return v.refuse(code)
 	}
 	before := v.s.deps.Records.Current(ctx)
@@ -100,7 +100,10 @@ func (v *verification) failed(err error) *VerifyResult {
 
 // admission judges the command as the desktop facts and the connector now are.
 func (v *verification) admission() string {
-	return rules.Admission(v.command.Facts.Agent, v.s.running(v.command.Facts))
+	if v.s.running(v.command.Facts) {
+		return rules.CodeConnector
+	}
+	return ""
 }
 
 // Verify binds the folder by the owner's explicit act, inspects it under the
@@ -113,7 +116,7 @@ func (s *Service) Verify(ctx context.Context, command VerifyCommand) (*VerifyRes
 	if s.deps.Slot != nil {
 		release, free := s.deps.Slot.Check()
 		if !free {
-			return v.refuse(rules.Admission(command.Facts.Agent, true)), nil
+			return v.refuse(rules.CodeConnector), nil
 		}
 		defer release()
 	}

@@ -19,9 +19,9 @@ calls over `api/proto/computer/v1/authority.proto`.
   stopped.
 - `domain/admission` is the table of command kinds: what refuses each one, which
   change the authority and which stop a running connector themselves.
-- One reservation has one holder: an authority change, a connector start or an
-  Agent admission. A second is refused at once, never queued. `Hold` serves the
-  starts and admissions; `Reserve` serves the connector key change.
+- One reservation has one holder: an authority change, or a connector
+  start. A second is refused at once, never queued. `Hold` serves the
+  starts; `Reserve` serves the connector key change.
 - A drain keeps one order: admit the original stop, stop and confirm the
   connector, `stop_ack`, `settings_intent`, the stopped settings (the settings
   owner's `Stop` turn), `settings_ack`, `cleanup_intent`, remove the
@@ -89,9 +89,7 @@ access is refused over it.
 A [stop left unfinished](#a-stop-left-unfinished) does not hold it either. The
 authority store then refuses every read, so nothing is served: the narrower
 settings are saved and nothing is published, and a restore makes no publication
-while the stop restricts. A running Agent still holds such a change, for it
-works under the folders it was given, which no withdrawal reaches; it ends
-first.
+while the stop restricts.
 
 ## A stop left unfinished
 
@@ -208,7 +206,7 @@ document ([how the desktop asks](settings.md#how-the-desktop-asks)).
 | The launch drift scan (`configuration/workspace.ts`)                               | `computer.folder.withdraw`, which holds the authority itself               |
 | Installed update (`update/host.ts`)                                                | `computer.authority.hold`, kind `update`, and a release                    |
 | Health check, app choice and deep test                                             | `computer.authority.hold`, kind `check`                                    |
-| Quit, installed update, a stored Agent and a settings command under way            | `computer.desktop.facts`, pushed when they change                          |
+| Quit, installed update and a settings command under way                            | `computer.desktop.facts`, pushed when they change                          |
 | ChatGPT tasks, Codex host tasks and page edits (`host/admission.ts`)               | `computer.desktop.enter` and `leave`                                       |
 
 `configuration/request.ts` runs one command of the window: it is refused after
@@ -247,8 +245,8 @@ restore goes on.
 The desktop asks for an update before it closes, so that one that has to wait
 disturbs no work, and tells Go before that of all that ended. Only the
 desktop knows, and refuses itself, a request in flight, an open preview, a start
-or a check of the Codex host or the connector, an Agent and an engine that is
-being replaced (`updateBlocker`).
+or a check of the Codex host or the connector and an engine that is being
+replaced (`updateBlocker`).
 
 The desktop keeps no reservation of its own. What stays there admits its own work
 only: Quit and an installed update close it, and the window sends one connector
@@ -259,12 +257,8 @@ No step of a drain may call back into the desktop, so the facts are pushed.
 - `computer.authority.change`, `hold` and `release` are `Concurrent` methods of
   the transport. A change lasts as long as a stop, and neither of the other two
   may wait behind it.
-- The release of an Agent admission carries whether an Agent now runs. The owner
-  records it and frees the reservation in one step, so no change sees the one
-  without the other. The end of an Agent is pushed after that release was
-  answered.
 - Quit and an installed update are pushed, and answered, before they go on.
-- `Closed`, `AgentActive` and the connector's `Unresolved` answer from memory,
+- `Closed` and the connector's `Unresolved` answer from memory,
   without a lock: a drain asks them inside the settings turn.
 
 Two adapters of the composition are there. `Launch` of `app/services/lifecycle`
@@ -297,7 +291,7 @@ the answer. Quit waits at most two seconds and then stops the connector all the
 same.
 
 - `computer.desktop.facts` pushes the whole snapshot with a counter: Quit,
-  installed update, Agent, configuration request, fresh session and the paths of
+  installed update, configuration request, fresh session and the paths of
   the running app. An older or equal counter changes nothing
   and is answered `applied: false`. Quit never opens again; an installed update
   that is called off does. Until the first push every answer is the careful one,
@@ -307,10 +301,9 @@ same.
   asked again is the same entry, and leaving an unknown one is no error. The
   answer is `entered`, `busy` or `closed`; only `entered` entered anything.
 - A quiet drain takes `Quiet` under the same lock as the entries: only where
-  nothing is entered and no Agent or configuration request is under way, and
+  nothing is entered and no configuration request is under way, and
   until the stop and its record end every new entry is `busy`. The hold of an
-  update takes the same quiet, also over a closed desktop; the desktop answers
-  for an Agent itself.
+  update takes the same quiet, also over a closed desktop.
 - The three methods are not `Concurrent`: they are served in the order they were
   sent and never refused for backpressure. Their handlers never block, but each is
   served after every earlier request that is not `Concurrent`, so a long call must

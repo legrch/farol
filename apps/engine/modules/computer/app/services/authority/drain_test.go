@@ -91,7 +91,6 @@ func TestACloseThatDidNotCloseStopsNothing(t *testing.T) {
 func TestADrainThatIsNoLongerCurrentIsNotApplied(t *testing.T) {
 	withdrawals := map[string]func(*world){
 		"quit":              func(w *world) { w.closed = true },
-		"agent":             func(w *world) { w.agent = true },
 		"unresolved effect": func(w *world) { w.unresolved = true },
 		"another write":     func(w *world) { w.saved = w.saved.With("revision", w.saved.Count("revision")+1) },
 		"another computer": func(w *world) {

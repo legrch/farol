@@ -2,7 +2,6 @@ import { useState } from "react";
 import type { Intent } from "../../contract/intent";
 import type { RendererFacade } from "../../contract/facade";
 import type { WindowSnapshot } from "../../contract/snapshot";
-import { agentOwesResult } from "../../../ipc/task/agent";
 import type { ProductTaskCommand } from "../../../ipc/task/task";
 export function taskActionFeedback(label: string, result: Intent) {
   if (result.state === "pending") return `${label}: In progress…`;
@@ -144,10 +143,7 @@ export function TaskEditor({
         <button
           disabled={
             disabled("cancel") ||
-            // An Agent of an earlier version that still owes its result: Cancel
-            // is what records it as unknown, whatever the chat itself is doing.
-            (!agentOwesResult(task.agent) &&
-              !["running", "event_driven"].includes(task.lifecycle))
+            !["running", "event_driven"].includes(task.lifecycle)
           }
           onClick={() =>
             run({ kind: "task.cancel", taskId: task.taskId }, "cancel")

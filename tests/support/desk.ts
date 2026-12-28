@@ -280,7 +280,6 @@ export async function launch(mac: Machine) {
     { get: (own, name) => own[name as keyof typeof own] ?? none },
   );
   const done = {
-    codexAgentOperationActive: no,
     operationsStore: () => operations,
     openedOperationsStore: none,
     liveTaskRoutes: new Map(),
@@ -299,7 +298,6 @@ export async function launch(mac: Machine) {
     chatGptWindowPresentationOption: () => ({}),
     applyLayout: none,
     initializeLiveTaskState: nothing,
-    recoverAgentRecord: nothing,
     installIpc: none,
     installApplicationMenu: none,
     nativeMenuBarEnabled: no,
@@ -408,7 +406,6 @@ export async function launch(mac: Machine) {
       done,
       composeAuthority(base, {
         desktopAdmission: () => done.desktopAdmission,
-        codexAgentOperationActive: no,
         installedUpdates: () => done.installedUpdates,
         e2eTunnelClientExecutable: () => mac.client,
       }),

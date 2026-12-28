@@ -8,6 +8,7 @@ func TestALineWithARetiredCodeKeepsWhatItSaysHappened(t *testing.T) {
 	for _, code := range []string{
 		"FAROL_GO_OUTCOME_UNKNOWN", "chat_caller_delivery_lost", "AGENT_OUTCOME_UNKNOWN",
 		"UPDATE_FORWARD_ONLY", "INSTALLED_UPDATE_PREDECESSOR_STATE_UNQUALIFIED",
+		"AGENT_ALREADY_RUNNING", "AGENT_ASSIGNMENT_OUTCOME_UNKNOWN", "CODEX_HOST_TASK_IN_PROGRESS",
 	} {
 		for name, in := range map[string]map[string]any{"first": valid(), "execution": execution()} {
 			in["code"], in["outcome"] = code, "unknown"

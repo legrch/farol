@@ -133,7 +133,7 @@ describe("the owner's commands over the authority", () => {
   it("ask one change of the document as the command's own", async () => {
     const change = vi.fn(async (): Promise<AuthorityReply> => ({
       status: "refused",
-      code: "CODEX_HOST_TASK_IN_PROGRESS",
+      code: "CONNECTOR_STOP_REQUIRED",
     }));
     const commands = createAuthorityCommands({
       configuration: () => null,
@@ -146,7 +146,7 @@ describe("the owner's commands over the authority", () => {
     } as AuthorityCommand;
     await expect(
       commands.change(command, "rename", { name: "a" }, 7),
-    ).resolves.toEqual({ ok: false, error: "CODEX_HOST_TASK_IN_PROGRESS" });
+    ).resolves.toEqual({ ok: false, error: "CONNECTOR_STOP_REQUIRED" });
     expect(change).toHaveBeenCalledTimes(1);
     expect(change).toHaveBeenCalledWith(command, {
       change: {

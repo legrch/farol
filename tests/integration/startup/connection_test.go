@@ -119,10 +119,10 @@ func code(text *string) string {
 }
 
 // push says what the desktop knows, which opens admission.
-func (s *session) push(counter string, quit, agent bool) {
+func (s *session) push(counter string, quit bool) {
 	s.t.Helper()
 	home, temp := s.launch.Home, s.launch.Home
-	applied := ask[wire.ComputerDesktopFactsResponse](s, "computer.desktop.facts", wire.ComputerDesktopFactsRequest{Counter: counter, Quit: quit, Agent: agent,
+	applied := ask[wire.ComputerDesktopFactsResponse](s, "computer.desktop.facts", wire.ComputerDesktopFactsRequest{Counter: counter, Quit: quit,
 		Resources: &wire.ComputerDesktopResources{Executable: "/synthetic/farol", Directory: "/synthetic", Home: &home, Temp: &temp}})
 	if !applied.Applied {
 		s.t.Fatal("the push was not taken")
@@ -140,7 +140,7 @@ func TestAnAuthorityChangeIsMadeOnceAndRefusedUntilTheFactsAreKnown(t *testing.T
 	if refused.Status != "refused" || code(refused.Code) != "AUTHORITY_CHANGE_IN_PROGRESS" || shows(t, refused.State, "Early") {
 		t.Fatal(refused.Status, code(refused.Code))
 	}
-	s.push("1", false, false)
+	s.push("1", false)
 	for name, body := range map[string]wire.ComputerAuthorityChange{
 		"another change": {Command: `{"kind":"computer.rename","name":"X"}`, Change: &wire.SettingsDocumentChange{Kind: "commands", Now: "n", Input: `{"commands":"workspace"}`}},
 		"another folder": {Command: `{"kind":"computer.update-access","workspaceId":"a","access":"read"}`,
@@ -182,7 +182,7 @@ func TestAHoldExcludesAChangeUntilItsReleaseOrTheEndOfItsConnection(t *testing.T
 	if early := ask[wire.ComputerAuthorityHeld](s, "computer.authority.hold", kind("check")); early.Status != "refused" || early.Id != nil {
 		t.Fatal(early.Status, code(early.Id))
 	}
-	s.push("1", false, false)
+	s.push("1", false)
 
 	connection, end := context.WithCancel(context.Background())
 	defer end()
@@ -249,7 +249,7 @@ func TestOneReservationExcludesTheKeyTheFoldersAndAStart(t *testing.T) {
 	if got := add(); got != taken {
 		t.Fatal(got)
 	}
-	s.push("1", false, false)
+	s.push("1", false)
 	held := ask[wire.ComputerAuthorityHeld](s, "computer.authority.hold", wire.ComputerAuthorityHold{Kind: "update"})
 	if held.Status != "done" || code(held.HandedOff) != "none" {
 		t.Fatal(held.Status, code(held.Code))
@@ -275,7 +275,7 @@ func TestOneReservationExcludesTheKeyTheFoldersAndAStart(t *testing.T) {
 // a start and a change wait. Nobody gives it back, and the owner's Stop ends it.
 func TestACheckHoldsTheConnectorUntilTheOwnersStop(t *testing.T) {
 	s := begin(t)
-	s.push("1", false, false)
+	s.push("1", false)
 	check := ask[wire.ComputerAuthorityHeld](s, "computer.authority.hold", wire.ComputerAuthorityHold{Kind: "check"})
 	if check.Status != "done" || check.Id == nil {
 		t.Fatal(check.Status, code(check.Code))
@@ -356,7 +356,7 @@ func TestOnlyARightTakenAwayEndsACheck(t *testing.T) {
 		"clear route":  change("host.clear-codex-tasks", "clearCodexRoute", ""),
 	}
 	s := begin(t)
-	s.push("1", false, false)
+	s.push("1", false)
 	check := func() wire.ComputerAuthorityHeld {
 		return ask[wire.ComputerAuthorityHeld](s, "computer.authority.hold", wire.ComputerAuthorityHold{Kind: "check"})
 	}
@@ -390,14 +390,14 @@ func TestAStartIsRefusedWhileNobodySaidWhatTheDesktopKnows(t *testing.T) {
 	if got := ask[wire.ComputerConnectorStarted](s, "computer.connector.start", start); got.Status != "refused" || code(got.Code) != "AUTHORITY_CHANGE_IN_PROGRESS" {
 		t.Fatal(got.Status, code(got.Code))
 	}
-	s.push("1", false, false)
+	s.push("1", false)
 	for _, kind := range []string{"start", "repair"} {
 		got := ask[wire.ComputerConnectorStarted](s, "computer.connector.start", wire.ComputerConnectorStart{Kind: kind})
 		if got.Status != "refused" || got.Code == nil || *got.Code == "AUTHORITY_CHANGE_IN_PROGRESS" || got.Evidence != nil {
 			t.Fatal(kind, got.Status, code(got.Code))
 		}
 	}
-	s.push("2", true, false)
+	s.push("2", true)
 	if got := ask[wire.ComputerConnectorStarted](s, "computer.connector.start", start); got.Status != "refused" || code(got.Code) != "AUTHORITY_CHANGE_IN_PROGRESS" {
 		t.Fatal(got.Status, code(got.Code))
 	}
@@ -407,7 +407,7 @@ func TestAStartIsRefusedWhileNobodySaidWhatTheDesktopKnows(t *testing.T) {
 // The owner's own Stop settles it, and a repair gets past it.
 func TestAnUnconfirmedStopIsSettledByTheOwnersStopAlone(t *testing.T) {
 	s := begin(t)
-	s.push("1", false, false)
+	s.push("1", false)
 	start := func(kind string) string {
 		got := ask[wire.ComputerConnectorStarted](s, "computer.connector.start", wire.ComputerConnectorStart{Kind: kind})
 		return got.Status + " " + code(got.Code)
@@ -440,7 +440,7 @@ func TestAnUnconfirmedStopIsSettledByTheOwnersStopAlone(t *testing.T) {
 
 func TestAStopAnswersItsKind(t *testing.T) {
 	s := begin(t)
-	s.push("1", false, false)
+	s.push("1", false)
 	later := soon()
 	for _, body := range []wire.ComputerConnectorStop{{Kind: "owner"}, {Kind: "update"}, {Kind: "quit", DeadlineMillis: &later}} {
 		got := ask[wire.ComputerConnectorStopped](s, "computer.connector.stop", body)
@@ -468,7 +468,7 @@ func TestSavingAndConnectingSavesTheKeyOnceAndStartsUnderTheSameHold(t *testing.
 	if !bytes.Contains(early.Data, []byte(`"credential-admission"`)) || !bytes.Contains(early.Data, []byte(`"refused"`)) {
 		t.Fatal(string(early.Data))
 	}
-	s.push("1", false, false)
+	s.push("1", false)
 	made := s.send(context.Background(), "connect", "computer.connector.connect", body)
 	var got wire.ComputerConnectorConnected
 	if err := json.Unmarshal(made.Data, &got); err != nil {
@@ -519,7 +519,7 @@ func soon() string { return strconv.FormatInt(time.Now().Add(5*time.Second).Unix
 
 func TestAnObservationWaitsForNews(t *testing.T) {
 	s := begin(t)
-	s.push("1", false, false)
+	s.push("1", false)
 	first := ask[wire.ComputerConnectorObserved](s, "computer.connector.observe", wire.ComputerConnectorObserve{After: "0", DeadlineMillis: soon()})
 	if first.Sequence == "0" || first.Running || first.Unresolved || first.Busy || first.Reserved || len(first.Reports) != 0 {
 		t.Fatalf("%+v", first)
@@ -557,7 +557,7 @@ func TestTheLaunchIsRefusedUntilTheFactsAreKnownAndIsNotSpentByThat(t *testing.T
 	if early := ask[wire.ComputerResumeSignalled](s, "computer.resume.signal", launch); early.Status != "refused" || early.Outcome != nil {
 		t.Fatal(early.Status, code(early.Outcome))
 	}
-	s.push("1", false, false)
+	s.push("1", false)
 	// A first run has nothing to resume.
 	if got := ask[wire.ComputerResumeSignalled](s, "computer.resume.signal", launch); got.Status != "done" || code(got.Outcome) != "skipped" {
 		t.Fatal(got.Status, code(got.Code), code(got.Outcome))

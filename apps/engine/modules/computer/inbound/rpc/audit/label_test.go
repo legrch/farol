@@ -2,8 +2,6 @@ package audit
 
 import (
 	"testing"
-
-	"github.com/legrch/farol/pkg/envelope"
 )
 
 func TestTheSocketReadsNamesAndNeverTellsThem(t *testing.T) {
@@ -13,7 +11,7 @@ func TestTheSocketReadsNamesAndNeverTellsThem(t *testing.T) {
 	if status, _, _ := call(t, log.Host(), "operation.log.labels", names); status != "ok" {
 		t.Fatal(status)
 	}
-	socket := log.Socket(envelope.Method{})
+	socket := log.Socket(nil)
 	for _, told := range []string{`{"workspaces":[{"id":"ws","label":"Other"}]}`, `{"workspaces":[]}`} {
 		if status, code, _ := call(t, socket, "operation.log.labels", told); status != "refused" || code != "invalid_ingress_request" {
 			t.Fatal(told, status, code)

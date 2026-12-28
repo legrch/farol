@@ -6,13 +6,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/registry"
 )
 
-func agent(phase registry.AgentPhase) *registry.AgentSummary {
-	return &registry.AgentSummary{
-		Presence: registry.Reported, Phase: phase, WorkspaceID: "workspace",
-		Delivery: registry.DeliveryNone, Enforcement: registry.EnforcementNone,
-	}
-}
-
 func TestObserveTakesOneFactAtATime(t *testing.T) {
 	w := opened(t)
 	id := w.admit()
@@ -35,12 +28,6 @@ func TestObserveTakesOneFactAtATime(t *testing.T) {
 	if got := observe(ObserveCommand{Activity: &idle}).Lifecycle; got != registry.Completed {
 		t.Fatal(got)
 	}
-	if got := observe(ObserveCommand{Agent: agent(registry.AgentRunning)}).Agent.Phase; got != registry.AgentRunning {
-		t.Fatal(got)
-	}
-	if got := observe(ObserveCommand{Agent: agent(registry.AgentCancelled)}).Agent.Phase; got != registry.AgentCancelled {
-		t.Fatal(got)
-	}
 	summary := registry.ContextSummary{Presence: registry.Reported, Epoch: 1, Phase: registry.ContextActive}
 	if got := observe(ObserveCommand{Context: &summary}).Context; got != summary {
 		t.Fatal(got)
@@ -61,12 +48,13 @@ func TestObserveTakesOneFactAtATime(t *testing.T) {
 	}
 }
 
-func TestAFactAboutAnAgentTakesNoLease(t *testing.T) {
+func TestAFactTakesNoLease(t *testing.T) {
 	w := opened(t)
 	id := w.admit()
 	held := map[bool]int{}
 	w.disk.during = func() { held[w.lease.holding()]++ }
-	must[*ObserveResult](t)(w.s.Observe(background, ObserveCommand{ID: id, TurnID: w.turnOf(id), Agent: agent(registry.AgentUnknown)}))
+	summary := registry.ContextSummary{Presence: registry.Reported, Epoch: 1, Phase: registry.ContextActive}
+	must[*ObserveResult](t)(w.s.Observe(background, ObserveCommand{ID: id, TurnID: w.turnOf(id), Context: &summary}))
 	if held[true] != 0 || held[false] != 1 {
 		t.Fatal(held)
 	}

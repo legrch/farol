@@ -218,7 +218,6 @@ function build(options: Options = {}) {
       chatGptReadonlyTask: () => false,
       directChatStart: () => false,
       workspaceEdit: () => false,
-      codexAgent: () => false,
       connectorStart: () => false,
       engineRestart: () => false,
       engineDown: () => false,

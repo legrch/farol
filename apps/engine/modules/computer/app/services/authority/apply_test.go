@@ -73,22 +73,22 @@ func TestACommandCarriesWhatItsOwnersSaid(t *testing.T) {
 // has another at the connector's slot, for an approval holds it itself.
 func TestTheFactsOfAFolderCommandAreReadAsItIsMade(t *testing.T) {
 	s, w := open(t)
-	late := func() { w.agent, w.editing, w.busy = true, true, true }
+	late := func() { w.editing, w.busy = true, true }
 	for _, row := range []struct {
 		command    ApplyCommand
 		connecting bool
 	}{{adding(), false}, {verifying(), true}} {
-		w.agent, w.editing, w.busy, w.facts = false, false, false, nil
+		w.editing, w.busy, w.facts = false, false, nil
 		w.on["confirm"] = late
 		if got := asks(t, s, row.command); got.Status != Done {
 			t.Fatal(got.Status, got.Code)
 		}
-		if want := (capability.AuthorityFacts{Agent: true, Editing: true, Connecting: row.connecting}); len(w.facts) != 1 || w.facts[0] != want {
+		if want := (capability.AuthorityFacts{Editing: true, Connecting: row.connecting}); len(w.facts) != 1 || w.facts[0] != want {
 			t.Fatalf("%+v", w.facts)
 		}
 	}
 	// Without anybody at the slot a verification finds it free.
-	w.agent, w.editing, w.busy, w.facts = false, false, false, nil
+	w.editing, w.busy, w.facts = false, false, nil
 	if asks(t, s, verifying()); w.facts[0] != (capability.AuthorityFacts{}) {
 		t.Fatalf("%+v", w.facts)
 	}

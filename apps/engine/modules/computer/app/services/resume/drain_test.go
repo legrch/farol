@@ -150,7 +150,6 @@ func TestWhatBeganWhileTheHoldsWereTakenIsNotStoppedUnder(t *testing.T) {
 		}},
 		"a start under way": {true, func(w *world) { w.set(func() { w.state.Starting = true }) }},
 		"a task":            {false, func(w *world) { w.set(func() { w.facts.Task = true }) }},
-		"an Agent":          {false, func(w *world) { w.set(func() { w.facts.Agent = true }) }},
 		"a folder edit":     {false, func(w *world) { w.set(func() { w.facts.Editing = true }) }},
 		"a pending edit": {false, func(w *world) {
 			w.write(func(d *document.Object) *document.Object {

@@ -6,7 +6,8 @@
 // for a stop left unfinished: three have a new answer, three gained a read of
 // the stop journal. One for a drain over a continuity record that cannot be
 // read: the desktop said a change was in progress, and none is, so it is
-// refused as SETTINGS_UNAVAILABLE.
+// refused as SETTINGS_UNAVAILABLE. Three rows, answered for a working Agent, are
+// not replayed.
 package authority_test
 
 import (
@@ -51,7 +52,7 @@ func id(n string) string { return "00000000-0000-4000-8000-0000000000" + n }
 var buildID = strings.Repeat("a", 64)
 
 type plan struct {
-	Agent, Closed, Running, Starting, Busy, Unresolved, Held, Unconfigured bool
+	Closed, Running, Starting, Busy, Unresolved, Held, Unconfigured bool
 
 	Document, Custody, Continuity, Binding, Mismatch, Closure, Confirmed, Removal, Apply string
 
@@ -140,8 +141,6 @@ func (d *bench) note(event string) error {
 			d.plan.Starting = true
 		case "gone":
 			d.plan.Running = false
-		case "agent":
-			d.plan.Agent = true
 		case "unresolved":
 			d.plan.Unresolved = true
 		case "save":
@@ -201,7 +200,6 @@ func (d *bench) Closed() bool {
 	d.events = append(d.events, "current")
 	return d.plan.Closed || d.plan.Stale > 0 && d.asked >= d.plan.Stale
 }
-func (d *bench) AgentActive() bool { return d.plan.Agent }
 
 // No recorded command asks a folder or a hold of the desktop.
 func (d *bench) Facts() capability.ResumeFacts  { panic("no folder command") }
@@ -464,6 +462,12 @@ func open(t *testing.T, given plan, text string) *bench {
 	return d
 }
 
+// worked reports a row whose answer a working Agent gave. No desktop has one.
+func worked(c row) bool {
+	return c.R == "CODEX_HOST_TASK_IN_PROGRESS" ||
+		slices.ContainsFunc(c.Plan.On, func(hook [2]string) bool { return hook[1] == "agent" })
+}
+
 func TestAuthorityChangeRows(t *testing.T) {
 	texts, replayed := map[string]string{}, 0
 	for _, c := range load(t, "authority-change-cases.json") {
@@ -471,10 +475,13 @@ func TestAuthorityChangeRows(t *testing.T) {
 			texts[name] = c.Text
 			continue
 		}
+		if worked(c) {
+			continue
+		}
 		replayed++
 		t.Run(c.Name, func(t *testing.T) { replay(t, c, texts) })
 	}
-	if replayed < 100 {
+	if replayed < 97 {
 		t.Fatal("rows are missing", replayed)
 	}
 }

@@ -802,17 +802,6 @@
         }
       }
     },
-    "ComputerReadDiagnosticAuthorizationResponse": {
-      "type": "object",
-      "fields": {
-        "request": { "type": "ComputerReadRequest" },
-        "diagnosticBinding": {
-          "type": "string",
-          "minBytes": 64,
-          "maxBytes": 64
-        }
-      }
-    },
     "ComputerCatalogueRequest": {
       "type": "object",
       "fields": {
@@ -6615,16 +6604,6 @@
         }
       }
     },
-    "TaskRegistryAgentReport": {
-      "type": "object",
-      "fields": {
-        "summary": {
-          "type": "TaskRegistryAgent",
-          "optional": true,
-          "description": "Absent clears it."
-        }
-      }
-    },
     "TaskRegistryContextReport": {
       "type": "object",
       "fields": {
@@ -6655,7 +6634,6 @@
           "type": "TaskRegistryConversation",
           "optional": true
         },
-        "agent": { "type": "TaskRegistryAgentReport", "optional": true },
         "context": { "type": "TaskRegistryContextReport", "optional": true }
       }
     },
@@ -8339,7 +8317,6 @@
         "counter": { "type": "decimal" },
         "quit": { "type": "boolean" },
         "update": { "type": "boolean" },
-        "agent": { "type": "boolean" },
         "configuring": { "type": "boolean" },
         "fresh": { "type": "boolean" },
         "resources": { "type": "ComputerDesktopResources", "optional": true }
