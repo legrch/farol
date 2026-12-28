@@ -68,9 +68,7 @@ func committedCurrentFixture(t *testing.T) (stateFixture, journal.Request) {
 			t.Fatal(err)
 		}
 	}
-	if err := f.store.CertifyTransition(ctx, r.OperationID, journal.Committed, transitionProof); err != nil {
-		t.Fatal(err)
-	}
+	certifyTransition(t, f.store, r.OperationID, journal.Committed)
 	return f, r
 }
 

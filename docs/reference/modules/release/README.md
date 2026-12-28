@@ -57,20 +57,10 @@ lifetime of them. The application performs no native execution, filesystem,
 networking or ambient timing. A clock and a timer are injected. The service has
 no background discovery/restart loop; `inbound/rpc/update` is its only transport.
 
-`domain/recovery.go` classifies exact measured physical pairs and process evidence.
-It does not mutate directories, clear journals, replay apply, or issue launch.
-A preparation assessment still requires a durable pre-mutation exit receipt,
-preparation-cleanup transition, confirmed cleanup and archive reverification
-before Ready. A launch-requested phase stays outcome unknown; a completed phase
-only records the launch command returning, not GUI acceptance.
-
-A settled target with its measured predecessor yields `SettledTarget` even
-when original-helper exit is unconfirmed, preserving the accepted runtime's
-startup observation. An interrupted pair requires confirmed helper exit before
-`ExplicitRecovery`. Neither assessment authorizes dispatch.
-See `domain/settled` (what a start concludes) and `docs/installed-update-runtime.md`. The paired domain regression
-and service admission-refusal test keep observation separate from effect authority;
-they do not qualify a native adapter.
+`domain/recovery.go` holds the values of an update operation, its journal and its
+recorded helper. The assessment of measured directory pairs that once stood there
+never had a production caller and was removed on 2026-12-28. What a start
+concludes is `domain/settled`; see `docs/installed-update-runtime.md`.
 
 ## Choice of the update
 
@@ -548,8 +538,7 @@ from the real methods (`release-update-wire.json`, written again with `-record`)
   PID never settles, whatever start it shows; absence alone without a recorded
   helper proves nothing. Unknown and permission errors remain blocked.
 
-`domain/testdata/recovery.json` contains symbolic, independent crash vectors;
-the tests of `app/services/update` use a scripted desktop. Neither supplies native
+The tests of `app/services/update` use a scripted desktop. They supply no native
 filesystem/process, package, GitHub, provider or installed acceptance evidence.
 Restore-intent clearing, rejected-target inode receipts, durable journal publication
 and current-alpha physical state migration remain native parity work after handoff.
@@ -595,10 +584,8 @@ See the [native boundary](native.md) and [first-install/adoption contract](adopt
 | `src/modules/release/app/github-release.ts` + domain release policy | The app uses `domain/selection`; this file looks up the manifest of the running release for its adoption, reads kept manifests and judges a package. It leaves with adoption and the supervised route.                                                                                                                                                                                                                                                                         |
 
 Preparation's policy doubles correspond to existing
-`tests/unit/installed-updater.test.ts` intentions; its symbolic crash vectors
-retain journal phase names without defining a new persisted record format.
-`domain/recovery.go` is a conservative common subset, not full helper/runtime
-parity: restore-intent clearing and rejected-target inode evidence remain gated.
+`tests/unit/installed-updater.test.ts` intentions.
+Restore-intent clearing and rejected-target inode evidence remain gated.
 
 ## Transitional checks
 

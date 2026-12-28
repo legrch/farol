@@ -573,10 +573,6 @@ func (f *compositionFixture) physical(t *testing.T, repo *journal.Repo, phase st
 	if view == nil || view.Value == nil || *view.Value != value || len(view.Revision) != 64 || !reflect.DeepEqual(view, helper) {
 		t.Fatal("generic/helper physical value or revision differs")
 	}
-	// A phase/revision readback supplies no missing recovery observation.
-	if release.Assess(release.Observation{Operation: value.Operation, Journal: &value}).Kind != release.Unresolved {
-		t.Fatal("journal readback invented recovery acceptance")
-	}
 	return view
 }
 func (f *compositionFixture) borrowed(t *testing.T) {

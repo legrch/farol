@@ -116,15 +116,6 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
       '"/bin/ps"',
       "legacy-system-tool",
     ),
-    // Volume identity observation for the native workspace anchor.
-    launch(
-      "computer.workspace-volume-identity",
-      "apps/engine/modules/computer/infra/lease/anchor_darwin.go",
-      "darwinOperations.metadata",
-      "go.CommandContext",
-      '"/usr/sbin/diskutil"',
-      "legacy-system-tool",
-    ),
     launch(
       "task.codex-signature",
       "apps/engine/modules/task/infra/clients/signature/signature_darwin.go",

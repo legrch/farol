@@ -2745,7 +2745,8 @@ describe("ADR-0002 migration rules", () => {
         "package turn\ntype Cause struct{ err error }\nfunc (c *Cause) Unwrap() error { return c.err }\n",
       [`${service}/policy.go`]: behavior,
       [`${service}/policy_test.go`]: "package turn\n",
-      "apps/engine/cmd/farol/main.go": "package main\nfunc main() { run() }\n",
+      "apps/engine/cmd/launcher/main.go":
+        "package main\nfunc main() { run() }\n",
     };
     expect(reportsOf(declarations, "GO_TEST_MISSING")).toEqual([]);
     const behaviors = {
@@ -4026,6 +4027,112 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
     ],
   ])("GO_CONTRACT_SERVICE allows %s", (_name, imported, body) => {
     expect(contractFindings(imported, body)).toEqual([]);
+  });
+
+  describe("GO_UNREACHED_PACKAGE", () => {
+    const command = {
+      "apps/engine/cmd/farol/main.go": `package main\nimport _ "${prefix}apps/engine/boot"\nfunc main() {}\n`,
+    };
+    const boot = (name: string, target: string, tag = "") => ({
+      [`apps/engine/boot/${name}`]: `${tag && `//go:build ${tag}\n\n`}package boot\nimport _ "${prefix}${target}"\n`,
+    });
+    const kit = (name: string) => ({
+      [`pkg/${name}/${name}.go`]: `package ${name}\n`,
+    });
+    const unreached = (files: Record<string, string>) =>
+      check({ ...command, ...files }).report.violations.filter(({ code }) =>
+        code.startsWith("GO_UNREACHED_"),
+      );
+
+    it.each([
+      ["any platform", "boot.go", ""],
+      ["darwin only, by file name", "boot_darwin.go", ""],
+      ["linux only, by build tag", "boot.go", "linux && gc || linux"],
+      ["the packaged build, which has no cgo", "boot.go", "!cgo"],
+      ["the oldest level of a processor", "boot.go", "arm64.v8.0 || amd64.v1"],
+      ["the release of go.mod", "boot.go", "go1.27 && !go1.28"],
+    ])("allows a package that a command imports on %s", (_name, file, tag) => {
+      expect(
+        unreached({ ...boot(file, "pkg/clock", tag), ...kit("clock") }),
+      ).toEqual([]);
+    });
+
+    it("takes a directive from the header alone, and none from a block comment", () => {
+      const file = (head: string) => ({
+        "apps/engine/boot/boot.go": `${head}package boot\nimport _ "${prefix}pkg/clock"\n`,
+        ...kit("clock"),
+      });
+      for (const head of [
+        "/*\n//go:build windows\n*/\n",
+        "/*\npackage old\n*/\n//go:build linux\n\n",
+        "// Not a directive: //go:build windows\n\n",
+      ])
+        expect(unreached(file(head)), head).toEqual([]);
+      expect(
+        unreached(file("/* A note. */\n\n//go:build windows\n\n")).map(
+          (found) => found.file,
+        ),
+      ).toContain("pkg/clock");
+    });
+
+    it.each([
+      ["nothing imports", {}],
+      ["only a build with cgo imports", boot("cgo.go", "pkg/clock", "cgo")],
+      [
+        "only a later toolchain or processor imports",
+        boot("later.go", "pkg/clock", "go1.28 || arm64.v9.0 || amd64.v3"),
+      ],
+      ["only a test imports", { "apps/engine/boot/boot_test.go": source() }],
+      [
+        "only a build for another system imports",
+        boot("other.go", "pkg/clock", "!darwin && !linux"),
+      ],
+      [
+        "only a build with a custom tag imports",
+        boot("native.go", "pkg/clock", "darwin && farol_native_process"),
+      ],
+      [
+        "only another unreached package imports",
+        {
+          "pkg/lock/lock.go": `package lock\nimport _ "${prefix}pkg/clock"\n`,
+        },
+      ],
+    ])("refuses a package that %s", (_name, files) => {
+      const found = unreached({
+        ...boot("boot.go", "pkg/trace"),
+        ...kit("trace"),
+        ...kit("clock"),
+        ...files,
+      });
+      expect(found).toContainEqual(
+        expect.objectContaining({
+          code: "GO_UNREACHED_PACKAGE",
+          file: "pkg/clock",
+        }),
+      );
+      expect(found.map(({ file }) => file)).not.toContain("pkg/trace");
+    });
+
+    it("refuses a module package too, and an exception a command has outgrown", () => {
+      const turnDomain = "apps/engine/modules/chat/domain/turn";
+      expect(
+        unreached({
+          ...boot("boot.go", "pkg/fake"),
+          ...kit("fake"),
+          [`${turnDomain}/turn.go`]: "package turn\n",
+        }).map(({ code, file }) => [code, file]),
+      ).toEqual([
+        ["GO_UNREACHED_PACKAGE", turnDomain],
+        ["GO_UNREACHED_EXCEPTION", "pkg/fake"],
+      ]);
+      expect(
+        unreached({
+          ...boot("boot.go", "pkg/clock"),
+          ...kit("clock"),
+          ...kit("fake"),
+        }),
+      ).toEqual([]);
+    });
   });
 
   it("GO_CONTRACT_SERVICE reads contracts only", () => {

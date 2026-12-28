@@ -1,5 +1,10 @@
 # Bounded ChatGPT plan inference
 
+> Historical. This slice (the service, the domain, the ports and the Responses adapter) was imported by no command when it was removed on
+> 2026-12-28; it remains in Git history. The text below describes it as it was.
+> The Chat journal still reads, checks and keeps a plan operation that an earlier
+> version may have recorded.
+
 This source-only slice composes the Chat-owned inference service with the public
 Responses adapter and the existing private account-approval grant. Controlled
 tests perform a selected-text summary through the production request builder and

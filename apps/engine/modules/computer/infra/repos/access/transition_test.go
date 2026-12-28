@@ -59,15 +59,60 @@ func TestContinuityUnknownBeforeFirstIntentCannotDispatchLater(t *testing.T) {
 		t.Fatal("poisoned owner retried uncertain intent")
 	}
 }
+
+// storeTransitions installs a journal as an earlier version wrote it. No
+// production code certifies or links a transition; the Store still reads both.
+func storeTransitions(t *testing.T, s *Store, next transition.Journal, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := encodeJournal(s.binding, next)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.journalPresent {
+		err = s.disk.updateJournal(raw, s.journalDigest)
+	} else {
+		err = s.disk.beginJournal(raw)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.journal, s.journalDigest, s.journalPresent = next, digest(raw), true
+}
+
+func certifyTransition(t *testing.T, s *Store, id string, kind transition.Phase) {
+	t.Helper()
+	next, err := s.journal.Certify(id, kind, transitionProof)
+	storeTransitions(t, s, next, err)
+}
+
+// linkTransition stores the child that names a finished Stop as its parent.
+func linkTransition(t *testing.T, s *Store, child transition.Request, parentID string) transition.AdmissionLink {
+	t.Helper()
+	parent, found := s.stops.Find(parentID)
+	if !found {
+		t.Fatal("no such Stop", parentID)
+	}
+	link := transition.AdmissionLink{
+		ParentOperationID: parentID, CertificateDigest: strings.Repeat("9", 64),
+		Mode: parent.Request.ChildMode, ChildIntentDigest: parent.Request.ChildIntentDigest,
+		FullRequestDigest: child.RequestDigest, SettingsRevision: parent.SettingsAck.Revision,
+		SettingsGeneration: parent.SettingsAck.ComputerGeneration, SettingsDigest: parent.SettingsAck.DocumentDigest,
+	}
+	next, err := s.journal.BeginLinked(child, link)
+	storeTransitions(t, s, next, err)
+	return link
+}
+
 func TestContinuityKnownRefusalDoesNotRenewAnyApproval(t *testing.T) {
 	f := fixtureState(t)
 	ctx := context.Background()
 	if _, _, e := f.store.BeginTransition(ctx, transitionIntent); e != nil {
 		t.Fatal(e)
 	}
-	if e := f.store.CertifyTransition(ctx, transitionIntent.OperationID, transition.Refused, transitionProof); e != nil {
-		t.Fatal(e)
-	}
+	certifyTransition(t, f.store, transitionIntent.OperationID, transition.Refused)
 	if s, e := f.store.TransitionStatus(ctx); e != nil || s.Restricted {
 		t.Fatal("known refusal held fence", e)
 	}
@@ -91,9 +136,7 @@ func TestContinuityCommittedCertificateStillCannotActivateStore(t *testing.T) {
 			t.Fatal(phase, err)
 		}
 	}
-	if err := f.store.CertifyTransition(ctx, r.OperationID, transition.Committed, transitionProof); err != nil {
-		t.Fatal(err)
-	}
+	certifyTransition(t, f.store, r.OperationID, transition.Committed)
 	if _, err := f.store.Status(ctx); err == nil {
 		t.Fatal("logical certificate activated old persisted approval")
 	}

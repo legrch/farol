@@ -491,7 +491,7 @@ func TestDirectoryEntryLimit(t *testing.T) {
 	}
 	f := open(t, p)
 	raw(t, f, func(fd int) {
-		got, e := list(context.Background(), fd, maxEntries)
+		got, e := listOwned(context.Background(), fd, maxEntries, cleanup{})
 		must(t, e)
 		if len(got) != maxEntries {
 			t.Fatal(len(got))
@@ -501,9 +501,12 @@ func TestDirectoryEntryLimit(t *testing.T) {
 	defer cancel()
 	timer := time.AfterFunc(time.Millisecond, cancel)
 	defer timer.Stop()
-	raw(t, f, func(fd int) { _, e := list(ctx, fd, maxEntries); code(t, e, CodeCanceled) })
+	raw(t, f, func(fd int) { _, e := listOwned(ctx, fd, maxEntries, cleanup{}); code(t, e, CodeCanceled) })
 	write(t, p+"/extra", nil, 0600)
-	raw(t, f, func(fd int) { _, e := list(context.Background(), fd, maxEntries); code(t, e, CodeLimit) })
+	raw(t, f, func(fd int) {
+		_, e := listOwned(context.Background(), fd, maxEntries, cleanup{})
+		code(t, e, CodeLimit)
+	})
 }
 
 func TestCancellationDuringLargeRead(t *testing.T) {

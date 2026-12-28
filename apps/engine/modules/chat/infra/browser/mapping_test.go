@@ -76,7 +76,6 @@ func TestEveryBrowserValueMapsFieldForField(t *testing.T) {
 	mapped(t, bindingFromPort)
 	mapped(t, bindingToPort)
 	mapped(t, resolutionFromPort)
-	mapped(t, resolutionToPort)
 	mapped(t, verificationFromPort)
 	mapped(t, verificationToPort)
 	mapped(t, targetFromPort)

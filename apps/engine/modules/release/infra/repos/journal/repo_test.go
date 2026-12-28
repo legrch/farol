@@ -281,10 +281,6 @@ func TestUnknownSurvivesAliasesReadAndClose(t *testing.T) {
 				if physical.Value == nil || physical.Value.Phase != "launch_requested" {
 					t.Fatal("lost ACK removed persisted intent")
 				}
-				assessment := release.Assess(release.Observation{Operation: f.operation, Journal: physical.Value})
-				if assessment.Kind != release.Unresolved {
-					t.Fatal("readback invented acceptance")
-				}
 			} else if physical.Value != nil {
 				t.Fatal("temporary creation fabricated journal")
 			}
