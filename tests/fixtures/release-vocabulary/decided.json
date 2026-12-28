@@ -286,6 +286,19 @@
     {
       "why": "The answer about one edit (domain/mutation/outcome.go) lives in memory: no codec writes it, and the record keeps its own phase.",
       "added": ["Phase", "Publication", "durable", "memory_only"]
+    },
+    {
+      "why": "Members of the verification's state and its receipts and of the receipt of a close, which the session holds in memory and answers (domain/connector). No codec writes them.",
+      "added": [
+        "CallIDSHA256",
+        "CatalogueReceipt",
+        "CheckID",
+        "EntryCount",
+        "ReceiptSHA256",
+        "Recovery",
+        "Truncated",
+        "WorkspaceCount"
+      ]
     }
   ],
   "computer-access": [
@@ -524,6 +537,20 @@
     {
       "why": "A member of a refusal in memory, answered to the caller. No codec writes it.",
       "added": ["Excluded"]
+    },
+    {
+      "why": "Members of the verification's state and its receipts and of the receipt of a close, which the session holds in memory and answers (domain/connector). No codec writes them.",
+      "added": [
+        "CallIDSHA256",
+        "CatalogueReceipt",
+        "CheckID",
+        "EntryCount",
+        "Receipt",
+        "ReceiptSHA256",
+        "Recovery",
+        "Truncated",
+        "WorkspaceCount"
+      ]
     }
   ],
   "config": [

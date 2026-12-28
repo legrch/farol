@@ -81,6 +81,29 @@ func TestComputerRenewalMissingOwnerApprovalVerificationIsKnownPreWriteRefusal(t
 	}
 }
 
+// The renewal of a verification was stored and could not be read back: its
+// classified cause does not make the call a known refusal.
+func TestComputerRenewalUnconfirmedByItsReadbackIsNoRefusal(t *testing.T) {
+	s, store, _, _ := renewalFixture(t, true)
+	store.clock.now = store.approval.ExpiresAt.Add(time.Millisecond)
+	observed := &renewedThenUnread{renewalStoreFixture: store}
+	s.root.store = observed
+	out, err := verificationInvoke(t, connectorEndpointOf(t, s).methods["computer.connector.verify"], wire.ComputerConnectorVerify{Challenge: "visible-challenge", WorkspaceId: "work", CallId: "original-unread-renewal"})
+	if out != nil || err == nil || store.updates != 1 || !s.root.rootState().Unknown() {
+		t.Fatalf("an unconfirmed renewal was told as a refusal: %+v %v", out, err)
+	}
+}
+
+// renewedThenUnread refuses the approval's reads once a renewal was stored.
+type renewedThenUnread struct{ *renewalStoreFixture }
+
+func (s *renewedThenUnread) WithOwnerApproval(ctx context.Context, inspect func(accessrepo.Status, *authority.Approval) error) error {
+	if s.updates > 0 {
+		return workspacect.StoreUnavailable()
+	}
+	return s.renewalStoreFixture.WithOwnerApproval(ctx, inspect)
+}
+
 func (s *renewalStoreFixture) UpdateApproval(ctx context.Context, revision uint64, a authority.Approval) error {
 	return s.updateApproval(ctx, revision, a, func(publish func() error) error { return publish() })
 }

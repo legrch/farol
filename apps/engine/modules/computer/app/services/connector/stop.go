@@ -25,18 +25,6 @@ type StopNativeBoot interface {
 	Current(context.Context) (string, error)
 }
 
-type StopConnectorBinding struct {
-	BuildID, BackendGeneration, RuntimeID, ConnectorGeneration string
-}
-
-// StopConnectorEvidence is the current Go endpoint owner. It retains the
-// original successful Close operation+digest independently of any TS result.
-// These reads never dispatch or retry a connector operation.
-type StopConnectorEvidence interface {
-	CurrentStopBinding(context.Context) (StopConnectorBinding, error)
-	VerifyOriginalClose(context.Context, string, string, string, string, string) error
-}
-
 type StopScope struct {
 	ProfileID, OwnerID, ComputerID, BackendGeneration, HostLifetimeID string
 }
@@ -44,11 +32,11 @@ type StopScope struct {
 type OriginalStopOwner struct {
 	store     StopPrerequisiteStore
 	boot      StopNativeBoot
-	connector StopConnectorEvidence
+	connector capability.StopConnectorEvidence
 	scope     StopScope
 }
 
-func NewOriginalStopOwner(store StopPrerequisiteStore, boot StopNativeBoot, connector StopConnectorEvidence, scope StopScope) *OriginalStopOwner {
+func NewOriginalStopOwner(store StopPrerequisiteStore, boot StopNativeBoot, connector capability.StopConnectorEvidence, scope StopScope) *OriginalStopOwner {
 	return &OriginalStopOwner{store: store, boot: boot, connector: connector, scope: scope}
 }
 

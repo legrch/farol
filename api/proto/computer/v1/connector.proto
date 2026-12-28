@@ -1,0 +1,134 @@
+syntax = "proto3";
+
+package farol.computer.v1;
+
+import "computer/v1/connection.proto";
+import "computer/v1/mutation.proto";
+import "computer/v1/tunnel.proto";
+import "method/v1/name.proto";
+
+option go_package = "github.com/legrch/farol/gen/computer/v1;computerv1";
+
+// The session of the one open connector slot. The desktop's own pipe observes the
+// health, the polling and the verification of whatever slot is current; the socket
+// of a slot verifies and observes that very slot, and no other. No method opens or
+// closes a slot. A verification and its observation may renew the approval, as any
+// use of it does where the owner's consent allows that: no method widens what is
+// approved.
+//
+// api/desktop/v1/schema.json decides which bodies are admitted. A message has
+// the name of its shape there, without "Computer", and the same JSON fields. The
+// request of the health keeps its whole name, by which the desktop numbers its
+// calls.
+//
+// Every method is a read for the desktop. Each waits for the slot's admission,
+// so none is served beside the other calls.
+service ConnectorService {
+  // Judges the health the desktop read of its tunnel client. An owner's Stop is
+  // told of a slot that is closed by it.
+  rpc Health(ComputerConnectorHealthRequest) returns (ConnectorHealthState) {
+    option (farol.method.v1.outer_name) = "computer.connector.health";
+  }
+  // Judges the client's own poll counters.
+  rpc Polling(ConnectorPollingRequest) returns (ConnectorPollingState) {
+    option (farol.method.v1.outer_name) = "computer.connector.polling";
+  }
+  // Answers the slot's challenge over one approved folder. The same challenge is
+  // answered again with the receipt it has, without another look at the folder.
+  rpc Verify(ConnectorVerify) returns (ConnectorVerificationState) {
+    option (farol.method.v1.outer_name) = "computer.connector.verify";
+  }
+  // Answers the slot's challenge where no folder is approved.
+  rpc VerifyCatalogue(ConnectorCatalogueVerify) returns (ConnectorVerificationState) {
+    option (farol.method.v1.outer_name) = "computer.connector.catalogueverify";
+  }
+  // Answers what is verified. The slot's own socket thereby acknowledges the
+  // armed status check.
+  rpc ObserveVerification(ConnectorVerificationQuery) returns (ConnectorVerificationState) {
+    option (farol.method.v1.outer_name) = "computer.connector.verification";
+  }
+}
+
+message ComputerConnectorHealthRequest {
+  ConnectorBinding binding = 1;
+  string expected_instance_id = 2;
+  // Absent where the read gave none.
+  ConnectorHealthSnapshot snapshot = 3;
+}
+
+// A presentation of the health. It is no permission to retry.
+message ConnectorHealthState {
+  ConnectorBinding binding = 1;
+  string expected_instance_id = 2;
+  // The time of the judged snapshot.
+  optional uint64 sample_at_millis = 3;
+  string state = 4;
+  string reason = 5;
+  bool local_ready = 6;
+  optional uint64 observed_at_millis = 7;
+  optional uint64 valid_until_millis = 8;
+  optional uint64 last_poll_success_millis = 9;
+  optional uint64 last_response_accepted_millis = 10;
+  optional uint64 next_retry_millis = 11;
+}
+
+message ConnectorPollingRequest {
+  ConnectorBinding binding = 1;
+  ConnectorPollingSamples samples = 2;
+}
+
+message ConnectorPollingState {
+  ConnectorBinding binding = 1;
+  string state = 2;
+  uint64 observed_at_millis = 3;
+  optional uint64 cycles = 4;
+  optional uint64 errors = 5;
+  optional uint64 age_seconds = 6;
+}
+
+message ConnectorVerify {
+  string challenge = 1;
+  string workspace_id = 2;
+  string call_id = 3;
+}
+
+message ConnectorCatalogueVerify {
+  string challenge = 1;
+  string call_id = 2;
+}
+
+message ConnectorVerificationQuery {
+  ConnectorBinding binding = 1;
+  // The status check whose acknowledgement is asked for.
+  optional string check_id = 2;
+}
+
+// The answered challenge over one folder. It names no file.
+message ConnectorVerificationReceipt {
+  ConnectorBinding binding = 1;
+  ConnectorExecution execution = 2;
+  string challenge_sha256 = 3;
+  string workspace_id = 4;
+  string call_id_sha256 = 5;
+  uint32 entry_count = 6;
+  bool truncated = 7;
+}
+
+// The answered challenge without a folder. It proves no file access.
+message ConnectorCatalogueVerificationReceipt {
+  ConnectorBinding binding = 1;
+  ConnectorExecution execution = 2;
+  string challenge_sha256 = 3;
+  string call_id_sha256 = 4;
+  uint32 workspace_count = 5;
+}
+
+// At most one receipt, with the digest of its bytes.
+message ConnectorVerificationState {
+  ConnectorBinding binding = 1;
+  // The status check this observation acknowledged; an earlier one is not told.
+  optional string check_id = 2;
+  ConnectorVerificationReceipt receipt = 3;
+  optional string receipt_sha256 = 4;
+  ConnectorCatalogueVerificationReceipt catalogue_receipt = 5;
+}

@@ -175,9 +175,9 @@ func (r removed) Remove(ctx context.Context, parentID, effectID string) (journal
 // evidence is the connector owner that retained the close.
 type evidence struct{ running *bench }
 
-func (e evidence) CurrentStopBinding(context.Context) (connectors.StopConnectorBinding, error) {
+func (e evidence) CurrentStopBinding(context.Context) (capability.StopConnectorBinding, error) {
 	binding, _ := e.running.Binding()
-	return connectors.StopConnectorBinding{BuildID: binding.BuildID, BackendGeneration: binding.BackendGeneration,
+	return capability.StopConnectorBinding{BuildID: binding.BuildID, BackendGeneration: binding.BackendGeneration,
 		RuntimeID: binding.RuntimeID, ConnectorGeneration: binding.ConnectorGeneration}, nil
 }
 

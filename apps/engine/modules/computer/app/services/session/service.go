@@ -66,6 +66,8 @@ type Dependencies[A any] struct {
 	// a nil port refuses the operation that needs it.
 	Checks   repo.CheckStore
 	Verifier capability.ConnectorVerifier[A]
+	// Digests makes the digests of the evidence the Service holds.
+	Digests capability.ConnectorDigester
 }
 
 // Service is the only writer of the connector slot state.
@@ -89,6 +91,7 @@ type Service[A any] struct {
 	observer     client.ConnectorObserver[A]
 	checks       repo.CheckStore
 	verifier     capability.ConnectorVerifier[A]
+	digests      capability.ConnectorDigester
 
 	current           *Slot[A]
 	recentOpens       []time.Time // claimed Open attempts inside OpenWindow
@@ -108,13 +111,13 @@ var ErrDependencies = errors.New("session: missing dependency")
 // New returns the Service over its ports.
 func New[A any](d Dependencies[A]) (*Service[A], error) {
 	if d.Lifetime == nil || d.Cancel == nil || d.Admission == nil || d.Clock == nil || d.Timers == nil || d.Root == nil || d.Unavailable == nil ||
-		d.Settings == nil || d.Gate == nil || d.Home == nil || d.IDs == nil || d.Codec == nil || d.Parts == nil || d.Journal == nil || d.Observer == nil {
+		d.Settings == nil || d.Gate == nil || d.Home == nil || d.IDs == nil || d.Codec == nil || d.Parts == nil || d.Journal == nil || d.Observer == nil || d.Digests == nil {
 		return nil, ErrDependencies
 	}
 	return &Service[A]{lifetime: d.Lifetime, cancel: d.Cancel, admission: d.Admission, clock: d.Clock, timers: d.Timers, root: d.Root,
 		originalStop: d.OriginalStop, restriction: d.Restriction, unavailable: d.Unavailable, settings: d.Settings, gate: d.Gate,
 		home: d.Home, ids: d.IDs, codec: d.Codec, parts: d.Parts, journal: d.Journal, observer: d.Observer,
-		checks: d.Checks, verifier: d.Verifier}, nil
+		checks: d.Checks, verifier: d.Verifier, digests: d.Digests}, nil
 }
 
 // enter takes the one admission. A nil or ended context, or one that ends

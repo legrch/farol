@@ -22,6 +22,7 @@ import (
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
+	sessionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/command/launch"
 	connectionct "github.com/legrch/farol/apps/engine/modules/computer/contracts/connection"
 	publicationct "github.com/legrch/farol/apps/engine/modules/computer/contracts/publication"
@@ -152,7 +153,7 @@ func (a *computerArea) connector() (*connectordesktop.Connector, error) {
 func (a *computerArea) stopOwner() *connectorsvc.OriginalStopOwner {
 	return a.stops.Get(func() *connectorsvc.OriginalStopOwner {
 		return connectorsvc.NewOriginalStopOwner(
-			a.owned.store, nativeboot.New(), a.owned.connector,
+			a.owned.store, nativeboot.New(), sessionsvc.Stops{Sessions: a.owned.connector.Sessions()},
 			connectorsvc.StopScope{ProfileID: a.launch.Profile.ProfileID, OwnerID: a.launch.OwnerID,
 				ComputerID: a.launch.ComputerID, BackendGeneration: a.peer.BackendGeneration,
 				HostLifetimeID: a.launch.HostLifetimeID},
@@ -166,7 +167,7 @@ func (a *computerArea) stopOwner() *connectorsvc.OriginalStopOwner {
 func (a *computerArea) checkOwner() *connectorsvc.ConnectionCheckOwner {
 	return a.checks.Get(func() *connectorsvc.ConnectionCheckOwner {
 		return connectorsvc.NewConnectionCheckOwner(
-			a.owned.store, a.owned.connector, connectordesktop.Digest{}, connectorsvc.ConnectionCheckScope{
+			a.owned.store, sessionsvc.Checks{Sessions: a.owned.connector.Sessions()}, connectordesktop.Digest{}, connectorsvc.ConnectionCheckScope{
 				ProfileID: a.launch.Profile.ProfileID, OwnerID: a.launch.OwnerID,
 				ComputerID: a.launch.ComputerID,
 			},

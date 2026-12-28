@@ -37,6 +37,16 @@ func (b Borrowed) Known() (connector.Publication, authority.Approval, bool) {
 	return known.Publication, known.Approval, true
 }
 
+// Acknowledged answers the publication in force at one Computer generation, for
+// an open: a look, which the session's own lease checks again.
+func (b Borrowed) Acknowledged(ctx context.Context, generation uint64) (connector.Publication, error) {
+	found, err := b.s.Published(ctx, PublishedQuery{Generation: generation})
+	if err != nil {
+		return connector.Publication{}, err
+	}
+	return found.Publication, nil
+}
+
 // Unknown is read with the root state gate held.
 func (b Borrowed) Unknown() bool { return b.held(HeldQuery{State: true}).Unknown }
 

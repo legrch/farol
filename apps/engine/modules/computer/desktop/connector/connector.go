@@ -52,6 +52,9 @@ type Dependencies struct {
 	Reads func(*Slot) (map[string]envelope.Method, *domain.CodexRead, error)
 	// Typed are the calls of a slot's socket that the typed contract serves.
 	Typed Typed
+	// Verifies serves the verification of one slot on the slot's own socket, over
+	// the session that owns the slot.
+	Verifies func(*session.Service[*Parts], session.SlotHandle) (map[string]envelope.Method, error)
 	// Mutations serves the writes of one slot over the typed contract, over the
 	// operations, the slot and its check; nil offers none.
 	Mutations func(func() *mutationsvc.Connector, capability.Slot, func(context.Context, domain.Execution) error) (map[string]envelope.Method, error)
@@ -74,14 +77,14 @@ type Dependencies struct {
 	Observe func(processsvc.Seal) (processsvc.ObservationWorkspace, error)
 	// ValidRoot accepts a lifecycle root.
 	ValidRoot func(string) bool
+	// Digests makes the digests of the session's evidence.
+	Digests capability.ConnectorDigester
 }
 
 // Connector implements the ports of the one connector session of a backend
 // lifetime over one root. The session service is the only writer of the slot.
 type Connector struct {
 	Dependencies
-	Host
-	Checks
 	// Service is the session of the one slot.
 	Service    *session.Service[*Parts]
 	auditSlots chan struct{}
@@ -91,7 +94,7 @@ type Connector struct {
 // Restriction refuses the Close that needs it.
 func New(ctx context.Context, d Dependencies) (*Connector, error) {
 	if ctx == nil || ctx.Err() != nil || d.Publications == nil || d.Claims == nil || d.Identify == nil || d.Native == nil ||
-		d.Status == nil || d.Authority == nil || d.Writer == nil || d.Shell == nil || d.Journal == nil || d.Clock == nil || d.Dial == nil || d.Observe == nil || d.ValidRoot == nil {
+		d.Status == nil || d.Authority == nil || d.Writer == nil || d.Shell == nil || d.Journal == nil || d.Clock == nil || d.Dial == nil || d.Observe == nil || d.ValidRoot == nil || d.Verifies == nil {
 		return nil, workspacect.StoreUnavailable()
 	}
 	d.Lifetime, d.Cancel = context.WithCancel(ctx)
@@ -99,12 +102,11 @@ func New(ctx context.Context, d Dependencies) (*Connector, error) {
 	var err error
 	c.Service, err = session.New(session.Dependencies[*Parts]{Lifetime: d.Lifetime, Cancel: d.Cancel, Admission: d.Admission, Clock: d.Clock,
 		Timers: systemclock.System{}, Root: c, OriginalStop: d.OriginalStop, Restriction: d.Restriction, Unavailable: workspacect.StoreUnavailable,
-		Settings: c, Gate: Gate{Publications: d.Publications}, Home: c, IDs: IDs{}, Codec: Codec{LifecycleRoot: d.ValidRoot}, Parts: c, Journal: c, Observer: c, Checks: c, Verifier: c})
+		Settings: c, Gate: Gate{Publications: d.Publications}, Home: c, IDs: IDs{}, Codec: Codec{LifecycleRoot: d.ValidRoot}, Parts: c, Journal: c, Observer: c, Checks: c, Verifier: c, Digests: d.Digests})
 	if err != nil {
 		d.Cancel()
 		return nil, workspacect.StoreUnavailable()
 	}
-	c.Host, c.Checks = Host{Sessions: c.Service, Home: c}, Checks{Sessions: c.Service}
 	return c, nil
 }
 
@@ -196,16 +198,17 @@ func (c *Connector) Stopped(closed error) {
 	}
 }
 
-// sessionMethods are the connector session methods over this connector's
-// operations.
-func (c *Connector) sessionMethods() Session {
-	return Session{Health: c.Service.Health, Polling: c.Service.Polling,
-		Verify: c.Service.Verify, ObserveVerification: c.Service.ObserveVerification}
+// Sessions is the owner of the one slot, nil where the launch has no connector.
+func (c *Connector) Sessions() *session.Service[*Parts] {
+	if c == nil {
+		return nil
+	}
+	return c.Service
 }
 
-// Methods merges the host-pipe methods of the session and the operations log.
+// Methods are the host-pipe methods of the operations log.
 func (c *Connector) Methods() map[string]envelope.Method {
-	methods := c.sessionMethods().Methods()
+	methods := map[string]envelope.Method{}
 	if c.Log != nil {
 		maps.Copy(methods, c.Log.Host())
 	}

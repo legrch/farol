@@ -12,7 +12,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -48,7 +47,6 @@ type verifierDouble struct {
 	discloseErr error
 	refreshErr  error
 	inspectErr  error
-	digestErr   error
 	inspected   *capability.VerificationInspected
 }
 
@@ -68,46 +66,57 @@ func (v *verifierDouble) InspectVerification(_ context.Context, a parts, lease c
 	return &capability.VerificationInspected{WorkspaceID: in.WorkspaceID, CallID: in.CallID}, nil
 }
 
-type leaseDouble struct{ binding peer.TaskBinding }
+// leaseDouble is a lease the verifier admitted for the attachment name.
+type leaseDouble struct {
+	binding  peer.TaskBinding
+	name     string
+	verifier *verifierDouble
+}
 
 func (l leaseDouble) Binding() peer.TaskBinding { return l.binding }
 
-// WithSnapshot is never read by the service; the slot's edge reads through it.
-func (l leaseDouble) WithSnapshot(context.Context, string, func(port.AccessSnapshot) error) error {
-	return errors.New("the service read the lease")
+// WithSnapshot is read once for each final disclosure.
+func (l leaseDouble) WithSnapshot(_ context.Context, participant string, inspect func(port.AccessSnapshot) error) error {
+	l.verifier.calls.add("disclose %s %s held=%v", l.name, participant, held(l.verifier.admission))
+	if l.verifier.discloseErr != nil {
+		return l.verifier.discloseErr
+	}
+	return inspect(port.AccessSnapshot{})
 }
-
-// disclosureDouble is a disclosed state; an observation keeps it unchanged.
-type disclosureDouble string
-
-func (d disclosureDouble) Observed(*string) client.VerificationDisclosure { return d }
 
 func (v *verifierDouble) AdmitVerification(_ context.Context, a parts, catalogue bool) (capability.VerificationLease, error) {
 	v.calls.add("admit %s catalogue=%v held=%v", a.name, catalogue, held(v.admission))
 	if v.admitErr != nil {
 		return nil, v.admitErr
 	}
-	return leaseDouble{binding: peer.TaskBinding{ParticipantID: "participant", TurnID: "turn"}}, nil
+	return leaseDouble{binding: peer.TaskBinding{ParticipantID: "participant", TurnID: "turn"}, name: a.name, verifier: v}, nil
 }
 
-func (v *verifierDouble) Disclose(_ context.Context, a parts, lease capability.VerificationLease, binding connector.Binding, e connector.Execution) (client.VerificationDisclosure, error) {
-	v.calls.add("disclose %s %s %s held=%v", a.name, lease.Binding().TurnID, binding.RuntimeID, held(v.admission))
-	if v.discloseErr != nil {
-		return nil, v.discloseErr
-	}
-	return disclosureDouble("state of " + binding.RuntimeID + " " + e.TurnID), nil
-}
+// digesterDouble digests a value as it stands, so a test names the digest of
+// the evidence it holds and any other differs.
+type digesterDouble struct{ err error }
 
-// ProofDigest digests the proof as it stands, so a test names the digest of
-// the proof it holds and any other proof differs.
-func (v *verifierDouble) ProofDigest(proof capability.ConnectorVerification) (string, error) {
-	if v.digestErr != nil {
-		return "", v.digestErr
+func (d *digesterDouble) of(value any) (string, error) {
+	if d.err != nil {
+		return "", d.err
 	}
-	raw, err := json.Marshal(proof)
+	raw, err := json.Marshal(value)
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:]), err
 }
+
+func (d *digesterDouble) ReceiptDigest(r connector.VerificationReceipt) (string, error) {
+	return d.of(r)
+}
+func (d *digesterDouble) CatalogueReceiptDigest(r connector.CatalogueReceipt) (string, error) {
+	return d.of(r)
+}
+func (d *digesterDouble) ProofDigest(proof capability.ConnectorVerification) (string, error) {
+	return d.of(proof)
+}
+
+// checkExecution is what the checked slot runs for.
+var checkExecution = connector.Execution{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "participant", TurnID: "turn", Generation: "1"}
 
 func (v *verifierDouble) VerificationOwner(parts) capability.VerificationOwner {
 	if v.owner == nil {
@@ -184,7 +193,9 @@ func newCheckHarness(t *testing.T, proven bool) *checkHarness {
 
 func (c *checkHarness) slot() *Slot[parts] {
 	if c.service.current == nil {
-		return c.started("first", func(ctx context.Context) { <-ctx.Done() })
+		slot := c.started("first", func(ctx context.Context) { <-ctx.Done() })
+		slot.opened.Execution = checkExecution
+		return slot
 	}
 	return c.service.current
 }
@@ -347,7 +358,7 @@ func TestCurrentCheckObservesTheSlotThenTheStoreThenTheProofUnderTheAdmission(t 
 // A proof that cannot be named by a digest is reported by no check.
 func TestCurrentCheckRefusesAProofWithoutADigest(t *testing.T) {
 	c := newCheckHarness(t, true)
-	c.verifier.digestErr = errors.New("digest")
+	c.digests.err = errors.New("digest")
 	if out, err := c.service.CurrentCheck(context.Background(), CurrentCheckQuery{}); err == nil || out != nil {
 		t.Fatal("observed a proof without its digest", out)
 	}
@@ -729,7 +740,7 @@ func TestRecordCheckSendRefusesAScopeOtherThanTheArmedOne(t *testing.T) {
 			if _, err := c.service.RecordCheckSend(context.Background(), RecordCheckSendCommand{ParentID: testParent, Scope: scope}); !errors.Is(err, errUnavailable) || c.state() != before || c.slot().checkScope != armed {
 				t.Fatal("a Send of another scope was recorded", err, c.state(), c.slot().checkScope)
 			}
-			if out, err := c.observe(c.slot(), nil); err != nil || out.CheckID != nil || c.state() != before || c.slot().checkScope != armed {
+			if out, err := c.observe(c.slot(), nil); err != nil || out.State.CheckID != nil || c.state() != before || c.slot().checkScope != armed {
 				t.Fatal("an argument-free status call acknowledged the check", out, err, c.state())
 			}
 		})
@@ -740,7 +751,7 @@ func TestRecordCheckSendRefusesAScopeOtherThanTheArmedOne(t *testing.T) {
 		if _, err := c.service.RecordCheckSend(context.Background(), RecordCheckSendCommand{ParentID: testParent, Scope: c.scope(connector.Status, testCheck)}); err != nil {
 			t.Fatal(err)
 		}
-		if out, err := c.observe(c.slot(), nil); err != nil || out.CheckID == nil || *out.CheckID != testCheck ||
+		if out, err := c.observe(c.slot(), nil); err != nil || out.State.CheckID == nil || *out.State.CheckID != testCheck ||
 			c.state() != `parent="parent" expected="11111111-1111-4111-8111-111111111111" ack="11111111-1111-4111-8111-111111111111" send=true` {
 			t.Fatal("the armed Send was not recorded", out, err, c.state())
 		}

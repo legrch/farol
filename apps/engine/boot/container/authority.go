@@ -17,13 +17,15 @@ import (
 	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	resumesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/resume"
+	sessionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	startsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	servercommand "github.com/legrch/farol/apps/engine/modules/computer/command/server"
 	routect "github.com/legrch/farol/apps/engine/modules/computer/contracts/route"
-	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
+	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
+	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 	documentpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peer/policy"
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	tunnelinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/tunnel"
@@ -79,8 +81,9 @@ func (a *authorityArea) compose() {
 	r := a.runtime
 	lifecycle := lifecyclesvc.Launch{Owner: r.launch.lifetime}
 	// Nothing but the session itself serves the connector in this process.
-	session := &connectordesktop.StartSession{Host: r.connector.Host, Publication: connectordesktop.Acknowledged(r.ingress.root),
-		LifecycleRoot: computerAuthority(a.directory), NewID: profile.NewID}
+	session := &sessionsvc.Starts{Sessions: r.connector.Sessions(), Home: r.connector, Publication: publication.Borrow(r.ingress.root).Acknowledged,
+		LifecycleRoot: computerAuthority(a.directory), NewID: profile.NewID, Digests: connectorinfra.Digest{},
+		Unavailable: workspacect.StoreUnavailable, WithTimeout: context.WithTimeout, Closes: new(sync.Mutex), State: new(sync.Mutex)}
 	a.slot, a.starts = r.slot, &r.starting
 	a.tunnel = tunnelsvc.Client{Service: func() *tunnelsvc.Service { return r.tunnel }, Host: a.host,
 		// The folder is known before the desktop names what the client runs in.

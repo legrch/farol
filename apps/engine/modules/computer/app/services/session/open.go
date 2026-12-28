@@ -40,6 +40,14 @@ type OpenCommand struct {
 	RecoveryFrom        *connector.Binding
 }
 
+// shaped reports a command within the limits of the values it names. A
+// lifecycle root has none: the codec judges it.
+func (c OpenCommand) shaped() bool {
+	return c.Publication.Valid() && connector.ValidID(c.RuntimeID) && connector.ValidDecimal(c.ConnectorGeneration) &&
+		connector.ValidDigest(c.LaunchDigest) && (c.Challenge == nil || connector.ValidDigest(*c.Challenge)) &&
+		(c.RecoveryFrom == nil || c.RecoveryFrom.Valid())
+}
+
 // OpenResult is what the opened slot reports.
 type OpenResult struct {
 	Opened connector.Opened

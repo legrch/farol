@@ -80,6 +80,10 @@ func TestPublishedIsOnlyTheRecordInForceAtTheGeneration(t *testing.T) {
 	if err != nil || out.Publication != leasePublication {
 		t.Fatal(out, err)
 	}
+	// A start asks it by the generation alone.
+	if found, err := Borrow(newLeasing(t).svc).Acknowledged(ctx, 3); err != nil || found != leasePublication {
+		t.Fatal(found, err)
+	}
 	dead, cancel := context.WithCancel(ctx)
 	cancel()
 	for name, change := range map[string]func(*leasing) (context.Context, uint64){
@@ -106,6 +110,10 @@ func TestPublishedIsOnlyTheRecordInForceAtTheGeneration(t *testing.T) {
 		if out != nil || !errors.Is(err, errUnavailable) || errors.As(err, &refusal) == (name == "unknown") ||
 			errors.As(err, &uncertain) != (name == "unknown") || h.ownerReads != 0 {
 			t.Error(name, out, err)
+		}
+		found, asOne := Borrow(h.svc).Acknowledged(asked, generation)
+		if found != (connector.Publication{}) || asOne == nil || asOne.Error() != err.Error() || h.ownerReads != 0 {
+			t.Error(name, found, asOne)
 		}
 	}
 }

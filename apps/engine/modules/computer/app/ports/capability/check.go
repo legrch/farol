@@ -78,17 +78,38 @@ type VerificationInspected struct {
 // does; it never returns a typed nil lease. RefreshSlotApproval renews the
 // slot's approval before a new verification. InspectVerification runs the
 // one inspection under the lease and refuses an answer to another request.
-// Disclose builds the slot's
-// verification state for binding and execution from the owner's current
-// proof and passes it through the lease's final disclosure. ProofDigest is the
-// digest that names one proof in a connection check's scope and receipt.
 type ConnectorVerifier[A any] interface {
 	VerificationOwner(A) VerificationOwner
 	RefreshSlotApproval(ctx context.Context, attachment A) error
 	AdmitVerification(ctx context.Context, attachment A, catalogue bool) (VerificationLease, error)
 	InspectVerification(ctx context.Context, attachment A, lease VerificationLease, in VerificationInspection) (*VerificationInspected, error)
-	Disclose(ctx context.Context, attachment A, lease VerificationLease, binding connector.Binding, execution connector.Execution) (client.VerificationDisclosure, error)
+}
+
+// ConnectorDigester owns the bytes of the connector's evidence. Each digest is
+// the hexadecimal SHA-256 of the record as the desktop knows it, field for
+// field: a receipt's is disclosed beside it, and a proof's names that proof in
+// a connection check's scope and receipt.
+type ConnectorDigester interface {
+	ReceiptDigest(connector.VerificationReceipt) (string, error)
+	CatalogueReceiptDigest(connector.CatalogueReceipt) (string, error)
 	ProofDigest(ConnectorVerification) (string, error)
+}
+
+// CloseDigester owns the bytes of a close's receipt. An original Stop's journal
+// keeps the digest and the session compares it.
+type CloseDigester interface {
+	CloseDigest(connector.CloseReceipt) (string, error)
+}
+
+// ConnectionCheckNative is the connector's evidence for the owner of the
+// connection checks: the current slot's observation, and the one-shot rights of
+// the check that owner has recorded.
+type ConnectionCheckNative interface {
+	CurrentConnectionCheck(context.Context) (client.ConnectionCheckBinding, error)
+	ArmOriginalStatusCheck(context.Context, string, string, connector.Scope) error
+	RecordOriginalStatusSend(context.Context, string, connector.Scope) error
+	ConfirmOriginalConnectionCheck(context.Context, string, connector.Scope) (string, error)
+	RetireOriginalConnectionCheck(context.Context, string, connector.Scope) error
 }
 
 // ConnectorVerification is one content-free observation from this exact live

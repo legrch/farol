@@ -56,7 +56,7 @@ func (a attempts) AdvanceConnectionCheck(_ context.Context, _ string, phase conn
 }
 
 type unasked struct {
-	connectorsvc.ConnectionCheckNative
+	capability.ConnectionCheckNative
 }
 type undigested struct{ client.ConnectionCheckDigester }
 

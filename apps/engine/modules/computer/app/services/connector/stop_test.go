@@ -78,8 +78,8 @@ type originalStopConnector struct {
 	verified    bool
 }
 
-func (c *originalStopConnector) CurrentStopBinding(context.Context) (StopConnectorBinding, error) {
-	return StopConnectorBinding{
+func (c *originalStopConnector) CurrentStopBinding(context.Context) (capability.StopConnectorBinding, error) {
+	return capability.StopConnectorBinding{
 		BuildID: strings.Repeat("a", 64), BackendGeneration: "backend",
 		RuntimeID: "runtime", ConnectorGeneration: "5",
 	}, nil

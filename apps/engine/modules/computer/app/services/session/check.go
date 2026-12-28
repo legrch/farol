@@ -319,9 +319,8 @@ func (s *Service[A]) approvalGeneration(ctx context.Context) (string, bool) {
 	return strconv.FormatUint(generation, 10), true
 }
 
-// proofDigest is the verifier's digest of a proof. A proof comes only from a
-// slot's owner, so the verifier that gave the owner is there.
+// proofDigest is the digest that names a proof; false where it has none.
 func (s *Service[A]) proofDigest(proof *capability.ConnectorVerification) (string, bool) {
-	digest, err := s.verifier.ProofDigest(*proof)
+	digest, err := s.digests.ProofDigest(*proof)
 	return digest, err == nil
 }

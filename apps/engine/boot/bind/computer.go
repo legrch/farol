@@ -18,6 +18,7 @@ import (
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	selftestapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
+	sessionapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	settingsapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	tunnelapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -26,6 +27,7 @@ import (
 	browserpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/browse"
 	checkrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/check"
 	connectionrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/connection"
+	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/connector"
 	custodyrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/custody"
 	evidencerpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/evidence"
 	folderrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/folder"
@@ -278,6 +280,38 @@ func openLog(served *auditrpc.Server, procedures ...string) (map[string]rpc.Meth
 	server := connect.NewServer()
 	served.Register(server)
 	return rpc.Bind(server, invocation.Name, procedures...)
+}
+
+// Connector is the session of the connector as the desktop observes it over
+// whatever slot is current, in a launch that has a connector.
+func Connector[A any](session *sessionapp.Service[A]) invocation.Group {
+	return invocation.Group{
+		Register: func(server *connect.Server) { connectorrpc.New(session, nil).Register(server) },
+		Procedures: []string{
+			computerv1connect.ConnectorServiceHealthProcedure,
+			computerv1connect.ConnectorServicePollingProcedure,
+			computerv1connect.ConnectorServiceObserveVerificationProcedure,
+		},
+		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
+			return []map[string]envelope.Method{envelope.When(session != nil, func() map[string]envelope.Method { return connectorrpc.Methods(opened) })}
+		},
+	}
+}
+
+// SlotConnector opens the verification of one connector slot on a registry of its
+// own, which lives as long as the slot.
+func SlotConnector[A any](session *sessionapp.Service[A], slot sessionapp.SlotHandle) (map[string]envelope.Method, error) {
+	return invocation.Open(invocation.Group{
+		Register: func(server *connect.Server) { connectorrpc.New(session, slot).Register(server) },
+		Procedures: []string{
+			computerv1connect.ConnectorServiceVerifyProcedure,
+			computerv1connect.ConnectorServiceVerifyCatalogueProcedure,
+			computerv1connect.ConnectorServiceObserveVerificationProcedure,
+		},
+		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
+			return []map[string]envelope.Method{connectorrpc.Methods(opened)}
+		},
+	})
 }
 
 // Mutation is the writes of one connector slot.

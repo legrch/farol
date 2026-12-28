@@ -25,6 +25,7 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
@@ -37,6 +38,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	mutationstate "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -59,12 +61,83 @@ func composeConnector(ctx context.Context, root *ComputerIngress, journal comput
 	return &computerConnector{Connector: connector, root: root}, nil
 }
 
+// Open, Close and what follows ask the session as the start, the original Stop's
+// owner and the checks do, in the wire's values these tests are written in.
+func (s *computerConnector) Open(ctx context.Context, operation string, in wire.ComputerConnectorOpen) (*wire.ComputerConnectorOpened, error) {
+	if envelope.ValidateValue("ComputerConnectorOpen", in) != nil {
+		return nil, workspacect.StoreUnavailable()
+	}
+	command := session.OpenCommand{OperationID: operation, Publication: connectordesktop.PublicationFromWire(in.Publication), RuntimeID: in.RuntimeId,
+		ConnectorGeneration: in.ConnectorGeneration, LaunchDigest: in.LaunchDigest, Challenge: in.ChallengeSha256, LifecycleRoot: in.LifecycleRoot}
+	if in.RecoveryFrom != nil {
+		from := connectordesktop.BindingFromWire(*in.RecoveryFrom)
+		command.RecoveryFrom = &from
+	}
+	out, err := s.Service.Open(ctx, command)
+	if err != nil {
+		return nil, err
+	}
+	opened := connectordesktop.OpenedToWire(out.Opened)
+	return &opened, nil
+}
+
+func (s *computerConnector) Close(ctx context.Context, operation string, in wire.ComputerConnectorClose) (*wire.ComputerConnectorClosed, error) {
+	if envelope.ValidateValue("ComputerConnectorClose", in) != nil {
+		return nil, workspacect.StoreUnavailable()
+	}
+	parent, id := "", s.Identity()
+	if in.OriginalStopParent != nil {
+		parent = *in.OriginalStopParent
+	}
+	closed := &wire.ComputerConnectorClosed{Binding: in.Binding, Closed: true}
+	receipt := connectordomain.CloseReceipt{Binding: connectordesktop.BindingFromWire(in.Binding)}
+	_, err := s.Service.Close(ctx, session.CloseCommand{OperationID: operation, Binding: receipt.Binding, OriginalStopParent: parent,
+		Ordinary: in.Reason == nil, OwnerStop: in.Reason != nil && *in.Reason == "owner_stop",
+		OwnerID: id.OwnerID, ComputerID: id.ComputerID, Ledger: s.Ledger(),
+		Acknowledge: func(recovery string) (string, error) {
+			receipt.Recovery, closed.Recovery = recovery, &recovery
+			return connectorinfra.Digest{}.CloseDigest(receipt)
+		}})
+	if err != nil {
+		return nil, err
+	}
+	return closed, nil
+}
+
+func (s *computerConnector) VerifyOriginalClose(ctx context.Context, parentID, operationID, receiptDigest, backendGeneration, runtimeID string) error {
+	return session.Stops{Sessions: s.Service}.VerifyOriginalClose(ctx, parentID, operationID, receiptDigest, backendGeneration, runtimeID)
+}
+
+func (s *computerConnector) CurrentStopBinding(ctx context.Context) (capability.StopConnectorBinding, error) {
+	return session.Stops{Sessions: s.Service}.CurrentStopBinding(ctx)
+}
+
+func (s *computerConnector) CurrentConnectionCheck(ctx context.Context) (computerclient.ConnectionCheckBinding, error) {
+	return session.Checks{Sessions: s.Service}.CurrentConnectionCheck(ctx)
+}
+
+func (s *computerConnector) ArmOriginalStatusCheck(ctx context.Context, parentID, checkID string, scope connectordomain.Scope) error {
+	return session.Checks{Sessions: s.Service}.ArmOriginalStatusCheck(ctx, parentID, checkID, scope)
+}
+
+func (s *computerConnector) RecordOriginalStatusSend(ctx context.Context, parentID string, scope connectordomain.Scope) error {
+	return session.Checks{Sessions: s.Service}.RecordOriginalStatusSend(ctx, parentID, scope)
+}
+
+func (s *computerConnector) ConfirmOriginalConnectionCheck(ctx context.Context, parentID string, scope connectordomain.Scope) (string, error) {
+	return session.Checks{Sessions: s.Service}.ConfirmOriginalConnectionCheck(ctx, parentID, scope)
+}
+
+func (s *computerConnector) RetireOriginalConnectionCheck(ctx context.Context, parentID string, scope connectordomain.Scope) error {
+	return session.Checks{Sessions: s.Service}.RetireOriginalConnectionCheck(ctx, parentID, scope)
+}
+
 // Methods are the host-pipe methods the runtime registers for this connector.
 func (s *computerConnector) Methods() map[string]envelope.Method {
 	if s == nil {
 		return nil
 	}
-	typed, err := invocation.Open(bind.SelfTest(true, container.SelfTestSelection(func() selftestdesktop.Join[*connectordesktop.Slot, connectordesktop.SlotPort] {
+	typed, err := invocation.Open(bind.Connector(s.Service), bind.SelfTest(true, container.SelfTestSelection(func() selftestdesktop.Join[*connectordesktop.Slot, connectordesktop.SlotPort] {
 		return s.root.selfTest(s.Connector)
 	})))
 	if err != nil {
@@ -1843,7 +1916,7 @@ func connectorOpenWaitsInRefresh() bool {
 	for _, g := range strings.Split(string(buffer), "\n\n") {
 		header, _, _ := strings.Cut(g, "\n")
 		if (strings.Contains(header, "[sync.Mutex.Lock") || strings.Contains(header, "[semacquire")) &&
-			strings.Contains(g, "connector.(*Connector).RefreshApproval(") && strings.Contains(g, "connector.Host.Open(") {
+			strings.Contains(g, "connector.(*Connector).RefreshApproval(") && strings.Contains(g, "session.(*Service[...]).Open(") {
 			return true
 		}
 	}

@@ -3,7 +3,6 @@ package connector
 import (
 	"context"
 	"errors"
-	"slices"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
@@ -13,7 +12,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/pkg/envelope"
 )
 
 type connectorAdmission struct{ client.Admission }
@@ -44,7 +45,10 @@ func connectorDependencies(t *testing.T) Dependencies {
 		Journal: connectorJournalStub{}, Clock: connectorClockStub{}, Admission: connectorAdmission{},
 		Dial:      routeDial,
 		Observe:   func(processsvc.Seal) (processsvc.ObservationWorkspace, error) { return nil, errors.New("no workspace") },
-		ValidRoot: func(string) bool { return true }}
+		ValidRoot: func(string) bool { return true }, Digests: digestDouble{},
+		Verifies: func(*session.Service[*Parts], session.SlotHandle) (map[string]envelope.Method, error) {
+			return nil, nil
+		}}
 }
 
 func TestNewRefusesAnIncompleteComposition(t *testing.T) {
@@ -70,6 +74,8 @@ func TestNewRefusesAnIncompleteComposition(t *testing.T) {
 		"dial":         func(d *Dependencies) { d.Dial = nil },
 		"observe":      func(d *Dependencies) { d.Observe = nil },
 		"root":         func(d *Dependencies) { d.ValidRoot = nil },
+		"digests":      func(d *Dependencies) { d.Digests = nil },
+		"verifies":     func(d *Dependencies) { d.Verifies = nil },
 		"admission":    func(d *Dependencies) { d.Admission = nil },
 	} {
 		d := connectorDependencies(t)
@@ -111,9 +117,11 @@ func TestConnectorReadsItsRootWhenCalled(t *testing.T) {
 	if c.SettingsCurrent(context.Background(), domain.Publication{}) == nil || c.WithApproval(context.Background(), domain.Publication{}, nil) == nil {
 		t.Fatal("a publication without authority was accepted")
 	}
-	want := []string{"computer.connector.health concurrent=false", "computer.connector.polling concurrent=false", "computer.connector.verification concurrent=false"}
-	if got := registry(c.Methods()); !slices.Equal(got, want) {
-		t.Fatal("host methods", got)
+	if got := c.Methods(); len(got) != 0 {
+		t.Fatal("host methods without an operations log", got)
+	}
+	if missing := (*Connector)(nil); c.Sessions() != c.Service || missing.Sessions() != nil {
+		t.Fatal("the session is not the connector's")
 	}
 }
 
@@ -138,3 +146,6 @@ type connectorOpenAdmission struct{}
 
 func (*connectorOpenAdmission) Enter(ctx context.Context) error { return ctx.Err() }
 func (*connectorOpenAdmission) Leave()                          {}
+
+// digestDouble stands for the digests; nothing here takes one.
+type digestDouble struct{ capability.ConnectorDigester }
