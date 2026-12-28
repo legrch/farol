@@ -84,7 +84,7 @@ func TestEachOperationAsksItsCallerAsOftenAsBefore(t *testing.T) {
 func TestACallWithoutACallerReadsNothing(t *testing.T) {
 	e := start(t)
 	id := e.created("op")
-	e.published = task.ErrState // A read of the grant would answer otherwise.
+	e.reads = 0
 	call, ctx, stored := For(e.Service, nil), context.Background(), e.bytes()
 	failed := func(_ any, err error) error { return err }
 	for name, err := range map[string]error{
@@ -102,7 +102,7 @@ func TestACallWithoutACallerReadsNothing(t *testing.T) {
 			t.Error(name, err)
 		}
 	}
-	if e.codex.sent() != 1 || !bytes.Equal(stored, e.bytes()) {
-		t.Fatal("something was stored or sent")
+	if e.reads != 0 || e.codex.sent() != 1 || !bytes.Equal(stored, e.bytes()) {
+		t.Fatal("something was read, stored or sent", e.reads)
 	}
 }

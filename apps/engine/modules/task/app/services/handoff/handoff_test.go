@@ -287,14 +287,17 @@ type engine struct {
 	codex     *codex
 	grant     capability.HandoffGrant
 	published error
-	recheck   error
-	head      string
+	// reads counts how often the grant was read.
+	reads   int
+	recheck error
+	head    string
 	// onHead runs while a create reads the revision, after it found the folder idle.
 	onHead  func()
 	clients []*codexClient
 }
 
 func (e *engine) Current(context.Context) (*capability.HandoffGrant, error) {
+	e.reads++
 	if e.published != nil {
 		return nil, e.published
 	}
