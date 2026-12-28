@@ -1,4 +1,4 @@
-import { Home } from "../../../../../src/ui/renderer/home";
+import { Home } from "../../pages/home/home";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";

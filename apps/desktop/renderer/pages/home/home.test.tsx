@@ -1,23 +1,32 @@
 import { StrictMode, act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Services } from "../../src/ui/renderer/services";
-import { Setup } from "../../apps/desktop/renderer/pages/setup/setup";
-import { Shell } from "../../src/ui/renderer/shell";
-import { WindowController } from "../../src/ui/renderer/controller";
+import { Services } from "../../../../../src/ui/renderer/services";
+import { Setup } from "../setup/setup";
+import { Shell } from "../../../../../src/ui/renderer/shell";
+import { WindowController } from "../../../../../src/ui/renderer/controller";
 import type {
   ActivityEntry,
   Intent,
   RendererFacade,
   WindowSnapshot,
-} from "../../src/ui/renderer/contract";
+} from "../../../../../src/ui/renderer/contract";
 import type {
   ProductConfigurationCommand,
   ProductSettings,
-} from "../../src/pkg/product-settings/contract";
-import { unavailableConnectionStatus } from "../../apps/desktop/renderer/status";
-import { bootstrap, fixture, signInReply, task } from "./fixture";
-import { buildId, readySettings, workspaceId } from "./setup-fixture";
+} from "../../../../../src/pkg/product-settings/contract";
+import { unavailableConnectionStatus } from "../../status";
+import {
+  bootstrap,
+  fixture,
+  signInReply,
+  task,
+} from "../../../../../tests/renderer/fixture";
+import {
+  buildId,
+  readySettings,
+  workspaceId,
+} from "../../../../../tests/renderer/setup-fixture";
 
 // What Home says to an owner in each state, what it puts first, where each of
 // its lines leads and whether the rail light agrees. DOM and scripted evidence

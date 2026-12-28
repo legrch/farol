@@ -712,11 +712,6 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "src/ui/renderer/home.tsx",
-      "detail": "File with behavior has no co-located test: home.test.tsx"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "src/ui/renderer/read-conversation-state.ts",
       "detail": "File with behavior has no co-located test: read-conversation-state.test.ts"
     },

@@ -10,7 +10,7 @@ const read = (file: string) =>
 describe("the window's styles", () => {
   it.each([
     "src/ui/renderer/shell.css",
-    "src/ui/renderer/home.css",
+    "apps/desktop/renderer/pages/home/home.css",
     "apps/desktop/renderer/pages/setup/setup.css",
     "apps/desktop/renderer/chat/archive/archive.css",
     "apps/desktop/renderer/computer/activity/activity.css",

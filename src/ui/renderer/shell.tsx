@@ -18,7 +18,7 @@ import type { WindowSnapshot } from "./contract";
 import { unresolvedActions } from "../../../apps/desktop/renderer/actions";
 import { connectionPresentation } from "../../../apps/desktop/renderer/computer/connection/model";
 import { TaskEditor } from "./task";
-import { Home } from "./home";
+import { Home } from "../../../apps/desktop/renderer/pages/home/home";
 import { DeepTestPrompt } from "./deep";
 import { Setup } from "../../../apps/desktop/renderer/pages/setup/setup";
 import { ChatDirect } from "./direct";
