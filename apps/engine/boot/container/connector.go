@@ -16,6 +16,7 @@ import (
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	connectionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
 	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
+	custodysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
 	hostservice "github.com/legrch/farol/apps/engine/modules/computer/app/services/host"
 	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
@@ -25,7 +26,6 @@ import (
 	startsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	auditdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/audit"
-	connectiondesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connection"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	hostdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/host"
 	selftestdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/selftest"
@@ -207,10 +207,10 @@ func (r *nativeRuntime) startConnection(area *authorityArea) {
 		Desktop:   area.facts, Authority: reservation, Slot: area.slot,
 		Timers: systemclock.System{}, BuildID: r.buildID,
 	})
-	area.resume = connectiondesktop.Resume{Owner: resume}
+	area.resume = resumesvc.Connection{Owner: resume}
 	r.connection = connectionsvc.New(connectionsvc.Dependencies{
-		Records: settingssvc.Starts{Settings: area.settings}, Starts: connectiondesktop.Starts{Owner: owner},
-		Resume: area.resume, Keys: connectiondesktop.Keys{Custody: r.custody},
+		Records: settingssvc.Starts{Settings: area.settings}, Starts: startsvc.Connection{Owner: owner},
+		Resume: area.resume, Keys: custodysvc.Connection{Custody: r.custody},
 		Reservation: reservation, Slot: area.slot,
 		Taken: func() bool { return reservation.Held(context.Background()) }, Busy: area.slot.Busy,
 		Earlier:  func() bool { host, _ := area.host(); return tunnelinfra.Held(host.Root) },

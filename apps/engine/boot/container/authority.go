@@ -13,6 +13,7 @@ import (
 	custodysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
+	resumesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/resume"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	startsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
@@ -20,7 +21,6 @@ import (
 	approvalct "github.com/legrch/farol/apps/engine/modules/computer/contracts/approval"
 	routect "github.com/legrch/farol/apps/engine/modules/computer/contracts/route"
 	auditdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/audit"
-	connectiondesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connection"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	hostdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/host"
 	memberdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/lifecycle"
@@ -63,7 +63,7 @@ type authorityArea struct {
 	starts    *lateStarts
 	authority *authoritysvc.Service
 	// resume is told what a change ended, once it is composed.
-	resume connectiondesktop.Resume
+	resume resumesvc.Connection
 }
 
 // lateStarts is the start owner as the authority's owner asks it: that one is
