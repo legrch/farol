@@ -1,21 +1,21 @@
-import "../../../apps/desktop/bridge/bootstrap.ts";
-import { composeDesktopHost } from "../../../apps/desktop/boot/host";
+import "../bridge/bootstrap.ts";
+import { composeDesktopHost } from "./host";
 import {
   readCompiledDeclarations,
   readDesktopEnvironment,
-} from "../../../apps/desktop/host/environment";
-import { UPDATE_IDLE_CHECK_MS } from "../../modules/release/contract/updater";
+} from "../host/environment";
+import { UPDATE_IDLE_CHECK_MS } from "../../../src/modules/release/contract/updater";
 import {
   announceDrainedQuit,
   desktopLifetimePipes,
-} from "../../modules/release/infra/native/lifetime";
+} from "../../../src/modules/release/infra/native/lifetime";
 import { app, dialog } from "electron";
-import { guardDiagnosticPipes } from "../../../apps/desktop/host/pipes";
+import { guardDiagnosticPipes } from "../host/pipes";
 
 // The process entry: the pipes are guarded, the build identity and profile are
 // read, the host is composed with the module classes application code does not
 // import, and the single-instance lock decides what runs. A failure thrown here
-// reaches desktop-entry, which reports it and exits.
+// reaches main.ts, which reports it and exits.
 
 guardDiagnosticPipes([process.stdout, process.stderr]);
 const directory = __dirname;

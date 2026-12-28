@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from "electron";
-import { channels } from "../../pkg/ipc/channels";
-import { updatesChannels } from "../../../apps/desktop/ipc/release/updates";
+import { channels } from "../../src/pkg/ipc/channels";
+import { updatesChannels } from "./ipc/release/updates";
 
 if (process.argv.includes("--farol-updates")) {
   contextBridge.exposeInMainWorld(

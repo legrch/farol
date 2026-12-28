@@ -9,7 +9,7 @@ import {
   resolveDevDataDirectoryName,
   resolvePhysicalDevDataDirectoryName,
   type ProfileDirectoryIdentity,
-} from "../../src/apps/desktop/dev-profile-directory";
+} from "../../apps/desktop/host/profile";
 
 const roots: string[] = [];
 const directory: ProfileDirectoryIdentity = {

@@ -71,6 +71,11 @@
   "baseline": [
     {
       "code": "TS_APP_MODULE_INTERNAL",
+      "file": "apps/desktop/boot/run.ts",
+      "detail": "Imports module internals: src/modules/release/infra/native/lifetime.ts"
+    },
+    {
+      "code": "TS_APP_MODULE_INTERNAL",
       "file": "apps/desktop/update/adoption.ts",
       "detail": "Imports module internals: src/modules/release/app/github-release.ts"
     },
@@ -125,11 +130,6 @@
       "detail": "Imports module internals: src/modules/chat/infra/repo/journal.ts"
     },
     {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/main.ts",
-      "detail": "Imports module internals: src/modules/release/infra/native/lifetime.ts"
-    },
-    {
       "code": "TS_FILE_WORD",
       "file": "apps/desktop/bridge/connector-host.ts",
       "detail": "File name is not one lowercase word: connector-host"
@@ -168,16 +168,6 @@
       "code": "TS_FILE_WORD",
       "file": "apps/desktop/updates-panel.ts",
       "detail": "File name is not one lowercase word: updates-panel"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/apps/desktop/desktop-entry.ts",
-      "detail": "File name is not one lowercase word: desktop-entry"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/apps/desktop/dev-profile-directory.ts",
-      "detail": "File name is not one lowercase word: dev-profile-directory"
     },
     {
       "code": "TS_FILE_WORD",
@@ -316,6 +306,21 @@
     },
     {
       "code": "TS_TEST_MISSING",
+      "file": "apps/desktop/host/profile.ts",
+      "detail": "File with behavior has no co-located test: profile.test.ts"
+    },
+    {
+      "code": "TS_TEST_MISSING",
+      "file": "apps/desktop/main.ts",
+      "detail": "File with behavior has no co-located test: main.test.ts"
+    },
+    {
+      "code": "TS_TEST_MISSING",
+      "file": "apps/desktop/preload.ts",
+      "detail": "File with behavior has no co-located test: preload.test.ts"
+    },
+    {
+      "code": "TS_TEST_MISSING",
       "file": "apps/desktop/tunnel-client-contract.ts",
       "detail": "File with behavior has no co-located test: tunnel-client-contract.test.ts"
     },
@@ -326,33 +331,13 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "src/apps/desktop/desktop-entry.ts",
-      "detail": "File with behavior has no co-located test: desktop-entry.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/apps/desktop/dev-profile-directory.ts",
-      "detail": "File with behavior has no co-located test: dev-profile-directory.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "src/apps/desktop/installed-computer-drain.ts",
       "detail": "File with behavior has no co-located test: installed-computer-drain.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "src/apps/desktop/main.ts",
-      "detail": "File with behavior has no co-located test: main.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "src/apps/desktop/onboarding-help.ts",
       "detail": "File with behavior has no co-located test: onboarding-help.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/apps/desktop/preload.ts",
-      "detail": "File with behavior has no co-located test: preload.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",

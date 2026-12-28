@@ -17,8 +17,8 @@ Computer; unmigrated behaviour runs in the Electron main process.
 See the [bounded packaged startup/reopen witness](desktop-core.md#normal-startup-and-empty-profile-reopen-candidate)
 and the remaining cutover limits there.
 
-`apps/desktop` and the remaining `src/apps/desktop` sources own the Electron
-main/preload host adapters. The tunnel client runs the Computer MCP server as
+`apps/desktop` owns the Electron main/preload host adapters; the ChatGPT page
+adapter remains under `src/apps/desktop/chatgpt`. The tunnel client runs the Computer MCP server as
 the engine's own command, `farol computer-mcp`, which needs neither Electron nor
 JavaScript. The JavaScript server under `apps/desktop/mcp` is still packaged as
 `computer-mcp.cjs`, but nothing starts it: it stays until one check with a real

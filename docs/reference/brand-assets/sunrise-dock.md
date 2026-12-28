@@ -11,5 +11,5 @@ Exact native Dock assets copied from the designer handoff
 - `farol-sunrise-dev.icns`: retained exact Dev bundle source for any future real Dev `.app` packaging path; raw `task dev` uses the runtime PNG instead of mutating Electron's vendor bundle.
 
 Do not replace these with the older opaque palette study. `tooling/brand-contract.mjs`
-pins exact source bytes; `src/apps/desktop/main.ts` selects the Dev PNG only for the
+pins exact source bytes; `apps/desktop/boot/run.ts` selects the Dev PNG only for the
 existing `environment === "dev"` identity.

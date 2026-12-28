@@ -53,7 +53,7 @@ it("R01 actual strict config includes TSX and rejects an ill-typed JSX value", (
 for (const [name, files, code] of [
   [
     "host React",
-    { "src/apps/desktop/main.ts": 'import {useState} from "react";' },
+    { "apps/desktop/main.ts": 'import {useState} from "react";' },
     "ARCH_REACT_OUTSIDE_RENDERER",
   ],
   [

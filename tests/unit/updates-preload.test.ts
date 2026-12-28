@@ -10,7 +10,7 @@ import { channels } from "../../src/pkg/ipc/channels";
 // Execute the bundled real preload with controlled Electron ports, never an app.
 async function exposed(args: string[]) {
   const result = await build({
-    entryPoints: ["src/apps/desktop/preload.ts"],
+    entryPoints: ["apps/desktop/preload.ts"],
     bundle: true,
     platform: "node",
     format: "cjs",

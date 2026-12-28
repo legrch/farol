@@ -3,7 +3,7 @@
 // makes a session.
 import { app } from "electron";
 import { keepDictionaryLocal, keepNamesLocal } from "../electron.mjs";
-import "../../../src/apps/desktop/desktop-entry.ts";
+import "../../../apps/desktop/main.ts";
 
 keepDictionaryLocal(app);
 keepNamesLocal(app);

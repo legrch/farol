@@ -214,7 +214,7 @@ await Promise.all([
   ),
   build({
     ...common,
-    entryPoints: ["src/apps/desktop/desktop-entry.ts"],
+    entryPoints: ["apps/desktop/main.ts"],
     define: {
       ...common.define,
       __FAROL_GO_CORE__: "null",
@@ -235,7 +235,7 @@ await Promise.all([
   }),
   build({
     ...common,
-    entryPoints: ["src/apps/desktop/preload.ts"],
+    entryPoints: ["apps/desktop/preload.ts"],
     outfile: "_output/build/app/preload.cjs",
     platform: "node",
     format: "cjs",
@@ -462,7 +462,7 @@ if (goInputs) {
     throw new Error("GO_HOST_COMPILER_CHANGED");
   await build({
     ...common,
-    entryPoints: ["src/apps/desktop/desktop-entry.ts"],
+    entryPoints: ["apps/desktop/main.ts"],
     define: {
       ...common.define,
       __FAROL_GO_CORE__: JSON.stringify(core),

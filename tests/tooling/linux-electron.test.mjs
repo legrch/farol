@@ -536,7 +536,7 @@ describe("the Linux test application's sources", () => {
   ].map(([, file]) => file);
 
   it("exist where the build names them", () => {
-    expect(named).toContain("src/apps/desktop/preload.ts");
+    expect(named).toContain("apps/desktop/preload.ts");
     expect(named.filter((file) => !fs.existsSync(path.resolve(file)))).toEqual(
       [],
     );

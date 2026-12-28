@@ -15,7 +15,7 @@ export function composition(name: string): string {
 /** The process entry, which lends the module classes to the composition. */
 export function entry(): string {
   return readFileSync(
-    path.resolve(import.meta.dirname, "../../src/apps/desktop/main.ts"),
+    path.resolve(import.meta.dirname, "../../apps/desktop/boot/run.ts"),
     "utf8",
   );
 }

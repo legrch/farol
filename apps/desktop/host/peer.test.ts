@@ -370,7 +370,7 @@ describe("Farol single-instance identity", () => {
       `${JSON.stringify([
         {
           kind: "source",
-          path: "src/apps/desktop/main.ts",
+          path: "apps/desktop/boot/run.ts",
           sha256: "d".repeat(64),
           exact: false,
         },

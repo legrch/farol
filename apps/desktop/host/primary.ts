@@ -16,7 +16,7 @@ import { secondInstanceResultPrefix, type createInstance } from "./instance";
 // launch got, then refuse a Dev reopen that won it, wait as a second launch, or
 // run the primary's startup and settle its result. Main keeps the lock request
 // at import time and passes its answer here, so the request still happens
-// when main.ts loads, never from this function. The pure refusal predicate, the
+// when boot/run.ts loads, never from this function. The pure refusal predicate, the
 // failure report and the notice gate are imported, not lent. Nothing here
 // retries: a failed primary startup aborts the Go core once, reports once and
 // exits with code 1, and a failed core cleanup replaces the original error with
