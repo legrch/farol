@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/task/contracts/thread"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
@@ -166,22 +165,6 @@ func wireFailure(err error) (*envelope.Outcome, error) {
 		status = "unavailable"
 	}
 	// Cancellation can follow a possible effect. It does not establish refusal.
-	return &envelope.Outcome{Status: status, Code: code}, nil
-}
-
-// SelectedOutcome answers a failed selected Codex read. It carries no data.
-func SelectedOutcome(err error) (*envelope.Outcome, error) {
-	code := thread.Classify(err).Code
-	status := "unknown"
-	switch code {
-	case "TASK_INPUT_INVALID", "TASK_IDENTITY_MISMATCH", "TASK_STATE_REFUSED":
-		status = "refused"
-	case "TASK_UNAVAILABLE":
-		status = "unavailable"
-	case "TASK_REQUEST_CANCELLED", "TASK_OBSERVATION_UNKNOWN":
-	default:
-		code = "TASK_OBSERVATION_UNKNOWN"
-	}
 	return &envelope.Outcome{Status: status, Code: code}, nil
 }
 

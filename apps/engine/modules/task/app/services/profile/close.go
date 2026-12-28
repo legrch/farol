@@ -69,3 +69,12 @@ func (s *Service) closed() (*CloseResult, error) {
 	}
 	return &CloseResult{}, nil
 }
+
+// Retire closes a lifetime. An absent one has nothing to retire.
+func Retire(ctx context.Context, present bool, lifetime *Service) error {
+	if !present {
+		return nil
+	}
+	_, err := lifetime.Close(ctx, CloseCommand{})
+	return err
+}

@@ -346,6 +346,24 @@ it.each([
   expect(selected.stream.reads).toBe(1);
 });
 
+it.each(["running", "failed", "interrupted", "needs_input"] as const)(
+  "tells a turn that is %s, which has no evidence of a result",
+  async (lifecycle) => {
+    const selected = await mcp();
+    selected.stream.alter = (data) => {
+      data.lifecycle = lifecycle;
+      data.text = "";
+      data.resultEvidence = "";
+    };
+    const result = await selected.mcp.callTool({
+      name: "codex_selected_thread_read",
+      arguments: { includeResult: true },
+    });
+    expect(result.isError).not.toBe(true);
+    expect(JSON.stringify(result.structuredContent)).toContain(lifecycle);
+  },
+);
+
 it("retains lost reply terminal state and never reconnects or reads again", async () => {
   const selected = await mcp();
   selected.stream.lost = true;

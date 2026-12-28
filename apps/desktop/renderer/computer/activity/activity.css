@@ -1,4 +1,3 @@
-.work-row,
 .activity-row {
   display: flex;
   text-align: left;
@@ -10,7 +9,6 @@
   border-bottom: 1px solid var(--line);
   border-radius: 0;
 }
-.work-label small,
 .activity-row small {
   margin-top: 4px;
 }

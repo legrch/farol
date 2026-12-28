@@ -15,7 +15,7 @@ import (
 // this lifetime never closes.
 func NewSelector(surface *Surface[capability.ProfileTurn], profile Profile[capability.ProfileTurn], lifetime *profilesvc.Service, gate client.ProfileGate) (*profilesvc.Selector, error) {
 	if surface == nil || surface.profile == nil || surface.profile != profile || lifetime == nil {
-		return nil, &Failure{"TASK_RUNTIME_OWNER_UNAVAILABLE"}
+		return nil, &Failure{Code: "TASK_RUNTIME_OWNER_UNAVAILABLE"}
 	}
 	return profilesvc.NewSelector(lifetime, profilesvc.SelectorDependencies{
 		Gate: gate, NewID: envelope.NewID, ValidID: envelope.ValidID,
