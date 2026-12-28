@@ -8,10 +8,16 @@ import { SetupPanel } from "./panel";
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 describe("SetupPanel", () => {
-  it("says why the step cannot go on where the settings were never read", () => {
+  it.each([
+    [null, "Settings are unavailable."],
+    [
+      { status: "error", error: "SETTINGS_NOT_CREATED" },
+      "Setup needs the Farol engine. Settings haven't been created yet.",
+    ],
+  ])("says why the step cannot go on over %j", (configuration, said) => {
     const snapshot = {
       intents: {},
-      configuration: null,
+      configuration,
       destination: { area: "setup", setupStep: "folders" },
     } as unknown as WindowSnapshot;
     const facade = {
@@ -31,8 +37,9 @@ describe("SetupPanel", () => {
     );
     expect(
       host.querySelector(".settings-page > #setup-gate-cause")?.textContent,
-    ).toContain("Settings are unavailable.");
+    ).toContain(said);
     expect(host.querySelector("h2")).toBeNull();
+    expect(host.querySelector("input, select, textarea, form")).toBeNull();
     act(() => host.querySelector("button")!.click());
     expect(facade.refresh).toHaveBeenCalledOnce();
     act(() => root.unmount());

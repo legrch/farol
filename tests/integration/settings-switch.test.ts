@@ -13,6 +13,7 @@ import {
   ProductSettingsStore,
 } from "../../apps/desktop/configuration/product";
 import { DesktopGoCore } from "../../apps/desktop/core/host";
+import { launchSettings } from "../../apps/desktop/core/launch";
 import {
   acquirePromotionLease,
   releasePromotionLease,
@@ -23,6 +24,7 @@ import {
   startSettingsCore,
   stopSettingsCore,
 } from "../support/rules";
+import { firstSettings } from "../support/first-run";
 import { openAdmission, openAuthority } from "../support/desktop-admission";
 import {
   approving,
@@ -73,19 +75,23 @@ const rail = (service: ProductConfigurationService) =>
   });
 
 describe("a first run", () => {
-  it("shows defaults before the core and Go writes them under the same identity", async () => {
+  it("shows no document before the core and then the one Go made and saved", async () => {
     const root = await directory();
     const store = new ProductSettingsStore({ root });
     const before = new ProductConfigurationService(store);
     await before.initialize();
-    const shown = ready(before);
+    expect(() => ready(before)).toThrow("SETTINGS_NOT_CREATED");
     await expect(fs.readdir(root)).resolves.toEqual([]);
 
-    const core = await startSettingsCore(root, shown.computer.computerId);
+    const core = await startSettingsCore(
+      root,
+      launchSettings(before).computerId(),
+    );
     try {
       before.attachDocuments(core.documents);
       await core.documents.publish();
-      expect(ready(before)).toEqual(shown);
+      const shown = ready(before);
+      expect(shown).toEqual(firstSettings(shown.computer.computerId));
       expect(JSON.parse(await bytes(root))).toEqual(shown);
       expect((await fs.stat(file(root))).mode & 0o777).toBe(0o600);
     } finally {

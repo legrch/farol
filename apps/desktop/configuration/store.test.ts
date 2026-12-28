@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { defaultSettings } from "./rules";
+import { firstSettings } from "../../../tests/support/first-run";
 import type { ProductSettings } from "../ipc/configuration/contract";
 import { ProductSettingsStore } from "./store";
 
@@ -29,7 +29,7 @@ afterEach(async () => {
 });
 
 const settings = (revision = 1): ProductSettings => ({
-  ...defaultSettings(() => UUID),
+  ...firstSettings(UUID),
   revision,
 });
 

@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ProductSettingsStore } from "../../apps/desktop/configuration/product";
-import { defaultSettings } from "../../apps/desktop/configuration/rules";
+import { firstSettings } from "../support/first-run";
 import { resolveOwnerTaskModel } from "../fixtures/owner-task-model";
 import { taskPolicy } from "../fixtures/task-policy";
 
@@ -22,7 +22,7 @@ async function fixture() {
   );
   roots.push(root);
   const store = new ProductSettingsStore({ root });
-  const settings = defaultSettings(randomUUID);
+  const settings = firstSettings(randomUUID());
   // The document as Go leaves it; this process only reads it.
   const save = (document: unknown) =>
     fs.writeFile(path.join(root, "config.json"), JSON.stringify(document), {

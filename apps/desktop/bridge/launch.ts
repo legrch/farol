@@ -53,7 +53,9 @@ export interface NativeCoreLaunch {
   readonly stateDirectory: string;
   readonly home: string;
   readonly ownerId: string;
-  readonly computerId: string;
+  // The Computer of the saved settings. Absent on a first run, whose engine
+  // takes the profile's or makes one.
+  readonly computerId?: string | undefined;
   readonly startupMode?: "normal" | "fresh";
   readonly previousHostDrainConfirmed?: boolean;
   readonly hostLifetimeId?: string;
@@ -106,9 +108,9 @@ export function refuseInvalidNative(native: NativeCoreLaunch): void {
     !isAbsolute(native.stateDirectory) ||
     typeof native.home !== "string" ||
     typeof native.ownerId !== "string" ||
-    typeof native.computerId !== "string" ||
     !id.test(native.ownerId) ||
-    !id.test(native.computerId) ||
+    (native.computerId !== undefined &&
+      (typeof native.computerId !== "string" || !id.test(native.computerId))) ||
     ((native.hostLifetimeId !== undefined ||
       native.childLaunchId !== undefined) &&
       (typeof native.hostLifetimeId !== "string" ||
@@ -126,8 +128,9 @@ export function nativeArguments(native: NativeCoreLaunch): string[] {
     native.stateDirectory,
     "--owner",
     native.ownerId,
-    "--computer",
-    native.computerId,
+    ...(native.computerId === undefined
+      ? []
+      : ["--computer", native.computerId]),
     "--home",
     native.home,
   ];

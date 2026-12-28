@@ -110,10 +110,15 @@ starts a second core yet.
 Before the core runs the desktop reads the file for the computer's identity,
 whether Setup can be offered and the fresh-start integrity check
 (`configuration/store.ts`): it creates, repairs and migrates nothing. A first run
-shows the defaults, under the computer the core profile recorded, until Go writes
-them. Go saves a first document only where the access store never held an
-approval. Where one was held, or the store cannot be asked, a missing file is a
-lost one: nothing is written or published, and the settings read as
+has no settings to show, and names no computer to the core: the core takes the one
+its profile recorded, or makes one, writes the first document and shows it. Only
+the core makes that document. The start of a compiled core is held back by a file
+that cannot be read, and not by an absent one. A build without a core shows
+`SETTINGS_NOT_CREATED` on a first run and offers no edits.
+
+Go saves a first document only where the access store never held an approval.
+Where one was held, or the store cannot be asked, a missing file is a lost one:
+nothing is written or published, and the settings read as
 `SETTINGS_READ_FAILED` until the file is back.
 
 Admission stays with the desktop. Quit, an installed update and an authority

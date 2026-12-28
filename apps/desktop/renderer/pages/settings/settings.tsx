@@ -2,6 +2,7 @@
 // settings were never read.
 import { engineDown } from "../../../ipc/shell/runtime";
 import { useActions } from "../../command/owner";
+import { unavailableText } from "../../command/unavailable";
 import type { PageProps, SettingsProps } from "../../command/actions";
 import { AppearancePage } from "./appearance";
 import { General, SupportGroup } from "./general";
@@ -23,10 +24,7 @@ export function Settings({ snapshot, facade }: SettingsProps) {
         <h2>Settings</h2>
         {!down && (
           <>
-            <p className="notice">
-              Settings are unavailable. Refresh the current state before making
-              changes.
-            </p>
+            <p className="notice">{unavailableText(configuration)}</p>
             <button className="subtle" onClick={() => void actions.refresh()}>
               Refresh status
             </button>

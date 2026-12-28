@@ -6,7 +6,7 @@ import { Client } from "../../apps/desktop/bridge/client";
 import { Decoder, frame } from "../../apps/desktop/bridge/frame";
 import type { Request } from "../../apps/desktop/bridge/wire";
 import { DesktopGoCore } from "../../apps/desktop/core/host";
-import { defaultSettings } from "../../apps/desktop/configuration/rules";
+import { firstSettings } from "../support/first-run";
 
 // The real client and the real core over a scripted child, which answers the
 // handshake alone and ends when the test says so. No process runs here.
@@ -64,9 +64,7 @@ async function lost() {
     },
     1000,
   );
-  const settings = defaultSettings(
-    () => "00000000-0000-4000-8000-000000000001",
-  );
+  const settings = firstSettings("00000000-0000-4000-8000-000000000001");
   const core = new DesktopGoCore(
     client,
     () => settings,

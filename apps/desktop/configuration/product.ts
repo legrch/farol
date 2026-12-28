@@ -1,6 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { randomUUID } from "node:crypto";
-import { defaultSettings, settingsError } from "./rules";
+import { settingsError } from "./rules";
 import {
   ProductConfigurationResultSchema,
   ProductConfigurationSnapshotSchema,
@@ -46,6 +45,16 @@ export type SettingsLink = Pick<
   SettingsDocuments,
   "change" | "follow" | "custody" | "settled"
 >;
+
+/** What the file held when this process read it, before its engine ran. */
+export type LaunchState =
+  | Readonly<{ kind: "absent" }>
+  | Readonly<{ kind: "saved"; settings: ProductSettings }>
+  | Readonly<{ kind: "fault"; code: SnapshotFault }>;
+type SnapshotFault = Extract<
+  ProductConfigurationSnapshot,
+  { status: "error" }
+>["error"];
 
 type Refused = Extract<MutationResult, { ok: false }>["error"];
 type CustodyRefused = Extract<
@@ -170,14 +179,13 @@ function staysAllowed(
 
 export class ProductConfigurationService {
   private readonly now: () => string;
-  private readonly id: () => string;
-  private readonly computerId: () => string | null;
   private readonly taskModelPolicy: TaskModelPolicyResolver | undefined;
   private readonly unanswered: () => readonly SettingsDocumentChange[];
   private link: SettingsLink | undefined;
   // The last document Go answered, replaced whole and never edited.
   private held: ProductSettings | null = null;
-  private fault: ProductConfigurationSnapshot = settingsError(null);
+  private fault = settingsError(null);
+  private read: LaunchState = { kind: "fault", code: this.fault.error };
   // What this core says of a reduction it saved over a withdrawal that failed.
   private accessHeld:
     | NonNullable<SettingsDocumentState["held"]>
@@ -193,8 +201,6 @@ export class ProductConfigurationService {
     dependencies: ProductConfigurationDependencies = {},
   ) {
     this.now = dependencies.now ?? (() => new Date().toISOString());
-    this.id = dependencies.id ?? randomUUID;
-    this.computerId = dependencies.computerId ?? (() => null);
     this.taskModelPolicy = dependencies.taskModelPolicy;
     this.unanswered = dependencies.unanswered ?? (() => []);
   }
@@ -228,8 +234,8 @@ export class ProductConfigurationService {
   }
 
   // What the core is started from: the saved document, read without creating,
-  // repairing or migrating anything. A first run shows the defaults Go is about
-  // to write.
+  // repairing or migrating anything. A first run has none: Go makes the first
+  // document, and until it shows one there is nothing to show.
   async initialize(): Promise<void> {
     if (this.link) return;
     let saved: ProductSettings | null = null;
@@ -240,10 +246,18 @@ export class ProductConfigurationService {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
         this.held = null;
         this.fault = settingsError(error);
+        this.read = { kind: "fault", code: this.fault.error };
         return;
       }
     }
-    this.held = saved ?? defaultSettings(() => this.computerId() ?? this.id());
+    this.held = saved;
+    this.fault = settingsError(new Error("SETTINGS_NOT_CREATED"));
+    this.read = saved ? { kind: "saved", settings: saved } : { kind: "absent" };
+  }
+
+  /** What `initialize` found; it does not follow what Go shows later. */
+  launch(): LaunchState {
+    return this.read;
   }
 
   snapshot(): ProductConfigurationSnapshot {

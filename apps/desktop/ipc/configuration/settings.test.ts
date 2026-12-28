@@ -22,6 +22,7 @@ describe("settings document schemas", () => {
       "SETTINGS_CORRUPT",
       "CONFIG_RENAME_REQUIRED",
       "SETTINGS_UNSAFE",
+      "SETTINGS_NOT_CREATED",
       "SETTINGS_READ_FAILED",
     ])
       expect(

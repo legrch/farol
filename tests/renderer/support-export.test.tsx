@@ -124,6 +124,16 @@ describe("the Save support file button", () => {
     await savesFromBoth(w, reduced);
   });
 
+  it("saves on a first run that has no engine to make the settings", async () => {
+    const never = { status: "error", error: "SETTINGS_NOT_CREATED" } as const;
+    const w = await window_({ ...bootstrap(), configuration: never });
+    expect(w.general.text()).toContain(
+      "Setup needs the Farol engine. Settings haven't been created yet.",
+    );
+    vi.mocked(w.f.api.configure).mockResolvedValue(saved(never, true) as never);
+    await savesFromBoth(w, reduced);
+  });
+
   it("saves while the settings cannot be read any more", async () => {
     const w = await window_();
     await w.reread({ ...bootstrap(), configuration: unreadable });

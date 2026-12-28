@@ -1,23 +1,27 @@
 import { describe, expect, it } from "vitest";
-import { launchGoCore } from "./launch";
+import { launchGoCore, restartSettings, type CoreSettings } from "./launch";
 
 function fixture(
   overrides: {
     compiled?: unknown;
-    status?: string;
+    launch?: object;
     environment?: string;
     /** The call after which Quit has begun. */
     quitAfter?: string;
   } = {},
 ) {
   const calls: string[] = [];
-  let status = overrides.status ?? "ready";
-  let settings!: () => unknown;
+  let shown: object = { status: "error" };
+  let given!: CoreSettings;
+  const configuration = {
+    snapshot: () => shown,
+    launch: () => overrides.launch ?? { kind: "absent" },
+  } as never;
   const ports = {
     compiled: "compiled" in overrides ? overrides.compiled : {},
-    configuration: { snapshot: () => ({ status, settings: "saved" }) },
-    start: async (read: () => unknown) => {
-      settings = read;
+    configuration,
+    start: async (settings: CoreSettings) => {
+      given = settings;
       calls.push("start");
     },
     audit: async () => void calls.push("audit"),
@@ -35,22 +39,23 @@ function fixture(
   return {
     calls,
     ports,
-    settings: () => settings(),
-    fail: () => {
-      status = "error";
+    configuration,
+    given: () => given,
+    show: (snapshot: object) => {
+      shown = snapshot;
     },
   };
 }
 
 describe("Go core at startup", () => {
-  it.each([{ compiled: null }, { status: "error" }])(
-    "starts nothing for %o",
-    async (overrides) => {
-      const { calls, ports } = fixture(overrides);
-      await launchGoCore(ports);
-      expect(calls).toEqual([]);
-    },
-  );
+  it.each([
+    { compiled: null },
+    { launch: { kind: "fault", code: "SETTINGS_CORRUPT" } },
+  ])("starts nothing for %o", async (overrides) => {
+    const { calls, ports } = fixture(overrides);
+    await launchGoCore(ports);
+    expect(calls).toEqual([]);
+  });
 
   // The capture is awaited here, so it precedes the window, the drift check and
   // the connector resume that startup runs after its owners.
@@ -81,11 +86,32 @@ describe("Go core at startup", () => {
     );
   });
 
-  it("reads settings when asked and refuses once they are gone", async () => {
+  const saved = (computerId: string) => ({ computer: { computerId } });
+
+  it("names the computer of the saved file, and none where there is none", async () => {
+    const first = fixture();
+    await launchGoCore(first.ports);
+    expect(first.given().computerId()).toBeUndefined();
+    const later = fixture({ launch: { kind: "saved", settings: saved("a") } });
+    await launchGoCore(later.ports);
+    expect(later.given().computerId()).toBe("a");
+  });
+
+  it("reads settings when asked and refuses while none are shown", async () => {
     const run = fixture();
     await launchGoCore(run.ports);
-    expect(run.settings()).toBe("saved");
-    run.fail();
-    expect(run.settings).toThrow("SETTINGS_UNAVAILABLE");
+    expect(run.given().settings).toThrow("SETTINGS_UNAVAILABLE");
+    run.show({ status: "ready", settings: saved("b") });
+    expect(run.given().settings()).toEqual(saved("b"));
+    run.show({ status: "error" });
+    expect(run.given().settings).toThrow("SETTINGS_UNAVAILABLE");
+  });
+
+  it("names the shown computer to a core in place of a lost one", () => {
+    const { configuration, show } = fixture();
+    const { computerId } = restartSettings(configuration);
+    expect(computerId).toThrow("SETTINGS_UNAVAILABLE");
+    show({ status: "ready", settings: saved("c") });
+    expect(computerId()).toBe("c");
   });
 });

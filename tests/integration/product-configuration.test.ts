@@ -2399,7 +2399,7 @@ describe("Farol product configuration", () => {
     });
     expect(snapshot.settings.computer.workspaces).toEqual([
       {
-        workspaceId: "00000000-0000-4000-8000-000000000002",
+        workspaceId: "00000000-0000-4000-8000-000000000001",
         root: "/Users/example/project",
         label: "Project",
         access: "read",

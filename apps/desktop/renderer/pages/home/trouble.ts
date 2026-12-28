@@ -1,4 +1,5 @@
 // The words of the problem card: what is wrong and the way to it.
+import { NOT_CREATED } from "../../command/unavailable";
 import type { WindowSnapshot } from "../../contract/snapshot";
 import { stepEntry, type Facts } from "./facts";
 import type { Problem, Step } from "./kinds";
@@ -41,6 +42,8 @@ export const evidence: Problem = {
   button: "Review setup",
   action: "connection",
 };
+/** Said on a first run without an engine: nothing was saved to review. */
+export const neverCreated: Problem = { ...evidence, detail: NOT_CREATED };
 
 export function problemCard(
   { checklist, connection }: Facts,

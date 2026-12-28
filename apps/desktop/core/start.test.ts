@@ -39,6 +39,7 @@ const buildIdentity = { buildId: "b".repeat(64) } as unknown as BuildIdentity;
 const settings = (() => {
   throw Error("SETTINGS_NOT_CALLED");
 }) as DesktopCoreSelection["settings"];
+const computerId = () => "computer";
 const browser = (() => {
   throw Error("BROWSER_NOT_CALLED");
 }) as DesktopCoreSelection["browser"];
@@ -98,6 +99,7 @@ function build(init: Partial<Fixture> = {}) {
     stateRoot: "/synthetic/state",
     home: () => "/synthetic/home",
     settings,
+    computerId,
     reportOwnedBackendLifecycle,
     reportQualificationObservation,
     browser,
@@ -133,6 +135,7 @@ describe("argument object", () => {
       "stateRoot",
       "home",
       "settings",
+      "computerId",
       "onLifecycleObservation",
       "browser",
     ]);
@@ -147,6 +150,7 @@ describe("argument object", () => {
     expect(selection.compiledShell).toBe(compiledShell);
     expect(selection.build).toBe(buildIdentity);
     expect(selection.settings).toBe(settings);
+    expect(selection.computerId).toBe(computerId);
     expect(selection.browser).toBe(browser);
     expect(selection.onLifecycleObservation).toBe(reportOwnedBackendLifecycle);
   });
@@ -198,6 +202,7 @@ describe("argument object", () => {
       "stateRoot",
       "home",
       "settings",
+      "computerId",
       "onLifecycleObservation",
       "browser",
     ]);
