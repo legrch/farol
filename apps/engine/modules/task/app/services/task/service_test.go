@@ -26,6 +26,7 @@ import (
 var ctx = context.Background()
 
 type fakeJournal struct {
+	repo.AdmissionJournal                            // what no test here reaches
 	mu                                               sync.Mutex
 	tasks                                            map[string]repo.Snapshot
 	ops                                              map[string]repo.Operation
@@ -176,7 +177,7 @@ type fakeProvider struct {
 func (p *fakeProvider) Supports(context.Context, task.Binding) (task.Capabilities, error) {
 	return p.caps, nil
 }
-func (p *fakeProvider) Dispatch(_ context.Context, _ client.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
+func (p *fakeProvider) DispatchObserved(_ context.Context, _ client.Dispatch, progress func(task.Reference) error, _ func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
 	p.calls++
 	if p.dispatch != nil {
 		p.dispatch(progress)
@@ -780,8 +781,16 @@ func TestACreateThatWasNotSentIsRefusedWithItsThread(t *testing.T) {
 	}
 }
 
+// turnJournal serves a turn over a bare journal, which keeps older dispatches
+// beside the newest.
+type turnJournal struct{ repo.Journal }
+
+func (j turnJournal) LookupRetained(ctx context.Context, id string) (*repo.Operation, error) {
+	return j.Lookup(ctx, id)
+}
+
 func newService(j repo.Journal, a peer.Authority, providers map[task.Provider]client.Provider, d peer.Delivery) *Service {
-	s, err := New(j, a, providers, d, intent.Fingerprint, providerclient.NewProgress)
+	s, err := New(turnJournal{j}, a, providers, d, intent.Fingerprint, providerclient.NewProgress)
 	if err != nil {
 		panic(err)
 	}
@@ -850,7 +859,7 @@ func TestConstructorRequiresProgressAndFingerprintOwners(t *testing.T) {
 	}{
 		{nil, providerclient.NewProgress}, {intent.Fingerprint, nil},
 	} {
-		s, err := New(j, a, nil, nil, deps.hash, deps.progress)
+		s, err := New(turnJournal{j}, a, nil, nil, deps.hash, deps.progress)
 		if s != nil || !errors.Is(err, task.ErrUnavailable) {
 			t.Fatalf("constructor: %+v %v", s, err)
 		}

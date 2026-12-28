@@ -43,6 +43,15 @@ it("names a refused workspace check as a workspace problem, not a connection pro
   ).toBe("Workspace needs attention");
   expect(h.host.textContent).not.toContain("connection needs attention");
 });
+it("says that settings were never made instead of asking to review saved ones", async () => {
+  const h = await mount({
+    configuration: { status: "error", error: "SETTINGS_NOT_FOUND" },
+  });
+  expect(h.host.textContent).toContain(
+    "No saved settings were found. Setup needs the Farol engine.",
+  );
+  expect(h.host.textContent).not.toContain("saved configuration");
+});
 it("shows a configuration error without presenting it as unfinished setup", async () => {
   const h = await mount({
     configuration: { status: "error", error: "CONFIG_RENAME_REQUIRED" },

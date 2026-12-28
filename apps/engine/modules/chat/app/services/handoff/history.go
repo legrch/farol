@@ -82,11 +82,7 @@ func NewHistoryReader(origin *HistoryOrigin, deps HistoryDependencies) (*History
 	if origin == nil || origin.owner == nil || origin.owner.guard == nil || origin.anchor.HeadDigest == ([32]byte{}) || deps.Authority == nil || deps.Results == nil || deps.ResultBytesLimit < 1 || deps.ResultBytesLimit > journal.MaxResultRecordBytes {
 		return nil, Invalid
 	}
-	store, ok := origin.owner.store.(repo.HandoffHistoryStore)
-	if !ok {
-		return nil, Refused
-	}
-	return &HistoryReader{origin: origin, scope: origin.anchor.Consumption.Next, deps: deps, store: store}, nil
+	return &HistoryReader{origin: origin, scope: origin.anchor.Consumption.Next, deps: deps, store: origin.owner.store}, nil
 }
 
 // NewEmptyHistoryReader is only for trusted known-first provisioning. It cannot

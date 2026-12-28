@@ -95,10 +95,9 @@ export function refuseProfileNewerThanBuild(stateRoot: string): void {
   if (schemaIsNewer(schema)) newerThanBuild();
 }
 
-// The Computer identity an earlier start recorded for this native profile, read
-// before the core runs: a first run that stopped between the profile and the
-// settings must name the same Computer again. Anything unreadable is left to
-// the engine's check, which refuses it.
+// The Computer identity an earlier start recorded for this native profile, for
+// the tool that opens an existing profile. The engine reads its own at a start.
+// Anything unreadable is left to the engine's check, which refuses it.
 export function recordedComputerId(stateRoot: string): string | null {
   let fd: number | undefined;
   try {

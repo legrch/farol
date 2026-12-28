@@ -2,6 +2,7 @@
 // that drafts and unresolved receipts live across the steps.
 import { engineDown } from "../../../ipc/shell/runtime";
 import { useActions } from "../../command/owner";
+import { unavailableText } from "../../command/unavailable";
 import type { PageProps } from "../../command/actions";
 import { Step } from "./step";
 
@@ -31,8 +32,7 @@ export function SetupPanel({ setupStep, ...given }: Props) {
           <>
             {/* In Setup this is why Continue is dimmed. */}
             <p className="notice" id="setup-gate-cause">
-              Settings are unavailable. Refresh the current state before making
-              changes.
+              {unavailableText(snapshot.configuration)}
             </p>
             <button className="subtle" onClick={() => void actions.refresh()}>
               Refresh status

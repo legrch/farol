@@ -24,15 +24,8 @@ func (p *Profile) Owner(taskID string) (repo.ProfileOwner, error) {
 
 func (p *Profile) Unreadable() bool { return p.Journal.Unreadable() }
 
-// List needs a journal that can name its tasks, as the filesystem one can.
 func (p *Profile) List(ctx context.Context) ([]repo.ProfileTask, error) {
-	journal, ok := p.Journal.(interface {
-		List(context.Context) ([]repo.ProfileTask, error)
-	})
-	if !ok {
-		return nil, taskdomain.ErrUnavailable
-	}
-	return journal.List(ctx)
+	return p.Journal.List(ctx)
 }
 
 func (p *Profile) Lookup(ctx context.Context, operationID string) (*repo.Operation, error) {

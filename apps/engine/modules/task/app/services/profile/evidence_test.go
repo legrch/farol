@@ -43,19 +43,16 @@ func TestEvidenceIsReadOverAClientOfItsOwnAndClosed(t *testing.T) {
 	}
 }
 
-func TestEvidenceRefusesWithoutAReaderOrAScopeOfItsOwn(t *testing.T) {
+func TestEvidenceRefusesAnotherScopeAndAClosedLifetime(t *testing.T) {
 	at := task.Reference{ThreadID: "thread", TurnID: "provider-turn"}
 	f := newHandoffFixture(t)
-	if _, err := f.handoff.Evidence(context.Background(), f.scope("task"), at); !errors.Is(err, task.ErrUnsupported) || len(f.opened) != 1 || f.opened[0].closes != 1 {
-		t.Fatal("a client that reads no evidence", err, len(f.opened))
-	}
 	other := f.scope("task")
 	other.Turn.OwnerID = "another"
-	if _, err := f.handoff.Evidence(context.Background(), other, at); !errors.Is(err, task.ErrIdentity) || len(f.opened) != 1 {
+	if _, err := f.handoff.Evidence(context.Background(), other, at); !errors.Is(err, task.ErrIdentity) || len(f.opened) != 0 {
 		t.Fatal("another owner's turn", err, len(f.opened))
 	}
 	f.closed.Store(true)
-	if _, err := f.handoff.Evidence(context.Background(), f.scope("task"), at); !errors.Is(err, task.ErrUnavailable) || len(f.opened) != 1 {
+	if _, err := f.handoff.Evidence(context.Background(), f.scope("task"), at); !errors.Is(err, task.ErrUnavailable) || len(f.opened) != 0 {
 		t.Fatal("a closed lifetime", err, len(f.opened))
 	}
 }

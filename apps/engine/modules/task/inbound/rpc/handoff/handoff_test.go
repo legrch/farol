@@ -67,16 +67,18 @@ func (s *server) end(turn, result string) {
 }
 
 type providerStub struct {
+	clientport.ProfileClient // Evidence, which no test here reads
 	*server
 	dispatch func(context.Context, task.Intent) error
 	closed   atomic.Int32
 }
 
+func (c *providerStub) Ended() task.Reference       { return task.Reference{} }
 func (c *providerStub) Close(context.Context) error { c.closed.Add(1); return nil }
 func (c *providerStub) Supports(context.Context, task.Binding) (task.Capabilities, error) {
 	return task.Capabilities{Create: true, Continue: true, Message: true, Cancel: true}, nil
 }
-func (c *providerStub) Dispatch(ctx context.Context, d clientport.Dispatch, record func(task.Reference) error) (task.Receipt, error) {
+func (c *providerStub) DispatchObserved(ctx context.Context, d clientport.Dispatch, record func(task.Reference) error, _ func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
 	if err := c.dispatch(ctx, d.Intent); err != nil {
 		return task.Receipt{}, err
 	}
@@ -100,9 +102,6 @@ func (c *providerStub) Dispatch(ctx context.Context, d clientport.Dispatch, reco
 		c.turns[at.TurnID] = stopped
 	}
 	return task.Receipt{State: task.Known, Reference: at, Lifecycle: task.Running, CancelRequested: i.Action == task.Cancel}, record(at)
-}
-func (c *providerStub) DispatchObserved(ctx context.Context, d clientport.Dispatch, record func(task.Reference) error, _ func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
-	return c.Dispatch(ctx, d, record)
 }
 func (c *providerStub) Observe(ctx context.Context, _ task.Binding, at task.Reference) (clientport.Observation, error) {
 	c.mu.Lock()

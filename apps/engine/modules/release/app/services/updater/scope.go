@@ -29,7 +29,10 @@ type state struct {
 	original  context.Context
 	until     time.Time
 	admission client.UpdaterAdmission
-	retained  error
+	// quitNote is what the end of a live predecessor left to log. A closed one
+	// leaves none.
+	quitNote string
+	retained error
 	// Retained for the single execution step. Only helper.execute consumes
 	// them, once. relaunch is set by the live updater alone.
 	milestone capability.UpdaterMilestone

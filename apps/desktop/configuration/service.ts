@@ -1,5 +1,4 @@
 import { BridgeError } from "../bridge/errors";
-import { recordedComputerId } from "../bridge/release/storage";
 import type { SettingsDocumentChange } from "../bridge/wire";
 import type { DesktopGoCore } from "../core/host";
 import { ProductConfigurationService, ProductSettingsStore } from "./product";
@@ -22,7 +21,6 @@ export type ConfigurationServicePorts = Readonly<{
 export function createConfigurationService(ports: ConfigurationServicePorts) {
   const { root, desktopGoCore, unanswered } = ports;
   return new ProductConfigurationService(new ProductSettingsStore({ root }), {
-    computerId: () => recordedComputerId(root),
     unanswered,
     taskModelPolicy: async (revision, tasks, selection) => {
       const core = desktopGoCore();

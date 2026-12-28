@@ -24,7 +24,7 @@ func liveFixture(t *testing.T, bound bool) (*Repository, *physicalFixture, *app.
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := app.New(context.Background(), scope, app.Dependencies{Gate: gate.New(), Journal: r, Browser: exactBrowser{}, Results: exactResults{}, ResultBytesLimit: 1024, Codec: codec.Lifecycle{}})
+	s, err := app.New(context.Background(), scope, app.Dependencies{Gate: gate.New(), Journal: r, Browser: exactBrowser{}, Results: &exactResults{}, ResultBytesLimit: 1024, Codec: codec.Lifecycle{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +62,8 @@ func liveFixture(t *testing.T, bound bool) (*Repository, *physicalFixture, *app.
 	apply(app.Change{Action: app.RequestComputer, Binding: b, CallID: "call"})
 	apply(app.Change{Action: app.ResolveComputer, Binding: b, CallID: "call"})
 	apply(app.Change{Action: app.Delta, Binding: b, Sequence: 1})
-	if _, err := finishOn(s, context.Background(), h, b, turn.Result{ID: "result", Outcome: turn.Completed, Code: "COMPLETED"}, []byte("fixture private answer")); err != nil {
+	// Only a conversation may retire a durable completed result.
+	if _, err := finishOn(s, context.Background(), h, b, turn.Result{ID: "result", Outcome: turn.Failed, Code: "FAILED"}, []byte("fixture private answer")); err != nil {
 		t.Fatal(err)
 	}
 	apply(app.Change{Action: app.Acknowledge, ResultID: "result"})
@@ -368,7 +369,7 @@ func TestCodecCannotRetireComputerCallErasedByTerminalProjection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := app.New(context.Background(), scope, app.Dependencies{Gate: gate.New(), Journal: r, Browser: exactBrowser{}, Results: exactResults{}, ResultBytesLimit: 1024, Codec: codec.Lifecycle{}})
+	s, err := app.New(context.Background(), scope, app.Dependencies{Gate: gate.New(), Journal: r, Browser: exactBrowser{}, Results: &exactResults{}, ResultBytesLimit: 1024, Codec: codec.Lifecycle{}})
 	if err != nil {
 		t.Fatal(err)
 	}

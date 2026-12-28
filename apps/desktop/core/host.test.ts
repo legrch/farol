@@ -23,7 +23,7 @@ import type { Client } from "../bridge/client.ts";
 import { BridgeError } from "../bridge/errors.ts";
 import { CORE_QUALIFICATION_BUDGET_MS } from "../resources/core.ts";
 import type { Json, Outcome } from "../bridge/wire.ts";
-import { defaultSettings } from "../configuration/rules";
+import { firstSettings } from "../../../tests/support/first-run";
 import {
   ProductSettingsSchema,
   type ProductSettings,
@@ -100,10 +100,7 @@ const methods = [
 type Fault = (method: string, outcome: Outcome) => Outcome;
 
 function ownerSettings(): ProductSettings {
-  let id = 0;
-  const settings = defaultSettings(
-    () => `00000000-0000-4000-8000-${String(++id).padStart(12, "0")}`,
-  );
+  const settings = firstSettings("00000000-0000-4000-8000-000000000001");
   return ProductSettingsSchema.parse({
     ...settings,
     revision: 23,
@@ -353,6 +350,7 @@ beforeEach(async () => {
     stateRoot: "/synthetic/state",
     home: "/synthetic/home",
     settings: vi.fn(() => settings),
+    computerId: vi.fn(() => settings.computer.computerId),
     browser: vi.fn(() => ({
       driver: Object.fromEntries(
         ["prepare", "verifySend", "send", "observe", "cancel", "dispose"].map(
@@ -471,7 +469,7 @@ describe("normal Go host startup", () => {
         state: "refused",
         code: "core_host_build_mismatch",
       });
-      expect(selection.settings).not.toHaveBeenCalled();
+      expect(selection.computerId).not.toHaveBeenCalled();
       expect(ports.open).not.toHaveBeenCalled();
       expect(start).not.toHaveBeenCalled();
     },
@@ -676,6 +674,21 @@ describe("normal Go host startup", () => {
     expect(nativeArguments(native).join(" ")).toContain(
       `--state-directory ${selection.stateRoot}`,
     );
+    await host.close();
+  });
+
+  // A first run: the engine takes the profile's Computer or makes one.
+  it("names no computer where none was saved and reads no settings", async () => {
+    const f = transport();
+    start.mockResolvedValue(f.client);
+    const host = await startDesktopGoCore({
+      ...selection,
+      computerId: () => undefined,
+    });
+    const native = start.mock.calls[0]![1]!;
+    expect(native).not.toHaveProperty("computerId");
+    expect(nativeArguments(native)).not.toContain("--computer");
+    expect(selection.settings).not.toHaveBeenCalled();
     await host.close();
   });
 

@@ -249,7 +249,7 @@ it.each([false, true])(
       fresh,
       attested: { start: (_budget: number, options: object) => options },
       profile: {},
-      settings: { computer: { computerId: "controlled-only" } },
+      computerId: "controlled-only",
       storage: { storeMode: "open", settingsMutations: true },
       selection: { previousHostDrainConfirmed: true },
       hostLifetimeId: "controlled-host-lifetime",
@@ -294,6 +294,7 @@ function startPorts(
     settings: (() => {
       throw Error("NOT_CALLED");
     }) as never,
+    computerId: () => undefined,
     reportOwnedBackendLifecycle: () => undefined,
     reportQualificationObservation: () => undefined,
     browser: (() => {

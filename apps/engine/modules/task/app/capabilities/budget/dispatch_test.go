@@ -22,29 +22,17 @@ func TestTaskRequestBudgetOnlyRefusesBeforeDelegation(t *testing.T) {
 		t.Fatal("expired dispatch called provider")
 		return task.Receipt{}, nil
 	}}
-	observed := &taskBudgetObservedTest{Provider: provider, dispatch: func(context.Context, client.Dispatch, func(task.Reference) error, func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
-		t.Fatal("expired observed dispatch called provider")
-		return task.Receipt{}, nil
-	}}
-	for _, selected := range []client.Provider{provider, observed} {
-		wrapped := taskBudgetTest().Provider(selected)
-		total, cancel := context.WithCancel(context.Background())
-		ctx := context.WithValue(total, executionKey{}, time.Now().Add(-time.Second))
-		call := func() (task.Receipt, error) {
-			if p, ok := wrapped.(client.ObservedProvider); ok {
-				return p.DispatchObserved(ctx, client.Dispatch{}, nil, nil)
-			}
-			return wrapped.Dispatch(ctx, client.Dispatch{}, nil)
-		}
-		receipt, err := call()
-		if err != nil || receipt.State != task.Rejected || receipt.Code != "TASK_REQUEST_DEADLINE_EXPIRED" || receipt.Reference != (task.Reference{}) {
-			t.Fatal("pre-effect expiry did not attest known refusal", receipt, err)
-		}
-		cancel()
-		receipt, err = call()
-		if !errors.Is(err, context.Canceled) || receipt.State == task.Rejected {
-			t.Fatal("parent cancellation fabricated a refusal", receipt, err)
-		}
+	wrapped := taskBudgetTest().Provider(provider)
+	total, cancel := context.WithCancel(context.Background())
+	ctx := context.WithValue(total, executionKey{}, time.Now().Add(-time.Second))
+	receipt, err := wrapped.DispatchObserved(ctx, client.Dispatch{}, nil, nil)
+	if err != nil || receipt.State != task.Rejected || receipt.Code != "TASK_REQUEST_DEADLINE_EXPIRED" || receipt.Reference != (task.Reference{}) {
+		t.Fatal("pre-effect expiry did not attest known refusal", receipt, err)
+	}
+	cancel()
+	receipt, err = wrapped.DispatchObserved(ctx, client.Dispatch{}, nil, nil)
+	if !errors.Is(err, context.Canceled) || receipt.State == task.Rejected {
+		t.Fatal("parent cancellation fabricated a refusal", receipt, err)
 	}
 }
 
@@ -56,7 +44,7 @@ func TestTaskRequestBudgetExpiredSettlementIsNeverAKnownRefusal(t *testing.T) {
 	total, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
 	defer cancel()
 	ctx := context.WithValue(total, executionKey{}, time.Now().Add(-3*time.Second))
-	receipt, err := taskBudgetTest().Provider(provider).Dispatch(ctx, client.Dispatch{}, nil)
+	receipt, err := taskBudgetTest().Provider(provider).DispatchObserved(ctx, client.Dispatch{}, nil, nil)
 	if !errors.Is(err, context.DeadlineExceeded) || receipt != (task.Receipt{}) {
 		t.Fatal("spent settlement budget attested a refusal", receipt, err)
 	}
@@ -65,12 +53,13 @@ func TestTaskRequestBudgetExpiredSettlementIsNeverAKnownRefusal(t *testing.T) {
 // A one-operation journal: admission waits out the execution window, and the
 // settlement must still arrive under the original total deadline.
 type taskBudgetJournalTest struct {
-	t          *testing.T
-	settlement time.Time
-	execution  time.Time
-	snapshot   *repo.Snapshot
-	operation  *repo.Operation
-	finish     bool
+	repo.AdmissionJournal // what no test here reaches
+	t                     *testing.T
+	settlement            time.Time
+	execution             time.Time
+	snapshot              *repo.Snapshot
+	operation             *repo.Operation
+	finish                bool
 }
 
 func (j *taskBudgetJournalTest) Lookup(_ context.Context, id string) (*repo.Operation, error) {

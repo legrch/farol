@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/repo"
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
@@ -16,6 +17,8 @@ import (
 // These are the app's serialized port observations. Native locks, process
 // evidence and the actual retired task journal have separate tests.
 type offlineHost struct {
+	client.LocalUpdateOwner // what only a local update asks
+	client.LocalBackup
 	*machine
 	claims, releases, checks, observed, work int
 	held, lost                               bool

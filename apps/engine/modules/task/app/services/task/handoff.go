@@ -10,14 +10,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-// TurnClient is the original provider client a turn runs over: what dispatches, what
-// reads one exact turn, and what looks for the turn of a lost start.
-type TurnClient interface {
-	client.Provider
-	client.TurnFinder
-	Observe(context.Context, task.Binding, task.Reference) (client.Observation, error)
-}
-
 // Turns composes the Task service of one turn that no Chat started over one client,
 // for the handoff.
 type Turns struct {
@@ -32,11 +24,10 @@ var _ capability.HandoffBuild = Turns{}.Build
 // Build composes over the client a lifetime opened. Over an effect client the
 // service owns the route's admission; over the observing client it replays.
 func (t Turns) Build(route repo.SelectedJournal, over client.ProfileClient, authority peer.Authority, effects bool) (capability.HandoffTurn, error) {
-	original, ok := over.(TurnClient)
-	if !ok || t.Budget == nil {
+	if over == nil || t.Budget == nil {
 		return nil, task.ErrUnavailable
 	}
-	providers := map[task.Provider]client.Provider{task.Codex: t.Budget.Provider(original)}
+	providers := map[task.Provider]client.Provider{task.Codex: t.Budget.Provider(over)}
 	var service *Service
 	var err error
 	if effects {
@@ -47,12 +38,12 @@ func (t Turns) Build(route repo.SelectedJournal, over client.ProfileClient, auth
 	if err != nil {
 		return nil, err
 	}
-	return turn{service: service, client: original, budget: t.Budget}, nil
+	return turn{service: service, client: over, budget: t.Budget}, nil
 }
 
 type turn struct {
 	service *Service
-	client  TurnClient
+	client  client.ProfileClient
 	budget  capability.Budget
 }
 

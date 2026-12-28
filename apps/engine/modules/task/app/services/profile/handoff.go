@@ -418,12 +418,12 @@ func (s *Service) part(ctx context.Context, record *owned, client clientport.Pro
 	}
 }
 
-// ended is zero for a client that is told of no end.
+// ended is zero without a client.
 func ended(client clientport.ProfileClient) task.Reference {
-	if witness, ok := client.(clientport.EndWitness); ok {
-		return witness.Ended()
+	if client == nil {
+		return task.Reference{}
 	}
-	return task.Reference{}
+	return client.Ended()
 }
 
 // over says that a client of the task, this one or one before, was told that

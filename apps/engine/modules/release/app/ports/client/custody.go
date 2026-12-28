@@ -81,6 +81,8 @@ type UpdaterLiveAdmission interface {
 	// Gone establishes, by the bound, that the original process is no more
 	// when Wait did not. After it succeeds Quit is allowed.
 	Gone(context.Context, time.Time) error
+	// QuitNote is the diagnostic drain note Quit observed, if any.
+	QuitNote() string
 }
 
 // UpdaterCustody is the updater's native custody. The take methods wrap the

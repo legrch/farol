@@ -93,7 +93,7 @@ func TestCleanRetirementRetainsExactWitnessAndKnownRevision(t *testing.T) {
 	if err := freezeOn(s, context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := finishOn(s, context.Background(), h, b, turn.Result{ID: "result", Outcome: turn.Completed, Code: "COMPLETED"}, []byte("fixture answer")); err != nil {
+	if _, err := finishOn(s, context.Background(), h, b, turn.Result{ID: "result", Outcome: turn.Failed, Code: "FAILED"}, []byte("fixture answer")); err != nil {
 		t.Fatal(err)
 	}
 	applyOK(t, s, h, Change{Action: Acknowledge, ResultID: "result"})

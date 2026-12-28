@@ -49,7 +49,6 @@ func (j *Filesystem) damaged() (*filesystemImage, error) {
 }
 
 var _ repo.AdmissionJournal = (*Filesystem)(nil)
-var _ repo.StopJournal = (*Filesystem)(nil)
 
 // OpenFilesystem takes one exclusive lease of the approved root. Existing
 // partial publication is inspected without repair; a valid canonical image may

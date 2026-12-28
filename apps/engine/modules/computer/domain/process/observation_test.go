@@ -30,3 +30,115 @@ func TestObservationCompletionKeepsCleanupEvidenceApart(t *testing.T) {
 		}
 	}
 }
+
+// everyObservation visits every combination of the closed values and of the facts
+// of an end, those at and beyond its bounds included.
+func everyObservation(visit func(Observation)) {
+	code := func(v int) *int { return &v }
+	for _, supervisor := range []SupervisorState{"", SupervisorRunning, SupervisorExited, SupervisorUnknown} {
+		for _, root := range []RootState{RootRunning, RootExited} {
+			for _, group := range []Cleanup{CleanupPending, CleanupConfirmed, CleanupUnverified} {
+				for _, descendant := range []Cleanup{CleanupPending, CleanupConfirmed, CleanupUnverified} {
+					for _, waited := range []bool{false, true} {
+						for _, drained := range []bool{false, true} {
+							for _, exit := range []*int{nil, code(-1), code(0), code(255), code(256)} {
+								for _, signal := range []int{-1, 0, 1, 128, 129} {
+									visit(Observation{Supervisor: supervisor, Root: root, GroupCleanup: group, DescendantCleanup: descendant,
+										Waited: waited, OutputDrained: drained, ExitCode: exit, ExitSignal: signal})
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+// answered is the rule as the RPC adapter of a read held it before the domain
+// did, statement by statement.
+func answered(o Observation, state State) bool {
+	if o.ExitSignal < 0 || o.ExitSignal > 128 {
+		return false
+	}
+	if o.Supervisor == SupervisorExited && (o.Root != RootExited || !o.Waited || !o.OutputDrained) {
+		return false
+	}
+	if state != Unknown && o.Supervisor == SupervisorUnknown {
+		return false
+	}
+	supervisorPending := o.Root == RootExited && o.Supervisor == SupervisorRunning
+	if state == Running && !supervisorPending && (o.GroupCleanup == CleanupUnverified || o.DescendantCleanup == CleanupUnverified) {
+		return false
+	}
+	if o.ExitCode != nil && (*o.ExitCode < 0 || *o.ExitCode > 255) {
+		return false
+	}
+	if o.Root == RootRunning {
+		if o.Waited || o.ExitCode != nil || o.ExitSignal != 0 || o.GroupCleanup == CleanupConfirmed || o.DescendantCleanup == CleanupConfirmed || (state == Terminal || state == Exited) {
+			return false
+		}
+	} else if o.Root == RootExited {
+		if !o.Waited || (o.ExitCode == nil) == (o.ExitSignal == 0) || o.GroupCleanup == CleanupPending || o.DescendantCleanup == CleanupPending || (state == Running && !supervisorPending) {
+			return false
+		}
+	}
+	if state == Terminal && (o.Supervisor == SupervisorRunning || o.GroupCleanup != CleanupConfirmed || o.DescendantCleanup != CleanupConfirmed || !o.OutputDrained) {
+		return false
+	}
+	return state != Exited || o.Root == RootExited && o.Supervisor == SupervisorExited && o.OutputDrained &&
+		(o.GroupCleanup == CleanupUnverified || o.DescendantCleanup == CleanupUnverified)
+}
+
+// admitted is the state-free part as the service of a read held it.
+func admitted(o Observation) bool {
+	if o.Supervisor == SupervisorExited && (o.Root != RootExited || !o.Waited || !o.OutputDrained) {
+		return false
+	}
+	if o.Root == RootRunning {
+		return !o.Waited && o.ExitCode == nil && o.ExitSignal == 0 && o.GroupCleanup != CleanupConfirmed && o.DescendantCleanup != CleanupConfirmed
+	}
+	return o.Waited && (o.ExitCode != nil && *o.ExitCode >= 0 && *o.ExitCode <= 255 && o.ExitSignal == 0 || o.ExitCode == nil && o.ExitSignal > 0 && o.ExitSignal <= 128) && o.GroupCleanup != CleanupPending && o.DescendantCleanup != CleanupPending
+}
+
+func TestConsistentAnswersAsTheAdapterAndTheServiceDid(t *testing.T) {
+	allowed := map[State]int{}
+	everyObservation(func(o Observation) {
+		if got, want := o.Coherent(), admitted(o); got != want {
+			t.Fatalf("coherent %v, was %v: %+v", got, want, o)
+		}
+		for _, state := range []State{Running, Terminal, Exited, Unknown} {
+			got, want := o.Consistent(state), answered(o, state)
+			if got != want {
+				t.Fatalf("%s %v, was %v: %+v", state, got, want, o)
+			}
+			if got {
+				allowed[state]++
+			}
+		}
+	})
+	for _, state := range []State{Running, Terminal, Exited, Unknown} {
+		if allowed[state] == 0 {
+			t.Fatal("no facts allow", state)
+		}
+	}
+}
+
+func TestConsistentRefusesAnUnknownWord(t *testing.T) {
+	base := Observation{Root: RootRunning, GroupCleanup: CleanupPending, DescendantCleanup: CleanupPending}
+	if !base.Consistent(Running) || base.Consistent("other") || base.Consistent("") {
+		t.Fatal("state")
+	}
+	for name, change := range map[string]func(*Observation){
+		"supervisor": func(o *Observation) { o.Supervisor = "other" },
+		"root":       func(o *Observation) { o.Root = "other" },
+		"group":      func(o *Observation) { o.GroupCleanup = "" },
+		"descendant": func(o *Observation) { o.DescendantCleanup = "other" },
+	} {
+		o := base
+		change(&o)
+		if o.Coherent() || o.Consistent(Unknown) {
+			t.Error(name)
+		}
+	}
+}

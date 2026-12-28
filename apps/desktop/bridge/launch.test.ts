@@ -140,6 +140,7 @@ describe("refuseInvalidNative", () => {
     for (const fields of [
       { ownerId: "-bad" },
       { computerId: "" },
+      { computerId: null as unknown as string },
       { hostLifetimeId: "host" },
       { childLaunchId: "child" },
       { hostLifetimeId: "host", childLaunchId: "/bad" },
@@ -167,6 +168,19 @@ describe("nativeArguments and startupArguments", () => {
         launch({ hostLifetimeId: "host", childLaunchId: "child" }),
       ).slice(-4),
     ).toEqual(["--host-lifetime", "host", "--child-launch", "child"]);
+  });
+
+  it("leaves the whole computer pair out where none is named", () => {
+    const native = launch({ computerId: undefined });
+    expect(refusal(() => refuseInvalidNative(native))).toBeUndefined();
+    expect(nativeArguments(native)).toEqual([
+      "--state-directory",
+      "/private/state",
+      "--owner",
+      "owner-1",
+      "--home",
+      "/home",
+    ]);
   });
 
   it("adds optional flags only when they were requested", () => {

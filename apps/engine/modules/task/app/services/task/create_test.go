@@ -55,7 +55,7 @@ func (p *scriptedClaudeProvider) Supports(_ context.Context, b task.Binding) (ta
 	}
 	return task.Capabilities{Create: true, Resume: true}, nil
 }
-func (p *scriptedClaudeProvider) Dispatch(c context.Context, d client.Dispatch, record func(task.Reference) error) (task.Receipt, error) {
+func (p *scriptedClaudeProvider) DispatchObserved(c context.Context, d client.Dispatch, record func(task.Reference) error, _ func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
 	inv, err := p.selected.Build(d)
 	if err != nil {
 		return task.Receipt{}, err

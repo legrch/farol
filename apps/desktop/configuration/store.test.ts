@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { defaultSettings } from "./rules";
+import { firstSettings } from "../../../tests/support/first-run";
 import type { ProductSettings } from "../ipc/configuration/contract";
 import { ProductSettingsStore } from "./store";
 
@@ -29,7 +29,7 @@ afterEach(async () => {
 });
 
 const settings = (revision = 1): ProductSettings => ({
-  ...defaultSettings(() => UUID),
+  ...firstSettings(UUID),
   revision,
 });
 
@@ -69,9 +69,9 @@ describe("ProductSettingsStore construction", () => {
 });
 
 describe("ProductSettingsStore.loadExisting", () => {
-  it("refuses a missing root and creates nothing", async () => {
+  it("returns null for a missing root and creates nothing", async () => {
     const f = await fixture();
-    await expect(f.store.loadExisting()).rejects.toThrow();
+    await expect(f.store.loadExisting()).resolves.toBeNull();
     await expect(fs.lstat(f.root)).rejects.toMatchObject({ code: "ENOENT" });
   });
 
@@ -165,6 +165,22 @@ describe("ProductSettingsStore.loadExisting", () => {
     for (const bit of [NO_FOLLOW, CLOSE_ON_EXEC, fsConstants.O_NONBLOCK])
       expect(flags[0]! & bit).toBe(bit);
   });
+
+  it.each(["file", "root"] as const)(
+    "refuses a %s that is gone in the middle of a reading",
+    async (gone) => {
+      const f = await existing(JSON.stringify(settings()));
+      const realOpen = fs.open.bind(fs);
+      vi.spyOn(fs, "open").mockImplementation((async (
+        ...given: Parameters<typeof fs.open>
+      ) => {
+        const handle = await realOpen(...given);
+        await fs.rm(f[gone], { recursive: true });
+        return handle;
+      }) as typeof fs.open);
+      await expect(f.store.loadExisting()).rejects.toThrow("SETTINGS_UNSAFE");
+    },
+  );
 
   it("refuses when the file changes while it is read", async () => {
     const f = await existing(JSON.stringify(settings()));

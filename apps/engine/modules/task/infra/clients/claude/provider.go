@@ -80,7 +80,7 @@ type Provider struct {
 	failure   error
 }
 
-var _ client.ObservedProvider = (*Provider)(nil)
+var _ client.Provider = (*Provider)(nil)
 
 // NewProvider is lazy: it neither qualifies nor admits.
 func NewProvider(o ProviderOptions) (*Provider, error) {

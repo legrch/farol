@@ -344,6 +344,7 @@ export async function run(input: {
           stateRoot,
           home,
           settings,
+          computerId: () => settings().computer.computerId,
           browser: () => ({ driver, withdraw: () => undefined }),
         });
         go.start = "returned";

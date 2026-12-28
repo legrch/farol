@@ -20,6 +20,14 @@ const NO_FOLLOW = fsConstants.O_NOFOLLOW ?? 0;
 const CLOSE_ON_EXEC =
   (fsConstants as typeof fsConstants & { O_CLOEXEC?: number }).O_CLOEXEC ?? 0;
 
+const isMissing = (error: unknown): boolean =>
+  (error as NodeJS.ErrnoException).code === "ENOENT";
+
+// What was there and is gone in the middle of a reading was never absent.
+function vanished(error: unknown): never {
+  throw isMissing(error) ? new Error("SETTINGS_UNSAFE") : error;
+}
+
 export class ProductSettingsStore {
   constructor(private readonly options: ProductSettingsStoreOptions) {
     if (!path.isAbsolute(options.root)) {
@@ -42,15 +50,23 @@ export class ProductSettingsStore {
         info.isSymbolicLink() ||
         info.uid !== BigInt(uid) ||
         (info.mode & 0o7777n) !== 0o700n ||
-        (await fs.realpath(root)) !== root
+        (await fs.realpath(root).catch(vanished)) !== root
       )
         throw new Error("SETTINGS_UNSAFE");
       return info;
     };
-    const beforeRoot = await qualifyRoot();
+    let beforeRoot;
+    try {
+      beforeRoot = await qualifyRoot();
+    } catch (error) {
+      // No state directory yet: nothing was ever saved here.
+      if (isMissing(error)) return null;
+      throw error;
+    }
+    const { dev, ino } = beforeRoot;
     const sameRoot = async () => {
-      const after = await qualifyRoot();
-      if (after.dev !== beforeRoot.dev || after.ino !== beforeRoot.ino)
+      const after = await qualifyRoot().catch(vanished);
+      if (after.dev !== dev || after.ino !== ino)
         throw new Error("SETTINGS_UNSAFE");
     };
     await this.assertConfigName();
@@ -65,7 +81,7 @@ export class ProductSettingsStore {
           fsConstants.O_NONBLOCK,
       );
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      if (isMissing(error)) {
         await sameRoot();
         return null;
       }
@@ -121,7 +137,7 @@ export class ProductSettingsStore {
     } catch (error) {
       if (error instanceof SyntaxError || error instanceof TypeError)
         throw new Error("SETTINGS_CORRUPT");
-      throw error;
+      return vanished(error);
     } finally {
       await handle.close();
     }
@@ -133,7 +149,7 @@ export class ProductSettingsStore {
     try {
       await fs.lstat(path.join(this.options.root, LEGACY_FILE_NAME));
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+      if (isMissing(error)) return;
       throw error;
     }
     throw new Error("CONFIG_RENAME_REQUIRED");

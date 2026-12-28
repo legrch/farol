@@ -106,13 +106,10 @@ type DisposeResponse struct {
 // The adapter must enforce size, sequence, exact binding and deadline bounds at IO.
 type Browser interface {
 	Prepare(PrepareRequest) (*PrepareResponse, error)
+	// VerifySend proves the page, selection and intent that one Send is bound to.
+	VerifySend(browser.VerifySendRequest) (*browser.SendVerification, error)
 	Send(SendRequest) (*SendResponse, error)
 	Observe(browser.ObserveRequest) (*browser.ObserveResponse, error)
 	Cancel(CancelRequest) (*CancelResponse, error)
 	Dispose(DisposeRequest) (*DisposeResponse, error)
-}
-
-type VerifiedBrowser interface {
-	Browser
-	VerifySend(browser.VerifySendRequest) (*browser.SendVerification, error)
 }

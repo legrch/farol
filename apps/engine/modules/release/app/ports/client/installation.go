@@ -68,7 +68,6 @@ type UpdaterRuntime interface {
 	HelperInstallationRuntime
 	HelperInstallationObservation
 	HelperRelaunchEffects
-	HelperRollbackRelaunchEffects
 }
 
 // UpdaterInstallation is the journal, rejection and installation runtime

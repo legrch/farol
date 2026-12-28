@@ -58,7 +58,7 @@ func TestClosedHelperShouldContinueOnlyAfterTheExactReadyFrame(t *testing.T) {
 		{"wrong kind", bytes.Replace(ready, []byte(protocolapp.ClosedPredecessorReady), []byte(protocolapp.Refused), 1), false},
 	}
 	ctx := t.Context()
-	bound, err := protocolapp.Bind(ctx, requestBytes, inputapp.NewRequests(inputnative.JSONDecoder{}), protocolapp.Codecs{Protocol: protocolnative.JSONCodec{}})
+	bound, err := protocolapp.Bind(ctx, requestBytes, inputapp.NewRequests(inputnative.JSONDecoder{}), protocolapp.Codecs{Protocol: protocolnative.JSONCodec{}, Sender: protocolnative.JSONCodec{}})
 	if err != nil {
 		t.Fatal(err)
 	}

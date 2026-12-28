@@ -285,7 +285,7 @@ func withLive(ctx context.Context, until time.Time, fn func(helper) error, deps 
 					return err
 				}
 				logTo(borrow, "predecessor_exited", "")
-				callback := deps.state(state{files: borrow, request: requestCopy(request), original: effective, until: until, admission: admission, milestone: milestone, readiness: readiness, execution: deps.execute, relaunch: launch, updateHeld: true})
+				callback := deps.state(state{files: borrow, request: requestCopy(request), original: effective, until: until, admission: admission, quitNote: admission.QuitNote(), milestone: milestone, readiness: readiness, execution: deps.execute, relaunch: launch, updateHeld: true})
 				scoped = callback
 				return settleCallback(callback, fn, check)
 			}()

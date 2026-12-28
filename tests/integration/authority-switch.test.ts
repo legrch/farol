@@ -21,6 +21,10 @@ import {
   ProductConfigurationService,
   ProductSettingsStore,
 } from "../../apps/desktop/configuration/product";
+import {
+  launchSettings,
+  restartSettings,
+} from "../../apps/desktop/core/launch";
 import { DesktopAdmission } from "../../apps/desktop/host/admission";
 import { startConnectorResume } from "../../apps/desktop/connector/launch";
 import { createConnectorStops } from "../../apps/desktop/connector/stops";
@@ -87,9 +91,12 @@ async function desktop() {
   let core: SettingsCore | null = null;
   let link: DesktopFactsBridge | null = null;
   async function start() {
-    const shown = service.snapshot();
-    if (shown.status !== "ready") throw new Error("settings");
-    core = await startSettingsCore(root, shown.settings.computer.computerId, {
+    // A first start names none, and one in place of a lost core the shown one.
+    const given =
+      service.snapshot().status === "ready"
+        ? restartSettings(service)
+        : launchSettings(service);
+    core = await startSettingsCore(root, given.computerId(), {
       untold: true,
       ...engine,
     });

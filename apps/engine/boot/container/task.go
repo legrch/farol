@@ -80,8 +80,13 @@ import (
 // for Codex, and the desktop's calls of tunnel.
 func ServeMethods(tunnel *tunnelsvc.Service) (map[string]envelope.Method, error) {
 	decoder := modelnative.JSONDecoder{}
-	service := modelapp.New(decoder, modelnative.SHA256Digester{}, []string{"codex"})
-	return invocation.Open(bind.Codex(codexDiscovery()), bind.Tunnel(tunnel), bind.Policy(modelapp.NewCatalogue(service, decoder)))
+	return invocation.Open(bind.Codex(codexDiscovery()), bind.Tunnel(tunnel), bind.Policy(modelapp.NewCatalogue(modelPolicy(), decoder)))
+}
+
+// modelPolicy is a new policy of the models that Farol may ask Codex for. Each
+// caller keeps its own for as long as it lives.
+func modelPolicy() *modelapp.Service {
+	return modelapp.New(modelnative.JSONDecoder{}, modelnative.SHA256Digester{}, []string{"codex"})
 }
 
 // codexDiscovery looks for Codex in this account's places.
@@ -92,7 +97,7 @@ func codexDiscovery() *discoverapp.Service {
 
 // taskReaders answers in process what the settings writer asks of Task.
 func taskReaders() (documentpeer.Tasks, documentpeer.Models) {
-	policy := modelapp.New(modelnative.JSONDecoder{}, modelnative.SHA256Digester{}, []string{"codex"})
+	policy := modelPolicy()
 	current := settingsct.New(settingsapp.New(settingsnative.JSONDecoder{}, modelapp.Identities{Policy: policy}, settingsnative.JSONComparator{}))
 	return documentpeer.Tasks{Settings: current}, documentpeer.Models{Policy: modelct.New(policy)}
 }

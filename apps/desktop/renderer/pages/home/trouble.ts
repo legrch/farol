@@ -1,4 +1,5 @@
 // The words of the problem card: what is wrong and the way to it.
+import { NONE_FOUND } from "../../command/unavailable";
 import type { WindowSnapshot } from "../../contract/snapshot";
 import { stepEntry, type Facts } from "./facts";
 import type { Problem, Step } from "./kinds";
@@ -41,6 +42,8 @@ export const evidence: Problem = {
   button: "Review setup",
   action: "connection",
 };
+/** Said where no saved settings were found and no engine runs. */
+export const noSettings: Problem = { ...evidence, detail: NONE_FOUND };
 
 export function problemCard(
   { checklist, connection }: Facts,

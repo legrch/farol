@@ -30,11 +30,12 @@ var ctx = context.Background()
 
 // Private one-task in-memory backing port, not a shipping persistence engine.
 type memory struct {
-	mu         sync.Mutex
-	snapshot   *repo.Snapshot
-	ops        map[string]repo.Operation
-	failFinish bool
-	refusal    error // of the next intent, which is then not stored
+	repo.AdmissionJournal // what no test here reaches
+	mu                    sync.Mutex
+	snapshot              *repo.Snapshot
+	ops                   map[string]repo.Operation
+	failFinish            bool
+	refusal               error // of the next intent, which is then not stored
 }
 
 func (j *memory) Lookup(_ context.Context, id string) (*repo.Operation, error) {
@@ -198,7 +199,7 @@ func (p *boundary) Supports(_ context.Context, b task.Binding) (task.Capabilitie
 	}
 	return p.caps, nil
 }
-func (p *boundary) Dispatch(c context.Context, d client.Dispatch, record func(task.Reference) error) (task.Receipt, error) {
+func (p *boundary) DispatchObserved(c context.Context, d client.Dispatch, record func(task.Reference) error, _ func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
 	p.t.Helper()
 	if p.effects >= len(p.steps) {
 		p.t.Fatal("unexpected extra provider effect")

@@ -152,9 +152,9 @@ type countingProvider struct {
 	sent *int
 }
 
-func (p countingProvider) Dispatch(ctx context.Context, d client.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
+func (p countingProvider) DispatchObserved(ctx context.Context, d client.Dispatch, progress func(task.Reference) error, event func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
 	*p.sent++
-	return p.filesystemProvider.Dispatch(ctx, d, progress)
+	return p.filesystemProvider.DispatchObserved(ctx, d, progress, event)
 }
 
 func TestNoSendWhenTheRouteBreaksDuringTheParentRecheck(t *testing.T) {
@@ -306,9 +306,9 @@ type steerable struct{ countingProvider }
 func (steerable) Supports(context.Context, task.Binding) (task.Capabilities, error) {
 	return task.Capabilities{Create: true, Continue: true, Message: true, Cancel: true}, nil
 }
-func (p steerable) Dispatch(ctx context.Context, d client.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
+func (p steerable) DispatchObserved(ctx context.Context, d client.Dispatch, progress func(task.Reference) error, event func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
 	if d.Intent.Action != task.Cancel {
-		return p.countingProvider.Dispatch(ctx, d, progress)
+		return p.countingProvider.DispatchObserved(ctx, d, progress, event)
 	}
 	return task.Receipt{State: task.Known, Reference: d.Intent.Expected, Lifecycle: task.Running, CancelRequested: true}, nil
 }
@@ -483,9 +483,9 @@ type cancellingProvider struct {
 func (cancellingProvider) Supports(context.Context, task.Binding) (task.Capabilities, error) {
 	return task.Capabilities{Create: true, Cancel: true}, nil
 }
-func (p cancellingProvider) Dispatch(ctx context.Context, d client.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
+func (p cancellingProvider) DispatchObserved(ctx context.Context, d client.Dispatch, progress func(task.Reference) error, event func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
 	if d.Intent.Action != task.Cancel {
-		return p.filesystemProvider.Dispatch(ctx, d, progress)
+		return p.filesystemProvider.DispatchObserved(ctx, d, progress, event)
 	}
 	*p.cancels++
 	return task.Receipt{State: task.Known, Reference: d.Intent.Expected, Lifecycle: task.Running, CancelRequested: true}, nil

@@ -355,7 +355,7 @@ func TestConnectorProcessWireRepeatedHostMetadataCannotRestoreControl(t *testing
 
 func TestConnectorProcessWireRejectsCrossedReadData(t *testing.T) {
 	for _, change := range []func(*processct.ReadResponse){
-		func(v *processct.ReadResponse) { v.Handle = "other" }, func(v *processct.ReadResponse) { v.StdoutNext++ }, func(v *processct.ReadResponse) { v.StdoutBase64 = "!!!!" }, func(v *processct.ReadResponse) { v.StdoutBase64 = "c2F2ZWQ=\n" }, func(v *processct.ReadResponse) { v.StdoutBytes = processsvc.MaximumOutput }, func(v *processct.ReadResponse) { v.State = processct.Terminal }, func(v *processct.ReadResponse) { v.ExitSignal = 1 },
+		func(v *processct.ReadResponse) { v.Handle = "other" }, func(v *processct.ReadResponse) { v.StdoutNext++ }, func(v *processct.ReadResponse) { v.StdoutBase64 = "!!!!" }, func(v *processct.ReadResponse) { v.StdoutBase64 = "c2F2ZWQ=\n" }, func(v *processct.ReadResponse) { v.StdoutBytes = processsvc.MaximumOutput }, func(v *processct.ReadResponse) { v.ExitSignal = 129 },
 	} {
 		s, _, n, _ := processWireFixture(t)
 		processWireStarted(t, s)
@@ -367,6 +367,21 @@ func TestConnectorProcessWireRejectsCrossedReadData(t *testing.T) {
 		change(out)
 		if result, err := processReadWire(connectorSlotHandle(t, s), in, out); err == nil || result != nil {
 			t.Fatal("crossed result serialized")
+		}
+	}
+	s, _, n, _ := processWireFixture(t)
+	processWireStarted(t, s)
+	out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), processWireRead(t, s).OperationId, processct.ReadRequest{Handle: n.Handle()})
+	if err != nil || !factsAllowState(*out) {
+		t.Fatal(out, err)
+	}
+	for _, change := range []func(*processct.ReadResponse){
+		func(v *processct.ReadResponse) { v.State = processct.Terminal }, func(v *processct.ReadResponse) { v.ExitSignal = 1 },
+	} {
+		bad := *out
+		change(&bad)
+		if factsAllowState(bad) {
+			t.Fatal("contradictory facts allowed", bad)
 		}
 	}
 }

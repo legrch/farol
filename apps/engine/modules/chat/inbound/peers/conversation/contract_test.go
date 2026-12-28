@@ -23,10 +23,20 @@ import (
 
 // Source-only facade/adapter fixture. There is no endpoint/browser/provider/native
 // storage, and emitting valid text frames is not full Codex client qualification.
+// chatRoot is the scripted physical root that the journal and the results share.
+var chatRoot = domainjournal.Root{Device: 1, Inode: 3, OwnerUID: 501}
+
+// published is a valid publication under the journal's root.
+func published() domainjournal.ResultPublication {
+	storage := chatRoot
+	storage.Inode++
+	return domainjournal.ResultPublication{Version: 1, Root: chatRoot, StorageRoot: storage, Digest: [32]byte{1}, EncodedBytes: 1024}
+}
+
 type journal struct{ revision uint64 }
 
 func (*journal) OpenFresh(_ context.Context, s domainjournal.Scope) (*repo.JournalHead, error) {
-	return &repo.JournalHead{Scope: s}, nil
+	return &repo.JournalHead{Scope: s, Root: chatRoot}, nil
 }
 func (j *journal) Commit(_ context.Context, w repo.JournalWrite) (*repo.JournalReceipt, error) {
 	if w.PreviousRevision != j.revision {
@@ -36,12 +46,23 @@ func (j *journal) Commit(_ context.Context, w repo.JournalWrite) (*repo.JournalR
 	return &repo.JournalReceipt{Write: w}, nil
 }
 
+// No case here retires through the scripted journal.
+func (*journal) Retire(context.Context, domainjournal.RetirementWrite) (*domainjournal.RetirementReceipt, error) {
+	return nil, errors.New("controlled journal retires nothing")
+}
+
 type results struct{ text string }
 
 func (r *results) Retain(_ context.Context, w store.RetainRequest) (*store.RetainReceipt, error) {
 	r.text = string(w.Payload)
-	return &store.RetainReceipt{Binding: w.Binding, Result: w.Result, Bytes: len(w.Payload), Conversation: w.Conversation}, nil
+	return &store.RetainReceipt{Binding: w.Binding, Result: w.Result, Bytes: len(w.Payload), Conversation: w.Conversation, Publication: published()}, nil
 }
+
+// No case here reads a result back or fences the store.
+func (*results) Read(context.Context, store.ResultRead) (*store.RetainRequest, error) {
+	panic("unused fixture capability")
+}
+func (*results) Fence(context.Context) error { panic("unused fixture capability") }
 
 type browser struct {
 	sends, verifies  int

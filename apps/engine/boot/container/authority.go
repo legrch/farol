@@ -50,7 +50,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/probe"
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
 	routepeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/route"
-	modelnative "github.com/legrch/farol/apps/engine/modules/task/infra/policy"
 	settingsnative "github.com/legrch/farol/apps/engine/modules/task/infra/settings"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
@@ -185,7 +184,7 @@ func codexCheck(directory string) *probesvc.Service {
 // owners of the settings. It runs nothing until it is asked, and what it runs
 // works in folders of its own below the state directory.
 func (a *authorityArea) codexRoutes(commanded func(context.Context, bool)) *routesvc.Service {
-	policy := modelapp.New(modelnative.JSONDecoder{}, modelnative.SHA256Digester{}, []string{"codex"})
+	policy := modelPolicy()
 	work := filepath.Join(a.directory, "codex-route")
 	return routesvc.New(routesvc.Dependencies{
 		Settings: routepeer.Settings{Contract: routect.New(a.settings, a.authority), Closed: a.facts.Closed, Commanded: commanded}, Decoder: settingsnative.JSONDecoder{}, Models: modelapp.Models{Policy: policy},
@@ -197,7 +196,7 @@ func (a *authorityArea) codexRoutes(commanded func(context.Context, bool)) *rout
 // TaskCurrentSource derives what a publication carries for Task from the saved
 // facts of its request.
 func TaskCurrentSource() *sourcect.Contract {
-	policy := modelapp.New(modelnative.JSONDecoder{}, modelnative.SHA256Digester{}, []string{"codex"})
+	policy := modelPolicy()
 	return sourcect.New(sourceapp.New(settingsnative.JSONDecoder{}, modelapp.Models{Policy: policy}))
 }
 

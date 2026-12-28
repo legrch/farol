@@ -3,7 +3,6 @@ package task
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -27,13 +26,6 @@ type RecordExecutionCommand struct{ Event task.ExecutionEvent }
 
 // RecordExecutionResult acknowledges that the event was accepted or ignored as late metadata.
 type RecordExecutionResult struct{}
-
-func (s *Service) retained(ctx context.Context, id string) (*repo.Operation, error) {
-	if reader, ok := s.journal.(repo.RetainedLookup); ok {
-		return reader.LookupRetained(ctx, id)
-	}
-	return s.journal.Lookup(ctx, id)
-}
 
 // RecordExecution is a trusted selected-provider sink, not a public caller tool.
 // No event can settle a mutation or replace deterministic terminal evidence.
@@ -73,11 +65,7 @@ func (s *Service) recordExecution(ctx context.Context, e task.ExecutionEvent) er
 	if op.Settled && op.Receipt.Lifecycle.Terminal() {
 		return nil // Ignore exact late metadata AFTER authority recheck.
 	}
-	journal, ok := s.journal.(repo.EventJournal)
-	if !ok {
-		return task.ErrUnsupported
-	}
-	if err := journal.RecordEvent(ctx, e); err != nil {
+	if err := s.journal.RecordEvent(ctx, e); err != nil {
 		s.fence()
 		return err
 	}
@@ -97,7 +85,7 @@ func (s *Service) Execution(ctx context.Context, req ExecutionQuery) (*Execution
 	if current == nil {
 		return nil, task.ErrNotFound
 	}
-	op, err := s.retained(ctx, req.DispatchID)
+	op, err := s.journal.LookupRetained(ctx, req.DispatchID)
 	if err != nil {
 		return nil, classifiedRead(err)
 	}
@@ -142,7 +130,7 @@ func (s *Service) Execution(ctx context.Context, req ExecutionQuery) (*Execution
 		if err := s.authority.RecheckParent(ctx, op.Intent.Parent); err != nil {
 			return nil, err
 		}
-		delivery, err := s.retained(ctx, req.DeliveryOperationID)
+		delivery, err := s.journal.LookupRetained(ctx, req.DeliveryOperationID)
 		if err != nil {
 			return nil, classifiedRead(err)
 		}

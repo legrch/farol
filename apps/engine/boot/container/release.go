@@ -111,23 +111,19 @@ func ReleaseDrain(ctx context.Context, state string, current func() error) (upda
 	if err != nil {
 		return nil, err
 	}
-	claim, err := members.ClaimClosed(ctx)
-	if err != nil {
-		return nil, err
-	}
-	var fence *fencerepo.Drain
-	held, err := lifecyclesvc.HoldClosed(ctx, members, claim, func(check func() error) (computercap.ExecutionDrain, error) {
+	lent := &releaseExclusion{}
+	lent.Closed, err = lifecyclesvc.HoldClosed(ctx, members, func(claim *lifecyclerepo.Claim, check func() error) (computercap.ExecutionDrain, error) {
 		files, err := fencerepo.ForClosedDrain(root, current, check)
 		if err != nil {
 			return nil, err
 		}
-		fence = files
+		lent.lifetime, lent.fence = claim, files
 		return fencesvc.DrainClosed(ctx, files, mutationrepo.Retired{Root: root}, time.Now)
 	})
 	if err != nil {
 		return nil, err
 	}
-	return &releaseExclusion{Closed: held, lifetime: claim, fence: fence}, nil
+	return lent, nil
 }
 
 // Closed owns the claim and releases it after the execution drain. Boot
@@ -245,7 +241,7 @@ func (a *releaseArea) updates() *updatesvc.Lifetime {
 func (a *releaseArea) delivery() *deliverysvc.Service {
 	return a.bringing.Get(func() *deliverysvc.Service {
 		image := verificationnative.NewImage(treenative.Measurer{}, signature.Pinned())
-		service := composeDelivery(image, hostclient.New())
+		service := deliverysvc.New(composeDelivery(image, hostclient.New()))
 		service.Live = deliverysvc.Live{
 			Process:   func() client.LiveProcess { return updaternative.NewLiveProcess(image) },
 			Protocols: protocol.Binder{Parser: input.NewRequests(inputnative.JSONDecoder{}), Codec: protocolnative.JSONCodec{}},
@@ -260,7 +256,7 @@ func (a *releaseArea) delivery() *deliverysvc.Service {
 func ReleaseOffline(target *verificationnative.Target, backup *updaternative.Backup) deliverysvc.Offline {
 	owners := backup.Owners()
 	return deliverysvc.Offline{
-		Service: composeDelivery(target, hostclient.Offline{}),
+		Service: deliverysvc.NewLocal(composeDelivery(target, hostclient.Offline{}), target),
 		Owner:   owners, Work: owners.SavedWork, Backup: backup,
 	}
 }
@@ -318,16 +314,16 @@ func composeDelivery(image interface {
 }, source interface {
 	client.ReleaseReader
 	client.ArchiveSource
-}) *deliverysvc.Service {
+}) deliverysvc.Dependencies {
 	archives, disk := stagenative.New(), deliveryrepo.New()
 	packages := verificationnative.New(archives, image.Tools)
-	return deliverysvc.New(deliverysvc.Dependencies{
+	return deliverysvc.Dependencies{
 		Search:   search.Searches{Service: search.New(source, signature.Pinned())},
 		Archives: download.Archives{Service: download.New(source, archives)},
 		Local:    download.NewLocal(archives), Fresh: disk,
 		Packages: verify.Packages{Service: verify.New(packages)},
 		Records:  disk, Updates: disk, Folders: disk, Processes: packages, Image: image, Slot: slotnative.Installed{}, Clock: updaternative.Clock{}, ID: disk.ID, Pin: signature.Pinned(),
-	})
+	}
 }
 
 // installedUpdates is what serve keeps of updates: the updater, and what runs the

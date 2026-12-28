@@ -7,10 +7,6 @@ export type ProductSettingsStoreOptions = Readonly<{ root: string }>;
 export type ProductConfigurationDependencies = Readonly<{
   taskModelPolicy?: TaskModelPolicyResolver;
   now?: () => string;
-  id?: () => string;
-  // The Computer identity a first run already gave the native profile, when
-  // the settings themselves are not yet saved.
-  computerId?: () => string | null;
   /** The owner's changes that may not be saved. */
   unanswered?: () => readonly SettingsDocumentChange[];
 }>;
