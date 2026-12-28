@@ -1,6 +1,10 @@
 package intent
 
-import "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+import (
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
+)
 
 // Fixture is a test seam over one Service for the composition tests that read
 // its previews. It takes no gate beyond the lookup's own and production code
@@ -29,7 +33,7 @@ func (f Fixture) Lookup(operation string) (Preview, bool) {
 }
 
 // Captured selects a preview by its receipt, as every operation does.
-func (f Fixture) Captured(receipt peer.IntentReceipt) (Preview, error) {
+func (f Fixture) Captured(receipt intent.Receipt) (Preview, error) {
 	c, err := f.s.lookup(receipt)
 	return Preview{c: c}, err
 }
@@ -41,7 +45,7 @@ type Preview struct{ c *preview }
 func (p Preview) Owner() peer.IntentOwner { return p.c.owner }
 
 // Binding is the preview's Chat identity.
-func (p Preview) Binding() peer.IntentBinding { return p.c.binding }
+func (p Preview) Binding() intent.Binding { return p.c.binding }
 
 // Admitted reports a committed receipt.
 func (p Preview) Admitted() bool { return p.c.admission != nil }
@@ -59,7 +63,7 @@ func (p Preview) Account() peer.IntentAccount { return p.c.account }
 func (p Preview) Approved() *Approved { return p.c.accountReceipt }
 
 // Promoted is the retained turn, nil before a promotion.
-func (p Preview) Promoted() *peer.IntentHandle { return p.c.promoted }
+func (p Preview) Promoted() *intent.Handle { return p.c.promoted }
 
 // Capture is the resolved selection, nil without one.
-func (p Preview) Capture() *peer.IntentCapture { return p.c.modelCapture }
+func (p Preview) Capture() *intent.Capture { return p.c.modelCapture }

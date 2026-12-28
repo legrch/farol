@@ -267,7 +267,7 @@ func (w *world) Search(ctx context.Context, s capability.FolderScope) (*capabili
 	if err := w.read(ctx, "search"); err != nil {
 		return nil, err
 	}
-	return &capability.FolderMatches{Root: root, Matches: []capability.FolderMatch{{Path: "a.txt", Line: 3}}}, nil
+	return &capability.FolderMatches{Root: root, Matches: []rules.Match{{Path: "a.txt", Line: 3}}}, nil
 }
 func (w *world) Snapshot(ctx context.Context, s capability.FolderScope) (*capability.FolderContent, error) {
 	root := w.root(s.WorkspaceID)

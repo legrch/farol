@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -101,7 +102,7 @@ func TestACheckOfACodexIsAskedAsItsCommandNamesIt(t *testing.T) {
 		"with an approval":        {with(func(c *ApplyCommand) { c.Add = adding().Add }), false},
 		"with a verification":     {with(func(c *ApplyCommand) { c.Verify = verifying().Verify }), false},
 		"a command without one":   {ApplyCommand{Command: chosen}, false},
-		"a record of the desktop": {ApplyCommand{Command: chosen, Change: &capability.AuthorityChange{Kind: "codexHost", Input: []byte(`{}`)}}, false},
+		"a record of the desktop": {ApplyCommand{Command: chosen, Change: &authority.Change{Kind: "codexHost", Input: []byte(`{}`)}}, false},
 	} {
 		s, w, p := running(t)
 		got := asks(t, s, row.command)

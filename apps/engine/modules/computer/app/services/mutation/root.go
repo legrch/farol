@@ -6,7 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
@@ -28,7 +28,7 @@ func RootOf[R any](root *R) RootID {
 // then.
 type Root struct {
 	ID       RootID
-	Identity func() repo.PublicationIdentity
+	Identity func() authority.PublicationIdentity
 	// Renew refreshes the current approval; Authority resolves the settings
 	// authority of a publication.
 	Renew     func(context.Context) error
@@ -65,9 +65,9 @@ func (r *Root) Serves(id RootID) bool { return id != (RootID{}) && r.ID == id }
 
 // Held is the identity and the clock the root holds now. An owner that lost its
 // root has neither.
-func (r *Root) Held() (repo.PublicationIdentity, port.Clock) {
+func (r *Root) Held() (authority.PublicationIdentity, port.Clock) {
 	if r.ID == (RootID{}) {
-		return repo.PublicationIdentity{}, nil
+		return authority.PublicationIdentity{}, nil
 	}
 	return r.Identity(), cmp.Or(r.Clock(), r.Fallback)
 }
@@ -83,9 +83,9 @@ func (r *Root) Settings() Settings {
 // Engines are the identity the root holds now and the owner engines of the
 // self-test under that same identity: it is asked once for both. An owner that
 // lost its root has neither, so the self-test refuses.
-func (r *Root) Engines() (repo.PublicationIdentity, capability.SelfTestScratches) {
+func (r *Root) Engines() (authority.PublicationIdentity, capability.SelfTestScratches) {
 	if r.ID == (RootID{}) {
-		return repo.PublicationIdentity{}, nil
+		return authority.PublicationIdentity{}, nil
 	}
 	id := r.Identity()
 	return id, SelfTest{OwnerID: id.OwnerID, ProfileID: id.ProfileID, ComputerID: id.ComputerID, Renew: r.Renew, Authority: r.Authority,

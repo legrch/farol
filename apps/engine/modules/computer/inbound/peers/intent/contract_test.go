@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
@@ -34,7 +33,7 @@ func (r *recorded) Resolve(_ context.Context, cmd app.ResolveCommand) (*app.Reso
 	if err != nil {
 		return nil, err
 	}
-	out, err := catalogue.Resolve(peer.IntentRequest{}, "key")
+	out, err := catalogue.Resolve(domain.Request{}, "key")
 	if err != nil {
 		return nil, domain.Refusal(err.Error())
 	}
@@ -47,7 +46,7 @@ func (r *recorded) Resolve(_ context.Context, cmd app.ResolveCommand) (*app.Reso
 }
 func (r *recorded) Promote(_ context.Context, cmd app.PromoteCommand) (*app.PromoteResult, error) {
 	r.said = cmd
-	return &app.PromoteResult{Handle: peer.IntentHandle{ID: "handle", Binding: peer.IntentBinding{TaskID: "task", TaskEpoch: 1, TurnGeneration: 2}}}, r.err
+	return &app.PromoteResult{Handle: domain.Handle{ID: "handle", Binding: domain.Binding{TaskID: "task", TaskEpoch: 1, TurnGeneration: 2}}}, r.err
 }
 func (r *recorded) Withdraw(_ context.Context, cmd app.WithdrawCommand) (*app.WithdrawResult, error) {
 	r.said = cmd
@@ -55,13 +54,13 @@ func (r *recorded) Withdraw(_ context.Context, cmd app.WithdrawCommand) (*app.Wi
 }
 
 var (
-	held    = peer.IntentReceipt{OwnerID: "o", SessionID: "s", TaskID: "t", TaskEpoch: "1", ParticipantID: "p", TurnID: "u", Generation: "1", OperationID: "a", StoreRevision: "5"}
+	held    = domain.Receipt{OwnerID: "o", SessionID: "s", TaskID: "t", TaskEpoch: "1", ParticipantID: "p", TurnID: "u", Generation: "1", OperationID: "a", StoreRevision: "5"}
 	receipt = Receipt(held)
 	picked  = Selection{Provider: "farol", Alias: "chatgpt", AccountID: "key", ModelID: "model", Effort: "high", Mode: "standard", ToolsEnabled: true, ConnectorID: "c", ConnectorGrantID: "g"}
 	capture = Capture{Selection: picked, Required: Controls{Model: true, Mode: true},
 		Resolution: Resolution{RequestedAlias: "a", RequestedExecutor: "e", RequestedEffort: "f", RequestedMode: "m", Resolved: picked, ConfigSHA256: "d", TranslationID: "i"}}
-	port = peer.IntentCapture{Selection: peer.IntentSelection(picked), Required: peer.IntentControls{Model: true, Mode: true},
-		Resolution: peer.IntentResolution{RequestedAlias: "a", RequestedExecutor: "e", RequestedEffort: "f", RequestedMode: "m", Resolved: peer.IntentSelection(picked), ConfigSHA256: "d", TranslationID: "i"}}
+	port = domain.Capture{Selection: domain.Selection(picked), Required: domain.Controls{Model: true, Mode: true},
+		Resolution: domain.Resolution{RequestedAlias: "a", RequestedExecutor: "e", RequestedEffort: "f", RequestedMode: "m", Resolved: domain.Selection(picked), ConfigSHA256: "d", TranslationID: "i"}}
 )
 
 func every(c *Contract) map[string]func() error {
@@ -95,7 +94,7 @@ func TestEveryCallReachesTheOwnerWhole(t *testing.T) {
 		"admit":    app.AdmitCommand{OperationID: "a", Publication: connector.Publication{Fence: "7"}, SessionID: "s", TaskID: "t", TurnID: "u", WorkspaceIDs: []string{"w"}, Digest: "d"},
 		"approve":  app.ApproveCommand{OperationID: "b", Receipt: held, Approval: app.Approval{ConfirmedPrincipalKey: "key", State: "observed", Source: "page", PrincipalKey: "key", ObservedAtMillis: "1", ExpiresAtMillis: "20"}},
 		"resolve":  app.ResolveCommand{OperationID: "c", Receipt: held, Digest: [32]byte{1}},
-		"promote":  app.PromoteCommand{OperationID: "d", Receipt: held, Promotion: peer.IntentPromotion{Selection: port.Selection, Resolution: port.Resolution, Required: port.Required, Prompt: "prompt"}},
+		"promote":  app.PromoteCommand{OperationID: "d", Receipt: held, Promotion: domain.Promotion{Selection: port.Selection, Resolution: port.Resolution, Required: port.Required, Prompt: "prompt"}},
 		"withdraw": app.WithdrawCommand{OperationID: "e", Receipt: held},
 	}
 	for name, call := range every(New(owner)) {

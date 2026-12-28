@@ -74,7 +74,7 @@ func (n *settingsNativeFixture) List(_ context.Context, request computerstore.Li
 }
 
 // The inspection of a root also reads its Git layout; this folder has none.
-func (n *settingsNativeFixture) GitMetadata(context.Context, port.Root, bool) (*computerstore.GitMetadata, error) {
+func (n *settingsNativeFixture) GitMetadata(context.Context, port.Root, bool) (*authority.GitMetadata, error) {
 	return nil, nil
 }
 
@@ -297,7 +297,7 @@ func TestANarrowingNeverReadBackServesNothingOlder(t *testing.T) {
 	// The narrowing: its write lands and both readings after it fail.
 	files.fail = 2
 	// It is an exclusion of a path, as the owner of the authority makes it.
-	narrow, err := settingssvc.Changes{Settings: writer}.Applied(capability.AuthorityChange{Kind: "exclude", Now: "2026-10-04T09:00:00.000Z",
+	narrow, err := settingssvc.Changes{Settings: writer}.Applied(authority.Change{Kind: "exclude", Now: "2026-10-04T09:00:00.000Z",
 		Input: []byte(`{"workspaceId":"` + writtenFolder + `","excludedPaths":["/a/b"]}`)})
 	if err != nil {
 		t.Fatal(err)
@@ -422,7 +422,7 @@ func TestARemovedFolderEndsAReadUnderWayAtOnce(t *testing.T) {
 	admitted := make(chan error, 1)
 	go func() { admitted <- admit("claimed", *first) }()
 	<-blocked
-	remove, err := settingssvc.Changes{Settings: writer}.Applied(capability.AuthorityChange{Kind: "remove", Now: "2026-10-04T09:00:00.000Z", Input: []byte(`{"workspaceId":"` + writtenFolder + `"}`)})
+	remove, err := settingssvc.Changes{Settings: writer}.Applied(authority.Change{Kind: "remove", Now: "2026-10-04T09:00:00.000Z", Input: []byte(`{"workspaceId":"` + writtenFolder + `"}`)})
 	if err != nil {
 		t.Fatal(err)
 	}

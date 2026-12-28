@@ -8,10 +8,10 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // StartCommand starts one selected process on the live slot. Requests cannot
@@ -163,7 +163,7 @@ func (c *Connector) Start(ctx context.Context, cmd StartCommand) (*StartResult, 
 type ShellCommand struct {
 	Slot                capability.Slot
 	OperationID, CallID string
-	Input               client.ShellInput
+	Input               process.ShellInput
 	Select              capability.ShellSelection
 	// Confirm confirms the request's execution still names this live slot.
 	Confirm func(context.Context) error

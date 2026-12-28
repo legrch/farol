@@ -143,9 +143,9 @@ func (f Folders) Search(ctx context.Context, scope capability.FolderScope) (*cap
 		return nil, crossed
 	}
 	matches := &capability.FolderMatches{Root: root(found.Root), ResultLimited: found.ResultLimited, ScanLimited: found.ScanLimited,
-		Matches: make([]capability.FolderMatch, len(found.Matches))}
+		Matches: make([]rules.Match, len(found.Matches))}
 	for i, match := range found.Matches {
-		matches.Matches[i] = capability.FolderMatch{Path: match.Path, Line: match.Line, Text: match.Text, Truncated: match.Truncated}
+		matches.Matches[i] = rules.Match{Path: match.Path, Line: match.Line, Text: match.Text, Truncated: match.Truncated}
 	}
 	return matches, nil
 }

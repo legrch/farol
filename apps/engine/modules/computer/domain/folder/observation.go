@@ -27,3 +27,29 @@ func Classify(bound, measured *authority.RootIdentity) Drift {
 	}
 	return Same
 }
+
+// Match is one matching line.
+type Match struct {
+	Path      string
+	Line      uint64
+	Text      string
+	Truncated bool
+}
+
+// Unshown counts, by kind, what a listing or a search met and did not carry, so
+// that a caller does not take it for absent. What the file policy or the owner's
+// exclusions deny is never counted.
+type Unshown struct {
+	Links, HardLinks, Special, Unnamed uint32
+	// A search's own: files over the size it reads or that are not text, and that
+	// it stopped at its time or byte budget before every file.
+	TooLarge, NotText uint32
+	StoppedEarly      bool
+}
+
+// VerificationInspected is what the inspection answered for exactly that
+// request.
+type VerificationInspected struct {
+	WorkspaceID string
+	CallID      string
+}

@@ -67,9 +67,9 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 	}
 	written := s.deps.Documents.SaveConditional(original, candidate, repo.DocumentFence{BeforeWrite: holds, BeforePublication: holds})
 	switch {
-	case written.Publication == repo.DocumentNotWritten:
+	case written.Publication == settings.DocumentNotWritten:
 		return refused(), nil
-	case written.Publication != repo.DocumentCommitted || !command.Current() || s.current() != original ||
+	case written.Publication != settings.DocumentCommitted || !command.Current() || s.current() != original ||
 		!command.Selection.Matches(written.Document, candidate, plan):
 		s.lose()
 		return lost(), nil

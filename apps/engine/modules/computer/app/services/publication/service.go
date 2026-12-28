@@ -100,7 +100,7 @@ type Dependencies struct {
 	Claims             func(state Gate, revoked func() bool) (Claims, error)
 	Store              repo.PublicationStore
 	Codec              client.PublicationCodec
-	Identity           func() repo.PublicationIdentity
+	Identity           func() authority.PublicationIdentity
 	Clock              func() port.Clock
 	Timers             client.Timers
 	NewID              func() (string, error)
@@ -159,7 +159,7 @@ type Service struct {
 	claims             Claims
 	store              repo.PublicationStore
 	codec              client.PublicationCodec
-	identity           func() repo.PublicationIdentity
+	identity           func() authority.PublicationIdentity
 	clock              func() port.Clock
 	timers             client.Timers
 	newID              func() (string, error)

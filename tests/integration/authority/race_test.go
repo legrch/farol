@@ -21,6 +21,7 @@ import (
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
@@ -217,7 +218,7 @@ func (*approval) Amend(context.Context, *document.Object, *settings.Controls) (b
 	return false, nil
 }
 
-func (*approval) Served() peer.Served        { return peer.Served{Kind: peer.ServedNone} }
+func (*approval) Served() settings.Served    { return settings.Served{Kind: settings.ServedNone} }
 func (*approval) Hold(context.Context) error { return nil }
 func (a *approval) Withdraw(context.Context) (peer.DocumentPublisher, error) {
 	a.withdrawn++
@@ -318,7 +319,7 @@ func TestAChangeAndAStartAtTheSameMomentNeverRunTogether(t *testing.T) {
 		value, err := document.Decode([]byte(`{"kind":"computer.rename",` + text + `}`))
 		must(t, err)
 		command, _ := value.(*document.Object)
-		rename, err := owner.Changes{Settings: saved}.Applied(capability.AuthorityChange{Kind: "rename",
+		rename, err := owner.Changes{Settings: saved}.Applied(authority.Change{Kind: "rename",
 			Now: "2026-12-23T00:00:00.000Z", Input: []byte("{" + text + "}")})
 		must(t, err)
 

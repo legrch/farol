@@ -13,6 +13,7 @@ import (
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )
@@ -111,7 +112,7 @@ func TestSlotCommandsAreThoseOfTheSlot(t *testing.T) {
 		served, selected = over, shell
 		return map[string]envelope.Method{"one": {}}, errRouteDial
 	}
-	shell := func(context.Context, capability.Execution, client.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
+	shell := func(context.Context, capability.Execution, process.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
 		return nil, nil, nil
 	}
 	if methods, err := c.processMethods(slot, shell); len(methods) != 1 || err != errRouteDial || served != capability.Slot(c.SlotPort(slot)) || selected == nil {

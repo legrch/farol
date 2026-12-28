@@ -203,8 +203,8 @@ func TestSelectionTakesTheCurrentSlotOncePerCall(t *testing.T) {
 
 func TestIdentityOfReadsTheRootWhenCalled(t *testing.T) {
 	owner := "early"
-	identity := IdentityOf(func() repo.PublicationIdentity {
-		return repo.PublicationIdentity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: owner, ComputerID: "computer"}
+	identity := IdentityOf(func() authority.PublicationIdentity {
+		return authority.PublicationIdentity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: owner, ComputerID: "computer"}
 	})
 	owner = "owner"
 	if got := identity(); got != (Owner{OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}) {

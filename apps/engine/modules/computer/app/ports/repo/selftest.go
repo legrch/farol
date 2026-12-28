@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 )
 
 type SelfTestAdmission struct {
@@ -20,15 +21,10 @@ type SelfTestRepository interface {
 	SaveSelfTest(context.Context, *mutation.SelfTestState) error
 }
 
-type SelfTestHistoryEntry struct {
-	Binding mutation.SelfTestBinding
-	Phase   mutation.Phase
-}
-
 // Inventory is observation only. It neither settles a record nor authorizes a
 // start; callers must separately check current disclosure authority.
 type SelfTestHistoryRepository interface {
-	ListSelfTests(context.Context, string, string, string) ([]SelfTestHistoryEntry, error)
+	ListSelfTests(context.Context, string, string, string) ([]selftest.HistoryEntry, error)
 }
 
 type SelfTestMarkerAdmission struct {
@@ -45,12 +41,7 @@ type SelfTestMarkerRepository interface {
 	LoadSelfTestMarker(context.Context, mutation.SelfTestBinding) (*mutation.SelfTestMarker, error)
 }
 
-type SelfTestMarkerHistoryEntry struct {
-	Binding mutation.SelfTestBinding
-	Phase   mutation.SelfTestMarkerPhase
-}
-
 // The inventory must be complete and cannot mutate or settle a marker.
 type SelfTestMarkerHistoryRepository interface {
-	ListSelfTestMarkers(context.Context, string, string, string) ([]SelfTestMarkerHistoryEntry, error)
+	ListSelfTestMarkers(context.Context, string, string, string) ([]selftest.MarkerHistoryEntry, error)
 }

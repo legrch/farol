@@ -15,6 +15,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/pkg/fake"
 )
 
@@ -47,7 +48,7 @@ type verifierDouble struct {
 	discloseErr error
 	refreshErr  error
 	inspectErr  error
-	inspected   *capability.VerificationInspected
+	inspected   *folder.VerificationInspected
 }
 
 func (v *verifierDouble) RefreshSlotApproval(_ context.Context, a parts) error {
@@ -55,7 +56,7 @@ func (v *verifierDouble) RefreshSlotApproval(_ context.Context, a parts) error {
 	return v.refreshErr
 }
 
-func (v *verifierDouble) InspectVerification(_ context.Context, a parts, lease capability.VerificationLease, in capability.VerificationInspection) (*capability.VerificationInspected, error) {
+func (v *verifierDouble) InspectVerification(_ context.Context, a parts, lease capability.VerificationLease, in capability.VerificationInspection) (*folder.VerificationInspected, error) {
 	v.calls.add("inspect %s %s %s %s catalogue=%v turn=%s held=%v", a.name, lease.Binding().TurnID, in.WorkspaceID, in.CallID, in.Catalogue, in.Execution.TurnID, held(v.admission))
 	if v.inspectErr != nil {
 		return nil, v.inspectErr
@@ -63,7 +64,7 @@ func (v *verifierDouble) InspectVerification(_ context.Context, a parts, lease c
 	if v.inspected != nil {
 		return v.inspected, nil
 	}
-	return &capability.VerificationInspected{WorkspaceID: in.WorkspaceID, CallID: in.CallID}, nil
+	return &folder.VerificationInspected{WorkspaceID: in.WorkspaceID, CallID: in.CallID}, nil
 }
 
 // leaseDouble is a lease the verifier admitted for the attachment name.

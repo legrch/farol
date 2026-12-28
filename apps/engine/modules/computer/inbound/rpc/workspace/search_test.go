@@ -14,6 +14,7 @@ import (
 	executionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -64,7 +65,7 @@ func searchExchanges() map[string]exchange {
 			out.Matches, out.ResultLimited = []workspacesvc.SearchMatch{{Path: "folder/file", Line: 2, Text: "text"}}, true
 		}),
 		"scan limited": finds(func(out *workspacesvc.SearchResult) {
-			out.ScanLimited, out.Unshown = true, store.Unshown{TooLarge: 2, NotText: 1, StoppedEarly: true}
+			out.ScanLimited, out.Unshown = true, folder.Unshown{TooLarge: 2, NotText: 1, StoppedEarly: true}
 		}),
 		"the most matches":      many(100, "file", "text"),
 		"a match too many":      many(101, "file", "text"),
@@ -219,7 +220,7 @@ func TestSearchWireMapsExactBoundedMatchesAndPartialState(t *testing.T) {
 	if out.Status != "ok" || !strings.Contains(string(out.Data), `"matches":[]`) || !strings.Contains(string(out.Data), `"resultLimited":false`) || !strings.Contains(string(out.Data), `"scanLimited":false`) || strings.Contains(string(out.Data), `"unshown"`) {
 		t.Fatal("empty result not explicit")
 	}
-	native.result = store.SearchResponse{ScanLimited: true, Unshown: store.Unshown{TooLarge: 2, NotText: 1, StoppedEarly: true}}
+	native.result = store.SearchResponse{ScanLimited: true, Unshown: folder.Unshown{TooLarge: 2, NotText: 1, StoppedEarly: true}}
 	out = invokeRead(t, method, body)
 	result = wire.ComputerSearchResponse{}
 	if out.Status != "ok" || wire.Validate("ComputerSearchResponse", out.Data) != nil || json.Unmarshal(out.Data, &result) != nil || result.Unshown == nil || *result.Unshown != (wire.ComputerUnshown{TooLarge: 2, NotText: 1, StoppedEarly: true}) {

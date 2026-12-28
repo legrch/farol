@@ -5,6 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 )
 
 // Disclosure runs fn under the current read lease of the mutation of an
@@ -64,7 +65,7 @@ type ListMarkersQuery struct {
 
 // ListMarkersResult is the workspace's markers, in repository order.
 type ListMarkersResult struct {
-	Entries []repo.SelfTestMarkerHistoryEntry
+	Entries []selftest.MarkerHistoryEntry
 }
 
 // ListMarkers is observation only. Marker history is scoped and rechecked
@@ -99,7 +100,7 @@ func (v *Service) ListMarkers(ctx context.Context, q ListMarkersQuery) (*ListMar
 	if err != nil {
 		return nil, err
 	}
-	out := make([]repo.SelfTestMarkerHistoryEntry, 0)
+	out := make([]selftest.MarkerHistoryEntry, 0)
 	for _, entry := range entries {
 		b := entry.Binding
 		if !b.Valid() || !a.owns(b) {
@@ -135,7 +136,7 @@ type ListHistoryQuery struct {
 }
 
 // ListHistoryResult is the workspace's self-tests, in repository order.
-type ListHistoryResult struct{ Entries []repo.SelfTestHistoryEntry }
+type ListHistoryResult struct{ Entries []selftest.HistoryEntry }
 
 // ListHistory discovers original identities without renewing them. Every
 // returned item is qualified against the current workspace read lease; a
@@ -169,7 +170,7 @@ func (v *Service) ListHistory(ctx context.Context, q ListHistoryQuery) (*ListHis
 	if err != nil {
 		return nil, err
 	}
-	out := make([]repo.SelfTestHistoryEntry, 0)
+	out := make([]selftest.HistoryEntry, 0)
 	for _, entry := range entries {
 		b := entry.Binding
 		if !b.Valid() || !a.owns(b) {

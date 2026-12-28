@@ -27,7 +27,7 @@ func TestTheResumesCheckIsAnAdmittedChange(t *testing.T) {
 	if answer := resumes.Verify(t.Context(), asked); answer.Status != Done || answer.Unread {
 		t.Fatalf("%+v", answer)
 	}
-	want := capability.AuthorityVerification{WorkspaceID: "w", Revision: &revision, Confirms: confirms, Runtime: "runtime"}
+	want := authority.Verification{WorkspaceID: "w", Revision: &revision, Confirms: confirms, Runtime: "runtime"}
 	if len(w.verified) != 1 || w.verified[0] != want || !w.facts[0].Connecting {
 		t.Fatal(w.verified, w.facts)
 	}

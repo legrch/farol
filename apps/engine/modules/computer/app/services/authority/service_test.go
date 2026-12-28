@@ -240,11 +240,11 @@ func (w *world) QuietForUpdate() (func(), bool) {
 // wishes are the owners of the settings and of the folders, which note what they
 // were asked.
 type wishes struct {
-	changes   []capability.AuthorityChange
+	changes   []authority.Change
 	announced []string
 	facts     []capability.AuthorityFacts
-	added     []capability.AuthorityAddition
-	verified  []capability.AuthorityVerification
+	added     []authority.Addition
+	verified  []authority.Verification
 	// marked are the calls that carried the owner's mark.
 	marked []string
 	// fails is what every change of these owners fails with.
@@ -263,7 +263,7 @@ func (w *wishes) note(ctx context.Context, call string) {
 	}
 }
 
-func (w *wishes) Applied(change capability.AuthorityChange) (func(context.Context) (capability.Recorded, error), error) {
+func (w *wishes) Applied(change authority.Change) (func(context.Context) (capability.Recorded, error), error) {
 	w.changes = append(w.changes, change)
 	if strings.Contains(string(change.Input), "none") {
 		return nil, errPort
@@ -274,7 +274,7 @@ func (w *wishes) Applied(change capability.AuthorityChange) (func(context.Contex
 	}, nil
 }
 
-func (w *wishes) Announced(change capability.AuthorityChange) func(context.Context) func(bool) string {
+func (w *wishes) Announced(change authority.Change) func(context.Context) func(bool) string {
 	return func(ctx context.Context) func(bool) string {
 		w.note(ctx, "announce "+change.Kind)
 		w.announced = append(w.announced, change.Kind)
@@ -282,13 +282,13 @@ func (w *wishes) Announced(change capability.AuthorityChange) func(context.Conte
 	}
 }
 
-func (w *wishes) Add(ctx context.Context, facts capability.AuthorityFacts, asked capability.AuthorityAddition) (capability.AuthorityAdded, error) {
+func (w *wishes) Add(ctx context.Context, facts capability.AuthorityFacts, asked authority.Addition) (capability.AuthorityAdded, error) {
 	w.note(ctx, "add")
 	w.facts, w.added = append(w.facts, facts), append(w.added, asked)
 	return capability.AuthorityAdded{Recorded: capability.Recorded{Status: capability.RecordDone}, WorkspaceID: "folder"}, w.fails
 }
 
-func (w *wishes) Verify(ctx context.Context, facts capability.AuthorityFacts, asked capability.AuthorityVerification) (capability.AuthorityVerified, error) {
+func (w *wishes) Verify(ctx context.Context, facts capability.AuthorityFacts, asked authority.Verification) (capability.AuthorityVerified, error) {
 	w.note(ctx, "verify")
 	w.facts, w.verified = append(w.facts, facts), append(w.verified, asked)
 	return capability.AuthorityVerified{Recorded: capability.Recorded{Status: capability.RecordDone}, WritableByOthers: true, Drift: "same"}, w.fails

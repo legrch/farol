@@ -20,7 +20,6 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/container"
 	computerport "github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	browsesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
@@ -79,8 +78,8 @@ func (s *ComputerIngress) claim(operation string) error {
 }
 
 // publicationIdentity is the root identity a publication belongs to.
-func (s *ComputerIngress) publicationIdentity() computerrepo.PublicationIdentity {
-	return computerrepo.PublicationIdentity{ProfileID: s.peer.ProfileId, BackendGeneration: s.peer.BackendGeneration, OwnerID: s.ownerID, ComputerID: s.computerID}
+func (s *ComputerIngress) publicationIdentity() authority.PublicationIdentity {
+	return authority.PublicationIdentity{ProfileID: s.peer.ProfileId, BackendGeneration: s.peer.BackendGeneration, OwnerID: s.ownerID, ComputerID: s.computerID}
 }
 
 // publicationClock is the root's clock, or the Store's when none was

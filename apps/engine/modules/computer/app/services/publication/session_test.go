@@ -56,7 +56,7 @@ func renewalRoot(t *testing.T, store repo.PublicationStore) (*publication.Servic
 		Claims: func(publication.Gate, func() bool) (publication.Claims, error) {
 			return publication.ClaimFunc(func(string) error { return nil }), nil
 		},
-		Store: store, Codec: renewalCodec{}, Identity: func() repo.PublicationIdentity { return repo.PublicationIdentity{} },
+		Store: store, Codec: renewalCodec{}, Identity: func() authority.PublicationIdentity { return authority.PublicationIdentity{} },
 		Clock: func() port.Clock { return renewalClock{} }, Timers: systemclock.System{}, NewID: func() (string, error) { return "id", nil },
 		Unavailable: func() error { return errors.New("unavailable") }, PublicationUnknown: func() error { return errors.New("unknown") }})
 	if err != nil {

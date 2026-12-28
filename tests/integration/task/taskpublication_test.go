@@ -22,6 +22,7 @@ import (
 	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 	approvalct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
@@ -599,11 +600,11 @@ func TestRootPublicationSerializesAdmitBehindPublish(t *testing.T) {
 		published <- out
 	}()
 	<-store.entered
-	admit := func(operation, turn string, receipt wire.ComputerAuthorityPublication) (*computerpeer.IntentReceipt, error) {
+	admit := func(operation, turn string, receipt wire.ComputerAuthorityPublication) (*intent.Receipt, error) {
 		return p.ingress.Admit(ctx, operation, readIntentAdmission{Publication: receipt, SessionId: "session-" + turn, TaskId: "task-" + turn, TurnId: turn, WorkspaceIds: []string{p.metadata.WorkspaceID}})
 	}
 	type admitted struct {
-		out *computerpeer.IntentReceipt
+		out *intent.Receipt
 		err error
 	}
 	waiting := make(chan admitted, 1)
@@ -643,7 +644,7 @@ func TestRootAdmissionIsNotCrossedByTheDocumentsWithdrawal(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			p := newTaskPublicationFixture(t)
-			admit := func(turn string, receipt wire.ComputerAuthorityPublication) (*computerpeer.IntentReceipt, error) {
+			admit := func(turn string, receipt wire.ComputerAuthorityPublication) (*intent.Receipt, error) {
 				return p.ingress.Admit(ctx, "admit-"+turn, readIntentAdmission{Publication: receipt, SessionId: "session-" + turn, TaskId: "task-" + turn, TurnId: turn, WorkspaceIds: []string{p.metadata.WorkspaceID}})
 			}
 			receipt := p.publish(t, nil)

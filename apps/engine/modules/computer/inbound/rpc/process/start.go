@@ -4,9 +4,9 @@ import (
 	"context"
 	"strings"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	processct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -24,7 +24,7 @@ func (s *Server) Start(ctx context.Context, in *computerv1.ConnectorProcessStart
 	if !authority.RelativeCwd(in.GetRelativeCwd()) || strings.ContainsRune(in.GetCommand(), 0) {
 		return nil, errRequest
 	}
-	request := client.ShellInput{WorkspaceID: in.GetWorkspaceId(), RelativeCwd: in.GetRelativeCwd(), Command: in.GetCommand(), Stdin: in.GetStdin(), Write: in.GetWrite()}
+	request := process.ShellInput{WorkspaceID: in.GetWorkspaceId(), RelativeCwd: in.GetRelativeCwd(), Command: in.GetCommand(), Stdin: in.GetStdin(), Write: in.GetWrite()}
 	current := execution(in.GetExecution())
 	operation := invocation.Operation(ctx)
 	out, err := processct.ConnectorShell(s.connector().Shell(ctx, service.ShellCommand{Slot: s.slot, OperationID: operation, CallID: in.GetCallId(), Input: request, Select: s.selected,

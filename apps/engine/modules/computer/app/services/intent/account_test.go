@@ -12,12 +12,12 @@ import (
 
 var confirmation = intentsvc.Approval{ConfirmedPrincipalKey: "principal", State: "observed", Source: "source", PrincipalKey: "principal", ObservedAtMillis: "1", ExpiresAtMillis: "100"}
 
-func approveCommand(r peer.IntentReceipt) intentsvc.ApproveCommand {
+func approveCommand(r intent.Receipt) intentsvc.ApproveCommand {
 	return intentsvc.ApproveCommand{OperationID: "approve", Receipt: r, Approval: confirmation}
 }
 
 // approvedWorld is a committed preview with an approved account.
-func approvedWorld(t *testing.T) (*world, peer.IntentReceipt, string) {
+func approvedWorld(t *testing.T) (*world, intent.Receipt, string) {
 	t.Helper()
 	w, receipt := admitted(t)
 	out, err := w.service.Approve(context.Background(), approveCommand(receipt))

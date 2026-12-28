@@ -31,7 +31,7 @@ func (s sendDouble) WithCurrent(_ context.Context, inspect func(*peer.TaskBindin
 
 var seen = peer.IntentObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: strings.Repeat("c", 64), ObservedAtMillis: 1, ExpiresAtMillis: 100}
 
-func opened(t *testing.T, b peer.IntentBinding) peer.IntentAccount {
+func opened(t *testing.T, b intentdomain.Binding) peer.IntentAccount {
 	t.Helper()
 	chat := New(nil, nil, gate)
 	chat.facade = &facadeDouble{}
@@ -112,7 +112,7 @@ func TestAccountApprovalRefusalIsKnown(t *testing.T) {
 func TestAccountNeedsACompleteScope(t *testing.T) {
 	chat := New(nil, nil, gate)
 	chat.facade = &facadeDouble{}
-	owner, err := chat.Admit(context.Background(), peer.IntentBinding{}, "digest")
+	owner, err := chat.Admit(context.Background(), intentdomain.Binding{}, "digest")
 	if err != nil {
 		t.Fatal(err)
 	}

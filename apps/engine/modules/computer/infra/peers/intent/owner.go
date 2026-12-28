@@ -44,7 +44,7 @@ func (o *owner) Account(clock peer.IntentClock) (peer.IntentAccount, error) {
 // Promote stages this exact admission and handle; authorize guards every Send,
 // including those that bypass the registry. It waits out another Chat write and
 // refuses when Chat stays busy.
-func (o *owner) Promote(ctx context.Context, in peer.IntentPromotion, authorize func(context.Context, peer.IntentSend) error) (peer.IntentTurn, error) {
+func (o *owner) Promote(ctx context.Context, in intentdomain.Promotion, authorize func(context.Context, peer.IntentSend) error) (peer.IntentTurn, error) {
 	input := conversation.Input{
 		Binding: o.binding, Prompt: in.Prompt, Selection: selection(in.Selection), Resolution: resolution(in.Resolution),
 		Required: conversation.RequiredControls{Model: in.Required.Model, Effort: in.Required.Effort, Mode: in.Required.Mode, Connector: in.Required.Connector},
@@ -138,7 +138,7 @@ func (t *turn) Confirm(ctx context.Context, check func() bool) error {
 }
 
 // Retain registers the handle with the check that precedes every Send.
-func (t *turn) Retain(id string, beforeSend func(context.Context) error) peer.IntentHandle {
+func (t *turn) Retain(id string, beforeSend func(context.Context) error) intentdomain.Handle {
 	registered, binding := t.owner.chat.retain(id, t.owner.binding, t.live, beforeSend)
-	return peer.IntentHandle{ID: registered, Binding: portBinding(binding)}
+	return intentdomain.Handle{ID: registered, Binding: portBinding(binding)}
 }

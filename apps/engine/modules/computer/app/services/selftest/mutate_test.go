@@ -10,6 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 )
 
 var fileOwner = Owner{OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}
@@ -39,11 +40,11 @@ type fileConnector struct {
 	requests []client.SelfTestFileInput
 	runs     []capability.SelfTestRun
 	owned    []bool
-	outcome  func(client.SelfTestFileInput) *client.SelfTestOutcome
+	outcome  func(client.SelfTestFileInput) *selftest.Outcome
 	err      error
 }
 
-func (c *fileConnector) mutate(ctx context.Context, operation, _ string, request client.SelfTestFileInput, run capability.SelfTestRun) (*client.SelfTestOutcome, error) {
+func (c *fileConnector) mutate(ctx context.Context, operation, _ string, request client.SelfTestFileInput, run capability.SelfTestRun) (*selftest.Outcome, error) {
 	c.calls++
 	c.requests = append(c.requests, request)
 	c.runs, c.owned = append(c.runs, run), append(c.owned, run.Owns())
@@ -58,12 +59,12 @@ func (c *fileConnector) mutate(ctx context.Context, operation, _ string, request
 }
 
 // durableFile is the confirmed durable outcome of request.
-func durableFile(request client.SelfTestFileInput) *client.SelfTestOutcome {
+func durableFile(request client.SelfTestFileInput) *selftest.Outcome {
 	kind, hash := "write", FileHash(FileBefore)
 	if request.Edit {
 		kind, hash = "edit", FileHash(FileAfter)
 	}
-	return &client.SelfTestOutcome{Phase: "completed", Publication: "durable", RelativePath: request.RelativePath, Receipt: true, ReceiptKind: kind, AfterSHA256: hash}
+	return &selftest.Outcome{Phase: "completed", Publication: "durable", RelativePath: request.RelativePath, Receipt: true, ReceiptKind: kind, AfterSHA256: hash}
 }
 
 // fileNative publishes each mutation's file with a new held custody.
@@ -245,28 +246,28 @@ func TestFileRequestValidAdmitsOnlyTheTwoFixtureOperations(t *testing.T) {
 func TestMutateFileClosesAnUnconfirmedFile(t *testing.T) {
 	lost := errors.New("lost")
 	for name, c := range map[string]struct {
-		outcome func(client.SelfTestFileInput) *client.SelfTestOutcome
+		outcome func(client.SelfTestFileInput) *selftest.Outcome
 		err     error
 		want    error
 		reply   bool
 	}{
-		"another digest": {func(r client.SelfTestFileInput) *client.SelfTestOutcome {
+		"another digest": {func(r client.SelfTestFileInput) *selftest.Outcome {
 			out := durableFile(r)
 			out.AfterSHA256 = FileHash("other")
 			return out
 		}, nil, errStore, false},
-		"another path": {func(r client.SelfTestFileInput) *client.SelfTestOutcome {
+		"another path": {func(r client.SelfTestFileInput) *selftest.Outcome {
 			out := durableFile(r)
 			out.RelativePath = "other"
 			return out
 		}, nil, errStore, false},
-		"not durable": {func(r client.SelfTestFileInput) *client.SelfTestOutcome {
+		"not durable": {func(r client.SelfTestFileInput) *selftest.Outcome {
 			out := durableFile(r)
 			out.Publication = "pending"
 			return out
 		}, nil, errStore, false},
-		"failed": {func(r client.SelfTestFileInput) *client.SelfTestOutcome {
-			return &client.SelfTestOutcome{Phase: "failed", Publication: "durable"}
+		"failed": {func(r client.SelfTestFileInput) *selftest.Outcome {
+			return &selftest.Outcome{Phase: "failed", Publication: "durable"}
 		}, nil, nil, true},
 		"lost": {durableFile, lost, lost, true},
 	} {

@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 )
 
 var (
@@ -15,7 +15,7 @@ var (
 // WithdrawCommand discards a preview that was never promoted.
 type WithdrawCommand struct {
 	OperationID string
-	Receipt     peer.IntentReceipt
+	Receipt     intent.Receipt
 }
 
 // WithdrawResult reports the known withdrawal.

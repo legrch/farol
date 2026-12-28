@@ -67,9 +67,9 @@ func (s Deliveries) CompareAndSet(ctx context.Context, change repo.DeliveryChang
 	switch {
 	case err != nil || result == nil:
 		return unknown, err
-	case result.Publication == repo.DocumentNotWritten:
+	case result.Publication == settings.DocumentNotWritten:
 		return refused, nil
-	case result.Publication == repo.DocumentCommitted:
+	case result.Publication == settings.DocumentCommitted:
 		readback := loaded(result.Slot)
 		return repo.DeliverySaved{Publication: repo.DeliveryCommitted, Readback: &readback}, nil
 	}

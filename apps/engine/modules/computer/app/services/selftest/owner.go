@@ -6,6 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 )
 
 // Steps are the effects of one plan on the live connector slot it was
@@ -23,13 +24,13 @@ type Steps interface {
 	// Unavailable is the workspace store's refusal, classified.
 	Unavailable() error
 	// CreateScratch creates the run's scratch directory, once.
-	CreateScratch(ctx context.Context, run *Run, operation, workspace string) (*client.SelfTestOutcome, error)
+	CreateScratch(ctx context.Context, run *Run, operation, workspace string) (*selftest.Outcome, error)
 	// Mutate writes or edits the run's fixture file as operation, once.
-	Mutate(ctx context.Context, run *Run, operation, call string, edit bool) (*client.SelfTestOutcome, error)
+	Mutate(ctx context.Context, run *Run, operation, call string, edit bool) (*selftest.Outcome, error)
 	// Observe reads operation's durable outcome for path.
-	Observe(ctx context.Context, operation, workspace, path string) (*client.SelfTestOutcome, error)
+	Observe(ctx context.Context, operation, workspace, path string) (*selftest.Outcome, error)
 	// Cleanup removes the run's fixture, once.
-	Cleanup(ctx context.Context, run *Run) (*client.SelfTestOutcome, error)
+	Cleanup(ctx context.Context, run *Run) (*selftest.Outcome, error)
 	// Shell is the foreground process of one shell check.
 	Shell(kind ShellKind, workspace, operation, call, cancelOperation string) (ShellProcess, error)
 	// Bound reports the slot's workspace can serve kind over a run's
@@ -106,7 +107,7 @@ func failed(name, operation string, err error) Step {
 
 // durable sets a step from a durable outcome: pass on completion when ok,
 // fail with the recorded code on a durable failure, unknown otherwise.
-func durable(step Step, out *client.SelfTestOutcome, ok bool) Step {
+func durable(step Step, out *selftest.Outcome, ok bool) Step {
 	if out != nil && out.Phase == "completed" && out.Publication == "durable" && ok {
 		step.Status = "pass"
 	} else if out != nil && out.Phase == "failed" && out.Publication == "durable" {

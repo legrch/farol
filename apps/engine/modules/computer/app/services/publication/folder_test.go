@@ -14,7 +14,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	browse "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/delivery"
@@ -70,8 +69,8 @@ func publisher(t *testing.T) *publishing {
 			return publicationsvc.ClaimFunc(func(string) error { return nil }), nil
 		},
 		Store: accessrepo.NewPublication(func() accessrepo.Held { return store }), Codec: digested{},
-		Identity: func() repo.PublicationIdentity {
-			return repo.PublicationIdentity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", ComputerID: "computer"}
+		Identity: func() authority.PublicationIdentity {
+			return authority.PublicationIdentity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", ComputerID: "computer"}
 		},
 		Clock: func() port.Clock { return accessrepo.Clock{} }, Timers: systemclock.System{},
 		NewID:       func() (string, error) { ids++; return fmt.Sprintf("renewal-%d", ids), nil },

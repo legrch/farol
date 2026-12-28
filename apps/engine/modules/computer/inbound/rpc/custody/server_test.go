@@ -20,6 +20,7 @@ import (
 	start "github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -213,7 +214,7 @@ func (m *memory) Save(next *document.Object, fence repo.DocumentFence) (bool, er
 }
 
 func (m *memory) SaveConditional(_, _ *document.Object, _ repo.DocumentFence) repo.DocumentWrite {
-	return repo.DocumentWrite{Publication: repo.DocumentNotWritten}
+	return repo.DocumentWrite{Publication: settings.DocumentNotWritten}
 }
 
 func (m *memory) Fence()      {}

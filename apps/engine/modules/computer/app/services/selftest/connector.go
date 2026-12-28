@@ -5,8 +5,10 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 )
 
 // Boundary is what every self-test takes from outside the application, the same
@@ -164,7 +166,7 @@ func (c Connector) Reserved(workspace, operation string, publication connector.P
 }
 
 // Markers lists the workspace's markers under the slot's read lease.
-func (c Connector) Markers(ctx context.Context, workspace string) ([]repo.SelfTestMarkerHistoryEntry, error) {
+func (c Connector) Markers(ctx context.Context, workspace string) ([]selftest.MarkerHistoryEntry, error) {
 	if !c.joined() || !c.present() {
 		return nil, c.invalid()
 	}
@@ -177,7 +179,7 @@ func (c Connector) Markers(ctx context.Context, workspace string) ([]repo.SelfTe
 }
 
 // History lists the workspace's durable parents under the slot's read lease.
-func (c Connector) History(ctx context.Context, workspace string) ([]repo.SelfTestHistoryEntry, error) {
+func (c Connector) History(ctx context.Context, workspace string) ([]selftest.HistoryEntry, error) {
 	if !c.joined() || !c.present() {
 		return nil, c.invalid()
 	}
@@ -241,7 +243,7 @@ func Selection[S any](current func(context.Context) (S, error), over func(S) Con
 
 // IdentityOf is the self-test owner identity of the root's publication
 // identity, read when called.
-func IdentityOf(identity func() repo.PublicationIdentity) func() Owner {
+func IdentityOf(identity func() authority.PublicationIdentity) func() Owner {
 	return func() Owner {
 		root := identity()
 		return Owner{OwnerID: root.OwnerID, ProfileID: root.ProfileID, ComputerID: root.ComputerID}

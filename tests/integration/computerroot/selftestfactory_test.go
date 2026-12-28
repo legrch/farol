@@ -5,11 +5,10 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -81,11 +80,11 @@ func (s *computerConnector) selectSelfTest(ctx context.Context, slot *connectorr
 	return s.selfTest(slot).Select(ctx, workspace, operation, publication)
 }
 
-func (s *computerConnector) listConnectorSelfTestMarkers(ctx context.Context, slot *connectorrpc.Slot, workspace string) ([]computerrepo.SelfTestMarkerHistoryEntry, error) {
+func (s *computerConnector) listConnectorSelfTestMarkers(ctx context.Context, slot *connectorrpc.Slot, workspace string) ([]selftest.MarkerHistoryEntry, error) {
 	return s.selfTest(slot).Markers(ctx, workspace)
 }
 
-func (s *computerConnector) listConnectorSelfTests(ctx context.Context, slot *connectorrpc.Slot, workspace string) ([]computerrepo.SelfTestHistoryEntry, error) {
+func (s *computerConnector) listConnectorSelfTests(ctx context.Context, slot *connectorrpc.Slot, workspace string) ([]selftest.HistoryEntry, error) {
 	return s.selfTest(slot).History(ctx, workspace)
 }
 
@@ -97,23 +96,23 @@ func connectorSelfTestSteps(connector *computerConnector, slot *connectorrpc.Slo
 	return connector.selfTest(slot).Steps(publication)
 }
 
-func (s *SettingsMutationIngress) createSelfTestScratch(ctx context.Context, operation, workspace string, publication wire.ComputerAuthorityPublication) (*computerclient.SelfTestScratch, error) {
+func (s *SettingsMutationIngress) createSelfTestScratch(ctx context.Context, operation, workspace string, publication wire.ComputerAuthorityPublication) (*selftest.Scratch, error) {
 	return s.createSelfTestScratchForRun(ctx, nil, operation, workspace, publication)
 }
 
-func (s *SettingsMutationIngress) createSelfTestScratchForRun(ctx context.Context, run *selfTestRunLease, operation, workspace string, publication wire.ComputerAuthorityPublication) (*computerclient.SelfTestScratch, error) {
+func (s *SettingsMutationIngress) createSelfTestScratchForRun(ctx context.Context, run *selfTestRunLease, operation, workspace string, publication wire.ComputerAuthorityPublication) (*selftest.Scratch, error) {
 	return s.selfTestOwner().CreateScratch(ctx, run, operation, workspace, mapping.PublicationFromWire(publication))
 }
 
-func (s *SettingsMutationIngress) observeSelfTestScratch(ctx context.Context, operation, workspace string, generation uint64) (*computerclient.SelfTestScratch, error) {
+func (s *SettingsMutationIngress) observeSelfTestScratch(ctx context.Context, operation, workspace string, generation uint64) (*selftest.Scratch, error) {
 	return s.selfTestOwner().ObserveScratch(ctx, operation, workspace, generation)
 }
 
-func (s *SettingsMutationIngress) cleanupSelfTestScratchForRun(ctx context.Context, run *selfTestRunLease, publication wire.ComputerAuthorityPublication) (*computerclient.SelfTestRemoval, error) {
+func (s *SettingsMutationIngress) cleanupSelfTestScratchForRun(ctx context.Context, run *selfTestRunLease, publication wire.ComputerAuthorityPublication) (*selftest.Removal, error) {
 	return s.selfTestOwner().CleanupScratch(ctx, run, mapping.PublicationFromWire(publication))
 }
 
-func (s *SettingsMutationIngress) mutateFixture(ctx context.Context, run *selfTestRunLease, connector *computerConnector, slot *connectorrpc.Slot, operation, call string, edit bool) (*computerclient.SelfTestOutcome, error) {
+func (s *SettingsMutationIngress) mutateFixture(ctx context.Context, run *selfTestRunLease, connector *computerConnector, slot *connectorrpc.Slot, operation, call string, edit bool) (*selftest.Outcome, error) {
 	return connector.selfTest(slot).MutateFixture(ctx, run, operation, call, edit)
 }
 

@@ -20,17 +20,17 @@ func asks(t *testing.T, s *Service, command ApplyCommand) *ApplyResult {
 
 // renaming is the owner's rename with its change of the settings.
 func renaming() ApplyCommand {
-	return ApplyCommand{Command: `{"kind":"computer.rename"}`, Change: &capability.AuthorityChange{Kind: "rename", Now: "n", Input: []byte(`{"name":"a"}`)}}
+	return ApplyCommand{Command: `{"kind":"computer.rename"}`, Change: &authority.Change{Kind: "rename", Now: "n", Input: []byte(`{"name":"a"}`)}}
 }
 
 func adding() ApplyCommand {
-	return ApplyCommand{Command: `{"kind":"computer.add-workspace","selectionId":"s","access":"read"}`, Add: &capability.AuthorityAddition{SelectionID: "s", Access: "read"}}
+	return ApplyCommand{Command: `{"kind":"computer.add-workspace","selectionId":"s","access":"read"}`, Add: &authority.Addition{SelectionID: "s", Access: "read"}}
 }
 
 func verifying() ApplyCommand {
 	revision := uint64(7)
 	return ApplyCommand{Command: `{"kind":"computer.verify-workspace","workspaceId":"w","expectedRevision":7}`,
-		Verify: &capability.AuthorityVerification{WorkspaceID: "w", Revision: &revision}}
+		Verify: &authority.Verification{WorkspaceID: "w", Revision: &revision}}
 }
 
 func TestACommandCarriesWhatItsOwnersSaid(t *testing.T) {
@@ -50,7 +50,7 @@ func TestACommandCarriesWhatItsOwnersSaid(t *testing.T) {
 	// A drain says what it stopped, whatever became of the change.
 	w.running = true
 	drained := asks(t, s, ApplyCommand{Command: `{"kind":"computer.update-access","access":"write"}`,
-		Change: &capability.AuthorityChange{Kind: "access", Input: []byte(`{"access":"write"}`)}})
+		Change: &authority.Change{Kind: "access", Input: []byte(`{"access":"write"}`)}})
 	if drained.Status != Unknown || drained.Code != "LOST" || !drained.ConnectorStopped || !drained.SettingsStopped {
 		t.Fatalf("%+v", drained)
 	}
@@ -136,11 +136,11 @@ func TestAChangeReachesTheOwnerOfTheSettingsAsAsked(t *testing.T) {
 // A folder command and what is asked beside it name the same folder, right and
 // revision, and each says what the other leaves out.
 func TestAFolderCommandIsMadeAsItsCommandNamesIt(t *testing.T) {
-	picked, seven, eight, none := &capability.AuthorityPicked{Answer: "picked"}, uint64(7), uint64(8), uint64(0)
-	add := func(members string, add capability.AuthorityAddition) ApplyCommand {
+	picked, seven, eight, none := &authority.Picked{Answer: "picked"}, uint64(7), uint64(8), uint64(0)
+	add := func(members string, add authority.Addition) ApplyCommand {
 		return ApplyCommand{Command: `{"kind":"computer.add-workspace"` + members + `}`, Add: &add}
 	}
-	verify := func(members string, verify capability.AuthorityVerification) ApplyCommand {
+	verify := func(members string, verify authority.Verification) ApplyCommand {
 		verify.WorkspaceID = "w"
 		return ApplyCommand{Command: `{"kind":"computer.verify-workspace","workspaceId":"w"` + members + `}`, Verify: &verify}
 	}
@@ -149,29 +149,29 @@ func TestAFolderCommandIsMadeAsItsCommandNamesIt(t *testing.T) {
 		command ApplyCommand
 		made    bool
 	}{
-		{add(`,"selectionId":"s"`, capability.AuthorityAddition{SelectionID: "s"}), true},
-		{add(`,"access":"write"`, capability.AuthorityAddition{Picked: picked, Access: "write"}), true},
+		{add(`,"selectionId":"s"`, authority.Addition{SelectionID: "s"}), true},
+		{add(`,"access":"write"`, authority.Addition{Picked: picked, Access: "write"}), true},
 		// Reading is what an approval gives where it names no right.
-		{add(``, capability.AuthorityAddition{Picked: picked, Access: "read"}), true},
-		{add(`,"access":"read"`, capability.AuthorityAddition{Picked: picked}), true},
-		{add(`,"selectionId":"s"`, capability.AuthorityAddition{SelectionID: "other"}), false},
-		{add(`,"selectionId":"s"`, capability.AuthorityAddition{Picked: picked}), false},
-		{add(`,"selectionId":"s"`, capability.AuthorityAddition{SelectionID: "s", Picked: picked}), false},
-		{add(``, capability.AuthorityAddition{SelectionID: "s"}), false},
-		{add(``, capability.AuthorityAddition{}), false},
-		{add(``, capability.AuthorityAddition{Picked: picked, Access: "write"}), false},
-		{add(`,"access":"write"`, capability.AuthorityAddition{Picked: picked}), false},
-		{verify(``, capability.AuthorityVerification{Runtime: "r"}), true},
-		{verify(`,"checkId":"c","expectedRevision":7`, capability.AuthorityVerification{CheckID: "c", Revision: &seven}), true},
-		{verify(`,"checkId":"c"`, capability.AuthorityVerification{}), false},
-		{verify(`,"checkId":"c"`, capability.AuthorityVerification{CheckID: "d"}), false},
-		{verify(``, capability.AuthorityVerification{CheckID: "c"}), false},
-		{verify(`,"expectedRevision":7`, capability.AuthorityVerification{}), false},
-		{verify(`,"expectedRevision":7`, capability.AuthorityVerification{Revision: &eight}), false},
-		{verify(`,"expectedRevision":"7"`, capability.AuthorityVerification{Revision: &none}), false},
-		{verify(``, capability.AuthorityVerification{Revision: &seven}), false},
-		{verify(`,"confirms":{}`, capability.AuthorityVerification{}), false},
-		{verify(``, capability.AuthorityVerification{Confirms: &authority.RootIdentity{}}), false},
+		{add(``, authority.Addition{Picked: picked, Access: "read"}), true},
+		{add(`,"access":"read"`, authority.Addition{Picked: picked}), true},
+		{add(`,"selectionId":"s"`, authority.Addition{SelectionID: "other"}), false},
+		{add(`,"selectionId":"s"`, authority.Addition{Picked: picked}), false},
+		{add(`,"selectionId":"s"`, authority.Addition{SelectionID: "s", Picked: picked}), false},
+		{add(``, authority.Addition{SelectionID: "s"}), false},
+		{add(``, authority.Addition{}), false},
+		{add(``, authority.Addition{Picked: picked, Access: "write"}), false},
+		{add(`,"access":"write"`, authority.Addition{Picked: picked}), false},
+		{verify(``, authority.Verification{Runtime: "r"}), true},
+		{verify(`,"checkId":"c","expectedRevision":7`, authority.Verification{CheckID: "c", Revision: &seven}), true},
+		{verify(`,"checkId":"c"`, authority.Verification{}), false},
+		{verify(`,"checkId":"c"`, authority.Verification{CheckID: "d"}), false},
+		{verify(``, authority.Verification{CheckID: "c"}), false},
+		{verify(`,"expectedRevision":7`, authority.Verification{}), false},
+		{verify(`,"expectedRevision":7`, authority.Verification{Revision: &eight}), false},
+		{verify(`,"expectedRevision":"7"`, authority.Verification{Revision: &none}), false},
+		{verify(``, authority.Verification{Revision: &seven}), false},
+		{verify(`,"confirms":{}`, authority.Verification{}), false},
+		{verify(``, authority.Verification{Confirms: &authority.RootIdentity{}}), false},
 	} {
 		w.commanded, w.added, w.verified = nil, nil, nil
 		got := asks(t, s, row.command)
@@ -189,15 +189,15 @@ func TestAFolderCommandIsMadeAsItsCommandNamesIt(t *testing.T) {
 
 func TestAChangeThatIsNotItsCommandAsksNobody(t *testing.T) {
 	change := func(command, kind, input string) ApplyCommand {
-		return ApplyCommand{Command: command, Change: &capability.AuthorityChange{Kind: kind, Now: "n", Input: []byte(input)}}
+		return ApplyCommand{Command: command, Change: &authority.Change{Kind: kind, Now: "n", Input: []byte(input)}}
 	}
 	both := adding()
 	both.Verify = verifying().Verify
 	s, w := open(t)
 	for _, command := range []ApplyCommand{
-		{Command: `{"kind":"computer.add-workspace","access":"read"}`, Add: &capability.AuthorityAddition{Access: "write"}},
-		{Command: `{"kind":"computer.rename"}`, Add: &capability.AuthorityAddition{}},
-		{Command: `{"kind":"computer.verify-workspace","workspaceId":"w"}`, Verify: &capability.AuthorityVerification{WorkspaceID: "v"}},
+		{Command: `{"kind":"computer.add-workspace","access":"read"}`, Add: &authority.Addition{Access: "write"}},
+		{Command: `{"kind":"computer.rename"}`, Add: &authority.Addition{}},
+		{Command: `{"kind":"computer.verify-workspace","workspaceId":"w"}`, Verify: &authority.Verification{WorkspaceID: "v"}},
 		change(`{"kind":"computer.update-git-history","workspaceId":"w","approved":false}`, "history", `{"workspaceId":"w","approved":true}`),
 		change(`{`, "rename", `{}`),
 		change(`["computer.rename"]`, "rename", `{}`),

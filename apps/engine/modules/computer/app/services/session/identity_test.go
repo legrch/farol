@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
 // A handle is the slot's identity: two slots of equal state are two handles,
@@ -23,8 +23,8 @@ func TestSlotHandleIsTheSlotsIdentity(t *testing.T) {
 
 func TestIdentityOfReadsTheBuildAndTheRootWhenCalled(t *testing.T) {
 	build, owner := "early", "early"
-	identity := IdentityOf(func() string { return build }, func() repo.PublicationIdentity {
-		return repo.PublicationIdentity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: owner, ComputerID: "computer"}
+	identity := IdentityOf(func() string { return build }, func() authority.PublicationIdentity {
+		return authority.PublicationIdentity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: owner, ComputerID: "computer"}
 	})
 	build, owner = "build", "owner"
 	want := client.ConnectorIdentity{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", ComputerID: "computer"}

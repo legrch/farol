@@ -30,17 +30,17 @@ func (s *Server) shown(ctx context.Context) (*computerv1.SettingsState, error) {
 func asked(in *computerv1.AuthorityChange) service.ApplyCommand {
 	out := service.ApplyCommand{Command: in.GetCommand()}
 	if change := in.GetChange(); change != nil {
-		out.Change = &capability.AuthorityChange{Kind: change.GetKind(), Now: change.GetNow(), Revision: change.Revision, Input: []byte(change.GetInput())}
+		out.Change = &authority.Change{Kind: change.GetKind(), Now: change.GetNow(), Revision: change.Revision, Input: []byte(change.GetInput())}
 	}
 	if add := in.GetAdd(); add != nil {
-		out.Add = &capability.AuthorityAddition{SelectionID: add.GetSelectionId(), Access: authority.Access(add.GetAccess())}
+		out.Add = &authority.Addition{SelectionID: add.GetSelectionId(), Access: authority.Access(add.GetAccess())}
 		if picked := add.GetPicked(); picked != nil {
-			out.Add.Picked = &capability.AuthorityPicked{Answer: picked.GetAnswer(), Root: picked.GetRoot(), Label: picked.GetLabel(),
+			out.Add.Picked = &authority.Picked{Answer: picked.GetAnswer(), Root: picked.GetRoot(), Label: picked.GetLabel(),
 				Identity: authority.RootIdentity{Device: picked.GetIdentity().GetDevice(), Inode: picked.GetIdentity().GetInode()}}
 		}
 	}
 	if verify := in.GetVerify(); verify != nil {
-		out.Verify = &capability.AuthorityVerification{WorkspaceID: verify.GetWorkspaceId(), CheckID: verify.GetCheckId(),
+		out.Verify = &authority.Verification{WorkspaceID: verify.GetWorkspaceId(), CheckID: verify.GetCheckId(),
 			Runtime: verify.GetRuntime(), Revision: verify.ExpectedRevision}
 	}
 	if codex := in.GetCodex(); codex != nil {

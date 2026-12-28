@@ -8,6 +8,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 )
 
 // The private interface permits labelled contract doubles in adapter tests.
@@ -38,7 +39,7 @@ func New(f *conversation.Facade, retain Retain, gate func() conversation.Account
 }
 
 // Admit admits one bare preview.
-func (c *Chat) Admit(ctx context.Context, binding peer.IntentBinding, digest string) (peer.IntentOwner, error) {
+func (c *Chat) Admit(ctx context.Context, binding intent.Binding, digest string) (peer.IntentOwner, error) {
 	b := chatBinding(binding)
 	actual, err := c.facade.AdmitReadIntent(ctx, b, digest)
 	if err != nil || actual == nil {
@@ -47,10 +48,10 @@ func (c *Chat) Admit(ctx context.Context, binding peer.IntentBinding, digest str
 	return &owner{chat: c, actual: actual, binding: b}, nil
 }
 
-func chatBinding(b peer.IntentBinding) conversation.Binding {
+func chatBinding(b intent.Binding) conversation.Binding {
 	return conversation.Binding{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, OperationID: b.OperationID, TurnGeneration: b.TurnGeneration}
 }
 
-func portBinding(b conversation.Binding) peer.IntentBinding {
-	return peer.IntentBinding{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, OperationID: b.OperationID, TurnGeneration: b.TurnGeneration}
+func portBinding(b conversation.Binding) intent.Binding {
+	return intent.Binding{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, OperationID: b.OperationID, TurnGeneration: b.TurnGeneration}
 }

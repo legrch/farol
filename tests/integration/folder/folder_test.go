@@ -357,7 +357,7 @@ func (d *desktop) Search(_ context.Context, scope capability.FolderScope) (*capa
 	for _, match := range found.Matches {
 		line, err := strconv.ParseUint(match.Line, 10, 64)
 		must(d.t, err)
-		out.Matches = append(out.Matches, capability.FolderMatch{Path: match.Path, Line: line, Text: match.Text, Truncated: match.Truncated})
+		out.Matches = append(out.Matches, rules.Match{Path: match.Path, Line: line, Text: match.Text, Truncated: match.Truncated})
 	}
 	return out, nil
 }

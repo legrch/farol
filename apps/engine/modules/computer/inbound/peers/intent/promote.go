@@ -3,8 +3,8 @@ package intent
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 )
 
 // PromoteRequest is the owner's explicit Send of a preview.
@@ -35,8 +35,8 @@ func (c *Contract) Promote(ctx context.Context, request PromoteRequest) (*Promot
 		return nil, errAbsent
 	}
 	in := captured(request.Capture)
-	out, err := c.owner.Promote(ctx, app.PromoteCommand{OperationID: request.OperationID, Receipt: peer.IntentReceipt(request.Receipt),
-		Promotion: peer.IntentPromotion{Selection: in.Selection, Resolution: in.Resolution, Required: in.Required, Prompt: request.Prompt}})
+	out, err := c.owner.Promote(ctx, app.PromoteCommand{OperationID: request.OperationID, Receipt: intent.Receipt(request.Receipt),
+		Promotion: intent.Promotion{Selection: in.Selection, Resolution: in.Resolution, Required: in.Required, Prompt: request.Prompt}})
 	if err != nil {
 		return nil, classified(err)
 	}

@@ -232,8 +232,8 @@ func compose(t *testing.T) *composed {
 		},
 		Store: accessrepo.NewPublication(func() accessrepo.Held { return held }),
 		Codec: connectorinfra.Digest{},
-		Identity: func() repo.PublicationIdentity {
-			return repo.PublicationIdentity{ProfileID: scope.ProfileID, BackendGeneration: "backend", OwnerID: scope.OwnerID, ComputerID: composedComputer}
+		Identity: func() authority.PublicationIdentity {
+			return authority.PublicationIdentity{ProfileID: scope.ProfileID, BackendGeneration: "backend", OwnerID: scope.OwnerID, ComputerID: composedComputer}
 		},
 		Clock: func() port.Clock { return accessrepo.Clock{} }, Timers: systemclock.System{}, NewID: envelope.NewID,
 		Unavailable: workspacect.StoreUnavailable, PublicationUnknown: publicationsvc.PublicationUnknown})

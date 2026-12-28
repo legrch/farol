@@ -184,7 +184,7 @@ func TestSaveConditionalReplacesOnlyTheExpectedDocument(t *testing.T) {
 		"another source": file.SaveConditional(first.With("general.openAtLaunch", "computer"), next, repo.DocumentFence{}),
 		"fence":          file.SaveConditional(first, next, repo.DocumentFence{BeforeWrite: stop}),
 	} {
-		if write.Publication != repo.DocumentNotWritten || saved(t, root) != string(document.File(first)) {
+		if write.Publication != settings.DocumentNotWritten || saved(t, root) != string(document.File(first)) {
 			t.Fatal(label, write.Publication)
 		}
 	}
@@ -193,12 +193,12 @@ func TestSaveConditionalReplacesOnlyTheExpectedDocument(t *testing.T) {
 	write := file.SaveConditional(first, next, repo.DocumentFence{BeforeWrite: func() error {
 		return os.WriteFile(filepath.Join(root, name), document.File(moved), 0o600)
 	}})
-	if write.Publication != repo.DocumentCommitted {
+	if write.Publication != settings.DocumentCommitted {
 		t.Fatal("the last word before the replacement is the caller's fence", write.Publication)
 	}
 	after := next.With("revision", uint64(3))
 	write = file.SaveConditional(next, after, repo.DocumentFence{})
-	if write.Publication != repo.DocumentCommitted || !document.Same(write.Document, after) {
+	if write.Publication != settings.DocumentCommitted || !document.Same(write.Document, after) {
 		t.Fatal(write.Publication)
 	}
 }
@@ -216,10 +216,10 @@ func TestASubmittedReplacementThatFailedIsUnknown(t *testing.T) {
 		path := filepath.Join(root, name)
 		return errors.Join(os.Remove(path), os.MkdirAll(filepath.Join(path, "kept"), 0o700))
 	}})
-	if write.Publication != repo.DocumentUnknown {
+	if write.Publication != settings.DocumentUnknown {
 		t.Fatal(write.Publication)
 	}
-	if again := file.SaveConditional(first, next, repo.DocumentFence{}); again.Publication != repo.DocumentUnknown {
+	if again := file.SaveConditional(first, next, repo.DocumentFence{}); again.Publication != settings.DocumentUnknown {
 		t.Fatal(again.Publication)
 	}
 }

@@ -29,8 +29,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/intent"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/result"
-	computerpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	intentdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 	continuity "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
@@ -479,7 +479,7 @@ func TestChatComputerAdmissionUnderAReplacedPublicationIsRefused(t *testing.T) {
 	if err := shareChat(p.f.chat.ingress, p.ingress); err != nil {
 		t.Fatal(err)
 	}
-	admit := func(operation string, receipt wire.ComputerAuthorityPublication) (*computerpeer.IntentReceipt, error) {
+	admit := func(operation string, receipt wire.ComputerAuthorityPublication) (*intentdomain.Receipt, error) {
 		return p.ingress.Admit(context.Background(), operation, readIntentAdmission{Publication: receipt, SessionId: "session", TaskId: "task", TurnId: "turn", WorkspaceIds: []string{p.metadata.WorkspaceID}})
 	}
 	out, err := admit("admit-replaced", *replaced)

@@ -10,10 +10,10 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -110,15 +110,15 @@ func bodies() map[string]string {
 }
 
 // granted is what a published approval of one folder serves.
-func granted() peer.Served {
-	return peer.Served{Kind: peer.ServedGranted, Publication: &connector.Publication{Fence: "4", StoreRevision: "6", SettingsRevision: "5",
+func granted() settings.Served {
+	return settings.Served{Kind: settings.ServedGranted, Publication: &connector.Publication{Fence: "4", StoreRevision: "6", SettingsRevision: "5",
 		Generation: "2", ApprovalDigest: strings.Repeat("a", 64), PublishOperationID: "publication"}}
 }
 
 const publication = `"publication":{"fence":"4","storeRevision":"6","settingsRevision":"5","generation":"2","approvalDigest":"` +
 	"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" + `","publishOperationId":"publication"}`
 
-var none = peer.Served{Kind: peer.ServedNone}
+var none = settings.Served{Kind: settings.ServedNone}
 
 // small is a document whose bytes a test can spell, and encoded those in base64.
 func small() *document.Object { return document.New(document.Pair{Key: "a", Value: "<é>"}) }

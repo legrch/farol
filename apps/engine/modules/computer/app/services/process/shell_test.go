@@ -14,6 +14,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // ledgerDouble is one root's operation ledger for process attempts: one
@@ -373,10 +374,10 @@ func TestSelectShellAnswersInProcessTerms(t *testing.T) {
 	if SelectShell(nil, terms) != nil {
 		t.Fatal("no producer selected a shell")
 	}
-	selected := SelectShell(func(context.Context, capability.Execution, client.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
+	selected := SelectShell(func(context.Context, capability.Execution, process.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
 		return nil, nil, foreign
 	}, terms)
-	_, _, err := selected(context.Background(), nil, client.ShellInput{})
+	_, _, err := selected(context.Background(), nil, process.ShellInput{})
 	var failure *Failure
 	if !errors.As(err, &failure) || failure.Code != "SHELL_LAUNCH_METADATA_INVALID" {
 		t.Fatal("producer refusal", err)

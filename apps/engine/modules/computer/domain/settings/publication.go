@@ -3,6 +3,7 @@ package settings
 import (
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
@@ -134,4 +135,27 @@ func Uncertain(d *document.Object) bool {
 func Unfinished(d *document.Object) bool {
 	return d.Get("computer.pendingEdit") != nil ||
 		d.Flag("setup.computer.outcomeUnknown") || d.Flag("setup.chatgpt.outcomeUnknown")
+}
+
+// DocumentPublication is what became of a conditional write.
+type DocumentPublication uint8
+
+const (
+	DocumentCommitted DocumentPublication = iota + 1
+	DocumentNotWritten
+	DocumentUnknown
+)
+
+// The kinds of what a publication of the saved settings serves.
+const (
+	ServedNone    = "none"
+	ServedEmpty   = "empty"
+	ServedGranted = "granted"
+)
+
+// Served is what the publication of the saved settings serves: nothing, an
+// explicit empty approval, or one that grants folders.
+type Served struct {
+	Kind        string
+	Publication *connector.Publication
 }

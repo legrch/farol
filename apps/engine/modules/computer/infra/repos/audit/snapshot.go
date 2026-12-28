@@ -15,7 +15,6 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 )
 
@@ -29,7 +28,7 @@ type segmentRead struct {
 	labels string
 	// before is how many entries precede the last damaged line, -1 without one.
 	before int
-	repo.AuditRead
+	audit.Read
 }
 
 // tail is the record a concurrent append completed after data was read: the
@@ -84,7 +83,7 @@ func (r *Repository) segmentEntries(file *os.File, info fs.FileInfo, data []byte
 // bytes did not come, which may go otherwise another time with the file as it
 // is. What the file's own size or bytes settle stands.
 func (r *Repository) readFile(name, fingerprint string, labels []audit.Label) (segmentRead, bool) {
-	damaged := segmentRead{AuditRead: repo.AuditRead{Corrupt: 1}}
+	damaged := segmentRead{Read: audit.Read{Corrupt: 1}}
 	file, info, err := r.open(name, os.O_RDONLY)
 	if err != nil {
 		return damaged, false
@@ -106,7 +105,7 @@ func (r *Repository) readFile(name, fingerprint string, labels []audit.Label) (s
 		if !ok {
 			return damaged, true
 		}
-		return segmentRead{before: -1, AuditRead: repo.AuditRead{Counters: counters}}, true
+		return segmentRead{before: -1, Read: audit.Read{Counters: counters}}, true
 	}
 	read := r.segmentEntries(file, info, data, labels)
 	// A read that saw damage at the tail is read again: it may have been an
@@ -158,10 +157,10 @@ func (r *Repository) Mark(exclude ...string) (string, bool) {
 }
 
 // Read is the directory as it is now, without pruning it.
-func (r *Repository) Read(labels []audit.Label, exclude ...string) repo.AuditRead {
+func (r *Repository) Read(labels []audit.Label, exclude ...string) audit.Read {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	var out repo.AuditRead
+	var out audit.Read
 	if err := r.validate(); err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			out.Until = math.MaxInt64

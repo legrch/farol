@@ -16,7 +16,6 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	browsesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
 	deliverysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/delivery"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
@@ -92,8 +91,8 @@ func TestTheComposedEditIsDeliveredOverTheRealOwners(t *testing.T) {
 	must(t, err)
 	computer, generation := before.Current.ComputerID, before.Current.Generation
 
-	identity := func() repo.PublicationIdentity {
-		return repo.PublicationIdentity{ProfileID: liveProfile, BackendGeneration: "backend", OwnerID: "owner-desktop", ComputerID: computer}
+	identity := func() authority.PublicationIdentity {
+		return authority.PublicationIdentity{ProfileID: liveProfile, BackendGeneration: "backend", OwnerID: "owner-desktop", ComputerID: computer}
 	}
 	held, err := accessrepo.Create(state, accessrepo.Binding{ProfileID: liveProfile, OwnerID: "owner-desktop", ComputerID: computer}, accessrepo.Clock{})
 	must(t, err)

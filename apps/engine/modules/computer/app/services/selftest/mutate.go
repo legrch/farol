@@ -7,11 +7,12 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 )
 
 // FileMutate is the one connector mutation of a fixture file under
 // operation and call as the run's own check.
-type FileMutate func(ctx context.Context, operation, call string, request client.SelfTestFileInput, run capability.SelfTestRun) (*client.SelfTestOutcome, error)
+type FileMutate func(ctx context.Context, operation, call string, request client.SelfTestFileInput, run capability.SelfTestRun) (*selftest.Outcome, error)
 
 // fileRequestValid reports request one of the two fixture operations: the
 // write of the original text without an expected digest, or its one edit
@@ -57,7 +58,7 @@ type MutateFileCommand struct {
 }
 
 // MutateFileResult is the connector's outcome, nil when none is reported.
-type MutateFileResult struct{ Outcome *client.SelfTestOutcome }
+type MutateFileResult struct{ Outcome *selftest.Outcome }
 
 // MutateFile owns one fixed fixture operation under the same run fence. Its
 // new descriptor remains private until the original terminal is durably

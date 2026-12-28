@@ -10,6 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 )
 
 // SelfTest is the owner of the mutations as the self-test asks it for its
@@ -59,7 +60,7 @@ func (o SelfTest) Authorize(ctx context.Context, operation string, publication c
 
 // Observe reads the original owner identity only. It does not allocate a new
 // lease, alter the historical record or dispatch another effect.
-func (o SelfTest) Observe(ctx context.Context, operation string, generation uint64, workspace, path string) (*client.SelfTestScratch, error) {
+func (o SelfTest) Observe(ctx context.Context, operation string, generation uint64, workspace, path string) (*selftest.Scratch, error) {
 	observer, err := NewOwnerObserver(o.selection(operation, generation), o.Repository)
 	if err != nil {
 		return nil, err
@@ -70,19 +71,19 @@ func (o SelfTest) Observe(ctx context.Context, operation string, generation uint
 // scratchEngine is the owner engine of one scratch operation.
 type scratchEngine struct{ service *OwnerService }
 
-func (e scratchEngine) Create(ctx context.Context, workspace string, stage store.StagedMutableWorkspace) (*client.SelfTestScratch, error) {
+func (e scratchEngine) Create(ctx context.Context, workspace string, stage store.StagedMutableWorkspace) (*selftest.Scratch, error) {
 	return scratchAnswer(e.service.CreateScratch(ctx, workspace, stage))
 }
 
-func (e scratchEngine) Observe(ctx context.Context, workspace, path string) (*client.SelfTestScratch, error) {
+func (e scratchEngine) Observe(ctx context.Context, workspace, path string) (*selftest.Scratch, error) {
 	return scratchAnswer(e.service.Observe(ctx, OwnerObservation{WorkspaceID: workspace, RelativePath: path}))
 }
 
-func (e scratchEngine) Remove(ctx context.Context, workspace string, worker store.ScratchCleanupWorkspace) (*client.SelfTestRemoval, error) {
+func (e scratchEngine) Remove(ctx context.Context, workspace string, worker store.ScratchCleanupWorkspace) (*selftest.Removal, error) {
 	return removalAnswer(e.service.CleanupScratch(ctx, workspace, worker))
 }
 
-func (e scratchEngine) RemoveFile(ctx context.Context, workspace string, inventory state.ScratchFileInventory, directory store.ScratchDirectoryCustody, file store.ScratchFileCustody, worker store.ScratchFileCleanupWorkspace) (*client.SelfTestRemoval, error) {
+func (e scratchEngine) RemoveFile(ctx context.Context, workspace string, inventory state.ScratchFileInventory, directory store.ScratchDirectoryCustody, file store.ScratchFileCustody, worker store.ScratchFileCleanupWorkspace) (*selftest.Removal, error) {
 	return removalAnswer(e.service.CleanupScratchFile(ctx, workspace, inventory, directory, file, worker))
 }
 
@@ -96,11 +97,11 @@ func failureCode(f *Failure) string {
 
 // scratchAnswer is the owner engine's result as the self-test reads it, beside
 // its error.
-func scratchAnswer(out *OwnerResult, err error) (*client.SelfTestScratch, error) {
+func scratchAnswer(out *OwnerResult, err error) (*selftest.Scratch, error) {
 	if out == nil {
 		return nil, err
 	}
-	answer := &client.SelfTestScratch{OperationID: out.OperationID, WorkspaceID: out.WorkspaceID, ComputerGeneration: out.ComputerGeneration,
+	answer := &selftest.Scratch{OperationID: out.OperationID, WorkspaceID: out.WorkspaceID, ComputerGeneration: out.ComputerGeneration,
 		Phase: out.Phase, Publication: out.Publication, Receipt: out.Receipt != nil, Scratch: out.Scratch, FailureCode: failureCode(out.Failure)}
 	if out.Receipt != nil {
 		answer.Directory = out.Receipt.Directory
@@ -110,11 +111,11 @@ func scratchAnswer(out *OwnerResult, err error) (*client.SelfTestScratch, error)
 
 // removalAnswer is the engine's cleanup result as the self-test reads it,
 // beside its error.
-func removalAnswer(out *ScratchCleanupResult, err error) (*client.SelfTestRemoval, error) {
+func removalAnswer(out *ScratchCleanupResult, err error) (*selftest.Removal, error) {
 	if out == nil {
 		return nil, err
 	}
-	return &client.SelfTestRemoval{Phase: out.Phase, Publication: out.Publication, FailureCode: failureCode(out.Failure)}, err
+	return &selftest.Removal{Phase: out.Phase, Publication: out.Publication, FailureCode: failureCode(out.Failure)}, err
 }
 
 // SelfTestSlot is the owner of the mutations as the self-test asks it for the
@@ -128,7 +129,7 @@ var _ capability.SelfTestFiles = SelfTestSlot{}
 
 // Mutate makes one write or edit: a write carries no expected digest, an edit
 // exactly one text edit.
-func (s SelfTestSlot) Mutate(ctx context.Context, operation, call string, r client.SelfTestFileInput, run capability.SelfTestRun) (*client.SelfTestOutcome, error) {
+func (s SelfTestSlot) Mutate(ctx context.Context, operation, call string, r client.SelfTestFileInput, run capability.SelfTestRun) (*selftest.Outcome, error) {
 	return fileAnswer(s.Connector().Mutate(ctx, MutateCommand{Slot: s.Slot, OperationID: operation, CallID: call,
 		Request: ConnectorCommand{WorkspaceID: r.WorkspaceID, Operation: fileOperation(r)},
 		Run:     &Run{Workspace: run.Workspace, OperationID: run.OperationID, Owner: run.Owner, Native: run.Native, Generation: run.Generation, Bound: run.Bound, Owns: run.Owns}}))
@@ -142,7 +143,7 @@ func fileOperation(r client.SelfTestFileInput) Operation {
 }
 
 // Observe reads operation's durable outcome for path.
-func (s SelfTestSlot) Observe(ctx context.Context, operation, workspace, path string) (*client.SelfTestOutcome, error) {
+func (s SelfTestSlot) Observe(ctx context.Context, operation, workspace, path string) (*selftest.Outcome, error) {
 	return fileAnswer(s.Connector().Observe(ctx, ObserveQuery{Slot: s.Slot, OperationID: operation,
 		Request: ConnectorObservation{WorkspaceID: workspace, RelativePath: path}}))
 }
@@ -161,7 +162,7 @@ func (s SelfTestSlot) Disclosure(ctx context.Context) (capability.CurrentMutatio
 // unknown outcome, as at the contract's boundary.
 func fileAnswer(out interface {
 	Answer() (*ConnectorResult, bool)
-}, err error) (*client.SelfTestOutcome, error) {
+}, err error) (*selftest.Outcome, error) {
 	if err != nil {
 		return nil, err
 	}
@@ -172,7 +173,7 @@ func fileAnswer(out interface {
 	if r == nil {
 		return nil, &Boundary{}
 	}
-	outcome := &client.SelfTestOutcome{OperationID: r.OperationID, Phase: r.Phase, Publication: r.Publication, RelativePath: r.RelativePath, Receipt: r.Receipt != nil, FailureCode: failureCode(r.Failure)}
+	outcome := &selftest.Outcome{OperationID: r.OperationID, Phase: r.Phase, Publication: r.Publication, RelativePath: r.RelativePath, Receipt: r.Receipt != nil, FailureCode: failureCode(r.Failure)}
 	if r.Receipt != nil {
 		outcome.ReceiptKind, outcome.AfterSHA256 = r.Receipt.Operation, r.Receipt.AfterSHA256
 	}

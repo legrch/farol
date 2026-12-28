@@ -9,8 +9,6 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
@@ -83,7 +81,7 @@ func TestAnUnrelatedWriteWithdrawsNothingForAMeasurement(t *testing.T) {
 		}
 		// So does the record of an edit under way.
 		behind(s, "b")
-		if got := replace(t, s, ReplaceCommand{Expected: slot(t, s), Next: pending()}); got.Publication != repo.DocumentCommitted {
+		if got := replace(t, s, ReplaceCommand{Expected: slot(t, s), Next: pending()}); got.Publication != rules.DocumentCommitted {
 			t.Fatal(name, got.Publication)
 		}
 		if order := w.order(); order != "lease save amend" {
@@ -127,11 +125,11 @@ func TestAPublicationThatAStopRefusedLeavesNothingInDoubt(t *testing.T) {
 	s, w := open(t, verified(t))
 	w.publish, w.restricted = errStop, true
 	got, err := s.Publish(t.Context(), PublishCommand{})
-	if err != nil || got.Status != Refused || got.Code != codeAuthority || got.Served.Kind != peer.ServedNone {
+	if err != nil || got.Status != Refused || got.Code != codeAuthority || got.Served.Kind != rules.ServedNone {
 		t.Fatalf("%+v %v", got, err)
 	}
 	outcome(t, change(t, s, ChangeCommand{Edit: narrow}), Unknown, "SETTINGS_WRITE_FAILED")
-	if replaced := replace(t, s, ReplaceCommand{Expected: slot(t, s), Next: pending(), Invalidate: true}); replaced.Publication != repo.DocumentUnknown {
+	if replaced := replace(t, s, ReplaceCommand{Expected: slot(t, s), Next: pending(), Invalidate: true}); replaced.Publication != rules.DocumentUnknown {
 		t.Fatal(replaced.Publication)
 	}
 	slot(t, s)
@@ -139,7 +137,7 @@ func TestAPublicationThatAStopRefusedLeavesNothingInDoubt(t *testing.T) {
 		t.Fatal("a refused publication fenced the writer")
 	}
 	w.publish, w.restricted = nil, false
-	if got, err := s.Publish(t.Context(), PublishCommand{}); err != nil || got.Status != Done || got.Served.Kind == peer.ServedNone {
+	if got, err := s.Publish(t.Context(), PublishCommand{}); err != nil || got.Status != Done || got.Served.Kind == rules.ServedNone {
 		t.Fatalf("%+v %v", got, err)
 	}
 	// An end nobody knows is still in doubt, whatever restricts.
@@ -255,7 +253,7 @@ func TestAWithdrawnApprovalIsAlwaysShown(t *testing.T) {
 		"a replacement the file refused": {false, func(t *testing.T, s *Service, w *world) {
 			expected := slot(t, s)
 			w.save = errPort
-			if got := replace(t, s, ReplaceCommand{Expected: expected, Next: pending(), Invalidate: true}); got.Publication != repo.DocumentNotWritten {
+			if got := replace(t, s, ReplaceCommand{Expected: expected, Next: pending(), Invalidate: true}); got.Publication != rules.DocumentNotWritten {
 				t.Error(got.Publication)
 			}
 		}},
@@ -265,7 +263,7 @@ func TestAWithdrawnApprovalIsAlwaysShown(t *testing.T) {
 			shown := w.on["withdraw"]
 			w.on["withdraw"] = func() { shown(); leave() }
 			got, err := s.Replace(ctx, ReplaceCommand{Scope: scope, Expected: expected, Next: pending(), Invalidate: true})
-			if err != nil || got.Publication != repo.DocumentNotWritten {
+			if err != nil || got.Publication != rules.DocumentNotWritten {
 				t.Error(got, err)
 			}
 		}},
@@ -393,7 +391,7 @@ func TestAWriteNeverReadBackIsNotWrittenOver(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			return replace(t, s, ReplaceCommand{Expected: expected, Next: pending(), Invalidate: true}).Publication == repo.DocumentCommitted
+			return replace(t, s, ReplaceCommand{Expected: expected, Next: pending(), Invalidate: true}).Publication == rules.DocumentCommitted
 		}, true},
 	} {
 		for _, readable := range []bool{true, false} {
@@ -558,7 +556,7 @@ func TestAnApprovalLeftByAFailedReadbackIsPublishedByTheNextRead(t *testing.T) {
 			}}
 			got := restore(t, s, h)
 			outcome(t, got, Done, "")
-			if w.order() != "withdraw publish" || !excludes(w.published) || !w.served || got.Served.Kind != peer.ServedGranted ||
+			if w.order() != "withdraw publish" || !excludes(w.published) || !w.served || got.Served.Kind != rules.ServedGranted ||
 				got.Sequence <= before.Sequence || !excludes(got.Document) {
 				t.Fatalf("%+v", got)
 			}
@@ -753,7 +751,7 @@ func TestAWriteThatPublishedNothingLeavesTheApprovalOwed(t *testing.T) {
 		"a replacement the file refused": func(t *testing.T, s *Service, w *world) {
 			expected := slot(t, s)
 			w.save, w.moved = errPort, true
-			if got := replace(t, s, ReplaceCommand{Expected: expected, Next: pending()}); got.Publication != repo.DocumentNotWritten {
+			if got := replace(t, s, ReplaceCommand{Expected: expected, Next: pending()}); got.Publication != rules.DocumentNotWritten {
 				t.Fatal(got.Publication)
 			}
 		},
@@ -763,7 +761,7 @@ func TestAWriteThatPublishedNothingLeavesTheApprovalOwed(t *testing.T) {
 			w.moved = true
 			w.on = map[string]func(){"withdraw": leave}
 			got, err := s.Replace(ctx, ReplaceCommand{Scope: scope, Expected: expected, Next: pending()})
-			if err != nil || got.Publication != repo.DocumentNotWritten {
+			if err != nil || got.Publication != rules.DocumentNotWritten {
 				t.Fatal(got, err)
 			}
 		},
@@ -985,7 +983,7 @@ func TestFarolsOwnWriteKeepsARefusedNarrowingHeld(t *testing.T) {
 		}, "withdraw save"},
 		"an edit delivery": {func(t *testing.T, s *Service) {
 			got := replace(t, s, ReplaceCommand{Expected: slot(t, s), Next: pending(), Invalidate: true})
-			if got.Publication != repo.DocumentCommitted {
+			if got.Publication != rules.DocumentCommitted {
 				t.Fatal(got.Publication)
 			}
 		}, "lease withdraw save"},
@@ -1048,14 +1046,14 @@ func TestAWithdrawalRefusedByAStopLeavesTheSettingsReadable(t *testing.T) {
 	refusedPublication := func() {
 		t.Helper()
 		got, err := s.Publish(t.Context(), PublishCommand{})
-		if err != nil || got.Status != Refused || got.Code != codeAuthority || got.Document == nil || got.Served.Kind != peer.ServedNone {
+		if err != nil || got.Status != Refused || got.Code != codeAuthority || got.Document == nil || got.Served.Kind != rules.ServedNone {
 			t.Fatalf("%+v %v", got, err)
 		}
 	}
 	refusedPublication()
 	outcome(t, change(t, s, ChangeCommand{Edit: narrow}), Refused, "SETTINGS_WRITE_FAILED")
 	got := replace(t, s, ReplaceCommand{Expected: slot(t, s), Next: pending(), Invalidate: true})
-	if got.Publication != repo.DocumentNotWritten {
+	if got.Publication != rules.DocumentNotWritten {
 		t.Fatal(got.Publication)
 	}
 	refusedPublication()
@@ -1079,7 +1077,7 @@ func TestEachWriteThatAStopRefusedStaysHeld(t *testing.T) {
 		},
 		"an edit delivery": func(t *testing.T, s *Service) {
 			got := replace(t, s, ReplaceCommand{Expected: slot(t, s), Next: pending(), Invalidate: true})
-			if got.Publication != repo.DocumentNotWritten {
+			if got.Publication != rules.DocumentNotWritten {
 				t.Fatal(got.Publication)
 			}
 		},
@@ -1165,7 +1163,7 @@ func TestAReductionIsSavedWhileAStopRestricts(t *testing.T) {
 		held, _ := d.List("computer.workspaces")[0].(*document.Object)
 		return held.Text("access")
 	}
-	if got.Status != Done || got.Served.Kind != peer.ServedNone || folder(w.file) != "read" || w.served || w.fenced.Load() {
+	if got.Status != Done || got.Served.Kind != rules.ServedNone || folder(w.file) != "read" || w.served || w.fenced.Load() {
 		t.Fatal(got.Outcome, w.order())
 	}
 	got, err = s.Change(marked, ChangeCommand{Edit: access("write")})

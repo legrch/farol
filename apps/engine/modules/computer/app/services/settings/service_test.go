@@ -198,16 +198,16 @@ func (w *world) Save(next *document.Object, fence repo.DocumentFence) (bool, err
 
 func (w *world) SaveConditional(expected, next *document.Object, fence repo.DocumentFence) repo.DocumentWrite {
 	if !document.Same(expected, w.file) {
-		return repo.DocumentWrite{Publication: repo.DocumentNotWritten}
+		return repo.DocumentWrite{Publication: settings.DocumentNotWritten}
 	}
 	attempted, err := w.Save(next, fence)
 	switch {
 	case err == nil:
-		return repo.DocumentWrite{Publication: repo.DocumentCommitted, Document: next}
+		return repo.DocumentWrite{Publication: settings.DocumentCommitted, Document: next}
 	case !attempted:
-		return repo.DocumentWrite{Publication: repo.DocumentNotWritten}
+		return repo.DocumentWrite{Publication: settings.DocumentNotWritten}
 	}
-	return repo.DocumentWrite{Publication: repo.DocumentUnknown}
+	return repo.DocumentWrite{Publication: settings.DocumentUnknown}
 }
 
 func (w *world) Fence() {
@@ -256,11 +256,11 @@ func (w *world) Hold(context.Context) error {
 }
 
 // Served names each publication by the order it was made in.
-func (w *world) Served() peer.Served {
+func (w *world) Served() settings.Served {
 	if !w.served {
-		return peer.Served{Kind: peer.ServedNone}
+		return settings.Served{Kind: settings.ServedNone}
 	}
-	return peer.Served{Kind: peer.ServedGranted, Publication: &connector.Publication{Fence: strconv.Itoa(w.publications)}}
+	return settings.Served{Kind: settings.ServedGranted, Publication: &connector.Publication{Fence: strconv.Itoa(w.publications)}}
 }
 
 func (w *world) Publish(_ context.Context, d *document.Object, measured *settings.Controls) (bool, error) {

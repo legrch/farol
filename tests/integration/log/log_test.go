@@ -18,7 +18,6 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	files "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/audit"
@@ -160,7 +159,7 @@ type counted struct {
 	reads int
 }
 
-func (c *counted) Read(labels []audit.Label, exclude ...string) repo.AuditRead {
+func (c *counted) Read(labels []audit.Label, exclude ...string) audit.Read {
 	c.reads++
 	return c.Repository.Read(labels, exclude...)
 }

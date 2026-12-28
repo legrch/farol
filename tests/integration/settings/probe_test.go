@@ -107,7 +107,7 @@ func TestAPublicationCarriesTheProofsNobodyAskedFor(t *testing.T) {
 		Gate: &sync.Mutex{}, Tasks: tasks, NewID: envelope.NewID, Now: time.Now})}))
 	answered(next.Enable(t.Context(), service.EnableCommand{On: true}))
 	published := answered(next.Publish(t.Context(), service.PublishCommand{}))
-	if published.Status != service.Done || published.Served.Kind != peer.ServedGranted {
+	if published.Status != service.Done || published.Served.Kind != settings.ServedGranted {
 		t.Fatal(published.Code, published.Served.Kind)
 	}
 	waiting, done := context.WithTimeout(t.Context(), 20*time.Second)
@@ -119,7 +119,7 @@ func TestAPublicationCarriesTheProofsNobodyAskedFor(t *testing.T) {
 		t.Fatalf("carried %+v, shown %+v", carried, shown.Served)
 	}
 	// The one that was published serves on: it was told, not replaced.
-	if shown.Served.Kind != peer.ServedGranted || published.Served.Publication == nil || shown.Served.Publication == nil ||
+	if shown.Served.Kind != settings.ServedGranted || published.Served.Publication == nil || shown.Served.Publication == nil ||
 		shown.Served.Publication.PublishOperationID != published.Served.Publication.PublishOperationID {
 		t.Fatalf("published anew: %+v then %+v", published.Served.Publication, shown.Served.Publication)
 	}

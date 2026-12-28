@@ -44,7 +44,7 @@ func (Unasked) BindReadDiagnostic(store.ReadRequest, store.ReadDiagnosticSnapsho
 	return "", refused()
 }
 
-func (Unasked) GitMetadata(context.Context, port.Root, bool) (*store.GitMetadata, error) {
+func (Unasked) GitMetadata(context.Context, port.Root, bool) (*authority.GitMetadata, error) {
 	return nil, refused()
 }
 

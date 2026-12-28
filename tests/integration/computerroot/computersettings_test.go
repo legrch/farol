@@ -55,7 +55,7 @@ func (n *settingsNativeFixture) List(_ context.Context, request computerstore.Li
 }
 
 // The inspection of a root also reads its Git layout; this folder has none.
-func (n *settingsNativeFixture) GitMetadata(context.Context, port.Root, bool) (*computerstore.GitMetadata, error) {
+func (n *settingsNativeFixture) GitMetadata(context.Context, port.Root, bool) (*authority.GitMetadata, error) {
 	return nil, nil
 }
 

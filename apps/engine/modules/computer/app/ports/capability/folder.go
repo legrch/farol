@@ -7,6 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -92,18 +93,10 @@ type FolderListing struct {
 	Truncated bool
 }
 
-// FolderMatch is one matching line.
-type FolderMatch struct {
-	Path      string
-	Line      uint64
-	Text      string
-	Truncated bool
-}
-
 // FolderMatches are the bounded matches of one search.
 type FolderMatches struct {
 	Root                       FolderRoot
-	Matches                    []FolderMatch
+	Matches                    []folder.Match
 	ResultLimited, ScanLimited bool
 }
 

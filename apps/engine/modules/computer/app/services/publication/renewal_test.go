@@ -34,7 +34,7 @@ func renewable(t *testing.T) *harness {
 		t.Fatal(err)
 	}
 	h.now = renewalNow
-	h.identity = repo.PublicationIdentity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", ComputerID: "computer"}
+	h.identity = authority.PublicationIdentity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", ComputerID: "computer"}
 	stored := renewalApproval(renewalNow.Add(time.Minute))
 	h.svc.known = &Known{Publication: connector.Publication{Fence: "1", PublishOperationID: "publication"}, Approval: stored.Clone(), Renewable: true}
 	h.owner = func(read int) (repo.ApprovalStatus, *authority.Approval) {

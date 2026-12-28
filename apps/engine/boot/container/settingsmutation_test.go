@@ -241,8 +241,8 @@ func ownerDependencies(t *testing.T) ownerInputs {
 		t.Fatal(err)
 	}
 	return ownerInputs{Root: mutationsvc.Root{ID: mutationsvc.RootOf(&ownerRoot{"root"}),
-		Identity: func() repo.PublicationIdentity {
-			return repo.PublicationIdentity{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"}
+		Identity: func() authority.PublicationIdentity {
+			return authority.PublicationIdentity{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"}
 		},
 		Renew: func(context.Context) error { return nil },
 		Authority: func(context.Context, connectordomain.Publication) (computercapability.CurrentOwnerApproval, error) {
@@ -275,8 +275,8 @@ func TestOwnerNeedsAnIdentifiedRootAndCompleteWriteOwners(t *testing.T) {
 		"clock":     func(d *ownerInputs) { d.Clock = nil },
 		"fallback":  func(d *ownerInputs) { d.Fallback = nil },
 		"profile": func(d *ownerInputs) {
-			d.Identity = func() repo.PublicationIdentity {
-				return repo.PublicationIdentity{OwnerID: "owner", ComputerID: "computer"}
+			d.Identity = func() authority.PublicationIdentity {
+				return authority.PublicationIdentity{OwnerID: "owner", ComputerID: "computer"}
 			}
 		},
 		"repository": func(d *ownerInputs) { d.Writes.Repository = nil },
@@ -344,8 +344,8 @@ func TestOwnerJoinsOnlyItsOwnRoot(t *testing.T) {
 func TestOwnerReadsItsRootWhenCalled(t *testing.T) {
 	d := ownerDependencies(t)
 	name, clock := "owner", port.Clock(nil)
-	d.Identity = func() repo.PublicationIdentity {
-		return repo.PublicationIdentity{ProfileID: "profile", OwnerID: name, ComputerID: "computer"}
+	d.Identity = func() authority.PublicationIdentity {
+		return authority.PublicationIdentity{ProfileID: "profile", OwnerID: name, ComputerID: "computer"}
 	}
 	d.Clock = func() port.Clock { return clock }
 	var requested connectordomain.Publication
@@ -437,8 +437,8 @@ func TestOwnerStepsOfRetirementAndClose(t *testing.T) {
 		t.Fatal("retirement left the ledger open", refusal, err)
 	}
 	d := ownerDependencies(t)
-	d.Identity = func() repo.PublicationIdentity {
-		return repo.PublicationIdentity{ProfileID: "00000000-0000-4000-8000-000000000001", OwnerID: "owner", ComputerID: "00000000-0000-4000-8000-000000000002"}
+	d.Identity = func() authority.PublicationIdentity {
+		return authority.PublicationIdentity{ProfileID: "00000000-0000-4000-8000-000000000001", OwnerID: "owner", ComputerID: "00000000-0000-4000-8000-000000000002"}
 	}
 	complete, err := d.compose()
 	if err != nil {

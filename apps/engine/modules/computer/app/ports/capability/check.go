@@ -8,6 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
 
 // CheckRecords is the settings document's owner as a connection check asks it.
@@ -63,13 +64,6 @@ type VerificationInspection struct {
 	Catalogue   bool
 }
 
-// VerificationInspected is what the inspection answered for exactly that
-// request.
-type VerificationInspected struct {
-	WorkspaceID string
-	CallID      string
-}
-
 // ConnectorVerifier reaches the parts of a slot's attachment A that its
 // verification and connection check need. VerificationOwner returns nil,
 // never a typed nil, when the attachment has no owner. AdmitVerification
@@ -82,7 +76,7 @@ type ConnectorVerifier[A any] interface {
 	VerificationOwner(A) VerificationOwner
 	RefreshSlotApproval(ctx context.Context, attachment A) error
 	AdmitVerification(ctx context.Context, attachment A, catalogue bool) (VerificationLease, error)
-	InspectVerification(ctx context.Context, attachment A, lease VerificationLease, in VerificationInspection) (*VerificationInspected, error)
+	InspectVerification(ctx context.Context, attachment A, lease VerificationLease, in VerificationInspection) (*folder.VerificationInspected, error)
 }
 
 // ConnectorDigester owns the bytes of the connector's evidence. Each digest is

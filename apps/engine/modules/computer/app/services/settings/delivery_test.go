@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -38,14 +37,14 @@ func pending() *rules.Pending {
 func TestAnEditHoldsItsLeaseUntilItsSlotIsCleared(t *testing.T) {
 	s, w := open(t, verified(t))
 	prepared := replace(t, s, ReplaceCommand{Expected: slot(t, s), Next: pending(), Invalidate: true})
-	if prepared.Publication != repo.DocumentCommitted || !prepared.Slot.Invalidated {
+	if prepared.Publication != rules.DocumentCommitted || !prepared.Slot.Invalidated {
 		t.Fatal(prepared.Publication)
 	}
 	if order := w.order(); order != "lease withdraw save publish" {
 		t.Fatal(order)
 	}
 	cleared := replace(t, s, ReplaceCommand{Expected: prepared.Slot})
-	if cleared.Publication != repo.DocumentCommitted || cleared.Slot.Pending != nil || w.order() != "save release" {
+	if cleared.Publication != rules.DocumentCommitted || cleared.Slot.Pending != nil || w.order() != "save release" {
 		t.Fatal(cleared.Publication)
 	}
 }
@@ -53,15 +52,15 @@ func TestAnEditHoldsItsLeaseUntilItsSlotIsCleared(t *testing.T) {
 func TestWhatAReplacementAnswers(t *testing.T) {
 	for name, row := range map[string]struct {
 		fail  func(*world)
-		want  repo.DocumentPublication
+		want  rules.DocumentPublication
 		order string
 	}{
-		"a held update": {func(w *world) { w.held = true }, repo.DocumentNotWritten, ""},
-		"a lost lease":  {func(w *world) { w.invalid = true }, repo.DocumentNotWritten, "lease release"},
-		"refused write": {func(w *world) { w.save = errPort }, repo.DocumentNotWritten, "lease withdraw release"},
-		"lost write":    {func(w *world) { w.submit = errPort }, repo.DocumentUnknown, "lease withdraw save release"},
-		"lost withdraw": {func(w *world) { w.withdraw = errPort }, repo.DocumentUnknown, "lease withdraw hold release"},
-		"lost publish":  {func(w *world) { w.publish = errPort }, repo.DocumentUnknown, "lease withdraw save publish release"},
+		"a held update": {func(w *world) { w.held = true }, rules.DocumentNotWritten, ""},
+		"a lost lease":  {func(w *world) { w.invalid = true }, rules.DocumentNotWritten, "lease release"},
+		"refused write": {func(w *world) { w.save = errPort }, rules.DocumentNotWritten, "lease withdraw release"},
+		"lost write":    {func(w *world) { w.submit = errPort }, rules.DocumentUnknown, "lease withdraw save release"},
+		"lost withdraw": {func(w *world) { w.withdraw = errPort }, rules.DocumentUnknown, "lease withdraw hold release"},
+		"lost publish":  {func(w *world) { w.publish = errPort }, rules.DocumentUnknown, "lease withdraw save publish release"},
 	} {
 		s, w := open(t, verified(t))
 		expected := slot(t, s)
@@ -88,7 +87,7 @@ func TestReadAndCut(t *testing.T) {
 	if cut, err = s.Cut(context.Background(), CutCommand{}); err != nil || w.order() != "withdraw" || !w.fenced.Load() {
 		t.Fatal("one withdrawal", err)
 	}
-	if got := replace(t, s, ReplaceCommand{}); got.Publication != repo.DocumentUnknown {
+	if got := replace(t, s, ReplaceCommand{}); got.Publication != rules.DocumentUnknown {
 		t.Fatal(got.Publication)
 	}
 }
@@ -115,7 +114,7 @@ func TestACutWhileAHoldEndsIsNotAcknowledged(t *testing.T) {
 	}()
 	got := <-answered
 	<-cut
-	if got.Publication != repo.DocumentUnknown {
+	if got.Publication != rules.DocumentUnknown {
 		t.Fatal("acknowledged after the loss", got.Publication)
 	}
 	if order := w.order(); order != "save release withdraw" {
@@ -143,7 +142,7 @@ func TestAnEndedDeliveryStillWithdraws(t *testing.T) {
 	defer expire()
 	w.on = map[string]func(){"saved": expire}
 	got, err := s.Replace(ctx, ReplaceCommand{Scope: scope, Expected: expected, Next: pending()})
-	if err != nil || got.Publication != repo.DocumentUnknown {
+	if err != nil || got.Publication != rules.DocumentUnknown {
 		t.Fatal(got, err)
 	}
 	if order := w.order(); order != "lease save withdraw release" || !w.bounded {

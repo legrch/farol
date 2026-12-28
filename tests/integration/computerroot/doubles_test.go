@@ -13,11 +13,11 @@ import (
 	"time"
 
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	computerpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	mutation "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -285,38 +285,38 @@ type (
 		WorkspaceIds              []string
 	}
 	readAccountConfirmation struct {
-		Admission             computerpeer.IntentReceipt
+		Admission             intent.Receipt
 		Observation           wire.BrowserAccountObservation
 		ConfirmedPrincipalKey string
 	}
 	readApproved struct {
-		Admission                computerpeer.IntentReceipt
+		Admission                intent.Receipt
 		ApprovalId, PrincipalKey string
 	}
 	readSelection struct {
-		Admission computerpeer.IntentReceipt
+		Admission intent.Receipt
 		Policy    wire.ChatModelPolicy
 		Requested wire.ChatModelRequest
 		Profiles  []wire.ChatBrowserModelProfile
 	}
 	readResolved struct {
-		Admission  computerpeer.IntentReceipt
+		Admission  intent.Receipt
 		Selection  wire.BrowserSelection
 		Resolution wire.BrowserResolution
 		Required   wire.BrowserRequiredControls
 	}
 	readPromotion struct {
-		Admission  computerpeer.IntentReceipt
+		Admission  intent.Receipt
 		Selection  wire.BrowserSelection
 		Resolution wire.BrowserResolution
 		Required   wire.BrowserRequiredControls
 		Prompt     string
 	}
-	readWithdrawal struct{ Admission computerpeer.IntentReceipt }
-	readWithdrawn  struct{ Admission computerpeer.IntentReceipt }
+	readWithdrawal struct{ Admission intent.Receipt }
+	readWithdrawn  struct{ Admission intent.Receipt }
 )
 
-func (s *ComputerIngress) Admit(ctx context.Context, operation string, in readIntentAdmission) (*computerpeer.IntentReceipt, error) {
+func (s *ComputerIngress) Admit(ctx context.Context, operation string, in readIntentAdmission) (*intent.Receipt, error) {
 	raw, err := json.Marshal(in)
 	if err != nil {
 		return nil, err

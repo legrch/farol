@@ -29,26 +29,17 @@ type AuthorityRecords interface {
 	Missed(context.Context)
 }
 
-// AuthorityChange is one change of the settings that a command of the authority
-// applies, as it was asked for: its kind, the clock, the revision it was decided
-// over where that matters, and its raw input.
-type AuthorityChange struct {
-	Kind, Now string
-	Revision  *uint64
-	Input     []byte
-}
-
 // AuthorityChanges is the settings document's owner as the changes that an admitted
 // command makes of it.
 type AuthorityChanges interface {
 	// Applied reads one change, which apply makes once the command is admitted. It
 	// reads only what a command of the authority applies; its error is an input
 	// that is no change, and then nothing was asked for.
-	Applied(AuthorityChange) (apply func(context.Context) (Recorded, error), err error)
+	Applied(authority.Change) (apply func(context.Context) (Recorded, error), err error)
 	// Announced tells that owner of a change that Applied reads: before anything
 	// is stopped for it, and by unmade where it is then not made. An input that is
 	// no change announces nothing.
-	Announced(AuthorityChange) func(context.Context) (unmade func(refused bool) (code string))
+	Announced(authority.Change) func(context.Context) (unmade func(refused bool) (code string))
 	// ByOwner marks what is announced and made under it as the owner's own write.
 	ByOwner(context.Context) context.Context
 }
@@ -89,8 +80,8 @@ type CodexChecked struct {
 // AuthorityFolders is the folders' owner as an admitted command has a folder
 // approved or verified.
 type AuthorityFolders interface {
-	Add(context.Context, AuthorityFacts, AuthorityAddition) (AuthorityAdded, error)
-	Verify(context.Context, AuthorityFacts, AuthorityVerification) (AuthorityVerified, error)
+	Add(context.Context, AuthorityFacts, authority.Addition) (AuthorityAdded, error)
+	Verify(context.Context, AuthorityFacts, authority.Verification) (AuthorityVerified, error)
 	// Identify says which directory stands at an approved path, as
 	// ResumeFolders.Identify does.
 	Identify(ctx context.Context, root string) (identity authority.RootIdentity, unread bool, err error)
@@ -100,34 +91,10 @@ type AuthorityFolders interface {
 // whether another holds the connector's slot.
 type AuthorityFacts struct{ Connecting, Closed, Editing bool }
 
-// AuthorityAddition approves the pending pick of SelectionID or, without one, what
-// the desktop picked just now.
-type AuthorityAddition struct {
-	SelectionID string
-	Picked      *AuthorityPicked
-	Access      authority.Access
-}
-
-// AuthorityPicked is what the native folder picker answered and what was measured
-// then.
-type AuthorityPicked struct {
-	Answer, Root, Label string
-	Identity            authority.RootIdentity
-}
-
 // AuthorityAdded names the approved folder.
 type AuthorityAdded struct {
 	Recorded
 	WorkspaceID string
-}
-
-// AuthorityVerification is the owner's verification of one folder. A Revision
-// narrows it to exactly that document; Confirms makes it Farol's own check, as
-// in ResumeVerification.
-type AuthorityVerification struct {
-	WorkspaceID, CheckID, Runtime string
-	Revision                      *uint64
-	Confirms                      *authority.RootIdentity
 }
 
 // AuthorityVerified is what a verification found beside its answer.

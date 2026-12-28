@@ -6,7 +6,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
 func TestWatch(t *testing.T) {
@@ -53,7 +53,7 @@ func TestAStateCarriesWhatWasServedAtItsMark(t *testing.T) {
 	w := &world{t: t, file: verified(t)}
 	s, _ := initialize(t, w)
 	ctx := t.Context()
-	if held, _ := s.Snapshot(ctx, SnapshotQuery{}); held.Served.Kind != peer.ServedNone {
+	if held, _ := s.Snapshot(ctx, SnapshotQuery{}); held.Served.Kind != settings.ServedNone {
 		t.Fatalf("served before an authority: %+v", held.Served)
 	}
 	if out, err := s.Attach(ctx, AttachCommand{Authority: w}); err != nil || out.Status != Done {
@@ -74,7 +74,7 @@ func TestAStateCarriesWhatWasServedAtItsMark(t *testing.T) {
 		t.Fatal(err)
 	}
 	late, err := s.Watch(ctx, WatchQuery{After: first.Sequence})
-	if err != nil || late.Served.Kind != peer.ServedGranted || late.Served.Publication.Fence != "2" || late.Sequence <= first.Sequence {
+	if err != nil || late.Served.Kind != settings.ServedGranted || late.Served.Publication.Fence != "2" || late.Sequence <= first.Sequence {
 		t.Fatalf("after the withdrawal and the publication: %+v %v", late, err)
 	}
 }
@@ -88,7 +88,7 @@ func TestTheNextStateStartsWhatIsOwed(t *testing.T) {
 		reached, release := make(chan struct{}), make(chan struct{})
 		w.on = map[string]func(){"withdraw": func() { close(reached); <-release }}
 		first, err := s.Next(t.Context(), NextQuery{})
-		if err != nil || first.Document == nil || first.Quiet || first.Unsettled || first.Served.Kind != peer.ServedNone {
+		if err != nil || first.Document == nil || first.Quiet || first.Unsettled || first.Served.Kind != settings.ServedNone {
 			t.Fatal("the next state waited for the publication", first, err)
 		}
 		<-reached

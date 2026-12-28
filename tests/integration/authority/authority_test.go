@@ -179,12 +179,12 @@ type documents struct {
 func (s documents) SaveConditional(expected, next *document.Object, fence repo.DocumentFence) repo.DocumentWrite {
 	if s.d.save {
 		s.d.save = false
-		return repo.DocumentWrite{Publication: repo.DocumentNotWritten}
+		return repo.DocumentWrite{Publication: settings.DocumentNotWritten}
 	}
 	written := s.File.SaveConditional(expected, next, fence)
-	if s.d.lost && written.Publication == repo.DocumentCommitted {
+	if s.d.lost && written.Publication == settings.DocumentCommitted {
 		s.d.lost = false
-		return repo.DocumentWrite{Publication: repo.DocumentUnknown}
+		return repo.DocumentWrite{Publication: settings.DocumentUnknown}
 	}
 	return written
 }

@@ -354,8 +354,8 @@ func expiring(t *testing.T, a *around, generation uint64) (browseapp.Folders, *l
 		Claims: func(publicationapp.Gate, func() bool) (publicationapp.Claims, error) {
 			return publicationapp.ClaimFunc(func(string) error { return nil }), nil
 		},
-		Store: store, Codec: digested{}, Identity: func() ports.PublicationIdentity {
-			return ports.PublicationIdentity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", ComputerID: "computer"}
+		Store: store, Codec: digested{}, Identity: func() authority.PublicationIdentity {
+			return authority.PublicationIdentity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", ComputerID: "computer"}
 		},
 		Clock: func() port.Clock { return accessrepo.Clock{} }, Timers: systemclock.System{},
 		NewID:       func() (string, error) { return "renewal", nil },

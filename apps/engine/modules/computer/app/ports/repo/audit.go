@@ -2,24 +2,6 @@ package repo
 
 import "github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 
-// AuditRead is the operations directory read once: every readable entry of the
-// window in file order, and what other writers could not record.
-type AuditRead struct {
-	Entries  []audit.Entry
-	Counters audit.Counters
-	Corrupt  int64
-	// Incomplete means a current segment could not be read to its end.
-	Incomplete bool
-	// Undamaged names, where lines cannot be read, the entries written after
-	// the last of them: nothing written later about one of these is in such a
-	// line.
-	Undamaged map[string]bool
-	// Until is the time from which the same files read differently, because
-	// something in them ages out. Zero where this read stands for no later one:
-	// a file did not open, or an append may be in flight.
-	Until int64
-}
-
 // Audit is the one writer of the operations directory. A failed write may have
 // stored any part of what it was given, so it is never written again.
 type Audit interface {
@@ -29,7 +11,7 @@ type Audit interface {
 	Prune() error
 	// Read never prunes. The diagnostics files of the excluded writers, whose
 	// counters the caller holds, are not counted.
-	Read(labels []audit.Label, exclude ...string) AuditRead
+	Read(labels []audit.Label, exclude ...string) audit.Read
 	// Mark tells the files Read would read by what the filesystem says of them,
 	// without reading one: after any change to them it is another. It reports
 	// false where it cannot tell.

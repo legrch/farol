@@ -53,7 +53,7 @@ type harness struct {
 	digestErr error
 
 	// Refresh.
-	identity     repo.PublicationIdentity
+	identity     authority.PublicationIdentity
 	now          time.Time
 	ids          int
 	access       port.AccessSnapshot
@@ -110,7 +110,7 @@ func (h *harness) dependencies() Dependencies {
 			}), nil
 		},
 		Store: h, Codec: h,
-		Identity: func() repo.PublicationIdentity { return h.identity },
+		Identity: func() authority.PublicationIdentity { return h.identity },
 		Clock:    func() port.Clock { return h },
 		Timers:   &h.timers,
 		NewID: func() (string, error) {

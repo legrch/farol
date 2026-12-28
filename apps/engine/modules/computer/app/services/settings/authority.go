@@ -5,6 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
@@ -18,7 +19,7 @@ type Changes struct{ Settings *Service }
 var _ capability.AuthorityChanges = Changes{}
 
 // Applied reads one change.
-func (c Changes) Applied(change capability.AuthorityChange) (func(context.Context) (capability.Recorded, error), error) {
+func (c Changes) Applied(change authority.Change) (func(context.Context) (capability.Recorded, error), error) {
 	asked := Asked(change)
 	command, err := asked.Command(c.Settings.deps.BuildID)
 	if err != nil || !admission.Applied(asked.Kind) {
@@ -40,7 +41,7 @@ func (s *Service) applying(command ChangeCommand) func(context.Context) (capabil
 }
 
 // Announced announces one change and takes it back.
-func (c Changes) Announced(change capability.AuthorityChange) func(context.Context) (unmade func(refused bool) (code string)) {
+func (c Changes) Announced(change authority.Change) func(context.Context) (unmade func(refused bool) (code string)) {
 	decided, err := Asked(change).Decided()
 	if err != nil {
 		return func(context.Context) func(bool) string { return func(bool) string { return "" } }

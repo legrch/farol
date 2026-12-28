@@ -95,7 +95,7 @@ func (alone) Publish(context.Context, *document.Object, *domain.Controls) (bool,
 func (alone) Amend(context.Context, *document.Object, *domain.Controls) (bool, error) {
 	return false, nil
 }
-func (alone) Served() peer.Served { return peer.Served{Kind: peer.ServedNone} }
+func (alone) Served() domain.Served { return domain.Served{Kind: domain.ServedNone} }
 func (alone) Changed(context.Context, *document.Object, *document.Object) (bool, error) {
 	return false, nil
 }

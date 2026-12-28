@@ -14,7 +14,7 @@ type Approvals struct{ Folders *Service }
 var _ capability.AuthorityFolders = Approvals{}
 
 // Add approves the picked folder.
-func (a Approvals) Add(ctx context.Context, facts capability.AuthorityFacts, asked capability.AuthorityAddition) (capability.AuthorityAdded, error) {
+func (a Approvals) Add(ctx context.Context, facts capability.AuthorityFacts, asked authority.Addition) (capability.AuthorityAdded, error) {
 	command := AddCommand{Facts: Facts(facts), SelectionID: asked.SelectionID, Access: asked.Access}
 	if picked := asked.Picked; picked != nil {
 		command.Picked = &Picked{Answer: PickAnswer(picked.Answer), Root: picked.Root, Label: picked.Label, Identity: picked.Identity}
@@ -27,7 +27,7 @@ func (a Approvals) Add(ctx context.Context, facts capability.AuthorityFacts, ask
 }
 
 // Verify verifies one folder.
-func (a Approvals) Verify(ctx context.Context, facts capability.AuthorityFacts, asked capability.AuthorityVerification) (capability.AuthorityVerified, error) {
+func (a Approvals) Verify(ctx context.Context, facts capability.AuthorityFacts, asked authority.Verification) (capability.AuthorityVerified, error) {
 	result, err := a.Folders.Verify(ctx, VerifyCommand{Facts: Facts(facts), WorkspaceID: asked.WorkspaceID, CheckID: asked.CheckID,
 		ExpectedRevision: asked.Revision, Runtime: asked.Runtime, Confirms: asked.Confirms})
 	if err != nil {

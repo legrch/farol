@@ -63,11 +63,13 @@ type ReplaceCommand struct {
 
 // ReplaceResult says whether the slot was replaced, and how it reads now.
 type ReplaceResult struct {
-	Publication repo.DocumentPublication
+	Publication settings.DocumentPublication
 	Slot        settings.Slot
 }
 
-func publication(p repo.DocumentPublication) *ReplaceResult { return &ReplaceResult{Publication: p} }
+func publication(p settings.DocumentPublication) *ReplaceResult {
+	return &ReplaceResult{Publication: p}
+}
 
 // Replace writes the slot: the lease of a new edit, the withdrawal of a moved
 // approval, the conditional write, the publication.
@@ -80,18 +82,18 @@ func (s *Service) Replace(ctx context.Context, command ReplaceCommand) (*Replace
 
 func (s *Service) replace(ctx context.Context, command ReplaceCommand) *ReplaceResult {
 	if s.lost() {
-		return publication(repo.DocumentUnknown)
+		return publication(settings.DocumentUnknown)
 	}
 	if !s.readable() {
-		return publication(repo.DocumentNotWritten)
+		return publication(settings.DocumentNotWritten)
 	}
 	original := s.current()
 	if original == nil || ctx.Err() != nil {
-		return publication(repo.DocumentNotWritten)
+		return publication(settings.DocumentNotWritten)
 	}
 	candidate, ok := settings.Replacement(original, command.Scope, command.Expected, command.Next, command.Invalidate)
 	if !ok {
-		return publication(repo.DocumentNotWritten)
+		return publication(settings.DocumentNotWritten)
 	}
 	before := s.floored(original)
 	beginning := original.At("computer.pendingEdit") == nil && candidate.At("computer.pendingEdit") != nil
@@ -110,11 +112,11 @@ func (s *Service) replace(ctx context.Context, command ReplaceCommand) *ReplaceR
 				return nil, err
 			}
 			if held == nil {
-				return publication(repo.DocumentNotWritten), nil
+				return publication(settings.DocumentNotWritten), nil
 			}
 			lease = held
 			if !lease.Verify(ctx) {
-				return publication(repo.DocumentNotWritten), nil
+				return publication(settings.DocumentNotWritten), nil
 			}
 		}
 		changed, err := s.moves(ctx, original, candidate, original, false)
@@ -129,16 +131,16 @@ func (s *Service) replace(ctx context.Context, command ReplaceCommand) *ReplaceR
 		if changed && s.authority != nil {
 			// A withdrawal that failed is not asked again.
 			if s.doubted != nil {
-				return publication(repo.DocumentNotWritten), nil
+				return publication(settings.DocumentNotWritten), nil
 			}
 			if publisher, err = s.withdraw(ctx); err != nil {
 				if refusedByStop(err) {
 					s.keep(ctx, before, candidate)
-					return publication(repo.DocumentNotWritten), nil
+					return publication(settings.DocumentNotWritten), nil
 				}
 				// The call may have completed: the uncertainty is kept, not retried.
 				s.doubt(err)
-				return publication(repo.DocumentUnknown), nil
+				return publication(settings.DocumentUnknown), nil
 			}
 			s.withdrawn = true
 		}
@@ -160,13 +162,13 @@ func (s *Service) replace(ctx context.Context, command ReplaceCommand) *ReplaceR
 				return errors.Join(s.unmoved(original), ctx.Err())
 			},
 		})
-		if written.Publication == repo.DocumentNotWritten {
-			return publication(repo.DocumentNotWritten), nil
+		if written.Publication == settings.DocumentNotWritten {
+			return publication(settings.DocumentNotWritten), nil
 		}
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		if written.Publication != repo.DocumentCommitted || s.lost() {
+		if written.Publication != settings.DocumentCommitted || s.lost() {
 			return nil, settings.WriteUnknown
 		}
 		if publisher != nil && s.covered(written.Document) {
@@ -178,7 +180,7 @@ func (s *Service) replace(ctx context.Context, command ReplaceCommand) *ReplaceR
 				} else {
 					s.distrust(err)
 				}
-				return publication(repo.DocumentUnknown), nil
+				return publication(settings.DocumentUnknown), nil
 			}
 		}
 		if !s.adopt(written.Document) {
@@ -203,18 +205,18 @@ func (s *Service) replace(ctx context.Context, command ReplaceCommand) *ReplaceR
 		if publisher == nil {
 			s.amend(ctx)
 		}
-		return &ReplaceResult{Publication: repo.DocumentCommitted, Slot: slot}, nil
+		return &ReplaceResult{Publication: settings.DocumentCommitted, Slot: slot}, nil
 	}()
 	switch {
 	case err == nil:
 		return answer
 	case s.lost():
 	case !called:
-		return publication(repo.DocumentNotWritten)
+		return publication(settings.DocumentNotWritten)
 	}
 	// The fence's own failure is kept with it.
 	_ = s.fence(ctx)
-	return publication(repo.DocumentUnknown)
+	return publication(settings.DocumentUnknown)
 }
 
 // How long the one withdrawal of a lost writer may take.

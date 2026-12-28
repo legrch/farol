@@ -153,7 +153,7 @@ type written struct {
 
 func (w written) SaveConditional(expected, next *document.Object, fence repo.DocumentFence) repo.DocumentWrite {
 	out := w.File.SaveConditional(expected, next, fence)
-	if out.Publication == repo.DocumentCommitted {
+	if out.Publication == settings.DocumentCommitted {
 		w.f.after("settings:write")
 	}
 	return out

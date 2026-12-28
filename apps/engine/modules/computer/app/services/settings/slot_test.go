@@ -17,7 +17,7 @@ import (
 // disk is the real document file; answers is what its next write says instead.
 type disk struct {
 	repo.Documents
-	answers repo.DocumentPublication
+	answers rules.DocumentPublication
 }
 
 func (d *disk) SaveConditional(expected, next *document.Object, fence repo.DocumentFence) repo.DocumentWrite {
@@ -121,14 +121,14 @@ func TestThePendingEditIsReplacedOverExactlyWhatWasRead(t *testing.T) {
 func TestOnlyTheOwnersWordIsNothingWritten(t *testing.T) {
 	ctx := context.Background()
 	for name, one := range map[string]struct {
-		answers repo.DocumentPublication
+		answers rules.DocumentPublication
 		change  func(*repo.DeliveryChange)
 		want    repo.DeliveryPublication
 	}{
-		"refused by the file": {repo.DocumentNotWritten, func(*repo.DeliveryChange) {}, repo.DeliveryNotWritten},
-		"unknown to the file": {repo.DocumentUnknown, func(*repo.DeliveryChange) {}, repo.DeliveryUnknown},
-		"another journal":     {repo.DocumentUnknown, func(c *repo.DeliveryChange) { c.Next.Backend = "" }, repo.DeliveryNotWritten},
-		"another journal before": {repo.DocumentUnknown, func(c *repo.DeliveryChange) {
+		"refused by the file": {rules.DocumentNotWritten, func(*repo.DeliveryChange) {}, repo.DeliveryNotWritten},
+		"unknown to the file": {rules.DocumentUnknown, func(*repo.DeliveryChange) {}, repo.DeliveryUnknown},
+		"another journal":     {rules.DocumentUnknown, func(c *repo.DeliveryChange) { c.Next.Backend = "" }, repo.DeliveryNotWritten},
+		"another journal before": {rules.DocumentUnknown, func(c *repo.DeliveryChange) {
 			held := *c.Next
 			held.Backend = ""
 			c.Expected.Pending = &held

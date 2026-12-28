@@ -1,0 +1,34 @@
+package authority
+
+// Change is one change of the settings that a command of the authority
+// applies, as it was asked for: its kind, the clock, the revision it was decided
+// over where that matters, and its raw input.
+type Change struct {
+	Kind, Now string
+	Revision  *uint64
+	Input     []byte
+}
+
+// Addition approves the pending pick of SelectionID or, without one, what
+// the desktop picked just now.
+type Addition struct {
+	SelectionID string
+	Picked      *Picked
+	Access      Access
+}
+
+// Picked is what the native folder picker answered and what was measured
+// then.
+type Picked struct {
+	Answer, Root, Label string
+	Identity            RootIdentity
+}
+
+// Verification is the owner's verification of one folder. A Revision
+// narrows it to exactly that document; Confirms makes it Farol's own check, as
+// in ResumeVerification.
+type Verification struct {
+	WorkspaceID, CheckID, Runtime string
+	Revision                      *uint64
+	Confirms                      *RootIdentity
+}

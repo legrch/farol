@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 )
 
@@ -67,12 +66,12 @@ func (m *memory) Prune() error {
 	return nil
 }
 
-func (m *memory) Read(labels []audit.Label, exclude ...string) repo.AuditRead {
+func (m *memory) Read(labels []audit.Label, exclude ...string) audit.Read {
 	m.named, m.excluded, m.reads = labels, exclude, m.reads+1
 	if m.during != nil {
 		m.during()
 	}
-	read := repo.AuditRead{Entries: slices.Clone(m.entries), Corrupt: m.corrupt, Incomplete: m.incomplete, Undamaged: m.undamaged}
+	read := audit.Read{Entries: slices.Clone(m.entries), Corrupt: m.corrupt, Incomplete: m.incomplete, Undamaged: m.undamaged}
 	if !m.incomplete {
 		read.Until = start.Add(audit.Day).UnixMilli()
 	}

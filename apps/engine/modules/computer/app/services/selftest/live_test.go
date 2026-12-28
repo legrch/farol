@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 )
 
 func TestStepsSelectionAndRouteFollowTheSlot(t *testing.T) {
@@ -61,7 +62,7 @@ type filesDouble struct {
 	err error
 }
 
-func (f filesDouble) Observe(context.Context, string, string, string) (*client.SelfTestOutcome, error) {
+func (f filesDouble) Observe(context.Context, string, string, string) (*selftest.Outcome, error) {
 	return nil, f.err
 }
 

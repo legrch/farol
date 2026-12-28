@@ -17,9 +17,9 @@ type ApplyCommand struct {
 	// Command is the command as JSON text, as the desktop parsed it: the digests of
 	// a stop are taken over it.
 	Command string
-	Change  *capability.AuthorityChange
-	Add     *capability.AuthorityAddition
-	Verify  *capability.AuthorityVerification
+	Change  *authority.Change
+	Add     *authority.Addition
+	Verify  *authority.Verification
 	Codex   *capability.CodexChoice
 }
 
@@ -125,7 +125,7 @@ func (s *Service) read(asked ApplyCommand, result *ApplyResult) (ChangeCommand, 
 
 // approves reports an approval of the folder and the right that the command names:
 // its pending pick or, where it names none, what was picked just now.
-func approves(command *document.Object, asked capability.AuthorityAddition) bool {
+func approves(command *document.Object, asked authority.Addition) bool {
 	_, pending := command.Member("selectionId")
 	if pending != (asked.SelectionID != "") || pending == (asked.Picked != nil) {
 		return false
@@ -139,7 +139,7 @@ func right(access string) string { return cmp.Or(access, string(authority.ReadAc
 // verifies reports a verification of the folder that the command names, over the
 // revision it names and no other. A command that confirms a saved mark is none:
 // that check is the resume's own.
-func verifies(command *document.Object, asked capability.AuthorityVerification) bool {
+func verifies(command *document.Object, asked authority.Verification) bool {
 	_, confirms := command.Member("confirms")
 	_, narrowed := command.Member("expectedRevision")
 	if confirms || asked.Confirms != nil || narrowed != (asked.Revision != nil) {
@@ -167,7 +167,7 @@ func agrees(command *document.Object, input []byte) bool {
 	return command.Flag("approved") == change.Flag("approved")
 }
 
-func (s *Service) add(asked capability.AuthorityAddition, result *ApplyResult) func(context.Context) (capability.Recorded, error) {
+func (s *Service) add(asked authority.Addition, result *ApplyResult) func(context.Context) (capability.Recorded, error) {
 	return func(ctx context.Context) (capability.Recorded, error) {
 		added, err := s.deps.Folders.Add(ctx, s.folderFacts(false), asked)
 		if err != nil {
@@ -178,7 +178,7 @@ func (s *Service) add(asked capability.AuthorityAddition, result *ApplyResult) f
 	}
 }
 
-func (s *Service) verify(asked capability.AuthorityVerification, result *ApplyResult) func(context.Context) (capability.Recorded, error) {
+func (s *Service) verify(asked authority.Verification, result *ApplyResult) func(context.Context) (capability.Recorded, error) {
 	return func(ctx context.Context) (capability.Recorded, error) {
 		// This change has no slot of its own: whoever holds it works beside it.
 		verified, err := s.deps.Folders.Verify(ctx, s.folderFacts(s.deps.Connector.Busy()), asked)

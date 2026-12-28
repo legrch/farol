@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -220,7 +219,7 @@ type reading struct {
 	release chan struct{}
 }
 
-func (r reading) Read(labels []audit.Label, exclude ...string) repo.AuditRead {
+func (r reading) Read(labels []audit.Label, exclude ...string) audit.Read {
 	r.entered <- struct{}{}
 	<-r.release
 	return r.memory.Read(labels, exclude...)

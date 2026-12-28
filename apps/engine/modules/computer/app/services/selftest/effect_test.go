@@ -6,9 +6,9 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 )
 
 // enginesDouble is a root's owner of the mutations that authorizes nothing.
@@ -23,7 +23,7 @@ func (e *enginesDouble) Authorize(_ context.Context, operation string, publicati
 	return nil, e.err
 }
 
-func (e *enginesDouble) Observe(_ context.Context, operation string, generation uint64, workspace, path string) (*client.SelfTestScratch, error) {
+func (e *enginesDouble) Observe(_ context.Context, operation string, generation uint64, workspace, path string) (*selftest.Scratch, error) {
 	e.asked = append(e.asked, "observe "+operation+" "+workspace+" "+path)
 	return nil, e.err
 }
