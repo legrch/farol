@@ -26,7 +26,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
-	adapter "github.com/legrch/farol/apps/engine/modules/computer/desktop/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
@@ -197,7 +196,7 @@ func (s documents) Load() (*document.Object, error) {
 
 // records notes each change and arms its fault.
 type records struct {
-	adapter.Records
+	owner.Folders
 	d *desktop
 }
 
@@ -212,37 +211,37 @@ func (r records) arm(event string) {
 
 func (r records) Add(ctx context.Context, c settings.AddCommand) capability.Recorded {
 	r.arm("add")
-	return r.Records.Add(ctx, c)
+	return r.Folders.Add(ctx, c)
 }
 func (r records) Check(ctx context.Context, c settings.CheckCommand) capability.Recorded {
 	r.arm("check")
-	return r.Records.Check(ctx, c)
+	return r.Folders.Check(ctx, c)
 }
 func (r records) Bind(ctx context.Context, c settings.BindCommand) capability.Recorded {
 	r.arm("bind")
-	return r.Records.Bind(ctx, c)
+	return r.Folders.Bind(ctx, c)
 }
 func (r records) Verify(ctx context.Context, c capability.FolderVerification) capability.Recorded {
 	r.arm("verify")
-	return r.Records.Verify(ctx, c)
+	return r.Folders.Verify(ctx, c)
 }
 func (r records) Withdraw(ctx context.Context, o []settings.Observation, closed bool) capability.Recorded {
 	r.arm("withdraw")
-	return r.Records.Withdraw(ctx, o, closed)
+	return r.Folders.Withdraw(ctx, o, closed)
 }
 func (r records) MarkUnknown(ctx context.Context, workspaceID string) capability.Recorded {
 	r.arm("uncertain")
-	return r.Records.MarkUnknown(ctx, workspaceID)
+	return r.Folders.MarkUnknown(ctx, workspaceID)
 }
 func (r records) ClearEdit(ctx context.Context, id string) capability.Recorded {
 	r.arm("clear")
 	// The writer ends its hold of a cleared edit itself.
 	defer r.d.note("release")
-	return r.Records.ClearEdit(ctx, id)
+	return r.Folders.ClearEdit(ctx, id)
 }
 func (r records) ReleaseEdit(ctx context.Context, id string) {
 	r.arm("release")
-	r.Records.ReleaseEdit(ctx, id)
+	r.Folders.ReleaseEdit(ctx, id)
 }
 
 func (d *desktop) Identity(root string) (authority.RootIdentity, error) {
@@ -456,7 +455,7 @@ func open(t *testing.T, text string) *desktop {
 	_, err = d.owner.Initialize(context.Background(), owner.InitializeCommand{})
 	must(t, err)
 	d.service = service.New(service.Dependencies{
-		Records: records{adapter.Records{Settings: d.owner}, d}, Roots: d, Browser: d, Edits: d, Connector: d,
+		Records: records{owner.Folders{Settings: d.owner}, d}, Roots: d, Browser: d, Edits: d, Connector: d,
 		Journal: measure.Journal{Root: filepath.Join(root, "mutations")},
 		BuildID: buildID, Home: home, WithTimeout: context.WithTimeout,
 		Now: func() time.Time { return start.Add(d.later) },

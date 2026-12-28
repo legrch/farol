@@ -137,7 +137,75 @@ func TestTheKeyChangeAsksTheOwnerOfTheAuthority(t *testing.T) {
 	if _, held := (Reservation{}).HoldChange(ctx); held {
 		t.Fatal("held without an owner")
 	}
+	if none, held := (Reservation{}).HoldStart(ctx); held || none != nil || !(Reservation{}).Held(ctx) {
+		t.Fatal("a start was let in without an owner")
+	}
+	if (Reservation{}).Stands(ctx) {
+		t.Fatal("a hold was proved without an owner")
+	}
 	if none, refused := (Reservation{}).HoldPublication(ctx); none != nil || refused != "AUTHORITY_CHANGE_IN_PROGRESS" {
 		t.Fatal("published without an owner", refused)
+	}
+}
+
+func TestAStartHoldsTheOneReservation(t *testing.T) {
+	ctx := context.Background()
+	owner := New(Dependencies{})
+	reservation := Reservation{Authority: owner}
+	if reservation.Held(ctx) || reservation.Stands(ctx) {
+		t.Fatal("a fresh owner holds nothing")
+	}
+	release, ok := reservation.HoldStart(ctx)
+	if !ok || !reservation.Held(ctx) || !reservation.Stands(ctx) {
+		t.Fatal("a start did not take a free reservation")
+	}
+	other, err := owner.Hold(ctx, HoldCommand{Holder: AuthorityChange})
+	if err != nil || other.Release != nil || other.HeldBy != ConnectorStart {
+		t.Fatal(other, err)
+	}
+	release()
+	if reservation.Held(ctx) || reservation.Stands(ctx) {
+		t.Fatal("the released reservation is still held")
+	}
+	// Held by another, a start is refused, and its old release frees nothing.
+	change, err := owner.Hold(ctx, HoldCommand{Holder: AuthorityChange})
+	if err != nil || change.Release == nil {
+		t.Fatal(change, err)
+	}
+	if again, ok := reservation.HoldStart(ctx); ok || again != nil {
+		t.Fatal("a second holder was let in")
+	}
+	release()
+	if !reservation.Held(ctx) {
+		t.Fatal("a stale release freed another's hold")
+	}
+}
+
+func TestTheResumesHoldIsTheAuthoritysOwn(t *testing.T) {
+	ctx := context.Background()
+	owner := New(Dependencies{})
+	hold := Reservation{Authority: owner}
+	if hold.Held(ctx) {
+		t.Fatal("a fresh owner holds nothing")
+	}
+	release, ok := hold.HoldStart(ctx)
+	if !ok || !hold.Held(ctx) {
+		t.Fatal("a free reservation was not taken")
+	}
+	// The one reservation: nobody else takes it meanwhile.
+	if _, again := hold.HoldStart(ctx); again {
+		t.Fatal("it was given twice")
+	}
+	release()
+	if hold.Held(ctx) {
+		t.Fatal("it stayed held")
+	}
+	// Held by a change of the authority, it is held for the resume too.
+	change, err := owner.Hold(ctx, HoldCommand{Holder: AuthorityChange})
+	if err != nil || change.Release == nil {
+		t.Fatal(change, err)
+	}
+	if _, ok := hold.HoldStart(ctx); ok || !hold.Held(ctx) {
+		t.Fatal("another's hold was not seen")
 	}
 }

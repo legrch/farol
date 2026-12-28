@@ -237,7 +237,7 @@ type HaltResult struct {
 func (s *Service) Halt(ctx context.Context, command HaltCommand) (*HaltResult, error) {
 	kept := context.WithoutCancel(ctx)
 	result := &HaltResult{}
-	if (command.Parent == "") != (command.Admit == nil) || !s.deps.Slot.Claimed() || !s.deps.Reservation.Held(kept) {
+	if (command.Parent == "") != (command.Admit == nil) || !s.deps.Slot.Claimed() || !s.deps.Reservation.Stands(kept) {
 		return result, nil
 	}
 	s.turn.lock()
@@ -260,7 +260,7 @@ type StopIdleResult struct{ Asked, Confirmed bool }
 func (s *Service) StopIdle(ctx context.Context, _ StopIdleCommand) (*StopIdleResult, error) {
 	kept := context.WithoutCancel(ctx)
 	result := &StopIdleResult{}
-	if !s.deps.Reservation.Held(kept) {
+	if !s.deps.Reservation.Stands(kept) {
 		return result, nil
 	}
 	s.turn.lock()

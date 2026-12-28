@@ -112,7 +112,7 @@ func TestStopWaitsForTheDrainAndDoesNotInterruptIt(t *testing.T) {
 	go func() {
 		defer close(stopped)
 		w.stopTaken()
-		if (&hold{w, "slot"}).Held() || (&hold{w, "authority"}).Held() {
+		if (&hold{w, "slot"}).Busy() || (&hold{w, "authority"}).Busy() {
 			t.Error("the holds are still taken")
 		}
 	}()

@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
+	startsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
+	"github.com/legrch/farol/pkg/profile"
 
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -20,13 +22,11 @@ import (
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/command/launch"
 	browsect "github.com/legrch/farol/apps/engine/modules/computer/contracts/browse"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
-	custodydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/custody"
 	folderdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/folder"
 	hostdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/host"
 	policydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/policy"
 	selftestdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/selftest"
 	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
-	startdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/start"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
 	computerlease "github.com/legrch/farol/apps/engine/modules/computer/infra/lease"
@@ -117,7 +117,7 @@ func (r *nativeRuntime) startDocument(ctx context.Context, area *settingsArea, d
 		BuildID: r.buildID, Work: hostdesktop.Desktop{Owner: r.desktopFacts}.Work,
 		Publication: func(ctx context.Context) (func(), string) { return r.reserving.HoldPublication(ctx) },
 		// A settled read of the settings waits for a change under way too.
-		Changing: func() bool { return startdesktop.Reservation(r.reserving).Held(context.Background()) }})
+		Changing: func() bool { return r.reserving.Held(context.Background()) }})
 	// start: the reading, with what an older file needs.
 	if _, err := area.writer.Initialize(ctx, settingssvc.InitializeCommand{Fresh: area.launch.StartupMode == "fresh"}); err != nil {
 		return err
@@ -163,8 +163,8 @@ func (r *nativeRuntime) startCustody(area *settingsArea, directory string) error
 	}
 	r.claims = claims
 	r.custody = custodysvc.New(custodysvc.Dependencies{
-		Authority: &r.reserving, Records: custodydesktop.Records{Settings: area.writer}, Keys: keys, Claims: claims,
-		Process: custodydesktop.Process{Tunnel: r.tunnelState, Starts: &r.starting,
+		Authority: &r.reserving, Records: settingssvc.Credentials{Settings: area.writer}, Keys: keys, Claims: claims,
+		Process: startsvc.Process{Tunnel: r.tunnelState, Starts: &r.starting,
 			Left: func(ctx context.Context) error { return r.client.Left(ctx) }},
 		Proofs: connectordesktop.Proofs{Connector: r.connector}, BuildID: r.buildID, Now: time.Now, Slot: r.slot,
 		NewID: func() string { id, _ := (taskid.Random{}).New(); return id }})
@@ -304,12 +304,12 @@ func (r *nativeRuntime) startFolders(area *settingsArea, directory string) error
 	}
 	r.settingsDelivery = edits.Delivery
 	commands := foldersvc.New(foldersvc.Dependencies{
-		Records: folderdesktop.Records{Settings: area.writer}, Roots: folderrepo.Roots{},
+		Records: settingssvc.Folders{Settings: area.writer}, Roots: folderrepo.Roots{},
 		Browser: folderdesktop.Browse{Open: published.Open}, Edits: edits,
 		// The desktop's own journal of the edits it admitted before this core did.
 		Journal:   folderrepo.Journal{Root: filepath.Join(directory, "workspace-mutations")},
 		Connector: folderConnector{r}, BuildID: r.buildID, Home: area.launch.Home, Now: time.Now,
-		NewID: folderdesktop.NewID, WithTimeout: context.WithTimeout, Slot: r.slot,
+		NewID: profile.NewID, WithTimeout: context.WithTimeout, Slot: r.slot,
 	})
 	r.startConnection(newAuthority(r, directory, area.launch.Home, area.writer, commands))
 	return nil

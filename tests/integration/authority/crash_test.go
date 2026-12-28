@@ -228,7 +228,7 @@ func process(
 	ids := 0
 	stopping := marked{launchRoot(t, root), f}
 	continuity.service = service.New(service.Dependencies{
-		Records: owner.Records{Settings: configured}, Stops: stops, Continuity: continuity, Lifecycle: stopping,
+		Records: owner.Authorities{Settings: configured}, Stops: stops, Continuity: continuity, Lifecycle: stopping,
 		Connector: over(continuity, stopping, stoppable{tunnel{d: continuity}, f}, closable{session{d: continuity}, f}),
 		Receipts:  removed{target, f}, Desktop: continuity, Now: clock{}.Now,
 		NewID: func() string { ids++; return id([]string{"01", "02", "03", "04"}[(ids-1)%4]) },

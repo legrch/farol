@@ -33,7 +33,6 @@ import (
 	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
 	launch "github.com/legrch/farol/apps/engine/modules/computer/desktop/lifecycle"
-	starting "github.com/legrch/farol/apps/engine/modules/computer/desktop/start"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
@@ -353,10 +352,13 @@ func (unrecorded) ForgetReleasedStop(context.Context) error { return nil }
 type reserved struct{ d *bench }
 
 func (r reserved) HoldStart(ctx context.Context) (func(), bool) {
-	return starting.Reservation{Authority: r.d.service}.HoldStart(ctx)
+	return service.Reservation{Authority: r.d.service}.HoldStart(ctx)
 }
 func (r reserved) Held(ctx context.Context) bool {
-	return starting.Reservation{Authority: r.d.service}.Held(ctx)
+	return service.Reservation{Authority: r.d.service}.Held(ctx)
+}
+func (r reserved) Stands(ctx context.Context) bool {
+	return service.Reservation{Authority: r.d.service}.Stands(ctx)
 }
 
 // Revision and Prepare complete the lifecycle as a start sees it.
@@ -450,7 +452,7 @@ func open(t *testing.T, given plan, text string) *bench {
 	at, err := time.Parse(time.RFC3339, "2026-10-04T09:00:00.000Z")
 	must(t, err)
 	deps := service.Dependencies{
-		Records: owner.Records{Settings: d.owner}, Stops: d, Continuity: d, Lifecycle: d,
+		Records: owner.Authorities{Settings: d.owner}, Stops: d, Continuity: d, Lifecycle: d,
 		Connector: over(d, d, tunnel{d: d}, session{d: d}),
 		Receipts:  d, Desktop: d, Now: func() time.Time { return at },
 		NewID: func() string { d.ids++; return id(fmt.Sprintf("%02d", d.ids)) },
@@ -770,7 +772,7 @@ func TestAnOwnerStopOverlappingAStoppedChange(t *testing.T) {
 		lifetime := &overlapped{Owner: launchRoot(t, d.root)}
 		idle := over(d, lifetime, tunnel{d: d}, session{d: d})
 		stops := idle.Starts.(starts).Service
-		changes := service.New(service.Dependencies{Records: owner.Records{Settings: d.owner}, Stops: d,
+		changes := service.New(service.Dependencies{Records: owner.Authorities{Settings: d.owner}, Stops: d,
 			Continuity: d, Lifecycle: lifetime, Connector: idle, Receipts: d, Desktop: d,
 			Now: clock{}.Now, NewID: func() string { return id("01") }})
 		d.service = changes

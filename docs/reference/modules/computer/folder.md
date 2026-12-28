@@ -16,8 +16,9 @@ each of them answers `SETTINGS_UNAVAILABLE`.
   unknown.
 - `rpc/folder` serves it, one `computer.folder.*` method per operation, under
   the contract `api/proto/computer/v1/folder.proto`.
-- `desktop/folder` composes it with the settings owner, the browsing contract of
-  the publication in force at the asked generation and the edit delivery;
+- `app/services/settings` answers its record port as `Folders`. `desktop/folder`
+  composes it with the browsing contract of the publication in force at the asked
+  generation and the edit delivery;
   `infra/repos/folder` measures a saved root and reads the journal the desktop
   wrote itself before it delivered edits through Go.
 

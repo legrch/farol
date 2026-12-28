@@ -147,6 +147,7 @@ func TestAHeldStartRequiresWhatItsCallerHolds(t *testing.T) {
 		"only the slot":    func(w *world) { w.claimed = true },
 		"only reservation": func(w *world) { w.reserved = true },
 		"a check's slot":   func(w *world) { w.reserved, w.shared = true, true },
+		"no owner":         func(w *world) { w.ownerless, w.claimed = true, true },
 	} {
 		w, s := newWorld(t, "stopped")
 		hold(w)

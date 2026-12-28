@@ -30,9 +30,7 @@ import (
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	folderroute "github.com/legrch/farol/apps/engine/modules/computer/desktop/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/desktop/policy"
-	resumeroute "github.com/legrch/farol/apps/engine/modules/computer/desktop/resume"
 	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
-	startroute "github.com/legrch/farol/apps/engine/modules/computer/desktop/start"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
@@ -47,6 +45,7 @@ import (
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
+	"github.com/legrch/farol/pkg/profile"
 )
 
 const (
@@ -153,7 +152,7 @@ type around struct {
 	capability.OriginalStops
 	capability.ExecutionLifecycle
 	capability.WorkspaceContinuity
-	service.Records
+	service.Authorities
 	slot *admission.Slot
 }
 
@@ -261,7 +260,7 @@ func compose(t *testing.T) *composed {
 			return publisher.Approved(ctx, operation, approval, requested)
 		}, NewID: envelope.NewID, Now: time.Now}}))
 
-	records := folderroute.Records{Settings: c.owner}
+	records := service.Folders{Settings: c.owner}
 	measured, err := folderrepo.Roots{}.Identity(work)
 	must(t, err)
 	if added := records.Add(ctx, settings.AddCommand{WorkspaceID: composedFolder, Root: work, Label: "Work",
@@ -290,11 +289,11 @@ func compose(t *testing.T) *composed {
 	c.browser = folderroute.Browse{Open: published.Open}
 	c.folders = foldersvc.New(foldersvc.Dependencies{Records: records, Roots: folderrepo.Roots{},
 		Browser: c.browser, Connector: beside, Slot: c.slot, BuildID: composedBuild, Home: house,
-		Now: time.Now, NewID: folderroute.NewID, WithTimeout: context.WithTimeout})
-	beside.Records = service.Records{Settings: c.owner}
+		Now: time.Now, NewID: profile.NewID, WithTimeout: context.WithTimeout})
+	beside.Authorities = service.Authorities{Settings: c.owner}
 	c.authority = authoritysvc.New(authoritysvc.Dependencies{Records: beside, Stops: beside, Continuity: beside,
 		Lifecycle: beside, Connector: beside, Desktop: beside, Changes: service.Changes{Settings: c.owner},
-		Folders: foldersvc.Approvals{Folders: c.folders}, Commanded: func(context.Context, bool) {}, Now: time.Now, NewID: folderroute.NewID})
+		Folders: foldersvc.Approvals{Folders: c.folders}, Commanded: func(context.Context, bool) {}, Now: time.Now, NewID: profile.NewID})
 	reservation = authoritysvc.Reservation{Authority: c.authority}
 	claim := settingsrpc.Claims()
 	c.window, err = invocation.Open(bind.Settings(c.owner, claim))
@@ -302,11 +301,11 @@ func compose(t *testing.T) *composed {
 	c.change, err = invocation.Open(bind.Authority(c.authority, settingsrpc.New(c.owner).Shown, claim))
 	must(t, err)
 	c.resume = resumesvc.New(resumesvc.Dependencies{
-		Records: resumeroute.Records{Settings: c.owner, Now: time.Now}, Checks: records,
+		Records: service.Resumes{Settings: c.owner, Now: time.Now}, Checks: records,
 		Connector: unconnected{}, Desktop: beside,
-		Folders:   resumeroute.Folders{Authority: c.authority, Folders: c.folders, Desktop: beside, Slot: resumeroute.Slot{Owner: c.slot}},
-		Authority: resumeroute.Reservation{Owner: startroute.Reservation{Authority: c.authority}},
-		Slot:      resumeroute.Slot{Owner: c.slot}, Timers: systemclock.System{}, BuildID: composedBuild})
+		Folders:   authoritysvc.Resumes{Authority: c.authority, Slot: c.slot},
+		Authority: authoritysvc.Reservation{Authority: c.authority},
+		Slot:      c.slot, Timers: systemclock.System{}, BuildID: composedBuild})
 	t.Cleanup(func() { _, _ = c.resume.Close(context.Background(), resumesvc.CloseCommand{}) })
 
 	if first := answered(c.owner.Publish(ctx, service.PublishCommand{})); first.Status != service.Done || first.Served.Kind != "granted" {
@@ -431,7 +430,7 @@ func TestAResumeSettlesItsCheckByReadingTheFileAgain(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			ctx := context.Background()
 			c := compose(t)
-			marked := folderroute.Records{Settings: c.owner}.MarkUnknown(ctx, composedFolder)
+			marked := service.Folders{Settings: c.owner}.MarkUnknown(ctx, composedFolder)
 			if marked.Status != capability.RecordDone || !c.saved().Flag("setup.computer.outcomeUnknown") {
 				t.Fatal(marked.Status, marked.Code)
 			}
@@ -495,7 +494,7 @@ func TestAnApprovalComesBackAfterAWriteTheDiskRefused(t *testing.T) {
 	}
 	full(true)
 	// The resume is told that it may not start a connector yet.
-	records := resumeroute.Records{Settings: c.owner, Now: time.Now}
+	records := service.Resumes{Settings: c.owner, Now: time.Now}
 	for range 2 {
 		if !c.stays() || !records.Owed(ctx) {
 			t.Fatal("published on a full volume")

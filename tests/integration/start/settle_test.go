@@ -11,7 +11,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
 	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	connectiondesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connection"
-	adapter "github.com/legrch/farol/apps/engine/modules/computer/desktop/start"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -37,7 +36,7 @@ func (d *desktop) unknownStart() {
 
 func (d *desktop) saved() connector.Settings {
 	d.t.Helper()
-	held, err := settings.Held(adapter.Records{Settings: d.owner}.Current(context.Background()))
+	held, err := settings.Held(owner.Starts{Settings: d.owner}.Current(context.Background()))
 	must(d.t, err)
 	return held
 }
@@ -170,7 +169,7 @@ func (slot) Stop() func() { return func() {} }
 func (d *desktop) halts(by connection.Stopper) *connection.StopResult {
 	d.t.Helper()
 	around := connection.New(connection.Dependencies{
-		Records: adapter.Records{Settings: d.owner}, Starts: connectiondesktop.Starts{Owner: d.service},
+		Records: owner.Starts{Settings: d.owner}, Starts: connectiondesktop.Starts{Owner: d.service},
 		Resume: quiet{}, Taken: func() bool { return false }, Busy: func() bool { return false },
 		Receipts: d, Desktop: d, Slot: slot{}, Timers: quiet{}, Now: time.Now, NewID: d.id,
 		CommandsEnded: func(context.Context, time.Duration) bool { return true },

@@ -14,6 +14,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
@@ -295,6 +296,10 @@ func (w *wishes) Verify(ctx context.Context, facts capability.AuthorityFacts, as
 	w.note(ctx, "verify")
 	w.facts, w.verified = append(w.facts, facts), append(w.verified, asked)
 	return capability.AuthorityVerified{Recorded: capability.Recorded{Status: capability.RecordDone}, WritableByOthers: true, Drift: "same"}, w.fails
+}
+
+func (w *wishes) Identify(context.Context, string) (authority.RootIdentity, bool, error) {
+	return authority.RootIdentity{}, false, w.fails
 }
 
 func (w *world) Remove(_ context.Context, parentID, effectID string) (journal.Removal, error) {

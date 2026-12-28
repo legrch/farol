@@ -1,9 +1,8 @@
-package custody
+package settings_test
 
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"os"
 	"slices"
 	"strings"
@@ -11,57 +10,16 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
-// memory is the settings file in memory. moved replaces what the next reads
-// see, as another writer of the file would.
-type memory struct {
-	saved   *document.Object
-	moved   *document.Object
-	refuses bool
-}
-
-func (m *memory) Load() (*document.Object, error) {
-	if m.moved != nil {
-		return m.moved, nil
-	}
-	return m.saved, nil
-}
-
-func (m *memory) Save(next *document.Object, fence repo.DocumentFence) (bool, error) {
-	if m.refuses {
-		return false, errors.New("disk full")
-	}
-	for _, check := range []func() error{fence.BeforeWrite, fence.BeforePublication} {
-		if check != nil {
-			if err := check(); err != nil {
-				return false, err
-			}
-		}
-	}
-	m.saved = next
-	return true, nil
-}
-
-func (m *memory) SaveConditional(_, _ *document.Object, _ repo.DocumentFence) repo.DocumentWrite {
-	return repo.DocumentWrite{Publication: repo.DocumentNotWritten}
-}
-
-func (m *memory) Fence()      {}
-func (m *memory) Room() error { return nil }
-
-// Approved says no approval was ever held: a first run.
-func (m *memory) Approved(context.Context) (bool, error) { return false, nil }
-
-func records(t *testing.T) (Records, *memory) {
+func credentialRecords(t *testing.T) (app.Credentials, *memory) {
 	t.Helper()
 	file := &memory{}
-	owner := app.New(app.Dependencies{Documents: file, History: file, NewID: func() string { return "00000000-0000-4000-8000-000000000001" }})
-	out := Records{Settings: owner}
+	owner := owned(file)
+	out := app.Credentials{Settings: owner}
 	if out.Current(context.Background()) != nil {
 		t.Fatal("nothing is shown before the owner read the file")
 	}
@@ -73,7 +31,7 @@ func records(t *testing.T) (Records, *memory) {
 
 func TestEveryChangeIsOneOfTheSettingsOwners(t *testing.T) {
 	ctx := context.Background()
-	out, file := records(t)
+	out, file := credentialRecords(t)
 	done := func(label string, recorded capability.Recorded) {
 		t.Helper()
 		if recorded.Status != capability.RecordDone || recorded.Document != nil && recorded.Document.Count("revision") != file.saved.Count("revision") {
@@ -105,7 +63,7 @@ func TestEveryChangeIsOneOfTheSettingsOwners(t *testing.T) {
 
 func TestASettlementOverAMovedFileSaysSo(t *testing.T) {
 	ctx := context.Background()
-	out, file := records(t)
+	out, file := credentialRecords(t)
 	begun := out.BeginCredential(ctx)
 	file.moved = file.saved.With("revision", uint64(99))
 	completed := out.CompleteCredential(ctx, "tunnel_fixture",
@@ -115,8 +73,8 @@ func TestASettlementOverAMovedFileSaysSo(t *testing.T) {
 	}
 }
 
-func TestAFailedWriteIsNotDone(t *testing.T) {
-	out, file := records(t)
+func TestAFailedWriteOfTheKeyIsNotDone(t *testing.T) {
+	out, file := credentialRecords(t)
 	file.refuses = true
 	recorded := out.BeginCredential(context.Background())
 	if recorded.Status == capability.RecordDone || recorded.Code != "SETTINGS_WRITE_FAILED" {
@@ -128,7 +86,7 @@ func TestAFailedWriteIsNotDone(t *testing.T) {
 // with a second configured folder.
 func challenged(t *testing.T) *document.Object {
 	t.Helper()
-	raw, err := os.ReadFile("../../../../../../tests/fixtures/connector-credential-cases.json")
+	raw, err := os.ReadFile("../../../../../../../tests/fixtures/connector-credential-cases.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,13 +113,13 @@ func TestAnAttachmentIsRecordedOnlyForTheSelectedFolder(t *testing.T) {
 		BuildID: strings.Repeat("a", 64), ChallengeSHA256: strings.Repeat("c", 64), ReceiptSHA256: strings.Repeat("d", 64)}
 	for folder, want := range map[string]capability.RecordStatus{unselected: capability.RecordRefused, selected: capability.RecordDone} {
 		file := &memory{saved: challenged(t)}
-		owner := app.New(app.Dependencies{Documents: file, History: file, NewID: func() string { return "00000000-0000-4000-8000-000000000001" }})
+		owner := owned(file)
 		if _, err := owner.Initialize(ctx, app.InitializeCommand{}); err != nil {
 			t.Fatal(err)
 		}
 		proof.WorkspaceID = &folder
 		before := file.saved
-		recorded := Records{Settings: owner}.Attach(ctx, proof, time.Unix(0, 0))
+		recorded := app.Credentials{Settings: owner}.Attach(ctx, proof, time.Unix(0, 0))
 		if recorded.Status != want {
 			t.Fatal(folder, recorded.Status, recorded.Code)
 		}

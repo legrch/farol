@@ -414,7 +414,7 @@ either.
 - `Attach` records the answered challenge from the connector's own proof and
   looks at the document again after reading it.
 - `Reference` names the key file to the tunnel client, never the key. The
-  tunnel's configuration asks it (`desktop/start`), so the desktop names no key
+  tunnel's configuration asks it (`Keys`), so the desktop names no key
   and learns no path; without a saved key the configuration is refused before the
   tunnel owner hears of it.
 - `Settle` records whether a key is saved, where the settings say otherwise, and
@@ -451,7 +451,7 @@ effect goes under its own operation ID, a repeated one and a lost answer are unk
 carries the settings as they then stand. The key crosses the private pipe once,
 in the body of `configure`; no answer, record, log or receipt carries it.
 `rpc/custody` serves the calls over `api/proto/computer/v1/custody.proto`;
-`desktop/custody` answers the record port over `app/services/settings`, and the
+`app/services/settings` answers the record port as `Credentials`, and the
 package comment of the service states the lock order.
 
 `configure` holds the one [reservation](authority.md) of the authority in Go and
@@ -523,10 +523,11 @@ Where Go differs from what the desktop did, on purpose:
 `app/services/start` owns the start of the connector, its repair, the recovery of
 a lost transport, the supervision that decides one and
 [every stop](#one-owner-of-every-stop). Its ports are in
-`app/ports/capability/start.go`; `desktop/start` answers the record port over
-`app/services/settings`, the reservation port over `app/services/authority` and
-the key port over `app/services/custody`, which the tunnel's configuration already
-asks.
+`app/ports/capability/start.go`; `app/services/settings` answers the record port
+as `Starts`. `app/services/start` itself answers what the key's owner and the
+resume ask of it (`Process`, `Resumes`). `app/services/authority` answers the
+reservation port as `Reservation`, and `app/services/custody` the key port as
+`Keys`, which the tunnel's configuration already asks.
 `desktop/connector` answers the session port over `app/services/session` with
 `StartSession`, which stands where the desktop's host bridge stands: every open
 and close of the backend goes through it, and what the session says
@@ -1063,18 +1064,19 @@ update that was called off.
   about to start it, a refused start is owed, or the check of a file mark keeps
   one back that Farol gives back after it. An owner's Stop ends it at once.
   [What the window says](#connected-means-observed-running) rests on it.
-- The ports are in `app/ports/capability/resume.go`; `desktop/resume` answers the
-  record port over `app/services/settings`. Its folder check is the owner's
-  ordinary `computer.verify-workspace`: admitted by the
+- The ports are in `app/ports/capability/resume.go`; `app/services/settings`
+  answers the record port as `Resumes`. Its folder check is the owner's ordinary
+  `computer.verify-workspace`: admitted by the
   [authority's owner](authority.md) as every change that rebinds the authority,
-  then made by `app/services/folder`. `desktop/folder` records the withdrawal of
-  a check, `infra/repos/folder` measures the root and `pkg/clock` is the timer.
-  Its two holds are the start's reservation and slot: `desktop/start` answers the
-  first over the authority's owner, `infra/admission` the second. Its connector is
-  `app/services/start`: `State` from memory, a `Start` under its own admissions,
-  and `Drain`, the confirmed stop under the holds the resume has. It is refused
-  where it asked nothing, without them or over an original stop, and records
-  nothing of the runtime.
+  then made by `app/services/folder`; the authority's owner answers it as
+  `Resumes`. `app/services/settings` records the withdrawal of a check as
+  `Folders`, `infra/repos/folder` measures the root and `pkg/clock` is the timer.
+  Its two holds are the start's reservation and slot: the authority's
+  `Reservation` answers the first, `infra/admission` the second. Its connector is
+  `app/services/start`, which answers it as `Resumes`: `State` from memory, a
+  `Start` under its own admissions, and `Drain`, the confirmed stop under the
+  holds the resume has. It is refused where it asked nothing, without them or
+  over an original stop, and records nothing of the runtime.
 
 `tests/integration/resume` replays `tests/fixtures/connector-resume-cases.json`:
 each path of the removed desktop code with the order of its calls. The rows are

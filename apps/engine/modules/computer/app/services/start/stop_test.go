@@ -448,6 +448,12 @@ func TestAHaltUnderAnOriginalStop(t *testing.T) {
 	if got := halted(t, stops, HaltCommand{Parent: "parent", Admit: admitted}); got.Confirmed || len(beside.calls()) != 0 {
 		t.Fatal("beside a check", got.Confirmed, beside.calls())
 	}
+	// Nobody can say that the reservation is the caller's.
+	unowned, unproved := connected(t)
+	unowned.ownerless, unowned.claimed = true, true
+	if got := halted(t, unproved, HaltCommand{Parent: "parent", Admit: admitted}); got.Confirmed || len(unowned.calls()) != 0 {
+		t.Fatal("without an owner", got.Confirmed, unowned.calls())
+	}
 	w, s := connected(t)
 	w.reserved, w.claimed = true, true
 	got := halted(t, s, HaltCommand{Parent: "parent", Admit: admitted})
@@ -977,6 +983,7 @@ func stoppedIdle(t *testing.T, s *Service) StopIdleResult {
 func TestTheStopOfAnIdleConnectorAsksOnlyWhereNothingRestricts(t *testing.T) {
 	for name, given := range map[string]func(*world){
 		"without the reservation": func(w *world) { w.reserved = false },
+		"without its owner":       func(w *world) { w.reserved, w.ownerless = false, true },
 		"an original stop":        func(w *world) { w.answers["original-stop"] = "restricted" },
 		"an unread journal":       func(w *world) { w.answers["original-stop"] = "fail" },
 		"a tunnel that runs":      func(w *world) { w.running = true },

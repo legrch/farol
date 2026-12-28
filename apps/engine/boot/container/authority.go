@@ -10,6 +10,7 @@ import (
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	continuitysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/continuity"
+	custodysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
@@ -21,11 +22,9 @@ import (
 	auditdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/audit"
 	connectiondesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connection"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
-	folderdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/folder"
 	hostdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/host"
 	memberdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/lifecycle"
 	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
-	startdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/start"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
@@ -42,6 +41,7 @@ import (
 	settingsnative "github.com/legrch/farol/apps/engine/modules/task/infra/settings"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	systemclock "github.com/legrch/farol/pkg/clock"
+	"github.com/legrch/farol/pkg/profile"
 )
 
 // authorityArea wires the one owner of a change of the Computer's authority and
@@ -80,7 +80,7 @@ func (a *authorityArea) compose() {
 	lifecycle := memberdesktop.Owner{Custody: r.launch.lifetime}
 	// Nothing but the session itself serves the connector in this process.
 	session := &connectordesktop.StartSession{Host: r.connector.Host, Publication: connectordesktop.Acknowledged(r.ingress.root),
-		LifecycleRoot: computerAuthority(a.directory), NewID: folderdesktop.NewID}
+		LifecycleRoot: computerAuthority(a.directory), NewID: profile.NewID}
 	a.slot, a.starts = r.slot, &r.starting
 	a.tunnel = tunnelsvc.Client{Service: func() *tunnelsvc.Service { return r.tunnel }, Host: a.host,
 		// The folder is known before the desktop names what the client runs in.
@@ -89,25 +89,25 @@ func (a *authorityArea) compose() {
 			return tunnelinfra.Unowned(host.Root)
 		}}
 	a.authority = authoritysvc.New(authoritysvc.Dependencies{
-		Records: settingssvc.Records{Settings: a.settings}, Stops: r.ingress.stopOwner,
+		Records: settingssvc.Authorities{Settings: a.settings}, Stops: r.ingress.stopOwner,
 		Continuity: continuitysvc.Transitions{Continuity: r.ingress.continuityOwner}, Lifecycle: lifecycle,
 		Connector: startsvc.Connector{Tunnel: a.tunnel, Slot: a.slot, Session: session, Starts: a.starts,
 			Ended: func(live bool) { a.resume.Ended(live) }},
 		Receipts: r.launch.receipts, Desktop: a.facts, Changes: settingssvc.Changes{Settings: a.settings}, Folders: foldersvc.Approvals{Folders: a.folders},
 		Slot: a.slot, Executing: func() bool { return !r.connector.CommandsEnded(context.Background(), 0) },
-		Commanded: r.connectionCommanded, HandedOff: r.handedOff(), Now: time.Now, NewID: folderdesktop.NewID, AfterFunc: context.AfterFunc,
+		Commanded: r.connectionCommanded, HandedOff: r.handedOff(), Now: time.Now, NewID: profile.NewID, AfterFunc: context.AfterFunc,
 	})
 	a.starts.Service = startsvc.New(startsvc.Dependencies{
-		Records: startdesktop.Records{Settings: a.settings}, Reservation: startdesktop.Reservation{Authority: a.authority},
+		Records: settingssvc.Starts{Settings: a.settings}, Reservation: authoritysvc.Reservation{Authority: a.authority},
 		Slot: a.slot, Stops: r.ingress.stopOwner, Lifecycle: lifecycle, Session: session, Tunnel: a.tunnel, Samples: a.tunnel,
-		Keys: startdesktop.Keys{Custody: r.custody}, Receipts: r.launch.receipts, Desktop: a.facts,
+		Keys: custodysvc.Keys{Custody: r.custody}, Receipts: r.launch.receipts, Desktop: a.facts,
 		MCP: connectorMCP(),
-		Log: auditdesktop.NewConnector(r.log.Service, folderdesktop.NewID, time.Now),
+		Log: auditdesktop.NewConnector(r.log.Service, profile.NewID, time.Now),
 		Held: func() bool {
 			host, known := a.host()
 			return !known || tunnelinfra.Held(host.Root)
 		},
-		Shipped: a.facts.Shipped, BuildID: r.buildID, Now: time.Now, NewID: folderdesktop.NewID, Wait: systemclock.System{}.Wait,
+		Shipped: a.facts.Shipped, BuildID: r.buildID, Now: time.Now, NewID: profile.NewID, Wait: systemclock.System{}.Wait,
 	})
 }
 
