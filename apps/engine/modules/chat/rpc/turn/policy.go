@@ -9,10 +9,11 @@ import (
 
 var errModelSelectionInvalid = errors.New("chat_model_selection_invalid")
 
-// modelPolicy maps the lists of the contract into the existing policy's maps.
-// Lists keep generated boundaries closed; duplicate names are refused here so
-// that last-wins can never change their meaning.
-func modelPolicy(policy *chatv1.TurnModelPolicy, sourceProfiles []*chatv1.TurnModelProfile) (client.ModelPolicy, []client.BrowserModelProfile, error) {
+// Policy maps the lists of the contract into the existing policy's maps, for a
+// start and, through boot, for the read-only task's Send. Lists keep generated
+// boundaries closed; duplicate names are refused here so that last-wins can
+// never change their meaning.
+func Policy(policy *chatv1.TurnModelPolicy, sourceProfiles []*chatv1.TurnModelProfile) (client.ModelPolicy, []client.BrowserModelProfile, error) {
 	p := client.ModelPolicy{DefaultHarness: policy.GetDefaultHarness(), Harnesses: make(map[string]client.ModelHarnessPolicy)}
 	if len(policy.GetHarnesses()) < 1 || len(policy.GetHarnesses()) > 16 || len(sourceProfiles) < 1 || len(sourceProfiles) > 128 {
 		return p, nil, errModelSelectionInvalid

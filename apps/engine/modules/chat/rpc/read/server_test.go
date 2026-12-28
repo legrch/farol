@@ -1,0 +1,143 @@
+package read
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"testing"
+
+	"connectrpc.com/connect/v2"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	service "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
+	chatv1 "github.com/legrch/farol/gen/chat/v1"
+	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
+	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/invocation"
+	"github.com/legrch/netgex/rpc"
+)
+
+const id = "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90"
+
+// owned records the command it was given and answers with err or its result.
+type owned struct {
+	said     any
+	err      error
+	prepared service.PrepareResult
+	sent     service.SubmitResult
+}
+
+func (o *owned) Prepare(_ context.Context, cmd service.PrepareCommand) (*service.PrepareResult, error) {
+	o.said = cmd
+	return &o.prepared, o.err
+}
+func (o *owned) Approve(_ context.Context, cmd service.ApproveCommand) (*service.ApproveResult, error) {
+	o.said = cmd
+	return &service.ApproveResult{}, o.err
+}
+func (o *owned) Discard(_ context.Context, cmd service.DiscardCommand) (*service.DiscardResult, error) {
+	o.said = cmd
+	return &service.DiscardResult{}, o.err
+}
+func (o *owned) Submit(_ context.Context, cmd service.SubmitCommand) (*service.SubmitResult, error) {
+	o.said = cmd
+	return &o.sent, o.err
+}
+
+var mapping = Mapping{
+	Facts: func(in *chatv1.TaskFacts) task.Facts { return task.Facts{Build: in.GetBuildId()} },
+	Policy: func(policy *chatv1.TurnModelPolicy, _ []*chatv1.TurnModelProfile) (client.ModelPolicy, []client.BrowserModelProfile, error) {
+		if len(policy.GetHarnesses()) == 0 {
+			return client.ModelPolicy{}, nil, errors.New("no harness")
+		}
+		return client.ModelPolicy{DefaultHarness: policy.GetDefaultHarness()}, nil, nil
+	},
+	Started: func(turn *chatv1.TurnHandle, c client.ModelSelectionCapture) *chatv1.TurnStarted {
+		s := c.Selection
+		selected := &chatv1.TurnSelection{Provider: s.Provider, Alias: s.Alias, AccountId: s.AccountID, ModelId: s.ModelID, Effort: s.Effort, Mode: s.Mode}
+		return &chatv1.TurnStarted{Handle: turn, Selection: selected, Required: &chatv1.TurnControls{},
+			Resolution: &chatv1.TurnResolution{RequestedAlias: "a", RequestedExecutor: "e", Resolved: selected, ConfigSha256: c.Resolution.ConfigSHA256, TranslationId: "i"}}
+	},
+}
+
+// methods are those over owner, opened as boot does.
+func methods(t *testing.T, owner Owner) map[string]envelope.Method {
+	t.Helper()
+	server := connect.NewServer()
+	New(owner, mapping).Register(server)
+	opened, err := rpc.Bind(server, invocation.Name, chatv1connect.ReadServicePrepareProcedure, chatv1connect.ReadServiceApproveProcedure,
+		chatv1connect.ReadServiceDiscardProcedure, chatv1connect.ReadServiceSubmitProcedure)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return Methods(opened)
+}
+
+func callIn(ctx context.Context, t *testing.T, owner Owner, method, operation string, body any) *envelope.Outcome {
+	t.Helper()
+	raw, err := json.Marshal(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := methods(t, owner)["chat.readonly."+method].Handle(ctx, envelope.Request{OperationID: operation, Body: raw})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func call(t *testing.T, owner Owner, method, operation string, body any) *envelope.Outcome {
+	t.Helper()
+	return callIn(context.Background(), t, owner, method, operation, body)
+}
+
+// bodies are one admitted body of each method.
+func bodies() map[string]any {
+	return map[string]any{
+		"prepare": preparation(),
+		"approve": confirmation(),
+		"discard": wire.ChatReadonlyDiscard{OperationId: id},
+		"submit":  sending(),
+	}
+}
+
+// Preparation and discard write Chat's journal on the reader; the two that may
+// wait for the page leave it.
+func TestWhichMethodsLeaveTheReader(t *testing.T) {
+	served := methods(t, &owned{})
+	if len(served) != 4 {
+		t.Fatal(len(served))
+	}
+	for name, concurrent := range map[string]bool{"prepare": false, "discard": false, "approve": true, "submit": true} {
+		if served["chat.readonly."+name].Concurrent != concurrent {
+			t.Error(name)
+		}
+	}
+}
+
+func TestABadCallReachesNoOwner(t *testing.T) {
+	owner := &owned{}
+	for name, body := range bodies() {
+		for _, operation := range []string{"", "not an id", strings.Repeat("o", 500)} {
+			if out := call(t, owner, name, operation, body); out.Status != "refused" || out.Code != "invalid_ingress_request" || owner.said != nil {
+				t.Error(name, operation, out)
+			}
+		}
+	}
+	if out := call(t, owner, "discard", "op", wire.ChatReadonlyDiscard{OperationId: "short"}); out.Status != "refused" || owner.said != nil {
+		t.Error(out)
+	}
+}
+
+func TestACallerThatLeftReachesNoOwner(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	owner := &owned{}
+	for name, body := range bodies() {
+		if out := callIn(ctx, t, owner, name, "op", body); out.Status != "unknown" || out.Code != unconfirmed || owner.said != nil {
+			t.Error(name, out)
+		}
+	}
+}

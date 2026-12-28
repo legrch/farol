@@ -17,7 +17,7 @@ func mappedPolicy(t *testing.T, policy wire.ChatModelPolicy, profiles []wire.Cha
 	if err := contract(map[string]any{"policy": policy, "profiles": profiles}, in); err != nil {
 		t.Fatal(err)
 	}
-	return modelPolicy(in.GetPolicy(), in.GetProfiles())
+	return Policy(in.GetPolicy(), in.GetProfiles())
 }
 
 func TestChatModelPolicyBoundsItsWireArrays(t *testing.T) {

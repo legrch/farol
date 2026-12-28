@@ -3,40 +3,12 @@ package task
 import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
-	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
-// Facts takes over what only the desktop knows, for an adapter that has them as
-// the wire spells them.
-func Facts(body wire.ChatTaskFacts) task.Facts { return facts(stated(body)) }
-
-// stated is the facts of the wire in the contract.
-func stated(body wire.ChatTaskFacts) *chatv1.TaskFacts {
-	out := &chatv1.TaskFacts{BuildId: body.BuildId}
-	held := body.Settings
-	if held == nil {
-		return out
-	}
-	settings := &chatv1.TaskSettings{
-		ReviewRequired: held.ReviewRequired,
-		Account:        held.Account, AccountBuildId: held.AccountBuildId,
-		ComputerGeneration:  envelope.Uint(held.ComputerGeneration),
-		VerifiedWorkspaceId: held.VerifiedWorkspaceId,
-	}
-	if held.VerifiedGeneration != nil {
-		generation := envelope.Uint(*held.VerifiedGeneration)
-		settings.VerifiedGeneration = &generation
-	}
-	for _, workspace := range held.Workspaces {
-		settings.Workspaces = append(settings.Workspaces, &chatv1.TaskWorkspace{WorkspaceId: workspace.WorkspaceId, Identified: workspace.Identified})
-	}
-	out.Settings = settings
-	return out
-}
-
-// facts is what the owner judges by.
-func facts(in *chatv1.TaskFacts) task.Facts {
+// Facts is what the owner judges by: what only the desktop knows, for this
+// adapter and for that of the read-only task, which boot gives it to.
+func Facts(in *chatv1.TaskFacts) task.Facts {
 	out := task.Facts{Build: in.GetBuildId()}
 	held := in.GetSettings()
 	if held == nil {

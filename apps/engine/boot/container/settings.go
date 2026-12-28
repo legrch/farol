@@ -362,7 +362,7 @@ func (r *nativeRuntime) typed() (map[string]envelope.Method, error) {
 		bind.Chat(bind.ChatServices{
 			Archive: r.retiredArchive, Operations: r.operations, Saved: r.savedChat, Checks: r.checks,
 			Sender: r.conversations.Sender, Tasks: r.prepared, Retirement: r.retirement,
-			Turns: r.conversations.Turns,
+			Turns: r.conversations.Turns, Reads: r.reads,
 		}),
 		bind.Route(r.codexRoute, claim),
 		bind.Registry(r.liveTasks),
@@ -372,12 +372,4 @@ func (r *nativeRuntime) typed() (map[string]envelope.Method, error) {
 		bind.Custody(r.custody, func(ctx context.Context) (wire.SettingsDocumentState, error) { return r.document.Shown(ctx) }, claim),
 		bind.Support(evidencerpc.Where(r.document != nil && r.support != nil, r.support), claim),
 	)
-}
-
-// oneShots are the methods of the read-only ChatGPT task, as far as this launch
-// has it.
-func (r *owners) oneShots() []map[string]envelope.Method {
-	return []map[string]envelope.Method{
-		envelope.When(r.reads != nil, readOnlyMethods(r.reads)),
-	}
 }

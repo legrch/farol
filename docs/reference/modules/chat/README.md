@@ -371,7 +371,7 @@ and writes nothing:
 
 A read-only task has no record and no copy: its one Send is the Go read intent
 (see [admission](admission.md)). `app/services/read` takes its steps in order,
-from the admission to the Send, and `desktop/read` serves them as
+from the admission to the Send, and `rpc/read` serves them as
 `chat.readonly.*`; `app/services/dispatch` sends a queued turn once
 (`chat.conversation.dispatch`). [One-shot operations](oneshot.md) has the steps.
 An attachment task has both. `chat.task.prepare`, `submit`, `finish` and `cancel`
