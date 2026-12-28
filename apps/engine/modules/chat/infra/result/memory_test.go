@@ -10,7 +10,6 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
@@ -412,7 +411,7 @@ func (*journalFixture) Retire(context.Context, journal.RetirementWrite) (*journa
 
 const deadline = 1000000
 
-func serviceFixture(t *testing.T, limits Limits) (*lifecycle.Service, *Memory, *exchangeFixture, *journalFixture, capability.ConversationInput) {
+func serviceFixture(t *testing.T, limits Limits) (*lifecycle.Service, *Memory, *exchangeFixture, *journalFixture, conversation.Input) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
@@ -429,7 +428,7 @@ func serviceFixture(t *testing.T, limits Limits) (*lifecycle.Service, *Memory, *
 	if err != nil {
 		t.Fatal(err)
 	}
-	input := capability.ConversationInput{Required: selection.RequiredControls{Model: true, Effort: true, Mode: true}, Binding: bindingFixture(), Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "cheap", Effort: "low", Mode: "standard"}, Prompt: "private fixture prompt"}
+	input := conversation.Input{Required: selection.RequiredControls{Model: true, Effort: true, Mode: true}, Binding: bindingFixture(), Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "cheap", Effort: "low", Mode: "standard"}, Prompt: "private fixture prompt"}
 	return service, memory, exchange, journal, input
 }
 
@@ -640,7 +639,7 @@ func prepareOn(s *lifecycle.Service, ctx context.Context, deadline uint64) (*dom
 	return &r.Binding, err
 }
 
-func createOn(s *lifecycle.Service, ctx context.Context, input capability.ConversationInput) (*lifecycle.Conversation, error) {
+func createOn(s *lifecycle.Service, ctx context.Context, input conversation.Input) (*lifecycle.Conversation, error) {
 	r, err := s.CreateConversation(ctx, lifecycle.CreateConversationCommand{Input: input})
 	if r == nil {
 		return nil, err
@@ -648,7 +647,7 @@ func createOn(s *lifecycle.Service, ctx context.Context, input capability.Conver
 	return r.Conversation, err
 }
 
-func followOn(s *lifecycle.Service, ctx context.Context, previous *lifecycle.Conversation, input capability.ConversationInput) (*lifecycle.Conversation, error) {
+func followOn(s *lifecycle.Service, ctx context.Context, previous *lifecycle.Conversation, input conversation.Input) (*lifecycle.Conversation, error) {
 	r, err := s.FollowConversation(ctx, lifecycle.FollowConversationCommand{Previous: previous, Input: input})
 	if r == nil {
 		return nil, err

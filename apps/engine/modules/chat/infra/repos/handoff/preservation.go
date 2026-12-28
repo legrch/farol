@@ -6,7 +6,6 @@ import (
 	"time"
 
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 )
@@ -24,7 +23,7 @@ type PreservationInspection struct {
 	Stages               []ClosedInspectionStage
 	// EmptyHead is copied canonical history for existing empty-recovery policy.
 	// It supplies no live origin and never crosses serialized diagnostics.
-	EmptyHead *repo.HandoffHead `json:"-"`
+	EmptyHead *handoff.Head `json:"-"`
 }
 
 type PreservationLease struct {

@@ -2,8 +2,8 @@ package preservation
 
 import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
+	domainhandoff "github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 )
 
@@ -12,7 +12,7 @@ import (
 // selector; nonempty history goes to the archive policy. It selects only
 // archive metadata under the same retained native claims; process exclusion,
 // durable intent and a new real ACK and terminal remain separate.
-func Select(s store.PreservedRecoverySelection, o store.PreservedRecoveryObservation, head *repo.HandoffHead, retired *capability.RecordedEmptyRetirement, records capability.EmptyRecoveryRecordValidator, empty capability.EmptyRecoveryPlanner, policy capability.ArchivePolicy) (*store.PreservedRecoveryPlan, error) {
+func Select(s store.PreservedRecoverySelection, o store.PreservedRecoveryObservation, head *domainhandoff.Head, retired *capability.RecordedEmptyRetirement, records capability.EmptyRecoveryRecordValidator, empty capability.EmptyRecoveryPlanner, policy capability.ArchivePolicy) (*store.PreservedRecoveryPlan, error) {
 	switch (recovery.PreservedHistory{WriteCount: o.WriteCount, TurnCount: o.TurnCount, PlanCount: o.PlanCount, ResultCount: o.ResultCount, ResultsUnresolved: o.ResultsUnresolved, RetirementPresent: o.RetirementPresent}).Route() {
 	case recovery.PreservedNonempty:
 		return policy.Select(s, o)

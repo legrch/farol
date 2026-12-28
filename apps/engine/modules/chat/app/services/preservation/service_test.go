@@ -29,7 +29,7 @@ type harness struct {
 	// one.
 	owners bool
 	// inspected is the lifecycle snapshot discovery reads.
-	inspected *repo.RecoveryLifecycleInspection
+	inspected *recovery.LifecycleInspection
 	// started is the preservation's failure after its first effect began.
 	started error
 }
@@ -153,24 +153,24 @@ func (c claim) Close() error  { return c.h.record(c.name + " close") }
 
 type handoffClaim struct{ claim }
 
-func (c handoffClaim) Observation() (repo.PreservedHandoffObservation, error) {
-	head := &repo.HandoffHead{Record: &handoff.Record{Consumption: &handoff.Consumption{NextBinding: handoff.Binding{ParentRoot: parentID, ChatRoot: chatID}}}}
-	return repo.PreservedHandoffObservation{Scope: scope, ParentRoot: parentID, ChatRoot: chatID, HeadDigest: digests[0], Steps: 2, EmptyHead: head}, nil
+func (c handoffClaim) Observation() (recovery.PreservedHandoffObservation, error) {
+	head := &handoff.Head{Record: &handoff.Record{Consumption: &handoff.Consumption{NextBinding: handoff.Binding{ParentRoot: parentID, ChatRoot: chatID}}}}
+	return recovery.PreservedHandoffObservation{Scope: scope, ParentRoot: parentID, ChatRoot: chatID, HeadDigest: digests[0], Steps: 2, EmptyHead: head}, nil
 }
 
 type lifecycleClaim struct{ claim }
 
-func (c lifecycleClaim) Observation() (*repo.PreservedLifecycleObservation, error) {
+func (c lifecycleClaim) Observation() (*recovery.PreservedLifecycleObservation, error) {
 	if c.h.fail["no lifecycle"] != nil {
 		return nil, nil
 	}
-	return &repo.PreservedLifecycleObservation{Scope: scope, Root: chatID, SnapshotDigest: digests[1], Incarnations: []string{"current"}}, nil
+	return &recovery.PreservedLifecycleObservation{Scope: scope, Root: chatID, SnapshotDigest: digests[1], Incarnations: []string{"current"}}, nil
 }
 
 type resultsClaim struct{ claim }
 
-func (c resultsClaim) Observation() (repo.PreservedResultsObservation, error) {
-	return repo.PreservedResultsObservation{Scope: scope, Root: chatID, StorageRoot: domainjournal.Root{Device: 1, Inode: 7, OwnerUID: 501}, SnapshotDigest: digests[2]}, c.h.fail["results observation"]
+func (c resultsClaim) Observation() (recovery.PreservedResultsObservation, error) {
+	return recovery.PreservedResultsObservation{Scope: scope, Root: chatID, StorageRoot: domainjournal.Root{Device: 1, Inode: 7, OwnerUID: 501}, SnapshotDigest: digests[2]}, c.h.fail["results observation"]
 }
 
 func (h *harness) Handoff(_ context.Context, p recovery.RecoveryProfile, chat recovery.RecoveryRoot, s domainjournal.Scope) (repo.PreservedHandoffClaim, error) {
@@ -200,7 +200,7 @@ func (h *harness) Results(_ context.Context, chat recovery.RecoveryRoot, s domai
 	}
 	return resultsClaim{claim{h, "results"}}, nil
 }
-func (h *harness) Inspect(_ context.Context, chat recovery.RecoveryRoot) (*repo.RecoveryLifecycleInspection, error) {
+func (h *harness) Inspect(_ context.Context, chat recovery.RecoveryRoot) (*recovery.LifecycleInspection, error) {
 	if chat != chatRoot {
 		return nil, errors.New("inspect input")
 	}

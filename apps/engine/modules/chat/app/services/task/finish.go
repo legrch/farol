@@ -3,7 +3,6 @@ package task
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 )
@@ -16,7 +15,7 @@ type FinishCommand struct {
 	Code       string
 	Deltas     int64
 	Characters int64
-	Page       *client.Shown
+	Page       *conversation.Shown
 }
 
 // FinishResult has what became of each of the three: the copies, the saved
@@ -24,7 +23,7 @@ type FinishCommand struct {
 // next, and its error says by its kind whether it may have been written.
 type FinishResult struct {
 	Removed   bool
-	Saved     *client.Known
+	Saved     *conversation.Known
 	SavedErr  error
 	Record    operation.Record
 	RecordErr error

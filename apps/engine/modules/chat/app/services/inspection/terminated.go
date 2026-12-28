@@ -18,7 +18,7 @@ import (
 // roots or journals, reenter their owners or defer work.
 type TerminatedQuery struct {
 	Input store.TerminatedProfileInput
-	Visit func(store.TerminatedProfileInspection) error
+	Visit func(recovery.TerminatedProfileInspection) error
 }
 
 // TerminatedResult reports a completed inspection; the observation went to
@@ -75,7 +75,7 @@ func (s *Service) matches(in store.TerminatedProfileInput, chat recovery.Recover
 	return true
 }
 
-func (s *Service) terminated(ctx context.Context, in store.TerminatedProfileInput, visit func(store.TerminatedProfileInspection) error) (resultErr error) {
+func (s *Service) terminated(ctx context.Context, in store.TerminatedProfileInput, visit func(recovery.TerminatedProfileInspection) error) (resultErr error) {
 	if ctx == nil || ctx.Err() != nil || visit == nil || !s.deps.Rules.Terminated(in) {
 		return handoff.Refused
 	}
@@ -141,7 +141,7 @@ func (s *Service) terminated(ctx context.Context, in store.TerminatedProfileInpu
 				if err := verify(); err != nil {
 					return err
 				}
-				callbackErr := visit(store.TerminatedProfileInspection{Scope: scope, Computer: computer, Chat: chat, Task: task, Access: access, Retained: retained,
+				callbackErr := visit(recovery.TerminatedProfileInspection{Scope: scope, Computer: computer, Chat: chat, Task: task, Access: access, Retained: retained,
 					HandoffDigest: hv.HeadDigest, HandoffSteps: hv.Steps, LifecycleDigest: lv.SnapshotDigest, ResultClaimDigest: rv.ClaimDigest})
 				return errors.Join(callbackErr, verify())
 			})

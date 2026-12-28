@@ -3,9 +3,9 @@ package recovery
 import (
 	"encoding/json"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
+	domainrecovery "github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 )
 
 // acknowledgementRecord is the desktop wire's retirement acknowledgement. It has
@@ -31,7 +31,7 @@ type inspectionRecord struct {
 
 // EncodeInspection writes one prepared inspection as the command reports it,
 // without the line's newline.
-func EncodeInspection(v store.PreparedEmptyInspection) ([]byte, error) {
+func EncodeInspection(v domainrecovery.PreparedEmptyInspection) ([]byte, error) {
 	return json.Marshal(inspectionRecord{
 		Schema: v.Schema, ObserverBuildID: v.ObserverBuildID, ProfileID: v.ProfileID, Publication: v.Publication,
 		Acknowledgement: acknowledgementRecord(v.Acknowledgement),

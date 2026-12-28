@@ -244,7 +244,7 @@ func (s *Service) check(ctx context.Context) error {
 	}
 	return nil
 }
-func (s *Service) load(ctx context.Context) (*repo.HandoffHead, error) {
+func (s *Service) load(ctx context.Context) (*domainhandoff.Head, error) {
 	h, err := s.store.Load(ctx)
 	if err != nil || ctx.Err() != nil || h == nil {
 		s.markUnknown(ctx)
@@ -255,7 +255,7 @@ func (s *Service) load(ctx context.Context) (*repo.HandoffHead, error) {
 			s.markUnknown(ctx)
 			return nil, Unknown
 		}
-		return &repo.HandoffHead{}, nil
+		return &domainhandoff.Head{}, nil
 	}
 	d, e := s.store.Digest(domainhandoff.CopyRecord(*h.Record))
 	if ValidateRecord(*h.Record) != nil || e != nil || h.Digest == ([32]byte{}) || d != h.Digest || (h.EmptyRetirementChain && len(h.Record.Receipt.Write.Turns) != 0) {
@@ -263,12 +263,12 @@ func (s *Service) load(ctx context.Context) (*repo.HandoffHead, error) {
 		return nil, Unknown
 	}
 	r := domainhandoff.CopyRecord(*h.Record)
-	return &repo.HandoffHead{Record: &r, Digest: h.Digest, EmptyRetirementChain: h.EmptyRetirementChain}, nil
+	return &domainhandoff.Head{Record: &r, Digest: h.Digest, EmptyRetirementChain: h.EmptyRetirementChain}, nil
 }
 
 // admit judges the transition from h to r before any store IO and returns the
 // digest the store's reply must carry.
-func (s *Service) admit(h *repo.HandoffHead, r domainhandoff.Record) ([32]byte, error) {
+func (s *Service) admit(h *domainhandoff.Head, r domainhandoff.Record) ([32]byte, error) {
 	if err := ValidateTransition(h.Record, h.Digest, r); err != nil {
 		return [32]byte{}, err
 	}
@@ -278,7 +278,7 @@ func (s *Service) admit(h *repo.HandoffHead, r domainhandoff.Record) ([32]byte, 
 	}
 	return want, nil
 }
-func (s *Service) publish(ctx context.Context, h *repo.HandoffHead, r domainhandoff.Record) (*repo.HandoffHead, error) {
+func (s *Service) publish(ctx context.Context, h *domainhandoff.Head, r domainhandoff.Record) (*domainhandoff.Head, error) {
 	want, err := s.admit(h, r)
 	if err != nil {
 		return nil, err
@@ -289,7 +289,7 @@ func (s *Service) publish(ctx context.Context, h *repo.HandoffHead, r domainhand
 
 // confirm accepts a store reply only if it is exactly the admitted record at
 // its digest; any other is unknown.
-func (s *Service) confirm(ctx context.Context, h *repo.HandoffHead, r domainhandoff.Record, want [32]byte, got *repo.HandoffHead, err error) (*repo.HandoffHead, error) {
+func (s *Service) confirm(ctx context.Context, h *domainhandoff.Head, r domainhandoff.Record, want [32]byte, got *domainhandoff.Head, err error) (*domainhandoff.Head, error) {
 	if err != nil || ctx.Err() != nil || got == nil || got.Record == nil || got.Digest != want {
 		s.markUnknown(ctx)
 		return nil, Unknown
@@ -301,7 +301,7 @@ func (s *Service) confirm(ctx context.Context, h *repo.HandoffHead, r domainhand
 	}
 	copy := domainhandoff.CopyRecord(r)
 	s.knownHead = got.Digest
-	return &repo.HandoffHead{Record: &copy, Digest: got.Digest, EmptyRetirementChain: emptyChain}, nil
+	return &domainhandoff.Head{Record: &copy, Digest: got.Digest, EmptyRetirementChain: emptyChain}, nil
 }
 
 // CaptureCommand names one publication of the actual origin's retirement.
@@ -441,12 +441,12 @@ func (s *Service) ObserveTerminal(ctx context.Context, cmd ObserveTerminalComman
 type preparation struct {
 	service *Service
 	step    repo.HandoffPreparation
-	head    *repo.HandoffHead
+	head    *domainhandoff.Head
 	record  domainhandoff.Record
 	want    [32]byte
 }
 
-func (p *preparation) Finalize(ctx context.Context) (*repo.HandoffHead, error) {
+func (p *preparation) Finalize(ctx context.Context) (*domainhandoff.Head, error) {
 	s := p.service
 	s.guard.Lock()
 	defer s.guard.Unlock()

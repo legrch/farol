@@ -19,7 +19,7 @@ type TerminatedHandoffObservation struct {
 	NextBinding          handoff.Binding
 	AttemptID            string
 	Steps                int
-	Head                 *HandoffHead
+	Head                 *handoff.Head
 }
 
 // TerminatedHandoffClaim holds the original handoff journal of a terminated

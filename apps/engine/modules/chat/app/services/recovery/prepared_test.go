@@ -82,10 +82,10 @@ func TestInspectPreparedRefusesBeforeAnyEffect(t *testing.T) {
 	for name, c := range map[string]struct {
 		ctx   context.Context
 		in    store.PreparedEmptyInput
-		visit func(store.PreparedEmptyInspection) error
+		visit func(recovery.PreparedEmptyInspection) error
 	}{
-		"cancelled": {cancelled, preparedInput(), func(store.PreparedEmptyInspection) error { return nil }},
-		"invalid":   {context.Background(), bad, func(store.PreparedEmptyInspection) error { return nil }},
+		"cancelled": {cancelled, preparedInput(), func(recovery.PreparedEmptyInspection) error { return nil }},
+		"invalid":   {context.Background(), bad, func(recovery.PreparedEmptyInspection) error { return nil }},
 		"no visit":  {context.Background(), preparedInput(), nil},
 	} {
 		if result, err := h.service().InspectPrepared(c.ctx, InspectPreparedCommand{Input: c.in, Visit: c.visit}); err != handoff.Refused || result != nil {
@@ -99,7 +99,7 @@ func TestInspectPreparedRefusesBeforeAnyEffect(t *testing.T) {
 // the release order are the command's.
 func TestInspectPreparedHoldsEveryClaimThroughTheFirstRecheck(t *testing.T) {
 	h := &harness{prepared: true}
-	result, err := h.service().InspectPrepared(context.Background(), InspectPreparedCommand{Input: preparedInput(), Visit: func(store.PreparedEmptyInspection) error { t.Fatal("visited"); return nil }})
+	result, err := h.service().InspectPrepared(context.Background(), InspectPreparedCommand{Input: preparedInput(), Visit: func(recovery.PreparedEmptyInspection) error { t.Fatal("visited"); return nil }})
 	if result != nil || !errors.Is(err, handoff.Refused) {
 		t.Fatalf("InspectPrepared = %v, %v", result, err)
 	}
@@ -110,7 +110,7 @@ func TestInspectPreparedHoldsEveryClaimThroughTheFirstRecheck(t *testing.T) {
 
 func TestInspectPreparedRefusesTheOriginalChat(t *testing.T) {
 	h := &harness{}
-	_, err := h.service().InspectPrepared(context.Background(), InspectPreparedCommand{Input: preparedInput(), Visit: func(store.PreparedEmptyInspection) error { return nil }})
+	_, err := h.service().InspectPrepared(context.Background(), InspectPreparedCommand{Input: preparedInput(), Visit: func(recovery.PreparedEmptyInspection) error { return nil }})
 	if !errors.Is(err, handoff.Refused) {
 		t.Fatal(err)
 	}
@@ -119,10 +119,10 @@ func TestInspectPreparedRefusesTheOriginalChat(t *testing.T) {
 
 func TestPreparedObservationRefusesAMissingHeadOrSnapshot(t *testing.T) {
 	in := preparedInput()
-	if v, err := PreparedObservation(in, newChatRoot, nil, &repo.RecoveryLifecycleInspection{}, repo.RecoveryResultsObservation{}, nil, nil, nil, "observer"); err != handoff.Refused || v != (store.PreparedEmptyInspection{}) {
+	if v, err := PreparedObservation(in, newChatRoot, nil, &recovery.LifecycleInspection{}, repo.RecoveryResultsObservation{}, nil, nil, nil, "observer"); err != handoff.Refused || v != (recovery.PreparedEmptyInspection{}) {
 		t.Fatalf("missing head = %+v, %v", v, err)
 	}
-	if v, err := PreparedObservation(in, chatRoot, &repo.HandoffHead{}, nil, repo.RecoveryResultsObservation{}, nil, nil, nil, "observer"); err != handoff.Refused || v != (store.PreparedEmptyInspection{}) {
+	if v, err := PreparedObservation(in, chatRoot, &handoff.Head{}, nil, repo.RecoveryResultsObservation{}, nil, nil, nil, "observer"); err != handoff.Refused || v != (recovery.PreparedEmptyInspection{}) {
 		t.Fatalf("original chat = %+v, %v", v, err)
 	}
 }
@@ -159,9 +159,9 @@ func TestPreparedObservationHashInputBytes(t *testing.T) {
 	value := &handoff.Record{Version: 1, Stage: handoff.Acknowledged, Origin: handoff.LiveOwner, Publication: publication,
 		Receipt: domainjournal.RetirementReceipt{PublicationDigest: [32]byte{7}, Write: domainjournal.RetirementWrite{Scope: s.Next, Root: root, Revision: 1, Turns: []domainjournal.RetirementTurn{}}},
 		ACK:     &handoff.ACK{Publication: publication}}
-	head := &repo.HandoffHead{Record: value, Digest: sha256.Sum256([]byte(record)), EmptyRetirementChain: true}
-	life := &repo.RecoveryLifecycleInspection{Scope: s.Next, Root: root, Incarnations: []string{s.Next.BackendGeneration}, SnapshotDigest: [32]byte{7},
-		Retirement: &repo.RecoveryLifecycleRetirement{Revision: 1}}
+	head := &handoff.Head{Record: value, Digest: sha256.Sum256([]byte(record)), EmptyRetirementChain: true}
+	life := &recovery.LifecycleInspection{Scope: s.Next, Root: root, Incarnations: []string{s.Next.BackendGeneration}, SnapshotDigest: [32]byte{7},
+		Retirement: &recovery.LifecycleRetirement{Revision: 1}}
 	storage := root
 	storage.Inode++
 	results := repo.RecoveryResultsObservation{Scope: s.Next, Root: root, StorageRoot: storage, ClaimDigest: [32]byte{1}}

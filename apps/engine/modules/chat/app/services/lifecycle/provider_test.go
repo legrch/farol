@@ -144,7 +144,7 @@ func TestDeclaredCapabilityKeepsUnavailableEffortUnknownAndPolicyImmutable(t *te
 	if err := c.Send(ctx, 100); err != nil || len(b.sent) != 1 {
 		t.Fatal("declared capability refused", err)
 	}
-	if err := c.WithConversation(ctx, func(v capability.ConversationState) error {
+	if err := c.WithConversation(ctx, func(v conversation.State) error {
 		if v.Evidence.Observed.Effort.Source != selection.FactUnknown || v.Evidence.Observed.Effort.Value != "" || v.Evidence.Requested.Effort != "low" || v.Evidence.PinnedSource != "configured-pinned-scope" {
 			t.Fatal("configured effort became observed")
 		}

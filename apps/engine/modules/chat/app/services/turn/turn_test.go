@@ -14,6 +14,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
+	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	domainowner "github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
@@ -38,7 +39,7 @@ type scriptedLive struct {
 	step func(ctx context.Context, call string)
 	sent int
 	// state is what WithConversation shows, under the conversation's own name.
-	state capability.ConversationState
+	state domainconversation.State
 }
 
 func (l *scriptedLive) run(ctx context.Context, call string) error {
@@ -53,7 +54,7 @@ func (l *scriptedLive) Send(ctx context.Context, _ uint64) error {
 	return l.run(ctx, "send")
 }
 func (l *scriptedLive) Observe(ctx context.Context, _ uint64) error { return l.run(ctx, "observe") }
-func (l *scriptedLive) WithConversation(ctx context.Context, inspect func(capability.ConversationState) error) error {
+func (l *scriptedLive) WithConversation(ctx context.Context, inspect func(domainconversation.State) error) error {
 	if err := l.run(ctx, "state"); err != nil {
 		return err
 	}
@@ -61,11 +62,11 @@ func (l *scriptedLive) WithConversation(ctx context.Context, inspect func(capabi
 	state.ProviderConversationID = l.name
 	return inspect(state)
 }
-func (l *scriptedLive) Result(ctx context.Context) (*capability.ConversationResult, error) {
+func (l *scriptedLive) Result(ctx context.Context) (*domainconversation.Result, error) {
 	if err := l.run(ctx, "result"); err != nil {
 		return nil, err
 	}
-	return &capability.ConversationResult{ResultID: l.name}, nil
+	return &domainconversation.Result{ResultID: l.name}, nil
 }
 func (l *scriptedLive) Events(ctx context.Context, after uint64) ([]stream.Frame, error) {
 	if err := l.run(ctx, "events"); err != nil {
@@ -85,7 +86,7 @@ type scriptedChats struct {
 	live      capability.LiveConversation
 	err       error
 	calls     []string
-	inputs    []capability.ConversationInput
+	inputs    []domainconversation.Input
 	previous  capability.LiveConversation
 	authorize capability.SendAuthorization
 	admitting func()
@@ -95,7 +96,7 @@ type scriptedChats struct {
 	preparing  func()
 }
 
-func (c *scriptedChats) admit(call string, input capability.ConversationInput) (capability.LiveConversation, error) {
+func (c *scriptedChats) admit(call string, input domainconversation.Input) (capability.LiveConversation, error) {
 	c.calls = append(c.calls, call)
 	c.inputs = append(c.inputs, input)
 	if c.admitting != nil {
@@ -103,14 +104,14 @@ func (c *scriptedChats) admit(call string, input capability.ConversationInput) (
 	}
 	return c.live, c.err
 }
-func (c *scriptedChats) Create(_ context.Context, input capability.ConversationInput) (capability.LiveConversation, error) {
+func (c *scriptedChats) Create(_ context.Context, input domainconversation.Input) (capability.LiveConversation, error) {
 	return c.admit("create", input)
 }
-func (c *scriptedChats) CreateAuthorized(_ context.Context, input capability.ConversationInput, authorize capability.SendAuthorization) (capability.LiveConversation, error) {
+func (c *scriptedChats) CreateAuthorized(_ context.Context, input domainconversation.Input, authorize capability.SendAuthorization) (capability.LiveConversation, error) {
 	c.authorize = authorize
 	return c.admit("authorized", input)
 }
-func (c *scriptedChats) Follow(_ context.Context, previous capability.LiveConversation, input capability.ConversationInput) (capability.LiveConversation, error) {
+func (c *scriptedChats) Follow(_ context.Context, previous capability.LiveConversation, input domainconversation.Input) (capability.LiveConversation, error) {
 	c.previous = previous
 	return c.admit("follow", input)
 }
@@ -153,8 +154,8 @@ func (allowed) Authorize(context.Context, capability.SendCurrent) error { return
 // willing resolves and approves whatever it is asked.
 type willing struct{}
 
-func (willing) Resolve(_ client.ModelPolicy, _ client.ModelRequest, _ []client.BrowserModelProfile, principal string) (*client.ModelSelectionCapture, error) {
-	return &client.ModelSelectionCapture{Selection: selection.Selection{AccountID: principal, ModelID: "model"}, Resolution: selection.ModelResolution{TranslationID: "translation"}, Required: selection.RequiredControls{Model: true}}, nil
+func (willing) Resolve(_ selection.TaskPolicy, _ selection.ModelRequest, _ []selection.BrowserProfile, principal string) (*selection.Capture, error) {
+	return &selection.Capture{Selection: selection.Selection{AccountID: principal, ModelID: "model"}, Resolution: selection.ModelResolution{TranslationID: "translation"}, Required: selection.RequiredControls{Model: true}}, nil
 }
 func (willing) Open(client.AccountScope, client.AccountClock) (client.AccountOwner, error) {
 	return willing{}, nil
@@ -384,7 +385,7 @@ func newChatFixtureGate(t *testing.T, ctx context.Context, owner domainowner.Gat
 	return &chatFixture{service: service, journal: journal, physical: physical}
 }
 
-func (f *chatFixture) follow(ctx context.Context, previous *lifecycle.Conversation, input capability.ConversationInput) (*lifecycle.Conversation, error) {
+func (f *chatFixture) follow(ctx context.Context, previous *lifecycle.Conversation, input domainconversation.Input) (*lifecycle.Conversation, error) {
 	out, err := f.service.FollowConversation(ctx, lifecycle.FollowConversationCommand{Previous: previous, Input: input})
 	if out == nil {
 		return nil, err
@@ -392,7 +393,7 @@ func (f *chatFixture) follow(ctx context.Context, previous *lifecycle.Conversati
 	return out.Conversation, err
 }
 
-func finishTurn(t *testing.T, h *lifecycle.Conversation) *capability.ConversationResult {
+func finishTurn(t *testing.T, h *lifecycle.Conversation) *domainconversation.Result {
 	t.Helper()
 	ctx := context.Background()
 	for range 4 {
@@ -410,7 +411,7 @@ func finishTurn(t *testing.T, h *lifecycle.Conversation) *capability.Conversatio
 	if err := h.Observe(ctx, 10000); err != nil {
 		t.Fatal("injected quiescence/settlement", err)
 	}
-	if err := h.WithConversation(ctx, func(s capability.ConversationState) error {
+	if err := h.WithConversation(ctx, func(s domainconversation.State) error {
 		if !s.DeliveryAcknowledged || !s.LifecycleSettled || !s.Released || !s.FollowReady {
 			t.Fatal("Follow before actual ACK/settlement/release", s)
 		}

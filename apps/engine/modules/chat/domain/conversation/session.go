@@ -121,3 +121,16 @@ func (s Saved) Retention(outcome Outcome, routed bool, address *string) Retentio
 	}
 	return Retention{Write: true, Address: address, Answer: ViewRetained}
 }
+
+// Shown is what the page of a finished task shows of its conversation: whether
+// it is still there and the address it gave, nil for none.
+type Shown struct {
+	Routed  bool
+	Address *string
+}
+
+// Known is what is known of the saved conversation after a change.
+type Known struct {
+	State, Continuity View
+	Refusal           Refusal
+}

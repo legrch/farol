@@ -34,7 +34,7 @@ import (
 
 type (
 	preparedEmptyInspectionInput = store.PreparedEmptyInput
-	preparedEmptyInspection      = store.PreparedEmptyInspection
+	preparedEmptyInspection      = recoverydomain.PreparedEmptyInspection
 )
 
 // Test-only shims over the moved prepared inspection, composed as boot
@@ -46,8 +46,8 @@ var (
 
 // recoveryAcknowledgement spells a wire acknowledgement as the port value
 // whose JSON it shares.
-func recoveryAcknowledgement(a wire.CoreRetirementAcknowledged) store.RecoveryAcknowledgement {
-	return store.RecoveryAcknowledgement{HandoffID: a.HandoffId, ReceiptDigest: a.ReceiptDigest, AckDigest: a.AckDigest}
+func recoveryAcknowledgement(a wire.CoreRetirementAcknowledged) recoverydomain.Acknowledgement {
+	return recoverydomain.Acknowledgement{HandoffID: a.HandoffId, ReceiptDigest: a.ReceiptDigest, AckDigest: a.AckDigest}
 }
 
 func preparedEmptyInputValid(in preparedEmptyInspectionInput) bool {
@@ -59,12 +59,12 @@ func inspectPreparedEmptyRecovery(ctx context.Context, in preparedEmptyInspectio
 	return err
 }
 
-func preparedEmptyObservation(in preparedEmptyInspectionInput, chat profile.Root, head *repo.HandoffHead, life *lifecyclerepo.Inspection, result result.ClosedInspection, files map[string]emptyRecoveryFile) (preparedEmptyInspection, error) {
-	var inspected *repo.RecoveryLifecycleInspection
+func preparedEmptyObservation(in preparedEmptyInspectionInput, chat profile.Root, head *handoff.Head, life *lifecyclerepo.Inspection, result result.ClosedInspection, files map[string]emptyRecoveryFile) (preparedEmptyInspection, error) {
+	var inspected *recoverydomain.LifecycleInspection
 	if life != nil {
-		inspected = &repo.RecoveryLifecycleInspection{Scope: life.Scope, Root: life.Root, SnapshotDigest: life.SnapshotDigest, WriteCount: life.WriteCount, TurnCount: life.TurnCount, Incarnations: life.Incarnations}
+		inspected = &recoverydomain.LifecycleInspection{Scope: life.Scope, Root: life.Root, SnapshotDigest: life.SnapshotDigest, WriteCount: life.WriteCount, TurnCount: life.TurnCount, Incarnations: life.Incarnations}
 		if life.Retirement != nil {
-			inspected.Retirement = &repo.RecoveryLifecycleRetirement{PreviousRevision: life.Retirement.PreviousRevision, Revision: life.Retirement.Revision, TurnCount: life.Retirement.TurnCount}
+			inspected.Retirement = &recoverydomain.LifecycleRetirement{PreviousRevision: life.Retirement.PreviousRevision, Revision: life.Retirement.Revision, TurnCount: life.Retirement.TurnCount}
 		}
 	}
 	converted := make(map[string]store.RecoveryFile, len(files))
@@ -76,7 +76,7 @@ func preparedEmptyObservation(in preparedEmptyInspectionInput, chat profile.Root
 
 // CPU-only selected bytes and metadata. No profile, native claim, preservation,
 // original runtime ACK, child facts or recovery effects are established here.
-func preparedEmptyPureFixture(t *testing.T) (preparedEmptyInspectionInput, profile.Root, *repo.HandoffHead, *lifecyclerepo.Inspection, result.ClosedInspection, map[string]emptyRecoveryFile) {
+func preparedEmptyPureFixture(t *testing.T) (preparedEmptyInspectionInput, profile.Root, *handoff.Head, *lifecyclerepo.Inspection, result.ClosedInspection, map[string]emptyRecoveryFile) {
 	t.Helper()
 	parent := journal.Root{Device: 1, Inode: 2, OwnerUID: 501}
 	old := journal.Root{Device: 1, Inode: 3, OwnerUID: 501}
@@ -97,7 +97,7 @@ func preparedEmptyPureFixture(t *testing.T) (preparedEmptyInspectionInput, profi
 	if err != nil || policy.ValidateRecord(record) != nil {
 		t.Fatal("invalid pure ACK fixture", err)
 	}
-	head := &repo.HandoffHead{Record: &record, Digest: sha256.Sum256(raw), EmptyRetirementChain: true}
+	head := &handoff.Head{Record: &record, Digest: sha256.Sum256(raw), EmptyRetirementChain: true}
 	life := &lifecyclerepo.Inspection{Scope: original.Selection.Next, Root: root, SnapshotDigest: receipt.PublicationDigest, Version: 1, Incarnations: []string{original.Selection.Next.BackendGeneration}, Retirement: &lifecyclerepo.InspectionRetirement{Revision: 1}}
 	result := result.ClosedInspection{Scope: original.Selection.Next, Root: root, StorageRoot: journal.Root{Device: 1, Inode: 5, OwnerUID: 501}, ClaimDigest: [32]byte{8}}
 	files := map[string]emptyRecoveryFile{"chat-lifecycle.json": {Device: 1, Inode: 10, Mode: 0100600, OwnerUID: 501, SHA256: original.Selection.LifecycleDigest}}

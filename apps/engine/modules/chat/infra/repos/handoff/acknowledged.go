@@ -5,7 +5,6 @@ import (
 	"sync"
 
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 )
 
@@ -15,7 +14,7 @@ import (
 // known child facts, origin proof, drain proof or completion/replay authority.
 type AcknowledgedLease struct {
 	mu                sync.Mutex
-	head              *repo.HandoffHead
+	head              *handoff.Head
 	verify, close     func() error
 	closed            bool
 	failure, closeErr error
@@ -49,7 +48,7 @@ func acknowledgedInspectionQualify(chain closedInspectionChain, expected handoff
 
 // Observation returns an owned copy, or nil after failure or Close. Call Verify
 // after using it: the snapshot remains provisional throughout the caller window.
-func (l *AcknowledgedLease) Observation() *repo.HandoffHead {
+func (l *AcknowledgedLease) Observation() *handoff.Head {
 	if l == nil {
 		return nil
 	}

@@ -36,7 +36,7 @@ type effects struct {
 	now     time.Time
 	// The result and the conversation a finished task left.
 	ended operation.Result
-	left  *client.Shown
+	left  *conversation.Shown
 	// meanwhile runs inside the intent, before it answers.
 	meanwhile func()
 }
@@ -64,9 +64,9 @@ func (e *effects) Retain(_ context.Context, id string, result operation.Result) 
 // keeper is the owner of the saved conversation.
 type keeper struct{ *effects }
 
-func (k keeper) Retain(_ context.Context, id string, outcome conversation.Outcome, page client.Shown) (client.Known, error) {
+func (k keeper) Retain(_ context.Context, id string, outcome conversation.Outcome, page conversation.Shown) (conversation.Known, error) {
 	k.left = &page
-	return client.Known{State: "retained", Continuity: conversation.View(outcome)}, k.step("keep " + id)
+	return conversation.Known{State: "retained", Continuity: conversation.View(outcome)}, k.step("keep " + id)
 }
 
 func (e *effects) Stage(_ context.Context, id string, paths []string) ([]task.File, error) {

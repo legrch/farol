@@ -46,8 +46,8 @@ func RunInspectPrepared(d Dependencies, args []string, in io.Reader, out, diagno
 	selection.Original.Profile = recovery.RecoveryProfile(binding)
 	ctx, cancel := context.WithDeadline(context.Background(), d.Now().Add(Timeout))
 	defer cancel()
-	var observed store.PreparedEmptyInspection
-	_, err = d.InspectPrepared(ctx, emptyrecovery.InspectPreparedCommand{Input: selection, Visit: func(value store.PreparedEmptyInspection) error {
+	var observed recovery.PreparedEmptyInspection
+	_, err = d.InspectPrepared(ctx, emptyrecovery.InspectPreparedCommand{Input: selection, Visit: func(value recovery.PreparedEmptyInspection) error {
 		observed = value
 		return nil
 	}})

@@ -3,6 +3,7 @@
 package read
 
 import (
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"strings"
 	"unicode/utf16"
 
@@ -73,4 +74,17 @@ func Compose(workspace, path, text string) (Prompt, error) {
 		return Prompt{}, ErrTooLarge
 	}
 	return Prompt{Text: prompt, Characters: characters}, nil
+}
+
+// Publication is the publication of the approved folders that one admission
+// uses up.
+type Publication struct {
+	Fence, StoreRevision, SettingsRevision, Generation, ApprovalDigest, PublishOperationID string
+}
+
+// Capture is the one resolved model of a preview.
+type Capture struct {
+	Selection  selection.Selection
+	Resolution selection.ModelResolution
+	Required   selection.RequiredControls
 }

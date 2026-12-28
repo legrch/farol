@@ -72,3 +72,36 @@ type Evidence struct {
 	ObservationSource string
 	EvidenceID        string
 }
+
+// ModelRequest is what a start asks for. Nil preserves omission; a pointer to an
+// empty string is an invalid request.
+type ModelRequest struct {
+	Harness, Model, Effort *string
+	RequestedMode          *string
+}
+
+// BrowserProfile is trusted compiled capability metadata, never DOM text,
+// observation, availability or admission proof. RuntimeModel names the existing
+// configured ID; ModelID is the independently mapped canonical browser ID.
+// DefaultEffort, when nonempty, is a resolved route value explicitly supported
+// by at least one pair. Requests/configured defaults match only Requested.
+type BrowserProfile struct {
+	ID, Executor, RuntimeModel, ModelID string
+	DefaultEffort, Mode                 string
+	Efforts                             []BrowserEffort
+	Required                            RequiredControls
+}
+
+// BrowserEffort maps one requested effort to the route value.
+type BrowserEffort struct {
+	Requested, Resolved string
+}
+
+// Capture contains only detached scalar values. Later settings or profile edits
+// cannot change it. The owner pins its own value copy on the original read
+// intent; this capture supplies no execution or admission grant.
+type Capture struct {
+	Selection  Selection
+	Resolution ModelResolution
+	Required   RequiredControls
+}

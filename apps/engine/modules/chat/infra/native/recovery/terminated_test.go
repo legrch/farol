@@ -14,7 +14,7 @@ import (
 )
 
 func TestTerminatedObservationKeepsEveryJoinedField(t *testing.T) {
-	head := &repo.HandoffHead{Digest: [32]byte{9}, EmptyRetirementChain: true}
+	head := &handoff.Head{Digest: [32]byte{9}, EmptyRetirementChain: true}
 	v := handoffrepo.ClosedInspection{Scope: journal.Scope{ProfileID: "p", BackendGeneration: "g"}, ParentRoot: journal.Root{Device: 1, Inode: 2, OwnerUID: 3}, ChatRoot: journal.Root{Device: 1, Inode: 4, OwnerUID: 3},
 		HeadDigest: [32]byte{9}, HeadStage: handoff.Terminated, Publication: handoff.Publication{HandoffID: "h"}, NextBinding: handoff.Binding{ProfileID: "next"}, AttemptID: "a",
 		Stages: make([]handoffrepo.ClosedInspectionStage, 7), Head: head}

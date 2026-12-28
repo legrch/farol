@@ -11,7 +11,7 @@ import (
 
 // RecoveryHandoffObservation is the held handoff claim's observation.
 type RecoveryHandoffObservation struct {
-	Head  *HandoffHead
+	Head  *handoff.Head
 	Steps int
 }
 
@@ -31,24 +31,6 @@ type RecoveryResultsObservation struct {
 	Root, StorageRoot journal.Root
 	ClaimDigest       [32]byte
 	ResultCount       int
-}
-
-// RecoveryLifecycleInspection is one read-only lifecycle snapshot.
-type RecoveryLifecycleInspection struct {
-	Scope                 journal.Scope
-	Root                  journal.Root
-	SnapshotDigest        [32]byte
-	Version               int
-	WriteCount, TurnCount int
-	PlanCount             int
-	Incarnations          []string
-	Retirement            *RecoveryLifecycleRetirement
-}
-
-// RecoveryLifecycleRetirement is a snapshot's recorded retirement.
-type RecoveryLifecycleRetirement struct {
-	PreviousRevision, Revision uint64
-	TurnCount                  int
 }
 
 // RecoveryHandoffClaim holds the original handoff journal.
@@ -74,7 +56,7 @@ type RecoveryResultsClaim interface {
 
 // RecoveryAcknowledgedClaim holds an acknowledged handoff journal.
 type RecoveryAcknowledgedClaim interface {
-	Observation() *HandoffHead
+	Observation() *handoff.Head
 	Verify() error
 	Close() error
 }
@@ -86,7 +68,7 @@ type RecoveryJournals interface {
 	Lifecycle(ctx context.Context, chat recovery.RecoveryRoot, scope journal.Scope, interrupted bool) (RecoveryLifecycleClaim, error)
 	Results(ctx context.Context, chat recovery.RecoveryRoot, scope journal.Scope) (RecoveryResultsClaim, error)
 	Acknowledged(ctx context.Context, profile recovery.RecoveryProfile, chat recovery.RecoveryRoot, expected handoff.Binding, handoffID string) (RecoveryAcknowledgedClaim, error)
-	Inspect(ctx context.Context, chat recovery.RecoveryRoot) (*RecoveryLifecycleInspection, error)
+	Inspect(ctx context.Context, chat recovery.RecoveryRoot) (*recovery.LifecycleInspection, error)
 }
 
 // RecoveryJournal is a fresh lifecycle journal the recovery owns until Close.

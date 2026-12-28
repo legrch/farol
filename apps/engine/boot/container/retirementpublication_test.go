@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	chathandoff "github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	domainjournal "github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
@@ -128,7 +127,7 @@ type lostHandoffStore struct {
 	fences int
 }
 
-func (s *lostHandoffStore) Publish(ctx context.Context, expected [32]byte, record handoff.Record) (*repo.HandoffHead, error) {
+func (s *lostHandoffStore) Publish(ctx context.Context, expected [32]byte, record handoff.Record) (*handoff.Head, error) {
 	if _, err := s.nativeReadHandoffStore.Publish(ctx, expected, record); err != nil {
 		return nil, err
 	}

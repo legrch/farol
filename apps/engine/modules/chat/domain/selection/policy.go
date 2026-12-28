@@ -5,8 +5,9 @@ import (
 	"sort"
 )
 
-// TaskPolicy is the configured task policy as its identity binds it. The
-// application validates names, bounds and memberships before asking for it.
+// TaskPolicy is a value mapping of the existing settings.tasks, as its identity
+// binds it. Composition parses the strict configuration boundary before mapping
+// it here; the application validates names, bounds and default memberships.
 type TaskPolicy struct {
 	DefaultHarness string
 	Harnesses      map[string]TaskHarness

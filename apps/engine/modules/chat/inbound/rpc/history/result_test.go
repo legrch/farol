@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -39,8 +39,8 @@ func factsFixture() selection.Facts {
 	}
 }
 
-func resultFixture() *capability.ConversationResult {
-	return &capability.ConversationResult{
+func resultFixture() *domainconversation.Result {
+	return &domainconversation.Result{
 		Binding: bindingFixture("result"), ProviderConversationID: "conversation", ProviderUserTurnID: "user-turn", ProviderReplyID: "reply", ResultID: "result",
 		Evidence: selection.Evidence{
 			Requested: selectionFixture("requested"),
@@ -75,15 +75,15 @@ func TestEvidenceOmitsAdmittedAndObservedWhenTheirSourceIsUnknown(t *testing.T) 
 	tail := `"observationSource":"public-control","evidenceId":"evidence","pinnedSource":"pinned"},` + resultTail
 	for _, tc := range []struct {
 		name   string
-		mutate func(*capability.ConversationResult)
+		mutate func(*domainconversation.Result)
 		want   string
 	}{
-		{"admitted and observed present", func(*capability.ConversationResult) {}, resultHead + admitted + `"admissionSource":"owner-approved",` + observed + tail},
-		{"admission unknown drops admitted", func(r *capability.ConversationResult) { r.Evidence.AdmissionSource = "unknown" },
+		{"admitted and observed present", func(*domainconversation.Result) {}, resultHead + admitted + `"admissionSource":"owner-approved",` + observed + tail},
+		{"admission unknown drops admitted", func(r *domainconversation.Result) { r.Evidence.AdmissionSource = "unknown" },
 			resultHead + `"admissionSource":"unknown",` + observed + tail},
-		{"observation unknown drops observed", func(r *capability.ConversationResult) { r.Evidence.ObservationSource = "unknown" },
+		{"observation unknown drops observed", func(r *domainconversation.Result) { r.Evidence.ObservationSource = "unknown" },
 			resultHead + admitted + `"admissionSource":"owner-approved","observationSource":"unknown","evidenceId":"evidence","pinnedSource":"pinned"},` + resultTail},
-		{"both unknown", func(r *capability.ConversationResult) {
+		{"both unknown", func(r *domainconversation.Result) {
 			r.Evidence.AdmissionSource, r.Evidence.ObservationSource = "unknown", "unknown"
 		}, resultHead + `"admissionSource":"unknown","observationSource":"unknown","evidenceId":"evidence","pinnedSource":"pinned"},` + resultTail},
 	} {

@@ -26,11 +26,11 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	chathandoff "github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
 	chatinspection "github.com/legrch/farol/apps/engine/modules/chat/app/services/inspection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
+	domainrecovery "github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 	inspectioncommand "github.com/legrch/farol/apps/engine/modules/chat/inbound/cli/inspection"
 	recoverynative "github.com/legrch/farol/apps/engine/modules/chat/infra/native/recovery"
 	handoffrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/handoff"
@@ -384,7 +384,7 @@ func stoppingInspection(stop string) inspectioncommand.Dependencies {
 	case "before-reply":
 		record := dependencies.Record
 		dependencies.Record = func(ctx context.Context, cmd chatinspection.RecordCommand) (*chatinspection.RecordResult, error) {
-			cmd.Acknowledge = func(store.RecoveryAcknowledgement) error { terminalEntered(); return io.ErrClosedPipe }
+			cmd.Acknowledge = func(domainrecovery.Acknowledgement) error { terminalEntered(); return io.ErrClosedPipe }
 			return record(ctx, cmd)
 		}
 	case "before-commit":

@@ -977,7 +977,7 @@ func ownerOn(s *Service, ctx context.Context, binding browser.Binding) (turn.Tur
 	return r.Binding, err
 }
 
-func createOn(s *Service, ctx context.Context, input capability.ConversationInput) (*Conversation, error) {
+func createOn(s *Service, ctx context.Context, input conversation.Input) (*Conversation, error) {
 	r, err := s.CreateConversation(ctx, CreateConversationCommand{Input: input})
 	if r == nil {
 		return nil, err
@@ -985,7 +985,7 @@ func createOn(s *Service, ctx context.Context, input capability.ConversationInpu
 	return r.Conversation, err
 }
 
-func followOn(s *Service, ctx context.Context, previous *Conversation, input capability.ConversationInput) (*Conversation, error) {
+func followOn(s *Service, ctx context.Context, previous *Conversation, input conversation.Input) (*Conversation, error) {
 	r, err := s.FollowConversation(ctx, FollowConversationCommand{Previous: previous, Input: input})
 	if r == nil {
 		return nil, err
@@ -993,7 +993,7 @@ func followOn(s *Service, ctx context.Context, previous *Conversation, input cap
 	return r.Conversation, err
 }
 
-func promoteOn(s *Service, ctx context.Context, h *Handle, input capability.ConversationInput) (*Conversation, error) {
+func promoteOn(s *Service, ctx context.Context, h *Handle, input conversation.Input) (*Conversation, error) {
 	r, err := s.PromoteConversation(ctx, PromoteConversationCommand{Admission: h, Input: input})
 	if r == nil {
 		return nil, err

@@ -193,20 +193,20 @@ func (s *owner) bound(r handoff.Record) bool {
 	b := r.Publication.Binding
 	return b.ProfileID == s.roots.ProfileID && b.ParentRoot == s.roots.Parent.Identity && b.ChatRoot == s.roots.Chat.Identity
 }
-func (s *owner) scan(ctx context.Context) (*repo.HandoffHead, int, []handoff.Record, error) {
+func (s *owner) scan(ctx context.Context) (*handoff.Head, int, []handoff.Record, error) {
 	return s.scanEach(ctx, nil)
 }
 
 // scanEach shares the exact Load/Publish fences with read-only projections.
 // The visitor sees validated records, but its output cannot be exposed until
 // the complete chain, including the first missing step's inventory, is known.
-func (s *owner) scanEach(ctx context.Context, visit func(handoff.Record) error) (*repo.HandoffHead, int, []handoff.Record, error) {
+func (s *owner) scanEach(ctx context.Context, visit func(handoff.Record) error) (*handoff.Head, int, []handoff.Record, error) {
 	return s.scanFrom(ctx, s.disk.read, visit)
 }
 
 // scanFrom is scanEach over the given step reader.
-func (s *owner) scanFrom(ctx context.Context, read func(context.Context, int) ([]byte, bool, error), visit func(handoff.Record) error) (*repo.HandoffHead, int, []handoff.Record, error) {
-	head := &repo.HandoffHead{}
+func (s *owner) scanFrom(ctx context.Context, read func(context.Context, int) ([]byte, bool, error), visit func(handoff.Record) error) (*handoff.Head, int, []handoff.Record, error) {
+	head := &handoff.Head{}
 	history := []handoff.Record{}
 	for index := 1; index <= maxSteps+1; index++ {
 		raw, present, err := read(ctx, index)
@@ -230,7 +230,7 @@ func (s *owner) scanFrom(ctx context.Context, read func(context.Context, int) ([
 		}
 		d := sha256.Sum256(raw)
 		copy := handoff.CopyRecord(r)
-		head = &repo.HandoffHead{Record: &copy, Digest: d, EmptyRetirementChain: (head.Record == nil || head.EmptyRetirementChain) && len(r.Receipt.Write.Turns) == 0}
+		head = &handoff.Head{Record: &copy, Digest: d, EmptyRetirementChain: (head.Record == nil || head.EmptyRetirementChain) && len(r.Receipt.Write.Turns) == 0}
 		// Replay checks need only these immutable identity projections. Do not
 		// retain every full retirement payload across the bounded chain scan.
 		history = append(history, handoff.Record{Stage: r.Stage, Publication: r.Publication, Consumption: r.Consumption})
@@ -268,7 +268,7 @@ func reused(history []handoff.Record, r handoff.Record) bool {
 	}
 	return false
 }
-func (r *Repository) Load(ctx context.Context) (*repo.HandoffHead, error) {
+func (r *Repository) Load(ctx context.Context) (*handoff.Head, error) {
 	if r == nil || r.owner == nil {
 		return nil, fail(Invalid, false)
 	}
@@ -283,15 +283,15 @@ func (r *Repository) Load(ctx context.Context) (*repo.HandoffHead, error) {
 }
 
 // follows reports whether r may be the step after the validated prefix.
-func (s *owner) follows(head *repo.HandoffHead, history []handoff.Record, r handoff.Record) bool {
+func (s *owner) follows(head *handoff.Head, history []handoff.Record, r handoff.Record) bool {
 	return s.bound(r) && s.roots.Rules.ValidateTransition(head.Record, head.Digest, r) == nil && (head.EmptyRetirementChain || !crossesBuild(r)) && !reused(history, r)
 }
 
 // after is the head of record r, encoded as raw, following head.
-func after(head *repo.HandoffHead, r handoff.Record, raw []byte) *repo.HandoffHead {
-	return &repo.HandoffHead{Record: &r, Digest: sha256.Sum256(raw), EmptyRetirementChain: (head.Record == nil || head.EmptyRetirementChain) && len(r.Receipt.Write.Turns) == 0}
+func after(head *handoff.Head, r handoff.Record, raw []byte) *handoff.Head {
+	return &handoff.Head{Record: &r, Digest: sha256.Sum256(raw), EmptyRetirementChain: (head.Record == nil || head.EmptyRetirementChain) && len(r.Receipt.Write.Turns) == 0}
 }
-func (r *Repository) Publish(ctx context.Context, expected [32]byte, next handoff.Record) (*repo.HandoffHead, error) {
+func (r *Repository) Publish(ctx context.Context, expected [32]byte, next handoff.Record) (*handoff.Head, error) {
 	if r == nil || r.owner == nil {
 		return nil, fail(Invalid, false)
 	}
@@ -383,7 +383,7 @@ func digested(read func(context.Context, int) ([]byte, bool, error)) (sum func()
 // commit can stay visible after a failed final sync: the caller is still told
 // UNKNOWN and never retries, and a complete matching pair proves only that the
 // host had confirmed the reply.
-func (p *preparation) Finalize(ctx context.Context) (*repo.HandoffHead, error) {
+func (p *preparation) Finalize(ctx context.Context) (*handoff.Head, error) {
 	if ctx == nil {
 		return nil, fail(Invalid, false)
 	}

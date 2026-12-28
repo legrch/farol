@@ -57,7 +57,7 @@ type terminated struct {
 	RecoveryAuthorized bool       `json:"recoveryAuthorized"`
 }
 
-func projectTerminated(buildID string, binding recovery.RecoveryProfile, v store.TerminatedProfileInspection) terminated {
+func projectTerminated(buildID string, binding recovery.RecoveryProfile, v recovery.TerminatedProfileInspection) terminated {
 	value := terminated{
 		Schema: "farol-terminated-profile-inspection/1", BuildID: buildID, ProfileID: binding.ProfileID,
 		ProfileRoot:  physical(binding.Device, binding.Inode),
@@ -105,7 +105,7 @@ func RunTerminated(d Dependencies, args []string, in io.Reader, out io.Writer, d
 	defer cancel()
 	var observed *terminated
 	calls := 0
-	_, err = d.Terminated(ctx, inspection.TerminatedQuery{Input: selected, Visit: func(v store.TerminatedProfileInspection) error {
+	_, err = d.Terminated(ctx, inspection.TerminatedQuery{Input: selected, Visit: func(v recovery.TerminatedProfileInspection) error {
 		calls++
 		if calls != 1 || ctx.Err() != nil || late(ctx, d.Now) {
 			return io.ErrUnexpectedEOF

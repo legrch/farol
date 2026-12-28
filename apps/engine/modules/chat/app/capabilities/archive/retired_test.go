@@ -6,7 +6,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/archive"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
@@ -20,7 +19,7 @@ func (v recordValidator) Validate(handoff.Record) error { return v.err }
 type retiredInput struct {
 	selection store.PreservedRecoverySelection
 	observed  store.PreservedRecoveryObservation
-	head      *repo.HandoffHead
+	head      *handoff.Head
 	retired   *capability.RecordedEmptyRetirement
 	validator capability.EmptyRecoveryRecordValidator
 }
@@ -43,7 +42,7 @@ func retiredFixture() retiredInput {
 		ACK:      &handoff.ACK{Publication: publication},
 		Terminal: &handoff.Terminal{Publication: publication, KnownACKDigest: [32]byte{4}, Kind: handoff.NormalExit, StopMode: handoff.GracefulStop, ExitCode: &exit},
 	}
-	return retiredInput{s, o, &repo.HandoffHead{Record: record, Digest: [32]byte{3}, EmptyRetirementChain: true}, &capability.RecordedEmptyRetirement{PreviousRevision: 4, Revision: 5}, recordValidator{}}
+	return retiredInput{s, o, &handoff.Head{Record: record, Digest: [32]byte{3}, EmptyRetirementChain: true}, &capability.RecordedEmptyRetirement{PreviousRevision: 4, Revision: 5}, recordValidator{}}
 }
 
 func (in retiredInput) run() (*store.PreservedRecoveryPlan, error) {

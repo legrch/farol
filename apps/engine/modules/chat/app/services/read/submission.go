@@ -8,6 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	rules "github.com/legrch/farol/apps/engine/modules/chat/domain/read"
+	domainselection "github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 )
 
@@ -21,11 +22,11 @@ type SubmitCommand struct {
 	Facts           task.Facts
 	Saved           bool
 	Confirmed       bool
-	Policy          client.ModelPolicy
-	Profiles        []client.BrowserModelProfile
-	Request         client.ModelRequest
+	Policy          domainselection.TaskPolicy
+	Profiles        []domainselection.BrowserProfile
+	Request         domainselection.ModelRequest
 	Digest          [32]byte
-	Valid           func(peer.ReadCapture) bool
+	Valid           func(rules.Capture) bool
 }
 
 // SubmitResult has the queued turn where Started: it was sent, found no free page
@@ -40,7 +41,7 @@ type SubmitResult struct {
 // Started is the turn a Send made and the model it was made for.
 type Started struct {
 	Turn    peer.ReadTurn
-	Capture peer.ReadCapture
+	Capture rules.Capture
 }
 
 // Submit judges the preview, takes the model, turns the intent into a turn and
@@ -129,7 +130,7 @@ func (s *Service) start(ctx context.Context, cmd SubmitCommand, held *preview) (
 	if err != nil {
 		return nil, rules.ErrRefused
 	}
-	capture, err := s.parts.Intents.Resolve(ctx, resolving, held.receipt, cmd.Digest, func(account string) (peer.ReadCapture, error) {
+	capture, err := s.parts.Intents.Resolve(ctx, resolving, held.receipt, cmd.Digest, func(account string) (rules.Capture, error) {
 		return s.choose(cmd, account)
 	})
 	if err != nil {
@@ -155,14 +156,14 @@ func (s *Service) start(ctx context.Context, cmd SubmitCommand, held *preview) (
 	return &Started{Turn: turn, Capture: capture}, nil
 }
 
-func (s *Service) choose(cmd SubmitCommand, account string) (peer.ReadCapture, error) {
+func (s *Service) choose(cmd SubmitCommand, account string) (rules.Capture, error) {
 	chosen, err := s.parts.Models.Resolve(cmd.Policy, cmd.Request, cmd.Profiles, account)
 	if err != nil {
-		return peer.ReadCapture{}, err
+		return rules.Capture{}, err
 	}
-	capture := peer.ReadCapture{Selection: chosen.Selection, Resolution: chosen.Resolution, Required: chosen.Required}
+	capture := rules.Capture{Selection: chosen.Selection, Resolution: chosen.Resolution, Required: chosen.Required}
 	if !cmd.Valid(capture) {
-		return peer.ReadCapture{}, rules.ErrRefused
+		return rules.Capture{}, rules.ErrRefused
 	}
 	return capture, nil
 }

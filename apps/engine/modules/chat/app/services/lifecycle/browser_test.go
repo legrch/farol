@@ -6,9 +6,9 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	domainowner "github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
@@ -353,8 +353,8 @@ func TestAnUnsentTurnEndsTogetherWithItsFrame(t *testing.T) {
 	read := func() {
 		g.reading.Store(true)
 		defer g.reading.Store(false)
-		var state capability.ConversationState
-		stateErr := c.WithConversation(ctx, func(v capability.ConversationState) error { state = v; return nil })
+		var state domainconversation.State
+		stateErr := c.WithConversation(ctx, func(v domainconversation.State) error { state = v; return nil })
 		result, resultErr := c.Result(ctx)
 		frames, framesErr := c.Events(ctx, 0)
 		if stateErr == Busy && resultErr == Busy && framesErr == Busy {

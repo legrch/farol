@@ -63,7 +63,7 @@ func sameRetained(a, b *retainedContinuation) bool {
 // the authorization of the one send are both required.
 type ContinueConversationCommand struct {
 	Witness       capability.HistoryPredecessor
-	Input         capability.ConversationInput
+	Input         conversation.Input
 	Authorization capability.SendAuthorization
 }
 

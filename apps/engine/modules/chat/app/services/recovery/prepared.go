@@ -19,7 +19,7 @@ import (
 // every held claim, between two complete rechecks.
 type InspectPreparedCommand struct {
 	Input store.PreparedEmptyInput
-	Visit func(store.PreparedEmptyInspection) error
+	Visit func(recovery.PreparedEmptyInspection) error
 }
 
 // InspectPreparedResult reports a completed inspection; the observation went
@@ -46,27 +46,27 @@ func ValidPrepared(in store.PreparedEmptyInput, validID func(string) bool, profi
 
 // PreparedObservation checks the new Chat against the prepared selection and
 // projects the private diagnostic. observer is the inspecting build.
-func PreparedObservation(in store.PreparedEmptyInput, chat recovery.RecoveryRoot, head *repo.HandoffHead, life *repo.RecoveryLifecycleInspection, result repo.RecoveryResultsObservation, files map[string]store.RecoveryFile, records capability.EmptyRecoveryRecordValidator, digests store.PreparedDigests, observer string) (store.PreparedEmptyInspection, error) {
+func PreparedObservation(in store.PreparedEmptyInput, chat recovery.RecoveryRoot, head *handoff.Head, life *recovery.LifecycleInspection, result repo.RecoveryResultsObservation, files map[string]store.RecoveryFile, records capability.EmptyRecoveryRecordValidator, digests store.PreparedDigests, observer string) (recovery.PreparedEmptyInspection, error) {
 	s := in.Original.Selection
 	root := domainjournal.Root{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}
 	expected := handoff.Binding{ProfileID: in.Original.Profile.ProfileID, BackendGeneration: s.Next.BackendGeneration, BuildID: s.BuildID, HostLifetimeID: s.HostLifetimeID, ChildLaunchID: s.ChildLaunchID, ParentRoot: s.Current.ParentRoot, ChatRoot: root}
 	if root == s.Current.ChatRoot || chat.ProfileID != expected.ProfileID || root.Device != expected.ParentRoot.Device || root.OwnerUID != expected.ParentRoot.OwnerUID || head == nil || head.Record == nil || !head.EmptyRetirementChain || head.Record.Stage != handoff.Acknowledged || head.Record.Publication.Binding != expected || head.Record.Publication.HandoffID != s.OperationID || records.Validate(*head.Record) != nil || life == nil {
-		return store.PreparedEmptyInspection{}, handoff.Refused
+		return recovery.PreparedEmptyInspection{}, handoff.Refused
 	}
 	w := head.Record.Receipt.Write
 	if life.Scope != s.Next || life.Root != root || life.WriteCount != 0 || life.TurnCount != 0 || len(life.Incarnations) != 1 || life.Incarnations[0] != s.Next.BackendGeneration || life.Retirement == nil || life.Retirement.TurnCount != 0 || life.Retirement.PreviousRevision != w.PreviousRevision || life.Retirement.Revision != w.Revision || life.SnapshotDigest != head.Record.Receipt.PublicationDigest || result.Scope != s.Next || result.Root != root || result.ResultCount != 0 || result.ClaimDigest == ([32]byte{}) || result.StorageRoot.Device != root.Device || result.StorageRoot.Inode == 0 || result.StorageRoot.OwnerUID != root.OwnerUID || result.StorageRoot == root {
-		return store.PreparedEmptyInspection{}, handoff.Refused
+		return recovery.PreparedEmptyInspection{}, handoff.Refused
 	}
 	canonical, err := digests.RecordDigest(*head.Record)
 	if err != nil || canonical != head.Digest {
-		return store.PreparedEmptyInspection{}, handoff.Refused
+		return recovery.PreparedEmptyInspection{}, handoff.Refused
 	}
 	digest, err := digests.FilesDigest(files)
 	if err != nil {
-		return store.PreparedEmptyInspection{}, handoff.Refused
+		return recovery.PreparedEmptyInspection{}, handoff.Refused
 	}
 	p := head.Record.Publication
-	return store.PreparedEmptyInspection{Schema: "farol-prepared-empty-inspection/1", ObserverBuildID: observer, ProfileID: expected.ProfileID, Publication: p, Acknowledgement: store.RecoveryAcknowledgement{HandoffID: p.HandoffID, ReceiptDigest: hex.EncodeToString(p.ReceiptDigest[:]), AckDigest: hex.EncodeToString(head.Digest[:])}, LifecycleSHA: hex.EncodeToString(life.SnapshotDigest[:]), ArchiveDigest: hex.EncodeToString(digest[:]), NewChatRoot: root}, nil
+	return recovery.PreparedEmptyInspection{Schema: "farol-prepared-empty-inspection/1", ObserverBuildID: observer, ProfileID: expected.ProfileID, Publication: p, Acknowledgement: recovery.Acknowledgement{HandoffID: p.HandoffID, ReceiptDigest: hex.EncodeToString(p.ReceiptDigest[:]), AckDigest: hex.EncodeToString(head.Digest[:])}, LifecycleSHA: hex.EncodeToString(life.SnapshotDigest[:]), ArchiveDigest: hex.EncodeToString(digest[:]), NewChatRoot: root}, nil
 }
 
 // sameFiles is reflect.DeepEqual for two archive inventories.
@@ -94,7 +94,7 @@ func (s *Service) InspectPrepared(ctx context.Context, cmd InspectPreparedComman
 	return &InspectPreparedResult{}, nil
 }
 
-func (s *Service) inspectPrepared(ctx context.Context, in store.PreparedEmptyInput, visit func(store.PreparedEmptyInspection) error) (resultErr error) {
+func (s *Service) inspectPrepared(ctx context.Context, in store.PreparedEmptyInput, visit func(recovery.PreparedEmptyInspection) error) (resultErr error) {
 	if ctx == nil || ctx.Err() != nil || visit == nil || !ValidPrepared(in, s.deps.ValidID, s.deps.Profiles) {
 		return handoff.Refused
 	}
@@ -136,8 +136,8 @@ func (s *Service) inspectPrepared(ctx context.Context, in store.PreparedEmptyInp
 			if err != nil {
 				return err
 			}
-			var baseline *repo.RecoveryLifecycleInspection
-			var observed store.PreparedEmptyInspection
+			var baseline *recovery.LifecycleInspection
+			var observed recovery.PreparedEmptyInspection
 			verify := func() error {
 				if ctx.Err() != nil {
 					return handoff.Refused

@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 )
@@ -28,7 +27,7 @@ type ClosedInspection struct {
 	// Head is the exact canonical empty record for the internal boot callback.
 	// All Turns were checked empty. This is persisted data, never origin proof.
 	// External diagnostics serialize only scalar/stage metadata.
-	Head *repo.HandoffHead `json:"-"`
+	Head *handoff.Head `json:"-"`
 }
 
 // ClosedInspectionStage contains only position, stage and exact canonical digest,
@@ -73,7 +72,7 @@ func (closedInspectionReader) close() error  { return nil }
 func (closedInspectionReader) poison() error { return fail(Unavailable, false) }
 
 type closedInspectionChain struct {
-	head   *repo.HandoffHead
+	head   *handoff.Head
 	stages []ClosedInspectionStage
 }
 
@@ -134,7 +133,7 @@ func interruptedRetirementInspectionValue(roots Roots, scope journal.Scope, chai
 		Stages: append([]ClosedInspectionStage(nil), chain.stages...), Head: copyClosedInspectionHead(h)}, nil
 }
 
-func copyClosedInspectionHead(head *repo.HandoffHead) *repo.HandoffHead {
+func copyClosedInspectionHead(head *handoff.Head) *handoff.Head {
 	if head == nil {
 		return nil
 	}

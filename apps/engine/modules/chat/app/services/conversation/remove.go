@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 )
@@ -14,7 +13,7 @@ type RemoveCommand struct{}
 
 // RemoveResult is the conversation after the record is gone.
 type RemoveResult struct {
-	client.Known
+	conversation.Known
 	// Dismissed names the shared operation this removal gave up, or none.
 	Dismissed string
 }

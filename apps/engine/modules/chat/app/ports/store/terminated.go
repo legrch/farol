@@ -2,7 +2,6 @@ package store
 
 import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 )
 
@@ -20,18 +19,4 @@ type TerminatedProfileInput struct {
 	OwnerID, ComputerID string
 	AccessDigest        [32]byte
 	Mutations           []recovery.ComputerSettledRecord
-}
-
-// TerminatedProfileInspection is metadata only, valid while the inspection's
-// claims are held. Neither a retirement receipt, an origin proof, a successor
-// nor a process-drain assertion is exposed.
-type TerminatedProfileInspection struct {
-	Scope                journal.Scope
-	Computer, Chat, Task recovery.RecoveryRoot
-	Access               recovery.ComputerAccessInspection
-	Retained             recovery.ComputerSettledInspection
-	HandoffDigest        [32]byte
-	HandoffSteps         int
-	LifecycleDigest      [32]byte
-	ResultClaimDigest    [32]byte
 }

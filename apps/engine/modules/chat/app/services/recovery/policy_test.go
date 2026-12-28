@@ -35,7 +35,7 @@ func fixture() (store.EmptyRecoverySelection, capability.EmptyRecoveryObservatio
 		panic(err)
 	}
 	s := store.EmptyRecoverySelection{OperationID: "835a913b-bc20-42c6-bf56-9b83852cde3c", Current: current, HeadDigest: [32]byte{3}, LifecycleDigest: [32]byte{4}, Next: domainjournal.Scope{ProfileID: "profile", BackendGeneration: "maintenance"}, BuildID: "current-build", HostLifetimeID: "maintenance-host", ChildLaunchID: "maintenance-child"}
-	o := capability.EmptyRecoveryObservation{Head: repo.HandoffHead{Record: &r, Digest: s.HeadDigest, EmptyRetirementChain: true}, Scope: scope, Root: chat, LifecycleDigest: s.LifecycleDigest, Incarnations: []string{"original", "failed-current"}, ResultsRoot: chat, ResultsStorageRoot: domainjournal.Root{Device: 1, Inode: 4, OwnerUID: 501}}
+	o := capability.EmptyRecoveryObservation{Head: domainhandoff.Head{Record: &r, Digest: s.HeadDigest, EmptyRetirementChain: true}, Scope: scope, Root: chat, LifecycleDigest: s.LifecycleDigest, Incarnations: []string{"original", "failed-current"}, ResultsRoot: chat, ResultsStorageRoot: domainjournal.Root{Device: 1, Inode: 4, OwnerUID: 501}}
 	return s, o
 }
 

@@ -11,8 +11,8 @@ import (
 	"context"
 
 	"connectrpc.com/connect/v2"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	service "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
+	domainselection "github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
@@ -35,9 +35,9 @@ type Mapping struct {
 	// Facts is what the owner judges a task by.
 	Facts func(*chatv1.TaskFacts) task.Facts
 	// Policy is the configured models as the model policy takes them.
-	Policy func(*chatv1.TurnModelPolicy, []*chatv1.TurnModelProfile) (client.ModelPolicy, []client.BrowserModelProfile, error)
+	Policy func(*chatv1.TurnModelPolicy, []*chatv1.TurnModelProfile) (domainselection.TaskPolicy, []domainselection.BrowserProfile, error)
 	// Started is a turn and the model it was made for, as a start answers them.
-	Started func(*chatv1.TurnHandle, client.ModelSelectionCapture) *chatv1.TurnStarted
+	Started func(*chatv1.TurnHandle, domainselection.Capture) *chatv1.TurnStarted
 }
 
 // Server holds the one owner of the read-only task.

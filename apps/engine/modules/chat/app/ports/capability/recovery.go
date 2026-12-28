@@ -5,6 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
+	domainhandoff "github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 )
@@ -14,7 +15,7 @@ import (
 // this boundary. Process closure and unrelated owner settlement belong to the
 // enclosing trusted maintenance guard, not these journal projections.
 type EmptyRecoveryObservation struct {
-	Head                            repo.HandoffHead
+	Head                            domainhandoff.Head
 	Scope                           journal.Scope
 	Root                            journal.Root
 	LifecycleDigest                 [32]byte
@@ -72,5 +73,5 @@ type ArchivePolicy interface {
 	Select(store.PreservedRecoverySelection, store.PreservedRecoveryObservation) (*store.PreservedRecoveryPlan, error)
 	// SelectRetiredEmpty plans the preservation of an already retired empty
 	// Chat, whose native chain and lifecycle must agree.
-	SelectRetiredEmpty(store.PreservedRecoverySelection, store.PreservedRecoveryObservation, *repo.HandoffHead, *RecordedEmptyRetirement, EmptyRecoveryRecordValidator) (*store.PreservedRecoveryPlan, error)
+	SelectRetiredEmpty(store.PreservedRecoverySelection, store.PreservedRecoveryObservation, *domainhandoff.Head, *RecordedEmptyRetirement, EmptyRecoveryRecordValidator) (*store.PreservedRecoveryPlan, error)
 }

@@ -11,6 +11,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	domainapproval "github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
+	domainselection "github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -245,7 +246,7 @@ func TestConversationsKeepTheirOwnCapture(t *testing.T) {
 	clocks := map[string]*clock{"first": {now: 1}, "second": {now: 2}}
 	captured := map[string]capability.CapturedModel{}
 	for _, name := range []string{"first", "second"} {
-		model, err := shared.Capture(context.Background(), capability.CaptureModelCommand{Account: account, Capture: client.ModelSelectionCapture{Selection: selection.Selection{ModelID: name}}, Observation: observation, Clock: clocks[name]})
+		model, err := shared.Capture(context.Background(), capability.CaptureModelCommand{Account: account, Capture: domainselection.Capture{Selection: selection.Selection{ModelID: name}}, Observation: observation, Clock: clocks[name]})
 		if err != nil {
 			t.Fatal(name, err)
 		}

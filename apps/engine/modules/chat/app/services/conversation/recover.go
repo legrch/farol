@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	ledgerrules "github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
@@ -17,7 +16,7 @@ type RecoverCommand struct{ FixtureOrigin string }
 // RecoverResult is what the start shows. Address is the retained address it
 // opens, empty for the home page.
 type RecoverResult struct {
-	client.Known
+	conversation.Known
 	Address string
 	// SetAside says that a record that could never be used was set aside, by
 	// this run or by one that ended before the owner was told.

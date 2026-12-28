@@ -6,6 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
@@ -19,7 +20,7 @@ var _ capability.Conversations = (*Conversations)(nil)
 // NewConversations returns the port over owner.
 func NewConversations(owner *Service) *Conversations { return &Conversations{owner: owner} }
 
-func (c *Conversations) Create(ctx context.Context, input capability.ConversationInput) (capability.LiveConversation, error) {
+func (c *Conversations) Create(ctx context.Context, input domainconversation.Input) (capability.LiveConversation, error) {
 	created, err := c.owner.CreateConversation(ctx, CreateConversationCommand{Input: input})
 	if created == nil {
 		return nil, err
@@ -27,7 +28,7 @@ func (c *Conversations) Create(ctx context.Context, input capability.Conversatio
 	return created.Conversation.Live(), err
 }
 
-func (c *Conversations) CreateAuthorized(ctx context.Context, input capability.ConversationInput, authorization capability.SendAuthorization) (capability.LiveConversation, error) {
+func (c *Conversations) CreateAuthorized(ctx context.Context, input domainconversation.Input, authorization capability.SendAuthorization) (capability.LiveConversation, error) {
 	created, err := c.owner.CreateConversationAuthorized(ctx, CreateConversationAuthorizedCommand{Input: input, Authorization: authorization})
 	if created == nil {
 		return nil, err
@@ -36,7 +37,7 @@ func (c *Conversations) CreateAuthorized(ctx context.Context, input capability.C
 }
 
 // Follow refuses a conversation that this owner did not admit.
-func (c *Conversations) Follow(ctx context.Context, previous capability.LiveConversation, input capability.ConversationInput) (capability.LiveConversation, error) {
+func (c *Conversations) Follow(ctx context.Context, previous capability.LiveConversation, input domainconversation.Input) (capability.LiveConversation, error) {
 	live, ok := previous.(Live)
 	if !ok {
 		return nil, Invalid
@@ -83,11 +84,11 @@ func (l Live) Observe(ctx context.Context, deadline uint64) error {
 	return known(busy(l.Conversation.Observe(ctx, deadline)), Unavailable, client.ErrNotHandedOut)
 }
 
-func (l Live) WithConversation(ctx context.Context, inspect func(capability.ConversationState) error) error {
+func (l Live) WithConversation(ctx context.Context, inspect func(domainconversation.State) error) error {
 	return busy(l.Conversation.WithConversation(ctx, inspect))
 }
 
-func (l Live) Result(ctx context.Context) (*capability.ConversationResult, error) {
+func (l Live) Result(ctx context.Context) (*domainconversation.Result, error) {
 	result, err := l.Conversation.Result(ctx)
 	return result, busy(err)
 }

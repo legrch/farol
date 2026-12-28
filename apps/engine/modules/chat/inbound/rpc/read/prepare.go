@@ -5,8 +5,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	service "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
+	domainread "github.com/legrch/farol/apps/engine/modules/chat/domain/read"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/clock"
@@ -34,7 +34,7 @@ func (s *Server) Prepare(ctx context.Context, in *chatv1.ReadPrepare) (*chatv1.R
 	out, err := s.reads.Prepare(ctx, service.PrepareCommand{
 		OperationID: operation, ID: in.GetOperationId(), Shown: in.GetShownId(), SessionID: in.GetSessionId(), TurnID: in.GetTurnId(),
 		Workspace: in.GetWorkspaceId(), Label: in.GetWorkspaceLabel(), Path: in.GetRelativePath(), Facts: s.mapping.Facts(in.GetFacts()), Digest: hex.EncodeToString(digest[:]),
-		Publication: peer.ReadPublication{Fence: p.GetFence(), StoreRevision: p.GetStoreRevision(), SettingsRevision: p.GetSettingsRevision(),
+		Publication: domainread.Publication{Fence: p.GetFence(), StoreRevision: p.GetStoreRevision(), SettingsRevision: p.GetSettingsRevision(),
 			Generation: p.GetGeneration(), ApprovalDigest: p.GetApprovalDigest(), PublishOperationID: p.GetPublishOperationId()},
 	})
 	if err != nil {

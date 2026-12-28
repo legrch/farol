@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 )
 
@@ -52,27 +51,6 @@ type PreparedEmptyInput struct {
 	Original      EmptyRecoveryInput
 	PendingSHA    [32]byte
 	OriginalSteps int
-}
-
-// RecoveryAcknowledgement formats a canonical acknowledgement head: the values
-// of the desktop wire's retirement acknowledgement.
-type RecoveryAcknowledgement struct {
-	HandoffID     string
-	ReceiptDigest string
-	AckDigest     string
-}
-
-// PreparedEmptyInspection is the private diagnostic of one prepared empty
-// recovery. Acknowledgement formats the current canonical ACK head only.
-type PreparedEmptyInspection struct {
-	Schema          string
-	ObserverBuildID string
-	ProfileID       string
-	Publication     handoff.Publication
-	Acknowledgement RecoveryAcknowledgement
-	LifecycleSHA    string
-	ArchiveDigest   string
-	NewChatRoot     journal.Root
 }
 
 // RecoveryFile is the exact identity of one preserved entry.

@@ -3,7 +3,7 @@ package task
 import (
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 )
@@ -20,7 +20,7 @@ func granted(t *testing.T) (*Service, *effects) {
 
 func ended() FinishCommand {
 	address := "https://chatgpt.com/c/one"
-	return FinishCommand{ID: one, State: operation.Completed, Deltas: 3, Characters: 42, Page: &client.Shown{Routed: true, Address: &address}}
+	return FinishCommand{ID: one, State: operation.Completed, Deltas: 3, Characters: 42, Page: &domainconversation.Shown{Routed: true, Address: &address}}
 }
 
 func TestAFinishedTaskIsKeptOnceAfterItsCopiesWent(t *testing.T) {

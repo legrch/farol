@@ -471,7 +471,7 @@ func (j *nativeReadRetirementJournal) Retire(_ context.Context, write journal.Re
 
 type nativeReadHandoffStore struct {
 	guard     sync.Mutex
-	head      repo.HandoffHead
+	head      handoff.Head
 	publishes int
 }
 
@@ -500,15 +500,15 @@ func (s *nativeReadHandoffStore) Digest(record handoff.Record) ([32]byte, error)
 	return sha256.Sum256(raw), err
 }
 
-func (s *nativeReadHandoffStore) Load(context.Context) (*repo.HandoffHead, error) {
+func (s *nativeReadHandoffStore) Load(context.Context) (*handoff.Head, error) {
 	if s.head.Record == nil {
-		return &repo.HandoffHead{}, nil
+		return &handoff.Head{}, nil
 	}
 	record := handoff.CopyRecord(*s.head.Record)
-	return &repo.HandoffHead{Record: &record, Digest: s.head.Digest, EmptyRetirementChain: s.head.EmptyRetirementChain}, nil
+	return &handoff.Head{Record: &record, Digest: s.head.Digest, EmptyRetirementChain: s.head.EmptyRetirementChain}, nil
 }
 
-func (s *nativeReadHandoffStore) Publish(ctx context.Context, expected [32]byte, record handoff.Record) (*repo.HandoffHead, error) {
+func (s *nativeReadHandoffStore) Publish(ctx context.Context, expected [32]byte, record handoff.Record) (*handoff.Head, error) {
 	if ctx.Err() != nil || expected != s.head.Digest {
 		return nil, chathandoff.Refused
 	}
@@ -521,7 +521,7 @@ func (s *nativeReadHandoffStore) Publish(ctx context.Context, expected [32]byte,
 	}
 	copy := handoff.CopyRecord(record)
 	emptyChain := (s.head.Record == nil || s.head.EmptyRetirementChain) && len(record.Receipt.Write.Turns) == 0
-	s.head = repo.HandoffHead{Record: &copy, Digest: digest, EmptyRetirementChain: emptyChain}
+	s.head = handoff.Head{Record: &copy, Digest: digest, EmptyRetirementChain: emptyChain}
 	s.publishes++
 	return s.Load(ctx)
 }

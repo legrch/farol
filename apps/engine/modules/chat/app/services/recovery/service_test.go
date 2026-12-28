@@ -106,7 +106,7 @@ type claim struct {
 func (c claim) Verify() error { return c.h.record(c.name + " verify") }
 func (c claim) Close() error  { return c.h.record(c.name + " close") }
 func (c claim) handoff() (repo.RecoveryHandoffObservation, error) {
-	return repo.RecoveryHandoffObservation{Head: &repo.HandoffHead{}, Steps: 2}, nil
+	return repo.RecoveryHandoffObservation{Head: &handoff.Head{}, Steps: 2}, nil
 }
 
 type handoffClaim struct{ claim }
@@ -127,7 +127,7 @@ func (c resultsClaim) Observation() (repo.RecoveryResultsObservation, error) {
 
 type acknowledgedClaim struct{ claim }
 
-func (c acknowledgedClaim) Observation() *repo.HandoffHead { return nil }
+func (c acknowledgedClaim) Observation() *handoff.Head { return nil }
 
 func (h *harness) Handoff(context.Context, recovery.RecoveryProfile, recovery.RecoveryRoot, domainjournal.Scope, bool) (repo.RecoveryHandoffClaim, error) {
 	if err := h.record("handoff"); err != nil {
@@ -153,7 +153,7 @@ func (h *harness) Acknowledged(context.Context, recovery.RecoveryProfile, recove
 	}
 	return acknowledgedClaim{claim{h, "acknowledged"}}, nil
 }
-func (h *harness) Inspect(context.Context, recovery.RecoveryRoot) (*repo.RecoveryLifecycleInspection, error) {
+func (h *harness) Inspect(context.Context, recovery.RecoveryRoot) (*recovery.LifecycleInspection, error) {
 	return nil, h.record("lifecycle inspect")
 }
 

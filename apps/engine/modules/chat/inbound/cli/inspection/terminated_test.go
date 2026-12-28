@@ -44,7 +44,7 @@ func selection(t *testing.T) ([]string, []byte, store.TerminatedProfileInput) {
 }
 
 // terminatedWith returns the dependencies whose Terminated runs inspect.
-func terminatedWith(inspect func(context.Context, store.TerminatedProfileInput, func(store.TerminatedProfileInspection) error) error) Dependencies {
+func terminatedWith(inspect func(context.Context, store.TerminatedProfileInput, func(recovery.TerminatedProfileInspection) error) error) Dependencies {
 	d := dependencies()
 	if inspect != nil {
 		d.Terminated = func(ctx context.Context, q inspection.TerminatedQuery) (*inspection.TerminatedResult, error) {
@@ -101,7 +101,7 @@ func (readFailure) Read([]byte) (int, error) { return 0, io.ErrUnexpectedEOF }
 
 func TestTerminatedInvalidBeforeNativeIO(t *testing.T) {
 	args, valid, _ := selection(t)
-	refuse := func(context.Context, store.TerminatedProfileInput, func(store.TerminatedProfileInspection) error) error {
+	refuse := func(context.Context, store.TerminatedProfileInput, func(recovery.TerminatedProfileInspection) error) error {
 		t.Fatal("invalid selection reached native")
 		return nil
 	}
@@ -152,7 +152,7 @@ func TestTerminatedInvalidBeforeNativeIO(t *testing.T) {
 			raw := withMalformedDigest(t, string(valid), key, d, variant)
 			var out, diagnostic bytes.Buffer
 			reached := false
-			code := RunTerminated(terminatedWith(func(context.Context, store.TerminatedProfileInput, func(store.TerminatedProfileInspection) error) error {
+			code := RunTerminated(terminatedWith(func(context.Context, store.TerminatedProfileInput, func(recovery.TerminatedProfileInspection) error) error {
 				reached = true
 				return nil
 			}), args, strings.NewReader(raw), &out, &diagnostic)
@@ -176,7 +176,7 @@ func TestTerminatedKnownCompletionBeforeDisclosure(t *testing.T) {
 				sink.answer = func(p []byte) (int, error) { return len(p) - 1, nil }
 			}
 			completed := false
-			code := RunTerminated(terminatedWith(func(ctx context.Context, got store.TerminatedProfileInput, visit func(store.TerminatedProfileInspection) error) error {
+			code := RunTerminated(terminatedWith(func(ctx context.Context, got store.TerminatedProfileInput, visit func(recovery.TerminatedProfileInspection) error) error {
 				if !reflect.DeepEqual(got, selected) {
 					t.Fatal("original selection changed")
 				}
@@ -188,7 +188,7 @@ func TestTerminatedKnownCompletionBeforeDisclosure(t *testing.T) {
 					return errors.New("synthetic refusal")
 				}
 				if kind != "missing-visitor" {
-					v := store.TerminatedProfileInspection{Scope: journal.Scope{ProfileID: selected.Profile.ProfileID, BackendGeneration: selected.Publication.Binding.BackendGeneration}, HandoffSteps: 3, HandoffDigest: [32]byte{1}, LifecycleDigest: [32]byte{2}, ResultClaimDigest: [32]byte{3}}
+					v := recovery.TerminatedProfileInspection{Scope: journal.Scope{ProfileID: selected.Profile.ProfileID, BackendGeneration: selected.Publication.Binding.BackendGeneration}, HandoffSteps: 3, HandoffDigest: [32]byte{1}, LifecycleDigest: [32]byte{2}, ResultClaimDigest: [32]byte{3}}
 					if err := visit(v); err != nil {
 						return err
 					}
@@ -225,8 +225,8 @@ func TestTerminatedKnownCompletionBeforeDisclosure(t *testing.T) {
 
 // observation is a fully populated visitor value and the exact line the
 // command writes for it under selected.
-func observation(selected store.TerminatedProfileInput) (store.TerminatedProfileInspection, string) {
-	v := store.TerminatedProfileInspection{Scope: journal.Scope{ProfileID: selected.Profile.ProfileID, BackendGeneration: "generation"},
+func observation(selected store.TerminatedProfileInput) (recovery.TerminatedProfileInspection, string) {
+	v := recovery.TerminatedProfileInspection{Scope: journal.Scope{ProfileID: selected.Profile.ProfileID, BackendGeneration: "generation"},
 		Computer: recovery.RecoveryRoot{Path: "/private/computer", Device: 21, Inode: 22}, Chat: recovery.RecoveryRoot{Path: "/private/chat", Device: 23, Inode: 24}, Task: recovery.RecoveryRoot{Path: "/private/task", Device: 25, Inode: 26},
 		Access: recovery.ComputerAccessInspection{Digest: [32]byte{0xaa}}, HandoffDigest: [32]byte{0xbb}, HandoffSteps: 7, LifecycleDigest: [32]byte{0xcc}, ResultClaimDigest: [32]byte{0xdd}}
 	v.Retained.Retained = [2]recovery.ComputerRetainedRecord{{Key: "first.json", SHA256: "11"}, {Key: "second.json", SHA256: "22"}}
@@ -265,7 +265,7 @@ func TestTerminatedOutputBoundaries(t *testing.T) {
 				var diagnostics bytes.Buffer
 				started := time.Now()
 				var visited error
-				code := RunTerminated(terminatedWith(func(ctx context.Context, _ store.TerminatedProfileInput, visit func(store.TerminatedProfileInspection) error) error {
+				code := RunTerminated(terminatedWith(func(ctx context.Context, _ store.TerminatedProfileInput, visit func(recovery.TerminatedProfileInspection) error) error {
 					if deadline, ok := ctx.Deadline(); !ok || !deadline.Equal(started.Add(5*time.Second)) {
 						t.Errorf("deadline %v, want %v", deadline, started.Add(5*time.Second))
 					}
@@ -320,7 +320,7 @@ func TestTerminatedRefusesAnObservationPastTheDeadlineOnTheClock(t *testing.T) {
 			started := time.Now()
 			now := started
 			var visited error
-			d := terminatedWith(func(ctx context.Context, _ store.TerminatedProfileInput, visit func(store.TerminatedProfileInspection) error) error {
+			d := terminatedWith(func(ctx context.Context, _ store.TerminatedProfileInput, visit func(recovery.TerminatedProfileInspection) error) error {
 				if kind == "before-visitor" {
 					now = started.Add(TerminatedTimeout)
 				}
@@ -397,7 +397,7 @@ func TestTerminatedAbsentSelectionFields(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			var out, diagnostics bytes.Buffer
 			reached := false
-			code := RunTerminated(terminatedWith(func(context.Context, store.TerminatedProfileInput, func(store.TerminatedProfileInspection) error) error {
+			code := RunTerminated(terminatedWith(func(context.Context, store.TerminatedProfileInput, func(recovery.TerminatedProfileInspection) error) error {
 				reached = true
 				return errors.New("synthetic refusal")
 			}), args, strings.NewReader(without(t, c.remove)), &out, &diagnostics)

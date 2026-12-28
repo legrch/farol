@@ -8,6 +8,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	service "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
+	domainread "github.com/legrch/farol/apps/engine/modules/chat/domain/read"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -20,8 +21,8 @@ func sending() wire.ChatReadonlySubmit {
 		Policy:   wire.ChatModelPolicy{DefaultHarness: "h", Harnesses: []wire.ChatHarnessPolicy{{Name: "h", DefaultModel: "alias", Models: []wire.ChatConfiguredModel{{Alias: "alias", Model: "m"}}}}}}
 }
 
-func captured() peer.ReadCapture {
-	return peer.ReadCapture{Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: key, ModelID: "m", Effort: "high", Mode: "standard"},
+func captured() domainread.Capture {
+	return domainread.Capture{Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: key, ModelID: "m", Effort: "high", Mode: "standard"},
 		Resolution: selection.ModelResolution{ConfigSHA256: strings.Repeat("c", 64)}}
 }
 

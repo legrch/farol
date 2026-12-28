@@ -7,6 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
+	domainselection "github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 )
 
 var (
@@ -21,7 +22,7 @@ var (
 type Model struct {
 	owner       *Capability
 	clock       client.AccountClock
-	capture     client.ModelSelectionCapture
+	capture     domainselection.Capture
 	approval    client.AccountApproval
 	observation approval.AccountObservation
 	original    client.BrowserModel

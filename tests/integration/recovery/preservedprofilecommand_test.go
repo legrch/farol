@@ -11,7 +11,6 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/archive"
 	chatcapability "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
 	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
@@ -143,7 +142,7 @@ func preparePreservedProfileRecovery(ctx context.Context, in preservedProfileIns
 	return wire.CoreRetirementAcknowledged{HandoffId: a.HandoffID, ReceiptDigest: a.ReceiptDigest, AckDigest: a.AckDigest}, nil
 }
 
-func selectPreservedProfilePlan(s store.PreservedRecoverySelection, o store.PreservedRecoveryObservation, head *repo.HandoffHead, retired *chatcapability.RecordedEmptyRetirement) (*store.PreservedRecoveryPlan, error) {
+func selectPreservedProfilePlan(s store.PreservedRecoverySelection, o store.PreservedRecoveryObservation, head *domainhandoff.Head, retired *chatcapability.RecordedEmptyRetirement) (*store.PreservedRecoveryPlan, error) {
 	return preservation.Select(s, o, head, retired, handoff.RecordValidator{}, recovery.Planner{}, archive.New())
 }
 

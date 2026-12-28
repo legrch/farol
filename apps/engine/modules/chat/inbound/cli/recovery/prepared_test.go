@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/recovery"
 	domainrecovery "github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 )
@@ -55,7 +54,7 @@ func TestInspectPreparedRefusesBeforeTheDeadline(t *testing.T) {
 
 func TestInspectPreparedWritesOnlyAfterEveryClaimClosed(t *testing.T) {
 	now := time.Now()
-	observed := store.PreparedEmptyInspection{Schema: "farol-prepared-empty-inspection/1", ObserverBuildID: build, ProfileID: "p1"}
+	observed := domainrecovery.PreparedEmptyInspection{Schema: "farol-prepared-empty-inspection/1", ObserverBuildID: build, ProfileID: "p1"}
 	var out bytes.Buffer
 	d := Dependencies{BuildID: build, Now: func() time.Time { return now }, InspectPrepared: func(ctx context.Context, cmd recovery.InspectPreparedCommand) (*recovery.InspectPreparedResult, error) {
 		if deadline, ok := ctx.Deadline(); !ok || !deadline.Equal(now.Add(Timeout)) {
@@ -79,7 +78,7 @@ func TestInspectPreparedWritesOnlyAfterEveryClaimClosed(t *testing.T) {
 }
 
 func TestInspectPreparedMapsRefusalsAndDeliveryFailures(t *testing.T) {
-	observed := store.PreparedEmptyInspection{Schema: "farol-prepared-empty-inspection/1"}
+	observed := domainrecovery.PreparedEmptyInspection{Schema: "farol-prepared-empty-inspection/1"}
 	visit := func(_ context.Context, cmd recovery.InspectPreparedCommand) (*recovery.InspectPreparedResult, error) {
 		return &recovery.InspectPreparedResult{}, cmd.Visit(observed)
 	}

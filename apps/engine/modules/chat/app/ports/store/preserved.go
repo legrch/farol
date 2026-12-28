@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 )
 
@@ -24,9 +23,9 @@ type PreservedRecoveryInspection struct {
 	Plan                 PreservedRecoveryPlan
 	Computer, Chat, Task recovery.RecoveryRoot
 	Access               recovery.ComputerAccessInspection
-	Handoff              repo.PreservedHandoffObservation
-	Lifecycle            repo.PreservedLifecycleObservation
-	Results              repo.PreservedResultsObservation
+	Handoff              recovery.PreservedHandoffObservation
+	Lifecycle            recovery.PreservedLifecycleObservation
+	Results              recovery.PreservedResultsObservation
 	Mutations            *recovery.ComputerOwnerInspection
 	EmptyMutations       *recovery.ComputerEmptyInspection
 }

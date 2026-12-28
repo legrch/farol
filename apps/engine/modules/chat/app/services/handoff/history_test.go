@@ -576,14 +576,14 @@ func TestHistoryLatestInvalidCIDOrCurrentScopeDoesNoIO(t *testing.T) {
 func TestComposeHistorySelectsTheReaderAndStopsAtTheFirstFailure(t *testing.T) {
 	for name, c := range map[string]struct {
 		retiring, fresh bool
-		mode            repo.StoreMode
+		mode            handoff.StoreMode
 		steps           []string
 	}{
-		"no-history":      {mode: repo.StoreCreate},
-		"no-history-open": {mode: repo.StoreOpen},
-		"provisioning":    {retiring: true, mode: repo.StoreCreate, steps: []string{"authority", "empty", "archive"}},
-		"successor":       {retiring: true, mode: repo.StoreOpen, steps: []string{"authority", "recorded", "archive"}},
-		"fresh":           {fresh: true, mode: repo.StoreOpen, steps: []string{"authority", "empty", "archive"}},
+		"no-history":      {mode: handoff.StoreCreate},
+		"no-history-open": {mode: handoff.StoreOpen},
+		"provisioning":    {retiring: true, mode: handoff.StoreCreate, steps: []string{"authority", "empty", "archive"}},
+		"successor":       {retiring: true, mode: handoff.StoreOpen, steps: []string{"authority", "recorded", "archive"}},
+		"fresh":           {fresh: true, mode: handoff.StoreOpen, steps: []string{"authority", "empty", "archive"}},
 	} {
 		for failed := 0; failed <= len(c.steps); failed++ {
 			var steps []string

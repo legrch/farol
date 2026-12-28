@@ -8,13 +8,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	admissionsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/admission"
 	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
+	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/codec"
@@ -496,7 +496,7 @@ func prepareOn(s *app.Service, ctx context.Context, deadline uint64) (*browser.B
 	return &r.Binding, err
 }
 
-func createOn(s *app.Service, ctx context.Context, input capability.ConversationInput) (*app.Conversation, error) {
+func createOn(s *app.Service, ctx context.Context, input domainconversation.Input) (*app.Conversation, error) {
 	r, err := s.CreateConversation(ctx, app.CreateConversationCommand{Input: input})
 	if r == nil {
 		return nil, err
@@ -504,7 +504,7 @@ func createOn(s *app.Service, ctx context.Context, input capability.Conversation
 	return r.Conversation, err
 }
 
-func followOn(s *app.Service, ctx context.Context, previous *app.Conversation, input capability.ConversationInput) (*app.Conversation, error) {
+func followOn(s *app.Service, ctx context.Context, previous *app.Conversation, input domainconversation.Input) (*app.Conversation, error) {
 	r, err := s.FollowConversation(ctx, app.FollowConversationCommand{Previous: previous, Input: input})
 	if r == nil {
 		return nil, err
@@ -512,7 +512,7 @@ func followOn(s *app.Service, ctx context.Context, previous *app.Conversation, i
 	return r.Conversation, err
 }
 
-func promoteOn(s *app.Service, ctx context.Context, h *app.Handle, input capability.ConversationInput) (*app.Conversation, error) {
+func promoteOn(s *app.Service, ctx context.Context, h *app.Handle, input domainconversation.Input) (*app.Conversation, error) {
 	r, err := s.PromoteConversation(ctx, app.PromoteConversationCommand{Admission: h, Input: input})
 	if r == nil {
 		return nil, err

@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
+	domainread "github.com/legrch/farol/apps/engine/modules/chat/domain/read"
 )
 
 // ReadReceipt names one read intent that Computer admitted, exactly as it was
@@ -14,16 +14,10 @@ type ReadReceipt struct {
 	OperationID, StoreRevision                                               string
 }
 
-// ReadPublication is the publication of the approved folders that one admission
-// uses up.
-type ReadPublication struct {
-	Fence, StoreRevision, SettingsRevision, Generation, ApprovalDigest, PublishOperationID string
-}
-
 // ReadAdmission asks for the intent of one preview over one folder.
 type ReadAdmission struct {
 	OperationID                          string
-	Publication                          ReadPublication
+	Publication                          domainread.Publication
 	SessionID, TaskID, TurnID, Workspace string
 	Digest                               string
 }
@@ -32,13 +26,6 @@ type ReadAdmission struct {
 type ReadFile struct {
 	Text  string
 	Bytes uint64
-}
-
-// ReadCapture is the one resolved model of a preview.
-type ReadCapture struct {
-	Selection  selection.Selection
-	Resolution selection.ModelResolution
-	Required   selection.RequiredControls
 }
 
 // ReadTurn is the queued turn of a promoted preview. It is not sent.
@@ -64,8 +51,8 @@ type ReadIntents interface {
 	Read(ctx context.Context, receipt ReadReceipt, workspace, path string) (ReadFile, error)
 	Approve(ctx context.Context, operation string, receipt ReadReceipt, principal string, seen approval.AccountObservation) error
 	// Resolve asks choose at most once, for the approved account.
-	Resolve(ctx context.Context, operation string, receipt ReadReceipt, digest [32]byte, choose func(account string) (ReadCapture, error)) (ReadCapture, error)
+	Resolve(ctx context.Context, operation string, receipt ReadReceipt, digest [32]byte, choose func(account string) (domainread.Capture, error)) (domainread.Capture, error)
 	// Promote reports busy where Chat's writer held it off and nothing changed.
-	Promote(ctx context.Context, operation string, receipt ReadReceipt, capture ReadCapture, prompt string) (turn ReadTurn, busy bool, err error)
+	Promote(ctx context.Context, operation string, receipt ReadReceipt, capture domainread.Capture, prompt string) (turn ReadTurn, busy bool, err error)
 	Withdraw(ctx context.Context, operation string, receipt ReadReceipt) error
 }

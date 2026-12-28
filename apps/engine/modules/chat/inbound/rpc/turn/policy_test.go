@@ -5,13 +5,12 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
-func mappedPolicy(t *testing.T, policy wire.ChatModelPolicy, profiles []wire.ChatBrowserModelProfile) (client.ModelPolicy, []client.BrowserModelProfile, error) {
+func mappedPolicy(t *testing.T, policy wire.ChatModelPolicy, profiles []wire.ChatBrowserModelProfile) (selection.TaskPolicy, []selection.BrowserProfile, error) {
 	t.Helper()
 	in := &chatv1.TurnStart{}
 	if err := contract(map[string]any{"policy": policy, "profiles": profiles}, in); err != nil {
@@ -107,9 +106,9 @@ func TestChatModelPolicyKeepsEveryMappedValue(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantPolicy := client.ModelPolicy{DefaultHarness: "harness", Harnesses: map[string]client.ModelHarnessPolicy{"harness": {DefaultModel: "alias", Models: map[string]client.ConfiguredModel{"alias": {Model: "runtime", DefaultEffort: &effort}}}}}
-	wantProfiles := []client.BrowserModelProfile{{ID: "id", Executor: "executor", RuntimeModel: "runtime", ModelID: "canonical", DefaultEffort: "default", Mode: "mode",
-		Efforts: []client.BrowserModelEffort{{Requested: "requested", Resolved: "resolved"}}, Required: selection.RequiredControls{Model: true, Mode: true}}}
+	wantPolicy := selection.TaskPolicy{DefaultHarness: "harness", Harnesses: map[string]selection.TaskHarness{"harness": {DefaultModel: "alias", Models: map[string]selection.TaskModel{"alias": {Model: "runtime", DefaultEffort: &effort}}}}}
+	wantProfiles := []selection.BrowserProfile{{ID: "id", Executor: "executor", RuntimeModel: "runtime", ModelID: "canonical", DefaultEffort: "default", Mode: "mode",
+		Efforts: []selection.BrowserEffort{{Requested: "requested", Resolved: "resolved"}}, Required: selection.RequiredControls{Model: true, Mode: true}}}
 	if !reflect.DeepEqual(gotPolicy, wantPolicy) || !reflect.DeepEqual(gotProfiles, wantProfiles) {
 		t.Fatalf("%+v %+v", gotPolicy, gotProfiles)
 	}

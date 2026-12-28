@@ -7,6 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
+	domainselection "github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -16,9 +17,9 @@ import (
 // validated the operation ID.
 type StartCommand struct {
 	OperationID, SessionID, Prompt string
-	Policy                         client.ModelPolicy
-	Request                        client.ModelRequest
-	Profiles                       []client.BrowserModelProfile
+	Policy                         domainselection.TaskPolicy
+	Request                        domainselection.ModelRequest
+	Profiles                       []domainselection.BrowserProfile
 	Observation                    approval.AccountObservation
 }
 
@@ -26,7 +27,7 @@ type StartCommand struct {
 type StartResult struct {
 	Handle  string
 	Binding turn.TurnBinding
-	Capture client.ModelSelectionCapture
+	Capture domainselection.Capture
 }
 
 // Refusal is a start that is known to have admitted nothing. Every other error of
@@ -88,7 +89,7 @@ func (s *Service) Start(ctx context.Context, cmd StartCommand) (*StartResult, er
 // approve mints the approval of the observed account and captures the model under
 // it. A failure to open the owner or to mint an ID, and one of the approval that
 // has no code of its own, stay unclassified.
-func (s *Service) approve(ctx context.Context, cmd StartCommand, capture client.ModelSelectionCapture) (*approved, error) {
+func (s *Service) approve(ctx context.Context, cmd StartCommand, capture domainselection.Capture) (*approved, error) {
 	scope := client.AccountScope{ProfileID: s.parts.ProfileID, BackendGeneration: s.parts.BackendGeneration, OwnerID: s.parts.OwnerID, SessionID: cmd.SessionID}
 	owner, err := s.parts.Owners.Open(scope, s.parts.Clock)
 	if err != nil {

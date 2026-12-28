@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/recovery"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
+	domainrecovery "github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 )
 
 const installedRoot = "/private/tmp/io.github.legrch.farol/farol-state/go-core"
@@ -74,7 +74,7 @@ func runPublication(t *testing.T, prepared handoff.Publication, stdin string, ou
 		if hostErr != nil || host != prepared {
 			return nil, errors.Join(handoff.Unknown, hostErr)
 		}
-		return &recovery.PrepareResult{Acknowledgement: store.RecoveryAcknowledgement{HandoffID: "handoff", ReceiptDigest: "07", AckDigest: "09"}}, nil
+		return &recovery.PrepareResult{Acknowledgement: domainrecovery.Acknowledgement{HandoffID: "handoff", ReceiptDigest: "07", AckDigest: "09"}}, nil
 	}}
 	code = RunPrepare(d, flags(devRoot), in, out, &diag, false)
 	return code, diag.String(), host, hostErr

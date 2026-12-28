@@ -15,6 +15,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
+	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	domainowner "github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
@@ -25,7 +26,7 @@ import (
 type memoryStore struct {
 	guard  sync.Mutex
 	fenced bool
-	head   repo.HandoffHead
+	head   handoff.Head
 	fault  string
 	calls  int
 	// finalized counts completions of prepared steps.
@@ -44,7 +45,7 @@ func (*memoryStore) HistoryTail(context.Context, repo.HistoryAnchor, string, str
 	return nil, Refused
 }
 
-func (m *memoryStore) Load(context.Context) (*repo.HandoffHead, error) {
+func (m *memoryStore) Load(context.Context) (*handoff.Head, error) {
 	if m.inside != nil && *m.inside {
 		panic("IO inside origin callback")
 	}
@@ -52,12 +53,12 @@ func (m *memoryStore) Load(context.Context) (*repo.HandoffHead, error) {
 		return nil, Unknown
 	}
 	if m.head.Record == nil {
-		return &repo.HandoffHead{}, nil
+		return &handoff.Head{}, nil
 	}
 	r := handoff.CopyRecord(*m.head.Record)
-	return &repo.HandoffHead{Record: &r, Digest: m.head.Digest, EmptyRetirementChain: m.head.EmptyRetirementChain}, nil
+	return &handoff.Head{Record: &r, Digest: m.head.Digest, EmptyRetirementChain: m.head.EmptyRetirementChain}, nil
 }
-func (m *memoryStore) Publish(ctx context.Context, expected [32]byte, r handoff.Record) (*repo.HandoffHead, error) {
+func (m *memoryStore) Publish(ctx context.Context, expected [32]byte, r handoff.Record) (*handoff.Head, error) {
 	if m.inside != nil && *m.inside {
 		panic("IO inside origin callback")
 	}
@@ -72,25 +73,25 @@ func (m *memoryStore) Publish(ctx context.Context, expected [32]byte, r handoff.
 }
 
 // commit makes r the head and answers with the configured reply fault.
-func (m *memoryStore) commit(ctx context.Context, r handoff.Record) (*repo.HandoffHead, error) {
+func (m *memoryStore) commit(ctx context.Context, r handoff.Record) (*handoff.Head, error) {
 	digest, _ := Digest(r)
 	r = handoff.CopyRecord(r)
 	emptyChain := (m.head.Record == nil || m.head.EmptyRetirementChain) && len(r.Receipt.Write.Turns) == 0
-	m.head = repo.HandoffHead{Record: &r, Digest: digest, EmptyRetirementChain: emptyChain}
+	m.head = handoff.Head{Record: &r, Digest: digest, EmptyRetirementChain: emptyChain}
 	switch m.fault {
 	case "error":
 		return nil, errors.New("lost publication")
 	case "nil":
 		return nil, nil
 	case "digest":
-		return &repo.HandoffHead{Record: &r, Digest: [32]byte{}}, nil
+		return &handoff.Head{Record: &r, Digest: [32]byte{}}, nil
 	case "crossed-digest":
-		return &repo.HandoffHead{Record: &r, Digest: [32]byte{5}}, nil
+		return &handoff.Head{Record: &r, Digest: [32]byte{5}}, nil
 	case "record":
 		r.Origin = ""
-		return &repo.HandoffHead{Record: &r, Digest: digest}, nil
+		return &handoff.Head{Record: &r, Digest: digest}, nil
 	case "prefix":
-		return &repo.HandoffHead{Record: &r, Digest: digest, EmptyRetirementChain: !emptyChain}, nil
+		return &handoff.Head{Record: &r, Digest: digest, EmptyRetirementChain: !emptyChain}, nil
 	case "cancel":
 		if cancel, ok := ctx.Value(cancelKey{}).(context.CancelFunc); ok {
 			cancel()
@@ -132,7 +133,7 @@ type memoryStep struct {
 	record   handoff.Record
 }
 
-func (p *memoryStep) Finalize(ctx context.Context) (*repo.HandoffHead, error) {
+func (p *memoryStep) Finalize(ctx context.Context) (*handoff.Head, error) {
 	p.store.finalized++
 	if p.expected != p.store.head.Digest {
 		return nil, Refused
@@ -1234,7 +1235,7 @@ func prepareOn(s *lifecycle.Service, ctx context.Context, deadline uint64) (*bro
 	return &r.Binding, err
 }
 
-func createOn(s *lifecycle.Service, ctx context.Context, input capability.ConversationInput) (*lifecycle.Conversation, error) {
+func createOn(s *lifecycle.Service, ctx context.Context, input domainconversation.Input) (*lifecycle.Conversation, error) {
 	r, err := s.CreateConversation(ctx, lifecycle.CreateConversationCommand{Input: input})
 	if r == nil {
 		return nil, err
@@ -1242,7 +1243,7 @@ func createOn(s *lifecycle.Service, ctx context.Context, input capability.Conver
 	return r.Conversation, err
 }
 
-func followOn(s *lifecycle.Service, ctx context.Context, previous *lifecycle.Conversation, input capability.ConversationInput) (*lifecycle.Conversation, error) {
+func followOn(s *lifecycle.Service, ctx context.Context, previous *lifecycle.Conversation, input domainconversation.Input) (*lifecycle.Conversation, error) {
 	r, err := s.FollowConversation(ctx, lifecycle.FollowConversationCommand{Previous: previous, Input: input})
 	if r == nil {
 		return nil, err

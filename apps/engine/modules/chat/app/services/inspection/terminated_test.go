@@ -32,7 +32,7 @@ func terminatedFixture(ancestor bool) (store.TerminatedProfileInput, *harness) {
 	}
 	return in, &harness{
 		h: repo.TerminatedHandoffObservation{Scope: w.Scope, ParentRoot: parent, ChatRoot: root, Publication: p, HeadStage: record.Stage, HeadDigest: [32]byte{6}, Steps: steps,
-			Head: &repo.HandoffHead{Record: &record, Digest: [32]byte{6}, EmptyRetirementChain: true}},
+			Head: &handoff.Head{Record: &record, Digest: [32]byte{6}, EmptyRetirementChain: true}},
 		l: repo.RecoveryLifecycleObservation{Scope: w.Scope, Root: root, SnapshotDigest: p.ReceiptDigest, Revision: 1, Incarnations: incarnations, Retirement: &w},
 		r: repo.RecoveryResultsObservation{Scope: w.Scope, Root: root, StorageRoot: journal.Root{Device: root.Device, Inode: 14, OwnerUID: root.OwnerUID}, ClaimDigest: [32]byte{7}},
 	}
@@ -53,7 +53,7 @@ func events(parts ...[]string) []string {
 }
 
 func TestTerminatedHoldsEveryClaimAcrossTwoRechecks(t *testing.T) {
-	if _, ok := any(store.TerminatedProfileInspection{}).(repo.CleanRetirement); ok {
+	if _, ok := any(recovery.TerminatedProfileInspection{}).(repo.CleanRetirement); ok {
 		t.Fatal("storage observation grants original retirement proof")
 	}
 	for _, ancestor := range []bool{false, true} {
@@ -61,8 +61,8 @@ func TestTerminatedHoldsEveryClaimAcrossTwoRechecks(t *testing.T) {
 		if err := h.Validate(*h.h.Head.Record); err != nil {
 			t.Fatal("fixture record is not canonical", err)
 		}
-		var seen []store.TerminatedProfileInspection
-		result, err := h.service().Terminated(context.Background(), TerminatedQuery{Input: in, Visit: func(v store.TerminatedProfileInspection) error {
+		var seen []recovery.TerminatedProfileInspection
+		result, err := h.service().Terminated(context.Background(), TerminatedQuery{Input: in, Visit: func(v recovery.TerminatedProfileInspection) error {
 			h.record("visit")
 			seen = append(seen, v)
 			return nil
@@ -72,7 +72,7 @@ func TestTerminatedHoldsEveryClaimAcrossTwoRechecks(t *testing.T) {
 		}
 		requireEvents(t, h, events(terminatedOpen, terminatedCheck, []string{"visit"}, terminatedCheck, terminatedClose)...)
 		v := seen[0]
-		want := store.TerminatedProfileInspection{Scope: h.h.Scope, Computer: computerRoot, Chat: chatRoot, Task: taskRoot, Access: recovery.ComputerAccessInspection{Digest: [32]byte{5}}, Retained: recovery.ComputerSettledInspection{LockInode: 1},
+		want := recovery.TerminatedProfileInspection{Scope: h.h.Scope, Computer: computerRoot, Chat: chatRoot, Task: taskRoot, Access: recovery.ComputerAccessInspection{Digest: [32]byte{5}}, Retained: recovery.ComputerSettledInspection{LockInode: 1},
 			HandoffDigest: [32]byte{6}, HandoffSteps: h.h.Steps, LifecycleDigest: in.Publication.ReceiptDigest, ResultClaimDigest: [32]byte{7}}
 		if v != want {
 			t.Fatalf("visited %+v", v)
@@ -124,7 +124,7 @@ func TestTerminatedSelectionRefusesBeforeAnyEffect(t *testing.T) {
 				t.Fatal("invalid selection admitted")
 			}
 			calls := 0
-			if _, err := h.service().Terminated(context.Background(), TerminatedQuery{Input: in, Visit: func(store.TerminatedProfileInspection) error { calls++; return nil }}); err != handoff.Refused || calls != 0 {
+			if _, err := h.service().Terminated(context.Background(), TerminatedQuery{Input: in, Visit: func(recovery.TerminatedProfileInspection) error { calls++; return nil }}); err != handoff.Refused || calls != 0 {
 				t.Fatal("invalid selection passed the pre-native guard", err)
 			}
 			requireEvents(t, h)
@@ -134,7 +134,7 @@ func TestTerminatedSelectionRefusesBeforeAnyEffect(t *testing.T) {
 	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()
 	for _, ctx := range []context.Context{nil, cancelled} {
-		if _, err := h.service().Terminated(ctx, TerminatedQuery{Input: in, Visit: func(store.TerminatedProfileInspection) error { t.Fatal("cancelled visitor"); return nil }}); err != handoff.Refused {
+		if _, err := h.service().Terminated(ctx, TerminatedQuery{Input: in, Visit: func(recovery.TerminatedProfileInspection) error { t.Fatal("cancelled visitor"); return nil }}); err != handoff.Refused {
 			t.Fatal(err)
 		}
 	}
@@ -149,7 +149,7 @@ func TestTerminatedRefusesAnotherChatAfterQualification(t *testing.T) {
 	moved := chatRoot
 	moved.Inode++
 	h.chat = &moved
-	if _, err := h.service().Terminated(context.Background(), TerminatedQuery{Input: in, Visit: func(store.TerminatedProfileInspection) error { return nil }}); !errors.Is(err, handoff.Refused) {
+	if _, err := h.service().Terminated(context.Background(), TerminatedQuery{Input: in, Visit: func(recovery.TerminatedProfileInspection) error { return nil }}); !errors.Is(err, handoff.Refused) {
 		t.Fatal(err)
 	}
 	requireEvents(t, h, "qualify", "profile close")
@@ -246,7 +246,7 @@ func TestTerminatedRefusesUnjoinedObservations(t *testing.T) {
 			case "result-device":
 				h.r.StorageRoot.Device++
 			}
-			if _, err := h.service().Terminated(context.Background(), TerminatedQuery{Input: in, Visit: func(store.TerminatedProfileInspection) error { t.Fatal("unjoined observation visited"); return nil }}); !errors.Is(err, handoff.Refused) {
+			if _, err := h.service().Terminated(context.Background(), TerminatedQuery{Input: in, Visit: func(recovery.TerminatedProfileInspection) error { t.Fatal("unjoined observation visited"); return nil }}); !errors.Is(err, handoff.Refused) {
 				t.Fatal("unjoined or stale observation accepted", err)
 			}
 			requireEvents(t, h, "qualify", "task", "access", "handoff", "lifecycle", "results", "results close", "lifecycle close", "handoff close", "access close", "task close", "profile close")
@@ -278,7 +278,7 @@ func TestTerminatedJoinsVisitorRecheckAndCloseErrors(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			in, h := terminatedFixture(false)
 			c.change(h)
-			_, err := h.service().Terminated(context.Background(), TerminatedQuery{Input: in, Visit: func(store.TerminatedProfileInspection) error { h.record("visit"); return c.visit }})
+			_, err := h.service().Terminated(context.Background(), TerminatedQuery{Input: in, Visit: func(recovery.TerminatedProfileInspection) error { h.record("visit"); return c.visit }})
 			for _, want := range c.want {
 				if !errors.Is(err, want) {
 					t.Fatalf("%v does not join %v", err, want)
@@ -294,7 +294,7 @@ func TestTerminatedJoinsVisitorRecheckAndCloseErrors(t *testing.T) {
 func TestTerminatedCopiesTheSelectedMutations(t *testing.T) {
 	in, h := terminatedFixture(false)
 	in.Mutations[0].Key = "selected"
-	if _, err := h.service().Terminated(context.Background(), TerminatedQuery{Input: in, Visit: func(store.TerminatedProfileInspection) error { return nil }}); err != nil {
+	if _, err := h.service().Terminated(context.Background(), TerminatedQuery{Input: in, Visit: func(recovery.TerminatedProfileInspection) error { return nil }}); err != nil {
 		t.Fatal(err)
 	}
 	in.Mutations[0].Key = "changed"

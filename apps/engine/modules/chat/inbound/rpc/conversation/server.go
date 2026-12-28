@@ -14,8 +14,8 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	saved "github.com/legrch/farol/apps/engine/modules/chat/app/services/conversation"
+	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
 	"github.com/legrch/farol/pkg/envelope"
@@ -45,7 +45,7 @@ func Methods(opened map[string]rpc.Method) map[string]envelope.Method {
 
 // Message is what is known of the conversation in the contract. The prepared
 // task answers with it too.
-func Message(known client.Known) *chatv1.Saved {
+func Message(known domainconversation.Known) *chatv1.Saved {
 	return &chatv1.Saved{View: string(known.State), Continuity: string(known.Continuity), Refusal: optional(string(known.Refusal))}
 }
 

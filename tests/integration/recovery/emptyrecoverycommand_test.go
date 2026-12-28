@@ -38,7 +38,7 @@ type (
 	emptyRecoveryInspection      = store.EmptyRecoveryInspection
 
 	terminatedProfileInspectionInput = store.TerminatedProfileInput
-	terminatedProfileInspection      = store.TerminatedProfileInspection
+	terminatedProfileInspection      = domainrecovery.TerminatedProfileInspection
 )
 
 // chatRecovery is the recovery role as boot registers it.

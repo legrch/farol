@@ -3,7 +3,7 @@ package turn
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
@@ -16,7 +16,7 @@ type ReadQuery struct{ Handle string }
 
 type ReadResult struct {
 	Binding turn.TurnBinding
-	Result  capability.ConversationResult
+	Result  domainconversation.Result
 }
 
 // Read reads the result of a turn that has ended.
@@ -57,7 +57,7 @@ type StateQuery struct{ Handle string }
 
 type StateResult struct {
 	Binding turn.TurnBinding
-	State   capability.ConversationState
+	State   domainconversation.State
 }
 
 // State reads the exact live owner. It is a projection, never a Send grant, a
@@ -68,7 +68,7 @@ func (s *Service) State(ctx context.Context, query StateQuery) (*StateResult, er
 		return nil, err
 	}
 	out := &StateResult{Binding: held.binding}
-	err = held.live.WithConversation(ctx, func(state capability.ConversationState) error {
+	err = held.live.WithConversation(ctx, func(state domainconversation.State) error {
 		out.State = state
 		return nil
 	})

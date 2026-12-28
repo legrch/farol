@@ -7,6 +7,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
+	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	domainhandoff "github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
@@ -50,7 +52,7 @@ type HistorySelection struct {
 	// Retiring reports a start with a retirement owner, Fresh one with a new
 	// session, and StoreMode how its stores opened.
 	Retiring, Fresh bool
-	StoreMode       repo.StoreMode
+	StoreMode       domainhandoff.StoreMode
 	// The compositions: the reader authority, one of the two readers, and the
 	// retired archive.
 	Authority, Empty, Recorded, Archive func() error
@@ -69,7 +71,7 @@ func ComposeHistory(cmd HistorySelection) error {
 		return err
 	}
 	reader := cmd.Recorded
-	if cmd.Fresh || cmd.StoreMode == repo.StoreCreate {
+	if cmd.Fresh || cmd.StoreMode == domainhandoff.StoreCreate {
 		reader = cmd.Empty
 	}
 	if err := reader(); err != nil {
@@ -225,7 +227,7 @@ func (r *HistoryReader) List(ctx context.Context, offset uint32) (*HistoryListin
 	return out, nil
 }
 
-func (r *HistoryReader) Read(ctx context.Context, key repo.HistoryKey) (*capability.ConversationResult, error) {
+func (r *HistoryReader) Read(ctx context.Context, key repo.HistoryKey) (*domainconversation.Result, error) {
 	if !opaque.Valid(key.BackendGeneration) || !opaque.Valid(key.OperationID) {
 		return nil, Invalid
 	}
@@ -262,7 +264,7 @@ func (r *HistoryReader) Read(ctx context.Context, key repo.HistoryKey) (*capabil
 		return nil, err
 	}
 	c := retained.Conversation
-	out := &capability.ConversationResult{Binding: retained.Binding, ResultID: retained.Result.ID, ProviderConversationID: c.ProviderConversationID, ProviderUserTurnID: c.ProviderUserTurnID, ProviderReplyID: c.ProviderReplyID, Requested: c.Requested, Observed: c.Observed, Evidence: c.Evidence, Text: string(retained.Payload), Phase: string(v.Turn.Snapshot.Phase), Outcome: string(retained.Result.Outcome), Code: retained.Result.Code, Complete: true, Acknowledged: true}
+	out := &domainconversation.Result{Binding: retained.Binding, ResultID: retained.Result.ID, ProviderConversationID: c.ProviderConversationID, ProviderUserTurnID: c.ProviderUserTurnID, ProviderReplyID: c.ProviderReplyID, Requested: c.Requested, Observed: c.Observed, Evidence: c.Evidence, Text: string(retained.Payload), Phase: string(v.Turn.Snapshot.Phase), Outcome: string(retained.Result.Outcome), Code: retained.Result.Code, Complete: true, Acknowledged: true}
 	if err := r.current(ctx, lease, scope); err != nil {
 		return nil, err
 	}

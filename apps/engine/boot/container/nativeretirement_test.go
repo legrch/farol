@@ -22,8 +22,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	chatinspection "github.com/legrch/farol/apps/engine/modules/chat/app/services/inspection"
 	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
@@ -54,14 +52,14 @@ var ingressNative = flag.Bool("ingress-native", false, "Run the Lead-owned dispo
 // recordNativeTerminal runs the composed terminal record under its former boot
 // name and signature; the native fixtures record their terminal facts with it.
 func recordNativeTerminal(ctx context.Context, profile profile.Binding, in wire.CoreTerminalObservation, acknowledge func(wire.CoreRetirementAcknowledged) error) error {
-	var reply func(store.RecoveryAcknowledgement) error
+	var reply func(recovery.Acknowledgement) error
 	if acknowledge != nil {
-		reply = func(a store.RecoveryAcknowledgement) error {
+		reply = func(a recovery.Acknowledgement) error {
 			return acknowledge(wire.CoreRetirementAcknowledged{HandoffId: a.HandoffID, ReceiptDigest: a.ReceiptDigest, AckDigest: a.AckDigest})
 		}
 	}
 	_, err := chatInspection().Record(ctx, chatinspection.RecordCommand{Profile: recovery.RecoveryProfile(profile), Acknowledge: reply,
-		Observation: capability.TerminalObservation{HandoffID: in.HandoffId, ReceiptDigest: in.ReceiptDigest, AckDigest: in.AckDigest, BackendGeneration: in.BackendGeneration,
+		Observation: recovery.TerminalObservation{HandoffID: in.HandoffId, ReceiptDigest: in.ReceiptDigest, AckDigest: in.AckDigest, BackendGeneration: in.BackendGeneration,
 			HostLifetimeID: in.HostLifetimeId, ChildLaunchID: in.ChildLaunchId, ExitCode: in.ExitCode, Signal: in.Signal, Forced: in.Forced}})
 	return err
 }

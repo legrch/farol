@@ -54,7 +54,7 @@ func runPreservedTo(t *testing.T, publication handoff.Publication, stdin string,
 		if r.hostErr != nil || r.host != publication {
 			return nil, errors.Join(handoff.Unknown, r.hostErr)
 		}
-		return &preservation.PreserveResult{Acknowledgement: store.RecoveryAcknowledgement{HandoffID: "handoff", ReceiptDigest: "07", AckDigest: "09"}}, nil
+		return &preservation.PreserveResult{Acknowledgement: recovery.Acknowledgement{HandoffID: "handoff", ReceiptDigest: "07", AckDigest: "09"}}, nil
 	}}
 	// The budget compares against the real clock after its start.
 	started := false

@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	domainjournal "github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
+	domainrecovery "github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 )
 
 // PreserveCommand selects one trusted preparation. Host publishes the captured
@@ -21,7 +22,7 @@ type PreserveCommand struct {
 
 // PreserveResult is the durable acknowledgement of the new handoff.
 type PreserveResult struct {
-	Acknowledgement store.RecoveryAcknowledgement
+	Acknowledgement domainrecovery.Acknowledgement
 }
 
 // Preserve is separately admitted closed maintenance. The host owns exact
@@ -40,7 +41,7 @@ func (s *Service) Preserve(ctx context.Context, cmd PreserveCommand) (*PreserveR
 		return nil, handoff.Invalid
 	}
 	in := cmd.Input
-	var ack store.RecoveryAcknowledgement
+	var ack domainrecovery.Acknowledgement
 	var preparationErr error
 	preservedSuccessfully := false
 	effectsStarted := false
@@ -102,7 +103,7 @@ func (s *Service) Preserve(ctx context.Context, cmd PreserveCommand) (*PreserveR
 		if err != nil {
 			return err
 		}
-		ack = store.RecoveryAcknowledgement{HandoffID: publication.HandoffID, ReceiptDigest: hex.EncodeToString(publication.ReceiptDigest[:]), AckDigest: hex.EncodeToString(head[:])}
+		ack = domainrecovery.Acknowledgement{HandoffID: publication.HandoffID, ReceiptDigest: hex.EncodeToString(publication.ReceiptDigest[:]), AckDigest: hex.EncodeToString(head[:])}
 		return nil
 	})
 	if err != nil {
