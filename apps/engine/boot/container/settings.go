@@ -8,6 +8,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	startsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
+	"github.com/legrch/farol/pkg/profile"
 
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -308,7 +309,7 @@ func (r *nativeRuntime) startFolders(area *settingsArea, directory string) error
 		// The desktop's own journal of the edits it admitted before this core did.
 		Journal:   folderrepo.Journal{Root: filepath.Join(directory, "workspace-mutations")},
 		Connector: folderConnector{r}, BuildID: r.buildID, Home: area.launch.Home, Now: time.Now,
-		NewID: folderdesktop.NewID, WithTimeout: context.WithTimeout, Slot: r.slot,
+		NewID: profile.NewID, WithTimeout: context.WithTimeout, Slot: r.slot,
 	})
 	r.startConnection(newAuthority(r, directory, area.launch.Home, area.writer, commands))
 	return nil

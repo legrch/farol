@@ -16,7 +16,6 @@ import (
 	authorityowner "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
-	adapter "github.com/legrch/farol/apps/engine/modules/computer/desktop/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -27,6 +26,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
+	"github.com/legrch/farol/pkg/profile"
 )
 
 const hungFolder = "00000000-0000-4000-8000-000000000001"
@@ -107,7 +107,7 @@ func TestAFolderIsRemovedWhileItsCheckHangs(t *testing.T) {
 	// The bound of the folder reads ends when the test says so.
 	bounds := make(chan context.CancelFunc, 1)
 	folders := service.New(service.Dependencies{Records: records, Roots: disk, Connector: quiet{slot: slot}, Slot: slot,
-		BuildID: buildID, Home: home, Now: func() time.Time { return start }, NewID: adapter.NewID,
+		BuildID: buildID, Home: home, Now: func() time.Time { return start }, NewID: profile.NewID,
 		WithTimeout: func(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
 			if limit != 20*time.Second {
 				return context.WithTimeout(ctx, limit)

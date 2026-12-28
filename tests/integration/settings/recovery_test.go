@@ -45,6 +45,7 @@ import (
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
+	"github.com/legrch/farol/pkg/profile"
 )
 
 const (
@@ -288,11 +289,11 @@ func compose(t *testing.T) *composed {
 	c.browser = folderroute.Browse{Open: published.Open}
 	c.folders = foldersvc.New(foldersvc.Dependencies{Records: records, Roots: folderrepo.Roots{},
 		Browser: c.browser, Connector: beside, Slot: c.slot, BuildID: composedBuild, Home: house,
-		Now: time.Now, NewID: folderroute.NewID, WithTimeout: context.WithTimeout})
+		Now: time.Now, NewID: profile.NewID, WithTimeout: context.WithTimeout})
 	beside.Authorities = service.Authorities{Settings: c.owner}
 	c.authority = authoritysvc.New(authoritysvc.Dependencies{Records: beside, Stops: beside, Continuity: beside,
 		Lifecycle: beside, Connector: beside, Desktop: beside, Changes: service.Changes{Settings: c.owner},
-		Folders: foldersvc.Approvals{Folders: c.folders}, Commanded: func(context.Context, bool) {}, Now: time.Now, NewID: folderroute.NewID})
+		Folders: foldersvc.Approvals{Folders: c.folders}, Commanded: func(context.Context, bool) {}, Now: time.Now, NewID: profile.NewID})
 	reservation = authoritysvc.Reservation{Authority: c.authority}
 	claim := settingsrpc.Claims()
 	c.window, err = invocation.Open(bind.Settings(c.owner, claim))
