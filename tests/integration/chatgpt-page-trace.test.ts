@@ -70,7 +70,7 @@ function scripted(page: Page, trace: string[]) {
   });
   const sends = [...page.sends];
   vi.spyOn(route, "open").mockResolvedValue({ status: "opened" });
-  Reflect.set(route, "load", "loaded");
+  Reflect.set(Reflect.get(route, "document"), "load", "loaded");
   Reflect.set(route, "routeWindow", {
     isDestroyed: () => false,
     webContents: {

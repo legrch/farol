@@ -59,7 +59,7 @@ function scriptedRoute(dispatch: () => Attempt["activation"]) {
   });
   let prepared = false;
   vi.spyOn(route, "open").mockResolvedValue({ status: "opened" });
-  Reflect.set(route, "load", "loaded");
+  Reflect.set(Reflect.get(route, "document"), "load", "loaded");
   Reflect.set(route, "routeWindow", {
     isDestroyed: () => false,
     webContents: {

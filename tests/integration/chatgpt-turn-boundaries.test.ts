@@ -30,10 +30,8 @@ vi.mock("../../src/apps/desktop/chatgpt/scripts", async (original) => ({
   taskProbeScript: () => "probe",
 }));
 
-import {
-  ChatGptRoute,
-  type ChatGptRouteOptions,
-} from "../../src/apps/desktop/chatgpt/route";
+import { ChatGptRoute } from "../../src/apps/desktop/chatgpt/route";
+import type { ChatGptRouteOptions } from "../../src/apps/desktop/chatgpt/options";
 import type { ChatGptTaskObserver } from "../../src/apps/desktop/chatgpt/observer";
 
 import type { StagedChatGptAttachment } from "../../src/apps/desktop/chatgpt/staging";
@@ -104,7 +102,7 @@ function pageRoute(
     ...options,
   });
   vi.spyOn(route, "open").mockResolvedValue({ status: "opened" });
-  Reflect.set(route, "load", "loaded");
+  Reflect.set(Reflect.get(route, "document"), "load", "loaded");
   Reflect.set(route, "routeWindow", {
     isDestroyed: () => false,
     webContents: {
@@ -132,7 +130,7 @@ function pageRoute(
     moveTo: (next: string) => (url = next),
     sends: () => trace.filter((step) => step === "send").length,
     dispatched: (): boolean | undefined =>
-      Reflect.get(route, "activeTurn")?.dispatched,
+      Reflect.get(Reflect.get(route, "turns"), "activeTurn")?.dispatched,
   };
 }
 
@@ -245,7 +243,11 @@ describe("the order of one turn", () => {
           h.trace.push("intent");
           // Another document at another address: no fence of a ping.
           h.moveTo("https://chatgpt.com/c/moved-by-the-owner");
-          Reflect.set(h.route, "routeDocumentGeneration", 7);
+          Reflect.set(
+            Reflect.get(h.route, "document"),
+            "routeDocumentGeneration",
+            7,
+          );
         },
         readConnectorReceipt: async () => true,
       },
@@ -347,7 +349,11 @@ describe("the stretch before the Send script leaves", () => {
       if (sent) {
         after += 1;
         // Its Send has left: only what the page says can end it now.
-        Reflect.set(h.route, "taskObservationGeneration", 99);
+        Reflect.set(
+          Reflect.get(h.route, "turns"),
+          "taskObservationGeneration",
+          99,
+        );
         await settled;
         await cancel;
         expect(h.sends(), `microtask ${at}`).toBe(1);
@@ -463,7 +469,7 @@ describe("a throw in each phase", () => {
     ).resolves.toStrictEqual(expected);
     expect(h.sends()).toBeLessThanOrEqual(1);
     expect(Reflect.get(h.route, "taskInFlight")).toBe(false);
-    expect(Reflect.get(h.route, "activeTurn")).toBeNull();
+    expect(Reflect.get(Reflect.get(h.route, "turns"), "activeTurn")).toBeNull();
   });
 
   it("is a refusal again after the page found nothing to click", async () => {
@@ -488,12 +494,16 @@ describe("a throw in each phase", () => {
     const h = pageRoute();
     await h.route.runReadonlyTask("hello", [], {
       onSendAcknowledged: () => {
-        Reflect.set(h.route, "activeTurn", other);
-        Reflect.set(h.route, "activeTurnLocal", local);
+        Reflect.set(Reflect.get(h.route, "turns"), "activeTurn", other);
+        Reflect.set(Reflect.get(h.route, "turns"), "activeTurnLocal", local);
       },
     });
-    expect(Reflect.get(h.route, "activeTurn")).toBe(other);
-    expect(Reflect.get(h.route, "activeTurnLocal")).toBe(local);
+    expect(Reflect.get(Reflect.get(h.route, "turns"), "activeTurn")).toBe(
+      other,
+    );
+    expect(Reflect.get(Reflect.get(h.route, "turns"), "activeTurnLocal")).toBe(
+      local,
+    );
     expect(Reflect.get(h.route, "taskInFlight")).toBe(false);
   });
 });
@@ -653,7 +663,11 @@ describe("the wait for the connector's receipt", () => {
             readConnectorReceipt: () => {
               if (receipt === "throws") throw new Error("x");
               if (receipt === "superseded")
-                Reflect.set(h.route, "taskObservationGeneration", 99);
+                Reflect.set(
+                  Reflect.get(h.route, "turns"),
+                  "taskObservationGeneration",
+                  99,
+                );
               return receipt === "never" || receipt === "superseded"
                 ? new Promise(() => {})
                 : Promise.resolve(receipt === "true");

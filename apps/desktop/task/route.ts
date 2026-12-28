@@ -1,4 +1,4 @@
-import type { ChatGptRouteOptions } from "../../../src/apps/desktop/chatgpt/route";
+import type { ChatGptRouteOptions } from "../../../src/apps/desktop/chatgpt/options";
 import type { TaskOwner } from "./owner";
 
 // The two ChatGPT route builders: the managed route every ChatGPT surface
