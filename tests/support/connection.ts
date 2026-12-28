@@ -75,3 +75,24 @@ export function scriptedConnection(
     link: new ConnectionBridge(client, { refresh: async () => undefined }),
   };
 }
+
+/**
+ * The one launch of a real core, as the desktop tells it, that allows no start:
+ * Go looks at the approved folders and withdraws the checks of those gone.
+ */
+export function launchFolders(
+  core: Readonly<{
+    client: Client;
+    documents: ConstructorParameters<typeof ConnectionBridge>[1];
+  }>,
+) {
+  return new ConnectionBridge(core.client, core.documents).resume({
+    kind: "launch",
+    launch: {
+      environment: "preview",
+      buildEnvironment: "preview",
+      previousRunClean: true,
+      mayStart: false,
+    },
+  });
+}

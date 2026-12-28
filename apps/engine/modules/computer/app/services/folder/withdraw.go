@@ -12,8 +12,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
 )
 
-// WithdrawCommand is the check of the saved folders at launch.
-type WithdrawCommand struct{ Facts Facts }
+// WithdrawCommand is the check of the saved folders at launch. Facts is asked
+// once the authority is held, so that no start begins after it.
+type WithdrawCommand struct{ Facts func() Facts }
 
 // WithdrawResult is its answer.
 type WithdrawResult struct {
@@ -89,18 +90,28 @@ func (s *Service) lookAt(ctx context.Context, folders []snapshot.Workspace) map[
 
 // Withdraw measures every bound folder, all of them within one bound, and then
 // makes one change for the ones that are no longer there, or are now reached
-// through a link. A changed device or inode at the same path keeps the check,
-// and so does a failed or unfinished measurement, which proves nothing. It never
-// retries and never reads a failed withdrawal as anything else: the caller must
-// then not resume.
+// through a link. It holds the authority from before the first look to the end of
+// the change, and where another holds it nothing is looked at. A changed device or
+// inode at the same path keeps the check, and so does a failed or unfinished
+// measurement, which proves nothing. It never retries and never reads a failed
+// withdrawal as anything else: the caller must then not resume.
 func (s *Service) Withdraw(ctx context.Context, command WithdrawCommand) (*WithdrawResult, error) {
 	out := &WithdrawResult{}
+	release, held := s.deps.Authority.HoldChange(ctx)
+	if !held {
+		out.Outcome = refused(rules.CodeAuthority)
+		return out, nil
+	}
+	defer release()
+	facts := command.Facts()
 	state, shown := s.state(ctx)
 	if !shown {
 		out.Outcome = refused(rules.CodeUnavailable)
 		return out, nil
 	}
-	waiting, stop := s.readBound(ctx)
+	// The looks end with the caller, so that a Quit does not wait for a volume that
+	// hangs: a folder that was not measured keeps its check.
+	waiting, stop := s.deps.WithTimeout(ctx, readLimit)
 	defer stop()
 	looks := s.lookAt(waiting, state.Computer.Workspaces)
 	var found []settings.Observation
@@ -135,14 +146,14 @@ func (s *Service) Withdraw(ctx context.Context, command WithdrawCommand) (*Withd
 		out.Outcome, out.Settled, out.Withdrawn = done(), true, true
 	// Quit may have closed admission, and a connector may carry the approval:
 	// then the settings are left alone.
-	case command.Facts.Closed:
+	case facts.Closed:
 		out.Outcome = refused(rules.CodeAuthority)
-	case s.running(command.Facts):
+	case s.running(facts):
 		out.Outcome = refused(rules.CodeConnector)
 	default:
 		kept, cancel := s.kept(ctx)
 		defer cancel()
-		recorded := s.deps.Records.Withdraw(kept, found, command.Facts.Closed)
+		recorded := s.deps.Records.Withdraw(kept, found, facts.Closed)
 		out.Outcome = passed(recorded)
 		out.Settled = recorded.Status == Done
 		out.Withdrawn = out.Settled

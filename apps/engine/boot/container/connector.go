@@ -18,6 +18,7 @@ import (
 	connectionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
 	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 	custodysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
+	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	hostservice "github.com/legrch/farol/apps/engine/modules/computer/app/services/host"
 	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
@@ -186,7 +187,7 @@ func (r *nativeRuntime) startConnection(area *authorityArea) {
 	r.connection = connectionsvc.New(connectionsvc.Dependencies{
 		Records: settingssvc.Starts{Settings: area.settings}, Starts: startsvc.Connection{Owner: owner},
 		Resume: area.resume, Keys: custodysvc.Connection{Custody: r.custody},
-		Reservation: reservation, Slot: area.slot,
+		Reservation: reservation, Slot: area.slot, Folders: foldersvc.Launches{Folders: area.folders, Facts: area.admissions},
 		Taken: func() bool { return reservation.Held(context.Background()) }, Busy: area.slot.Busy,
 		Earlier:  func() bool { host, _ := area.host(); return tunnelinfra.Held(host.Root) },
 		Receipts: r.launch.receipts, Desktop: area.facts, Timers: systemclock.System{}, BuildID: r.buildID, Now: time.Now, NewID: profile.NewID,

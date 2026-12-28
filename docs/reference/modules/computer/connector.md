@@ -787,10 +787,22 @@ yet told, and keeps what Go last showed once the core is gone.
   save-and-connect, and builds the window's receipt from the one step the answer
   names. It keeps the window's one connector command at a time.
 - `connector/launch.ts` tells Go that the launch is done and that a command was
-  answered. Where the owner took the connector over before that, it still tells
-  the launch, as one that is not settled: Go then looks after a file mark, which
-  it does only from the launch on, and makes no plain start. After Quit or an
-  installed update began it tells no launch.
+  answered. It first makes sure that Go holds the desktop's facts. Where it does
+  not, or the owner took the connector over before that, it still tells the
+  launch, as one that may not start (`may_start`): Go then looks after the
+  folders and a file mark, which it does only from the launch on, and makes no
+  plain start. After Quit or an installed update began it tells no launch. A
+  launch that provably never reached Go is told again, up to five times. It logs
+  what the answer says of the folders.
+- In Go the launch first [withdraws the check](folder.md) of each approved folder
+  that is gone, whether or not a start is allowed, and only then resumes; where
+  that is not settled it starts nothing. An owner's Stop or start, a Quit or an
+  installed update that comes meanwhile keeps it from starting. One engine makes
+  one launch: a second one looks at nothing and starts nothing.
+- A host without a window asks for its first start as `start` of kind `launch`:
+  the same withdrawal, then the owner's plain start. Where it is not settled the
+  answer carries the withdrawal's own status and code. A Stop ends that start
+  also while the folders are looked at.
 - `connector/supervisor.ts` passes sleep and wake on, from the moment it follows
   the connection, so also during the launch resume, and projects what Go shows.
   It follows one connection: that of a core started in place of a lost one
@@ -1016,7 +1028,8 @@ update that was called off.
   holds runs and the delay until `Wake`.
 - `Launch` resumes once. It starts nothing without the settled folder check,
   after Quit, after an unclean end or once the owner took the connector over.
-  `Answered` looks again after a command.
+  Without the settled check no later look at a file mark gives the connection of
+  an earlier run back either. `Answered` looks again after a command.
 - The desktop can say that a core is the successor of one that was lost in the
   same run of the app and whose end it saw. That launch resumes although the run
   did not end cleanly; consent, the running record and every other rule still
@@ -1027,7 +1040,7 @@ update that was called off.
   and after an unclean end always (`apps/desktop/connector/stops.ts`). Nothing
   has to run for it: done, it leaves no runtime saved that a launch or a later
   look could resume. Where it is not done, the launch is told as one after an
-  unclean end, without a settled folder check
+  unclean end that may not start
   ([why nothing runs twice](#a-redelivered-connector-call)).
 - `Stop` takes the owner's Stop at once: it cancels the start under way and waits
   only for a drain or a start. No run that had begun starts anything afterwards.

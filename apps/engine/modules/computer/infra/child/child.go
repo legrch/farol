@@ -238,22 +238,12 @@ func (e *engine) Tell(ctx context.Context, facts client.HostFacts) error {
 	return nil
 }
 
-// Connect makes one start of the owner's, after the withdrawal of the folders
-// that are gone, as at the desktop's launch. Where that is not settled, a check
-// may stand for a folder nobody checked, and nothing is started.
+// Connect makes the first start of this host. The engine withdraws the checks of
+// the folders that are gone before it, and where that is not settled it starts
+// nothing and answers why.
 func (e *engine) Connect(ctx context.Context) error {
-	var folders wire.FolderWithdrawAnswer
-	if err := e.ask(ctx, "computer.folder.withdraw", wire.Empty{}, "FolderWithdrawAnswer", &folders); err != nil {
-		return err
-	}
-	if err := ended(folders.Status, folders.Code); err != nil {
-		return err
-	}
-	if !folders.Settled {
-		return failure.New(failure.Unknown, codeAnswer)
-	}
 	var answer wire.ComputerConnectorStarted
-	if err := e.ask(ctx, "computer.connector.start", wire.ComputerConnectorStart{Kind: "start"}, "ComputerConnectorStarted", &answer); err != nil {
+	if err := e.ask(ctx, "computer.connector.start", wire.ComputerConnectorStart{Kind: "launch"}, "ComputerConnectorStarted", &answer); err != nil {
 		return err
 	}
 	return ended(answer.Status, answer.Code)

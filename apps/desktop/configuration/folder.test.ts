@@ -5,11 +5,7 @@ import {
 } from "../ipc/configuration/contract";
 import { guidedSettingsFixture } from "../../../tests/fixtures/guided-onboarding";
 import { validate, type Json } from "../bridge/wire";
-import {
-  askFolderWithdrawal,
-  createFolderCommands,
-  type FolderCommand,
-} from "./folder";
+import { createFolderCommands, type FolderCommand } from "./folder";
 
 // The desktop's side of the folder commands over a scripted link to Go and no
 // real dialog. What Go judges is tested in Go; the whole path over a real core
@@ -619,56 +615,5 @@ describe("a guarded edit", () => {
     f.state.previewed = { operationId };
     await f.run({ kind: "computer.cancel-workspace-edit", operationId });
     expect(f.state.previewed).toBeNull();
-  });
-});
-
-describe("asking the launch check", () => {
-  const unrun = {
-    status: "refused" as const,
-    code: "SETTINGS_UNAVAILABLE",
-    unrun: true as const,
-  };
-  const settled = { status: "done" as const, answer: { status: "done" } };
-
-  async function launch(
-    replies: unknown[],
-    linked: () => boolean = () => true,
-  ) {
-    vi.useFakeTimers();
-    const ask = vi.fn(async () => replies.shift() ?? unrun);
-    const link = { ask } as never;
-    const reply = askFolderWithdrawal(() => (linked() ? link : null));
-    await vi.runAllTimersAsync();
-    vi.useRealTimers();
-    return { reply: await reply, ask };
-  }
-
-  it("asks again where the call never reached Go", async () => {
-    const got = await launch([unrun, unrun, settled]);
-    expect(got.reply).toEqual(settled);
-    expect(got.ask).toHaveBeenCalledTimes(3);
-  });
-
-  it("gives up after five tries", async () => {
-    const got = await launch([]);
-    expect(got.reply).toEqual(unrun);
-    expect(got.ask).toHaveBeenCalledTimes(5);
-  });
-
-  it.each([
-    { status: "unknown" },
-    { status: "refused", code: "CONNECTOR_STOP_REQUIRED" },
-    settled,
-  ])("asks once when the answer is %o", async (answer) => {
-    const got = await launch([answer]);
-    expect(got.reply).toEqual(answer);
-    expect(got.ask).toHaveBeenCalledTimes(1);
-  });
-
-  it("waits for a core that is not there yet", async () => {
-    let looked = 0;
-    const got = await launch([settled], () => (looked += 1) > 2);
-    expect(got.reply).toEqual(settled);
-    expect(got.ask).toHaveBeenCalledTimes(1);
   });
 });

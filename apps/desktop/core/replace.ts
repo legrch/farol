@@ -57,10 +57,8 @@ export type ReplaceSteps<Core> = Readonly<{
   tasks(): Promise<void>;
   /** Go recovers the context of an earlier version and its execution fence. */
   context(): Promise<void>;
-  /** Whether the approved folders are settled, so that a resume may start. */
-  folders(): Promise<boolean>;
   /** Admission is open again: the connection is followed and resumed. */
-  resume(settled: boolean): void;
+  resume(): void;
 }>;
 
 export type ReplacePorts<Core> = Readonly<{
@@ -243,8 +241,6 @@ export function createReplacement<Core extends Engine>(
       whole();
       await steps.context();
       whole();
-      const settled = await steps.folders();
-      whole();
       next.used = true;
       policy.started();
       restarts.set(restarts.get() + 1);
@@ -254,7 +250,7 @@ export function createReplacement<Core extends Engine>(
         if (state.get() === "restarted" && restarts.get() === finished)
           show("running");
       });
-      then(() => steps.resume(settled));
+      then(() => steps.resume());
     } catch (error) {
       const { by } = withheld;
       if (by) {

@@ -553,13 +553,13 @@ func TestEveryEventOfTheHostIsTaken(t *testing.T) {
 
 func TestTheLaunchIsRefusedUntilTheFactsAreKnownAndIsNotSpentByThat(t *testing.T) {
 	s := begin(t)
-	launch := wire.ComputerResumeSignal{Kind: "launch", Launch: &wire.ComputerResumeLaunch{Environment: "production", BuildEnvironment: "production", PreviousRunClean: true, Settled: true}}
-	if early := ask[wire.ComputerResumeSignalled](s, "computer.resume.signal", launch); early.Status != "refused" || early.Outcome != nil {
+	launch := wire.ComputerResumeSignal{Kind: "launch", Launch: &wire.ComputerResumeLaunch{Environment: "production", BuildEnvironment: "production", PreviousRunClean: true, MayStart: true}}
+	if early := ask[wire.ComputerResumeSignalled](s, "computer.resume.signal", launch); early.Status != "refused" || early.Outcome != nil || early.Folders != nil {
 		t.Fatal(early.Status, code(early.Outcome))
 	}
 	s.push("1", false)
 	// A first run has nothing to resume.
-	if got := ask[wire.ComputerResumeSignalled](s, "computer.resume.signal", launch); got.Status != "done" || code(got.Outcome) != "skipped" {
+	if got := ask[wire.ComputerResumeSignalled](s, "computer.resume.signal", launch); got.Status != "done" || code(got.Outcome) != "skipped" || got.Folders == nil || !got.Folders.Withdrawn {
 		t.Fatal(got.Status, code(got.Code), code(got.Outcome))
 	}
 	unknown := "drain"

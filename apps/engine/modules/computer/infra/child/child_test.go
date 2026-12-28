@@ -72,12 +72,6 @@ func play(part string) int {
 			outcome.Data = json.RawMessage(`{"drained":` + map[bool]string{true: "false", false: "true"}[part == "held"] + `}`)
 		case "computer.desktop.facts":
 			outcome.Data = json.RawMessage(`{"applied":` + map[bool]string{true: "false", false: "true"}[part == "stale"] + `}`)
-		case "computer.folder.withdraw":
-			answer := map[string]any{"status": "done", "state": json.RawMessage(document), "settled": true, "drifts": []string{}, "vanished": 0, "withdrawn": true, "unmeasured": []string{}}
-			if part == "unsettled" {
-				answer["status"], answer["code"], answer["settled"] = "refused", "SOME_CODE", false
-			}
-			outcome.Data, _ = json.Marshal(answer)
 		case "computer.connector.start", "computer.connector.stop":
 			answer := map[string]any{"status": "done", "state": json.RawMessage(document)}
 			if status, code, given := strings.Cut(part, " with "); given {
@@ -279,8 +273,7 @@ func TestAConnectorIsAskedForAsTheDesktopDoes(t *testing.T) {
 		{"computer.settings.document.publish", `{}`},
 		{"computer.custody.settle", `{}`},
 		{"computer.desktop.facts", `{"counter":"1","quit":false,"update":false,"configuring":false,"fresh":true,` + paths + client + `}`},
-		{"computer.folder.withdraw", `{}`},
-		{"computer.connector.start", `{"kind":"start"}`},
+		{"computer.connector.start", `{"kind":"launch"}`},
 		{"computer.desktop.facts", `{"counter":"2","quit":true,"update":false,"configuring":false,"fresh":true,` + paths + `}}`},
 		{"computer.connector.stop", `{"kind":"quit","deadlineMillis":"1700000000123"}`},
 	}
@@ -306,21 +299,6 @@ func sameJSON(t *testing.T, one, other string) bool {
 	return reflect.DeepEqual(values[0], values[1])
 }
 
-// A folder that is gone and keeps its check holds the start back, as at the
-// desktop's launch.
-func TestNothingStartsOverAFolderThatKeepsItsCheck(t *testing.T) {
-	engine, said := connected(t, "unsettled", client.HostFacts{Home: "/home"})
-	var refusal *failure.Error
-	if err := engine.Connect(within(t)); !errors.As(err, &refusal) || refusal.Code() != "SOME_CODE" {
-		t.Fatal(err)
-	}
-	engine.CloseInput()
-	exit(t, engine)
-	if strings.Contains(said.String(), "computer.connector.start") {
-		t.Fatal(said)
-	}
-}
-
 // A signal between two steps is not followed by the next one.
 func TestNothingIsAskedAfterTheEndOfItsTime(t *testing.T) {
 	engine, said := connected(t, "serving", client.HostFacts{Home: "/home"})
@@ -331,7 +309,7 @@ func TestNothingIsAskedAfterTheEndOfItsTime(t *testing.T) {
 	}
 	engine.CloseInput()
 	exit(t, engine)
-	if strings.Contains(said.String(), "computer.folder.withdraw") {
+	if strings.Contains(said.String(), "computer.connector.start") {
 		t.Fatal(said)
 	}
 }

@@ -85,8 +85,11 @@ var (
 
 // ConnectionServiceClient is a client for the farol.computer.v1.ConnectionService service.
 type ConnectionServiceClient interface {
-	// Starts the connector or repairs it. When the desktop is gone, what the start
-	// still waits for is given up.
+	// Starts the connector or repairs it. A launch is the first start of a host
+	// without a window: the checks of the approved folders that are gone are
+	// withdrawn first, and where that is not settled it is the answer and nothing
+	// is started. When the desktop is gone, what the start still waits for is
+	// given up.
 	Start(context.Context, *v1.ConnectorStart) (*v1.ConnectorStarted, error)
 	// Stops the connector.
 	Stop(context.Context, *v1.ConnectorStop) (*v1.ConnectorStopped, error)
@@ -109,8 +112,11 @@ func NewConnectionServiceClient(client *connect.Client) ConnectionServiceClient 
 
 // ConnectionServiceHandler is an implementation of the farol.computer.v1.ConnectionService service.
 type ConnectionServiceHandler interface {
-	// Starts the connector or repairs it. When the desktop is gone, what the start
-	// still waits for is given up.
+	// Starts the connector or repairs it. A launch is the first start of a host
+	// without a window: the checks of the approved folders that are gone are
+	// withdrawn first, and where that is not settled it is the answer and nothing
+	// is started. When the desktop is gone, what the start still waits for is
+	// given up.
 	Start(context.Context, *v1.ConnectorStart) (*v1.ConnectorStarted, error)
 	// Stops the connector.
 	Stop(context.Context, *v1.ConnectorStop) (*v1.ConnectorStopped, error)

@@ -22,7 +22,6 @@ type Commands interface {
 	Discard(context.Context, service.DiscardCommand) (*service.DiscardResult, error)
 	Pick(context.Context, service.PickCommand) (*service.PickResult, error)
 	Check(context.Context, service.CheckCommand) (*service.CheckResult, error)
-	Withdraw(context.Context, service.WithdrawCommand) (*service.WithdrawResult, error)
 	List(context.Context, service.ListQuery) (*service.ListResult, error)
 	Search(context.Context, service.SearchQuery) (*service.SearchResult, error)
 	Prepare(context.Context, service.PrepareCommand) (*service.PrepareResult, error)
@@ -41,10 +40,6 @@ type Admissions struct {
 	// slot. No request says any of it. An edit under way is not in it, for every
 	// edit is made by the owner of the folders, who sees it.
 	Facts func() service.Facts
-	// Reserve holds the authority while a folder is withdrawn; false where
-	// another holds it. A folder is approved and verified by the owner of the
-	// authority, which asks the owner of the folders itself.
-	Reserve func(context.Context) (release func(), held bool)
 	// Enter enters one edit beside the desktop's tasks; false where nothing is
 	// admitted or a drain holds edits off.
 	Enter func(operation string) (leave func(), entered bool)
@@ -80,7 +75,6 @@ func Methods(opened map[string]rpc.Method, claim func(string) error) map[string]
 		"computer.folder.discard":     discarding.Once(claim, codeRepeated, refusal).Beside(),
 		"computer.folder.pick":        picking.Once(claim, codeRepeated, refusal).Beside(),
 		"computer.folder.check":       checking.Once(claim, codeRepeated, refusal).Beside(),
-		"computer.folder.withdraw":    withdrawing.Once(claim, codeRepeated, refusal).Beside(),
 		"computer.folder.list":        listing.Read(refusal).Beside(),
 		"computer.folder.search":      searching.Read(refusal).Beside(),
 		"computer.folder.prepare":     preparing.Once(claim, codeRepeated, refusal).Beside(),

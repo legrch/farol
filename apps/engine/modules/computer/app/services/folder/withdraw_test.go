@@ -13,7 +13,7 @@ import (
 
 func withdraw(t *testing.T, s *Service, facts Facts) *WithdrawResult {
 	t.Helper()
-	return must[*WithdrawResult](t)(s.Withdraw(context.Background(), WithdrawCommand{Facts: facts}))
+	return must[*WithdrawResult](t)(s.Withdraw(context.Background(), WithdrawCommand{Facts: func() Facts { return facts }}))
 }
 
 func TestVanishedFoldersAreWithdrawnInOneChange(t *testing.T) {
@@ -98,7 +98,7 @@ func TestAHungFolderIsUnmeasuredWithinTheBoundAndLookedAtOnce(t *testing.T) {
 	for range 2 {
 		answered := make(chan *WithdrawResult, 1)
 		go func() {
-			result, err := s.Withdraw(context.Background(), WithdrawCommand{})
+			result, err := s.Withdraw(context.Background(), WithdrawCommand{Facts: func() Facts { return Facts{} }})
 			if err != nil {
 				result = nil
 			}
@@ -119,5 +119,55 @@ func TestAHungFolderIsUnmeasuredWithinTheBoundAndLookedAtOnce(t *testing.T) {
 	}
 	if w.looked.Load() != 1 || !slices.Contains(bounds, 20*time.Second) {
 		t.Fatal("looked", w.looked.Load(), "within", bounds)
+	}
+}
+
+// A Quit does not wait for a volume that hangs, and withdraws nothing over it.
+func TestAWithdrawalEndsItsLooksWithTheCaller(t *testing.T) {
+	w, s := opened(t, "ready")
+	mounted := make(chan struct{})
+	defer close(mounted)
+	w.hung = map[string]chan struct{}{"/farol-folders/a": mounted}
+	ctx, leave := context.WithCancel(context.Background())
+	time.AfterFunc(20*time.Millisecond, leave)
+	began := time.Now()
+	result := must[*WithdrawResult](t)(s.Withdraw(ctx, WithdrawCommand{Facts: func() Facts { return Facts{} }}))
+	if took := time.Since(began); took > 10*time.Second || result.Vanished != 0 || !slices.Contains(result.Unmeasured, folderA) || w.called("withdraw") != 0 || w.holding != 0 {
+		t.Fatalf("%+v after %s", result, took)
+	}
+}
+
+// The authority is held from before the facts are asked to the end of the write.
+func TestAWithdrawalHoldsTheAuthorityToItsEnd(t *testing.T) {
+	w, s := opened(t, "ready")
+	delete(w.disk, "/farol-folders/a")
+	held := func(at string) {
+		if w.holding != 1 {
+			t.Error(at, "without the authority")
+		}
+	}
+	w.writing = func() { held("written") }
+	result := must[*WithdrawResult](t)(s.Withdraw(context.Background(), WithdrawCommand{Facts: func() Facts { held("asked"); return Facts{} }}))
+	if !result.Withdrawn || w.called("withdraw") != 1 || w.holding != 0 {
+		t.Fatalf("%+v %v held %d", result, w.calls, w.holding)
+	}
+	// It is given back where there was nothing to look at too.
+	w.doc = nil
+	if result := withdraw(t, s, Facts{}); result.Settled || result.Code != rules.CodeUnavailable || w.holding != 0 {
+		t.Fatalf("%+v held %d", result, w.holding)
+	}
+}
+
+func TestNothingIsLookedAtWhileAnotherHoldsTheAuthority(t *testing.T) {
+	w, s := opened(t, "ready")
+	mounted := make(chan struct{})
+	close(mounted)
+	w.hung = map[string]chan struct{}{"/farol-folders/a": mounted}
+	delete(w.disk, "/farol-folders/a")
+	w.taken = true
+	result := must[*WithdrawResult](t)(s.Withdraw(context.Background(), WithdrawCommand{Facts: func() Facts { t.Error("asked"); return Facts{} }}))
+	expect(t, result.Outcome, Refused, rules.CodeAuthority)
+	if result.Settled || result.Withdrawn || result.Drifts != nil || w.looked.Load() != 0 || w.called("withdraw") != 0 {
+		t.Fatalf("%+v %v", result, w.calls)
 	}
 }

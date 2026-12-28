@@ -3,7 +3,6 @@ import { discoverExecutables } from "../host/discovery";
 import type { DesktopAdmission } from "../host/admission";
 import { createShellWorkspace } from "../shell/workspace";
 import { assembleTasks, type TaskAssemblyPorts } from "../task/assembly";
-import type { AuthorityStep } from "./authority";
 import type { DesktopBase } from "./base";
 
 // The task state and its hosts, and the owner's workspace commands. Everything
@@ -22,11 +21,7 @@ export type TaskStepPorts = Pick<
     desktopAdmission: () => DesktopAdmission;
   }>;
 
-export function composeTasks(
-  base: DesktopBase,
-  done: AuthorityStep,
-  later: TaskStepPorts,
-) {
+export function composeTasks(base: DesktopBase, later: TaskStepPorts) {
   const { cells } = base;
   const {
     runtimeEnvironment,
@@ -69,7 +64,6 @@ export function composeTasks(
   // port that names a later declaration is a getter, read on first use.
   const workspaces = createShellWorkspace({
     configurationFailure: base.configurationFailure,
-    facts: () => done.desktopFacts,
     desktopGoCore: cells.desk.goCore.get,
     window: cells.view.window.get,
     dialog,

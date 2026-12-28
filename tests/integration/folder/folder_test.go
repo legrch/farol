@@ -231,6 +231,12 @@ func (r records) Verify(ctx context.Context, c capability.FolderVerification) ca
 	r.arm("verify")
 	return r.Folders.Verify(ctx, c)
 }
+
+// free is an authority that nobody else holds.
+type free struct{}
+
+func (free) HoldChange(context.Context) (func(), bool) { return func() {}, true }
+
 func (r records) Withdraw(ctx context.Context, o []settings.Observation, closed bool) capability.Recorded {
 	r.arm("withdraw")
 	return r.Folders.Withdraw(ctx, o, closed)
@@ -461,7 +467,7 @@ func open(t *testing.T, text string) *desktop {
 	_, err = d.owner.Initialize(context.Background(), owner.InitializeCommand{})
 	must(t, err)
 	d.service = service.New(service.Dependencies{
-		Records: records{owner.Folders{Settings: d.owner}, d}, Roots: d, Browser: d, Edits: d, Connector: d,
+		Records: records{owner.Folders{Settings: d.owner}, d}, Roots: d, Browser: d, Edits: d, Connector: d, Authority: free{},
 		Journal: measure.Journal{Root: filepath.Join(root, "mutations")},
 		BuildID: buildID, Home: home, WithTimeout: context.WithTimeout,
 		Now: func() time.Time { return start.Add(d.later) },
@@ -616,7 +622,7 @@ func (d *desktop) run(ctx context.Context) answered {
 		must(d.t, err)
 		return answered{outcome: result.Outcome}
 	case "launch":
-		result, err := s.Withdraw(ctx, service.WithdrawCommand{Facts: d.facts})
+		result, err := s.Withdraw(ctx, service.WithdrawCommand{Facts: func() service.Facts { return d.facts }})
 		must(d.t, err)
 		drifts := []string{}
 		for _, drift := range result.Drifts {

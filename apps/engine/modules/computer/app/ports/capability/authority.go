@@ -213,6 +213,13 @@ type KeyReservation interface {
 	ReserveKeyChange(context.Context) (release func(), refused Recorded)
 }
 
+// ChangeReservation is the owner of a change of the authority as a change asks
+// it that its own owner makes: nothing is stopped for it.
+type ChangeReservation interface {
+	// HoldChange answers without waiting; false where another holds it.
+	HoldChange(context.Context) (release func(), held bool)
+}
+
 // Admissions is what the desktop's own admissions say, as this process holds
 // it. Closed answers from memory, without a lock: a drain asks it inside the
 // settings turn. The facts are pushed by computer.desktop.facts,

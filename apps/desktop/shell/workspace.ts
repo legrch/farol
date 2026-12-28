@@ -23,15 +23,10 @@ import { OperationsStore } from "../operations/store";
 export type ShellWorkspacePorts = Readonly<
   Omit<
     WorkspaceHostPorts,
-    | "facts"
-    | "folderLink"
-    | "showOpenDialog"
-    | "showMessageBox"
-    | "desktopGoCore"
+    "showOpenDialog" | "showMessageBox" | "desktopGoCore"
   > &
     Omit<WorkspaceCommandPorts, "showOpenDialog"> & {
       desktopGoCore: () => DesktopGoCore | null;
-      facts: () => WorkspaceHostPorts["facts"];
       dialog: Readonly<{
         showOpenDialog: (
           window: BrowserWindow,
@@ -59,8 +54,6 @@ export function createShellWorkspace(ports: ShellWorkspacePorts) {
   const host = (): Host =>
     (hostCache ??= createWorkspaceHost({
       ...ports,
-      folderLink: () => desktopGoCore()?.documents ?? null,
-      facts: ports.facts(),
       showOpenDialog,
       showMessageBox: (owner, options) => dialog.showMessageBox(owner, options),
     }));
@@ -74,8 +67,6 @@ export function createShellWorkspace(ports: ShellWorkspacePorts) {
   return {
     measuredRootIdentity: (...args: Parameters<Host["measuredRootIdentity"]>) =>
       host().measuredRootIdentity(...args),
-    withdrawDriftedWorkspaceChecksAtLaunch: () =>
-      host().withdrawDriftedWorkspaceChecksAtLaunch(),
     selectedWorkspace: () => host().selectedWorkspace(),
     reverifyDiscoveredCandidate: (
       ...args: Parameters<Host["reverifyDiscoveredCandidate"]>

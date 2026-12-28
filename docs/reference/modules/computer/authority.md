@@ -203,7 +203,6 @@ document ([how the desktop asks](settings.md#how-the-desktop-asks)).
 | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
 | A settings or folder command that changes authority (`configuration/authority.ts`) | One `computer.authority.change`                                            |
 | The key change, also inside save-and-connect                                       | `computer.custody.configure`, under the reservation of the custody service |
-| The launch drift scan (`configuration/workspace.ts`)                               | `computer.folder.withdraw`, which holds the authority itself               |
 | Installed update (`update/host.ts`)                                                | `computer.authority.hold`, kind `update`, and a release                    |
 | Health check, app choice and deep test                                             | `computer.authority.hold`, kind `check`                                    |
 | Quit, installed update and a settings command under way                            | `computer.desktop.facts`, pushed when they change                          |
@@ -275,7 +274,10 @@ save-and-connect alike, and releases it after the settlement
 (`Reservation` of this service answers that port). `Change` only applies the command. The
 folder commands that change what is approved run under the same reservation: an
 approval and a verification are a `computer.authority.change` with `add` or
-`verify`, and `computer.folder.withdraw` holds it for the call.
+`verify`. The withdrawal of the folders that are gone holds it from before its
+first look to its last write, inside the launch of the connection: `app/services/folder`
+takes it itself, over the port `ChangeReservation`, and gives it back before
+anything starts. No host asks for that withdrawal by itself.
 
 The desktop cannot admit, advance or refuse an original stop: the drain does, in
 Go, and a restart reads the stop from the same journal.

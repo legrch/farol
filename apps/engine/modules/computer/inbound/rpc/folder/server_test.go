@@ -13,7 +13,6 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -31,9 +30,9 @@ type recorder struct {
 	preview  *service.Preview
 	entries  []string
 	matches  []capability.FolderMatch
-	// taken: another holds the authority; full: no edit is admitted. held counts
-	// what the command runs under, asked how often one was asked for.
-	taken, full        bool
+	// full: no edit is admitted. held counts what the command runs under, asked how
+	// often one was asked for.
+	full               bool
 	held, under, asked int
 	facts              service.Facts
 	// fails is what every command fails with, lost what a read of the state does.
@@ -41,11 +40,9 @@ type recorder struct {
 	reads       int
 }
 
-func (a *recorder) reserve(context.Context) (func(), bool) { return a.hold(a.taken) }
-func (a *recorder) enter(string) (func(), bool)            { return a.hold(a.full) }
-func (a *recorder) hold(refused bool) (func(), bool) {
+func (a *recorder) enter(string) (func(), bool) {
 	a.asked++
-	if refused {
+	if a.full {
 		return nil, false
 	}
 	a.held++
@@ -70,9 +67,6 @@ func (a *recorder) Pick(ctx context.Context, c service.PickCommand) (*service.Pi
 }
 func (a *recorder) Check(ctx context.Context, c service.CheckCommand) (*service.CheckResult, error) {
 	return &service.CheckResult{Outcome: a.outcome}, a.note(ctx, c)
-}
-func (a *recorder) Withdraw(ctx context.Context, c service.WithdrawCommand) (*service.WithdrawResult, error) {
-	return &service.WithdrawResult{Outcome: a.outcome, Settled: true, Drifts: []rules.Drift{rules.Different}, Vanished: 1, Withdrawn: true}, a.note(ctx, c)
 }
 func (a *recorder) List(ctx context.Context, q service.ListQuery) (*service.ListResult, error) {
 	return &service.ListResult{Outcome: a.outcome, Entries: a.entries, Truncated: a.entries != nil}, a.note(ctx, q)
@@ -126,10 +120,10 @@ func servedOver(t *testing.T, folders Commands, owner *recorder, enter func(stri
 		}
 		owner.reads++
 		return &computerv1.SettingsState{Sequence: "4", Served: "none"}, owner.lost
-	}, Admissions{Facts: func() service.Facts { return owner.facts }, Reserve: owner.reserve, Enter: enter}).Register(server)
+	}, Admissions{Facts: func() service.Facts { return owner.facts }, Enter: enter}).Register(server)
 	opened, err := rpc.Bind(server, invocation.Name,
 		computerv1connect.FolderServiceDiscardProcedure, computerv1connect.FolderServicePickProcedure,
-		computerv1connect.FolderServiceCheckProcedure, computerv1connect.FolderServiceWithdrawProcedure,
+		computerv1connect.FolderServiceCheckProcedure,
 		computerv1connect.FolderServiceListProcedure, computerv1connect.FolderServiceSearchProcedure,
 		computerv1connect.FolderServicePrepareProcedure, computerv1connect.FolderServicePreviewProcedure,
 		computerv1connect.FolderServiceCancelProcedure, computerv1connect.FolderServiceApplyProcedure,
@@ -166,7 +160,6 @@ func bodies() map[string]string {
 		"computer.folder.discard":     `{}`,
 		"computer.folder.pick":        `{"picked":{"answer":"cancelled"}}`,
 		"computer.folder.check":       `{"workspaceId":"w"}`,
-		"computer.folder.withdraw":    `{}`,
 		"computer.folder.list":        `{"workspaceId":"w","relativePath":"."}`,
 		"computer.folder.search":      `{"workspaceId":"w","relativePath":".","pattern":"x"}`,
 		"computer.folder.prepare":     `{"workspaceId":"w"}`,
@@ -273,32 +266,25 @@ func TestAFailedCommandIsNoRefusal(t *testing.T) {
 	}
 }
 
-// A command that changes what is approved runs under the one reservation, and an
-// edit as one entry; where either is refused the owner is not asked.
-func TestACommandRunsUnderWhatItHolds(t *testing.T) {
-	rows := map[string]string{
-		"computer.folder.withdraw": `{"status":"refused","code":"AUTHORITY_CHANGE_IN_PROGRESS",` + shownState +
-			`,"settled":false,"drifts":[],"vanished":0,"withdrawn":false,"unmeasured":[]}`,
-		"computer.folder.apply": `{"status":"refused","code":"WORKSPACE_MUTATION_IN_PROGRESS",` + shownState + `}`,
+// An edit runs as one entry; where that is refused the owner is not asked.
+func TestAnEditRunsUnderItsEntry(t *testing.T) {
+	const method = "computer.folder.apply"
+	entered := &recorder{outcome: service.Outcome{Status: service.Done}}
+	edits := served(t, entered)
+	call(t, edits, method, "one", bodies()[method])
+	if len(entered.calls) != 1 || entered.under != 1 || entered.held != 0 {
+		t.Fatal(entered.calls, entered.under, entered.held)
 	}
-	for method, refused := range rows {
-		owner := &recorder{outcome: service.Outcome{Status: service.Done}}
-		methods := served(t, owner)
-		call(t, methods, method, "one", bodies()[method])
-		if len(owner.calls) != 1 || owner.under != 1 || owner.held != 0 {
-			t.Fatal(method, owner.calls, owner.under, owner.held)
-		}
-		owner.taken, owner.full = true, true
-		answers(t, call(t, methods, method, "two", bodies()[method]), refused)
-		if len(owner.calls) != 1 {
-			t.Fatal(method, owner.calls)
-		}
+	entered.full = true
+	answers(t, call(t, edits, method, "two", bodies()[method]), `{"status":"refused","code":"WORKSPACE_MUTATION_IN_PROGRESS",`+shownState+`}`)
+	if len(entered.calls) != 1 {
+		t.Fatal(entered.calls)
 	}
 	// No other command holds anything.
 	owner := &recorder{}
 	methods := served(t, owner)
 	for name, body := range bodies() {
-		if _, holds := rows[name]; holds {
+		if name == method {
 			continue
 		}
 		operation := ""
@@ -307,7 +293,7 @@ func TestACommandRunsUnderWhatItHolds(t *testing.T) {
 		}
 		call(t, methods, name, operation, body)
 	}
-	if owner.asked != 0 || len(owner.calls) != len(bodies())-len(rows) {
+	if owner.asked != 0 || len(owner.calls) != len(bodies())-1 {
 		t.Fatal(owner.asked, owner.calls)
 	}
 }
@@ -335,7 +321,7 @@ func TestAnEditWithoutADeadlineIsRefused(t *testing.T) {
 func TestEveryMethodAsksItsOwnCommand(t *testing.T) {
 	owner := &recorder{}
 	methods := served(t, owner)
-	names := []string{"discard", "pick", "check", "withdraw", "list", "search", "prepare", "preview", "cancel", "apply", "observe", "acknowledge"}
+	names := []string{"discard", "pick", "check", "list", "search", "prepare", "preview", "cancel", "apply", "observe", "acknowledge"}
 	for _, name := range names {
 		method, operation := "computer.folder."+name, name
 		if !effect(method) {
@@ -352,8 +338,6 @@ func TestEveryMethodAsksItsOwnCommand(t *testing.T) {
 			asked = append(asked, "pick")
 		case service.CheckCommand:
 			asked = append(asked, "check")
-		case service.WithdrawCommand:
-			asked = append(asked, "withdraw")
 		case service.ListQuery:
 			asked = append(asked, "list")
 		case service.SearchQuery:

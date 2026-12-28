@@ -24,6 +24,62 @@ func TestAStartTakesTheConnectorOverAndIsRefusedWhileClosed(t *testing.T) {
 	expect(t, w, "supersede", "changing", "repair", "started", "answered")
 }
 
+// The first start of a host without a window comes after the folders, and where
+// they are not settled nothing is taken over and their own code is the answer.
+func TestAFirstStartWaitsForTheFolders(t *testing.T) {
+	for name, row := range map[string]struct {
+		found  capability.LaunchWithdrawal
+		status Status
+		code   string
+		calls  []string
+	}{
+		"settled":              {fine(), Done, "", []string{"folders", "supersede", "changing", "start", "started", "answered"}},
+		"refused":              {capability.LaunchWithdrawal{Status: Refused, Code: "R"}, Refused, "R", []string{"folders"}},
+		"unknown":              {capability.LaunchWithdrawal{Status: Unknown, Code: "U"}, Unknown, "U", []string{"folders"}},
+		"done and not settled": {capability.LaunchWithdrawal{Status: Done}, Unknown, "", []string{"folders"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := &world{folders: row.found, start: capability.ConnectionAnswer{Status: Done}}
+			got, err := serve(t, w).Start(context.Background(), StartCommand{Launch: true})
+			if err != nil || got.Status != row.status || got.Code != row.code {
+				t.Fatal(got, err)
+			}
+			expect(t, w, row.calls...)
+		})
+	}
+	// No other start asks for them.
+	w := &world{start: capability.ConnectionAnswer{Status: Done}}
+	if got, err := serve(t, w).Start(context.Background(), StartCommand{}); err != nil || got.Status != Done {
+		t.Fatal(got, err)
+	}
+	expect(t, w, "supersede", "changing", "start", "started", "answered")
+}
+
+// The start is there to be withdrawn from before the folders are looked at.
+func TestAStopOrAQuitDuringTheFoldersWithdrawsTheFirstStart(t *testing.T) {
+	ctx := context.Background()
+	for name, ends := range map[string]func(*world, *Service){
+		"stop": func(_ *world, s *Service) {
+			if got, err := s.Stop(ctx, StopCommand{By: Owner}); err != nil || got.Status != Done {
+				t.Error(got, err)
+			}
+		},
+		"quit": func(w *world, _ *Service) { w.set(func() { w.closed = true }) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := &world{folders: fine(), start: capability.ConnectionAnswer{Status: Done}, stop: capability.ConnectionAnswer{Status: Done}, stopped: Done}
+			s := serve(t, w)
+			w.looking = func() { ends(w, s) }
+			if got, err := s.Start(ctx, StartCommand{Launch: true}); err != nil || got.Status != Refused || got.Code != "AUTHORITY_CHANGE_IN_PROGRESS" {
+				t.Fatal(got, err)
+			}
+			if slices.Contains(w.noted(), "start") {
+				t.Fatal(w.noted())
+			}
+		})
+	}
+}
+
 func TestSavingAndConnectingEndsAtTheFirstStepThatIsNotDone(t *testing.T) {
 	for name, row := range map[string]struct {
 		change func(*world)

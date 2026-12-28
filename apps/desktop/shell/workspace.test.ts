@@ -21,7 +21,8 @@ function fixture() {
     core: null as object | null,
     env: {} as Record<string, string | undefined>,
   };
-  const facts = { changed: vi.fn(async () => true) };
+  // Read once by each owner that is built.
+  const built = vi.fn(() => vi.fn());
   const dialog = {
     showOpenDialog: vi.fn(async () => ({
       canceled: true,
@@ -31,15 +32,16 @@ function fixture() {
   };
   const ports = {
     configurationFailure: (error: string) => ({ ok: false, error }),
-    facts: vi.fn(() => facts),
     desktopGoCore: () => state.core,
     window: () => state.window,
     dialog,
-    discoverExecutables: vi.fn(),
+    get discoverExecutables() {
+      return built();
+    },
     env: state.env,
   };
   const shell = createShellWorkspace(ports as unknown as ShellWorkspacePorts);
-  return { state, ports, dialog, shell };
+  return { state, built, dialog, shell };
 }
 
 const workspace = {
@@ -50,15 +52,15 @@ const labels = { title: "Attach", buttonLabel: "Use" };
 
 describe("shell workspace owners", () => {
   it("reads nothing main declares later until the first call", () => {
-    const { ports } = fixture();
-    expect(ports.facts).not.toHaveBeenCalled();
+    const { built } = fixture();
+    expect(built).not.toHaveBeenCalled();
   });
 
   it("builds the folder host once", async () => {
-    const { shell, ports } = fixture();
+    const { shell, built } = fixture();
     await shell.measuredRootIdentity("/missing-farol-root");
     await shell.measuredRootIdentity("/missing-farol-root");
-    expect(ports.facts).toHaveBeenCalledOnce();
+    expect(built).toHaveBeenCalledOnce();
   });
 
   it("reads the window at the call, not at construction", async () => {
@@ -102,11 +104,6 @@ describe("shell workspace owners", () => {
       ok: false,
       error: "WORKSPACE_NOT_TEXT",
     });
-    // No core: nothing says the folders were checked, so nothing resumes.
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    await expect(shell.withdrawDriftedWorkspaceChecksAtLaunch()).resolves.toBe(
-      false,
-    );
   });
 });
 

@@ -47,41 +47,8 @@ async function identityOf(root: string) {
   return { device: String(measured.dev), inode: String(measured.ino) };
 }
 
-type Reply = {
-  status: "done" | "refused" | "unknown";
-  code?: string;
-  answer?: {
-    status: string;
-    settled: boolean;
-    withdrawn: boolean;
-    vanished: number;
-    drifts: string[];
-    unmeasured: string[];
-    code?: string;
-  };
-};
-
-function answered(
-  status: "done" | "refused",
-  found: Partial<NonNullable<Reply["answer"]>> = {},
-): Reply {
-  const answer = {
-    status,
-    settled: status === "done",
-    withdrawn: status === "done",
-    vanished: 0,
-    drifts: [],
-    unmeasured: [],
-    ...found,
-  };
-  return { status, ...(found.code ? { code: found.code } : {}), answer };
-}
-
-function fixture(log: string[] = []) {
+function fixture() {
   const state = {
-    reply: answered("done"),
-    served: true,
-    told: true,
     env: {} as Record<string, string | undefined>,
     window: { isDestroyed: () => false } as {
       isDestroyed: () => boolean;
@@ -91,16 +58,6 @@ function fixture(log: string[] = []) {
     dialogPaths: [] as string[],
     dialogCanceled: false,
   };
-  const link = {
-    ask: vi.fn(async (method: string, _body: unknown) => {
-      log.push(method);
-      return state.reply;
-    }),
-  };
-  const changed = vi.fn(async () => {
-    log.push("facts");
-    return state.told;
-  });
   const showOpenDialog = vi.fn(async (_owner: unknown, _options: unknown) => ({
     canceled: state.dialogCanceled,
     filePaths: state.dialogPaths,
@@ -115,8 +72,6 @@ function fixture(log: string[] = []) {
   const core = { codexDiscovery: { discover: vi.fn() } };
   const ports = {
     desktopGoCore: () => core,
-    folderLink: () => (state.served ? link : null),
-    facts: { changed },
     window: () => state.window,
     showOpenDialog,
     showMessageBox,
@@ -125,8 +80,6 @@ function fixture(log: string[] = []) {
   };
   return {
     state,
-    log,
-    link,
     showOpenDialog,
     showMessageBox,
     discoverExecutables,
@@ -134,10 +87,6 @@ function fixture(log: string[] = []) {
     ports: ports as unknown as WorkspaceHostPorts,
     subject: createWorkspaceHost(ports as unknown as WorkspaceHostPorts),
   };
-}
-
-function warnings() {
-  return vi.spyOn(console, "warn").mockImplementation(() => undefined);
 }
 
 describe("measuredRootIdentity", () => {
@@ -167,128 +116,6 @@ describe("measuredRootIdentity", () => {
     expect(
       await subject.measuredRootIdentity(path.join(root, "link")),
     ).toBeNull();
-  });
-});
-
-describe("withdrawDriftedWorkspaceChecksAtLaunch", () => {
-  const drift = (found: object) =>
-    "FAROL_WORKSPACE_ROOT_DRIFT:" + JSON.stringify(found);
-
-  it("asks Go once, after it holds the facts, and resumes when settled", async () => {
-    const warn = warnings();
-    const s = fixture();
-    expect(await s.subject.withdrawDriftedWorkspaceChecksAtLaunch()).toBe(true);
-    expect(s.log).toEqual(["facts", "computer.folder.withdraw"]);
-    expect(warn).not.toHaveBeenCalled();
-  });
-
-  it("names each drift and the vanished folders Go withdrew", async () => {
-    const warn = warnings();
-    const s = fixture();
-    s.state.reply = answered("done", {
-      drifts: ["device-renumbered", "unmeasured"],
-      vanished: 1,
-    });
-    expect(await s.subject.withdrawDriftedWorkspaceChecksAtLaunch()).toBe(true);
-    expect(warn.mock.calls.map(([line]) => line)).toEqual([
-      `FAROL_WORKSPACE_ROOT_OBSERVED:${JSON.stringify({ drift: "device-renumbered" })}`,
-      `FAROL_WORKSPACE_ROOT_OBSERVED:${JSON.stringify({ drift: "unmeasured" })}`,
-      drift({ workspaces: 1, withdrawn: true }),
-    ]);
-  });
-
-  it("does not resume when Go left a vanished folder's evidence", async () => {
-    const warn = warnings();
-    const s = fixture();
-    s.state.reply = answered("refused", {
-      code: "CONNECTOR_STOP_REQUIRED",
-      vanished: 1,
-    });
-    expect(await s.subject.withdrawDriftedWorkspaceChecksAtLaunch()).toBe(
-      false,
-    );
-    expect(warn).toHaveBeenCalledWith(
-      drift({
-        workspaces: 1,
-        withdrawn: false,
-        code: "CONNECTOR_STOP_REQUIRED",
-      }),
-    );
-  });
-
-  it.each([
-    [
-      "the answer was lost",
-      { status: "unknown" } as Reply,
-      "SETTINGS_WRITE_FAILED",
-    ],
-    [
-      "the call was refused",
-      { status: "refused", code: "SETTINGS_UNAVAILABLE" } as Reply,
-      "SETTINGS_UNAVAILABLE",
-    ],
-  ])("neither resumes nor asks again when %s", async (_name, reply, code) => {
-    const warn = warnings();
-    const s = fixture();
-    s.state.reply = reply;
-    expect(await s.subject.withdrawDriftedWorkspaceChecksAtLaunch()).toBe(
-      false,
-    );
-    expect(s.link.ask).toHaveBeenCalledOnce();
-    expect(warn).toHaveBeenCalledWith(
-      drift({ workspaces: 0, withdrawn: false, code }),
-    );
-  });
-
-  it("does not resume without a core", async () => {
-    const warn = warnings();
-    const s = fixture();
-    s.state.served = false;
-    expect(await s.subject.withdrawDriftedWorkspaceChecksAtLaunch()).toBe(
-      false,
-    );
-    expect(warn).toHaveBeenCalledWith(
-      drift({
-        workspaces: 0,
-        withdrawn: false,
-        code: "SETTINGS_UNAVAILABLE",
-      }),
-    );
-  });
-
-  it("does not resume while another change holds the authority", async () => {
-    const warn = warnings();
-    const s = fixture();
-    s.state.reply = answered("refused", {
-      code: "AUTHORITY_CHANGE_IN_PROGRESS",
-    });
-    expect(await s.subject.withdrawDriftedWorkspaceChecksAtLaunch()).toBe(
-      false,
-    );
-    expect(warn).toHaveBeenCalledWith(
-      drift({
-        workspaces: 0,
-        withdrawn: false,
-        code: "AUTHORITY_CHANGE_IN_PROGRESS",
-      }),
-    );
-  });
-
-  it("asks nothing over facts Go does not hold", async () => {
-    const warn = warnings();
-    const s = fixture();
-    s.state.told = false;
-    expect(await s.subject.withdrawDriftedWorkspaceChecksAtLaunch()).toBe(
-      false,
-    );
-    expect(s.log).toEqual(["facts"]);
-    expect(warn).toHaveBeenCalledWith(
-      drift({
-        workspaces: 0,
-        withdrawn: false,
-        code: "SETTINGS_UNAVAILABLE",
-      }),
-    );
   });
 });
 

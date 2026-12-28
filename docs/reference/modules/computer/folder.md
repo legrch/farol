@@ -39,9 +39,10 @@ is sent, and none of the quiet drains begins beside it.
 
 Each call is made once. A lost answer is told as unknown
 (`SETTINGS_WRITE_FAILED` for a saved change, `WORKSPACE_READ_FAILED` for a read,
-`WORKSPACE_MUTATION_OUTCOME_UNKNOWN` for an edit) and is never sent again. Only
-the launch check is asked again, up to five times, and only after a call that
-provably never reached Go.
+`WORKSPACE_MUTATION_OUTCOME_UNKNOWN` for an edit) and is never sent again. The
+launch check is no call of its own: Go makes it inside the
+[launch of the connection](connector.md#what-the-desktop-asks), once for each
+engine.
 
 An edit gives Go 14 seconds and is waited for 30: its hold and its record end
 after that deadline, and ending the hold waits for no other settings change. The
@@ -191,7 +192,7 @@ Decided differences:
   again right before the write of a withdrawal.
 - A list and a search carry no settings state in their answer: a frame holds only
   so much, and neither writes anything.
-- The launch withdrawal without a core says that nothing may resume.
+- Without a core there is no launch withdrawal, and nothing resumes.
 
 ## What `serve` composes
 
@@ -216,7 +217,7 @@ A launch without mutation storage refuses an edit before anything is saved.
 | `computer.add-workspace`                               | `Add`, inside `computer.authority.change`.                                                                           |
 | `computer.check-folder`                                | `Check`.                                                                                                             |
 | `computer.verify-workspace`                            | `Verify`, inside `computer.authority.change`. The recheck passes the expected revision and the identity it confirms. |
-| launch (`boot/startup.ts`)                             | `Withdraw`. A connector resumes only when the answer is settled; drifts are logged.                                  |
+| launch (`connector/launch.ts`)                         | `Withdraw`, by the launch in Go. A connector resumes only when it settled; the desktop logs the drifts it is told.   |
 | `computer.list-workspace`, `computer.search-workspace` | `List`, `Search`.                                                                                                    |
 | `computer.prepare-workspace-edit`                      | `Prepare`; without a waiting preview the desktop opens the file picker, then `Preview`.                              |
 | apply, cancel, observe and acknowledge of an edit      | `Apply`, `Cancel`, `Observe`, `Acknowledge`.                                                                         |

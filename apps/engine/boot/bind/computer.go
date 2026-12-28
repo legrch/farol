@@ -122,7 +122,6 @@ func Folders(folders *foldersvc.Service, state func(context.Context) (*computerv
 			computerv1connect.FolderServiceDiscardProcedure,
 			computerv1connect.FolderServicePickProcedure,
 			computerv1connect.FolderServiceCheckProcedure,
-			computerv1connect.FolderServiceWithdrawProcedure,
 			computerv1connect.FolderServiceListProcedure,
 			computerv1connect.FolderServiceSearchProcedure,
 			computerv1connect.FolderServicePrepareProcedure,

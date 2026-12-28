@@ -23,7 +23,6 @@ const STEPS = [
   "records",
   "tasks",
   "context",
-  "folders",
 ] as const;
 type Step = (typeof STEPS)[number];
 /** Those with a new engine that has to be closed again. */
@@ -129,11 +128,7 @@ function build() {
       records: async () => step("records"),
       tasks: async () => step("tasks"),
       context: async () => step("context"),
-      folders: async () => {
-        step("folders");
-        return true;
-      },
-      resume: (settled) => void log.push(`resume:${settled}`),
+      resume: () => void log.push("resume"),
     },
   });
   return {
@@ -177,9 +172,8 @@ const whole = (old: number, next: number) => [
   "records",
   "tasks",
   "context",
-  "folders",
   "state:restarted",
-  "resume:true",
+  "resume",
 ];
 
 describe("the restart of a lost engine", () => {
@@ -405,7 +399,7 @@ describe("a step that fails", () => {
     expect(h.sequence.confirmed()).toBe(false);
     h.exited();
     expect(h.state()).toBe("restarting");
-    expect((await h.after(2_000)).at(-1)).toBe("resume:true");
+    expect((await h.after(2_000)).at(-1)).toBe("resume");
     expect(h.sequence.confirmed()).toBe(true);
   });
 
@@ -421,7 +415,7 @@ describe("a step that fails", () => {
     });
     first.lose();
     first.end();
-    expect((await h.after(10_000)).at(-1)).toBe("resume:true");
+    expect((await h.after(10_000)).at(-1)).toBe("resume");
     expect(h.state()).toBe("restarted");
     expect(h.starts()).toBe(2);
     expect(h.sequence.confirmed()).toBe(true);
@@ -594,7 +588,7 @@ describe("Quit and an update", () => {
       expect(await h.after(5_000)).toEqual(["forget:1", "discard:1", "start"]);
       expect(h.engines).toHaveLength(1);
       h.flags[flag] = false;
-      expect((await h.after(1_000)).at(-1)).toBe("resume:true");
+      expect((await h.after(1_000)).at(-1)).toBe("resume");
       expect(h.state()).toBe("restarted");
     },
   );

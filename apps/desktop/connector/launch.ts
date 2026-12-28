@@ -2,17 +2,23 @@ import { channels } from "../ipc/channels";
 import type { ProductConfigurationSnapshot } from "../ipc/configuration/contract";
 import type {
   ConnectionBridge,
+  ConnectionReply,
   ConnectionSeen,
 } from "../bridge/computer/connection";
-import type { ComputerConnectorRestart } from "../bridge/wire";
+import type {
+  ComputerConnectorRestart,
+  ComputerResumeSignalled,
+} from "../bridge/wire";
 import type { DesktopAdmission } from "../host/admission";
+import type { DesktopFactsOwner } from "../host/facts";
 import type { StartupStage } from "../host/single";
 import type { ConnectorStops } from "./stops";
 
 // What the desktop tells Go about what Farol does by itself with the
 // connection: that it finished its start, and that a command was answered. Go
-// resumes the saved connection and settles an unknown file mark; the desktop
-// stages what came of the launch and shows what Go shows.
+// withdraws the checks of the approved folders that are gone, resumes the saved
+// connection and settles an unknown file mark; the desktop stages and logs what
+// came of the launch and shows what Go shows.
 
 type Link<Calls extends keyof ConnectionBridge = "resume" | "seen"> =
   () => Pick<ConnectionBridge, Calls> | null;
@@ -29,9 +35,9 @@ export type ConnectorResumePorts = Readonly<{
     environment: string;
     buildEnvironment: string;
     previousRunClean: boolean;
-    /** False when the drifted-workspace withdrawal did not settle. */
-    settled: boolean;
   }>;
+  /** Go judges the folders and the start by what it was told of the desktop. */
+  facts: Pick<DesktopFactsOwner, "changed">;
   stops: Pick<ConnectorStops, "settle" | "answered" | "launch">;
   /**
    * This core takes the place of one that was lost in this run of the app, whose
@@ -52,6 +58,40 @@ export type ConnectorResumePorts = Readonly<{
   finishConnectionCheck: () => void;
 }>;
 
+// A launch that never reached the core did nothing and is told again.
+const launchTries = 5;
+const launchPauseMs = 100;
+const pause = () =>
+  new Promise<void>((resolve) => setTimeout(resolve, launchPauseMs));
+
+/** Logs what the launch found of the approved folders, or why nobody knows. */
+function reportFolders(
+  told: boolean,
+  reply: ConnectionReply<ComputerResumeSignalled>,
+): void {
+  const found = reply.answer?.folders;
+  for (const drift of found?.drifts ?? [])
+    console.warn(`FAROL_WORKSPACE_ROOT_OBSERVED:${JSON.stringify({ drift })}`);
+  const workspaces = found?.vanished ?? 0;
+  // A second launch of one core looks at nothing, and is done all the same.
+  const answered = found
+    ? found.code
+    : reply.status === "done"
+      ? undefined
+      : (reply.code ?? "SETTINGS_WRITE_FAILED");
+  const code = told ? answered : "SETTINGS_UNAVAILABLE";
+  if (workspaces > 0 || code !== undefined)
+    console.warn(
+      "FAROL_WORKSPACE_ROOT_DRIFT:" +
+        JSON.stringify({
+          workspaces,
+          // Go also calls it withdrawn where no folder was gone.
+          withdrawn: workspaces > 0 && found?.withdrawn === true,
+          ...(code === undefined ? {} : { code }),
+        }),
+    );
+}
+
 export async function startConnectorResume(
   ports: ConnectorResumePorts,
 ): Promise<void> {
@@ -65,36 +105,50 @@ export async function startConnectorResume(
       current.webContents.send(channels.configurationChanged);
   };
   try {
+    // The window and Settings IPC are already open, so what Go was told may be
+    // old. Over facts it does not hold nothing is started.
+    const told = await ports.facts.changed();
     const link = ports.connection();
     // Without a core there is nothing to tell, and nothing to resume.
-    if (!link || ports.desktopAdmission.closed())
+    if (!link || ports.desktopAdmission.closed()) {
+      if (!told) reportFolders(told, { status: "refused" });
       ports.startupStage("connector-resume-skipped");
-    else {
+    } else {
       if (!ports.cancelled())
         await ports.stops.settle(() => link.stop("renewed"));
-      // To Go `settled: false` means one thing: look after a file mark and never
-      // make the plain start. So it is also said once the owner took the
-      // connector over, inside the one call, which Go needs all the same.
-      const mayStart =
-        ports.launch.settled && ports.stops.answered() && !ports.cancelled();
-      const reply = await link.resume({
-        kind: "launch",
-        launch: {
-          ...ports.launch,
-          // A start that the clean run before this one allows counts as well.
-          ...ports.stops.launch(
-            ports.replaced !== null &&
-              (ports.replaced.ran || ports.launch.previousRunClean),
-          ),
-          ...(ports.restarts.length ? { restarts: ports.restarts } : {}),
-          settled: mayStart,
-        },
-      });
-      const outcome = reply.answer?.outcome;
+      const tell = () =>
+        link.resume({
+          kind: "launch",
+          launch: {
+            ...ports.launch,
+            // A start that the clean run before this one allows counts as well.
+            ...ports.stops.launch(
+              ports.replaced !== null &&
+                (ports.replaced.ran || ports.launch.previousRunClean),
+            ),
+            ...(ports.restarts.length ? { restarts: ports.restarts } : {}),
+            // To Go `mayStart: false` means one thing: look after a file mark
+            // and never make the plain start. So it is also said once the owner
+            // took the connector over, inside the one call, which Go needs all
+            // the same.
+            mayStart: told && ports.stops.answered() && !ports.cancelled(),
+          },
+        });
+      // The Stop above and each pause may outlast the desktop's admission.
+      let reply: Awaited<ReturnType<typeof tell>> | null = null;
+      for (let tries = 0; tries < launchTries; tries += 1) {
+        if (tries > 0) await pause();
+        if (ports.desktopAdmission.closed()) break;
+        reply = await tell();
+        if (!reply.unrun || reply.gone) break;
+      }
+      if (reply) reportFolders(told, reply);
+      const outcome = reply?.answer?.outcome;
       ports.startupStage(
         outcome === "started"
           ? "connector-resumed"
-          : outcome === "skipped" ||
+          : !reply ||
+              outcome === "skipped" ||
               outcome === "passed" ||
               outcome === "waiting"
             ? "connector-resume-skipped"

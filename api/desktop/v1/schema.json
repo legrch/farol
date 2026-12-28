@@ -57,7 +57,6 @@
     "computer.folder.discard": "effect",
     "computer.folder.pick": "effect",
     "computer.folder.check": "effect",
-    "computer.folder.withdraw": "effect",
     "computer.folder.list": "read",
     "computer.folder.search": "read",
     "computer.folder.prepare": "effect",
@@ -4277,19 +4276,6 @@
         }
       }
     },
-    "FolderWithdrawAnswer": {
-      "type": "object",
-      "fields": {
-        "status": { "type": "text", "values": ["done", "refused", "unknown"] },
-        "code": { "type": "text", "optional": true },
-        "state": { "type": "SettingsDocumentState" },
-        "settled": { "type": "boolean" },
-        "drifts": { "type": "text[]" },
-        "vanished": { "type": "uint32" },
-        "withdrawn": { "type": "boolean" },
-        "unmeasured": { "type": "text[]" }
-      }
-    },
     "FolderListAnswer": {
       "type": "object",
       "fields": {
@@ -8470,7 +8456,7 @@
     "ComputerConnectorStart": {
       "type": "object",
       "fields": {
-        "kind": { "type": "text", "values": ["start", "repair"] },
+        "kind": { "type": "text", "values": ["start", "repair", "launch"] },
         "resume": {
           "type": "boolean",
           "optional": true,
@@ -8648,7 +8634,7 @@
         "environment": { "type": "text" },
         "buildEnvironment": { "type": "text" },
         "previousRunClean": { "type": "boolean" },
-        "settled": { "type": "boolean" },
+        "mayStart": { "type": "boolean" },
         "successor": { "type": "boolean", "optional": true },
         "restarts": {
           "type": "ComputerConnectorRestart[]",
@@ -8666,6 +8652,15 @@
         },
         "launch": { "type": "ComputerResumeLaunch", "optional": true },
         "drain": { "type": "id", "optional": true }
+      }
+    },
+    "ComputerResumeFolders": {
+      "type": "object",
+      "fields": {
+        "drifts": { "type": "text[]" },
+        "vanished": { "type": "uint32" },
+        "withdrawn": { "type": "boolean" },
+        "code": { "type": "text", "optional": true }
       }
     },
     "ComputerResumeSignalled": {
@@ -8686,7 +8681,8 @@
             "unknown"
           ],
           "optional": true
-        }
+        },
+        "folders": { "type": "ComputerResumeFolders", "optional": true }
       }
     },
     "SupportExportRequest": {

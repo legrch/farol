@@ -24,6 +24,7 @@ import {
   startSettingsCore,
   stopSettingsCore,
 } from "../support/rules";
+import { launchFolders } from "../support/connection";
 import { firstSettings } from "../support/first-run";
 import { openAdmission, openAuthority } from "../support/desktop-admission";
 import {
@@ -385,11 +386,12 @@ describe("Quit and an installed update around a change", () => {
     gate.beginQuit();
     await tellCore(service.core!.client, 2, gate.closed());
 
-    await expect(service.folder("withdraw", {})).resolves.toMatchObject({
+    const launched = await launchFolders(service.core!);
+    expect(launched).toMatchObject({
       status: "refused",
       code: "AUTHORITY_CHANGE_IN_PROGRESS",
-      answer: { vanished: 1, settled: false },
     });
+    expect(launched.answer?.folders?.withdrawn ?? false).toBe(false);
     await expect(bytes(root)).resolves.toBe(saved);
   });
 

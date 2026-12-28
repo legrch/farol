@@ -14,28 +14,53 @@ const (
 	runWaiting = "waiting"
 )
 
-// LaunchCommand says that the desktop finished its start. Restarts are the starts
-// of a lost connector that the cores before this one made.
+// LaunchCommand says that the desktop finished its start. MayStart is its word
+// that a connector may start; without it a file mark is still looked after.
+// Restarts are the starts of a lost connector that the cores before this one made.
 type LaunchCommand struct {
-	capability.ConnectionLaunch
-	Restarts connector.Restarts
+	Environment, BuildEnvironment string
+	PreviousRunClean, MayStart    bool
+	// Successor: this core takes the place of one whose end the desktop saw.
+	Successor bool
+	Restarts  connector.Restarts
 }
 
 // LaunchResult is what the launch's own resume came to. Run is empty where it
-// was refused.
+// was refused, and Folders is nil where the folders were not looked at.
 type LaunchResult struct {
 	Outcome
-	Run string
+	Run     string
+	Folders *capability.LaunchWithdrawal
 }
 
-// Launch resumes the saved connection, once. It is refused, and not spent, while
-// the desktop has not pushed its facts or closed admission.
+// Launch withdraws the checks of the approved folders that are gone and then
+// resumes the saved connection, once: a second call does nothing, also while the
+// first is under way. Only a settled withdrawal lets a connector start. It is
+// refused, and not spent, while the desktop has not pushed its facts or closed
+// admission, also where that began during the withdrawal.
 func (s *Service) Launch(ctx context.Context, command LaunchCommand) (*LaunchResult, error) {
 	if s.deps.Desktop.Closed() {
 		return &LaunchResult{Outcome: refused(connector.RefusedAuthority)}, nil
 	}
+	s.mu.lock()
+	repeated := s.spent
+	s.spent, s.looks = true, s.looks || !repeated
+	s.mu.unlock()
+	if repeated {
+		return &LaunchResult{Outcome: ran(runSkipped), Run: runSkipped}, nil
+	}
+	folders := s.deps.Folders.Withdraw(ctx)
+	closed := s.deps.Desktop.Closed()
+	s.mu.lock()
+	s.spent, s.looks = !closed, false
+	s.mu.unlock()
+	if closed {
+		return &LaunchResult{Outcome: refused(connector.RefusedAuthority), Folders: &folders}, nil
+	}
 	s.deps.Starts.Inherit(command.Restarts, command.Successor)
-	run, err := s.deps.Resume.Launch(ctx, command.ConnectionLaunch)
+	// Nothing is started for a caller that left meanwhile.
+	run, err := s.deps.Resume.Launch(ctx, capability.ConnectionLaunch{Environment: command.Environment, BuildEnvironment: command.BuildEnvironment,
+		PreviousRunClean: command.PreviousRunClean, Successor: command.Successor, Settled: command.MayStart && folders.Settled && ctx.Err() == nil})
 	if err != nil {
 		return nil, err
 	}
@@ -51,7 +76,19 @@ func (s *Service) Launch(ctx context.Context, command LaunchCommand) (*LaunchRes
 	}
 	s.takeWaited()
 	s.move()
-	return &LaunchResult{Outcome: ran(run), Run: run}, nil
+	return &LaunchResult{Outcome: ran(run), Run: run, Folders: &folders}, nil
+}
+
+// overtake leaves the connector of the launch to the owner where his start comes
+// while the folders are looked at: it may be refused over the authority that this
+// holds, before it says so itself.
+func (s *Service) overtake() {
+	s.mu.lock()
+	looks := s.looks
+	s.mu.unlock()
+	if looks {
+		s.deps.Resume.Supersede()
+	}
 }
 
 // launched ends the launch whose start waited, once Farol no longer means to give

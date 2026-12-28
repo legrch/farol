@@ -66,6 +66,9 @@ type Dependencies struct {
 	// Slot is the connector's one operation, which a verification takes for as
 	// long as it lasts; without one nothing is claimed.
 	Slot capability.CheckSlot
+	// Authority is held for as long as a withdrawal lasts. Every other change of
+	// what is approved is asked for by its owner, which then holds it.
+	Authority capability.ChangeReservation
 	// BuildID is the build this process is.
 	BuildID string
 	// Home is the owner's home, whose credential stores are never approved.

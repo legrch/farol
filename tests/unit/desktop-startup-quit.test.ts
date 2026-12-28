@@ -513,7 +513,8 @@ function fixture(
   options: Readonly<{
     core?: Promise<unknown>;
     window?: Promise<void>;
-    drift?: Promise<boolean>;
+    /** The last thing startup waits for: that Go holds the desktop's facts. */
+    told?: Promise<void>;
     /** The local runtime start, which rejects when its recheck is refused. */
     runtime?: Promise<"ready">;
     /** The splash is the only window, so closing it quits the app. */
@@ -639,7 +640,14 @@ function fixture(
   });
   const done = {
     desktopAdmission,
-    desktopFacts: openFacts(),
+    desktopFacts: {
+      ...openFacts(),
+      changed: async () => {
+        log.push("told");
+        await options.told;
+        return true;
+      },
+    },
     openDesktopFacts: async () => {
       log.push("facts");
       return true;
@@ -704,10 +712,6 @@ function fixture(
     disposeTaskViews: () => {},
     stopRuntime: () => {},
     selectedVisibleTestPlacement: () => ({ bounds: {} }),
-    withdrawDriftedWorkspaceChecksAtLaunch: async () => {
-      log.push("drift");
-      return options.drift ?? false;
-    },
     configureProduct: async () => ({ ok: true }),
     taskMutations: { inFlight: () => false },
     connectorStops,
@@ -950,7 +954,7 @@ describe("Quit during startup", () => {
     expect(await f.marked()).toBe(false);
     expect(f.coreClose).toHaveBeenCalledOnce();
     expect(host.state.log).not.toContain("update-check");
-    expect(host.state.log).not.toContain("drift");
+    expect(f.resumes).toEqual([]);
   });
 
   // The ledger of one-shot operations hangs on the same two steps of the Quit
@@ -1147,13 +1151,13 @@ describe("Quit during startup", () => {
   });
 
   it("resumes nothing when Quit arrives after the window, before startup ends", async () => {
-    const drift = deferred<boolean>();
-    const f = fixture({ drift: drift.promise });
+    const told = deferred();
+    const f = fixture({ told: told.promise });
     const started = f.start();
-    await until(logged("drift"));
+    await until(logged("told"));
     expect(f.signals.ready).toHaveBeenCalledOnce();
     host.state.menuQuit!();
-    drift.resolve(true);
+    told.resolve();
     await started;
     await until(exited);
     await idle();
@@ -1406,14 +1410,14 @@ describe("a ChatGPT page that loads slowly or not at all", () => {
   // On macOS the app outlives its window; only Quit ends it.
   it("lets the owner close the window meanwhile and reopen it", async () => {
     asMac();
-    const drift = deferred<boolean>();
+    const told = deferred();
     const page = chatGptPage();
-    const f = fixture({ page: page.open, drift: drift.promise });
+    const f = fixture({ page: page.open, told: told.promise });
     f.run();
     // Shown, while startup still has its last steps to run.
-    await until(logged("drift"));
+    await until(logged("told"));
     f.real!.shown[0]!.close();
-    drift.resolve(false);
+    told.resolve();
     await until(logged("stage:startup-complete"));
     expect(exited()).toBe(false);
     expect(host.state.log).not.toContain("native-exit");
@@ -1539,12 +1543,12 @@ describe("a start after an unclean run", () => {
 
   it("stops the connection as the owner would and then quits cleanly", async () => {
     await unclean();
-    const f = fixture({ drift: Promise.resolve(true) });
+    const f = fixture();
     await f.start();
     await until(logged("transport-watch"));
     expect(host.state.log).toContain("connector-stop:renewed");
     expect(f.resumes).toMatchObject([
-      { launch: { previousRunClean: false, settled: true } },
+      { launch: { previousRunClean: false, mayStart: true } },
     ]);
     await quits(f, true);
   });
@@ -1582,7 +1586,6 @@ describe("a core that is lost", () => {
     const unanswered = [{ kind: "remove", now: "n", input: "{}" }];
     const f = fixture({
       ledger,
-      drift: Promise.resolve(true),
       unanswered,
     });
     await f.start();
@@ -1612,10 +1615,12 @@ describe("a core that is lost", () => {
       // Whatever the first start was, this one is a fresh one.
       "core-again:true",
       "settings-again",
+      "told",
       "staging-cleanup",
       "task-state",
       "context",
-      "drift",
+      // The launch, which makes sure of the facts once more.
+      "told",
       "update-again",
       "transport-watch",
     ]);
@@ -1637,7 +1642,7 @@ describe("a core that is lost", () => {
     expect(f.resumes[0]).not.toHaveProperty("launch.successor");
     expect(f.resumes[1]).toMatchObject({
       launch: {
-        settled: true,
+        mayStart: true,
         successor: true,
         // What the lost engine started of a lost connector counts on.
         restarts: [{ atMillis: "1" }],
@@ -1646,13 +1651,13 @@ describe("a core that is lost", () => {
   });
 
   it("counts the start that the clean run before allows, where none ran", async () => {
-    const f = fixture({ drift: Promise.resolve(true) });
+    const f = fixture();
     await f.start();
     await until(logged("transport-watch"));
     f.lose();
     await until(settled);
     expect(f.resumes[1]).toMatchObject({
-      launch: { settled: true, previousRunClean: true, successor: true },
+      launch: { mayStart: true, previousRunClean: true, successor: true },
     });
     expect(host.state.log).not.toContain("connector-stop:renewed");
     expect(host.state.unanswered).toEqual([]);
@@ -1676,7 +1681,7 @@ describe("a core that is lost", () => {
         bootTime: null,
         processStart: null,
       });
-      const f = fixture({ drift: Promise.resolve(true) });
+      const f = fixture();
       await f.start();
       await until(logged("transport-watch"));
       await f.connects();
@@ -1686,7 +1691,7 @@ describe("a core that is lost", () => {
       f.lose();
       await until(settled);
       expect(f.resumes[1]).toMatchObject({
-        launch: { previousRunClean: false, settled: true },
+        launch: { previousRunClean: false, mayStart: true },
       });
       const launch = (f.resumes[1] as { launch: object }).launch;
       expect("successor" in launch).toBe(gives);
@@ -1702,7 +1707,6 @@ describe("a core that is lost", () => {
     "is asked for the owner's lost Stop, which is %s",
     async (_, stops, answered) => {
       const f = fixture({
-        drift: Promise.resolve(true),
         ...(stops ? { stops } : {}),
       });
       await f.start();
@@ -1719,7 +1723,7 @@ describe("a core that is lost", () => {
         host.state.log.filter((entry) => entry === "connector-stop:renewed"),
       ).toHaveLength(1);
       expect(f.resumes[1]).toMatchObject({
-        launch: { settled: answered, previousRunClean: answered },
+        launch: { mayStart: answered, previousRunClean: answered },
       });
       if (!answered)
         expect(f.resumes[1]).not.toHaveProperty("launch.successor");

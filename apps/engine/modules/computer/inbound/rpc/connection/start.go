@@ -13,14 +13,14 @@ var starting = invocation.Call[wire.ComputerConnectorStart, *computerv1.Connecto
 	Request: "ComputerConnectorStart", Response: "ComputerConnectorStarted", Ended: ended[wire.ComputerConnectorStart],
 }
 
-// Start starts the connector or repairs it. Only a start can be the folder
-// flow's.
+// Start starts the connector, repairs it or makes the first start of a host
+// without a window. Only a start can be the folder flow's.
 func (s *Server) Start(ctx context.Context, in *computerv1.ConnectorStart) (*computerv1.ConnectorStarted, error) {
 	resume := in.GetResume()
 	if resume && in.GetKind() != "start" {
 		return nil, errRequest
 	}
-	result, err := s.owner.Start(ctx, service.StartCommand{Repair: in.GetKind() == "repair", Resume: resume})
+	result, err := s.owner.Start(ctx, service.StartCommand{Repair: in.GetKind() == "repair", Launch: in.GetKind() == "launch", Resume: resume})
 	if err != nil {
 		return nil, err
 	}

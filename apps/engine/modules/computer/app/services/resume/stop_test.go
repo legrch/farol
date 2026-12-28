@@ -35,7 +35,9 @@ func TestNoRunStartsAfterAnOwnersStop(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			w := compose(t, ready())
 			w.launch(unsettled)
-			// A run after the launch: the mark, over folders of an older build.
+			// A run after the launch: the mark, over folders of an older build, for
+			// which this engine stops the connector and owes it back.
+			w.state.Running = true
 			w.write(func(d *document.Object) *document.Object { return marked(older(d)) })
 			w.verify = func(_ context.Context, check capability.ResumeVerification) capability.ResumeAnswer {
 				if check.Confirms == nil {
@@ -264,7 +266,7 @@ func TestAStopThatWasNotSavedHoldsEveryStart(t *testing.T) {
 		"the next was not either":    {func(w *world) { w.told(capability.StopSaved); w.told(capability.StopUnsaved) }, false},
 	} {
 		for path, gives := range map[string]func(*world){
-			"a folder check": func(w *world) { w.write(marked); w.answered() },
+			"a folder check": func(w *world) { w.state.Running = true; w.write(marked); w.answered() },
 			"a called-off update": func(w *world) {
 				w.calledOff(drained(w))
 			},

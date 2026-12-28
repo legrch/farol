@@ -4,6 +4,7 @@ package engine
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -119,10 +120,8 @@ func TestUnderAnUpdateHoldNothingThatNeedsTheAuthorityBegins(t *testing.T) {
 			made := data[wire.ComputerConnectorConnected](t, "ComputerConnectorConnected", e.ok("computer.connector.connect", saved, operation))
 			return strings.TrimSpace(made.Status + " " + value(made.Code))
 		},
-		"a withdrawal": func(operation string) string {
-			made := data[wire.FolderWithdrawAnswer](t, "FolderWithdrawAnswer", e.ok("computer.folder.withdraw", wire.Empty{}, operation))
-			return strings.TrimSpace(made.Status + " " + value(made.Code))
-		},
+		// It withdraws the folders that are gone before it starts.
+		"a first start": func(operation string) string { return e.starts("launch", operation) },
 		"a publication": func(operation string) string {
 			made := data[wire.SettingsDocumentAnswer](t, "SettingsDocumentAnswer", e.ok("computer.settings.document.publish", wire.Empty{}, operation))
 			return strings.TrimSpace(made.Status + " " + value(made.Code))
@@ -150,10 +149,62 @@ func TestUnderAnUpdateHoldNothingThatNeedsTheAuthorityBegins(t *testing.T) {
 		free()
 	}
 	e.updates(client, false)
-	for _, name := range []string{"a withdrawal", "a publication", "a change", "a start"} {
+	for _, name := range []string{"a publication", "a change", "a first start", "a start"} {
 		if got := attempts[name](strings.ReplaceAll(name, " ", "-") + "-after"); got != "done" {
 			t.Errorf("%s after the release: %q", name, got)
 		}
+		if name == "a first start" {
+			if got := e.stops("disconnect-after"); got != "done" {
+				t.Fatal("the Disconnect of the first start:", got)
+			}
+		}
+	}
+	e.end(t)
+}
+
+// The launch withdraws the check of a folder that is gone under the authority: a
+// hold keeps it out, and then nothing is written and nothing resumes. After the
+// release the first start of a host without a window withdraws it.
+func TestALaunchWithdrawsNoFolderUnderAnUpdateHold(t *testing.T) {
+	t.Parallel()
+	fx, e, _ := checked(t)
+	client := fx.standIn(t)
+	e.push(client, false)
+	keeps := func() bool {
+		var held struct {
+			Computer struct {
+				Workspaces []struct {
+					AccessCheck *struct{} `json:"accessCheck"`
+				}
+			}
+		}
+		must(t, json.Unmarshal(fx.saved(t), &held))
+		return len(held.Computer.Workspaces) == 1 && held.Computer.Workspaces[0].AccessCheck != nil
+	}
+	if !keeps() {
+		t.Fatal("the folder was not checked")
+	}
+	must(t, os.Rename(fx.workspace, fx.workspace+"-gone"))
+	free := e.held("hold")
+	kept := fx.saved(t)
+	got := e.launches("launch", wire.ComputerResumeLaunch{PreviousRunClean: true})
+	if found := got.Folders; found == nil || value(found.Code) != "AUTHORITY_CHANGE_IN_PROGRESS" || found.Vanished != 0 || found.Withdrawn || value(got.Outcome) == "started" {
+		t.Fatalf("a launch under the hold: %s %s %+v", got.Status, value(got.Outcome), found)
+	}
+	if first := e.starts("launch", "first-held"); first != inProgress {
+		t.Fatalf("a first start under the hold: %q", first)
+	}
+	if !bytes.Equal(fx.saved(t), kept) {
+		t.Fatal("something was written under the hold")
+	}
+	free()
+	// The one launch was made: it withdraws nothing later.
+	if again := e.launches("launch-again", wire.ComputerResumeLaunch{PreviousRunClean: true}); again.Folders != nil || !keeps() {
+		t.Fatalf("a second launch: %+v", again.Folders)
+	}
+	e.starts("launch", "first")
+	if keeps() {
+		t.Fatal("the check of a folder that is gone was kept")
 	}
 	e.end(t)
 }

@@ -31,14 +31,15 @@ func (s *Server) Resume(ctx context.Context, in *computerv1.ResumeSignal) (*comp
 	switch in.GetKind() {
 	case "launch":
 		launch := in.GetLaunch()
-		result, err := s.owner.Launch(ctx, service.LaunchCommand{Restarts: restarted(launch.GetRestarts()),
-			ConnectionLaunch: capability.ConnectionLaunch{Environment: launch.GetEnvironment(),
-				BuildEnvironment: launch.GetBuildEnvironment(), PreviousRunClean: launch.GetPreviousRunClean(),
-				Settled: launch.GetSettled(), Successor: launch.GetSuccessor()}})
+		result, err := s.owner.Launch(ctx, service.LaunchCommand{Environment: launch.GetEnvironment(),
+			BuildEnvironment: launch.GetBuildEnvironment(), PreviousRunClean: launch.GetPreviousRunClean(),
+			MayStart: launch.GetMayStart(), Successor: launch.GetSuccessor(), Restarts: restarted(launch.GetRestarts())})
 		if err != nil {
 			return nil, err
 		}
-		return signalled(result.Outcome, result.Run), nil
+		out := signalled(result.Outcome, result.Run)
+		out.Folders = looked(result.Folders)
+		return out, nil
 	case "calledoff":
 		result, err := s.owner.CalledOff(ctx, service.CalledOffCommand{Drain: in.GetDrain()})
 		if err != nil {
@@ -68,4 +69,16 @@ func restarted(told []*computerv1.ConnectorRestart) (taken connector.Restarts) {
 
 func signalled(outcome service.Outcome, run string) *computerv1.ResumeSignalled {
 	return &computerv1.ResumeSignalled{Status: statuses[outcome.Status], Code: optional(outcome.Code), Outcome: optional(run)}
+}
+
+// looked is what the launch found of the folders, nil where it did not look.
+func looked(found *capability.LaunchWithdrawal) *computerv1.ResumeFolders {
+	if found == nil {
+		return nil
+	}
+	out := &computerv1.ResumeFolders{Vanished: uint32(found.Vanished), Withdrawn: found.Withdrawn, Code: optional(found.Code)}
+	for _, drift := range found.Drifts {
+		out.Drifts = append(out.Drifts, string(drift))
+	}
+	return out
 }

@@ -11,6 +11,7 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
@@ -29,6 +30,7 @@ type recorder struct {
 	// outcome is what a command answers; Done where none is set.
 	outcome service.Outcome
 	run     string
+	folders *capability.LaunchWithdrawal
 	drain   string
 	step    service.Step
 	connect service.ConnectResult
@@ -81,7 +83,7 @@ func (r *recorder) Signal(ctx context.Context, c service.SignalCommand) (*servic
 	return &service.SignalResult{}, r.note(ctx, c)
 }
 func (r *recorder) Launch(ctx context.Context, c service.LaunchCommand) (*service.LaunchResult, error) {
-	return &service.LaunchResult{Outcome: r.answer(), Run: r.run}, r.note(ctx, c)
+	return &service.LaunchResult{Outcome: r.answer(), Run: r.run, Folders: r.folders}, r.note(ctx, c)
 }
 func (r *recorder) CalledOff(ctx context.Context, c service.CalledOffCommand) (*service.CalledOffResult, error) {
 	return &service.CalledOffResult{Outcome: r.answer(), Run: r.run}, r.note(ctx, c)

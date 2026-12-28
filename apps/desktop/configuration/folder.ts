@@ -19,7 +19,6 @@ import type {
   FolderPreview,
   FolderPreviewAnswer,
   FolderSearchAnswer,
-  FolderWithdrawAnswer,
   Json,
 } from "../bridge/wire";
 import type { DesktopAdmission } from "../host/admission";
@@ -97,15 +96,11 @@ const editMillis = 15_000;
 const readMillis = 16_000;
 // A verification binds, inspects and records.
 const recordMillis = 30_000;
-// A launch check that never reached the core did nothing and is asked again.
-const withdrawalTries = 5;
-const withdrawalPauseMs = 100;
 
 export type FolderName =
   | "discard"
   | "pick"
   | "check"
-  | "withdraw"
   | "list"
   | "search"
   | "prepare"
@@ -122,7 +117,6 @@ const shapes: Readonly<
   discard: { body: "Empty", answer: "FolderAnswer" },
   pick: { body: "FolderPickRequest", answer: "FolderPickAnswer" },
   check: { body: "FolderCheckRequest", answer: "FolderAnswer" },
-  withdraw: { body: "Empty", answer: "FolderWithdrawAnswer" },
   list: { body: "FolderListRequest", answer: "FolderListAnswer" },
   search: { body: "FolderSearchRequest", answer: "FolderSearchAnswer" },
   prepare: { body: "FolderPrepareRequest", answer: "FolderPreviewAnswer" },
@@ -158,29 +152,6 @@ export function askFolder<A extends OwnerAnswer>(
     effect: name !== "list" && name !== "search",
     timeoutMs,
   }) as Promise<Asked<A>>;
-}
-
-export type FolderWithdrawal = Asked<FolderWithdrawAnswer>;
-
-/** The launch check of the saved folders. */
-export async function askFolderWithdrawal(
-  folderLink: () => FolderLink | null,
-): Promise<FolderWithdrawal> {
-  for (let tries = 1; ; tries += 1) {
-    const link = folderLink();
-    const reply: FolderWithdrawal = link
-      ? await askFolder<FolderWithdrawAnswer>(
-          link,
-          "withdraw",
-          {},
-          recordMillis,
-        )
-      : noCore;
-    if (!reply.unrun || tries === withdrawalTries) return reply;
-    await new Promise<void>((resolve) =>
-      setTimeout(resolve, withdrawalPauseMs),
-    );
-  }
 }
 
 const picked = (
