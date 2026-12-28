@@ -254,6 +254,28 @@ describe("a listener that comes or goes while others are told", () => {
     expect(ended).toHaveBeenCalledWith(end);
   });
 
+  it("hears once when an earlier one takes it off and adds it again", () => {
+    const listeners = new Listeners();
+    const lost = vi.fn();
+    const ended = vi.fn();
+    let offLost = () => {};
+    let offEnded = () => {};
+    listeners.onLost(() => {
+      offLost();
+      listeners.onLost(lost);
+    });
+    listeners.onEnded(() => {
+      offEnded();
+      listeners.onEnded(ended);
+    });
+    offLost = listeners.onLost(lost);
+    offEnded = listeners.onEnded(ended);
+    listeners.tellLost();
+    listeners.tellEnded(end);
+    expect(lost).toHaveBeenCalledTimes(1);
+    expect(ended).toHaveBeenCalledTimes(1);
+  });
+
   it("is told no more once an earlier one took it off", () => {
     const listeners = new Listeners();
     const lost = vi.fn();
