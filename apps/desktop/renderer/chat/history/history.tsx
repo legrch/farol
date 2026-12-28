@@ -3,12 +3,7 @@ import type { ChatHistoryContext } from "../../../../../src/pkg/ipc/history";
 import type { HistoryPage } from "./list";
 import { current, nextOffset, previousOffset, type Held } from "./model";
 import type { HistoryAnswer, HistoryKey } from "./read";
-
-/** The two operations, already bound to the session that reads. */
-export type HistoryReads = Readonly<{
-  list(offset: number): Promise<HistoryPage>;
-  read(offset: number, key: HistoryKey): Promise<HistoryAnswer>;
-}>;
+import type { HistoryReads } from "./reads";
 
 /** Explicit local reads only. Unmounting never ACKs, resumes or creates work. */
 export function ChatHistory({

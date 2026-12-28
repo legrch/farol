@@ -1,4 +1,3 @@
-import { sameHistoryContext } from "../../../../../src/pkg/ipc/history";
 import { immutable } from "../../../../../src/ui/renderer/freeze";
 import {
   RetiredReplyQuerySchema,
@@ -6,7 +5,9 @@ import {
   type RetiredReplyData,
   type RetiredReplySend,
 } from "../../../ipc/chat/replies";
+import { ask } from "../../kit/ask";
 import type { ReadSession } from "../../kit/session";
+import { refusals } from "./refusals";
 
 export type ArchivePage = Extract<RetiredReplyData, { kind: "archive-list" }>;
 
@@ -16,19 +17,16 @@ export async function list(
   send: RetiredReplySend,
   after: string,
 ): Promise<ArchivePage> {
-  const query = RetiredReplyQuerySchema.parse({ kind: "archive-list", after });
-  const asked = session.open();
-  if (!asked) throw new Error("RETIRED_REPLY_UNAVAILABLE");
-  const raw = await send({ context: asked.context, query });
-  if (asked.superseded()) throw new Error("RETIRED_REPLY_STALE");
-  const { context, result } = RetiredReplyResponseSchema.parse(raw);
+  const { result } = await ask(
+    session,
+    send,
+    RetiredReplyQuerySchema.parse({ kind: "archive-list", after }),
+    RetiredReplyResponseSchema,
+    refusals,
+  );
   // A failed status is no answer to the query either.
   const page = result.status === "ok" ? result.data : null;
-  if (
-    !sameHistoryContext(context, asked.context) ||
-    page?.kind !== "archive-list" ||
-    page.after !== after
-  )
-    throw new Error("RETIRED_REPLY_CROSSED");
+  if (page?.kind !== "archive-list" || page.after !== after)
+    throw new Error(refusals.crossed);
   return immutable(page);
 }

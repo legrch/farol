@@ -1,4 +1,3 @@
-import { sameHistoryContext } from "../../../../../src/pkg/ipc/history";
 import { immutable } from "../../../../../src/ui/renderer/freeze";
 import {
   RetiredReplyQuerySchema,
@@ -6,7 +5,9 @@ import {
   type RetiredReplyData,
   type RetiredReplySend,
 } from "../../../ipc/chat/replies";
+import { ask } from "../../kit/ask";
 import type { ReadSession } from "../../kit/session";
+import { refusals } from "./refusals";
 
 export type ArchiveCopy = Extract<RetiredReplyData, { kind: "archive-read" }>;
 
@@ -17,24 +18,20 @@ export async function read(
   key: string,
   digest: string,
 ): Promise<ArchiveCopy> {
-  const query = RetiredReplyQuerySchema.parse({
-    kind: "archive-read",
-    key,
-    digest,
-  });
-  const asked = session.open();
-  if (!asked) throw new Error("RETIRED_REPLY_UNAVAILABLE");
-  const raw = await send({ context: asked.context, query });
-  if (asked.superseded()) throw new Error("RETIRED_REPLY_STALE");
-  const { context, result } = RetiredReplyResponseSchema.parse(raw);
+  const { result } = await ask(
+    session,
+    send,
+    RetiredReplyQuerySchema.parse({ kind: "archive-read", key, digest }),
+    RetiredReplyResponseSchema,
+    refusals,
+  );
   // A failed status is no answer to the query either.
   const copy = result.status === "ok" ? result.data : null;
   if (
-    !sameHistoryContext(context, asked.context) ||
     copy?.kind !== "archive-read" ||
     copy.summary.key !== key ||
     copy.summary.digest !== digest
   )
-    throw new Error("RETIRED_REPLY_CROSSED");
+    throw new Error(refusals.crossed);
   return immutable(copy);
 }

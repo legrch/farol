@@ -1,14 +1,15 @@
 import {
   ChatHistoryQuerySchema,
   ChatHistoryReplySchema,
-  sameHistoryContext,
   type ChatHistoryContext,
   type ChatHistoryQuery,
   type ChatHistoryReply,
   type ChatHistorySend,
 } from "../../../../../src/pkg/ipc/history";
 import { immutable } from "../../../../../src/ui/renderer/freeze";
+import { ask } from "../../kit/ask";
 import type { ReadSession } from "../../kit/session";
+import { refusals } from "./refusals";
 
 export type HistoryKey = Extract<ChatHistoryQuery, { kind: "result" }>["key"];
 export type HistoryAnswer = Readonly<{
@@ -23,18 +24,18 @@ export async function read(
   offset: number,
   key: HistoryKey,
 ): Promise<HistoryAnswer> {
-  const query = ChatHistoryQuerySchema.parse({ kind: "result", offset, key });
-  const asked = session.open();
-  if (!asked) throw new Error("CHAT_HISTORY_UNAVAILABLE");
-  const raw = await send({ context: asked.context, query });
-  if (asked.superseded()) throw new Error("CHAT_HISTORY_STALE");
-  const { context, value } = ChatHistoryReplySchema.parse(raw);
+  const { context, value } = await ask(
+    session,
+    send,
+    ChatHistoryQuerySchema.parse({ kind: "result", offset, key }),
+    ChatHistoryReplySchema,
+    refusals,
+  );
   if (
-    !sameHistoryContext(context, asked.context) ||
     value.kind !== "result" ||
     value.entry.key.operationId !== key.operationId ||
     value.entry.key.backendGeneration !== key.backendGeneration
   )
-    throw new Error("CHAT_HISTORY_CROSSED");
+    throw new Error(refusals.crossed);
   return immutable({ context, value });
 }

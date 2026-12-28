@@ -14,10 +14,7 @@ export function SavedAnswers({
 }) {
   return (
     <ChatHistory
-      api={{
-        list: (offset) => facade.listChatHistory(offset),
-        read: (offset, key) => facade.readChatHistory(offset, key),
-      }}
+      api={facade.history}
       context={
         snapshot.status === "current" ? snapshot.chatHistoryContext : null
       }
