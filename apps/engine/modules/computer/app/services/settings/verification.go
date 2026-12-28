@@ -195,8 +195,9 @@ func (s *Service) carried(controls *settings.Controls) {
 	s.measured.served = controls
 }
 
-// publishing asks for the publication of saved with what is held beside it. That counts as carried only once
-// a publication is acknowledged. The caller holds the turn.
+// publishing asks for the publication of saved with what is held beside it. That
+// counts as carried only once a publication is acknowledged. The caller holds the
+// turn.
 func (s *Service) publishing(ctx context.Context, publisher peer.DocumentPublisher, saved *document.Object) error {
 	controls := s.offered()
 	acknowledged, err := publisher.Publish(ctx, saved, controls)
