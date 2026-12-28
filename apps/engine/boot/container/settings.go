@@ -338,10 +338,11 @@ func (r *nativeRuntime) typed() (map[string]envelope.Method, error) {
 	claim, state := r.settingsClaim, settingsrpc.New(r.settings).Shown
 	return invocation.Open(
 		bind.Chat(bind.ChatServices{
-			Archive: r.retiredArchive, Operations: r.operations, Saved: r.savedChat, Checks: r.checks,
+			Archive: r.retiredArchive, History: r.history, Operations: r.operations, Saved: r.savedChat, Checks: r.checks,
 			Sender: r.conversations.Sender, Tasks: r.prepared, Retirement: r.retirement,
-			Turns: r.conversations.Turns, Reads: r.reads, Browser: r.browser,
+			Turns: r.conversations.Service, Reads: r.reads, Browser: r.browser,
 		}),
+		bind.Session(r.fresh != nil, r.session),
 		bind.Route(r.codexRoute, claim),
 		bind.Registry(r.liveTasks),
 		bind.HandoffOwner(r.handoff.Owner()),

@@ -23,14 +23,14 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/legrch/farol/apps/engine/boot/container"
-	turndesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/turn"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/tests/support/role"
-	"golang.org/x/sys/unix"
 )
 
 // Do not reuse role.First and role.Start: they open unrelated native owners, and
@@ -217,7 +217,7 @@ func (f *taskProfileNativeFixture) cleanup(t *testing.T) {
 			t.Errorf("qualified descriptor cleanup UNKNOWN; retain root: %v", err)
 		}
 	}
-	if f.chat != nil && (len(f.chat.journal.entries) != 0 || turndesktop.FixtureOf(f.chat.ingress.Ingress).Retained() != 0 || turndesktop.FixtureOf(f.chat.ingress.Ingress).Claimed() != 0 || f.chat.physical.prepares != 0 || f.chat.physical.sends != 0 || f.chat.physical.observes != 0) {
+	if f.chat != nil && (len(f.chat.journal.entries) != 0 || countTurns(f.chat.ingress).Retained != 0 || countTurns(f.chat.ingress).Claimed != 0 || f.chat.physical.prepares != 0 || f.chat.physical.sends != 0 || f.chat.physical.observes != 0) {
 		t.Error("storage qualification unexpectedly used Chat fixture")
 	}
 	if t.Failed() || !f.deleteSafe {

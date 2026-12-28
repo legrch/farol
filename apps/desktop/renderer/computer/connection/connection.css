@@ -1,0 +1,31 @@
+/* Credential inputs use the form width instead of their intrinsic width. */
+.connection-credentials .setting-row {
+  display: grid;
+  grid-template-columns: minmax(7rem, 0.25fr) minmax(0, 1fr);
+}
+.connection-credentials .field {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  margin: 0;
+}
+@media (max-width: 720px) {
+  .connection-credentials .setting-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+}
+.connection-credentials {
+  margin: 24px 0;
+}
+.connection-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 20px;
+  padding-top: 4px;
+}
+.connection-key-hint {
+  margin: 8px 0 0;
+}

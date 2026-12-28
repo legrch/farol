@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import cases from "../fixtures/connection-link-cases.json";
 import type { ConnectionSeen } from "../../apps/desktop/bridge/connection";
 import { connectionRuntime } from "../../apps/desktop/connector/projection";
-import { connectionPresentation } from "../../apps/desktop/renderer/connection-presentation";
+import { connectionPresentation } from "../../apps/desktop/renderer/computer/connection/model";
 import { unavailableConnectionStatus } from "../../apps/desktop/renderer/status";
 import { computerSetup } from "../../src/ui/renderer/computer-setup";
 import { Home } from "../../src/ui/renderer/home";

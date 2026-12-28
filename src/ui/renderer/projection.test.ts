@@ -50,7 +50,7 @@ describe("layoutArguments", () => {
     );
     expect(args({ destination: dest({ area: "home" }) })[0]).toBe("activity");
     expect(args({ overlay: "search" })[5]).toBe("quick-switcher");
-    expect(args({ overlay: "update" })[5]).toBe("task-menu");
+    expect(args({ overlay: "update-recovery" })[5]).toBe("task-menu");
     expect(args({ overlay: "none" })[5]).toBe("none");
   });
   it("hides the ChatGPT page only of an engine that keeps stopping", () => {

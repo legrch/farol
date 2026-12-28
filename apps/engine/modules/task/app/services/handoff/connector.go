@@ -154,13 +154,22 @@ func leased[Out any](ctx context.Context, c *Connector, lease capability.Handoff
 		}
 		return nil
 	}
+	// The end of the run does so too, and it comes before that of the connector: a
+	// change that still waits starts no work after it.
+	over := func(ctx context.Context) bool { return stopped(ctx) || starts && c.run.retiring() }
 	caller := func(ctx context.Context) error {
-		// So does the end of the run, which comes before that of the connector: a
-		// change that still waits starts no work after it.
-		if stopped(ctx) || starts && c.run.retiring() {
+		if over(ctx) {
 			return task.ErrUnavailable
 		}
-		return granted(ctx)
+		if err := granted(ctx); err != nil {
+			return err
+		}
+		// The lease and the publication may have waited for a lock, and either end may
+		// have begun meanwhile.
+		if over(ctx) {
+			return task.ErrUnavailable
+		}
+		return nil
 	}
 	if caller(bounded) != nil {
 		return nil, task.ErrUnavailable

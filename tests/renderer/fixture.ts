@@ -160,6 +160,7 @@ export function fixture() {
     installedUpdate: vi.fn(async () => ({ phase: "idle", checkedAt: null })),
     setNavigationShortcuts: vi.fn(async () => ({ ok: true })),
     layout: vi.fn(),
+    openUpdates: vi.fn(),
     onConfigurationChanged: subscription("configuration"),
     onTasksState: subscription("tasks"),
     onRuntimeEvent: subscription("event"),

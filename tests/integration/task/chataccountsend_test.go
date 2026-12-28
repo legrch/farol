@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	conversation "github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
-	turndesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
 	computerpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
@@ -125,7 +124,7 @@ func TestReadIntentAccountApprovalGuardsFinalDisclosure(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := f.ingress.Facade().PrepareNext(ctx, 10000); err != nil {
+			if _, err := f.ingress.Facade.PrepareNext(ctx, 10000); err != nil {
 				t.Fatal(err)
 			}
 			actual, err := f.ingress.Get(h.HandleId)
@@ -192,7 +191,7 @@ func TestReadIntentAccountApprovalIsRetainedOnExactFollowup(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err = f.ingress.Facade().PrepareNext(ctx, 10000); err != nil {
+			if _, err = f.ingress.Facade.PrepareNext(ctx, 10000); err != nil {
 				t.Fatal(err)
 			}
 			actual, err := f.ingress.Get(h.HandleId)
@@ -212,14 +211,14 @@ func TestReadIntentAccountApprovalIsRetainedOnExactFollowup(t *testing.T) {
 			selected := readIntentPromotion(a)
 			next.Selection, next.Resolution = selected.Selection, selected.Resolution
 			next.PreviousHandle = &h.HandleId
-			follow, err := turndesktop.FixtureOf(f.ingress.Ingress).Create(ctx, "followup", next)
+			follow, err := createTurn(ctx, f.ingress, "followup", next)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if follow.Binding.TaskId != a.TaskID || follow.Binding.TurnId == a.TurnID {
 				t.Fatal("followup identity lost")
 			}
-			prepared, err := f.ingress.Facade().PrepareNext(ctx, 10000)
+			prepared, err := f.ingress.Facade.PrepareNext(ctx, 10000)
 			if err != nil || prepared.ConversationID != result.ConversationID {
 				t.Fatal("provider identity lost", err)
 			}

@@ -19,7 +19,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	turndesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/turn"
+	"golang.org/x/sys/unix"
+
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	peerport "github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
@@ -32,7 +33,6 @@ import (
 	parentpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peer/parent"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 	workflowrt "github.com/legrch/farol/apps/engine/modules/task/infra/workflow"
-	"golang.org/x/sys/unix"
 )
 
 // WorkflowProfile drives the captured workflow with plain arguments, so the
@@ -248,7 +248,7 @@ func TestWorkflowProfileRejectsWrongOriginalAssociationBeforeAnyEffect(t *testin
 			case "missing-chat":
 				input.ChatHandle = "missing"
 			case "other-chat":
-				other, err := turndesktop.FixtureOf(f.chat.ingress.Ingress).Create(context.Background(), "other", chatComputerInput(true))
+				other, err := createTurn(context.Background(), f.chat.ingress, "other", chatComputerInput(true))
 				if err != nil {
 					t.Fatal(err)
 				}

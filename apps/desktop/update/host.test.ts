@@ -7,7 +7,7 @@ import { BridgeError } from "../bridge/errors";
 import { UpdateDriver } from "../bridge/update";
 import type { Outcome } from "../bridge/wire";
 import { initial } from "../renderer/snapshot";
-import { createUpdateIntents } from "../renderer/updates/intents";
+import { createUpdateIntents } from "../renderer/release/update/intents";
 import { TaskMutationGate } from "../task/gate";
 import type { InstalledUpdateRuntimeOptions } from "./runtime";
 import {

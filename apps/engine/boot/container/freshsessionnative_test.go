@@ -183,7 +183,7 @@ func TestFreshSessionRefusesIndependentChatOwnerAndLostClaim(t *testing.T) {
 	if err != nil || status.Status != "unknown" || status.Code != "FRESH_SESSION_CLAIM_UNCONFIRMED" {
 		t.Fatal("lost claim still served", status, err)
 	}
-	drain, err := r.freshSessionMethods()["core.fresh.close"].Handle(context.Background(), envelope.Request{OperationID: "drain-lost", Body: []byte(`{}`)})
+	drain, err := freshSessionMethods(t, r)["core.fresh.close"].Handle(context.Background(), envelope.Request{OperationID: "drain-lost", Body: []byte(`{}`)})
 	if err != nil || drain.Status != "unknown" || drain.Code != "FRESH_SESSION_DRAIN_UNCONFIRMED" {
 		t.Fatal("lost claim drained", drain, err)
 	}
@@ -223,7 +223,7 @@ func TestFreshSessionClaimLostDuringDrainIsNotReportedDrained(t *testing.T) {
 		}
 	}})
 	// The drain itself, without the method guard that verifies the claim too.
-	out, err := r.freshSessionMethods()["core.fresh.close"].Handle(context.Background(), envelope.Request{OperationID: "drain-dropped", Body: []byte(`{}`)})
+	out, err := freshSessionMethods(t, r)["core.fresh.close"].Handle(context.Background(), envelope.Request{OperationID: "drain-dropped", Body: []byte(`{}`)})
 	if err != nil || !dropped || out.Status != "unknown" || out.Code != "FRESH_SESSION_DRAIN_UNCONFIRMED" {
 		t.Fatal("dropped claim reported drained", dropped, out, err)
 	}

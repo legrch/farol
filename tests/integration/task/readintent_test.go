@@ -13,12 +13,14 @@ import (
 	"testing"
 	"time"
 
+	"google.golang.org/protobuf/encoding/protojson"
+
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/selection"
+	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
-	turndesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/turn"
 	chatturn "github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/intent"
 	turnrpc "github.com/legrch/farol/apps/engine/modules/chat/rpc/turn"
@@ -31,7 +33,6 @@ import (
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
-	"google.golang.org/protobuf/encoding/protojson"
 )
 
 // Real app/facade/ingress composition with injected Computer, persistence and
@@ -101,7 +102,7 @@ func TestReadIntentSameOwnerPromotionAndFollow(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(h, again) || len(f.journal.entries) != entries || computer.claims().Len() != claims {
 		t.Fatal("known replay created another owner or write", again, err)
 	}
-	p, err := f.ingress.Facade().PrepareNext(ctx, 10000)
+	p, err := f.ingress.Facade.PrepareNext(ctx, 10000)
 	if err != nil || p.Binding.OperationID != a.OperationID {
 		t.Fatal("prepare original", p, err)
 	}
@@ -139,11 +140,11 @@ func TestReadIntentSameOwnerPromotionAndFollow(t *testing.T) {
 	next := chatComputerInput(false)
 	next.Selection, next.Resolution = in.Selection, in.Resolution
 	next.PreviousHandle = &h.HandleId
-	follow, err := turndesktop.FixtureOf(f.ingress.Ingress).Create(ctx, "next-turn", next)
+	follow, err := createTurn(ctx, f.ingress, "next-turn", next)
 	if err != nil || follow.Binding.TaskId != a.TaskID || follow.Binding.ParticipantId != a.ParticipantID || follow.Binding.TurnId == a.TurnID || follow.Binding.OperationId == a.OperationID {
 		t.Fatal("same conversation follow", follow, err)
 	}
-	preparedFollow, err := f.ingress.Facade().PrepareNext(ctx, 10000)
+	preparedFollow, err := f.ingress.Facade.PrepareNext(ctx, 10000)
 	if err != nil || preparedFollow.ConversationID != result.ConversationID {
 		t.Fatal("follow-up changed provider conversation", preparedFollow, err)
 	}
@@ -172,7 +173,7 @@ func TestReadIntentRechecksAuthorityAfterQueueBeforeSend(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.ingress.Facade().PrepareNext(ctx, 10000); err != nil {
+	if _, err := f.ingress.Facade.PrepareNext(ctx, 10000); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := computer.Deactivate(ctx, "revoke-after-queue"); err != nil {
@@ -266,7 +267,7 @@ func TestReadIntentRevokedDuringVerifyNeverPhysicallySends(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := f.ingress.Facade().PrepareNext(ctx, 10000); err != nil {
+			if _, err := f.ingress.Facade.PrepareNext(ctx, 10000); err != nil {
 				t.Fatal(err)
 			}
 			actual, err := f.ingress.Get(h.HandleId)
@@ -395,7 +396,7 @@ func TestChatStateProjectsReleasedOriginalAndLatestSuccessor(t *testing.T) {
 	if initial.HasResult || initial.FollowReady || initial.Released || initial.DeliveryAcknowledged || initial.LifecycleSettled {
 		t.Fatal(initial)
 	}
-	if _, err = f.ingress.Facade().PrepareNext(ctx, 10000); err != nil {
+	if _, err = f.ingress.Facade.PrepareNext(ctx, 10000); err != nil {
 		t.Fatal(err)
 	}
 	owned, err := f.ingress.Get(h.HandleId)
@@ -427,7 +428,7 @@ func TestChatStateProjectsReleasedOriginalAndLatestSuccessor(t *testing.T) {
 	next := chatComputerInput(false)
 	next.Selection, next.Resolution = promote.Selection, promote.Resolution
 	next.PreviousHandle = &h.HandleId
-	successor, err := turndesktop.FixtureOf(f.ingress.Ingress).Create(ctx, "follow", next)
+	successor, err := createTurn(ctx, f.ingress, "follow", next)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -781,7 +782,7 @@ func sharedReadIntent(t *testing.T, registered func(string), asked func(func() b
 	computer.known().Publication.SettingsRevision = "1"
 	computer.known().Publication.PublishOperationID = "publication"
 	computer.known().Publication.ApprovalDigest = strings.Repeat("a", 64)
-	shared := container.IntentChat(f.ingress.Facade(), func(id string, binding conversation.Binding, live *conversation.Handle, beforeSend func(context.Context) error) (string, conversation.Binding) {
+	shared := container.IntentChat(f.ingress.Facade, func(id string, binding conversation.Binding, live *conversation.Handle, beforeSend func(context.Context) error) (string, conversation.Binding) {
 		h := f.ingress.Retain(id, binding, live, beforeSend)
 		if registered != nil {
 			registered(h.ID)
@@ -841,11 +842,14 @@ func (t askedTurn) Confirm(ctx context.Context, live func() bool) error {
 // readIntentPrepare gives the oldest queued turn its page, which is the first
 // half of chat.conversation.dispatch.
 func readIntentPrepare(f *chatComputerFixture) (string, error) {
-	handle, full, err := f.ingress.Next(context.Background(), uint64(time.Now().Add(10*time.Second).UnixMilli()))
-	if err == nil && full {
-		err = errors.New("every page is in use")
+	out, err := f.ingress.Service.Next(context.Background(), turnsvc.NextCommand{DeadlineMillis: uint64(time.Now().Add(10 * time.Second).UnixMilli())})
+	if err != nil {
+		return "", err
 	}
-	return handle, err
+	if out.Full {
+		return "", errors.New("every page is in use")
+	}
+	return out.Handle, nil
 }
 
 // readIntentPrepared is the turn that the next preparation went to.
@@ -884,7 +888,7 @@ func holdChatWrite(t *testing.T, f *chatComputerFixture) (open func(), joined fu
 	var failed error
 	go func() {
 		defer close(done)
-		handle, failed = turndesktop.FixtureOf(f.ingress.Ingress).Create(context.Background(), "other", chatComputerInput(false))
+		handle, failed = createTurn(context.Background(), f.ingress, "other", chatComputerInput(false))
 	}()
 	<-blocked
 	var once sync.Once
@@ -1033,8 +1037,7 @@ func TestReadIntentPromotionInterruptedBeforeTheHandleStaysUnconfirmed(t *testin
 						f.journal.hook = during
 					}
 				}, asked)
-				conversations := turndesktop.FixtureOf(f.ingress.Ingress)
-				earlier, err := conversations.Create(ctx, "earlier", chatComputerInput(false))
+				earlier, err := createTurn(ctx, f.ingress, "earlier", chatComputerInput(false))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -1068,7 +1071,7 @@ func TestReadIntentPromotionInterruptedBeforeTheHandleStaysUnconfirmed(t *testin
 				if err != nil {
 					t.Fatal(err)
 				}
-				later, err := conversations.Create(ctx, "later", chatComputerInput(false))
+				later, err := createTurn(ctx, f.ingress, "later", chatComputerInput(false))
 				if err != nil {
 					t.Fatal(err)
 				}

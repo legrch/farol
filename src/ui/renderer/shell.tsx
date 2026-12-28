@@ -1,4 +1,4 @@
-import { ConnectionTestButton } from "../../../apps/desktop/renderer/probe";
+import { ConnectionTestButton } from "../../../apps/desktop/renderer/computer/check/probe";
 import { fullCheckNotSent } from "../../../apps/desktop/renderer/fullcheck";
 import { ChatBrowser } from "../../../apps/desktop/renderer/browser";
 import { PageNoticeBar } from "../../../apps/desktop/renderer/notice";
@@ -16,7 +16,7 @@ import { PanelBoundary } from "./boundary";
 import { Settings, useSetupIntents } from "./settings";
 import type { WindowSnapshot } from "./contract";
 import { unresolvedActions } from "../../../apps/desktop/renderer/actions";
-import { connectionPresentation } from "../../../apps/desktop/renderer/connection-presentation";
+import { connectionPresentation } from "../../../apps/desktop/renderer/computer/connection/model";
 import { TaskEditor } from "./task";
 import { Home } from "./home";
 import { DeepTestPrompt } from "./deep";
@@ -29,13 +29,14 @@ import { setupChecklist } from "./setup-navigation";
 import { Icon } from "../../../apps/desktop/renderer/icon";
 import { Overlay } from "../../../apps/desktop/renderer/overlay";
 import { keepFocus } from "../../../apps/desktop/renderer/focus";
-import { Update } from "../../../apps/desktop/renderer/update";
+import { Update } from "../../../apps/desktop/renderer/release/update/sheet";
 import { Search } from "../../../apps/desktop/renderer/search";
 import { pages } from "../../../apps/desktop/renderer/pages";
 import { title } from "../../../apps/desktop/renderer/heading";
-import { EngineLine, EngineStopped, UpdateNotice } from "./notice";
+import { EngineLine, EngineStopped } from "./notice";
+import { UpdateNotice } from "../../../apps/desktop/renderer/release/update/notice";
 import { engineDown } from "../../pkg/ipc/runtime";
-import { updateVersionLabel } from "./update-eligibility";
+import { updateVersionLabel } from "../../../apps/desktop/renderer/release/update/model";
 export function Shell() {
   const { snapshot, facade } = useRenderer();
   const state = snapshot;
@@ -437,7 +438,7 @@ export function Shell() {
                   ? `Version ${updateVersionLabel(state.update.version)}`
                   : undefined
               }
-              onClick={() => facade.overlay("update")}
+              onClick={() => facade.openUpdates()}
             >
               <Icon
                 name={
@@ -754,11 +755,8 @@ export function Shell() {
       {state.overlay === "search" && (
         <Search snapshot={state} facade={facade} />
       )}{" "}
-      {state.overlay === "update" && (
-        <Update snapshot={state} facade={facade} />
-      )}{" "}
       {state.overlay === "update-recovery" && (
-        <Update snapshot={state} facade={facade} recoveryMode />
+        <Update snapshot={state} facade={facade} />
       )}{" "}
       {state.overlay === "unresolved-actions" && (
         <Overlay

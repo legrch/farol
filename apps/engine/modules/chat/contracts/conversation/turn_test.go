@@ -49,7 +49,7 @@ func TestARetainedTurnIsTheOneTheRegistrySends(t *testing.T) {
 	checked := 0
 	kept := turns.Retain("handle", input.Binding, live, func(context.Context) error { checked++; return nil })
 	got, err := turns.Get("handle")
-	if err != nil || *got != kept || got.Conversation != live || got.Binding != input.Binding || got.ID != "handle" {
+	if err != nil || got != kept || got.Conversation != live || got.Binding != input.Binding || got.ID != "handle" {
 		t.Fatal(got, err)
 	}
 	if next, err := service.Next(ctx, turn.NextCommand{DeadlineMillis: 100}); err != nil || next.Handle != "handle" {
@@ -80,7 +80,7 @@ func TestAnAdmittedTurnHasOneHandleOfTheFacade(t *testing.T) {
 		t.Fatal(err)
 	}
 	second, err := turns.Get(admitted.Handle)
-	if err != nil || *first != *second || first.Binding != conversation.Binding(admitted.Binding) {
+	if err != nil || first != second || first.Binding != conversation.Binding(admitted.Binding) {
 		t.Fatal(first, second, err)
 	}
 	if err := first.Conversation.WithState(ctx, func(s conversation.State) error {
@@ -106,7 +106,7 @@ func TestAnAdmittedTurnHasOneHandleOfTheFacade(t *testing.T) {
 
 func TestAnUnknownOrAbsentTurnIsRefused(t *testing.T) {
 	_, _, turns, _, input := sharedTurns(t)
-	if got, err := turns.Get("none"); got != nil || err == nil || err.Error() != "chat_handle_refused" {
+	if got, err := turns.Get("none"); got != (conversation.Turn{}) || err == nil || err.Error() != "chat_handle_refused" {
 		t.Fatal(got, err)
 	}
 	turns.Retain("absent", input.Binding, nil, nil)
@@ -117,5 +117,20 @@ func TestAnUnknownOrAbsentTurnIsRefused(t *testing.T) {
 	var failure *conversation.Failure
 	if err := got.Conversation.Send(context.Background(), 100); !errors.As(err, &failure) {
 		t.Fatal(err)
+	}
+}
+
+// A turn that was looked up before its ID was retained again sends nothing.
+func TestAKeptTurnNeverSendsTheOneThatReplacedIt(t *testing.T) {
+	_, _, turns, b, input := sharedTurns(t)
+	ctx := context.Background()
+	checked := errors.New("the check of the replacement")
+	kept := turns.Retain("handle", input.Binding, &conversation.Handle{}, nil)
+	replacement := turns.Retain("handle", input.Binding, &conversation.Handle{}, func(context.Context) error { return checked })
+	if err := kept.Send(ctx, 100); err == nil || err.Error() != "chat_handle_refused" {
+		t.Fatal(err)
+	}
+	if err := replacement.Send(ctx, 100); !errors.Is(err, checked) || b.sends != 0 {
+		t.Fatal(err, b.sends)
 	}
 }

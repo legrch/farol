@@ -94,6 +94,8 @@ func (g *granting) Current(context.Context) (*capability.HandoffGrant, error) {
 type slotted struct {
 	refused, withdrawn, expired, stopped atomic.Bool
 	kinds                                []string
+	// asked runs while the lease is asked whether it still stands.
+	asked func()
 }
 
 func (s *slotted) lease(kind string) capability.HandoffLease {
@@ -103,6 +105,9 @@ func (s *slotted) lease(kind string) capability.HandoffLease {
 			return time.Time{}, nil, task.ErrState
 		}
 		return time.Now().Add(20 * time.Second), func(context.Context) error {
+			if s.asked != nil {
+				s.asked()
+			}
 			if s.expired.Load() {
 				return task.ErrState
 			}
@@ -247,6 +252,19 @@ func TestAFailedOpeningIsKept(t *testing.T) {
 		}
 		if opens != 2 {
 			t.Fatal(name, "opened", opens)
+		}
+	}
+}
+
+// A lifetime that is not there is refused as any other missing port is.
+func TestAnOpeningWithoutItsLifetimeServesNothing(t *testing.T) {
+	d, whole := parts(), start(t).d
+	whole.Lifetime = nil
+	d.Rights.Control, d.Open = true, func() (Dependencies, error) { return whole, nil }
+	run := NewRun(d)
+	for name, change := range changes {
+		if _, err := change(context.Background(), run.Over((&slotted{}).slot())); err != task.ErrUnavailable {
+			t.Fatal(name, err)
 		}
 	}
 }

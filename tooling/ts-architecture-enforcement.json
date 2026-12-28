@@ -167,11 +167,6 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "apps/desktop/renderer/connection-presentation.ts",
-      "detail": "File name is not one lowercase word: connection-presentation"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "apps/desktop/renderer/native-refusal.ts",
       "detail": "File name is not one lowercase word: native-refusal"
     },
@@ -319,11 +314,6 @@
       "code": "TS_FILE_WORD",
       "file": "src/ui/renderer/sign-in-presentation.ts",
       "detail": "File name is not one lowercase word: sign-in-presentation"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/ui/renderer/update-eligibility.ts",
-      "detail": "File name is not one lowercase word: update-eligibility"
     },
     {
       "code": "TS_FILE_WORD",
@@ -547,11 +537,6 @@
     },
     {
       "code": "TS_RENDERER_IMPORT",
-      "file": "apps/desktop/shell/ipc.ts",
-      "detail": "Imports the renderer: apps/desktop/renderer/updates/contract.ts"
-    },
-    {
-      "code": "TS_RENDERER_IMPORT",
       "file": "apps/desktop/shell/menubar.ts",
       "detail": "Imports the renderer: apps/desktop/renderer/status.ts"
     },
@@ -582,18 +567,8 @@
     },
     {
       "code": "TS_RENDERER_IMPORT",
-      "file": "apps/desktop/updates-panel.ts",
-      "detail": "Imports the renderer: apps/desktop/renderer/updates/contract.ts"
-    },
-    {
-      "code": "TS_RENDERER_IMPORT",
       "file": "apps/desktop/window/diagnostic.ts",
       "detail": "Imports the renderer: apps/desktop/renderer/diagnostic.ts"
-    },
-    {
-      "code": "TS_RENDERER_IMPORT",
-      "file": "src/apps/desktop/preload.ts",
-      "detail": "Imports the renderer: apps/desktop/renderer/updates/contract.ts"
     },
     {
       "code": "TS_TEST_MISSING",
@@ -627,11 +602,6 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/renderer/connection-presentation.ts",
-      "detail": "File with behavior has no co-located test: connection-presentation.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "apps/desktop/renderer/native-refusal.ts",
       "detail": "File with behavior has no co-located test: native-refusal.test.ts"
     },
@@ -654,16 +624,6 @@
       "code": "TS_TEST_MISSING",
       "file": "apps/desktop/renderer/operations-vocabulary.ts",
       "detail": "File with behavior has no co-located test: operations-vocabulary.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/renderer/updates/contract.ts",
-      "detail": "File with behavior has no co-located test: contract.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/renderer/updates/entry.tsx",
-      "detail": "File with behavior has no co-located test: entry.test.tsx"
     },
     {
       "code": "TS_TEST_MISSING",
@@ -809,11 +769,6 @@
       "code": "TS_TEST_MISSING",
       "file": "src/ui/renderer/sign-in-presentation.ts",
       "detail": "File with behavior has no co-located test: sign-in-presentation.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/ui/renderer/update-eligibility.ts",
-      "detail": "File with behavior has no co-located test: update-eligibility.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",
