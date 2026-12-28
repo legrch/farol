@@ -25,7 +25,7 @@ func Select(s recovery.PreservedRecoverySelection, o store.PreservedRecoveryObse
 		return nil, recovery.Refused
 	}
 	e := recovery.EmptyRecoverySelection{OperationID: s.OperationID, Current: head.Record.Consumption.NextBinding, HeadDigest: s.HandoffDigest, LifecycleDigest: s.LifecycleDigest, Next: s.Next, BuildID: s.BuildID, HostLifetimeID: s.HostLifetimeID, ChildLaunchID: s.ChildLaunchID}
-	v := capability.EmptyRecoveryObservation{Head: *head, Scope: o.Scope, Root: o.ChatRoot, LifecycleDigest: o.LifecycleDigest, Incarnations: o.Incarnations, WriteCount: o.WriteCount, TurnCount: o.TurnCount, RetirementPresent: o.RetirementPresent, ResultsRoot: o.ResultsRoot, ResultsStorageRoot: o.ResultsStorageRoot, ResultCount: o.ResultCount}
+	v := recovery.EmptyRecoveryObservation{Head: *head, Scope: o.Scope, Root: o.ChatRoot, LifecycleDigest: o.LifecycleDigest, Incarnations: o.Incarnations, WriteCount: o.WriteCount, TurnCount: o.TurnCount, RetirementPresent: o.RetirementPresent, ResultsRoot: o.ResultsRoot, ResultsStorageRoot: o.ResultsStorageRoot, ResultCount: o.ResultCount}
 	if e.Current.ParentRoot != s.Current.ParentRoot || e.Current.ChatRoot != s.Current.ChatRoot {
 		return nil, recovery.Refused
 	}

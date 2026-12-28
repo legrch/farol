@@ -17,7 +17,7 @@ type planner struct {
 	err   error
 }
 
-func (p *planner) Select(s recovery.EmptyRecoverySelection, _ capability.EmptyRecoveryObservation, _ capability.EmptyRecoveryRecordValidator) (*recovery.EmptyRecoveryPlan, error) {
+func (p *planner) Select(s recovery.EmptyRecoverySelection, _ recovery.EmptyRecoveryObservation, _ capability.EmptyRecoveryRecordValidator) (*recovery.EmptyRecoveryPlan, error) {
 	p.calls = append(p.calls, s)
 	if p.err != nil {
 		return nil, p.err

@@ -237,7 +237,7 @@ func (o owner) Acknowledge(context.Context, handoff.ACK) ([32]byte, error) {
 }
 
 // Planner and record rules.
-func (h *harness) Select(capability.InterruptedRetirementSelection, capability.InterruptedRetirementObservation, capability.EmptyRecoveryRecordValidator) (*recovery.EmptyRecoveryPlan, error) {
+func (h *harness) Select(recovery.InterruptedRetirementSelection, recovery.InterruptedRetirementObservation, capability.EmptyRecoveryRecordValidator) (*recovery.EmptyRecoveryPlan, error) {
 	return &recovery.EmptyRecoveryPlan{ArchiveName: "chat-retired-x"}, h.record("plan")
 }
 func (h *harness) Validate(handoff.Record) error { return nil }
@@ -332,7 +332,7 @@ func TestInspectRefusesBeforeAnyEffect(t *testing.T) {
 		}},
 		"cancelled": {cancelled, func(*recovery.EmptyRecoveryInput, *harness) {}},
 		"invalid profile": {context.Background(), func(_ *recovery.EmptyRecoveryInput, h *harness) {
-			h.fail = map[string]error{"invalid profile": Refused}
+			h.fail = map[string]error{"invalid profile": recovery.EmptyRefused}
 		}},
 		"owner identifier":  {context.Background(), func(in *recovery.EmptyRecoveryInput, _ *harness) { in.OwnerID = "" }},
 		"other build":       {context.Background(), func(in *recovery.EmptyRecoveryInput, _ *harness) { in.Selection.BuildID = "other" }},
@@ -343,14 +343,14 @@ func TestInspectRefusesBeforeAnyEffect(t *testing.T) {
 			h := &harness{}
 			in := input()
 			c.edit(&in, h)
-			if result, err := h.service().Inspect(c.ctx, InspectCommand{Input: in, Visit: func(recovery.EmptyRecoveryInspection) error { t.Fatal("visited"); return nil }}); err != Refused || result != nil {
+			if result, err := h.service().Inspect(c.ctx, InspectCommand{Input: in, Visit: func(recovery.EmptyRecoveryInspection) error { t.Fatal("visited"); return nil }}); err != recovery.EmptyRefused || result != nil {
 				t.Fatalf("Inspect = %v, %v", result, err)
 			}
 			requireEvents(t, h, nil)
 		})
 	}
 	h := &harness{}
-	if _, err := h.service().Inspect(context.Background(), InspectCommand{Input: input()}); err != Refused || len(h.events) != 0 {
+	if _, err := h.service().Inspect(context.Background(), InspectCommand{Input: input()}); err != recovery.EmptyRefused || len(h.events) != 0 {
 		t.Fatalf("nil visitor = %v after %v", err, h.events)
 	}
 }
@@ -360,7 +360,7 @@ func TestInspectRefusesAnotherChatAfterQualification(t *testing.T) {
 	in := input()
 	in.Selection.Current.ChatRoot.Inode = 9
 	// The qualification's close joins the refusal, as it always did.
-	if _, err := h.service().Inspect(context.Background(), InspectCommand{Input: in, Visit: func(recovery.EmptyRecoveryInspection) error { return nil }}); !errors.Is(err, Refused) || err.Error() != string(Refused) {
+	if _, err := h.service().Inspect(context.Background(), InspectCommand{Input: in, Visit: func(recovery.EmptyRecoveryInspection) error { return nil }}); !errors.Is(err, recovery.EmptyRefused) || err.Error() != string(recovery.EmptyRefused) {
 		t.Fatal(err)
 	}
 	requireEvents(t, h, sequence("qualify", "profile close"))
@@ -387,7 +387,7 @@ func TestInspectStopsAtTheFirstFailedRecheck(t *testing.T) {
 }
 
 func TestHandoffCodesAreTheDomainCodes(t *testing.T) {
-	if handoff.Unknown.Error() != "CHAT_HANDOFF_UNKNOWN" || Refused.Error() != "CHAT_EMPTY_RECOVERY_REFUSED" {
+	if handoff.Unknown.Error() != "CHAT_HANDOFF_UNKNOWN" || recovery.EmptyRefused.Error() != "CHAT_EMPTY_RECOVERY_REFUSED" {
 		t.Fatal("codes changed")
 	}
 }

@@ -177,11 +177,11 @@ func TestEmptyRecoveryAdmissionRefusesBeforeQualification(t *testing.T) {
 				ctx = context.Background()
 			}
 			err := inspectEmptyRecovery(ctx, row.in, func(emptyRecoveryInspection) error { t.Fatal("refused selection reached the visitor"); return nil })
-			if err != recovery.Refused {
-				t.Fatalf("inspection = %v, want exactly %v", err, recovery.Refused)
+			if err != domainrecovery.EmptyRefused {
+				t.Fatalf("inspection = %v, want exactly %v", err, domainrecovery.EmptyRefused)
 			}
 			ack, err := prepareEmptyRecovery(ctx, row.in, func(domainhandoff.Publication) error { t.Fatal("refused selection reached the host"); return nil })
-			if !errors.Is(err, recovery.Refused) || errors.Is(err, handoff.Unknown) || ack != (wire.CoreRetirementAcknowledged{}) {
+			if !errors.Is(err, domainrecovery.EmptyRefused) || errors.Is(err, handoff.Unknown) || ack != (wire.CoreRetirementAcknowledged{}) {
 				t.Fatalf("preparation = %v, %v; want emptyrecovery.Refused without UNKNOWN", ack, err)
 			}
 		})
@@ -203,16 +203,16 @@ func TestEmptyRecoveryAdmissionRefusesBeforeQualification(t *testing.T) {
 		t.Run("admitted-"+row.name, func(t *testing.T) {
 			err := inspectEmptyRecovery(context.Background(), row.in, func(emptyRecoveryInspection) error { t.Fatal("absent root reached the visitor"); return nil })
 			var failure *profile.Failure
-			if err == nil || errors.Is(err, recovery.Refused) || !errors.As(err, &failure) {
+			if err == nil || errors.Is(err, domainrecovery.EmptyRefused) || !errors.As(err, &failure) {
 				t.Fatalf("inspection = %v, want the profile qualification refusal", err)
 			}
 			_, err = prepareEmptyRecovery(context.Background(), row.in, func(domainhandoff.Publication) error { t.Fatal("absent root reached the host"); return nil })
-			if err == nil || errors.Is(err, recovery.Refused) || errors.Is(err, handoff.Unknown) || !errors.As(err, &failure) {
+			if err == nil || errors.Is(err, domainrecovery.EmptyRefused) || errors.Is(err, handoff.Unknown) || !errors.As(err, &failure) {
 				t.Fatalf("preparation = %v, want the profile qualification refusal without UNKNOWN", err)
 			}
 		})
 	}
-	if err := inspectEmptyRecovery(context.Background(), dev(func(*emptyRecoveryInspectionInput) {}), nil); err != recovery.Refused {
+	if err := inspectEmptyRecovery(context.Background(), dev(func(*emptyRecoveryInspectionInput) {}), nil); err != domainrecovery.EmptyRefused {
 		t.Fatalf("nil visitor = %v", err)
 	}
 	if _, err := prepareEmptyRecovery(context.Background(), dev(func(*emptyRecoveryInspectionInput) {}), nil); err != handoff.Invalid {

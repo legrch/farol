@@ -310,7 +310,7 @@ func (o owner) Acknowledge(_ context.Context, a handoff.ACK) ([32]byte, error) {
 }
 
 // Planner and record rules.
-func (h *harness) Select(s recovery.EmptyRecoverySelection, o capability.EmptyRecoveryObservation, _ capability.EmptyRecoveryRecordValidator) (*recovery.EmptyRecoveryPlan, error) {
+func (h *harness) Select(s recovery.EmptyRecoverySelection, o recovery.EmptyRecoveryObservation, _ capability.EmptyRecoveryRecordValidator) (*recovery.EmptyRecoveryPlan, error) {
 	if s.HeadDigest != digests[0] || s.LifecycleDigest != digests[1] || o.Scope != scope || o.Root != chatID {
 		return nil, errors.New("plan input")
 	}
