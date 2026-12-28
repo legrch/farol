@@ -1,5 +1,5 @@
 import type { probeCodexHost } from "../provider/probe";
-import type { OperationsRecorder } from "../ipc/operations/row";
+import type { OperationsRecorder } from "./recorder";
 
 export type CodexRefusal = Readonly<{ code: string; version: string | null }>;
 

@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { z } from "zod";
-import { OperationsDiagnosticsSchema } from "../../apps/desktop/ipc/operations/row";
+import { OperationsDiagnosticsSchema } from "../../apps/desktop/ipc/operations/snapshot";
 import {
   operationCodesByOutcome,
   mappedOperationOutcome,
@@ -9,7 +9,7 @@ import {
 import { observeOperation } from "../../apps/desktop/operations/observe";
 import { createTotalOperationsRecorder } from "../../apps/desktop/operations/recorder";
 import { declaredOperationOutcomes } from "./operations-outcome-inventory";
-import { recordableOperationCode } from "../../apps/desktop/ipc/operations/kinds";
+import { recordableOperationCode } from "../../apps/desktop/ipc/operations/codes";
 import type { ProductConfigurationResult } from "../../src/pkg/product-settings/contract";
 import {
   ProductTaskCommandResultSchema,

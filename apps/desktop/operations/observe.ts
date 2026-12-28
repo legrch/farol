@@ -2,7 +2,7 @@ import type {
   OperationMetadata,
   OperationReport,
   OperationsRecorder,
-} from "../ipc/operations/row";
+} from "./recorder";
 import { closedAnswer } from "./answer";
 
 /** The report of an answer, or of what was thrown in its place. */

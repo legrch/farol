@@ -1,7 +1,7 @@
 import { Client as McpClient } from "@modelcontextprotocol/client";
 import { InMemoryTransport } from "@modelcontextprotocol/server";
 import { afterEach, expect, it, vi } from "vitest";
-import type { OperationsRecorder } from "../ipc/operations/row";
+import type { OperationsRecorder } from "../operations/recorder";
 import { BridgeError, RequestNotSentError, type Client } from "./client.ts";
 import { ComputerBridge } from "./computer.ts";
 import {

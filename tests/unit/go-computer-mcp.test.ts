@@ -10,10 +10,8 @@ import {
   type ServerContext,
 } from "@modelcontextprotocol/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  OperationEntrySchema,
-  type OperationMetadata,
-} from "../../apps/desktop/ipc/operations/row";
+import { OperationEntrySchema } from "../../apps/desktop/ipc/operations/row";
+import { type OperationMetadata } from "../../apps/desktop/operations/recorder";
 import { createTotalOperationsRecorder } from "../../apps/desktop/operations/recorder";
 import { BridgeError } from "../../apps/desktop/bridge/client.ts";
 import { ComputerBridge } from "../../apps/desktop/bridge/computer.ts";

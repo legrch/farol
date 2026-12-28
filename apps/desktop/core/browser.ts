@@ -9,7 +9,7 @@ import {
 } from "../chat/startup";
 import { disposeEach } from "../chat/dispose";
 import type { DesktopBrowserConnection } from "./host";
-import type { OperationsRecorder } from "../ipc/operations/row";
+import type { OperationsRecorder } from "../operations/recorder";
 import type {
   ChatGptRoute,
   ChatGptRouteOptions,

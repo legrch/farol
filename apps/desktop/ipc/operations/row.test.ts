@@ -1,9 +1,5 @@
 import { expect, it } from "vitest";
-import {
-  OperationLabelSchema,
-  OperationTargetSchema,
-  rebuiltRows,
-} from "./row";
+import { OperationLabelSchema, OperationTargetSchema } from "./row";
 
 it("cleans and bounds untrusted owner text", () => {
   expect(OperationLabelSchema.parse("a\u0000b")).toBe("ab");
@@ -12,8 +8,4 @@ it("cleans and bounds untrusted owner text", () => {
   expect(
     OperationTargetSchema.parse({ relativePath: "../secret", command: "rm" }),
   ).toEqual({ relativePath: "[unrepresentable]", command: "other" });
-});
-
-it("rebuilds rows from kept stretches and new rows", () => {
-  expect(rebuiltRows(["a", "b", "c"], [[1, 2], "d"])).toEqual(["b", "c", "d"]);
 });

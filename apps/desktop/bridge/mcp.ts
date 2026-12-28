@@ -3,7 +3,7 @@ import type {
   OperationMetadata,
   OperationsRecorder,
   OperationStatement,
-} from "../ipc/operations/row";
+} from "../operations/recorder";
 import { WorkspaceReadDiagnosticSchema } from "../ipc/operations/row";
 import { answered } from "../operations/observe";
 import { createHash, randomUUID } from "node:crypto";

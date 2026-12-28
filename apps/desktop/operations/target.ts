@@ -2,10 +2,12 @@ import { createHash } from "node:crypto";
 import {
   OperationEntrySchema,
   OperationTargetSchema,
-  OperationWorkspaceLabelsSchema,
   type OperationEntry,
-  type OperationMetadata,
 } from "../ipc/operations/row";
+import {
+  OperationWorkspaceLabelsSchema,
+  type OperationMetadata,
+} from "./recorder";
 
 export type OperationWorkspaceLabels = readonly {
   workspaceId: string;

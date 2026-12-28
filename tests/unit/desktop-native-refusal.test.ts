@@ -1,10 +1,8 @@
 import fs from "node:fs";
 import { describe, expect, it } from "vitest";
 import { validate } from "../../apps/desktop/bridge/wire";
-import {
-  nativeRefusalReasons,
-  normalizeNativeRefusalResponse,
-} from "../../apps/desktop/ipc/operations/refusal";
+import { nativeRefusalReasons } from "../../apps/desktop/ipc/operations/refusal";
+import { normalizeNativeRefusalResponse } from "../../apps/desktop/bridge/refusal";
 
 // Detached JSON/codec fixtures only; no native process or profile access.
 describe("native refusal response diagnostics", () => {

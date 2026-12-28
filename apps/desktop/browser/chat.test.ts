@@ -1,4 +1,4 @@
-import type { OperationsRecorder } from "../ipc/operations/row";
+import type { OperationsRecorder } from "../operations/recorder";
 import { OperationEntrySchema } from "../ipc/operations/row";
 import { createTotalOperationsRecorder } from "../operations/recorder";
 import { createGoComputerMcpServer } from "../bridge/mcp";

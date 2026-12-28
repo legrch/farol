@@ -5,7 +5,7 @@ import { updatesChannels } from "../ipc/release/updates";
 import { createIpc, type IpcPorts } from "./ipc";
 import { fakeOperationsLog } from "../../../tests/support/operations-log";
 import { OperationsStore } from "../operations/store";
-import { OperationsSnapshotSchema } from "../ipc/operations/row";
+import { OperationsSnapshotSchema } from "../ipc/operations/snapshot";
 
 // The table is exercised through a recording `ipcMain`: every channel it
 // registers, the kind of each, and what each handler does with a trusted and an

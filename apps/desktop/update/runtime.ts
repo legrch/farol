@@ -4,7 +4,7 @@ import { BridgeError } from "../bridge/errors";
 import { UpdateDriver } from "../bridge/update";
 import { UpdateDelivery } from "./delivery";
 import type { ReleaseDeliveryImage } from "../bridge/wire.ts";
-import type { OperationsRecorder } from "../ipc/operations/row";
+import type { OperationsRecorder } from "../operations/recorder";
 import { execFile } from "node:child_process";
 import { constants } from "node:fs";
 import fs from "node:fs/promises";

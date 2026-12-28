@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { recordableOperationCode } from "./kinds";
+import { recordableOperationCode } from "./codes";
 
 it("records a listed code as it is and any other as a provider error", () => {
   expect(recordableOperationCode("completed")).toBe("completed");

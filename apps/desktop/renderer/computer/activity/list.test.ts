@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { OperationsSnapshotSchema } from "../../../ipc/operations/row";
+import { OperationsSnapshotSchema } from "../../../ipc/operations/snapshot";
 import { journalReader, list } from "./list";
 
 afterEach(() => vi.restoreAllMocks());

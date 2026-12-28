@@ -3,21 +3,95 @@ import {
   NativeRefusalReasonSchema,
   type NativeRefusalReason,
 } from "../ipc/operations/refusal";
-import type {
-  OperationMetadata,
-  OperationRejection,
-  OperationsRecorder,
-  OperationStatement,
-} from "../ipc/operations/row";
+import type { OperationRejection } from "../ipc/operations/snapshot";
 import {
   OperationMetadataSchema,
   OperationOutcomeSchema,
   OperationDurationSchema,
-  OperationWorkspaceLabelsSchema,
   OperationReferenceSchema,
+  OperationLabelSchema,
+  type OperationEntry,
+  type OperationReference,
+  type WorkspaceReadDiagnosticSchema,
 } from "../ipc/operations/row";
 import { operationKinds } from "../ipc/operations/kinds";
 import { closedWord } from "./answer";
+
+/** Adapter workspace values are unresolved IDs, never display labels. The
+ * recorder resolves them against owner configuration before any sink sees them. */
+export type OperationMetadata = Pick<OperationEntry, "source"> & {
+  kind: string;
+  requestId?: string | undefined;
+  readDiagnostic?: z.infer<typeof WorkspaceReadDiagnosticSchema> | undefined;
+  diagnosticBinding?: string | undefined;
+  target: Omit<
+    OperationEntry["target"],
+    "command" | "handle" | "workspaceIdentity"
+  > & {
+    command?: string | undefined;
+    handle?: string | undefined;
+  };
+};
+export type ExecutionReferences = Readonly<{
+  operationRef: OperationReference | null;
+  subjectRef: OperationReference | null;
+}>;
+const WorkspaceIdentifierSchema = z
+  .string()
+  .min(1)
+  .max(160)
+  .regex(/^[\p{L}\p{M}\p{N} ._()@-]+$/u);
+
+export const OperationWorkspaceLabelsSchema = z
+  .array(
+    z.strictObject({
+      workspaceId: WorkspaceIdentifierSchema,
+      label: OperationLabelSchema,
+    }),
+  )
+  .max(128);
+/** What an action answered or threw, or the terminal frames of a model stream,
+ * each as its closed view (operations/answer). The log owner reads from it how
+ * the operation ended. */
+export type OperationReport =
+  | Readonly<{ answered: Readonly<{ value: unknown; rejected?: true }> }>
+  | Readonly<{ thrown: true }>
+  | Readonly<{
+      stream: Readonly<{
+        first?: unknown;
+        repeated: boolean;
+        broken: boolean;
+      }>;
+    }>;
+/** How an operation ended: the caller's own statement, or a report. */
+export type OperationStatement = OperationEntry["outcome"] | OperationReport;
+/** Injected at the adapter which owns the operation. Never accepts payloads.
+ * Implementations must be total observers: use createTotalOperationsRecorder
+ * at the recorder boundary so no method or finish handle throws or rejects. */
+export interface OperationsRecorder {
+  beginExecution?(
+    metadata: OperationMetadata,
+    references: ExecutionReferences,
+  ): (
+    said: OperationStatement,
+    code: string | null,
+    durationMs: number,
+    nativeRefusalReason?: NativeRefusalReason,
+  ) => void;
+  begin?(
+    metadata: OperationMetadata,
+  ): (
+    said: OperationStatement,
+    code: string | null,
+    durationMs: number,
+  ) => void;
+  record(
+    metadata: OperationMetadata,
+    said: OperationStatement,
+    code: string | null,
+    durationMs: number,
+  ): void;
+}
 
 const maxRecentRejections = 5;
 const maxRejectionIssues = 4;
