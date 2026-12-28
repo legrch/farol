@@ -1,14 +1,14 @@
 package turn
 
 import (
-	conversation "github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
 // wireEvidence omits the admitted selection and the observed facts when their
 // source is unknown: an unknown source carries no claim to render.
-func wireEvidence(e conversation.SelectionEvidence) wire.ChatSelectionEvidence {
+func wireEvidence(e selection.Evidence) wire.ChatSelectionEvidence {
 	r := e.Resolution
 	out := wire.ChatSelectionEvidence{PinnedSource: e.PinnedSource, Requested: wireSelection(e.Requested), Resolution: wire.BrowserResolution{RequestedAlias: r.RequestedAlias, RequestedExecutor: r.RequestedExecutor, RequestedEffort: r.RequestedEffort, RequestedMode: r.RequestedMode, Resolved: wireSelection(r.Resolved), ConfigSHA256: r.ConfigSHA256, TranslationId: r.TranslationID}, ResolutionSource: e.ResolutionSource, AdmissionSource: e.AdmissionSource, ObservationSource: e.ObservationSource, EvidenceId: e.EvidenceID}
 	if e.AdmissionSource != "unknown" {
@@ -22,17 +22,17 @@ func wireEvidence(e conversation.SelectionEvidence) wire.ChatSelectionEvidence {
 	return out
 }
 
-func wireSelection(s conversation.Selection) wire.BrowserSelection {
+func wireSelection(s selection.Selection) wire.BrowserSelection {
 	return wire.BrowserSelection{Provider: s.Provider, Alias: s.Alias, AccountId: s.AccountID, ModelId: s.ModelID, Effort: s.Effort, Mode: s.Mode, ToolsEnabled: s.ToolsEnabled, ConnectorId: s.ConnectorID, ConnectorGrantId: s.ConnectorGrantID}
 }
 
 // wireFacts reports a fact without a source as unknown.
-func wireFacts(v conversation.SelectionFacts) wire.BrowserSelectionFacts {
-	fact := func(v conversation.ControlFact) wire.BrowserControlFact {
+func wireFacts(v selection.Facts) wire.BrowserSelectionFacts {
+	fact := func(v selection.ControlFact) wire.BrowserControlFact {
 		if v.Source == "" {
 			v.Source = "unknown"
 		}
-		return wire.BrowserControlFact{Source: v.Source, Value: v.Value, Literal: v.Literal}
+		return wire.BrowserControlFact{Source: string(v.Source), Value: v.Value, Literal: v.Literal}
 	}
 	return wire.BrowserSelectionFacts{Model: fact(v.Model), Effort: fact(v.Effort), Mode: fact(v.Mode), Connector: fact(v.Connector), ObservedAtMillis: envelope.Decimal(v.ObservedAtMillis)}
 }

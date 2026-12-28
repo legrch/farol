@@ -19,6 +19,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
 	turndesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/turn"
+	chatturn "github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/intent"
 	computerpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
@@ -464,8 +465,7 @@ func TestChatStateRefusesAnEffectEnvelopeOrUnknownHandle(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	out, err := method.Handle(ctx, envelope.Request{RequestID: "cancelled", Body: []byte(valid)})
-	var failure *conversation.Failure
-	if out != nil || !errors.As(err, &failure) || failure.Code != "CHAT_LIFECYCLE_CANCELLED" || failure.Retry != "never" {
+	if out != nil || !errors.Is(err, chatlifecycle.Cancelled) {
 		t.Fatal("expected cancellation from the live owner without a state payload", out, err)
 	}
 	if after := readChatStateFixture(t, f.ingress, *h); after != before || len(f.journal.entries) != writes || f.physical.sends != 0 {
@@ -857,8 +857,7 @@ func readIntentPrepared(t *testing.T, f *chatComputerFixture) string {
 
 func readIntentNothingQueued(t *testing.T, f *chatComputerFixture) {
 	t.Helper()
-	var failure *conversation.Failure
-	if handle, err := readIntentPrepare(f); handle != "" || !errors.As(err, &failure) || failure.Code != "CHAT_NOT_FOUND" {
+	if handle, err := readIntentPrepare(f); handle != "" || !errors.Is(err, chatturn.NotFound) {
 		t.Fatal("a turn was still queued", handle, err)
 	}
 }
@@ -1014,8 +1013,7 @@ func TestReadIntentPromotionInterruptedBeforeTheHandleStaysUnconfirmed(t *testin
 				var asked func(func() bool) bool
 				if wait == "answer" {
 					asked = func(live func() bool) bool {
-						var failure *conversation.Failure
-						if handle, err := readIntentPrepare(f); handle != "" || !errors.As(err, &failure) || failure.Code != "CHAT_LIFECYCLE_BUSY" {
+						if handle, err := readIntentPrepare(f); handle != "" || !errors.Is(err, chatlifecycle.Busy) {
 							t.Error("preparation while Chat asks", handle, err)
 						}
 						during()

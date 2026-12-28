@@ -19,7 +19,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
-	"github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
 	browserdesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
@@ -177,7 +176,7 @@ func compose(ctx context.Context, scenario string) (*desktopserver.Server, *stat
 	if err != nil {
 		return nil, nil, err
 	}
-	ingress, err := container.NewChatIngress(conversation.New(owner), wire.Context{ProfileId: scope.ProfileID, BackendGeneration: scope.BackendGeneration}, "owner")
+	ingress, err := container.NewChatIngress(owner, wire.Context{ProfileId: scope.ProfileID, BackendGeneration: scope.BackendGeneration}, "owner")
 	if err != nil {
 		return nil, nil, err
 	}

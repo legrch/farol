@@ -9,14 +9,14 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/consent"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/approval"
 	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/selection"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/start"
+	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	conversation "github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
-	domainapproval "github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	domainowner "github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
@@ -36,16 +36,24 @@ import (
 // DOM, installed-provider or delivery acceptance.
 
 // newIngress composes the adapter as boot does, but over a fixed account clock
-// that the start fixture replaces with its own.
-func newIngress(facade *conversation.Facade, peer wire.Context, owner string) (*Ingress, error) {
-	consents := consent.New(model.Browser{})
-	starts := start.New(start.Dependencies{
+// and what a test chooses.
+func newIngress(service *chatlifecycle.Service, peer wire.Context, owner string, choose ...func(*turnsvc.Dependencies)) (*Ingress, error) {
+	parts := turnsvc.Dependencies{
+		Conversations: chatlifecycle.NewConversations(service),
+		ProfileID:     peer.ProfileId, BackendGeneration: peer.BackendGeneration, OwnerID: owner,
 		Resolver: selection.Resolver{Digests: intent.SHA256{}},
 		Owners:   approval.Owners{Gate: func() domainowner.Gate { return gate.New() }},
-		Consent:  consents,
-		NewID:    envelope.NewID,
-	})
-	return New(Config{Facade: facade, Peer: peer, Owner: owner, Starts: starts, Consent: consents, Clock: &accountClock{now: 1}})
+		Consent:  consent.New(model.Browser{}),
+		Clock:    &accountClock{now: 1}, NewID: envelope.NewID, Gate: gate.New(),
+	}
+	for _, change := range choose {
+		change(&parts)
+	}
+	turns, err := turnsvc.New(parts)
+	if err != nil {
+		return nil, err
+	}
+	return New(Config{Facade: conversation.New(service), Peer: peer, Owner: owner, Turns: turns})
 }
 
 type accountClock struct{ now uint64 }
@@ -183,14 +191,14 @@ type chatFixture struct {
 	physical *chatPhysical
 }
 
-func newChatFixture(t *testing.T) *chatFixture {
+func newChatFixture(t *testing.T, choose ...func(*turnsvc.Dependencies)) *chatFixture {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	return newChatFixtureGate(t, ctx, gate.New())
+	return newChatFixtureGate(t, ctx, gate.New(), choose...)
 }
 
-func newChatFixtureGate(t *testing.T, ctx context.Context, owner domainowner.Gate) *chatFixture {
+func newChatFixtureGate(t *testing.T, ctx context.Context, owner domainowner.Gate, choose ...func(*turnsvc.Dependencies)) *chatFixture {
 	t.Helper()
 	scope := journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}
 	physical := &chatPhysical{}
@@ -207,7 +215,7 @@ func newChatFixtureGate(t *testing.T, ctx context.Context, owner domainowner.Gat
 	if err != nil {
 		t.Fatal(err)
 	}
-	ingress, err := newIngress(conversation.New(service), wire.Context{ProfileId: scope.ProfileID, BackendGeneration: scope.BackendGeneration}, "owner")
+	ingress, err := newIngress(service, wire.Context{ProfileId: scope.ProfileID, BackendGeneration: scope.BackendGeneration}, "owner", choose...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -286,6 +294,8 @@ func (f *chatFixture) finish(t *testing.T, h Handle) *conversation.Result {
 	return result
 }
 
+func (f *chatFixture) retained() int { return FixtureOf(f.ingress).Retained() }
+
 func (f *chatFixture) count(kind string) int {
 	n := 0
 	for _, e := range f.journal.entries {
@@ -299,14 +309,53 @@ func (f *chatFixture) count(kind string) int {
 type chatStartFixture struct {
 	*chatFixture
 	clock         *accountClock
+	consents      *recordedConsent
 	verifications int
 	verify        func()
 }
 
-func newChatStartFixture(t *testing.T) *chatStartFixture {
+// recordedConsent keeps the captures that the consent beneath it made.
+type recordedConsent struct {
+	turnsvc.Consent
+	captured []capability.CapturedModel
+}
+
+func (r *recordedConsent) Capture(ctx context.Context, cmd capability.CaptureModelCommand) (capability.CapturedModel, error) {
+	captured, err := r.Consent.Capture(ctx, cmd)
+	if captured != nil {
+		r.captured = append(r.captured, captured)
+	}
+	return captured, err
+}
+
+// capture is the n-th capture of the starts, counted from the first.
+func (r *recordedConsent) capture(t *testing.T, n int) *consent.Model {
 	t.Helper()
-	f := &chatStartFixture{chatFixture: newChatFixture(t), clock: &accountClock{now: 1}}
-	f.ingress.clock = f.clock
+	if n >= len(r.captured) {
+		t.Fatal("no such capture", n, len(r.captured))
+	}
+	captured, ok := r.captured[n].(*consent.Model)
+	if !ok || captured == nil {
+		t.Fatal("ordinary startup retained another capture", r.captured[n])
+	}
+	return captured
+}
+
+func newChatStartFixture(t *testing.T, choose ...func(*turnsvc.Dependencies)) *chatStartFixture {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	return newChatStartFixtureGate(t, ctx, gate.New(), choose...)
+}
+
+func newChatStartFixtureGate(t *testing.T, ctx context.Context, owner domainowner.Gate, choose ...func(*turnsvc.Dependencies)) *chatStartFixture {
+	t.Helper()
+	f := &chatStartFixture{clock: &accountClock{now: 1}, consents: &recordedConsent{}}
+	choose = append(choose, func(d *turnsvc.Dependencies) {
+		d.Clock = f.clock
+		f.consents.Consent, d.Consent = d.Consent, f.consents
+	})
+	f.chatFixture = newChatFixtureGate(t, ctx, owner, choose...)
 	f.physical.account = accountSnapshot()
 	f.physical.verifyHook = func() {
 		f.verifications++
@@ -411,81 +460,15 @@ func (c *countdownContext) Err() error {
 	return nil
 }
 
-func chatAccountAuthorizationInput() conversation.Input {
+// published is a turn that the contract admits beside the ingress.
+func published(b conversation.Binding) conversation.Input {
 	w := chatInput(false)
-	w.Selection.AccountId = strings.Repeat("c", 64)
-	w.Resolution.Resolved = w.Selection
-	return conversation.Input{
-		Binding:   conversation.Binding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn", OperationID: "operation", TurnGeneration: 1},
-		Required:  conversation.RequiredControls{Model: w.Required.Model, Effort: w.Required.Effort, Mode: w.Required.Mode},
-		Selection: Selection(w.Selection), Resolution: Resolution(w.Resolution), Prompt: w.Prompt,
-	}
+	return conversation.Input{Binding: b, Required: conversation.RequiredControls{Model: true, Effort: true, Mode: true}, Selection: conversation.Selection(chosen(w.Selection)), Resolution: publishedResolution(w.Resolution), Prompt: w.Prompt}
 }
 
-func chatAccountAuthorizationScope(b conversation.Binding) client.AccountScope {
-	return client.AccountScope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID}
-}
-
-func chatAccountAuthorizationObservation() domainapproval.AccountObservation {
-	s := accountSnapshot()
-	return domainapproval.AccountObservation{State: s.State, Source: s.Source, PrincipalKey: s.PrincipalKey, ObservedAtMillis: s.ObservedAtMillis, ExpiresAtMillis: s.ExpiresAtMillis}
-}
-
-func chatAccountAuthorizationApproval(t *testing.T, scope client.AccountScope) (*client.ApprovedAccount, *approval.Service, *accountClock) {
-	t.Helper()
-	clock := &accountClock{now: 1}
-	owner, err := approval.New(scope, &gate.Mutex{}, clock)
-	if err != nil {
-		t.Fatal("account approval service", err)
-	}
-	// This is the explicit owner approval in trusted test setup. A declared
-	// account ID and browser observation alone do not mint a private Grant.
-	const approvalID = "explicit-account-approval"
-	grant, err := owner.Approve(context.Background(), approval.ApproveCommand{ApprovalID: approvalID, ExpectedRevision: 0, Observation: chatAccountAuthorizationObservation()})
-	if err != nil {
-		t.Fatal("explicit approval", err)
-	}
-	return &client.ApprovedAccount{Grant: grant.Grant, ApprovalID: approvalID}, owner, clock
-}
-
-func chatAccountAuthorizationCapture(t *testing.T, account *client.ApprovedAccount, input conversation.Input) conversation.SendAuthorization {
-	t.Helper()
-	a, err := authorization(consent.New(model.Browser{}), account, input.Binding, input.Selection.AccountID, nil)
-	if err != nil || a == nil {
-		t.Fatal("capture authorization", a, err)
-	}
-	return a
-}
-
-func chatAccountAuthorizationPromote(t *testing.T, f *chatFixture, input conversation.Input, a conversation.SendAuthorization) *conversation.Handle {
-	t.Helper()
-	ctx := context.Background()
-	// Capability factory only: this never constructs or executes a Computer read
-	// and does not exercise the future authorized typed Create integration.
-	r, err := f.ingress.facade.AdmitReadIntent(ctx, input.Binding, strings.Repeat("a", 64))
-	if err != nil {
-		t.Fatal("private Chat admission", err)
-	}
-	h, err := f.ingress.facade.StageReadIntent(ctx, r, input, a)
-	if err != nil || h == nil {
-		t.Fatal("capture final Send authorization", h, err)
-	}
-	if err := h.Confirm(ctx, func() bool { return true }); err != nil {
-		t.Fatal("queue the captured turn", err)
-	}
-	if f.physical.prepares != 0 || f.physical.sends != 0 || f.physical.observes != 0 {
-		t.Fatal("capability factory performed a browser effect")
-	}
-	return h
-}
-
-func chatAccountAuthorizationPrepare(t *testing.T, f *chatFixture, binding conversation.Binding) *conversation.Prepared {
-	t.Helper()
-	p, err := f.ingress.facade.PrepareNext(context.Background(), 10000)
-	if err != nil || p == nil || p.Binding != binding {
-		t.Fatal("prepare exact Chat turn", p, err)
-	}
-	return p
+func publishedResolution(w wire.BrowserResolution) conversation.ModelResolution {
+	r := resolution(w)
+	return conversation.ModelResolution{RequestedAlias: r.RequestedAlias, RequestedExecutor: r.RequestedExecutor, RequestedEffort: r.RequestedEffort, RequestedMode: r.RequestedMode, Resolved: conversation.Selection(r.Resolved), ConfigSHA256: r.ConfigSHA256, TranslationID: r.TranslationID}
 }
 
 func finishTurn(t *testing.T, h *conversation.Handle) *conversation.Result {

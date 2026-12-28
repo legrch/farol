@@ -187,7 +187,7 @@ func TestReadIntentPromotionLetsTheBrowserReplyThatFreesChatBeRead(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	ingress, err := NewChatIngress(conversation.New(service), peer, "owner")
+	ingress, err := NewChatIngress(service, peer, "owner")
 	if err != nil {
 		t.Fatal(err)
 	}

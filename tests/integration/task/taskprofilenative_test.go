@@ -311,7 +311,7 @@ func TestNativeTaskProfileStorageQualification(t *testing.T) {
 			case "profile-mismatch":
 				peer.ProfileId = "other-profile"
 				var err error
-				chat, err = container.NewChatIngress(chat.Facade(), peer, "owner")
+				chat, err = container.NewChatIngress(f.chat.service, peer, "owner")
 				if err != nil {
 					t.Fatal(err)
 				}

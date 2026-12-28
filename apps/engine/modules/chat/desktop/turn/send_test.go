@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	conversation "github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
+	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )
@@ -116,8 +116,7 @@ func TestObserveDuringAnotherWriteAnswersNothingNew(t *testing.T) {
 	// Another task's admission, outside the ingress that serves the observation.
 	other := owned.Binding
 	other.TaskID, other.TurnID, other.OperationID = "other-task", "other-turn", "other"
-	input := chatInput(false)
-	if _, err := f.ingress.facade.Create(context.Background(), conversation.Input{Binding: other, Required: conversation.RequiredControls{Model: true, Effort: true, Mode: true}, Selection: Selection(input.Selection), Resolution: Resolution(input.Resolution), Prompt: input.Prompt}); err != nil {
+	if _, err := f.ingress.facade.Create(context.Background(), published(other)); err != nil {
 		t.Fatal(err)
 	}
 	if !asked || f.physical.observes != 0 {
@@ -141,7 +140,7 @@ func TestTheSendersStepsNameTheTurn(t *testing.T) {
 	if handle, full, err := f.ingress.Next(ctx, deadline); err != nil || full || handle != h.HandleId {
 		t.Fatal(handle, full, err)
 	}
-	if err := f.ingress.Send(ctx, "absent", deadline); err != errHandleRefused {
+	if err := f.ingress.Send(ctx, "absent", deadline); err != turnsvc.ErrHandleRefused {
 		t.Fatal(err)
 	}
 	if err := f.ingress.Send(ctx, h.HandleId, deadline); err != nil || f.physical.sends != 1 {
@@ -160,12 +159,12 @@ func TestAnUnsentStepNamesItsTurnAndIsNotUnknown(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.physical.unsent = true
-	if handle, full, err := f.ingress.Next(context.Background(), stepDeadline()); handle != h.HandleId || full || err != client.ErrNotHandedOut {
+	if handle, full, err := f.ingress.Next(context.Background(), stepDeadline()); handle != h.HandleId || full || !errors.Is(err, client.ErrNotHandedOut) {
 		t.Fatal(handle, full, err)
 	}
 	f, sent := wired(t)
 	f.physical.unsent = true
-	if err := f.ingress.Send(context.Background(), sent.HandleId, stepDeadline()); err != client.ErrNotHandedOut || f.physical.sends != 0 {
+	if err := f.ingress.Send(context.Background(), sent.HandleId, stepDeadline()); !errors.Is(err, client.ErrNotHandedOut) || f.physical.sends != 0 {
 		t.Fatal(err)
 	}
 	f, read := wired(t)

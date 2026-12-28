@@ -19,7 +19,7 @@ func TestChatStartReusedOperationStaysRefusedAfterLifetimeBudgetWouldHaveBeenSpe
 			t.Fatal("invalid model admitted")
 		}
 	}
-	handles, entries, effects := len(f.ingress.handles), len(f.journal.entries), f.effects()
+	handles, entries, effects := f.retained(), len(f.journal.entries), f.effects()
 	for _, id := range []string{"lost-reply-start", "later-0", "later-1499"} {
 		if out, err := f.ingress.start(ctx, id, chatStartInput()); err == nil || out != nil || err.Error() != "chat_ingress_refused" {
 			t.Fatal("reused operation ID admitted", id, out, err)
@@ -28,7 +28,7 @@ func TestChatStartReusedOperationStaysRefusedAfterLifetimeBudgetWouldHaveBeenSpe
 			t.Fatal("reused operation ID admitted by create", id, out, err)
 		}
 	}
-	if len(f.ingress.handles) != handles || len(f.journal.entries) != entries || f.effects() != effects {
+	if f.retained() != handles || len(f.journal.entries) != entries || f.effects() != effects {
 		t.Fatal("refused reuse minted work", f.effects())
 	}
 }

@@ -3,7 +3,7 @@ package turn
 import (
 	"context"
 
-	conversation "github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
+	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )
@@ -15,17 +15,10 @@ func (s *Ingress) serveState(ctx context.Context, r envelope.Request) (*envelope
 	if r.OperationID != "" || envelope.DecodeBody(r, "ChatHandleRequest", &in) != nil {
 		return envelope.InvalidRequest()
 	}
-	h, err := s.Get(in.HandleId)
+	out, err := s.turns.State(ctx, turnsvc.StateQuery{Handle: in.HandleId})
 	if err != nil {
-		return envelope.InvalidRequest()
+		return unread("ChatState", err)
 	}
-	var out wire.ChatState
-	err = h.Conversation.WithState(ctx, func(state conversation.State) error {
-		out = wire.ChatState{Handle: h.Wire(), ConversationId: state.ConversationID, Phase: state.Phase, HasResult: state.HasResult, DeliveryAcknowledged: state.DeliveryAcknowledged, LifecycleSettled: state.LifecycleSettled, Released: state.Released, FollowReady: state.FollowReady}
-		return nil
-	})
-	if busy(err) {
-		return busyRead()
-	}
-	return envelope.ShapedResult("ChatState", out, err)
+	v := out.State
+	return envelope.ShapedResult("ChatState", wire.ChatState{Handle: wireHandle(in.HandleId, out.Binding), ConversationId: v.ProviderConversationID, Phase: v.Phase, HasResult: v.HasResult, DeliveryAcknowledged: v.DeliveryAcknowledged, LifecycleSettled: v.LifecycleSettled, Released: v.Released, FollowReady: v.FollowReady}, nil)
 }

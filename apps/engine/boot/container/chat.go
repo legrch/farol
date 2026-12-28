@@ -19,8 +19,8 @@ import (
 	chatread "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/selection"
 	chatsession "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/start"
 	chattask "github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	contextct "github.com/legrch/farol/apps/engine/modules/chat/contracts/continuity"
 	conversation "github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
 	browserdesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/browser"
@@ -142,7 +142,7 @@ func (a *chatArea) startLifecycle(ctx context.Context, physical *browser.Adapter
 // conversations is the desktop surface over the started lifecycle.
 func (a *chatArea) conversations() (*ChatIngress, error) {
 	return a.ingresses.Get(func() (*ChatIngress, error) {
-		return NewChatIngress(conversation.New(a.owned.chat), a.peer, a.launch.OwnerID)
+		return NewChatIngress(a.owned.chat, a.peer, a.launch.OwnerID)
 	})
 }
 
@@ -176,21 +176,27 @@ func (a *chatArea) openHistory() error {
 }
 
 // ChatIngress is the desktop surface of one Chat owner: the conversation
-// adapter, which owns the handle registry, and the one sender of its turns.
+// adapter over the one service of its live turns, and the one sender of them.
 type ChatIngress struct {
 	*turndesktop.Ingress
 	Sender *dispatch.Service
 }
 
-func NewChatIngress(facade *conversation.Facade, peer wire.Context, owner string) (*ChatIngress, error) {
-	consents := consent.New(model.Browser{})
-	starts := start.New(start.Dependencies{
+// NewChatIngress builds the published facade and the service of the live turns
+// over the same owner, so that the handles of one belong to the other.
+func NewChatIngress(chat *chatlifecycle.Service, peer wire.Context, owner string) (*ChatIngress, error) {
+	turns, err := turn.New(turn.Dependencies{
+		Conversations: chatlifecycle.NewConversations(chat),
+		ProfileID:     peer.ProfileId, BackendGeneration: peer.BackendGeneration, OwnerID: owner,
 		Resolver: selection.Resolver{Digests: intent.SHA256{}},
 		Owners:   approval.Owners{Gate: func() domainowner.Gate { return gate.New() }},
-		Consent:  consents,
-		NewID:    envelope.NewID,
+		Consent:  consent.New(model.Browser{}),
+		Clock:    systemclock.System{}, NewID: envelope.NewID, Gate: gate.New(),
 	})
-	conversations, err := turndesktop.New(turndesktop.Config{Facade: facade, Peer: peer, Owner: owner, Starts: starts, Consent: consents, Clock: systemclock.System{}})
+	if err != nil {
+		return nil, err
+	}
+	conversations, err := turndesktop.New(turndesktop.Config{Facade: conversation.New(chat), Peer: peer, Owner: owner, Turns: turns})
 	if err != nil {
 		return nil, err
 	}

@@ -154,7 +154,7 @@ func newChatComputerFixture(t *testing.T) *chatComputerFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ingress, err := NewChatIngress(conversation.New(service), wire.Context{ProfileId: scope.ProfileID, BackendGeneration: scope.BackendGeneration}, "owner")
+	ingress, err := NewChatIngress(service, wire.Context{ProfileId: scope.ProfileID, BackendGeneration: scope.BackendGeneration}, "owner")
 	if err != nil {
 		t.Fatal(err)
 	}
