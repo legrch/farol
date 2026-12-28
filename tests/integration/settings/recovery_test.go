@@ -30,9 +30,7 @@ import (
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	folderroute "github.com/legrch/farol/apps/engine/modules/computer/desktop/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/desktop/policy"
-	resumeroute "github.com/legrch/farol/apps/engine/modules/computer/desktop/resume"
 	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
-	startroute "github.com/legrch/farol/apps/engine/modules/computer/desktop/start"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
@@ -304,9 +302,9 @@ func compose(t *testing.T) *composed {
 	c.resume = resumesvc.New(resumesvc.Dependencies{
 		Records: service.Resumes{Settings: c.owner, Now: time.Now}, Checks: records,
 		Connector: unconnected{}, Desktop: beside,
-		Folders:   resumeroute.Folders{Authority: c.authority, Folders: c.folders, Desktop: beside, Slot: resumeroute.Slot{Owner: c.slot}},
-		Authority: resumeroute.Reservation{Owner: startroute.Reservation{Authority: c.authority}},
-		Slot:      resumeroute.Slot{Owner: c.slot}, Timers: systemclock.System{}, BuildID: composedBuild})
+		Folders:   authoritysvc.Resumes{Authority: c.authority, Slot: c.slot},
+		Authority: authoritysvc.Reservation{Authority: c.authority},
+		Slot:      c.slot, Timers: systemclock.System{}, BuildID: composedBuild})
 	t.Cleanup(func() { _, _ = c.resume.Close(context.Background(), resumesvc.CloseCommand{}) })
 
 	if first := answered(c.owner.Publish(ctx, service.PublishCommand{})); first.Status != service.Done || first.Served.Kind != "granted" {

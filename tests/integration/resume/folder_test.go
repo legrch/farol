@@ -1,4 +1,4 @@
-package resume
+package resume_test
 
 import (
 	"context"
@@ -111,8 +111,9 @@ type admissions struct {
 	a *around
 }
 
-func (d admissions) Closed() bool      { return false }
-func (d admissions) AgentActive() bool { return d.a.agent }
+func (d admissions) Facts() capability.ResumeFacts { return d.a.facts }
+func (d admissions) Closed() bool                  { return false }
+func (d admissions) AgentActive() bool             { return d.a.agent }
 
 // The folder owner's ports.
 type browser struct {
@@ -133,9 +134,16 @@ type unused struct{}
 
 func (unused) Running() bool { return false }
 
+// resumed is the folder check as the resume asks for it, beside the folders'
+// owner that makes it.
+type resumed struct {
+	authorityapp.Resumes
+	Folders *folderapp.Service
+}
+
 // checking is both real owners over a settings file in memory and a real folder
 // of this test, which the settings approve and have not checked.
-func checking(t *testing.T) (Folders, *around, *authorityapp.Service) {
+func checking(t *testing.T) (resumed, *around, *authorityapp.Service) {
 	t.Helper()
 	ctx := context.Background()
 	root, err := filepath.EvalSymlinks(t.TempDir())
@@ -165,7 +173,7 @@ func checking(t *testing.T) (Folders, *around, *authorityapp.Service) {
 
 // foldersOver is the real folder owner behind the real authority owner, over
 // the settings and the slot of a.
-func foldersOver(a *around, changes ...func(*folderapp.Dependencies)) (Folders, *authorityapp.Service) {
+func foldersOver(a *around, changes ...func(*folderapp.Dependencies)) (resumed, *authorityapp.Service) {
 	records := app.Folders{Settings: a.owner}
 	deps := folderapp.Dependencies{Records: records, Roots: repo.Roots{}, Browser: browser{a: a},
 		Connector: unused{}, Slot: a.slot, BuildID: strings.Repeat("a", 64), Home: "/nonexistent-home",
@@ -176,8 +184,8 @@ func foldersOver(a *around, changes ...func(*folderapp.Dependencies)) (Folders, 
 	}
 	folders := folderapp.New(deps)
 	admit := authorityapp.New(authorityapp.Dependencies{Records: a, Stops: a, Lifecycle: lifecycle{a},
-		Connector: connectorOwner{a: a}, Desktop: admissions{a: a}})
-	return Folders{Authority: admit, Folders: folders, Desktop: a, Slot: Slot{Owner: a.slot}}, admit
+		Connector: connectorOwner{a: a}, Desktop: admissions{a: a}, Folders: folderapp.Approvals{Folders: folders}})
+	return resumed{Resumes: authorityapp.Resumes{Authority: admit, Slot: a.slot}, Folders: folders}, admit
 }
 
 func (a *around) asks() capability.ResumeVerification {
@@ -390,9 +398,13 @@ func (c *counted) Verify(ctx context.Context, verification capability.ResumeVeri
 // idle is a connector that is not running and a hold that is always free.
 type idle struct{ capability.ResumeConnector }
 
-func (idle) State() capability.ResumeState { return capability.ResumeState{} }
-func (idle) Held() bool                    { return false }
-func (idle) Hold() (func(), bool)          { return func() {}, true }
+func (idle) State() capability.ResumeState            { return capability.ResumeState{} }
+func (idle) Held(context.Context) bool                { return false }
+func (idle) HoldStart(context.Context) (func(), bool) { return func() {}, true }
+func (idle) Busy() bool                               { return false }
+func (idle) Claimed() bool                            { return false }
+func (idle) EndChecks()                               {}
+func (idle) Claim() (func(), bool)                    { return func() {}, true }
 
 // manual is a timer the test fires.
 type manual struct{ fire chan time.Time }
@@ -421,8 +433,10 @@ func TestARenewalThatWasNotReadBackIsUnknownToTheResume(t *testing.T) {
 				t.Fatal(err)
 			}
 			published, store := expiring(t, a, state.Computer.Generation)
-			folders.Folders = folderapp.New(folderapp.Dependencies{Records: records, Roots: repo.Roots{}, Browser: folder.Browse{Open: published.Open},
-				Connector: unused{}, BuildID: strings.Repeat("a", 64), Home: "/nonexistent-home", Now: time.Now, WithTimeout: context.WithTimeout})
+			folders, _ = foldersOver(a, func(deps *folderapp.Dependencies) {
+				*deps = folderapp.Dependencies{Records: records, Roots: repo.Roots{}, Browser: folder.Browse{Open: published.Open},
+					Connector: unused{}, BuildID: strings.Repeat("a", 64), Home: "/nonexistent-home", Now: time.Now, WithTimeout: context.WithTimeout}
+			})
 			check, timer := &counted{ResumeFolders: folders}, manual{make(chan time.Time)}
 			resume := resumeapp.New(resumeapp.Dependencies{Records: app.Resumes{Settings: a.owner, Now: time.Now}, Checks: records, Connector: idle{},
 				Folders: check, Desktop: a, Authority: idle{}, Slot: idle{}, Timers: timer, BuildID: strings.Repeat("a", 64)})

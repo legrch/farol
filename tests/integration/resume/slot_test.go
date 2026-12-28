@@ -1,4 +1,4 @@
-package resume
+package resume_test
 
 import (
 	"context"
@@ -22,19 +22,19 @@ import (
 
 func TestTheSlotHoldClaimsTheConnectorsOperation(t *testing.T) {
 	owner := &admission.Slot{}
-	hold := Slot{Owner: owner}
-	if hold.Held() {
+	hold := capability.StartSlot(owner)
+	if hold.Busy() {
 		t.Fatal("held")
 	}
-	release, ok := hold.Hold()
-	if !ok || !hold.Held() || !owner.Busy() {
+	release, ok := hold.Claim()
+	if !ok || !hold.Busy() || !owner.Busy() {
 		t.Fatal("not claimed")
 	}
-	if _, again := hold.Hold(); again {
+	if _, again := hold.Claim(); again {
 		t.Fatal("it was given twice")
 	}
 	release()
-	if hold.Held() {
+	if hold.Busy() {
 		t.Fatal("it stayed held")
 	}
 }
@@ -154,7 +154,7 @@ func TestAStartAndADrainAreRefusedWhileACheckIsUnderWay(t *testing.T) {
 			if answer.Status != capability.RecordRefused || answer.Code != "CONNECTOR_ALREADY_RUNNING" || around.running {
 				t.Fatal(one.name, answer.Status, answer.Code)
 			}
-			if _, ok := (Slot{Owner: around.slot}).Hold(); ok {
+			if _, ok := around.slot.Claim(); ok {
 				t.Fatal(one.name, "the drain took the slot")
 			}
 		})
@@ -292,7 +292,7 @@ func TestTheResumesFolderCheckIsNotRefusedByTheResumesOwnHolds(t *testing.T) {
 	check := &counted{ResumeFolders: folders}
 	resume := resumeapp.New(resumeapp.Dependencies{Records: settingssvc.Resumes{Settings: a.owner, Now: time.Now},
 		Checks: folderRecords, Connector: c, Folders: check, Desktop: a,
-		Authority: Reservation{Owner: outer.reservation}, Slot: Slot{Owner: outer.slot},
+		Authority: outer.reservation, Slot: outer.slot,
 		Timers: systemclock.System{}, BuildID: strings.Repeat("a", 64)})
 	t.Cleanup(func() { _, _ = resume.Close(ctx, resumeapp.CloseCommand{}) })
 	_, err := resume.Launch(ctx, resumeapp.LaunchCommand{Environment: "preview", BuildEnvironment: "preview",

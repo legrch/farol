@@ -40,7 +40,7 @@ func work(held *document.Object, state capability.ResumeState, facts capability.
 // document, or a hold is taken.
 func (s *Service) busy(held *document.Object) bool {
 	now := work(held, s.deps.Connector.State(), s.deps.Desktop.Facts())
-	now.Slot, now.Authority = s.deps.Slot.Held(), s.deps.Authority.Held()
+	now.Slot, now.Authority = s.deps.Slot.Busy(), s.deps.Authority.Held(context.Background())
 	s.mu.lock()
 	defer s.mu.unlock()
 	return !now.Quiet() || s.stopping > 0
@@ -83,12 +83,12 @@ func (s *Service) drain(decided *document.Object, returns bool) (drain, *documen
 	end := s.begin(func() {})
 	s.mu.unlock()
 	defer end()
-	authority, ok := s.deps.Authority.Hold()
+	authority, ok := s.deps.Authority.HoldStart(context.Background())
 	if !ok {
 		return drainBusy, nil
 	}
 	defer authority()
-	slot, ok := s.deps.Slot.Hold()
+	slot, ok := s.deps.Slot.Claim()
 	if !ok {
 		return drainBusy, nil
 	}

@@ -33,7 +33,6 @@ import (
 	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
 	launch "github.com/legrch/farol/apps/engine/modules/computer/desktop/lifecycle"
-	starting "github.com/legrch/farol/apps/engine/modules/computer/desktop/start"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
@@ -353,10 +352,10 @@ func (unrecorded) ForgetReleasedStop(context.Context) error { return nil }
 type reserved struct{ d *bench }
 
 func (r reserved) HoldStart(ctx context.Context) (func(), bool) {
-	return starting.Reservation{Authority: r.d.service}.HoldStart(ctx)
+	return service.Reservation{Authority: r.d.service}.HoldStart(ctx)
 }
 func (r reserved) Held(ctx context.Context) bool {
-	return starting.Reservation{Authority: r.d.service}.Held(ctx)
+	return service.Reservation{Authority: r.d.service}.Held(ctx)
 }
 
 // Revision and Prepare complete the lifecycle as a start sees it.

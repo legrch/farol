@@ -21,7 +21,6 @@ import (
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
-	starting "github.com/legrch/farol/apps/engine/modules/computer/desktop/start"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
@@ -195,7 +194,7 @@ func composed(t *testing.T) *around {
 		Lifecycle: lifecycle, Connector: start.Connector{Tunnel: tunnel, Slot: slot, Session: world, Starts: &a.stops, Ended: func(bool) {}},
 		Receipts: world, Desktop: world, Changes: owner.Changes{Settings: a.saved}, Commanded: func(context.Context, bool) {}, Now: time.Now, NewID: name})
 	a.records = owner.Starts{Settings: a.saved}
-	a.stops.Service = start.New(start.Dependencies{Records: a.records, Reservation: starting.Reservation{Authority: a.changes}, Slot: slot,
+	a.stops.Service = start.New(start.Dependencies{Records: a.records, Reservation: service.Reservation{Authority: a.changes}, Slot: slot,
 		Stops: idleJournal{}, Lifecycle: lifecycle, Session: world, Tunnel: tunnel, Keys: world, Receipts: world, Desktop: world,
 		Log: unlogged{}, BuildID: buildID, Now: time.Now, NewID: name})
 	return a

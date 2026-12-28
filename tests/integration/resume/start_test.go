@@ -1,4 +1,4 @@
-package resume
+package resume_test
 
 import (
 	"context"
@@ -15,7 +15,6 @@ import (
 	authorityapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	startapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
-	"github.com/legrch/farol/apps/engine/modules/computer/desktop/start"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
@@ -66,7 +65,7 @@ func (m *memory) Approved(context.Context) (bool, error) { return false, nil }
 type outside struct {
 	// The receipt calls this case never makes.
 	repo.VerificationReceipt
-	reservation start.Reservation
+	reservation authorityapp.Reservation
 	slot        *admission.Slot
 
 	running, unresolved, stuck, pending, unsafe bool
@@ -209,7 +208,7 @@ func startsOver(t *testing.T, name string, edit *strings.Replacer) (startapp.Res
 		t.Fatal(err)
 	}
 	records := app.Starts{Settings: owner}
-	around := &outside{reservation: start.Reservation{Authority: authorityapp.New(authorityapp.Dependencies{})},
+	around := &outside{reservation: authorityapp.Reservation{Authority: authorityapp.New(authorityapp.Dependencies{})},
 		slot: &admission.Slot{}}
 	service := startapp.New(startapp.Dependencies{Records: records, Reservation: around.reservation, Slot: around.slot,
 		Stops: around, Lifecycle: around, Session: around, Tunnel: tunnel{around}, Samples: around,

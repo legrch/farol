@@ -68,9 +68,11 @@ type Dependencies struct {
 	Folders   capability.ResumeFolders
 	Desktop   capability.ResumeDesktop
 	// Authority is the authority reservation as a connector start takes it, and
-	// Slot the connector's one operation.
-	Authority, Slot capability.ResumeHold
-	Timers          client.Timers
+	// Slot the connector's one operation: the two holds of a quiet drain.
+	// Neither refuses over a closed admission: the resume reads that under both.
+	Authority capability.StartReservation
+	Slot      capability.StartSlot
+	Timers    client.Timers
 	// BuildID is the build this process is.
 	BuildID string
 }

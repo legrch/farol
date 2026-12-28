@@ -360,13 +360,18 @@ type hold struct {
 	name string
 }
 
-func (h *hold) Held() bool {
+func (h *hold) Held(context.Context) bool                { return h.Busy() }
+func (h *hold) Claimed() bool                            { return h.Busy() }
+func (h *hold) EndChecks()                               {}
+func (h *hold) HoldStart(context.Context) (func(), bool) { return h.Claim() }
+
+func (h *hold) Busy() bool {
 	h.w.mu.Lock()
 	defer h.w.mu.Unlock()
 	return h.w.taken[h.name]
 }
 
-func (h *hold) Hold() (func(), bool) {
+func (h *hold) Claim() (func(), bool) {
 	if h.w.taking != nil {
 		h.w.taking(h.name)
 	}
