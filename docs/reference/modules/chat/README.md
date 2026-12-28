@@ -346,7 +346,7 @@ prepared task's owner, and in the journal of a deep-test attempt by
 
 `apps/desktop/update/obligations.ts` still reads the files, never writing them,
 for the tools that run without a core; its schema is
-`src/apps/desktop/chatgpt/record.ts`.
+`apps/desktop/chatgpt/record.ts`.
 
 ## Prepared ChatGPT task
 

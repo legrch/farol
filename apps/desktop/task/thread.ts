@@ -1,4 +1,4 @@
-import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
+import type { ChatGptRoute } from "../chatgpt/route";
 import type { TaskOwner } from "./owner";
 import { createTaskLifecycle } from "../runtime/lifecycle";
 import { removeAgentInput } from "./input";

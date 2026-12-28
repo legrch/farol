@@ -8,7 +8,7 @@ import {
   recoveryCells,
   signInCells,
 } from "./state";
-import { CHATGPT_HOME } from "../../../src/apps/desktop/chatgpt/policy";
+import { CHATGPT_HOME } from "../chatgpt/policy";
 import { shellGeometry } from "../window/layout";
 import { defaultNavigationShortcuts } from "../../../src/pkg/ipc/shortcuts";
 

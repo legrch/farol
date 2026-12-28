@@ -3,7 +3,7 @@ import {
   createUpdateAdmission,
   type UpdateAdmission,
   type UpdateClosing,
-} from "../../../../apps/desktop/chat/admission";
+} from "../chat/admission";
 import type { LiveRoute } from "./live";
 import type { ChatGptRouteSurface } from "./surface";
 

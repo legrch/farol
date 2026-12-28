@@ -7,7 +7,7 @@ import {
   openTemporaryPersonalizationScript,
   selectTemporaryPersonalizationScript,
   temporaryInstantProfileProbe,
-} from "../../../src/apps/desktop/chatgpt/scripts";
+} from "../chatgpt/scripts";
 import { TaskScriptNotDispatchedError } from "./observe";
 import {
   createInstantProfilePreparer,

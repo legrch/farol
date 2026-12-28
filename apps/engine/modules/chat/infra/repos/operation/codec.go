@@ -13,7 +13,7 @@ import (
 	"github.com/legrch/farol/pkg/clock"
 )
 
-// The schema of the file is src/apps/desktop/chatgpt/record.ts: strict objects,
+// The schema of the file is apps/desktop/chatgpt/record.ts: strict objects,
 // keys in schema order. The domain judges the values; this file holds only what
 // a value cannot say: the shape of the document, the spelling of a time and an
 // empty string where the domain reads it as none.

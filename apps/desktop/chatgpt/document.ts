@@ -1,5 +1,5 @@
 import type { WebContents } from "electron";
-import { trackRouteReadiness } from "../../../../apps/desktop/chat/ready";
+import { trackRouteReadiness } from "../chat/ready";
 import { gateRoutePage } from "./gate";
 import type { LiveRoute } from "./live";
 import { protectsManualMessages } from "./options";

@@ -1,4 +1,4 @@
-import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
+import type { ChatGptRoute } from "../chatgpt/route";
 import {
   taskOf,
   tasksOf,

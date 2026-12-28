@@ -1,4 +1,4 @@
-import type { ChatGptTaskJournalResult } from "../../../src/apps/desktop/chatgpt/record";
+import type { ChatGptTaskJournalResult } from "../chatgpt/record";
 import type { ProductConfigurationResult } from "../../../src/pkg/product-settings/contract";
 import type { PendingChatGptReadonlyTask } from "../configuration/chatgpt";
 import type { chatTaskCells } from "../host/state";

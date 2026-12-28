@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { ChatGptTaskJournalResult } from "../../../src/apps/desktop/chatgpt/record";
+import type { ChatGptTaskJournalResult } from "../chatgpt/record";
 import {
   createChatGptSession,
   type ChatGptSessionFailureCode,

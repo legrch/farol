@@ -1,13 +1,13 @@
 import {
   allowedChatGptPageUrl,
   canonicalChatGptConversationUrl,
-} from "../../../src/apps/desktop/chatgpt/policy";
+} from "../chatgpt/policy";
 import {
   cancelBindScript,
   cancelBindingPath,
   cancelConfirmationProbe,
   cancelTaskScript,
-} from "../../../src/apps/desktop/chatgpt/scripts";
+} from "../chatgpt/scripts";
 import {
   cancelActivationSchema,
   cancelBoundSchema,

@@ -1,12 +1,9 @@
 import type { Session } from "electron";
-import { chatGptAccountProbeScript } from "../../../../apps/desktop/chat/account";
-import { observeBoundChatGptAccount } from "../../../../apps/desktop/chat/observation";
-import type {
-  ChatGptPhysicalApi,
-  PhysicalBinding,
-} from "../../../../apps/desktop/physical/api";
-import { ChatGptPhysical } from "../../../../apps/desktop/physical/chatgpt";
-import type { PhysicalSurface } from "../../../../apps/desktop/physical/port";
+import { chatGptAccountProbeScript } from "../chat/account";
+import { observeBoundChatGptAccount } from "../chat/observation";
+import type { ChatGptPhysicalApi, PhysicalBinding } from "../physical/api";
+import { ChatGptPhysical } from "../physical/chatgpt";
+import type { PhysicalSurface } from "../physical/port";
 import type { LiveRoute } from "./live";
 import { routePartition } from "./options";
 import {

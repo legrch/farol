@@ -938,10 +938,10 @@ try {
       import fs from 'node:fs';
       import path from 'node:path';
       import { createHash } from 'node:crypto';
-      import { taskProbeScript } from './src/apps/desktop/chatgpt/scripts.ts';
-      import { publicMarkdownBlock } from './src/apps/desktop/chatgpt/markdown.ts';
-      import { publicContentVisible, ChatGptPublicTurn } from './src/apps/desktop/chatgpt/turn.ts';
-      import { physicalComposerDraft } from './src/apps/desktop/chatgpt/page.ts';
+      import { taskProbeScript } from './apps/desktop/chatgpt/scripts.ts';
+      import { publicMarkdownBlock } from './apps/desktop/chatgpt/markdown.ts';
+      import { publicContentVisible, ChatGptPublicTurn } from './apps/desktop/chatgpt/turn.ts';
+      import { physicalComposerDraft } from './apps/desktop/chatgpt/page.ts';
       import { keepDictionaryLocal } from './tests/support/electron.mjs';
       keepDictionaryLocal(app);
       (${childMain.toString()})({ app, BrowserWindow, session, assert, fs, path,
@@ -954,7 +954,7 @@ try {
         name: "record-exact-production-source",
         setup(context) {
           context.onLoad(
-            { filter: /\/src\/.*\.ts$/ },
+            { filter: /\/apps\/.*\.ts$|\/src\/.*\.ts$/ },
             async ({ path: file }) => {
               const bytes = await fs.readFile(file);
               report.sources.push({
@@ -972,6 +972,10 @@ try {
       },
     ],
   });
+  // A driver file the filter misses would leave the digest unchanged.
+  const recorded = new Set(report.sources.map((source) => source.path));
+  for (const name of ["scripts", "markdown", "turn", "page"])
+    assert.ok(recorded.has(`apps/desktop/chatgpt/${name}.ts`), name);
   report.sources.push({
     path: "tests/e2e/chatgpt-public-source.e2e.mjs",
     sha256: hash(await fs.readFile(filename)),

@@ -2,8 +2,8 @@ import {
   activityProbeSchema,
   appBindingSchema,
   preparedTaskSchema,
-} from "../../../../apps/desktop/chat/probe";
-import type { InstantProfileRefusal } from "../../../../apps/desktop/chat/instant";
+} from "../chat/probe";
+import type { InstantProfileRefusal } from "../chat/instant";
 import {
   appBindingRefusal,
   initialReadinessRefusal,
@@ -12,7 +12,7 @@ import {
   readinessRefusal,
   remainingMs,
   type PreparedSnapshot,
-} from "../../../../apps/desktop/chat/task";
+} from "../chat/task";
 import type { Turn } from "./begin";
 import { monotonicNow } from "./clock";
 import type { ChatGptReadonlyTaskResult } from "./result";

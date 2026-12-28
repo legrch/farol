@@ -6,7 +6,7 @@ import {
   openTemporaryPersonalizationScript,
   selectTemporaryPersonalizationScript,
   temporaryInstantProfileProbe,
-} from "../../../src/apps/desktop/chatgpt/scripts";
+} from "../chatgpt/scripts";
 import {
   instantPowerSliderSchema,
   temporaryInstantProfileSchema,

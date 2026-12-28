@@ -17,7 +17,7 @@ vi.mock("electron", () => ({
   },
 }));
 
-import type { ChatGptWindowPresentation } from "../../../../apps/desktop/chat/policy";
+import type { ChatGptWindowPresentation } from "../chat/policy";
 import { createWindowSurface } from "./surface";
 
 it("makes a hidden window and asks how to show it each time", () => {

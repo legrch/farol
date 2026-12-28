@@ -21,9 +21,9 @@ try {
       contents: `
 import assert from 'node:assert/strict';
 import { app, BrowserWindow, WebContentsView } from 'electron';
-import { chatGptUpdateIdleProbe } from './src/apps/desktop/chatgpt/idle.ts';
-import { ChatGptRoute } from './src/apps/desktop/chatgpt/route.ts';
-import { activateTaskScript, bindChatGptAppScript, prepareTaskScript, taskProbeScript } from './src/apps/desktop/chatgpt/scripts.ts';
+import { chatGptUpdateIdleProbe } from './apps/desktop/chatgpt/idle.ts';
+import { ChatGptRoute } from './apps/desktop/chatgpt/route.ts';
+import { activateTaskScript, bindChatGptAppScript, prepareTaskScript, taskProbeScript } from './apps/desktop/chatgpt/scripts.ts';
 import { NativeViewVisibility } from './apps/desktop/window/visibility.ts';
 import { deriveSurfaceLayout } from './apps/desktop/window/layout.ts';
 import { keepDictionaryLocal } from './tests/support/electron.mjs';

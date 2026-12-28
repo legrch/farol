@@ -4,7 +4,7 @@ import type {
   ApprovedProductWorkspace,
 } from "../../../src/pkg/product-settings/contract";
 import type { SetupCompletionContext } from "../ipc/computer/completion";
-import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
+import type { ChatGptRoute } from "../chatgpt/route";
 import type {
   ChatGptSignInBlockLedger,
   ChatGptSignInOutcomeDiagnostic,
@@ -12,7 +12,7 @@ import type {
 import type {
   ChatGptTaskJournalRecord,
   ChatGptTaskJournalResult,
-} from "../../../src/apps/desktop/chatgpt/record";
+} from "../chatgpt/record";
 import type { OperationLedger } from "../chat/ledger";
 import type { PreparedTasks } from "../chat/prepared";
 import type { RetainedConversation } from "../chat/retained";

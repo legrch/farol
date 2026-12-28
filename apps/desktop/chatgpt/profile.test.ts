@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { ROUTE_OPEN_DEADLINE_MS } from "../../../../apps/desktop/chat/open";
+import { ROUTE_OPEN_DEADLINE_MS } from "../chat/open";
 import { monotonicNow } from "./clock";
 import type { LiveRoute } from "./live";
 import { profilePorts } from "./profile";

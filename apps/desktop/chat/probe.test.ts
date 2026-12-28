@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_PREPARED_COMPOSER_CHARACTERS } from "../../../src/apps/desktop/chatgpt/scripts";
+import { MAX_PREPARED_COMPOSER_CHARACTERS } from "../chatgpt/scripts";
 import {
   activatedControlSchema,
   activatedTaskSchema,

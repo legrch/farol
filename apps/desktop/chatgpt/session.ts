@@ -1,9 +1,6 @@
 import { systemPreferences, type Session, type WebContents } from "electron";
-import {
-  hardenRouteContents,
-  hardenRouteSession,
-} from "../../../../apps/desktop/chat/harden";
-import { createRoutePermissions } from "../../../../apps/desktop/chat/policy";
+import { hardenRouteContents, hardenRouteSession } from "../chat/harden";
+import { createRoutePermissions } from "../chat/policy";
 import type { BrowserWindow } from "electron";
 import type { LiveRoute } from "./live";
 import { navigationHistory } from "./navigation";

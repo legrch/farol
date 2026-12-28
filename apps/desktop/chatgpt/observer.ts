@@ -1,4 +1,4 @@
-import type { BestEffortProfileResult } from "../../../../apps/desktop/chat/ping";
+import type { BestEffortProfileResult } from "../chat/ping";
 import type { VisibleOutputItem } from "./output";
 
 // What the caller of a turn is told while it runs, and what it is asked.

@@ -1,5 +1,5 @@
 import type { WebContents } from "electron";
-import { chatGptUsageLimitPattern } from "../../../src/apps/desktop/chatgpt/scripts";
+import { chatGptUsageLimitPattern } from "../chatgpt/scripts";
 
 // The route's pure decisions: which downloads and permissions the managed
 // ChatGPT page may have, how a window is presented, which host a URL names,

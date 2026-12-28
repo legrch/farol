@@ -2,7 +2,7 @@ import type { BrowserWindow, Session, WebContents } from "electron";
 import type {
   ChatGptUpdateIdleEffectGuard,
   UpdateAdmission,
-} from "../../../../apps/desktop/chat/admission";
+} from "../chat/admission";
 import {
   applyRouteTitle,
   createConversationUrls,
@@ -14,17 +14,17 @@ import {
   type ConversationUrls,
   type ManualTargets,
   type TaskCancelOutcome,
-} from "../../../../apps/desktop/chat/conversation";
+} from "../chat/conversation";
 import {
   createInstantProfilePreparer,
   type InstantProfileRefusal,
-} from "../../../../apps/desktop/chat/instant";
-import type { ChatGptSignInStatusObservation } from "../../../../apps/desktop/chat/observe";
+} from "../chat/instant";
+import type { ChatGptSignInStatusObservation } from "../chat/observe";
 import {
   createBestEffortProfilePreparer,
   type BestEffortProfileResult,
-} from "../../../../apps/desktop/chat/ping";
-import type { ChatGptPhysicalApi } from "../../../../apps/desktop/physical/api";
+} from "../chat/ping";
+import type { ChatGptPhysicalApi } from "../physical/api";
 import { monotonicNow } from "./clock";
 import { createUpdateClosing } from "./closing";
 import { RouteDocument } from "./document";

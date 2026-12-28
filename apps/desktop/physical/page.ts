@@ -25,8 +25,8 @@ import type {
 import type {
   publicContentVisible,
   readPublicAssistantMessages,
-} from "../../../src/apps/desktop/chatgpt/turn";
-import type { publicMarkdownBlock } from "../../../src/apps/desktop/chatgpt/markdown";
+} from "../chatgpt/turn";
+import type { publicMarkdownBlock } from "../chatgpt/markdown";
 
 /** Self-contained serialization: no module closures or hidden provider state. */
 export async function physicalPage(

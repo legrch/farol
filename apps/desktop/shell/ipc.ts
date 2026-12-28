@@ -6,7 +6,7 @@ import type {
 } from "electron";
 import { z } from "zod";
 import { isTrustedIpcSender } from "../window/sender";
-import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
+import type { ChatGptRoute } from "../chatgpt/route";
 import type { ProductConfigurationService } from "../configuration/product";
 import { channels } from "../../../src/pkg/ipc/channels";
 import { connectionChecking } from "../connector/projection";

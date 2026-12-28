@@ -1,6 +1,6 @@
 import type { z } from "zod";
 import type { ChatGptAccountObservation } from "../chat/account";
-import type { PublicTurnFrameSchema } from "../../../src/apps/desktop/chatgpt/turn";
+import type { PublicTurnFrameSchema } from "../chatgpt/turn";
 
 // Physical browser contract only. Go owns leases, resolution, admission,
 // intent, queue, results and ACK. The host implements this on one dedicated

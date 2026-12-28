@@ -10,7 +10,7 @@ import {
   prepareTaskScript,
   activateTaskScript,
   composerHoldsContentProbe,
-} from "../../src/apps/desktop/chatgpt/scripts.ts";
+} from "../../apps/desktop/chatgpt/scripts.ts";
 
 // Execute the REAL injected scripts against a closed DOM fixture. This is not
 // a witness of current ChatGPT markup, Electron navigation or a provider Send.

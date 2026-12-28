@@ -1,6 +1,6 @@
 import type { BrowserWindow, WebContents } from "electron";
-import { resolveChatGptWindowPresentation } from "../../../../apps/desktop/chat/policy";
-import { adoptPopupWindow } from "../../../../apps/desktop/chat/ready";
+import { resolveChatGptWindowPresentation } from "../chat/policy";
+import { adoptPopupWindow } from "../chat/ready";
 import { gatePopupPage } from "./gate";
 import type { LiveRoute } from "./live";
 import { protectsManualMessages } from "./options";

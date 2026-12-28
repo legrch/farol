@@ -1,6 +1,6 @@
 import type { BrowserWindow, MessageBoxOptions, PowerMonitor } from "electron";
 import { randomUUID } from "node:crypto";
-import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
+import type { ChatGptRoute } from "../chatgpt/route";
 import { confirmSeparateAppVerificationAttempt } from "./attempt";
 import { waitForConnectorAppReceipt } from "./wait";
 import { connectorVerificationProof } from "./proof";

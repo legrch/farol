@@ -3,7 +3,7 @@ import {
   SIGN_IN_RETURN_SENTINEL,
   collapseChatGptSidebarScript,
   signInBannerScript,
-} from "../../../src/apps/desktop/chatgpt/scripts";
+} from "../chatgpt/scripts";
 import {
   adoptPopupWindow,
   trackRouteReadiness,

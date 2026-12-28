@@ -108,7 +108,7 @@ const admissionLease = (..._inputs: unknown[]) => ({
   },
 });
 
-vi.mock("../../src/apps/desktop/chatgpt/route", () => ({
+vi.mock("../../apps/desktop/chatgpt/route", () => ({
   ChatGptRoute: class {
     private readonly name: string;
     constructor(options: Record<string, unknown>) {

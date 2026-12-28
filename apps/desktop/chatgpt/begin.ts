@@ -1,17 +1,17 @@
 import type { WebContents } from "electron";
-import type { BestEffortProfileResult } from "../../../../apps/desktop/chat/ping";
-import type { InstantProfileRefusal } from "../../../../apps/desktop/chat/instant";
+import type { BestEffortProfileResult } from "../chat/ping";
+import type { InstantProfileRefusal } from "../chat/instant";
 import type {
   ReadinessObserver,
   TaskScriptDispatchGate,
   TaskScriptRunner,
-} from "../../../../apps/desktop/chat/observe";
+} from "../chat/observe";
 import {
   connectorTimingElapsed,
   taskDeadline,
   type TaskProfile,
-} from "../../../../apps/desktop/chat/task";
-import { raceDeadline } from "../../../pkg/deadline/deadline";
+} from "../chat/task";
+import { raceDeadline } from "../../../src/pkg/deadline/deadline";
 import { monotonicClock, monotonicNow } from "./clock";
 import type { ChatGptTaskObserver } from "./observer";
 import type { ChatGptPageObservation } from "./policy";

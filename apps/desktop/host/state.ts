@@ -1,8 +1,8 @@
 import type { SetupCompletionContext } from "../ipc/computer/completion";
 import type { SecureMcpConnectorRuntime } from "../connector/remote";
-import type { ChatGptTaskJournalRecord } from "../../../src/apps/desktop/chatgpt/record";
+import type { ChatGptTaskJournalRecord } from "../chatgpt/record";
 import type { ChatGptSignInOutcomeDiagnostic } from "../chat/signin";
-import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
+import type { ChatGptRoute } from "../chatgpt/route";
 import type {
   PendingChatGptReadonlyTask,
   DirectChatStart,
@@ -12,7 +12,7 @@ import type { QuitTrace, QuitTracePhase } from "../quit/trace";
 import type { RuntimeReady } from "../runtime/start";
 import type { EngineState } from "../../../src/pkg/ipc/runtime";
 import type { BrowserWindow, WebContentsView } from "electron";
-import { CHATGPT_HOME } from "../../../src/apps/desktop/chatgpt/policy";
+import { CHATGPT_HOME } from "../chatgpt/policy";
 import type { ProductConfigurationService } from "../configuration/product";
 import { shellGeometry } from "../window/layout";
 import {

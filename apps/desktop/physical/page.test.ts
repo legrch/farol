@@ -13,7 +13,7 @@ import {
   physicalVerifySendScript,
   type PhysicalPageObservation,
   type PhysicalPageSelection,
-} from "../../../src/apps/desktop/chatgpt/page";
+} from "../chatgpt/page";
 import { physicalPage } from "./page";
 
 // The generated page scripts are evaluated inside the provider page, so moving
