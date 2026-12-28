@@ -6,6 +6,14 @@ React observes immutable snapshots through useSyncExternalStore. React teardown
 removes observation only; it does not cancel tasks, acknowledge results, destroy
 WebContentsView, or dispose the controller. The entrypoint owns window teardown.
 
+Who owns what, in `apps/desktop/renderer`: `window/` holds the snapshot and its
+listeners (`store.ts`), the latch (`dispatch.ts`), the start (`boot.ts`) and the
+one sequence of a settings command (`configure.ts`); `owners.ts` makes the owners
+and `controller.ts` forwards to them. `navigation/` holds the visits, the layout,
+the embedded page and what the host asks of the window. Each entity's `adopt.ts`
+says what its commands prepare and what a reply leaves; `window/kinds.ts` is the
+one table from a command's kind to it.
+
 Commands are explicit user intentions. A synchronous per-window latch coalesces
 concurrent controls for one intention, and retains uncertain outcomes. This does
 not provide durable exactly-once execution. The authoritative backend still owns
