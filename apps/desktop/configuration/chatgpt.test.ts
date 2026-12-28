@@ -2964,7 +2964,7 @@ describe("the saved conversation between a preview and its Send", () => {
         expect(s.events.join()).not.toContain("setGoReadonlyConversation");
         expect(sent(s)).toEqual([]);
         // chat.readonly.submit withdraws off the pipe reader, which is safe
-        // only where no page is observed (apps/engine/modules/chat/desktop/read).
+        // only where no page is observed (apps/engine/modules/chat/rpc/read).
         expect(s.core.readonlyTask.submit).not.toHaveBeenCalled();
         // The preview is the owner's to cancel or to send afterwards.
         expect(flow.previewed(s)).not.toBeNull();

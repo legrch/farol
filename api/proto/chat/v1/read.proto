@@ -1,0 +1,111 @@
+syntax = "proto3";
+
+package farol.chat.v1;
+
+import "chat/v1/task.proto";
+import "chat/v1/turn.proto";
+import "method/v1/name.proto";
+
+option go_package = "github.com/legrch/farol/gen/chat/v1;chatv1";
+
+// The read-only ChatGPT task, from the picked file to its one Send. The desktop
+// app picks the file, observes the account on the page and shows the preview;
+// every other step is taken here. No answer and no code carries a prompt or the
+// text of a file.
+//
+// api/desktop/v1/schema.json decides which bodies are admitted. A field here
+// has the JSON name it has there.
+//
+// An "ok" answer is done, a "refused" one sent nothing and an "unknown" one may
+// have. Every call names its operation.
+service ReadService {
+  // Admits the read intent, reads the picked file under it and holds the
+  // preview. It is the one call that names the file.
+  rpc Prepare(ReadPrepare) returns (ReadPrepared) {
+    option (farol.method.v1.outer_name) = "chat.readonly.prepare";
+  }
+  // Records that the owner confirmed the account the page showed. It may wait
+  // for the page.
+  rpc Approve(ReadApprove) returns (ReadApproved) {
+    option (farol.method.v1.outer_name) = "chat.readonly.approve";
+  }
+  // Gives a preview up before its Send.
+  rpc Discard(ReadDiscard) returns (ReadDiscarded) {
+    option (farol.method.v1.outer_name) = "chat.readonly.discard";
+  }
+  // Turns the preview into a turn and sends it. It is the one call that sends
+  // the message, and may wait for the page.
+  rpc Submit(ReadSubmit) returns (ReadSubmitted) {
+    option (farol.method.v1.outer_name) = "chat.readonly.submit";
+  }
+}
+
+// The publication of Computer's authority that the desktop read the file under.
+// Its members are passed on as they are written.
+message ReadPublication {
+  string fence = 1;
+  string store_revision = 2;
+  string settings_revision = 3;
+  string generation = 4;
+  string approval_digest = 5;
+  string publish_operation_id = 6;
+}
+
+message ReadPrepare {
+  // The ID of the task.
+  string operation_id = 1;
+  // The preview the desktop still shows, of either kind.
+  optional string shown_id = 2;
+  string session_id = 3;
+  string turn_id = 4;
+  string workspace_id = 5;
+  string workspace_label = 6;
+  string relative_path = 7;
+  ReadPublication publication = 8;
+  TaskFacts facts = 9;
+}
+
+message ReadPrepared {
+  string expires_at = 1;
+  uint64 bytes = 2;
+  // The text of the file in the prompt, in UTF-16 units.
+  uint32 context_characters = 3;
+}
+
+message ReadApprove {
+  string operation_id = 1;
+  string confirmed_principal_key = 2;
+  TurnAccountObservation observation = 3;
+}
+
+message ReadApproved {}
+
+message ReadDiscard {
+  string operation_id = 1;
+}
+
+message ReadDiscarded {}
+
+message ReadSubmit {
+  string operation_id = 1;
+  TaskFacts facts = 2;
+  // The saved conversation is still the one the preview was made beside.
+  bool saved = 3;
+  // The owner was shown that the account is approved.
+  bool confirmed = 4;
+  TurnModelPolicy policy = 5;
+  repeated TurnModelProfile profiles = 6;
+  TurnModelRequest requested = 7;
+}
+
+message ReadSubmitted {
+  // Why nothing was queued; absent when a turn was.
+  optional string code = 1;
+  // The preview is gone.
+  bool dropped = 2;
+  // Present when a turn was queued.
+  TurnStarted started = 3;
+  // False with a started turn whose message this call did not send: the turn
+  // stays queued, or it has ended. Its state says which.
+  bool sent = 4;
+}

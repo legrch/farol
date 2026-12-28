@@ -21,14 +21,17 @@ import (
 	turndesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/turn"
 	chatturn "github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/intent"
+	turnrpc "github.com/legrch/farol/apps/engine/modules/chat/rpc/turn"
 	computerpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	intentdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
+	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
+	"google.golang.org/protobuf/encoding/protojson"
 )
 
 // Real app/facade/ingress composition with injected Computer, persistence and
@@ -1156,7 +1159,7 @@ func (s *ComputerIngress) approveReadAccount(ctx context.Context, operation stri
 }
 
 // resolveRead resolves as the read-only task does: the wire arrays mapped by
-// Chat's policy mapping and resolved by Chat's resolver.
+// Chat's policy mapping over its contract and resolved by Chat's resolver.
 func (s *ComputerIngress) resolveRead(ctx context.Context, operation string, in readSelection) (*readResolved, error) {
 	raw, err := json.Marshal(in)
 	if err != nil {
@@ -1166,7 +1169,15 @@ func (s *ComputerIngress) resolveRead(ctx context.Context, operation string, in 
 	out, err := s.intents.Resolve(ctx, intentsvc.ResolveCommand{OperationID: operation, Receipt: in.Admission, Digest: sha256.Sum256(raw),
 		Request: computerpeer.IntentRequest{Harness: requested.Harness, Model: requested.Model, Effort: requested.Effort, Mode: requested.Mode},
 		Catalogue: func() (computerpeer.IntentCatalogue, error) {
-			policy, profiles, err := turndesktop.ModelPolicy(in.Policy, in.Profiles)
+			asked := &chatv1.ReadSubmit{}
+			shown, err := json.Marshal(map[string]any{"policy": in.Policy, "profiles": in.Profiles})
+			if err != nil {
+				return nil, err
+			}
+			if err := protojson.Unmarshal(shown, asked); err != nil {
+				return nil, err
+			}
+			policy, profiles, err := turnrpc.Policy(asked.GetPolicy(), asked.GetProfiles())
 			if err != nil {
 				return nil, err
 			}

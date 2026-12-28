@@ -379,7 +379,7 @@ func (r *nativeRuntime) methods() (map[string]envelope.Method, error) {
 	}
 	// Every set is conflict-checked against every other. The owner engine is reachable
 	// only through Go delivery policy: no second public edit/ACK path avoids it.
-	merged, err := envelope.Merge(append(r.oneShots(), typed,
+	merged, err := envelope.Merge(typed,
 		envelope.When(r.history != nil, func() map[string]envelope.Method { return conversation.Methods(conversationct.NewHistory(r.history)) }),
 		envelope.When(r.launch.pipe != nil, r.launch.pipe.Methods), r.ingress.Methods(), r.handoff.OwnerMethods(), envelope.When(r.connector != nil, func() map[string]envelope.Method {
 			return r.ingress.selfTest(r.connector).Beside(r.connector.Methods())
@@ -387,7 +387,7 @@ func (r *nativeRuntime) methods() (map[string]envelope.Method, error) {
 		envelope.When(r.fresh != nil, r.freshSessionMethods),
 		envelope.When(r.document != nil, func() map[string]envelope.Method { return r.document.Methods() }),
 		envelope.When(r.updates != nil, r.updates.methods),
-		envelope.When(r.connection != nil, r.authority.Methods), envelope.When(r.connection != nil, r.connecting.Methods))...)
+		envelope.When(r.connection != nil, r.authority.Methods), envelope.When(r.connection != nil, r.connecting.Methods))
 	if err != nil {
 		return nil, errors.New("native_method_conflict")
 	}

@@ -20,10 +20,13 @@ import (
 	conversation "github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
 	domainapproval "github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
+	domainselection "github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	domainturn "github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/intent"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/model"
+	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"google.golang.org/protobuf/proto"
 )
 
 func TestChatStartResolvesApprovesAndFollowsOnlyAfterACKAndSettlement(t *testing.T) {
@@ -869,5 +872,22 @@ func TestChatStartReusedOperationStaysRefusedAfterLifetimeBudgetWouldHaveBeenSpe
 	}
 	if f.retained() != handles || len(f.journal.entries) != entries || f.effects() != effects {
 		t.Fatal("refused reuse minted work", f.effects())
+	}
+}
+
+// The resolution of a start is of the captured selection, whatever the capture's
+// own resolution says it resolved.
+func TestAStartedTurnKeepsEveryCapturedValue(t *testing.T) {
+	capture := client.ModelSelectionCapture{
+		Selection:  domainselection.Selection{Provider: "provider", Alias: "alias", AccountID: "account", ModelID: "model", Effort: "effort", Mode: "mode", ToolsEnabled: true, ConnectorID: "connector", ConnectorGrantID: "grant"},
+		Resolution: domainselection.ModelResolution{RequestedAlias: "requested-alias", RequestedExecutor: "executor", RequestedEffort: "requested-effort", RequestedMode: "requested-mode", ConfigSHA256: "config", TranslationID: "translation"},
+		Required:   domainselection.RequiredControls{Model: true, Mode: true},
+	}
+	turn := &chatv1.TurnHandle{HandleId: "handle"}
+	want := &chatv1.TurnSelection{Provider: "provider", Alias: "alias", AccountId: "account", ModelId: "model", Effort: "effort", Mode: "mode", ToolsEnabled: true, ConnectorId: "connector", ConnectorGrantId: "grant"}
+	got := Started(turn, capture)
+	if !proto.Equal(got, &chatv1.TurnStarted{Handle: turn, Selection: want, Required: &chatv1.TurnControls{Model: true, Mode: true},
+		Resolution: &chatv1.TurnResolution{RequestedAlias: "requested-alias", RequestedExecutor: "executor", RequestedEffort: "requested-effort", RequestedMode: "requested-mode", Resolved: want, ConfigSha256: "config", TranslationId: "translation"}}) {
+		t.Fatal(got)
 	}
 }

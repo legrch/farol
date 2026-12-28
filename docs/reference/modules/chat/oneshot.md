@@ -73,8 +73,9 @@ From the promotion on the preview belongs to its Send: it is not discarded, and 
 answer that was lost is unknown. The desktop keeps the conversation pinned after
 every unknown answer, so no other preview, Send or conversation starts beside it in
 that process; the next start reads what was retained. The one exception is an
-intent that Go could not take back from a preview that is over: nothing was
-queued, so nothing is pinned and the owner is asked for a review.
+intent that Go could not take back from a preview that is over or was discarded:
+nothing was queued, so nothing is pinned and the owner is asked for a review. Such
+a preview is never sent afterwards.
 
 One command asks for one page. The page goes to the oldest queued turn, which keeps
 it for its own Send. A turn that did not get the page, or whose promotion took

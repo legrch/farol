@@ -33,7 +33,7 @@ func (s *Server) Start(ctx context.Context, in *chatv1.TurnStart) (*chatv1.TurnS
 	if !envelope.ValidID(operation) {
 		return nil, turnsvc.ErrOperationRefused
 	}
-	policy, profiles, err := modelPolicy(in.GetPolicy(), in.GetProfiles())
+	policy, profiles, err := Policy(in.GetPolicy(), in.GetProfiles())
 	if err != nil {
 		return nil, refused("chat_start_selection_invalid")
 	}
@@ -47,8 +47,14 @@ func (s *Server) Start(ctx context.Context, in *chatv1.TurnStart) (*chatv1.TurnS
 	if err != nil {
 		return nil, err
 	}
+	return Started(handle(out.Handle, out.Binding), out.Capture), nil
+}
+
+// Started is a turn and the model it was made for, as a start answers them; boot
+// gives it to the read-only task, whose Send makes such a turn too.
+func Started(turn *chatv1.TurnHandle, capture client.ModelSelectionCapture) *chatv1.TurnStarted {
 	// The resolution is of the captured selection.
-	captured := out.Capture.Resolution
-	captured.Resolved = out.Capture.Selection
-	return &chatv1.TurnStarted{Handle: handle(out.Handle, out.Binding), Selection: selected(out.Capture.Selection), Resolution: resolved(captured), Required: controlled(out.Capture.Required)}, nil
+	resolution := capture.Resolution
+	resolution.Resolved = capture.Selection
+	return &chatv1.TurnStarted{Handle: turn, Selection: selected(capture.Selection), Resolution: resolved(resolution), Required: controlled(capture.Required)}
 }

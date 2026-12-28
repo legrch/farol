@@ -24,7 +24,6 @@ import (
 	contextct "github.com/legrch/farol/apps/engine/modules/chat/contracts/continuity"
 	conversation "github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
 	browserdesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/browser"
-	readdesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/read"
 	sessiondesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/session"
 	turndesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
@@ -39,7 +38,6 @@ import (
 	readintents "github.com/legrch/farol/apps/engine/modules/chat/infra/peer/intent"
 	contextrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/result"
-	taskrpc "github.com/legrch/farol/apps/engine/modules/chat/rpc/task"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/command/launch"
 	intentct "github.com/legrch/farol/apps/engine/modules/computer/contracts/intent"
@@ -221,12 +219,6 @@ func readOnlyTask(state func(func(string) error) error, prepared *chattask.Servi
 		return err
 	})
 	return owned, err
-}
-
-func readOnlyMethods(owner *chatread.Service) func() map[string]envelope.Method {
-	return func() map[string]envelope.Method {
-		return readdesktop.Methods(owner, readdesktop.Mapping{Facts: taskrpc.Facts, Models: turndesktop.ModelPolicy, Capture: turndesktop.WireCapture})
-	}
 }
 
 // IntentChat is one Chat facade as the read intents promote into it.

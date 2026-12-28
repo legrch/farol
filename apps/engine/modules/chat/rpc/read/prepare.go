@@ -1,0 +1,45 @@
+package read
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
+	service "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
+	chatv1 "github.com/legrch/farol/gen/chat/v1"
+	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/clock"
+	"github.com/legrch/farol/pkg/invocation"
+	"google.golang.org/protobuf/proto"
+)
+
+var preparing = invocation.Call[wire.ChatReadonlyPrepare, *chatv1.ReadPrepared]{
+	Request: "ChatReadonlyPrepare", Response: "ChatReadonlyPrepared", Ended: ended[wire.ChatReadonlyPrepare],
+}
+
+// Prepare is the one call that names the picked file.
+func (s *Server) Prepare(ctx context.Context, in *chatv1.ReadPrepare) (*chatv1.ReadPrepared, error) {
+	operation, err := named(ctx)
+	if err != nil {
+		return nil, err
+	}
+	// The digest names what was asked for as long as this engine lives.
+	raw, err := proto.MarshalOptions{Deterministic: true}.Marshal(in)
+	if err != nil {
+		return nil, err
+	}
+	digest := sha256.Sum256(raw)
+	p := in.GetPublication()
+	out, err := s.reads.Prepare(ctx, service.PrepareCommand{
+		OperationID: operation, ID: in.GetOperationId(), Shown: in.GetShownId(), SessionID: in.GetSessionId(), TurnID: in.GetTurnId(),
+		Workspace: in.GetWorkspaceId(), Label: in.GetWorkspaceLabel(), Path: in.GetRelativePath(), Facts: s.mapping.Facts(in.GetFacts()), Digest: hex.EncodeToString(digest[:]),
+		Publication: peer.ReadPublication{Fence: p.GetFence(), StoreRevision: p.GetStoreRevision(), SettingsRevision: p.GetSettingsRevision(),
+			Generation: p.GetGeneration(), ApprovalDigest: p.GetApprovalDigest(), PublishOperationID: p.GetPublishOperationId()},
+	})
+	if err != nil {
+		return nil, err
+	}
+	expires, _ := clock.Stamp(out.Until)
+	return &chatv1.ReadPrepared{ExpiresAt: expires, Bytes: out.Bytes, ContextCharacters: uint32(out.Characters)}, nil
+}
