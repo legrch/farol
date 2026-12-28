@@ -97,7 +97,7 @@ func (s *Service) Append(ctx context.Context, command AppendCommand) (*AppendRes
 	// for the disk that the batch makes: a writer that was given up on counts
 	// what this batch lost, and only it cannot see a code the log has no place
 	// for. Nothing waits after the question, so the count stays owed to the disk
-	// until the next turn of the log's work.
+	// until the next turn of the log's work, or the end of the backend.
 	if command.GivenUp() {
 		counted = audit.Counters{UnmappedCodes: counted.UnmappedCodes}
 	}
@@ -122,14 +122,16 @@ func (s *Service) count(counted audit.Counters) {
 	s.publish()
 }
 
-// lost counts rows that never reached the log.
+// lost counts rows that never reached the log, and stores every count that is
+// still owed: a backend that closes has no later turn for it.
 func (s *Service) lost(counted audit.Counters) {
-	if counted.Empty() || s.open() != nil {
+	if s.open() != nil {
 		return
 	}
 	s.Gate.Lock()
 	defer s.Gate.Unlock()
-	s.count(counted)
+	s.owe(counted)
+	s.publish()
 }
 
 // publish stores the log's own counters where they are owed, and reports that
