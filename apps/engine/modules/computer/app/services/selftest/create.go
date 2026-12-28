@@ -73,12 +73,11 @@ func (v *Service) createScratch(ctx context.Context, cmd scratchCreation) (*self
 		finish(nil, err, true, false)
 		return nil, err
 	}
-	staged, err := v.StageWorkspace(ctx, StageWorkspaceCommand{OperationID: operation, Native: cmd.native, Hold: run != nil, Unavailable: cmd.unavailable})
+	stage, err := StageOver(v, operation, cmd.native, run != nil, cmd.unavailable)
 	if err != nil {
 		finish(nil, cmd.unavailable(), true, false)
 		return nil, cmd.unavailable()
 	}
-	stage := staged.Workspace
 	engine, err := engines(ctx, generation, stage)
 	if err != nil {
 		finish(nil, err, true, false)

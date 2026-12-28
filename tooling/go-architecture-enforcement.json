@@ -1238,66 +1238,6 @@
     },
     {
       "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/registry.go",
-      "detail": "SelectExecutionCommand publishes repo.SelfTestMarkerRepository: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/registry.go",
-      "detail": "SelectExecutionResult publishes repo.SelfTestMarkerRepository: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/service.go",
-      "detail": "ConfigureCommand publishes port.Root: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/stage.go",
-      "detail": "BeginStageResult publishes port.Root: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/staging.go",
-      "detail": "StageWorkspaceCommand publishes port.Root: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/staging.go",
-      "detail": "StageWorkspaceCommand publishes store.MutableWorkspace: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/staging.go",
-      "detail": "StageWorkspaceCommand publishes store.MutationReceipt: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/staging.go",
-      "detail": "StageWorkspaceCommand publishes store.MutationRequest: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/staging.go",
-      "detail": "StageWorkspaceResult publishes store.MutationReceipt: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/staging.go",
-      "detail": "StageWorkspaceResult publishes store.MutationRequest: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/staging.go",
-      "detail": "StageWorkspaceResult publishes store.ScratchDirectoryCustody: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/selftest/staging.go",
-      "detail": "StageWorkspaceResult publishes store.StagedMutation: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
       "file": "apps/engine/modules/computer/app/services/session/close.go",
       "detail": "CloseCommand publishes repo.ConnectorLedger: keep facts in domain and live objects in the constructor"
     },

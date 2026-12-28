@@ -53,7 +53,7 @@ type State struct{ s *state }
 
 // state is the self-test state of one Settings mutation owner.
 type state struct {
-	// Set once by Configure, then read under L.
+	// Set once by Bind, then read under L.
 	baseline bool
 	owner    StageOwner
 	lifetime context.Context
@@ -151,24 +151,14 @@ func New(d Dependencies) (*Service, error) {
 	return &Service{s: d.State.s, ledger: d.Ledger, gate: d.Gate, collectors: d.Collectors, valid: d.Valid, after: d.AfterFunc, timers: d.Timers}, nil
 }
 
-// ConfigureCommand selects the stage owner of one backend lifetime: whether
-// the journal's staging baseline is confirmed, the owner, and the lifetime
-// that bounds every stage and run.
-type ConfigureCommand struct {
-	Baseline bool
-	Owner    StageOwner
-	Lifetime context.Context
-}
-
-// ConfigureResult is empty: configuration cannot be refused.
-type ConfigureResult struct{}
-
-// Configure sets the stage owner once, before any self-test operation.
-func (v *Service) Configure(_ context.Context, cmd ConfigureCommand) (*ConfigureResult, error) {
+// Bind sets, once and before any self-test operation, the stage owner of one
+// backend lifetime: whether the journal's staging baseline is confirmed, the
+// owner, and the lifetime that bounds every stage and run. It cannot be
+// refused.
+func Bind(v *Service, baseline bool, owner StageOwner, lifetime context.Context) {
 	v.ledger.With(func(repo.LedgerHeld[*Attempt]) {
-		v.s.baseline, v.s.owner, v.s.lifetime = cmd.Baseline, cmd.Owner, cmd.Lifetime
+		v.s.baseline, v.s.owner, v.s.lifetime = baseline, owner, lifetime
 	})
-	return &ConfigureResult{}, nil
 }
 
 // OwnsQuery asks whether Run owns admission now.

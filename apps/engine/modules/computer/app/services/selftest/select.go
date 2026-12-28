@@ -86,12 +86,12 @@ func (v *Service) selectConnector(ctx context.Context, cmd connectorOpening) (*E
 	if err != nil {
 		return nil, err
 	}
-	out, err := v.SelectExecution(ctx, SelectExecutionCommand{Execution: opened})
+	out, err := Select(v, opened)
 	if errors.Is(err, ErrConflict) {
 		return nil, cmd.invalid()
 	}
 	if err != nil {
 		return nil, cmd.unavailable()
 	}
-	return out.Execution, nil
+	return out, nil
 }

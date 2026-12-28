@@ -68,11 +68,11 @@ func scratchRequest(op, workspace string) store.MutationRequest {
 
 func staged(t *testing.T, h *harness, native StagedNative, hold bool) StagedWorkspace {
 	t.Helper()
-	out, err := h.v.StageWorkspace(context.Background(), StageWorkspaceCommand{OperationID: original, Native: native, Hold: hold, Unavailable: storeUnavailable})
+	out, err := StageOver(h.v, original, native, hold, storeUnavailable)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return out.Workspace
+	return out
 }
 
 func unknownOutcome(err error) bool {
@@ -80,12 +80,12 @@ func unknownOutcome(err error) bool {
 	return errors.As(err, &f) && f.Code == "WORKSPACE_MUTATION_OUTCOME_UNKNOWN"
 }
 
-func TestStageWorkspaceRefusesWithoutItsParts(t *testing.T) {
+func TestStageOverRefusesWithoutItsParts(t *testing.T) {
 	h := newHarness(t, context.Background())
-	if _, err := h.v.StageWorkspace(context.Background(), StageWorkspaceCommand{OperationID: original, Unavailable: storeUnavailable}); !errors.Is(err, ErrUnavailable) {
+	if _, err := StageOver(h.v, original, nil, false, storeUnavailable); !errors.Is(err, ErrUnavailable) {
 		t.Fatal("no native")
 	}
-	if _, err := h.v.StageWorkspace(context.Background(), StageWorkspaceCommand{OperationID: original, Native: &stagedNativeDouble{}}); !errors.Is(err, ErrUnavailable) {
+	if _, err := StageOver(h.v, original, &stagedNativeDouble{}, false, nil); !errors.Is(err, ErrUnavailable) {
 		t.Fatal("no refusal")
 	}
 	var zero StagedWorkspace

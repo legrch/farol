@@ -222,7 +222,7 @@ type selfTestWireRequest struct {
 // its connector's registry selected.
 func selectSelfTestExecution(t *testing.T, s *computerConnector, execution *selftestsvc.Execution) {
 	t.Helper()
-	if _, err := s.mutations().selftest.SelectExecution(context.Background(), selftestsvc.SelectExecutionCommand{Execution: execution}); err != nil {
+	if _, err := selftestsvc.Select(s.mutations().selftest, execution); err != nil {
 		t.Fatal(err)
 	}
 }

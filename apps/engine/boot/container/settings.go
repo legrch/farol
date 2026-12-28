@@ -90,7 +90,7 @@ func (a *settingsArea) mutations() (*writeOwner, error) {
 
 // configureSelfTest gives the self-test its baseline, stage owner and lifetime.
 func (a *settingsArea) configureSelfTest(baseline bool) {
-	_, _ = a.owned.mutations.SelfTest.Configure(context.Background(), selftestsvc.ConfigureCommand{Baseline: baseline, Owner: a.owned.stageOwner, Lifetime: a.lifetime})
+	selftestsvc.Bind(a.owned.mutations.SelfTest, baseline, a.owned.stageOwner, a.lifetime)
 }
 
 // startDocument composes the one writer of the settings document in this state

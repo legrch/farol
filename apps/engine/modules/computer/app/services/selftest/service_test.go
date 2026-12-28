@@ -177,9 +177,7 @@ func newHarness(t *testing.T, lifetime context.Context) *harness {
 }
 
 func (h *harness) configure(baseline bool, owner StageOwner, lifetime context.Context) {
-	if _, err := h.v.Configure(context.Background(), ConfigureCommand{Baseline: baseline, Owner: owner, Lifetime: lifetime}); err != nil {
-		panic(err)
-	}
+	Bind(h.v, baseline, owner, lifetime)
 }
 
 // begin opens a run over original in work.
@@ -268,7 +266,7 @@ func TestNewRequiresEveryDependency(t *testing.T) {
 	}
 }
 
-func TestConfigureSelectsTheStageOwner(t *testing.T) {
+func TestBindSelectsTheStageOwner(t *testing.T) {
 	h := newHarness(t, context.Background())
 	h.configure(false, h.owner, context.Background())
 	if run, err := h.v.BeginRun(context.Background(), BeginRunCommand{OperationID: original, Workspace: "work"}); run != nil || !errors.Is(err, ErrUnavailable) {
@@ -327,7 +325,7 @@ func TestRetireAbandonsAnIdleRunAndReportsHeldWork(t *testing.T) {
 	}
 	h = newHarness(t, context.Background())
 	h.admit(t, nil, original)
-	if _, err := h.v.BeginStage(context.Background(), BeginStageCommand{OperationID: original}); err != nil {
+	if _, err := Reserve(context.Background(), h.v, original, ""); err != nil {
 		t.Fatal(err)
 	}
 	h.l.With(func(l repo.LedgerHeld[*Attempt]) { held = h.v.s.Retire(l.Entry) })
@@ -382,9 +380,7 @@ func TestStateCopiesShareOneState(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := v.Configure(context.Background(), ConfigureCommand{Baseline: true, Owner: &ownerDouble{}, Lifetime: context.Background()}); err != nil {
-		t.Fatal(err)
-	}
+	Bind(v, true, &ownerDouble{}, context.Background())
 	out, err := v.BeginRun(context.Background(), BeginRunCommand{OperationID: original, Workspace: "work"})
 	if err != nil {
 		t.Fatal(err)

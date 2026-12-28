@@ -29,22 +29,14 @@ type lease struct {
 	releasing   bool          // guarded by gate
 }
 
-// BeginStageCommand reserves the gate for the original admitted scratch
-// attempt of OperationID; Workspace, when set, must be its workspace.
-type BeginStageCommand struct {
-	OperationID, Workspace string
-}
-
-// BeginStageResult is the reserved stage lease.
-type BeginStageResult struct{ Stage *Stage }
-
-// BeginStage only reserves the gate. It does not authorize, admit or execute
-// a mutation: the caller must already own the original admitted attempt, a
-// pending scratch record never staged before, without a process, at its own
-// scratch path, and of the current run if it has one. Every other record
-// must be eligible for staging beside it.
-func (v *Service) BeginStage(ctx context.Context, cmd BeginStageCommand) (*BeginStageResult, error) {
-	if ctx == nil || ctx.Err() != nil || !mutation.ScratchLeaf(mutation.ScratchPath(cmd.OperationID)) || cmd.Workspace != "" && !mutation.Identifier(cmd.Workspace, 120) {
+// Reserve only reserves the gate for the original admitted scratch attempt of
+// operation; workspace, when set, must be its workspace. It does not
+// authorize, admit or execute a mutation: the caller must already own the
+// original admitted attempt, a pending scratch record never staged before,
+// without a process, at its own scratch path, and of the current run if it
+// has one. Every other record must be eligible for staging beside it.
+func Reserve(ctx context.Context, v *Service, operation, workspace string) (*Stage, error) {
+	if ctx == nil || ctx.Err() != nil || !mutation.ScratchLeaf(mutation.ScratchPath(operation)) || workspace != "" && !mutation.Identifier(workspace, 120) {
 		return nil, ErrUnavailable
 	}
 	gate := v.gate()
@@ -57,16 +49,16 @@ func (v *Service) BeginStage(ctx context.Context, cmd BeginStageCommand) (*Begin
 		if !s.staging() || s.stagePending || s.closed(h.State()) || ctx.Err() != nil {
 			return
 		}
-		own, _ := h.Attempt(cmd.OperationID)
-		entry := h.Entry(cmd.OperationID)
-		if own == nil || entry.Edit == nil || cmd.Workspace != "" && entry.Edit.Workspace != cmd.Workspace || own.st.attempted || entry.Phase != ledger.Pending || entry.Process != nil || entry.Edit.Path != mutation.ScratchPath(cmd.OperationID) {
+		own, _ := h.Attempt(operation)
+		entry := h.Entry(operation)
+		if own == nil || entry.Edit == nil || workspace != "" && entry.Edit.Workspace != workspace || own.st.attempted || entry.Phase != ledger.Pending || entry.Process != nil || entry.Edit.Path != mutation.ScratchPath(operation) {
 			return
 		}
-		owner := ownerOf(h, cmd.OperationID)
-		if s.run.Owner() != owner || owner != nil && (s.run.operation != cmd.OperationID || s.run.workspace != entry.Edit.Workspace || s.run.ctx.Err() != nil) {
+		owner := ownerOf(h, operation)
+		if s.run.Owner() != owner || owner != nil && (s.run.operation != operation || s.run.workspace != entry.Edit.Workspace || s.run.ctx.Err() != nil) {
 			return
 		}
-		if !priorsEligible(h, cmd.OperationID) {
+		if !priorsEligible(h, operation) {
 			return
 		}
 		own.st.attempted = true
@@ -80,7 +72,7 @@ func (v *Service) BeginStage(ctx context.Context, cmd BeginStageCommand) (*Begin
 	if held == nil {
 		return nil, ErrUnavailable
 	}
-	return &BeginStageResult{Stage: held}, nil
+	return held, nil
 }
 
 // Run lends the stage owner's descriptor to use. It may be entered once, and
@@ -187,7 +179,7 @@ type CloseStageAdmissionCommand struct{}
 type CloseStageAdmissionResult struct{}
 
 // CloseStageAdmission must precede the stage owner's join. Under the same L
-// it makes a later BeginStage impossible before WaitStage reads the held
+// it makes a later Reserve impossible before WaitStage reads the held
 // stage, and it cancels the current run.
 func (v *Service) CloseStageAdmission(_ context.Context, _ CloseStageAdmissionCommand) (*CloseStageAdmissionResult, error) {
 	v.ledger.With(func(repo.LedgerHeld[*Attempt]) {
