@@ -12,6 +12,7 @@ import {
   automaticUpdateEnabled,
   confirmedRestartAllowed,
   updateCheckAllowed,
+  updateCommandState,
 } from "./model";
 
 /** Attach once to the existing shell owner, outside React's mount lifecycle. */
@@ -68,16 +69,11 @@ export function attachUpdatesOwner(
 /** Select only updater facts; no settings, activity, tasks or transcript leaves the shell. */
 export function projectUpdates(snapshot: WindowSnapshot): UpdatesProjection {
   const update = snapshot.update;
-  const intents = [
-    "update",
-    "update-notice",
-    "update-automatic-downloads",
-    "update-install-on-quit",
-  ].map((key) => snapshot.intents[key]);
+  const commands = updateCommandState(snapshot.intents);
   const unknown =
-    intents.some((intent) => intent?.state === "unknown") ||
+    commands === "unknown" ||
     (update.phase === "failed" && updateOutcomeUnresolved(update.code));
-  const pending = intents.some((intent) => intent?.state === "pending");
+  const pending = commands === "pending";
   const current =
     snapshot.status === "current" &&
     !unknown &&

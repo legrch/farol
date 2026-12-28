@@ -1,7 +1,7 @@
 // The check, and the check an opening Updates surface asks for.
 import { updateOutcomeUnresolved } from "../../../../../src/modules/release/contract/installed";
 import type { Intent } from "../../../../../src/ui/renderer/contract";
-import { updateCheckAllowed } from "./model";
+import { updateCheckAllowed, updateCommandState } from "./model";
 import { sendUpdate, type UpdateIntentPorts } from "./send";
 
 export function check(ports: UpdateIntentPorts): Promise<Intent> {
@@ -15,8 +15,7 @@ export function checkOnOpen(
   const { update: current, intents } = ports.snapshot();
   // Opening the menu observes an existing download/install or retained unknown.
   if (
-    intents.update?.state === "pending" ||
-    intents.update?.state === "unknown" ||
+    updateCommandState(intents) !== null ||
     (current.phase === "failed" && updateOutcomeUnresolved(current.code)) ||
     !updateCheckAllowed(current)
   )

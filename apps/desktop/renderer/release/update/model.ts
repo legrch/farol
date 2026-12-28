@@ -54,6 +54,23 @@ export function updateVersionLabel(version: string): string {
   return version.replace(/^(\d+\.\d+\.\d+)-owner\.beta\.(\d+)$/u, "$1 beta $2");
 }
 
+/** Whether a command of the update, any of the four, is still open. */
+export function updateCommandState(
+  intents: WindowSnapshot["intents"],
+): "unknown" | "pending" | null {
+  const states = [
+    "update",
+    "update-notice",
+    "update-automatic-downloads",
+    "update-install-on-quit",
+  ].map((key) => intents[key]?.state);
+  return states.includes("unknown")
+    ? "unknown"
+    : states.includes("pending")
+      ? "pending"
+      : null;
+}
+
 /** Presentation only; the release owner still rechecks every command. */
 export function updateCheckAllowed(update: InstalledUpdateView): boolean {
   return (

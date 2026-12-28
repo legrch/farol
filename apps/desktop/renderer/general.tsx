@@ -4,6 +4,7 @@ import {
   automaticUpdateAvailable,
   automaticUpdateEnabled,
   updateCheckAllowed,
+  updateCommandState,
 } from "./release/update/model";
 import { updateResultMessage } from "../../../src/ui/update-block-message";
 import type { WindowSnapshot } from "../../../src/ui/renderer/contract";
@@ -142,8 +143,7 @@ export function General({ snapshot, settings, facade, actions }: PageProps) {
                 snapshot.status !== "current" ||
                 snapshot.runtime !== "ready" ||
                 !updateCheckAllowed(snapshot.update) ||
-                snapshot.intents.update?.state === "unknown" ||
-                snapshot.intents.update?.state === "pending"
+                updateCommandState(snapshot.intents) !== null
               }
               onClick={async () => {
                 if (!updateCheckAllowed(facade.getSnapshot().update)) return;

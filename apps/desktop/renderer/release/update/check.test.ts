@@ -5,7 +5,7 @@ import { checkOnOpen, createOpenCheck } from "./check";
 
 function ports(update: unknown, intents: object = {}) {
   const installedUpdate = vi.fn();
-  const dispatch = vi.fn();
+  const dispatch = vi.fn(async () => ({ state: "applied" }));
   return {
     installedUpdate,
     dispatch,
@@ -27,6 +27,20 @@ describe("check", () => {
     const f = ports({ phase: "idle", checkedAt: null }, intents);
     expect(checkOnOpen(f.ports)).toBeUndefined();
     expect(f.dispatch).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    "update-notice",
+    "update-automatic-downloads",
+    "update-install-on-quit",
+  ])("opens no check while the outcome of %s is unknown", (key) => {
+    const newer = { phase: "idle", checkedAt: 42 };
+    const held = ports(newer, { [key]: { state: "unknown" } });
+    expect(checkOnOpen(held.ports)).toBeUndefined();
+    expect(held.dispatch).not.toHaveBeenCalled();
+    const free = ports(newer);
+    void checkOnOpen(free.ports);
+    expect(free.dispatch).toHaveBeenCalledOnce();
   });
 
   it("sends nothing for an open whose window was closed before boot ended", async () => {
