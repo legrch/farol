@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import {
   TUNNEL_CLIENT,
   TUNNEL_CLIENT_NOTICES,
-} from "../apps/desktop/tunnel-client-contract.ts";
+} from "../apps/desktop/connector/client.ts";
 
 const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const fail = () => {

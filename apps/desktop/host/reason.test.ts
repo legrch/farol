@@ -392,7 +392,7 @@ describe("desktop startup failure boundary", () => {
     expect(at(host, "composeShell(base,")).toBeLessThan(
       at(host, "startDesktop("),
     );
-    // A top-level throw is reported by desktop-entry's handled import.
+    // A top-level throw is reported by main.ts's handled import.
     expect(shell).not.toMatch(/\btry\b/);
     expect(everyStep()).not.toContain("profileRefusal");
   });

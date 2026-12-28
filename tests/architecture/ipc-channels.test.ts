@@ -7,7 +7,7 @@ import { updatesChannels } from "../../apps/desktop/ipc/release/updates";
 import { channels } from "../../src/pkg/ipc/channels";
 
 const root = path.resolve(import.meta.dirname, "../..");
-const preload = "src/apps/desktop/preload.ts";
+const preload = "apps/desktop/preload.ts";
 const sources = ["apps", "src"].flatMap((top) =>
   readdirSync(path.join(root, top), { recursive: true, encoding: "utf8" })
     .map((file) => `${top}/${file}`)

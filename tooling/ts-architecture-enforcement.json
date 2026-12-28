@@ -71,6 +71,11 @@
   "baseline": [
     {
       "code": "TS_APP_MODULE_INTERNAL",
+      "file": "apps/desktop/boot/run.ts",
+      "detail": "Imports module internals: src/modules/release/infra/native/lifetime.ts"
+    },
+    {
+      "code": "TS_APP_MODULE_INTERNAL",
       "file": "apps/desktop/update/adoption.ts",
       "detail": "Imports module internals: src/modules/release/app/github-release.ts"
     },
@@ -83,6 +88,11 @@
       "code": "TS_APP_MODULE_INTERNAL",
       "file": "apps/desktop/update/binding.ts",
       "detail": "Imports module internals: src/modules/release/infra/native/helper.ts"
+    },
+    {
+      "code": "TS_APP_MODULE_INTERNAL",
+      "file": "apps/desktop/update/drain.ts",
+      "detail": "Imports module internals: src/modules/chat/infra/repo/journal.ts"
     },
     {
       "code": "TS_APP_MODULE_INTERNAL",
@@ -120,16 +130,6 @@
       "detail": "Imports module internals: src/modules/release/infra/native/verifier.ts"
     },
     {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/installed-computer-drain.ts",
-      "detail": "Imports module internals: src/modules/chat/infra/repo/journal.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "src/apps/desktop/main.ts",
-      "detail": "Imports module internals: src/modules/release/infra/native/lifetime.ts"
-    },
-    {
       "code": "TS_FILE_WORD",
       "file": "apps/desktop/bridge/connector-host.ts",
       "detail": "File name is not one lowercase word: connector-host"
@@ -153,56 +153,6 @@
       "code": "TS_FILE_WORD",
       "file": "apps/desktop/bridge/shell-runtime.ts",
       "detail": "File name is not one lowercase word: shell-runtime"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "apps/desktop/go-core-quit-closers.ts",
-      "detail": "File name is not one lowercase word: go-core-quit-closers"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "apps/desktop/tunnel-client-contract.ts",
-      "detail": "File name is not one lowercase word: tunnel-client-contract"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "apps/desktop/updates-panel.ts",
-      "detail": "File name is not one lowercase word: updates-panel"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/apps/desktop/desktop-entry.ts",
-      "detail": "File name is not one lowercase word: desktop-entry"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/apps/desktop/dev-profile-directory.ts",
-      "detail": "File name is not one lowercase word: dev-profile-directory"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/apps/desktop/installed-computer-drain.ts",
-      "detail": "File name is not one lowercase word: installed-computer-drain"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/apps/desktop/onboarding-help.ts",
-      "detail": "File name is not one lowercase word: onboarding-help"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/apps/desktop/run-marker.ts",
-      "detail": "File name is not one lowercase word: run-marker"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/apps/desktop/surface-layout.ts",
-      "detail": "File name is not one lowercase word: surface-layout"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/apps/desktop/workspace-descriptor.ts",
-      "detail": "File name is not one lowercase word: workspace-descriptor"
     },
     {
       "code": "TS_FILE_WORD",
@@ -311,63 +261,33 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/go-core-quit-closers.ts",
-      "detail": "File with behavior has no co-located test: go-core-quit-closers.test.ts"
+      "file": "apps/desktop/connector/client.ts",
+      "detail": "File with behavior has no co-located test: client.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/tunnel-client-contract.ts",
-      "detail": "File with behavior has no co-located test: tunnel-client-contract.test.ts"
+      "file": "apps/desktop/host/profile.ts",
+      "detail": "File with behavior has no co-located test: profile.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/updates-panel.ts",
-      "detail": "File with behavior has no co-located test: updates-panel.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/apps/desktop/desktop-entry.ts",
-      "detail": "File with behavior has no co-located test: desktop-entry.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/apps/desktop/dev-profile-directory.ts",
-      "detail": "File with behavior has no co-located test: dev-profile-directory.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/apps/desktop/installed-computer-drain.ts",
-      "detail": "File with behavior has no co-located test: installed-computer-drain.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/apps/desktop/main.ts",
+      "file": "apps/desktop/main.ts",
       "detail": "File with behavior has no co-located test: main.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "src/apps/desktop/onboarding-help.ts",
-      "detail": "File with behavior has no co-located test: onboarding-help.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/apps/desktop/preload.ts",
+      "file": "apps/desktop/preload.ts",
       "detail": "File with behavior has no co-located test: preload.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "src/apps/desktop/run-marker.ts",
-      "detail": "File with behavior has no co-located test: run-marker.test.ts"
+      "file": "apps/desktop/recovery/marker.ts",
+      "detail": "File with behavior has no co-located test: marker.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "src/apps/desktop/surface-layout.ts",
-      "detail": "File with behavior has no co-located test: surface-layout.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/apps/desktop/workspace-descriptor.ts",
-      "detail": "File with behavior has no co-located test: workspace-descriptor.test.ts"
+      "file": "apps/desktop/update/drain.ts",
+      "detail": "File with behavior has no co-located test: drain.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",

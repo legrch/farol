@@ -13,7 +13,7 @@ import {
   ProductConfigurationResultSchema,
 } from "../../src/pkg/product-settings/contract.ts";
 
-import { deriveSurfaceLayout } from "../../src/apps/desktop/surface-layout.ts";
+import { deriveSurfaceLayout } from "../../apps/desktop/window/layout.ts";
 import { surfaceLayout } from "../../apps/desktop/shell/navigation.ts";
 import { navigationHost } from "../support/navigation-host.ts";
 import { signInOutcomeRecorder } from "../../apps/desktop/chat/outcome.ts";

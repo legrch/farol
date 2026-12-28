@@ -28,7 +28,7 @@ import { hostCells } from "../../apps/desktop/host/state";
 import {
   runMarkerPath,
   writeRunMarker,
-} from "../../src/apps/desktop/run-marker";
+} from "../../apps/desktop/recovery/marker";
 import {
   createOperationLedger,
   type LedgerBridge,

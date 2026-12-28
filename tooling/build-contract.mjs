@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { BRAND_RESOURCES } from "./brand-contract.mjs";
-import { TUNNEL_CLIENT_ENTRIES } from "../apps/desktop/tunnel-client-contract.ts";
+import { TUNNEL_CLIENT_ENTRIES } from "../apps/desktop/connector/client.ts";
 
 export const LEGACY_BUILD_ENTRIES = Object.freeze([
   "Geist-OFL.txt",

@@ -11,7 +11,7 @@
 //
 // It is inert outside the E2E lane. Both `FAROL_E2E` and a delivery
 // budget must be set before a reply can be dropped, exactly as the live-task
-// save fault in main.ts requires both before it can fail a commit. Only a
+// save fault in boot/run.ts requires both before it can fail a commit. Only a
 // successful `computer.apply-workspace-edit` reply is ever counted or dropped:
 // a failure carries no operation to observe, and dropping another command's
 // reply would be a different scenario with a different recovery.

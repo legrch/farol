@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 // The private receipt the desktop writes at the end of every quit drain
-// (`main.ts`'s `recordQuitReceipt`) and the promotion CLI reads back
+// (`recordQuitReceipt` of `host/quit.ts`) and the promotion CLI reads back
 // (`tooling/promotion-obligations.mjs`). One module owns the bytes on both
 // sides: the writer serializes through `serializeQuitReceipt`, the reader
 // validates against `QuitReceiptSchema`, so the two cannot disagree about a

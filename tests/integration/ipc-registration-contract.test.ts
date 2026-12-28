@@ -54,7 +54,7 @@ function spy(): Mock<Predicate> {
 
 const mainSource = path.resolve(
   import.meta.dirname,
-  "../../src/apps/desktop/main.ts",
+  "../../apps/desktop/boot/run.ts",
 );
 const tableSource = path.resolve(
   import.meta.dirname,

@@ -27,12 +27,9 @@ const colocated = "apps/desktop/host/paths.test.ts";
 
 const node = { platform: "node", format: "cjs" };
 const bundles = [
-  [
-    "src/apps/desktop/desktop-entry.ts",
-    { ...node, external: ["electron", "original-fs"] },
-  ],
+  ["apps/desktop/main.ts", { ...node, external: ["electron", "original-fs"] }],
   ["apps/desktop/mcp/main.ts", node],
-  ["src/apps/desktop/preload.ts", { ...node, external: ["electron"] }],
+  ["apps/desktop/preload.ts", { ...node, external: ["electron"] }],
   [
     "apps/desktop/renderer/window/entry.tsx",
     { platform: "browser", format: "iife", jsx: "automatic" },
@@ -159,7 +156,7 @@ describe("the Linux lock never reaches the application", () => {
   }
 
   const main = [
-    "src/apps/desktop/desktop-entry.ts",
+    "apps/desktop/main.ts",
     "main.cjs",
     { ...node, external: ["electron", "original-fs"] },
   ];

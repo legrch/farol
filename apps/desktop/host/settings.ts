@@ -4,7 +4,7 @@ import {
   DEV_DATA_DIRECTORY_NAME,
   LEGACY_DEV_DATA_DIRECTORY_NAME,
   type DevDataDirectoryName,
-} from "../../../src/apps/desktop/dev-profile-directory.ts";
+} from "./profile.ts";
 
 export const DEV_DISPLAY_NAME = "Farol Dev";
 

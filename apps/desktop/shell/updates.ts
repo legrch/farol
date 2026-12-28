@@ -3,7 +3,7 @@ import { pathToFileURL } from "node:url";
 import {
   InstalledUpdateViewSchema,
   UPDATE_BROWSER_STATE_UNKNOWN,
-} from "../../src/modules/release/contract/installed";
+} from "../../../src/modules/release/contract/installed";
 import {
   BrowserWindow,
   screen,
@@ -20,7 +20,7 @@ import {
   updatesDocumentHash,
   type UpdatesProjection,
   type UpdatesState,
-} from "./ipc/release/updates";
+} from "../ipc/release/updates";
 
 export const UPDATES_PANEL_SIZE = { width: 400, height: 340 } as const;
 type Sender = Pick<IpcMainEvent | IpcMainInvokeEvent, "sender" | "senderFrame">;

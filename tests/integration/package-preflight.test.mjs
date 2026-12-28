@@ -47,10 +47,10 @@ it("refuses a core-less 0.2 candidate before changing the retained package", asy
       );
 
     const desktop = path.join(root, "apps/desktop");
-    await fs.mkdir(desktop, { recursive: true });
+    await fs.mkdir(path.join(desktop, "connector"), { recursive: true });
     await fs.copyFile(
-      path.join(tooling, "../apps/desktop/tunnel-client-contract.ts"),
-      path.join(desktop, "tunnel-client-contract.ts"),
+      path.join(tooling, "../apps/desktop/connector/client.ts"),
+      path.join(desktop, "connector/client.ts"),
     );
     const notices = path.join(root, "resources/native/go");
     await fs.mkdir(notices, { recursive: true });

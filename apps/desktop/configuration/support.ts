@@ -5,7 +5,7 @@ import {
 } from "../../../src/pkg/product-settings/contract";
 import type { BuildIdentity } from "../../../src/pkg/build-info/identity";
 import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
-import { onboardingHelpUrl } from "../../../src/apps/desktop/onboarding-help";
+import { onboardingHelpUrl } from "./help";
 import type { ProductConfigurationService } from "./product";
 import type { SupportHostFacts } from "./facts";
 import type { SetupCompletionContext } from "../ipc/computer/completion";

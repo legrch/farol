@@ -22,7 +22,7 @@ import { nativeArguments } from "../bridge/launch.ts";
 import { BridgeError, type Client } from "../bridge/client.ts";
 import { CORE_QUALIFICATION_BUDGET_MS } from "../bridge/core-resources.ts";
 import type { Json, Outcome } from "../bridge/wire.ts";
-import { defaultSettings } from "../../../src/apps/desktop/settings/rules";
+import { defaultSettings } from "../configuration/rules";
 import {
   ProductSettingsSchema,
   type ProductSettings,

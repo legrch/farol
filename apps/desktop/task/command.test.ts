@@ -2,10 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createAgentRecords } from "./agent";
 import { TaskMutationGate } from "./gate";
-import type {
-  ShellOverlay,
-  SurfaceSection,
-} from "../../../src/apps/desktop/surface-layout";
+import type { ShellOverlay, SurfaceSection } from "../window/layout";
 import {
   ProductTaskCommandResultSchema,
   ProductTaskCommandSchema,

@@ -1,10 +1,7 @@
 import type { Session } from "electron";
 import { createQuitDrain } from "../quit/drain";
 import { writeQuitReceipt } from "../quit/store";
-import {
-  removeRunMarker,
-  type RunWitness,
-} from "../../../src/apps/desktop/run-marker";
+import { removeRunMarker, type RunWitness } from "../recovery/marker";
 import { createBeforeQuit } from "../quit/before";
 import { createQuitExit, type QuitExitPorts } from "../quit/exit";
 import { createStorageFlush } from "../quit/flush";
@@ -121,7 +118,7 @@ export function assembleQuit(ports: QuitPorts): void {
   // can be tested. The version here claimed parity with the live-task writer
   // in a comment while skipping three of the things the store does — the
   // private-root check, the replaceable-target check and the directory sync
-  // after the rename — and nothing could catch that, because `main.ts` exports
+  // after the rename — and nothing could catch that, because `boot/run.ts` exports
   // nothing and no test loads it. The bytes still come from the shared
   // `quit/receipt.ts` contract, so writer and reader cannot disagree about a
   // field the way they once did about `at`.

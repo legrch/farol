@@ -4,7 +4,7 @@ import {
   ProductConfigurationResultSchema,
   type ProductConfigurationResult,
 } from "../../../src/pkg/product-settings/contract";
-import { workspaceDeniedPaths } from "../../../src/apps/desktop/workspace-descriptor";
+import { workspaceDeniedPaths } from "./denied";
 import { BridgeError } from "../bridge/client";
 import type { ChatTaskFacts } from "../bridge/wire";
 import { readAccountFailure } from "../chat/commands";

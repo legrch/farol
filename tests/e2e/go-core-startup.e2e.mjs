@@ -164,7 +164,7 @@ const hex64 = /^[a-f0-9]{64}$/u;
 const contract = Object.freeze({
   schema: "farol-go-core-startup-harness/1",
   applicationUnderTest:
-    "Actual production-built src/apps/desktop/main.ts (main.cjs)",
+    "Actual production-built apps/desktop/boot/run.ts (main.cjs)",
   scenario:
     "Fresh unconfigured normal startup -> ready -> configuration rename with no grant -> Settings/Appearance -> Quit",
   windowCloseReopen:
@@ -535,7 +535,7 @@ async function attest(selected) {
     ledger.some(
       (entry) =>
         entry.kind === "source" &&
-        entry.path === "src/apps/desktop/main.ts" &&
+        entry.path === "apps/desktop/boot/run.ts" &&
         entry.exact === true,
     ),
     "NORMAL_MAIN_INPUT_MISSING",
@@ -577,7 +577,7 @@ async function attest(selected) {
   let readAccountInputs;
   if (selected.readAccount) {
     readAccountInputs = [
-      "src/apps/desktop/main.ts",
+      "apps/desktop/boot/run.ts",
       "src/apps/desktop/chatgpt/route.ts",
       "src/apps/desktop/chatgpt/scripts.ts",
       "apps/desktop/renderer/chat/readonly/page.tsx",
@@ -610,7 +610,7 @@ async function attest(selected) {
   let editSnapshotInputs;
   if (selected.editSnapshot) {
     editSnapshotInputs = [
-      "src/apps/desktop/main.ts",
+      "apps/desktop/boot/run.ts",
       "apps/desktop/configuration/folder.ts",
       "apps/desktop/core/host.ts",
       "apps/desktop/core/authority.ts",
@@ -639,10 +639,10 @@ async function attest(selected) {
       "MUTATION_HARNESS_SOURCE_MISMATCH",
     );
     mutationInputs = [
-      "src/apps/desktop/main.ts",
+      "apps/desktop/boot/run.ts",
       "apps/desktop/configuration/folder.ts",
       "apps/desktop/configuration/product.ts",
-      "src/apps/desktop/settings/rules.ts",
+      "apps/desktop/configuration/rules.ts",
       "apps/desktop/renderer/command/run.ts",
       "apps/desktop/renderer/window/controller.ts",
       "apps/desktop/renderer/window/configure.ts",
@@ -665,7 +665,7 @@ async function attest(selected) {
   let conversationInputs;
   if (selected.chatTwoTurn) {
     conversationInputs = [
-      "src/apps/desktop/main.ts",
+      "apps/desktop/boot/run.ts",
       "apps/desktop/chat/readonly.ts",
       "src/apps/desktop/chatgpt/route.ts",
       "src/apps/desktop/chatgpt/scripts.ts",
@@ -733,7 +733,7 @@ async function attest(selected) {
             "apps/desktop/chat/history.ts",
             "apps/desktop/bridge/history.ts",
             "apps/desktop/core/host.ts",
-            "src/apps/desktop/preload.ts",
+            "apps/desktop/preload.ts",
           ]
         : []),
     ].map((inputPath) => {

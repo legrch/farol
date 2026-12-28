@@ -8,7 +8,7 @@ import {
   prepareOwnerPreviewProfile,
 } from "./settings";
 import { startupNoticeAllowed, terminateDesktopStartup } from "./reason";
-import { resolvePhysicalDevDataDirectoryName } from "../../../src/apps/desktop/dev-profile-directory";
+import { resolvePhysicalDevDataDirectoryName } from "./profile";
 
 // Boot identity: which Farol this process is (production, Owner Preview, Dev,
 // E2E) and where its data lives. It runs once, at import time, before any

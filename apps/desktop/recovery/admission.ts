@@ -9,7 +9,7 @@ import {
   processAlive,
   readProcessStart,
   RunMarkerSchema,
-} from "../../../src/apps/desktop/run-marker";
+} from "./marker";
 
 // Preservation precedes a new host marker, under the original startup lease.
 // It grants no native admission: the new child must acquire current owners itself.

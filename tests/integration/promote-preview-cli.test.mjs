@@ -8,7 +8,7 @@ import { operationFile } from "../support/operation.mjs";
 import { writeSettings } from "../support/settings.ts";
 import { writeLiveTasks } from "../support/tasks.ts";
 import { serializeQuitReceipt } from "../../apps/desktop/quit/receipt.ts";
-import { writeRunMarker } from "../../src/apps/desktop/run-marker.ts";
+import { writeRunMarker } from "../../apps/desktop/recovery/marker.ts";
 import { treeDigest } from "../../tooling/artifact-digest.mjs";
 import { promotionUserData } from "../../tooling/promotion-obligations.mjs";
 import { observeOwnedLineChild } from "../fixtures/owned-line-child.mjs";

@@ -8,7 +8,7 @@ import {
   currentBootTimeMs,
   readProcessStart,
   writeRunMarker,
-} from "../../src/apps/desktop/run-marker";
+} from "../../apps/desktop/recovery/marker";
 
 it.each(["graceful", "unclean"])(
   "observes an actual %s disposable predecessor without fabricating its exit",

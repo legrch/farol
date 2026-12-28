@@ -3,7 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import { createConfigurationSupport } from "../../apps/desktop/configuration/support";
-import { onboardingHelpUrl } from "../../src/apps/desktop/onboarding-help";
+import { onboardingHelpUrl } from "../../apps/desktop/configuration/help";
 import { BUILD_ENTRIES } from "../../tooling/build-contract.mjs";
 import { scriptedSupportPorts } from "../support/support-configuration-ports";
 

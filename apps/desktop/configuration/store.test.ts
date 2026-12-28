@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { defaultSettings } from "../../../src/apps/desktop/settings/rules";
+import { defaultSettings } from "./rules";
 import type { ProductSettings } from "../../../src/pkg/product-settings/contract";
 import { ProductSettingsStore } from "./store";
 

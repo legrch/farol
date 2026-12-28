@@ -9,7 +9,7 @@ import type { WindowOpenOutcome } from "../window/policy";
 import type { StartupSplash, StartupSplashOptions } from "../window/splash";
 import type { NavigationShortcuts } from "../../../src/pkg/ipc/shortcuts";
 import { ABOUT_PANEL_SIZE, DesktopAboutPanel } from "./about";
-import { DesktopUpdatesPanel } from "../updates-panel";
+import { DesktopUpdatesPanel } from "./updates";
 import { aboutCommand, applicationMenu } from "./menu";
 import { createShellRequests, type ShellRequestPorts } from "./request";
 import { openOwnerStartupSplash, type SplashPorts } from "./splash";

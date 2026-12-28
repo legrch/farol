@@ -2,10 +2,7 @@ import fs, { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  runMarkerPath,
-  writeOwnedRunMarker,
-} from "../../../src/apps/desktop/run-marker";
+import { runMarkerPath, writeOwnedRunMarker } from "../recovery/marker";
 import { createCell } from "./cell";
 import { createSequence } from "./sequence";
 import { assembleQuit, type QuitPorts } from "./quit";

@@ -17,10 +17,7 @@ function visit(node) {
     const entries = object?.properties?.find(
       (item) => item.key?.name === "entryPoints",
     );
-    if (
-      entries?.value?.elements?.[0]?.value ===
-      "src/apps/desktop/desktop-entry.ts"
-    )
+    if (entries?.value?.elements?.[0]?.value === "apps/desktop/main.ts")
       objects.push(object);
   }
   for (const value of Object.values(node)) {

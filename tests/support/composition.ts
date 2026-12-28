@@ -15,7 +15,7 @@ export function composition(name: string): string {
 /** The process entry, which lends the module classes to the composition. */
 export function entry(): string {
   return readFileSync(
-    path.resolve(import.meta.dirname, "../../src/apps/desktop/main.ts"),
+    path.resolve(import.meta.dirname, "../../apps/desktop/boot/run.ts"),
     "utf8",
   );
 }
@@ -25,7 +25,7 @@ export function everyStep(): string {
   return [
     entry(),
     ...readdirSync(path.dirname(compositionPath("host")))
-      .filter((name) => name.endsWith(".ts"))
+      .filter((name) => name.endsWith(".ts") && name !== "run.ts")
       .map((name) => composition(name.slice(0, -3))),
   ].join("\n");
 }

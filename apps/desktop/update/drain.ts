@@ -2,9 +2,9 @@ import path from "node:path";
 import {
   CODEX_TASK_LIFETIME_MS,
   issuedCodexTasks,
-} from "../../modules/chat/infra/repo/journal";
-import type { ProductSettings } from "../../pkg/product-settings/contract";
-import { LifetimeFailure } from "../../../apps/desktop/bridge/lifetime";
+} from "../../../src/modules/chat/infra/repo/journal";
+import type { ProductSettings } from "../../../src/pkg/product-settings/contract";
+import { LifetimeFailure } from "../bridge/lifetime";
 
 export type ComputerUpdateDrainResult =
   Readonly<{ ok: true }> | Readonly<{ ok: false; code: string }>;

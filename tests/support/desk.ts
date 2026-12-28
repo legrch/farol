@@ -24,7 +24,7 @@ import { configurationFailures } from "../../apps/desktop/host/failure";
 import { desktopStatePaths } from "../../apps/desktop/host/paths";
 import { hostCells } from "../../apps/desktop/host/state";
 import { ConnectorMember } from "../../apps/desktop/mcp/member";
-import { writeRunMarker } from "../../src/apps/desktop/run-marker";
+import { writeRunMarker } from "../../apps/desktop/recovery/marker";
 import type { BuildIdentity } from "../../src/pkg/build-info/identity";
 import type {
   ProductConfigurationResult,

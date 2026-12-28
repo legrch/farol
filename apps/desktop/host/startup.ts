@@ -8,7 +8,7 @@ import {
   readProcessStart,
   type RunWitness,
   writeOwnedRunMarker,
-} from "../../../src/apps/desktop/run-marker";
+} from "../recovery/marker";
 import type { StartupStage } from "./single";
 import { preserveFreshStartHistory } from "../recovery/admission";
 import type { DesktopAdmission } from "./admission";

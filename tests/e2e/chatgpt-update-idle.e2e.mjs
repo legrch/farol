@@ -25,7 +25,7 @@ import { chatGptUpdateIdleProbe } from './src/apps/desktop/chatgpt/idle.ts';
 import { ChatGptRoute } from './src/apps/desktop/chatgpt/route.ts';
 import { activateTaskScript, bindChatGptAppScript, prepareTaskScript, taskProbeScript } from './src/apps/desktop/chatgpt/scripts.ts';
 import { NativeViewVisibility } from './apps/desktop/bridge/visibility.ts';
-import { deriveSurfaceLayout } from './src/apps/desktop/surface-layout.ts';
+import { deriveSurfaceLayout } from './apps/desktop/window/layout.ts';
 import { keepDictionaryLocal } from './tests/support/electron.mjs';
 keepDictionaryLocal(app);
 app.setPath('userData', ${JSON.stringify(path.join(scratch, "profile"))});

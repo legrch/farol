@@ -104,7 +104,7 @@ export async function buildLinuxApp(root = repository) {
   });
   await bundle({
     ...node,
-    entryPoints: ["src/apps/desktop/preload.ts"],
+    entryPoints: ["apps/desktop/preload.ts"],
     external: ["electron"],
     outfile: at("preload.cjs"),
   });

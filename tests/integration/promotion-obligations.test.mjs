@@ -8,7 +8,7 @@ import { serializeQuitReceipt } from "../../apps/desktop/quit/receipt.ts";
 import {
   MAX_RUN_MARKER_BYTES,
   writeRunMarker,
-} from "../../src/apps/desktop/run-marker.ts";
+} from "../../apps/desktop/recovery/marker.ts";
 import { MAX_LIVE_TASK_BYTES } from "../../apps/desktop/task/record.ts";
 import {
   activationObligations,

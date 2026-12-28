@@ -42,8 +42,8 @@ export function composeShell(base: DesktopBase, later: ShellStepPorts) {
   } = base.environment;
   // Read-only, and before the single-instance lock, the E2E stage marker and any
   // other userData write. A profile written by a newer build (or a marker larger
-  // than the full check accepts) throws here: main.ts is imported behind a handled
-  // dynamic import, so desktop-entry reports it and exits, and nothing is written.
+  // than the full check accepts) throws here: boot/run.ts is imported behind a handled
+  // dynamic import, so main.ts reports it and exits, and nothing is written.
   refuseProfileNewerThanBuild(statePaths().state);
   const startupStage = createStartupStage({
     env: process.env,

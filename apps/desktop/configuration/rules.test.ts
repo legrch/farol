@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ProductSettings } from "../../../pkg/product-settings/contract";
+import type { ProductSettings } from "../../../src/pkg/product-settings/contract";
 import { defaultSettings, readiness, settingsError } from "./rules";
 const COMPUTER_ID = "5f7c2b0e-3a1d-4e8b-9c6a-0d4f1e2b3a45";
 

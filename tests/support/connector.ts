@@ -1,7 +1,7 @@
 // Settings facts for the golden rows of the connector rules: the values the Go
 // rules read, under the names they use, and the full ProductSettings document
 // the TypeScript owners need around them.
-import { defaultSettings } from "../../src/apps/desktop/settings/rules";
+import { defaultSettings } from "../../apps/desktop/configuration/rules";
 import {
   ProductSettingsSchema,
   type ProductSettings,

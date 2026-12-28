@@ -1,5 +1,5 @@
 import { withinQuitDeadline, type OwnedCloser } from "../quit/drain";
-import { goCoreQuitClosers } from "../go-core-quit-closers";
+import { goCoreQuitClosers } from "../quit/closers";
 import type { DesktopGoCore } from "../core/host";
 import type { Cleanups } from "./cleanups";
 

@@ -17,7 +17,7 @@ import {
   readRunMarker,
   currentBootTimeMs,
   sameBoot,
-} from "../src/apps/desktop/run-marker.ts";
+} from "../apps/desktop/recovery/marker.ts";
 
 export function devControlTimeout(budget) {
   if (!Number.isFinite(budget) || Math.floor(budget) < 1)
