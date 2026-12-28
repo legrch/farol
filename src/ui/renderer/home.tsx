@@ -1,73 +1,31 @@
 import { useEffect, useMemo, useState } from "react";
-import {
-  commandAllowed,
-  folderCheck,
-  onlyFileMark,
-  refusalAnswered,
-} from "./command-eligibility";
-import { computerSetup } from "../../../apps/desktop/renderer/computer/connection/ready";
-import { connectorVerificationInFlight } from "../../../apps/desktop/renderer/computer/connection/verifying";
-import { unknownOwner } from "../../../apps/desktop/renderer/checkpoint/unknown";
-import { connectionPresentation } from "../../../apps/desktop/renderer/computer/connection/model";
-import { setupChecklist } from "../../../apps/desktop/renderer/pages/setup/checklist";
-import {
-  busyPingRefusal,
-  deepTestNames,
-  pingRefusalText,
-} from "../../../apps/desktop/renderer/computer/check/words";
-import { folderRefusal } from "../../../apps/desktop/renderer/computer/folder/refusals";
-import {
-  changeHeld,
-  heldSaid,
-  KEEP_SETTINGS,
-} from "../../../apps/desktop/renderer/computer/settings/held";
+import { commandAllowed } from "./command-eligibility";
+import { KEEP_SETTINGS } from "../../../apps/desktop/renderer/computer/settings/held";
 import { everyStepRefusal } from "../../../apps/desktop/renderer/computer/settings/refusals";
-import {
-  setupProves,
-  setupStepCheck,
-} from "../../../apps/desktop/renderer/pages/setup/gate";
+import { folderRefusal } from "../../../apps/desktop/renderer/computer/folder/refusals";
 import { writtenRefusal } from "../../../apps/desktop/renderer/intents";
-import { connectorRefusal } from "../remedy";
-import { signedOutPage } from "./sign-in-presentation";
+import {
+  connectionUnderWay,
+  homeView,
+  type Progress,
+} from "../../../apps/desktop/renderer/pages/home/model";
+import {
+  recentGroups,
+  taskDestination,
+} from "../../../apps/desktop/renderer/pages/home/rows";
 import { useSetupIntents, retainedSetupIntents } from "./settings";
-import {
-  actionNames,
-  stepOf,
-  unresolvedActions,
-} from "../../../apps/desktop/renderer/actions";
-import {
-  activityCategory,
-  activityGroups,
-  activityGroupResult,
-  eventState,
-} from "../../../apps/desktop/renderer/computer/activity/model";
-import {
-  checkedTime,
-  previousAppCheck,
-} from "../../../apps/desktop/renderer/computer/connection/checked";
 import type { RendererFacade, WindowSnapshot } from "./contract";
-import { engineDown } from "../../pkg/ipc/runtime";
 
 type Props = { snapshot: WindowSnapshot; facade: RendererFacade };
 
 function ConnectionProgress({
-  title,
-  detail,
-  slowDetail = "The current check is still in progress. Your setup remains saved.",
-  appChecking,
-  checking,
-  waits,
+  progress,
   facade,
 }: {
-  title: string;
-  detail: string;
-  slowDetail?: string | undefined;
-  appChecking: boolean;
-  checking: boolean;
-  /** Farol waits by itself, for as long as ten minutes: nothing is late. */
-  waits: boolean;
+  progress: Progress;
   facade: RendererFacade;
 }) {
+  const { title, detail, slowDetail, action, waits } = progress;
   const [slow, setSlow] = useState(false);
   useEffect(() => {
     if (waits) return;
@@ -88,237 +46,41 @@ function ConnectionProgress({
         <h2>{displayedTitle}</h2>
         <p>{slow ? slowDetail : detail}</p>
       </div>
-      {appChecking ? (
+      {action === "view" ? (
         <button
           onClick={() => facade.navigate({ area: "chatgpt", taskId: "" })}
         >
           View check
         </button>
-      ) : checking ? (
+      ) : action === "checking" ? (
         <button disabled>Checking…</button>
       ) : null}
     </section>
   );
 }
-const stepLabels = {
-  signin: "Sign in to ChatGPT",
-  folders: "Choose workspaces",
-  connection: "Connect this Mac",
-  attachment: "Add Farol to ChatGPT and test it",
-};
-function taskStatus(task: WindowSnapshot["tasks"]["tasks"][number]) {
-  if (task.agent?.observation === "unavailable") return "Status unavailable";
-  if (task.context?.phase === "outcome_unknown") return "Result unconfirmed";
-  if (task.context?.phase === "blocked") return "Needs attention";
-  return eventState(task.agent?.phase ?? task.lifecycle);
-}
-// What a finished setup still names when something needs its owner.
-const problemNames = {
-  signin: "sign-in",
-  folders: "workspace",
-  connection: "connection",
-  attachment: "ChatGPT app",
-  state: "connection",
-};
 
 /** A read-only landing page with explicit local diagnostics on demand. */
 export function Home({ snapshot, facade }: Props) {
   const local = useSetupIntents(facade, snapshot);
-  const checklist = setupChecklist(snapshot, false, local);
-  const computer = computerSetup(snapshot);
-  const connection = connectionPresentation(snapshot, local);
-  // One unconfirmed action holds every step; only its own step can end it.
-  const owner = unknownOwner(snapshot, local);
-  const stepEntry = (step: string) =>
-    checklist.entries.find((item) => item.step === step);
-  const first =
-    (!checklist.completed && owner ? stepEntry(owner) : undefined) ??
-    checklist.entries.find(
-      (item) =>
-        item.liveState !== "verified" &&
-        !(
-          checklist.completed &&
-          computer.localConnectionCurrent &&
-          (item.step === "attachment" ||
-            // The connection's own card says what the server answers it.
-            (item.step === "connection" &&
-              item.liveState === "needed" &&
-              connection.transportNeedsAttention))
-        ),
-    );
-  const working =
-    !snapshot.independentSession &&
-    snapshot.configuration?.status === "ready" &&
-    snapshot.configuration.settings.setup.journey.dismissed &&
-    (checklist.ready || (computer.localConnectionCurrent && !first));
-  // A lost answer reads every step unconfirmed; only its owner is named.
-  const named =
-    first && (first.liveState !== "unknown" || first.step === owner)
-      ? first.step
-      : null;
-  // The one thing a finished setup asks for first. A broken connection comes
-  // before everything; a refused workspace check is a workspace problem even
-  // while nothing is connected.
-  const problem =
-    !checklist.completed || working
-      ? null
-      : connection.notConnected || connection.transportNeedsAttention
-        ? "connection"
-        : owner === "folders" ||
-            setupStepCheck(snapshot, "folders", false, local).state ===
-              "refused"
-          ? "folders"
-          : snapshot.status !== "current" || snapshot.runtime !== "ready"
-            ? "state"
-            : !connection.connected &&
-                (owner === "connection" ||
-                  stepEntry("connection")?.liveState !== "verified")
-              ? "connection"
-              : owner === "signin"
-                ? "signin"
-                : named === "folders" || named === "attachment"
-                  ? named
-                  : connection.connected
-                    ? null
-                    : "connection";
-  // The transport's own words, where the connection step still reads as done.
-  const problemCause =
-    problem === "state"
-      ? "Farol's current state has not been read, so nothing here is confirmed."
-      : problem === "connection" &&
-          connection.transportNeedsAttention &&
-          stepEntry("connection")?.liveState === "verified"
-        ? snapshot.connectionStatus?.detail
-        : problem
-          ? stepEntry(problem)?.description.replace(
-              "Completed during setup. ",
-              "",
-            )
-          : undefined;
-  // A page seen signed out. Setup stays finished; the owner is told, unless a
-  // lost sign-in action is named first.
-  const signedOut =
-    checklist.completed && owner !== "signin" && signedOutPage(snapshot);
   const [checking, setChecking] = useState(false);
   const [checkResult, setCheckResult] = useState<string | null>(null);
-  const unresolved = unresolvedActions(snapshot, local).filter(
-    (action) => !action.inProgress,
-  );
-  const tasks = snapshot.tasks.tasks.filter(
-    (task) =>
-      task.agent?.observation === "unavailable" ||
-      task.context?.phase === "outcome_unknown" ||
-      task.context?.phase === "blocked" ||
-      ["failed", "cancelled", "outcome_unknown"].includes(
-        task.agent?.phase ?? task.lifecycle,
-      ),
-  );
-  // A refusal stays only while it can still be true: no later attempt went
-  // through, and no passing setup step proves what it was for. A busy Ping
-  // sent nothing and ends by itself; the Ping button says it.
-  const refused = Object.values(snapshot.intents).filter(
-    (intent) =>
-      intent.state === "refused" &&
-      !intent.cancelled &&
-      !refusalAnswered(intent, snapshot.intents) &&
-      !(
-        intent.id.startsWith("connection-test:run:") &&
-        busyPingRefusal(intent.code)
-      ) &&
-      !setupProves(intent, snapshot, local),
-  );
   // The log holds up to 20000 rows: gone through when it changes, and not
   // whenever something else in the window does.
   const recent = useMemo(
-    () =>
-      activityGroups(
-        [...snapshot.activity]
-          .filter((row) => activityCategory(row) === "requests")
-          .sort((a, b) => b.at - a.at),
-      ).slice(0, 3),
+    () => recentGroups(snapshot.activity),
     [snapshot.activity],
   );
-  const workspaceCount =
-    snapshot.configuration?.status === "ready"
-      ? snapshot.configuration.settings.computer.workspaces.length
-      : 0;
-  const previousCheck = previousAppCheck(snapshot);
-  const appChecking = connectorVerificationInFlight(snapshot, local);
-  const restoring =
-    snapshot.status === "starting" || snapshot.runtime === "starting";
-  const updating = snapshot.update.phase === "applying";
-  // Farol settles its own saved file mark; nothing is wrong while it looks.
-  const checkingFolders =
-    checklist.completed &&
-    !connection.transportNeedsAttention &&
-    !connection.notConnected &&
-    onlyFileMark(snapshot, local) &&
-    folderCheck(snapshot) === "checking";
   const connectionPending = useMemo(
-    () =>
-      snapshot.activity.some(
-        (entry) =>
-          entry.inFlight === true &&
-          entry.outcome === "pending" &&
-          [
-            "connection.start",
-            "connection.repair",
-            "connector.repair",
-            "connection.health",
-          ].includes(entry.kind),
-      ),
+    () => connectionUnderWay(snapshot.activity),
     [snapshot.activity],
   );
-  const actionable = unresolved.filter(
-    (action) =>
-      !action.id.startsWith("operation:") &&
-      // Farol is settling that one itself.
-      !(checkingFolders && action.id === "setup:computer"),
-  );
-  // What the engine does or could do is not said while it is down: its own
-  // line and message say that. What was last read of tasks stays.
-  const down = engineDown(snapshot.engine);
-  // What is under way and will end soon. A folder check, or Go giving the
-  // connection back, can wait for as long as an Agent works, so neither takes
-  // the other rows with it.
-  const passing =
-    updating ||
-    restoring ||
-    checking ||
-    // A check brings no stopped connection back, so it does not stand over one.
-    (!connection.notConnected &&
-      (snapshot.connectionChecking === true || appChecking)) ||
-    (checklist.completed && connectionPending);
-  const progress =
-    !down &&
-    !snapshot.independentSession &&
-    (passing || connection.restoring || checkingFolders);
-  const [progressTitle, progressDetail] = updating
-    ? ["Restarting to update…", "Your saved setup stays in place."]
-    : restoring
-      ? ["Starting Farol…", "Loading your saved setup and connection."]
-      : connection.restoring
-        ? [
-            "Connecting again…",
-            "Farol is restoring your saved connection by itself. Your saved setup stays in place.",
-          ]
-        : appChecking
-          ? [
-              "Checking ChatGPT connection…",
-              "Waiting for ChatGPT to confirm it can reach this Mac.",
-            ]
-          : [
-              connectionPending && !computer.localConnectionCurrent
-                ? "Connecting to this Mac…"
-                : checkingFolders &&
-                    !checking &&
-                    snapshot.connectionChecking !== true
-                  ? "Checking workspaces…"
-                  : "Checking connection…",
-              checkingFolders
-                ? "Farol is checking folder access. Your saved setup stays in place."
-                : "Checking the local connection. Your saved setup stays in place.",
-            ];
+  const [keepResult, setKeepResult] = useState("");
+  const view = homeView(snapshot, local, {
+    checking,
+    connectionPending,
+    recent,
+    keepResult,
+  });
   async function checkNow() {
     const latest = facade.getSnapshot();
     if (
@@ -351,9 +113,6 @@ export function Home({ snapshot, facade }: Props) {
       setChecking(false);
     }
   }
-  const held = heldSaid(snapshot);
-  const notSaved = changeHeld(snapshot);
-  const [keepResult, setKeepResult] = useState("");
   async function keepSettings() {
     setKeepResult("");
     const result = await facade.configure(
@@ -397,6 +156,7 @@ export function Home({ snapshot, facade }: Props) {
       setConnecting(false);
     }
   }
+  const { held, card, attention } = view;
   return (
     <div className="home-candidate" data-home-view="overview">
       <h1>Home</h1>
@@ -407,20 +167,13 @@ export function Home({ snapshot, facade }: Props) {
           aria-label="Access change not recorded"
         >
           <div>
-            <h2>{notSaved ? "Check your last change" : "Restart Farol"}</h2>
-            <p>{held}</p>
-            {notSaved && keepResult ? <p>{keepResult}</p> : null}
+            <h2>{held.title}</h2>
+            <p>{held.said}</p>
+            {held.result ? <p>{held.result}</p> : null}
           </div>
-          {notSaved ? (
+          {held.keep ? (
             <button
-              disabled={
-                !commandAllowed(
-                  snapshot,
-                  "computer.keep-settings",
-                  undefined,
-                  retainedSetupIntents(facade, snapshot),
-                )
-              }
+              disabled={held.keep.disabled}
               onClick={() => void keepSettings()}
             >
               {KEEP_SETTINGS}
@@ -428,7 +181,7 @@ export function Home({ snapshot, facade }: Props) {
           ) : null}
         </section>
       ) : null}
-      {snapshot.independentSession ? (
+      {view.limited ? (
         <section
           className="home-status-card home-health-warning"
           role="status"
@@ -444,132 +197,57 @@ export function Home({ snapshot, facade }: Props) {
           </div>
         </section>
       ) : null}
-      {!down && snapshot.configuration?.status === "error" ? (
-        <section className="home-status-card home-health-warning" role="status">
-          <div>
-            <h2>Setup evidence is unavailable</h2>
-            <p>
-              Review Setup before making changes to your saved configuration.
-            </p>
-          </div>
-          <button
-            onClick={() =>
-              facade.navigate({ area: "setup", setupStep: "connection" })
-            }
-          >
-            Review setup
-          </button>
-        </section>
-      ) : progress ? (
+      {card.kind === "progress" ? (
         <ConnectionProgress
-          key={progressTitle}
-          title={progressTitle}
-          detail={progressDetail}
-          slowDetail={
-            updating
-              ? "The update is still being installed. Your setup remains saved."
-              : undefined
-          }
-          appChecking={appChecking}
-          checking={checking}
-          waits={connection.restoring && !updating && !restoring}
+          key={card.progress.title}
+          progress={card.progress}
           facade={facade}
         />
-      ) : !down && problem && !checking && !snapshot.independentSession ? (
+      ) : card.kind === "problem" ? (
         <section
           className="home-status-card home-health-warning"
-          aria-label={
-            connection.notConnected
-              ? "Not connected"
-              : problem === "signin"
-                ? "Sign-in needs attention"
-                : problem === "folders"
-                  ? "Workspace needs attention"
-                  : problem === "attachment"
-                    ? "ChatGPT app needs attention"
-                    : "Connection needs attention"
-          }
+          aria-label={card.problem.label}
           role="status"
         >
           <div>
-            <h2>
-              {connection.notConnected
-                ? "Not connected"
-                : `${connection.connected ? "Connected" : "Setup complete"} · ${problemNames[problem]} needs attention`}
-            </h2>
+            <h2>{card.problem.title}</h2>
             <p>
-              {connection.notConnected ? (
-                "Your setup is saved. Farol will not connect by itself now."
-              ) : (
-                <>
-                  {connection.connected
-                    ? "The tunnel is live. "
-                    : "Your setup is saved. "}
-                  {problemCause}
-                </>
-              )}
+              {card.problem.detail}
+              {card.problem.cause}
             </p>
           </div>
-          {connection.notConnected ? (
-            <button
-              className="primary"
-              disabled={connecting}
-              onClick={() => void connectNow()}
-            >
-              Connect
-            </button>
-          ) : (
-            <button
-              onClick={() => {
-                if (problem === "state") void facade.refresh();
-                else facade.navigate({ area: "setup", setupStep: problem });
-              }}
-            >
-              {problem === "state"
-                ? "Refresh state"
-                : problem === "signin"
-                  ? "Review sign-in"
-                  : problem === "folders"
-                    ? "Review workspaces"
-                    : problem === "attachment"
-                      ? "Review ChatGPT app"
-                      : "Review connection"}
-            </button>
-          )}
+          <button
+            className={
+              card.problem.action === "connect" ? "primary" : undefined
+            }
+            disabled={card.problem.action === "connect" && connecting}
+            onClick={() => {
+              const { action } = card.problem;
+              if (action === "connect") void connectNow();
+              else if (action === "refresh") void facade.refresh();
+              else facade.navigate({ area: "setup", setupStep: action });
+            }}
+          >
+            {card.problem.button}
+          </button>
         </section>
-      ) : !down && !checklist.completed && !checking ? (
+      ) : card.kind === "steps" ? (
         <section className="home-setup-card" aria-labelledby="home-setup-title">
           <h2 id="home-setup-title">Finish setup</h2>
           <p>Complete these four steps to connect ChatGPT to this Mac.</p>
           <ol className="home-setup-steps">
-            {checklist.entries.map((entry, index) => (
+            {card.steps.entries.map((entry) => (
               <li
                 key={entry.step}
-                data-state={
-                  entry.state === "verified"
-                    ? "done"
-                    : entry === first
-                      ? "current"
-                      : "pending"
-                }
-                aria-current={entry === first ? "step" : undefined}
+                data-state={entry.state}
+                aria-current={entry.current ? "step" : undefined}
               >
                 <span className="home-step-number" aria-hidden="true">
-                  {entry.state === "verified" ? "✓" : index + 1}
+                  {entry.mark}
                 </span>
                 <span>
-                  {stepLabels[entry.step]}
-                  <small>
-                    {entry.state === "verified"
-                      ? "Done"
-                      : entry === first
-                        ? entry.state === "pending"
-                          ? "In progress"
-                          : entry.state === "unknown"
-                            ? "Result unconfirmed"
-                            : "Next step"
-                        : "Pending"}
-                  </small>
+                  {entry.label}
+                  <small>{entry.note}</small>
                 </span>
               </li>
             ))}
@@ -577,250 +255,130 @@ export function Home({ snapshot, facade }: Props) {
           <button
             className="primary"
             onClick={() =>
-              facade.navigate({
-                area: "setup",
-                setupStep: first?.step ?? "attachment",
-              })
+              facade.navigate({ area: "setup", setupStep: card.steps.next })
             }
           >
             Continue setup
           </button>
         </section>
-      ) : snapshot.independentSession ? null : (
-        <>
-          {down ? null : (
-            <section
-              className="home-status-card"
-              aria-label="Connection status"
-            >
-              <span
-                className="home-working-mark"
-                data-attention={connection.attention || undefined}
-                aria-hidden="true"
-              >
-                {checking
-                  ? "…"
-                  : connection.connected || connection.savedSetupReady
-                    ? "✓"
-                    : "!"}
-              </span>
-              <div>
-                <h2>
-                  {checking
-                    ? "Checking connection…"
-                    : connection.transportNeedsAttention
-                      ? "Connection needs attention"
-                      : connection.connected
-                        ? "Connected"
-                        : connection.unconfirmedSavedSetup
-                          ? "Connection not confirmed"
-                          : connection.savedSetupReady
-                            ? "Setup complete"
-                            : "ChatGPT connection needs a check"}
-                </h2>
+      ) : card.kind === "status" ? (
+        <section className="home-status-card" aria-label="Connection status">
+          <span
+            className="home-working-mark"
+            data-attention={card.status.attention || undefined}
+            aria-hidden="true"
+          >
+            {card.status.mark}
+          </span>
+          <div>
+            <h2>{card.status.title}</h2>
+            <p>
+              {"said" in card.status.text ? (
+                card.status.text.said
+              ) : (
+                <>
+                  {card.status.text.summary} · {card.status.text.workspaces}{" "}
+                  {card.status.text.noun}
+                </>
+              )}
+            </p>
+            <details className="home-connection-details">
+              <summary>Connection details</summary>
+              <p>Local connection checked {card.status.checked}.</p>
+              {card.status.verification && (
                 <p>
-                  {checking ? (
-                    "Waiting for the current connection check."
-                  ) : connection.transportNeedsAttention ? (
-                    snapshot.connectionStatus?.detail
-                  ) : (
-                    <>
-                      {connection.connected && computer.externalAccessVerified
-                        ? "ChatGPT can reach this Mac"
-                        : connection.connected && connection.savedSetupReady
-                          ? "Your ChatGPT setup is saved"
-                          : connection.connected
-                            ? "The tunnel is live"
-                            : connection.savedSetupReady
-                              ? "Your ChatGPT setup is saved"
-                              : "Connection available · Check the ChatGPT app connection"}{" "}
-                      · {workspaceCount}{" "}
-                      {workspaceCount === 1 ? "workspace" : "workspaces"}
-                    </>
-                  )}
+                  {card.status.verification.name}:{" "}
+                  {card.status.verification.when}
                 </p>
-                <details className="home-connection-details">
-                  <summary>Connection details</summary>
-                  <p>Local connection checked {checkedTime(snapshot)}.</p>
-                  {!(connection.connected && computer.externalAccessVerified) &&
-                    previousCheck && (
-                      <p>
-                        {previousCheck.currentSettings
-                          ? "Last ChatGPT verification"
-                          : "Earlier ChatGPT verification (previous settings)"}
-                        : {previousCheck.when}
-                      </p>
-                    )}
-                  {!connection.transportNeedsAttention &&
-                    !connection.unconfirmedSavedSetup &&
-                    (connection.connected || connection.savedSetupReady) && (
-                      <button
-                        disabled={
-                          snapshot.update.phase === "applying" ||
-                          !commandAllowed(
-                            snapshot,
-                            "connector.check-health",
-                            undefined,
-                            local,
-                          )
-                        }
-                        onClick={() => void checkNow()}
-                      >
-                        Check local connection
-                      </button>
-                    )}
-                </details>
-              </div>
-              {connection.transportNeedsAttention ? (
+              )}
+              {card.status.check && (
                 <button
-                  onClick={() =>
-                    facade.navigate({ area: "setup", setupStep: "connection" })
-                  }
+                  disabled={card.status.check.disabled}
+                  onClick={() => void checkNow()}
                 >
-                  Review connection
-                </button>
-              ) : connection.connected ||
-                connection.savedSetupReady ||
-                checking ? null : (
-                <button
-                  onClick={() =>
-                    facade.navigate({ area: "setup", setupStep: "attachment" })
-                  }
-                >
-                  Review ChatGPT connection
+                  Check local connection
                 </button>
               )}
-            </section>
+            </details>
+          </div>
+          {card.status.review && (
+            <button
+              onClick={() =>
+                facade.navigate({
+                  area: "setup",
+                  setupStep: card.status.review!.step,
+                })
+              }
+            >
+              {card.status.review.label}
+            </button>
           )}
-        </>
+        </section>
+      ) : null}
+      {attention && (
+        <section
+          className="home-attention"
+          aria-labelledby="home-attention-title"
+        >
+          <h2 id="home-attention-title">Needs attention</h2>
+          {attention.actionable.map((item) => (
+            <button
+              className="home-row"
+              key={item.key}
+              onClick={() => facade.overlay("unresolved-actions")}
+            >
+              <span className="home-row-label">
+                {item.label}
+                <small>{item.note}</small>
+              </span>
+              <span className="home-link">Review</span>
+            </button>
+          ))}
+          {attention.signedOut && (
+            <button
+              className="home-row"
+              onClick={() =>
+                facade.navigate({ area: "setup", setupStep: "signin" })
+              }
+            >
+              <span className="home-row-label">
+                ChatGPT is signed out
+                <small>Farol needs it for its tasks and checks.</small>
+              </span>
+              <span className="home-link">Sign in</span>
+            </button>
+          )}
+          {attention.tasks.map((task) => (
+            <button
+              className="home-row"
+              key={task.key}
+              onClick={() =>
+                facade.navigate(taskDestination(facade.getSnapshot(), task))
+              }
+            >
+              <span className="home-row-label">
+                {task.label}
+                <small>{task.note}</small>
+              </span>
+              <span className="home-link">Review</span>
+            </button>
+          ))}
+          {attention.refused.map((row) => (
+            <button
+              className="home-row"
+              key={row.key}
+              onClick={() => facade.navigate(row.destination)}
+            >
+              <span className="home-row-label">
+                {row.title}
+                <small>{row.note}</small>
+              </span>
+              <span className="home-link">Review</span>
+            </button>
+          ))}
+        </section>
       )}
-      {!(progress && passing) &&
-        !snapshot.independentSession &&
-        (checklist.completed || working || down) &&
-        (signedOut ||
-          actionable.length > 0 ||
-          tasks.length > 0 ||
-          refused.length > 0) && (
-          <section
-            className="home-attention"
-            aria-labelledby="home-attention-title"
-          >
-            <h2 id="home-attention-title">Needs attention</h2>
-            {actionable.map((item) => (
-              <button
-                className="home-row"
-                key={item.id}
-                onClick={() => facade.overlay("unresolved-actions")}
-              >
-                <span className="home-row-label">
-                  {/* While the engine is down a row names no action. */}
-                  {(!down && item.id.startsWith("settings:")
-                    ? actionNames[item.id.split(":")[1]!]
-                    : undefined) ?? item.label}
-                  <small>
-                    {item.state === "unknown"
-                      ? "Its result is unconfirmed"
-                      : "Waiting for its result"}
-                  </small>
-                </span>
-                <span className="home-link">Review</span>
-              </button>
-            ))}
-            {signedOut && (
-              <button
-                className="home-row"
-                onClick={() =>
-                  facade.navigate({ area: "setup", setupStep: "signin" })
-                }
-              >
-                <span className="home-row-label">
-                  ChatGPT is signed out
-                  <small>Farol needs it for its tasks and checks.</small>
-                </span>
-                <span className="home-link">Sign in</span>
-              </button>
-            )}
-            {tasks.map((task) => (
-              <button
-                className="home-row"
-                key={`${task.taskId}:${task.turnId}`}
-                onClick={() => {
-                  const latest = facade.getSnapshot();
-                  const match = latest.tasks.tasks.find(
-                    (item) =>
-                      item.taskId === task.taskId &&
-                      item.turnId === task.turnId,
-                  );
-                  if (
-                    latest.status === "current" &&
-                    latest.runtime === "ready" &&
-                    match &&
-                    match.agent?.observation !== "unavailable"
-                  )
-                    facade.navigate({
-                      area: "chatgpt",
-                      taskId: match.taskId,
-                    });
-                  else facade.navigate({ area: "activity" });
-                }}
-              >
-                <span className="home-row-label">
-                  {task.label}
-                  <small>{taskStatus(task)}</small>
-                </span>
-                <span className="home-link">Review</span>
-              </button>
-            ))}
-            {refused.map((intent) => {
-              const [group, kind = ""] = intent.id.split(":");
-              const ping = group === "connection-test";
-              const action =
-                group === "deep-test" ? deepTestNames[kind] : actionNames[kind];
-              const step = action ? stepOf(kind) : undefined;
-              // The click goes where the row's words point.
-              const inSetup =
-                !ping &&
-                (!action || /^(computer|connector|chatgpt)\./u.test(kind));
-              const keySaved = intent.connectorSetup?.credentials === "saved";
-              return (
-                <button
-                  className="home-row"
-                  key={intent.id}
-                  onClick={() =>
-                    facade.navigate(
-                      inSetup
-                        ? {
-                            area: "setup",
-                            ...(step ? { setupStep: step } : {}),
-                          }
-                        : { area: "activity" },
-                    )
-                  }
-                >
-                  <span className="home-row-label">
-                    {ping
-                      ? "Ping did not go through"
-                      : "An action could not finish"}
-                    <small>
-                      {ping
-                        ? pingRefusalText(intent.code)
-                        : (everyStepRefusal(intent) ??
-                          (keySaved
-                            ? "The key is saved, but Farol did not connect."
-                            : null) ??
-                          connectorRefusal(intent.code) ??
-                          (action
-                            ? `${action} did not go through.${intent.code === "CHATGPT_SIGN_IN_REQUIRED" ? " ChatGPT was signed out." : ""}`
-                            : "Review setup before trying again"))}
-                    </small>
-                  </span>
-                  <span className="home-link">Review</span>
-                </button>
-              );
-            })}
-          </section>
-        )}
-      {(working || recent.length > 0) && (
+      {view.recent && (
         <section className="home-recent" aria-labelledby="home-recent-title">
           <div className="home-section-title">
             <h2 id="home-recent-title">Recent activity</h2>
@@ -828,39 +386,20 @@ export function Home({ snapshot, facade }: Props) {
               Show all
             </button>
           </div>
-          {recent.map((group) => {
-            const event =
-              group.find((item) => item.kind === "computer_shell_start") ??
-              group[0]!;
-            const result = activityGroupResult(group);
-            return (
-              <button
-                className="home-row"
-                key={event.id}
-                onClick={() =>
-                  facade.navigate({ area: "activity", activityId: event.id })
-                }
-              >
-                <time>
-                  {Number.isFinite(event.at) && Math.abs(event.at) <= 8.64e15
-                    ? new Date(event.at).toLocaleTimeString(undefined, {
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })
-                    : "Time unavailable"}
-                </time>
-                <span className="home-row-label">{event.label}</span>
-                <span className="home-event-state">
-                  {group.length > 1 ||
-                  event.kind === "computer.process.terminal" ||
-                  event.code === "CHATGPT_SEND_REQUESTED"
-                    ? result.text
-                    : eventState(event.phase)}
-                </span>
-              </button>
-            );
-          })}
-          {!recent.length && (
+          {view.recent.map((event) => (
+            <button
+              className="home-row"
+              key={event.id}
+              onClick={() =>
+                facade.navigate({ area: "activity", activityId: event.id })
+              }
+            >
+              <time>{event.time}</time>
+              <span className="home-row-label">{event.label}</span>
+              <span className="home-event-state">{event.state}</span>
+            </button>
+          ))}
+          {!view.recent.length && (
             <p className="description">
               Activity will appear here as you use Farol.
             </p>
