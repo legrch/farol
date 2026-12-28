@@ -315,7 +315,7 @@ const navigationNames = [
 // The surface load moved out of main into the task surface factory; its
 // function is read from there under the name the composition binds.
 const surfaceSource = readFileSync(
-  new URL("../task/surface.ts", import.meta.url),
+  new URL("../../../apps/desktop/task/surface.ts", import.meta.url),
   "utf8",
 );
 const surfaceNodes = parse(surfaceSource, {
