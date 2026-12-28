@@ -203,6 +203,11 @@ func (c *Connector) Commands() processsvc.Root {
 	return commands
 }
 
+// Writes and Runs are the operations of the edits and of the commands over the
+// root as it is when they are asked for.
+func (c *Connector) Writes() *mutationsvc.Connector { return c.Edits().Connector() }
+func (c *Connector) Runs() *processsvc.Connector    { return c.Commands().Connector() }
+
 // processRetirement is the refusal a failed process drain leaves on the ledger.
 func processRetirement() error {
 	return &mutationct.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store", Retry: "never"}

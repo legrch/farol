@@ -363,8 +363,8 @@ func ConnectorSelfTest(held rootinfra.Root, root *publication.Service, connector
 			Scratch:  scratch,
 			Joined:   joined,
 			Identity: selftestsvc.IdentityOf(held.Identity),
-			Files:    mutationsvc.SelfTestSlot{Connector: connector.Edits().Connector, Slot: port},
-			Commands: processsvc.SelfTest{Connector: connector.Commands().Connector, Slot: port, Confirm: confirm,
+			Files:    mutationsvc.SelfTestSlot{Connector: connector.Writes, Slot: port},
+			Commands: processsvc.SelfTest{Connector: connector.Runs, Slot: port, Confirm: confirm,
 				Launch: func() computercapability.ShellSelection {
 					return processsvc.SelectShell(shell(), processct.ServiceFailure)
 				}},

@@ -173,7 +173,7 @@ func (c *Connector) mutationMethods(slot *Slot) (map[string]envelope.Method, err
 	if c.Mutations == nil {
 		return nil, nil
 	}
-	return c.Mutations(c.Edits().Connector, c.SlotPort(slot), c.Confirm(slot))
+	return c.Mutations(c.Writes, c.SlotPort(slot), c.Confirm(slot))
 }
 
 // processMethods are the commands of slot over the selected shell, none where
@@ -182,7 +182,7 @@ func (c *Connector) processMethods(slot *Slot, selected capability.ShellSelectio
 	if c.Processes == nil {
 		return nil, nil
 	}
-	return c.Processes(c.Commands().Connector, c.SlotPort(slot), c.Confirm(slot), processsvc.SelectShell(selected, processct.ServiceFailure))
+	return c.Processes(c.Runs, c.SlotPort(slot), c.Confirm(slot), processsvc.SelectShell(selected, processct.ServiceFailure))
 }
 
 // Start starts the slot's endpoint with its socket methods.
