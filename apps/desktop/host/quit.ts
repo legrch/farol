@@ -1,10 +1,7 @@
 import type { Session } from "electron";
 import { createQuitDrain } from "../quit/drain";
 import { writeQuitReceipt } from "../quit/store";
-import {
-  removeRunMarker,
-  type RunWitness,
-} from "../../../src/apps/desktop/run-marker";
+import { removeRunMarker, type RunWitness } from "../recovery/marker";
 import { createBeforeQuit } from "../quit/before";
 import { createQuitExit, type QuitExitPorts } from "../quit/exit";
 import { createStorageFlush } from "../quit/flush";

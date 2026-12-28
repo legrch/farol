@@ -40,7 +40,6 @@ const launch = (
   resources,
   count: 1,
 });
-const desktop = "src/apps/desktop/";
 const release = "src/modules/release/infra/native/";
 const chat = "src/modules/chat/infra/native/";
 
@@ -111,7 +110,7 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
     ),
     launch(
       "desktop.run-marker",
-      desktop + "run-marker.ts",
+      "apps/desktop/recovery/marker.ts",
       "readProcessStart",
       "execFileSync",
       '"/bin/ps"',

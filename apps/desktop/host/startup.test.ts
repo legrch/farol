@@ -11,7 +11,7 @@ import {
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { writeRunMarker } from "../../../src/apps/desktop/run-marker";
+import { writeRunMarker } from "../recovery/marker";
 import { createStartup, type StartupPorts } from "./startup";
 
 // Startup admission over scripted owners and a disposable state root. Main's

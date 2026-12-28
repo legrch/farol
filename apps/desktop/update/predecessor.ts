@@ -11,7 +11,7 @@ import {
   readProcessStart,
   RUN_MARKER_FILE_NAME,
   RunMarkerSchema,
-} from "../../../src/apps/desktop/run-marker";
+} from "../recovery/marker";
 import {
   MAX_QUIT_RECEIPT_BYTES,
   parseQuitReceipt,

@@ -16,10 +16,7 @@ import { done, preparedBridge } from "../../../tests/support/prepared";
 import { quitCollect } from "./collect";
 import { recordQuit } from "./record";
 import { writeQuitReceipt } from "../quit/store";
-import {
-  removeRunMarker,
-  writeOwnedRunMarker,
-} from "../../../src/apps/desktop/run-marker";
+import { removeRunMarker, writeOwnedRunMarker } from "../recovery/marker";
 import { createQuitDrain, type QuitDrainReceipt } from "../quit/drain";
 import { remoteOwner, TestRegistry } from "../../../tests/support/tasks";
 

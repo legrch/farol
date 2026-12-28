@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { RunMarkerSchema } from "../src/apps/desktop/run-marker.ts";
+import { RunMarkerSchema } from "../apps/desktop/recovery/marker.ts";
 import { parseQuitReceipt } from "../apps/desktop/quit/receipt.ts";
 
 function identity(directory) {

@@ -2106,7 +2106,7 @@ const portFiles = [
     .map((name) => `apps/desktop/update/${name}`),
   "apps/desktop/host/admission.ts",
   "apps/desktop/chat/admission.ts",
-  "src/apps/desktop/installed-computer-drain.ts",
+  "apps/desktop/update/drain.ts",
   "src/modules/release/app/github-release.ts",
 ];
 

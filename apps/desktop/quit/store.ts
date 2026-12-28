@@ -3,10 +3,7 @@ import { constants as fsConstants, type Stats } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 
-import {
-  requireRunMarker,
-  type RunWitness,
-} from "../../../src/apps/desktop/run-marker";
+import { requireRunMarker, type RunWitness } from "../recovery/marker";
 import {
   QUIT_RECEIPT_FILE_NAME,
   serializeQuitReceipt,

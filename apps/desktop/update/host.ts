@@ -9,7 +9,7 @@ import { RESTART_REQUIRED } from "../bridge/update";
 import { handedOffBlocker, type DesktopAdmission } from "../host/admission";
 import type { OperationsRecorder } from "../operations/recorder";
 import { createQuitUpdatePreparation } from "../quit/preparation";
-import { drainInstalledComputer } from "../../../src/apps/desktop/installed-computer-drain";
+import { drainInstalledComputer } from "./drain";
 import type {
   InstalledUpdateRuntimeOptions,
   InstalledUpdateResourcesOrigin,

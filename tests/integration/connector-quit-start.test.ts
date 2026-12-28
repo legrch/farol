@@ -6,7 +6,7 @@ import {
 import { admissionFixture } from "../support/desktop-admission";
 import vm from "node:vm";
 import { afterEach, expect, it, vi } from "vitest";
-import { goCoreQuitClosers } from "../../apps/desktop/go-core-quit-closers";
+import { goCoreQuitClosers } from "../../apps/desktop/quit/closers";
 import { collectFromContext } from "../support/quit-collect";
 import { createQuitDrain } from "../../apps/desktop/quit/drain";
 

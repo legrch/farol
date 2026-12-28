@@ -37,7 +37,7 @@ import {
   currentBootTimeMs,
   readProcessStart,
   processAlive,
-} from "../../../src/apps/desktop/run-marker.ts";
+} from "../recovery/marker.ts";
 
 // What a Farol generation under one user-data root still owes before another
 // generation may take its place: a task that is running or whose outcome is
@@ -63,7 +63,7 @@ import {
 // `ProductTaskSchema` the store passes in, see that module for why the task
 // schema is a parameter), `src/apps/desktop/chatgpt/record.ts`,
 // `src/pkg/product-settings/contract.ts`, `apps/desktop/quit/receipt.ts`
-// and `src/apps/desktop/run-marker.ts`. All of them are class-free and
+// and `apps/desktop/recovery/marker.ts`. All of them are class-free and
 // enum-free so Node's unflagged type stripping, the runtime this CLI ships
 // on, can load them. `tests/integration/promotion-schema-parity.test.mjs`
 // drives one corpus through the owning stores and through this reader and
@@ -542,7 +542,7 @@ export async function activationObligations(
   }
 
   // The run marker is written at app start and removed only after a
-  // confirmed drain (see `run-marker.ts`). Present, it means the app is
+  // confirmed drain (see `recovery/marker.ts`). Present, it means the app is
   // still running (a live pid, written on this boot, whose process start
   // time still matches the marker's) or it stopped without confirming its
   // drain (a dead pid, a pid from another boot, or a pid reused within this

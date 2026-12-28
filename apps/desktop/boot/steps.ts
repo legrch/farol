@@ -1,4 +1,4 @@
-import type { RunWitness } from "../../../src/apps/desktop/run-marker";
+import type { RunWitness } from "../recovery/marker";
 import type { AuthorityStep } from "./authority";
 import type { ChatStep } from "./chat";
 import type { composeConfiguration } from "./configuration";

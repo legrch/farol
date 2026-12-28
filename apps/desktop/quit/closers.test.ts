@@ -1,12 +1,9 @@
 import vm from "node:vm";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { goCoreQuitClosers } from "../../apps/desktop/go-core-quit-closers";
-import { recordQuit } from "../../apps/desktop/host/record";
-import { collectFromContext } from "../support/quit-collect";
-import {
-  createQuitDrain,
-  drainOwnedChildren,
-} from "../../apps/desktop/quit/drain";
+import { goCoreQuitClosers } from "./closers";
+import { recordQuit } from "../host/record";
+import { collectFromContext } from "../../../tests/support/quit-collect";
+import { createQuitDrain, drainOwnedChildren } from "./drain";
 
 // Real helper, the real Quit record step and the real Quit collection;
 // resource lifetimes and clock are controlled. No Electron, process, account,

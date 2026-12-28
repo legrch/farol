@@ -1,9 +1,6 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
-import {
-  writeOwnedRunMarker,
-  removeRunMarker,
-} from "../../../src/apps/desktop/run-marker";
+import { writeOwnedRunMarker, removeRunMarker } from "../recovery/marker";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";

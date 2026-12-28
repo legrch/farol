@@ -10,8 +10,8 @@ const processFixture = vi.hoisted(() => ({
   start: "selected-start",
   utc: "selected-start",
 }));
-vi.mock("../../../src/apps/desktop/run-marker", async (original) => ({
-  ...(await original<typeof import("../../../src/apps/desktop/run-marker")>()),
+vi.mock("../recovery/marker", async (original) => ({
+  ...(await original<typeof import("../recovery/marker")>()),
   processAlive: () => processFixture.alive,
   readProcessStart: (_pid: number, zone?: string) =>
     zone ? processFixture.utc : processFixture.start,

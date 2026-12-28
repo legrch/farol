@@ -51,7 +51,7 @@ import {
   readProcessStart,
   currentBootTimeMs,
   sameBoot,
-} from "../../../src/apps/desktop/run-marker.ts";
+} from "../../../apps/desktop/recovery/marker.ts";
 
 import { readOwnedChildProcesses } from "../runtime-process.mjs";
 import {

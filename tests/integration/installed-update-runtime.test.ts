@@ -145,7 +145,7 @@ import {
   type InstalledUpdateRuntimeOptions,
 } from "../../apps/desktop/update/runtime";
 import { installedSlotBindingBytes } from "../../src/modules/release/infra/native/helper";
-import { drainInstalledComputerWork } from "../../src/apps/desktop/installed-computer-drain";
+import { drainInstalledComputerWork } from "../../apps/desktop/update/drain";
 import { decidedPorts } from "../support/decided-ports";
 import { recoverWithoutEngine } from "../support/engineless";
 import {

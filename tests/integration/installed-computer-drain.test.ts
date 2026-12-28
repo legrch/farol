@@ -6,7 +6,7 @@ import {
   drainInstalledComputer,
   drainInstalledComputerWork,
   type ComputerUpdateDrainPorts,
-} from "../../src/apps/desktop/installed-computer-drain";
+} from "../../apps/desktop/update/drain";
 import { CODEX_TASK_LIFETIME_MS } from "../../src/modules/chat/infra/repo/journal";
 import type { ProductSettings } from "../../src/pkg/product-settings/contract";
 import {

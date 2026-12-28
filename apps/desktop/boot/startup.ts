@@ -140,7 +140,7 @@ export async function startDesktop(
     proceed();
     // N03/D2: the run marker is this generation's first durable runtime obligation and the
     // last thing it removes — only after a quit whose drain was confirmed (see
-    // the quit drain's `record` below and `run-marker.ts`). A promotion that
+    // the quit drain's `record` below and `recovery/marker.ts`). A promotion that
     // finds it decides between "still running" (a live pid on this boot) and
     // "stopped without confirming its drain" (a dead pid, or another boot)
     // instead of trusting the previous quit's clean receipt after a crash. A
