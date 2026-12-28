@@ -1,15 +1,16 @@
-package conversation
+package history
 
 import (
 	"testing"
 
-	conversationct "github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
 )
 
 func TestBindingKeepsEveryFieldAndRendersCountersAsDecimals(t *testing.T) {
-	s := &history{page: &conversationct.HistoryPage{Offset: 32, Total: 40, Entries: []conversationct.HistorySummary{
-		{Key: conversationct.HistoryKey{BackendGeneration: "gen-one", OperationID: "op-one"}, Binding: bindingFixture("one"), ResultID: "result-one", ConversationID: "conversation-one"},
-		{Key: conversationct.HistoryKey{BackendGeneration: "gen-two", OperationID: "op-two"}, Binding: bindingFixture("two"), ResultID: "result-two", ConversationID: "conversation-two"},
+	s := &history{page: &handoff.HistoryListing{Offset: 32, Total: 40, Entries: []handoff.HistorySummary{
+		{Key: repo.HistoryKey{BackendGeneration: "gen-one", OperationID: "op-one"}, Binding: bindingFixture("one"), ResultID: "result-one", ProviderConversationID: "conversation-one"},
+		{Key: repo.HistoryKey{BackendGeneration: "gen-two", OperationID: "op-two"}, Binding: bindingFixture("two"), ResultID: "result-two", ProviderConversationID: "conversation-two"},
 	}}}
 	out := call(t, s, "list", `{"offset":32}`, "")
 	const want = `{"offset":32,"total":40,"entries":[` +

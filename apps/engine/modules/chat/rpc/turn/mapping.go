@@ -8,7 +8,12 @@ import (
 
 // handle is a turn in the contract.
 func handle(id string, b domain.TurnBinding) *chatv1.TurnHandle {
-	return &chatv1.TurnHandle{HandleId: id, Binding: &chatv1.TurnBinding{ProfileId: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerId: b.OwnerID, SessionId: b.SessionID, TaskId: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantId: b.ParticipantID, TurnId: b.TurnID, OperationId: b.OperationID, TurnGeneration: b.TurnGeneration}}
+	return &chatv1.TurnHandle{HandleId: id, Binding: Binding(b)}
+}
+
+// Binding is the identity of a turn in the contract.
+func Binding(b domain.TurnBinding) *chatv1.TurnBinding {
+	return &chatv1.TurnBinding{ProfileId: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerId: b.OwnerID, SessionId: b.SessionID, TaskId: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantId: b.ParticipantID, TurnId: b.TurnID, OperationId: b.OperationID, TurnGeneration: b.TurnGeneration}
 }
 
 // chosen maps a selection of the contract.
@@ -37,9 +42,9 @@ func controlled(c selection.RequiredControls) *chatv1.TurnControls {
 	return &chatv1.TurnControls{Model: c.Model, Effort: c.Effort, Mode: c.Mode, Connector: c.Connector}
 }
 
-// evidence omits the admitted selection and the observed facts when their source
+// Evidence omits the admitted selection and the observed facts when their source
 // is unknown: an unknown source carries no claim to render.
-func evidence(e selection.Evidence) *chatv1.TurnEvidence {
+func Evidence(e selection.Evidence) *chatv1.TurnEvidence {
 	out := &chatv1.TurnEvidence{PinnedSource: e.PinnedSource, Requested: selected(e.Requested), Resolution: resolved(e.Resolution), ResolutionSource: e.ResolutionSource, AdmissionSource: e.AdmissionSource, ObservationSource: e.ObservationSource, EvidenceId: e.EvidenceID}
 	if e.AdmissionSource != "unknown" {
 		out.Admitted = selected(e.Admitted)

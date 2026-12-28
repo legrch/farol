@@ -16,8 +16,6 @@ import (
 	chatsession "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
 	chattask "github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
 	contextct "github.com/legrch/farol/apps/engine/modules/chat/contracts/continuity"
-	conversationct "github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
-	"github.com/legrch/farol/apps/engine/modules/chat/desktop/conversation"
 	sessiondesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/session"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/exchange"
@@ -381,7 +379,6 @@ func (r *nativeRuntime) methods() (map[string]envelope.Method, error) {
 	// Every set is conflict-checked against every other. The owner engine is reachable
 	// only through Go delivery policy: no second public edit/ACK path avoids it.
 	merged, err := envelope.Merge(typed,
-		envelope.When(r.history != nil, func() map[string]envelope.Method { return conversation.Methods(conversationct.NewHistory(r.history)) }),
 		r.ingress.Methods(),
 		envelope.When(r.connector != nil, func() map[string]envelope.Method { return r.connector.Methods() }),
 		envelope.When(r.fresh != nil, r.freshSessionMethods),
