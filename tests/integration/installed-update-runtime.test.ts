@@ -3551,13 +3551,27 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
     mocks.discardPackage.mockRejectedValue(
       new Error("fixture native cleanup failed"),
     );
+    // The engine writes this marker first, and the desktop after its refusal.
+    const marker = path.join(
+      userData,
+      "installed-updates/package-cleanup-pending.json",
+    );
+    const failed: string[] = [];
+    const write = fs.writeFile.bind(fs);
+    vi.spyOn(fs, "writeFile").mockImplementation(async (...args) => {
+      if (args[0] !== marker) return write(...args);
+      failed.push("engine");
+      throw new Error("fixture cleanup record failed");
+    });
     const rename = fs.rename.bind(fs);
     vi.spyOn(fs, "rename").mockImplementation(async (from, to) => {
-      if (String(to).endsWith("package-cleanup-pending.json"))
-        throw new Error("fixture cleanup record failed");
-      return rename(from, to);
+      if (to !== marker) return rename(from, to);
+      failed.push("desktop");
+      throw new Error("fixture cleanup record failed");
     });
     await controller.restart();
+    expect(failed).toEqual(["engine", "desktop"]);
+    await expect(fs.lstat(marker)).rejects.toMatchObject({ code: "ENOENT" });
     expect(controller.snapshot()).toMatchObject({
       phase: "failed",
       code: "UPDATE_STAGING_OUTCOME_UNKNOWN",

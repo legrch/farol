@@ -457,8 +457,8 @@ directly, not through Python. The package includes its Go and Unicode dependency
 notices. The React/Go Dev's external Computer file route now uses Go. The install/swap
 helper is the attested Go `farol-backend` too. For an ordinary update the engine
 qualifies its own executable in the execution image and spawns
-`run-live-release-helper`; `apply-closed-release` starts `run-closed-release-helper`
-under its promotion lease. A build without the compiled Go core refuses
+`run-live-release-helper`; `apply-closed-release` starts `run-owned-release-helper`
+and hands it the locks it holds. A build without the compiled Go core refuses
 apply and restore with `UPDATE_HELPER_GO_CORE_REQUIRED` before any admission, copy,
 binding or process and must be updated by hand; a Go capability that fails to qualify
 refuses with the existing not-started outcome. Neither ever falls back to Python, and slot-binding publication has no Python path
