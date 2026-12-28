@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/recovery"
 	domainrecovery "github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 )
@@ -66,7 +65,7 @@ func TestInspectStartsItsDeadlineAfterParsingAndWritesTheSummaryInsideTheClaims(
 			t.Fatalf("deadline %v, %v after %d reads", deadline, ok, c.reads)
 		}
 		got = cmd
-		v := store.EmptyRecoveryInspection{HandoffSteps: 2, Access: domainrecovery.ComputerAccessInspection{Digest: [32]byte{1}}, InterruptedRetained: &domainrecovery.ComputerInterruptedInspection{Retained: [5]domainrecovery.ComputerRetainedRecord{{Key: "k", SHA256: "s"}}}}
+		v := domainrecovery.EmptyRecoveryInspection{HandoffSteps: 2, Access: domainrecovery.ComputerAccessInspection{Digest: [32]byte{1}}, InterruptedRetained: &domainrecovery.ComputerInterruptedInspection{Retained: [5]domainrecovery.ComputerRetainedRecord{{Key: "k", SHA256: "s"}}}}
 		v.Plan.Selection.Current.BackendGeneration = "g"
 		return &recovery.InspectResult{}, cmd.Visit(v)
 	}}
@@ -86,13 +85,13 @@ func TestInspectStartsItsDeadlineAfterParsingAndWritesTheSummaryInsideTheClaims(
 func TestInspectProjectsEachRetainedVariant(t *testing.T) {
 	record := domainrecovery.ComputerRetainedRecord{Key: "a", SHA256: "1"}
 	for name, c := range map[string]struct {
-		v     store.EmptyRecoveryInspection
+		v     domainrecovery.EmptyRecoveryInspection
 		count int
 	}{
-		"settled":     {store.EmptyRecoveryInspection{Retained: domainrecovery.ComputerSettledInspection{Retained: [2]domainrecovery.ComputerRetainedRecord{record}}}, 2},
-		"interrupted": {store.EmptyRecoveryInspection{InterruptedRetained: &domainrecovery.ComputerInterruptedInspection{Retained: [5]domainrecovery.ComputerRetainedRecord{record}}}, 5},
-		"preserved":   {store.EmptyRecoveryInspection{PreservedRetained: &domainrecovery.ComputerPreservedInspection{Retained: []domainrecovery.ComputerRetainedRecord{record}}}, 1},
-		"empty":       {store.EmptyRecoveryInspection{EmptyRetained: &domainrecovery.ComputerEmptyInspection{}}, 0},
+		"settled":     {domainrecovery.EmptyRecoveryInspection{Retained: domainrecovery.ComputerSettledInspection{Retained: [2]domainrecovery.ComputerRetainedRecord{record}}}, 2},
+		"interrupted": {domainrecovery.EmptyRecoveryInspection{InterruptedRetained: &domainrecovery.ComputerInterruptedInspection{Retained: [5]domainrecovery.ComputerRetainedRecord{record}}}, 5},
+		"preserved":   {domainrecovery.EmptyRecoveryInspection{PreservedRetained: &domainrecovery.ComputerPreservedInspection{Retained: []domainrecovery.ComputerRetainedRecord{record}}}, 1},
+		"empty":       {domainrecovery.EmptyRecoveryInspection{EmptyRetained: &domainrecovery.ComputerEmptyInspection{}}, 0},
 	} {
 		got := project(build, "p1", c.v).Retained
 		if len(got) != c.count || got == nil || c.count > 0 && got[0] != (retained{"a", "1"}) {
@@ -111,7 +110,7 @@ func TestInspectMapsRefusalsAndDeliveryFailuresToExitOne(t *testing.T) {
 			return nil, refused
 		}},
 		"short write": {shortWriter{5}, func(_ context.Context, cmd recovery.InspectCommand) (*recovery.InspectResult, error) {
-			return nil, cmd.Visit(store.EmptyRecoveryInspection{})
+			return nil, cmd.Visit(domainrecovery.EmptyRecoveryInspection{})
 		}},
 		"expired": {&bytes.Buffer{}, func(context.Context, recovery.InspectCommand) (*recovery.InspectResult, error) {
 			return &recovery.InspectResult{}, nil

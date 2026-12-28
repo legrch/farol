@@ -7,7 +7,6 @@ import (
 	"io"
 	"reflect"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 	"github.com/legrch/farol/pkg/ipc"
 )
@@ -17,11 +16,11 @@ import (
 // compiling when the two differ.
 type intentRecord struct {
 	Profile             recovery.RecoveryProfile
-	Selection           store.EmptyRecoverySelection
+	Selection           recovery.EmptyRecoverySelection
 	OwnerID, ComputerID string
 	AccessDigest        [32]byte
 	Mutations           []recovery.ComputerSettledRecord
-	Interrupted         *store.InterruptedRecovery         `json:",omitempty"`
+	Interrupted         *recovery.InterruptedRecovery      `json:",omitempty"`
 	UnacknowledgedDev   bool                               `json:",omitempty"`
 	InstalledEmpty      bool                               `json:",omitempty"`
 	InstalledPreserved  bool                               `json:",omitempty"`
@@ -32,14 +31,14 @@ type intentRecord struct {
 
 // EncodeIntent writes the canonical bytes of one empty recovery selection, as
 // the pending intent stores them and its prepared inspection pins them.
-func EncodeIntent(in store.EmptyRecoveryInput) ([]byte, error) {
+func EncodeIntent(in recovery.EmptyRecoveryInput) ([]byte, error) {
 	return json.Marshal(intentRecord(in))
 }
 
 // PendingMatches reports whether raw is the exact pending intent of the
 // prepared selection: its pinned digest, canonical field spellings, a strict
 // single value, and the canonical encoding of the selected original input.
-func PendingMatches(raw []byte, in store.PreparedEmptyInput) bool {
+func PendingMatches(raw []byte, in recovery.PreparedEmptyInput) bool {
 	if len(raw) < 2 || len(raw) > 65536 || sha256.Sum256(raw) != in.PendingSHA || ipc.ValidateJSON(raw) != nil || !ipc.CanonicalFields(raw, reflect.TypeFor[intentRecord]()) {
 		return false
 	}

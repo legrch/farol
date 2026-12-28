@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/recovery"
 	domainrecovery "github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 	"github.com/legrch/farol/pkg/limit"
@@ -46,7 +45,7 @@ type summary struct {
 	RecoveryAuthorized bool       `json:"recoveryAuthorized"`
 }
 
-func project(buildID, profileID string, v store.EmptyRecoveryInspection) summary {
+func project(buildID, profileID string, v domainrecovery.EmptyRecoveryInspection) summary {
 	observed := summary{Schema: "farol-empty-recovery-inspection/1", BuildID: buildID, ProfileID: profileID, Scope: v.Plan.Selection.Current.BackendGeneration, Head: hex.EncodeToString(v.Plan.Selection.HeadDigest[:]), Lifecycle: hex.EncodeToString(v.Plan.Selection.LifecycleDigest[:]), Access: hex.EncodeToString(v.Access.Digest[:]), Steps: v.HandoffSteps}
 	if v.InterruptedRetained != nil {
 		for _, r := range v.InterruptedRetained.Retained {
@@ -80,14 +79,14 @@ func RunInspect(d Dependencies, args []string, in io.Reader, out, diagnostics io
 		return 2
 	}
 	raw, err := limit.Read(in, 65536)
-	var selection store.EmptyRecoveryInput
+	var selection domainrecovery.EmptyRecoveryInput
 	if err != nil || !decode(raw, &selection) || !selected(selection) {
 		return 2
 	}
 	selection.Profile = domainrecovery.RecoveryProfile(binding)
 	ctx, cancel := context.WithDeadline(context.Background(), d.Now().Add(Timeout))
 	defer cancel()
-	_, err = d.Inspect(ctx, recovery.InspectCommand{Input: selection, Visit: func(v store.EmptyRecoveryInspection) error {
+	_, err = d.Inspect(ctx, recovery.InspectCommand{Input: selection, Visit: func(v domainrecovery.EmptyRecoveryInspection) error {
 		return line(out, project(d.BuildID, binding.ProfileID, v))
 	}})
 	if err != nil || ctx.Err() != nil {

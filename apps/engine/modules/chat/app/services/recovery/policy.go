@@ -5,9 +5,9 @@ package recovery
 import (
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	domainjournal "github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
+	domainrecovery "github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 )
 
 type Code string
@@ -39,7 +39,7 @@ func operation(s string) bool {
 // process absence, enclosing profile lease, Computer settlement and durable
 // preservation are still required before an effect. Historical terminal/ACK
 // fields do not establish the closure of the consumed successor.
-func Select(s store.EmptyRecoverySelection, o capability.EmptyRecoveryObservation, validator capability.EmptyRecoveryRecordValidator) (*store.EmptyRecoveryPlan, error) {
+func Select(s domainrecovery.EmptyRecoverySelection, o capability.EmptyRecoveryObservation, validator capability.EmptyRecoveryRecordValidator) (*domainrecovery.EmptyRecoveryPlan, error) {
 	b := s.Current
 	if !operation(s.OperationID) || !opaque.Valid(b.ProfileID) || !opaque.Valid(b.BackendGeneration) || !opaque.Valid(b.BuildID) || !opaque.Valid(b.HostLifetimeID) || !opaque.Valid(b.ChildLaunchID) || !b.ParentRoot.Valid() || !b.ChatRoot.Valid() || b.ParentRoot == b.ChatRoot || b.ParentRoot.Device != b.ChatRoot.Device || b.ParentRoot.OwnerUID != b.ChatRoot.OwnerUID || s.HeadDigest == ([32]byte{}) || s.LifecycleDigest == ([32]byte{}) || !opaque.Valid(s.BuildID) || !opaque.Valid(s.HostLifetimeID) || !opaque.Valid(s.ChildLaunchID) || s.HostLifetimeID == b.HostLifetimeID || s.ChildLaunchID == b.ChildLaunchID || s.Next.ProfileID != b.ProfileID || !opaque.Valid(s.Next.BackendGeneration) || s.Next.BackendGeneration == b.BackendGeneration {
 		return nil, Refused
@@ -60,7 +60,7 @@ func Select(s store.EmptyRecoverySelection, o capability.EmptyRecoveryObservatio
 		}
 		seen[generation] = true
 	}
-	return &store.EmptyRecoveryPlan{Selection: s, ArchiveName: "chat-retired-" + s.OperationID}, nil
+	return &domainrecovery.EmptyRecoveryPlan{Selection: s, ArchiveName: "chat-retired-" + s.OperationID}, nil
 }
 
 // Planner lends Select to another recovery as its port.
@@ -69,7 +69,7 @@ type Planner struct{}
 var _ capability.EmptyRecoveryPlanner = Planner{}
 
 // Select applies the package's Select unchanged.
-func (Planner) Select(s store.EmptyRecoverySelection, o capability.EmptyRecoveryObservation, validator capability.EmptyRecoveryRecordValidator) (*store.EmptyRecoveryPlan, error) {
+func (Planner) Select(s domainrecovery.EmptyRecoverySelection, o capability.EmptyRecoveryObservation, validator capability.EmptyRecoveryRecordValidator) (*domainrecovery.EmptyRecoveryPlan, error) {
 	return Select(s, o, validator)
 }
 

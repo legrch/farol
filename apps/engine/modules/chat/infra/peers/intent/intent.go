@@ -11,7 +11,6 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
-	domainread "github.com/legrch/farol/apps/engine/modules/chat/domain/read"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	computer "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/intent"
 	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
@@ -97,7 +96,7 @@ func (p *Peer) Approve(ctx context.Context, operation string, receipt peer.ReadR
 	return err
 }
 
-func (p *Peer) Resolve(ctx context.Context, operation string, receipt peer.ReadReceipt, digest [32]byte, choose func(string) (domainread.Capture, error)) (domainread.Capture, error) {
+func (p *Peer) Resolve(ctx context.Context, operation string, receipt peer.ReadReceipt, digest [32]byte, choose func(string) (selection.Capture, error)) (selection.Capture, error) {
 	out, err := p.computer.Resolve(ctx, computer.ResolveRequest{OperationID: operation, Receipt: computer.Receipt(receipt), Digest: digest,
 		Select: func(account string) (*computer.Capture, error) {
 			chosen, err := choose(account)
@@ -108,12 +107,12 @@ func (p *Peer) Resolve(ctx context.Context, operation string, receipt peer.ReadR
 			return &capture, nil
 		}})
 	if err != nil {
-		return domainread.Capture{}, err
+		return selection.Capture{}, err
 	}
 	return taken(out.Capture), nil
 }
 
-func (p *Peer) Promote(ctx context.Context, operation string, receipt peer.ReadReceipt, capture domainread.Capture, prompt string) (peer.ReadTurn, bool, error) {
+func (p *Peer) Promote(ctx context.Context, operation string, receipt peer.ReadReceipt, capture selection.Capture, prompt string) (peer.ReadTurn, bool, error) {
 	out, err := p.computer.Promote(ctx, computer.PromoteRequest{OperationID: operation, Receipt: computer.Receipt(receipt), Capture: given(capture), Prompt: prompt})
 	if err != nil {
 		var refused *failure.Error
@@ -128,16 +127,16 @@ func (p *Peer) Withdraw(ctx context.Context, operation string, receipt peer.Read
 	return err
 }
 
-func given(c domainread.Capture) computer.Capture {
+func given(c selection.Capture) computer.Capture {
 	r := c.Resolution
 	return computer.Capture{Selection: computer.Selection(c.Selection), Required: computer.Controls(c.Required),
 		Resolution: computer.Resolution{RequestedAlias: r.RequestedAlias, RequestedExecutor: r.RequestedExecutor, RequestedEffort: r.RequestedEffort, RequestedMode: r.RequestedMode,
 			Resolved: computer.Selection(r.Resolved), ConfigSHA256: r.ConfigSHA256, TranslationID: r.TranslationID}}
 }
 
-func taken(c computer.Capture) domainread.Capture {
+func taken(c computer.Capture) selection.Capture {
 	r := c.Resolution
-	return domainread.Capture{Selection: selection.Selection(c.Selection), Required: selection.RequiredControls(c.Required),
+	return selection.Capture{Selection: selection.Selection(c.Selection), Required: selection.RequiredControls(c.Required),
 		Resolution: selection.ModelResolution{RequestedAlias: r.RequestedAlias, RequestedExecutor: r.RequestedExecutor, RequestedEffort: r.RequestedEffort, RequestedMode: r.RequestedMode,
 			Resolved: selection.Selection(r.Resolved), ConfigSHA256: r.ConfigSHA256, TranslationID: r.TranslationID}}
 }

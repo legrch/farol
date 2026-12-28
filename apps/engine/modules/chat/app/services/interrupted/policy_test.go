@@ -8,11 +8,11 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/recovery"
 	domainhandoff "github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
+	domainrecovery "github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 )
 
 type canonicalValidator struct{}
@@ -38,7 +38,7 @@ func fixture() (capability.InterruptedRetirementSelection, capability.Interrupte
 		panic(err)
 	}
 	h := sha256.Sum256(raw)
-	s := capability.InterruptedRetirementSelection{EmptyRecoverySelection: store.EmptyRecoverySelection{OperationID: "835a913b-bc20-42c6-bf56-9b83852cde3c", Current: b, HeadDigest: h, LifecycleDigest: d, Next: journal.Scope{ProfileID: b.ProfileID, BackendGeneration: "fresh"}, BuildID: "fresh-build", HostLifetimeID: "fresh-host", ChildLaunchID: "fresh-child"}, OriginalHandoffID: p.HandoffID, ExpectedACKDigest: h}
+	s := capability.InterruptedRetirementSelection{EmptyRecoverySelection: domainrecovery.EmptyRecoverySelection{OperationID: "835a913b-bc20-42c6-bf56-9b83852cde3c", Current: b, HeadDigest: h, LifecycleDigest: d, Next: journal.Scope{ProfileID: b.ProfileID, BackendGeneration: "fresh"}, BuildID: "fresh-build", HostLifetimeID: "fresh-host", ChildLaunchID: "fresh-child"}, OriginalHandoffID: p.HandoffID, ExpectedACKDigest: h}
 	o := capability.InterruptedRetirementObservation{EmptyRecoveryObservation: capability.EmptyRecoveryObservation{Head: domainhandoff.Head{Record: &r, Digest: h, EmptyRetirementChain: true}, Scope: scope, Root: chat, LifecycleDigest: d, Incarnations: []string{"7e8cad", b.BackendGeneration}, RetirementPresent: true, ResultsRoot: chat, ResultsStorageRoot: journal.Root{Device: 1, Inode: 4, OwnerUID: 501}}, Retirement: &w}
 	return s, o
 }

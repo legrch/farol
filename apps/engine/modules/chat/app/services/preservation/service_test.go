@@ -55,15 +55,15 @@ var (
 
 // input selects the consumed empty history the fakes observe: the planner
 // port selects its plan, so the fakes need no canonical handoff record.
-func input() store.PreservedRecoveryInput {
-	return store.PreservedRecoveryInput{
+func input() recovery.PreservedRecoveryInput {
+	return recovery.PreservedRecoveryInput{
 		Profile:      profile,
 		OwnerID:      "owner",
 		ComputerID:   "computer",
 		AccessDigest: [32]byte{9},
-		Selection: store.PreservedRecoverySelection{
+		Selection: recovery.PreservedRecoverySelection{
 			OperationID:    "0123abcd-4567-89ab-cdef-0123456789ab",
-			Current:        store.PreservedRecoveryBinding{Scope: scope, ParentRoot: parentID, ChatRoot: chatID},
+			Current:        recovery.PreservedRecoveryBinding{Scope: scope, ParentRoot: parentID, ChatRoot: chatID},
 			Next:           domainjournal.Scope{ProfileID: "p1", BackendGeneration: "next"},
 			BuildID:        "build",
 			HostLifetimeID: "host",
@@ -74,7 +74,7 @@ func input() store.PreservedRecoveryInput {
 }
 
 // observed is input with its digests zero, as an observation selects it.
-func observed() store.PreservedRecoveryInput {
+func observed() recovery.PreservedRecoveryInput {
 	in := input()
 	in.Selection.HandoffDigest, in.Selection.LifecycleDigest, in.Selection.ResultsDigest = [32]byte{}, [32]byte{}, [32]byte{}
 	return in
@@ -208,7 +208,7 @@ func (h *harness) Inspect(_ context.Context, chat recovery.RecoveryRoot) (*recov
 }
 
 // Archive.
-func (h *harness) Preserve(_ context.Context, in store.PreservedRecoveryInput, v store.PreservedRecoveryInspection, rechecks store.PreservedRechecks) (*store.RecoveryPreservation, error) {
+func (h *harness) Preserve(_ context.Context, in recovery.PreservedRecoveryInput, v recovery.PreservedRecoveryInspection, rechecks store.PreservedRechecks) (*store.RecoveryPreservation, error) {
 	if !reflect.DeepEqual(in, input()) || v.Plan.Selection != in.Selection {
 		return nil, errors.New("preserve input")
 	}
@@ -310,11 +310,11 @@ func (o owner) Acknowledge(_ context.Context, a handoff.ACK) ([32]byte, error) {
 }
 
 // Planner and record rules.
-func (h *harness) Select(s store.EmptyRecoverySelection, o capability.EmptyRecoveryObservation, _ capability.EmptyRecoveryRecordValidator) (*store.EmptyRecoveryPlan, error) {
+func (h *harness) Select(s recovery.EmptyRecoverySelection, o capability.EmptyRecoveryObservation, _ capability.EmptyRecoveryRecordValidator) (*recovery.EmptyRecoveryPlan, error) {
 	if s.HeadDigest != digests[0] || s.LifecycleDigest != digests[1] || o.Scope != scope || o.Root != chatID {
 		return nil, errors.New("plan input")
 	}
-	return &store.EmptyRecoveryPlan{ArchiveName: "chat-retired-x"}, h.record("plan")
+	return &recovery.EmptyRecoveryPlan{ArchiveName: "chat-retired-x"}, h.record("plan")
 }
 func (h *harness) Validate(handoff.Record) error { return nil }
 
@@ -393,7 +393,7 @@ func requireEvents(t *testing.T, h *harness, want []string) {
 // never qualified, inspected or archived.
 func TestEveryOperationRefusesAProfileOutsideTheDevNamespace(t *testing.T) {
 	refusing := true
-	visit := func(store.PreservedRecoveryInspection) error {
+	visit := func(recovery.PreservedRecoveryInspection) error {
 		if refusing {
 			t.Fatal("a refused root reached the visitor")
 		}
@@ -405,23 +405,23 @@ func TestEveryOperationRefusesAProfileOutsideTheDevNamespace(t *testing.T) {
 		}
 		return p, nil
 	}
-	operations := map[string]func(*Service, store.PreservedRecoveryInput) error{
-		"inspect": func(s *Service, in store.PreservedRecoveryInput) error {
+	operations := map[string]func(*Service, recovery.PreservedRecoveryInput) error{
+		"inspect": func(s *Service, in recovery.PreservedRecoveryInput) error {
 			_, err := s.Inspect(bounded(t), InspectQuery{Input: in, Visit: visit})
 			return err
 		},
-		"observe": func(s *Service, in store.PreservedRecoveryInput) error {
+		"observe": func(s *Service, in recovery.PreservedRecoveryInput) error {
 			in.Selection.HandoffDigest, in.Selection.LifecycleDigest, in.Selection.ResultsDigest = [32]byte{}, [32]byte{}, [32]byte{}
 			_, err := s.Observe(bounded(t), ObserveQuery{Input: in, Visit: visit})
 			return err
 		},
-		"discover": func(s *Service, in store.PreservedRecoveryInput) error {
+		"discover": func(s *Service, in recovery.PreservedRecoveryInput) error {
 			d := discovery()
 			d.Profile = in.Profile
 			_, err := s.Discover(bounded(t), DiscoverQuery{Input: d, Visit: visit})
 			return err
 		},
-		"preserve": func(s *Service, in store.PreservedRecoveryInput) error {
+		"preserve": func(s *Service, in recovery.PreservedRecoveryInput) error {
 			_, err := s.Preserve(bounded(t), PreserveCommand{Input: in, Host: host})
 			return err
 		},

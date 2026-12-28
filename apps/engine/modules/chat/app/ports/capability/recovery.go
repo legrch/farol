@@ -8,6 +8,7 @@ import (
 	domainhandoff "github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
+	domainrecovery "github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 )
 
 // EmptyRecoveryObservation is supplied only by bounded canonical inspectors
@@ -30,7 +31,7 @@ type EmptyRecoveryObservation struct {
 // ACK is known but whose terminal outcome remains unknown. It grants no retry,
 // terminal observation, restored owner or CleanRetirement proof.
 type InterruptedRetirementSelection struct {
-	store.EmptyRecoverySelection
+	domainrecovery.EmptyRecoverySelection
 	OriginalHandoffID string
 	ExpectedACKDigest [32]byte
 }
@@ -51,12 +52,12 @@ type RecoveryRetirement interface {
 
 // InterruptedRecoveryPlanner selects the plan of an interrupted retirement.
 type InterruptedRecoveryPlanner interface {
-	Select(InterruptedRetirementSelection, InterruptedRetirementObservation, EmptyRecoveryRecordValidator) (*store.EmptyRecoveryPlan, error)
+	Select(InterruptedRetirementSelection, InterruptedRetirementObservation, EmptyRecoveryRecordValidator) (*domainrecovery.EmptyRecoveryPlan, error)
 }
 
 // EmptyRecoveryPlanner selects the plan of a consumed empty Chat.
 type EmptyRecoveryPlanner interface {
-	Select(store.EmptyRecoverySelection, EmptyRecoveryObservation, EmptyRecoveryRecordValidator) (*store.EmptyRecoveryPlan, error)
+	Select(domainrecovery.EmptyRecoverySelection, EmptyRecoveryObservation, EmptyRecoveryRecordValidator) (*domainrecovery.EmptyRecoveryPlan, error)
 }
 
 // RecordedEmptyRetirement contains independently inspected lifecycle metadata.
@@ -70,8 +71,8 @@ type RecordedEmptyRetirement struct {
 // observations taken while its claims are held. It performs no effect.
 type ArchivePolicy interface {
 	// Select plans the preservation of nonempty history.
-	Select(store.PreservedRecoverySelection, store.PreservedRecoveryObservation) (*store.PreservedRecoveryPlan, error)
+	Select(domainrecovery.PreservedRecoverySelection, store.PreservedRecoveryObservation) (*domainrecovery.PreservedRecoveryPlan, error)
 	// SelectRetiredEmpty plans the preservation of an already retired empty
 	// Chat, whose native chain and lifecycle must agree.
-	SelectRetiredEmpty(store.PreservedRecoverySelection, store.PreservedRecoveryObservation, *domainhandoff.Head, *RecordedEmptyRetirement, EmptyRecoveryRecordValidator) (*store.PreservedRecoveryPlan, error)
+	SelectRetiredEmpty(domainrecovery.PreservedRecoverySelection, store.PreservedRecoveryObservation, *domainhandoff.Head, *RecordedEmptyRetirement, EmptyRecoveryRecordValidator) (*domainrecovery.PreservedRecoveryPlan, error)
 }

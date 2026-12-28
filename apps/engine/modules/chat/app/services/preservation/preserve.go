@@ -16,7 +16,7 @@ import (
 // handoff to the initiating host and returns the publication the host
 // acknowledged; only that exact publication is ever acknowledged.
 type PreserveCommand struct {
-	Input store.PreservedRecoveryInput
+	Input domainrecovery.PreservedRecoveryInput
 	Host  func(handoff.Publication) (handoff.Publication, error)
 }
 
@@ -45,7 +45,7 @@ func (s *Service) Preserve(ctx context.Context, cmd PreserveCommand) (*PreserveR
 	var preparationErr error
 	preservedSuccessfully := false
 	effectsStarted := false
-	err := s.retain(ctx, in, false, func(v store.PreservedRecoveryInspection, held *claims) (resultErr error) {
+	err := s.retain(ctx, in, false, func(v domainrecovery.PreservedRecoveryInspection, held *claims) (resultErr error) {
 		defer func() { preparationErr = resultErr; effectsStarted = held.effectsStarted }()
 		preserved, err := s.preserve(ctx, in, v, held)
 		if err != nil {
@@ -119,7 +119,7 @@ func (s *Service) Preserve(ctx context.Context, cmd PreserveCommand) (*PreserveR
 // Canonical nonempty and UNKNOWN data is already qualified by those claims;
 // the archive rechecks each of them and the original inventory around its
 // first effect.
-func (s *Service) preserve(ctx context.Context, in store.PreservedRecoveryInput, v store.PreservedRecoveryInspection, held *claims) (*store.RecoveryPreservation, error) {
+func (s *Service) preserve(ctx context.Context, in domainrecovery.PreservedRecoveryInput, v domainrecovery.PreservedRecoveryInspection, held *claims) (*store.RecoveryPreservation, error) {
 	if held == nil || held.preserved != nil {
 		return nil, handoff.Refused
 	}

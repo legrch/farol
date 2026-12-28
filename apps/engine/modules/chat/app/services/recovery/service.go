@@ -43,8 +43,8 @@ func New(deps Dependencies) *Service { return &Service{deps: deps} }
 // InspectCommand selects one read-only inspection. Visit runs inside every
 // held claim, between two complete rechecks.
 type InspectCommand struct {
-	Input store.EmptyRecoveryInput
-	Visit func(store.EmptyRecoveryInspection) error
+	Input recovery.EmptyRecoveryInput
+	Visit func(recovery.EmptyRecoveryInspection) error
 }
 
 // InspectResult reports a completed inspection; the observation went to Visit.
@@ -59,7 +59,7 @@ func (s *Service) Inspect(ctx context.Context, cmd InspectCommand) (*InspectResu
 	if cmd.Visit == nil {
 		return nil, Refused
 	}
-	if err := s.withClaims(ctx, cmd.Input, func(v store.EmptyRecoveryInspection, _ *claims) error { return cmd.Visit(v) }); err != nil {
+	if err := s.withClaims(ctx, cmd.Input, func(v recovery.EmptyRecoveryInspection, _ *claims) error { return cmd.Visit(v) }); err != nil {
 		return nil, err
 	}
 	return &InspectResult{}, nil
@@ -74,13 +74,13 @@ type claims struct {
 	preserved *store.RecoveryPreservation
 }
 
-func (s *Service) admitted(in store.EmptyRecoveryInput) bool {
+func (s *Service) admitted(in recovery.EmptyRecoveryInput) bool {
 	root := in.Profile.Root
 	path := s.deps.Profiles.ValidPath(root)
 	return recovery.Admission{InstalledPreserved: in.InstalledPreserved, InstalledEmpty: in.InstalledEmpty, UnacknowledgedDev: in.UnacknowledgedDev, Interrupted: in.Interrupted != nil, ColdRestart: in.ColdRestartBeforeBootSession != "", Mutations: len(in.Mutations), Preserved: len(in.Preserved), DevRoot: path && recovery.DevRoot(root), InstalledRoot: path && recovery.InstalledRoot(root)}.Admitted()
 }
 
-func (s *Service) withClaims(ctx context.Context, in store.EmptyRecoveryInput, visit func(store.EmptyRecoveryInspection, *claims) error) (resultErr error) {
+func (s *Service) withClaims(ctx context.Context, in recovery.EmptyRecoveryInput, visit func(recovery.EmptyRecoveryInspection, *claims) error) (resultErr error) {
 	if !s.admitted(in) {
 		return Refused
 	}
@@ -141,7 +141,7 @@ func (s *Service) withClaims(ctx context.Context, in store.EmptyRecoveryInput, v
 				return Refused
 			}
 			observation := capability.EmptyRecoveryObservation{Head: *hv.Head, Scope: lv.Scope, Root: lv.Root, LifecycleDigest: lv.SnapshotDigest, Incarnations: lv.Incarnations, ResultsRoot: rv.Root, ResultsStorageRoot: rv.StorageRoot, ResultCount: rv.ResultCount, RetirementPresent: lv.Retirement != nil}
-			var plan *store.EmptyRecoveryPlan
+			var plan *recovery.EmptyRecoveryPlan
 			if in.Interrupted == nil {
 				plan, err = Select(in.Selection, observation, s.deps.Records)
 			} else {
@@ -175,7 +175,7 @@ func (s *Service) withClaims(ctx context.Context, in store.EmptyRecoveryInput, v
 			}
 			root := recovery.ComputerRoot{Path: computer.Path, Device: computer.Device, Inode: computer.Inode, OwnerUID: computer.OwnerUID}
 			selection := peer.ComputerSelection{OwnerID: in.OwnerID, ProfileID: in.Profile.ProfileID, ComputerID: in.ComputerID}
-			deliver := func(v store.EmptyRecoveryInspection) error {
+			deliver := func(v recovery.EmptyRecoveryInspection) error {
 				if err := verify(); err != nil {
 					return err
 				}
@@ -186,23 +186,23 @@ func (s *Service) withClaims(ctx context.Context, in store.EmptyRecoveryInput, v
 			if in.InstalledPreserved {
 				// A pinned before-boot session selects the machine-restart variant.
 				return computers.InspectPreserved(ctx, root, selection, in.Preserved, in.ColdRestartBeforeBootSession, func(retained recovery.ComputerPreservedInspection) error {
-					return deliver(store.EmptyRecoveryInspection{PreservedRetained: &retained})
+					return deliver(recovery.EmptyRecoveryInspection{PreservedRetained: &retained})
 				})
 			}
 			if in.InstalledEmpty {
 				return computers.InspectClosedEmpty(ctx, root, func(retained recovery.ComputerEmptyInspection) error {
-					return deliver(store.EmptyRecoveryInspection{EmptyRetained: &retained})
+					return deliver(recovery.EmptyRecoveryInspection{EmptyRetained: &retained})
 				})
 			}
 			// Explicit Dev recovery reuses the same exact known five-result guard.
 			// Ordinary exact-two Completed qualification is unchanged.
 			if in.Interrupted != nil || in.UnacknowledgedDev {
 				return computers.InspectInterrupted(ctx, root, selection, in.Mutations, func(retained recovery.ComputerInterruptedInspection) error {
-					return deliver(store.EmptyRecoveryInspection{InterruptedRetained: &retained})
+					return deliver(recovery.EmptyRecoveryInspection{InterruptedRetained: &retained})
 				})
 			}
 			return computers.InspectSettled(ctx, root, selection, in.Mutations, func(retained recovery.ComputerSettledInspection) error {
-				return deliver(store.EmptyRecoveryInspection{Retained: retained})
+				return deliver(recovery.EmptyRecoveryInspection{Retained: retained})
 			})
 		})
 	})

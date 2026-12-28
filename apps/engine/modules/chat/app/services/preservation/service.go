@@ -87,7 +87,7 @@ func (c *claims) verifyOriginal() error {
 // policies remain owned by their repositories. This observation supplies no
 // maintenance or process authority; the initiating native host must own those
 // separately.
-func (s *Service) retain(ctx context.Context, in store.PreservedRecoveryInput, discover bool, visit func(store.PreservedRecoveryInspection, *claims) error) (resultErr error) {
+func (s *Service) retain(ctx context.Context, in recovery.PreservedRecoveryInput, discover bool, visit func(recovery.PreservedRecoveryInspection, *claims) error) (resultErr error) {
 	if ctx == nil || visit == nil {
 		return recovery.Refused
 	}
@@ -207,7 +207,7 @@ func (s *Service) retain(ctx context.Context, in store.PreservedRecoveryInput, d
 			if err := verify(); err != nil {
 				return err
 			}
-			value := store.PreservedRecoveryInspection{Plan: *plan, Computer: computer, Chat: chat, Task: task, Access: access, Handoff: hv, Lifecycle: *lv, Results: rv}
+			value := recovery.PreservedRecoveryInspection{Plan: *plan, Computer: computer, Chat: chat, Task: task, Access: access, Handoff: hv, Lifecycle: *lv, Results: rv}
 			invoke := func() error {
 				if err := verify(); err != nil {
 					return err

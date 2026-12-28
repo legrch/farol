@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/preservation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
@@ -26,7 +25,7 @@ type preserved struct {
 	diagnostics string
 	host        handoff.Publication
 	hostErr     error
-	input       store.PreservedRecoveryInput
+	input       recovery.PreservedRecoveryInput
 	calls       int
 }
 

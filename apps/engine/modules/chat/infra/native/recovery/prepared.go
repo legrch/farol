@@ -12,7 +12,6 @@ import (
 	"path/filepath"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	recoverydomain "github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 	handoffrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/handoff"
@@ -23,7 +22,7 @@ import (
 
 // pending reads the prepared pending intent and requires it to be exactly the
 // selected original input, unchanged across the read.
-func pending(in store.PreparedEmptyInput) (value File, resultErr error) {
+func pending(in recoverydomain.PreparedEmptyInput) (value File, resultErr error) {
 	before, err := PendingFile(in.Original.Profile.Root)
 	if err != nil || before.SHA256 != in.PendingSHA {
 		return value, handoff.Refused
@@ -52,7 +51,7 @@ func pending(in store.PreparedEmptyInput) (value File, resultErr error) {
 
 // archived requires the original Chat archive to be the exact closed Chat it
 // was, with its exact handoff chain and only its original results claim.
-func archived(ctx context.Context, in store.PreparedEmptyInput, rules capability.HandoffRules) (map[string]File, error) {
+func archived(ctx context.Context, in recoverydomain.PreparedEmptyInput, rules capability.HandoffRules) (map[string]File, error) {
 	old := in.Original.Selection.Current.ChatRoot
 	archive := profile.Root{Path: filepath.Join(in.Original.Profile.Root, "chat-retired-"+in.Original.Selection.OperationID), ProfileID: in.Original.Profile.ProfileID, Device: old.Device, Inode: old.Inode, OwnerUID: old.OwnerUID, Mode: 0700}
 	if err := Directory(ctx, archive, kinds(recoverydomain.ChatNames(in.OriginalSteps))); err != nil {

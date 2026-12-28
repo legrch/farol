@@ -3,15 +3,14 @@ package preservation
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 )
 
 // InspectQuery selects one read-only inspection of the selected digests.
 // Visit runs inside every held claim, between two complete rechecks.
 type InspectQuery struct {
-	Input store.PreservedRecoveryInput
-	Visit func(store.PreservedRecoveryInspection) error
+	Input recovery.PreservedRecoveryInput
+	Visit func(recovery.PreservedRecoveryInspection) error
 }
 
 // InspectResult reports a completed inspection; the observation went to Visit.
@@ -23,7 +22,7 @@ func (s *Service) Inspect(ctx context.Context, q InspectQuery) (*InspectResult, 
 	if q.Visit == nil {
 		return nil, recovery.Refused
 	}
-	if err := s.retain(ctx, q.Input, false, func(v store.PreservedRecoveryInspection, _ *claims) error { return q.Visit(v) }); err != nil {
+	if err := s.retain(ctx, q.Input, false, func(v recovery.PreservedRecoveryInspection, _ *claims) error { return q.Visit(v) }); err != nil {
 		return nil, err
 	}
 	return &InspectResult{}, nil

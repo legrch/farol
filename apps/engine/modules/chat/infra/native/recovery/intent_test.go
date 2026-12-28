@@ -5,17 +5,16 @@ import (
 	"crypto/sha256"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 )
 
 func TestPendingMatchesOnlyTheExactCanonicalIntent(t *testing.T) {
-	original := store.EmptyRecoveryInput{Profile: recovery.RecoveryProfile{ProfileID: "p1", Root: "/p", Device: 1, Inode: 2}, OwnerID: "owner", Interrupted: &store.InterruptedRecovery{OriginalHandoffID: "h"}}
+	original := recovery.EmptyRecoveryInput{Profile: recovery.RecoveryProfile{ProfileID: "p1", Root: "/p", Device: 1, Inode: 2}, OwnerID: "owner", Interrupted: &recovery.InterruptedRecovery{OriginalHandoffID: "h"}}
 	raw, err := EncodeIntent(original)
 	if err != nil {
 		t.Fatal(err)
 	}
-	in := store.PreparedEmptyInput{Original: original, PendingSHA: sha256.Sum256(raw)}
+	in := recovery.PreparedEmptyInput{Original: original, PendingSHA: sha256.Sum256(raw)}
 	if !PendingMatches(raw, in) {
 		t.Fatal("exact intent refused")
 	}
@@ -54,21 +53,21 @@ func TestIntentBytesAreStable(t *testing.T) {
 	digest := [32]byte{1, 2, 3}
 	for _, input := range []struct {
 		name  string
-		value store.EmptyRecoveryInput
+		value recovery.EmptyRecoveryInput
 		want  string
 	}{
-		{"empty-settled", store.EmptyRecoveryInput{OwnerID: "owner", ComputerID: "computer", AccessDigest: digest, Mutations: []recovery.ComputerSettledRecord{{Key: "settled", SHA256: "sha", Binding: binding}}},
+		{"empty-settled", recovery.EmptyRecoveryInput{OwnerID: "owner", ComputerID: "computer", AccessDigest: digest, Mutations: []recovery.ComputerSettledRecord{{Key: "settled", SHA256: "sha", Binding: binding}}},
 			`{"Profile":{"ProfileID":"","Root":"","Device":0,"Inode":0},"Selection":{"OperationID":"","Current":{"ProfileID":"","BackendGeneration":"","BuildID":"","HostLifetimeID":"","ChildLaunchID":"","ParentRoot":{"Device":0,"Inode":0,"OwnerUID":0},"ChatRoot":{"Device":0,"Inode":0,"OwnerUID":0}},"HeadDigest":` + zeroDigestJSON + `,"LifecycleDigest":` + zeroDigestJSON + `,"Next":{"ProfileID":"","BackendGeneration":""},"BuildID":"","HostLifetimeID":"","ChildLaunchID":""},"OwnerID":"owner","ComputerID":"computer","AccessDigest":` + digestJSON + `,"Mutations":[{"Key":"settled","SHA256":"sha","Binding":` + bindingJSON + `}]}`},
-		{"empty-preserved", store.EmptyRecoveryInput{InstalledPreserved: true, Preserved: []recovery.ComputerPreservedRecord{{Key: "chunk", SHA256: "sha", OutputParent: "parent", Identity: identity}, {Key: "result", SHA256: "sha", Identity: identity}}},
+		{"empty-preserved", recovery.EmptyRecoveryInput{InstalledPreserved: true, Preserved: []recovery.ComputerPreservedRecord{{Key: "chunk", SHA256: "sha", OutputParent: "parent", Identity: identity}, {Key: "result", SHA256: "sha", Identity: identity}}},
 			`{"Profile":{"ProfileID":"","Root":"","Device":0,"Inode":0},"Selection":{"OperationID":"","Current":{"ProfileID":"","BackendGeneration":"","BuildID":"","HostLifetimeID":"","ChildLaunchID":"","ParentRoot":{"Device":0,"Inode":0,"OwnerUID":0},"ChatRoot":{"Device":0,"Inode":0,"OwnerUID":0}},"HeadDigest":` + zeroDigestJSON + `,"LifecycleDigest":` + zeroDigestJSON + `,"Next":{"ProfileID":"","BackendGeneration":""},"BuildID":"","HostLifetimeID":"","ChildLaunchID":""},"OwnerID":"","ComputerID":"","AccessDigest":` + zeroDigestJSON + `,"Mutations":null,"InstalledPreserved":true,"Preserved":[{"Key":"chunk","SHA256":"sha","OutputParent":"parent","Identity":` + identityJSON + `},{"Key":"result","SHA256":"sha","Identity":` + identityJSON + `}]}`},
-		{"optional", store.EmptyRecoveryInput{Interrupted: &store.InterruptedRecovery{OriginalHandoffID: "handoff", ExpectedACKDigest: [32]byte{4}}, UnacknowledgedDev: true, InstalledEmpty: true, ColdRestartBeforeBootSession: "boot-session"},
+		{"optional", recovery.EmptyRecoveryInput{Interrupted: &recovery.InterruptedRecovery{OriginalHandoffID: "handoff", ExpectedACKDigest: [32]byte{4}}, UnacknowledgedDev: true, InstalledEmpty: true, ColdRestartBeforeBootSession: "boot-session"},
 			`{"Profile":{"ProfileID":"","Root":"","Device":0,"Inode":0},"Selection":{"OperationID":"","Current":{"ProfileID":"","BackendGeneration":"","BuildID":"","HostLifetimeID":"","ChildLaunchID":"","ParentRoot":{"Device":0,"Inode":0,"OwnerUID":0},"ChatRoot":{"Device":0,"Inode":0,"OwnerUID":0}},"HeadDigest":` + zeroDigestJSON + `,"LifecycleDigest":` + zeroDigestJSON + `,"Next":{"ProfileID":"","BackendGeneration":""},"BuildID":"","HostLifetimeID":"","ChildLaunchID":""},"OwnerID":"","ComputerID":"","AccessDigest":` + zeroDigestJSON + `,"Mutations":null,"Interrupted":{"OriginalHandoffID":"handoff","ExpectedACKDigest":[4,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},"UnacknowledgedDev":true,"InstalledEmpty":true,"ColdRestartBeforeBootSession":"boot-session"}`},
 	} {
 		raw, err := EncodeIntent(input.value)
 		if err != nil || string(raw) != input.want {
 			t.Errorf("%s bytes changed: %v\n got %s\nwant %s", input.name, err, raw, input.want)
 		}
-		if !PendingMatches([]byte(input.want), store.PreparedEmptyInput{Original: input.value, PendingSHA: sha256.Sum256([]byte(input.want))}) {
+		if !PendingMatches([]byte(input.want), recovery.PreparedEmptyInput{Original: input.value, PendingSHA: sha256.Sum256([]byte(input.want))}) {
 			t.Errorf("%s: the stored intent no longer matches its selection", input.name)
 		}
 	}

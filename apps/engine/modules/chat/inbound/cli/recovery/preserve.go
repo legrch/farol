@@ -8,7 +8,6 @@ import (
 	"io"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/preservation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
@@ -80,7 +79,7 @@ func RunPreserve(d Dependencies, args []string, in io.Reader, out, diagnostics i
 	if ctx.Err() != nil {
 		return 1
 	}
-	var selected store.PreservedRecoveryInput
+	var selected recovery.PreservedRecoveryInput
 	if err != nil || len(raw) > 65537 || !decode(raw, &selected) || selected.Profile != (recovery.RecoveryProfile{}) {
 		return 2
 	}

@@ -6,7 +6,6 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
@@ -18,7 +17,7 @@ import (
 // InspectPreparedCommand selects one prepared recovery. Visit runs inside
 // every held claim, between two complete rechecks.
 type InspectPreparedCommand struct {
-	Input store.PreparedEmptyInput
+	Input recovery.PreparedEmptyInput
 	Visit func(recovery.PreparedEmptyInspection) error
 }
 
@@ -26,27 +25,9 @@ type InspectPreparedCommand struct {
 // to Visit.
 type InspectPreparedResult struct{}
 
-// ValidPrepared applies the prepared selection's spelling rules before any IO:
-// a canonical operation identifier, wire identifiers, a valid profile, the
-// pinned intent and steps, two selected mutations, and a successor that is
-// not the original.
-func ValidPrepared(in store.PreparedEmptyInput, validID func(string) bool, profiles client.RecoveryProfiles) bool {
-	o, s := in.Original, in.Original.Selection
-	b := s.Current
-	if !recovery.OperationID(s.OperationID) {
-		return false
-	}
-	for _, id := range []string{o.OwnerID, o.ComputerID, b.ProfileID, b.BackendGeneration, b.BuildID, b.HostLifetimeID, b.ChildLaunchID, s.Next.ProfileID, s.Next.BackendGeneration, s.BuildID, s.HostLifetimeID, s.ChildLaunchID} {
-		if !validID(id) {
-			return false
-		}
-	}
-	return profiles.Valid(o.Profile) && in.PendingSHA != ([32]byte{}) && in.OriginalSteps >= 1 && in.OriginalSteps <= 1024 && len(o.Mutations) == 2 && o.AccessDigest != ([32]byte{}) && s.HeadDigest != ([32]byte{}) && s.LifecycleDigest != ([32]byte{}) && b.ProfileID == o.Profile.ProfileID && b.ParentRoot.Device == o.Profile.Device && b.ParentRoot.Inode == o.Profile.Inode && b.ChatRoot.Device == b.ParentRoot.Device && b.ChatRoot.Inode != 0 && b.ChatRoot != b.ParentRoot && b.ChatRoot.OwnerUID == b.ParentRoot.OwnerUID && s.Next.ProfileID == b.ProfileID && s.Next.BackendGeneration != b.BackendGeneration && s.HostLifetimeID != b.HostLifetimeID && s.ChildLaunchID != b.ChildLaunchID
-}
-
 // PreparedObservation checks the new Chat against the prepared selection and
 // projects the private diagnostic. observer is the inspecting build.
-func PreparedObservation(in store.PreparedEmptyInput, chat recovery.RecoveryRoot, head *handoff.Head, life *recovery.LifecycleInspection, result repo.RecoveryResultsObservation, files map[string]store.RecoveryFile, records capability.EmptyRecoveryRecordValidator, digests store.PreparedDigests, observer string) (recovery.PreparedEmptyInspection, error) {
+func PreparedObservation(in recovery.PreparedEmptyInput, chat recovery.RecoveryRoot, head *handoff.Head, life *recovery.LifecycleInspection, result repo.RecoveryResultsObservation, files map[string]store.RecoveryFile, records capability.EmptyRecoveryRecordValidator, digests store.PreparedDigests, observer string) (recovery.PreparedEmptyInspection, error) {
 	s := in.Original.Selection
 	root := domainjournal.Root{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}
 	expected := handoff.Binding{ProfileID: in.Original.Profile.ProfileID, BackendGeneration: s.Next.BackendGeneration, BuildID: s.BuildID, HostLifetimeID: s.HostLifetimeID, ChildLaunchID: s.ChildLaunchID, ParentRoot: s.Current.ParentRoot, ChatRoot: root}
@@ -94,8 +75,8 @@ func (s *Service) InspectPrepared(ctx context.Context, cmd InspectPreparedComman
 	return &InspectPreparedResult{}, nil
 }
 
-func (s *Service) inspectPrepared(ctx context.Context, in store.PreparedEmptyInput, visit func(recovery.PreparedEmptyInspection) error) (resultErr error) {
-	if ctx == nil || ctx.Err() != nil || visit == nil || !ValidPrepared(in, s.deps.ValidID, s.deps.Profiles) {
+func (s *Service) inspectPrepared(ctx context.Context, in recovery.PreparedEmptyInput, visit func(recovery.PreparedEmptyInspection) error) (resultErr error) {
+	if ctx == nil || ctx.Err() != nil || visit == nil || !recovery.PreparedNamed(in, s.deps.ValidID) || !recovery.PreparedPinned(in, s.deps.Profiles.Valid(in.Original.Profile)) {
 		return handoff.Refused
 	}
 	in.Original.Mutations = append([]recovery.ComputerSettledRecord(nil), in.Original.Mutations...)

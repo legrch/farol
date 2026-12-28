@@ -278,7 +278,7 @@ func preservedNamespaces(ctx context.Context, computer, chat, task profile.Root,
 // reuses the original bounded physical archive inventory and permanent intent
 // name; both maintenance paths exclude each other and any unknown attempt. It
 // runs only under trusted closed-host maintenance, never as an RPC.
-func preserveNonempty(ctx context.Context, in store.PreservedRecoveryInput, v store.PreservedRecoveryInspection, rechecks store.PreservedRechecks) (_ *Preservation, resultErr error) {
+func preserveNonempty(ctx context.Context, in recoverydomain.PreservedRecoveryInput, v recoverydomain.PreservedRecoveryInspection, rechecks store.PreservedRechecks) (_ *Preservation, resultErr error) {
 	if ctx == nil || ctx.Err() != nil || rechecks.Handoff == nil || rechecks.Lifecycle == nil || rechecks.Results == nil || rechecks.Original == nil || rechecks.Started == nil || v.Plan.Selection != in.Selection || rechecks.Handoff() != nil || rechecks.Lifecycle() != nil || rechecks.Results() != nil {
 		return nil, handoff.Refused
 	}

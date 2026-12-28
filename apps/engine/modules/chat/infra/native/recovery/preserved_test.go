@@ -187,20 +187,20 @@ func TestPreserveNonemptyRefusesBeforeAnyEffect(t *testing.T) {
 	started := false
 	start := func() { started = true }
 	rechecks := store.PreservedRechecks{Handoff: ok, Lifecycle: ok, Results: ok, Original: ok, Started: start}
-	in := store.PreservedRecoveryInput{Profile: recovery.RecoveryProfile{ProfileID: "p1", Root: filepath.Join(t.TempDir(), "absent")}, Selection: store.PreservedRecoverySelection{OperationID: operation}}
-	v := store.PreservedRecoveryInspection{Plan: store.PreservedRecoveryPlan{Selection: in.Selection}}
+	in := recovery.PreservedRecoveryInput{Profile: recovery.RecoveryProfile{ProfileID: "p1", Root: filepath.Join(t.TempDir(), "absent")}, Selection: recovery.PreservedRecoverySelection{OperationID: operation}}
+	v := recovery.PreservedRecoveryInspection{Plan: recovery.PreservedRecoveryPlan{Selection: in.Selection}}
 	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()
 	changed := errors.New("changed")
 	for name, c := range map[string]struct {
 		ctx      context.Context
-		v        store.PreservedRecoveryInspection
+		v        recovery.PreservedRecoveryInspection
 		rechecks store.PreservedRechecks
 	}{
 		"cancelled":         {cancelled, v, rechecks},
 		"no rechecks":       {context.Background(), v, store.PreservedRechecks{}},
 		"no start":          {context.Background(), v, store.PreservedRechecks{Handoff: ok, Lifecycle: ok, Results: ok, Original: ok}},
-		"other selection":   {context.Background(), store.PreservedRecoveryInspection{}, rechecks},
+		"other selection":   {context.Background(), recovery.PreservedRecoveryInspection{}, rechecks},
 		"handoff changed":   {context.Background(), v, store.PreservedRechecks{Handoff: func() error { return changed }, Lifecycle: ok, Results: ok, Original: ok, Started: start}},
 		"lifecycle changed": {context.Background(), v, store.PreservedRechecks{Handoff: ok, Lifecycle: func() error { return changed }, Results: ok, Original: ok, Started: start}},
 		"results changed":   {context.Background(), v, store.PreservedRechecks{Handoff: ok, Lifecycle: ok, Results: func() error { return changed }, Original: ok, Started: start}},

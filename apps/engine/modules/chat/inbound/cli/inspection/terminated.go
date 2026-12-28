@@ -7,7 +7,6 @@ import (
 	"io"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/inspection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 	"github.com/legrch/farol/pkg/ipc"
@@ -90,7 +89,7 @@ func RunTerminated(d Dependencies, args []string, in io.Reader, out io.Writer, d
 		return 2
 	}
 	raw, err := limit.Read(in, 65536)
-	var selected store.TerminatedProfileInput
+	var selected recovery.TerminatedProfileInput
 	if err != nil || !ipc.Decode(raw, &selected) || selected.Profile != (recovery.RecoveryProfile{}) {
 		fmt.Fprintln(diagnostics, "TERMINATED_PROFILE_INSPECTION_INPUT_INVALID")
 		return 2

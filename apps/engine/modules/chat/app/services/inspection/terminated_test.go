@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
@@ -15,12 +14,12 @@ import (
 // terminatedFixture is a validated-shape selection and its joinable
 // observations, with an earlier consumed lifetime when ancestor is set. These
 // are metadata values, not native storage or live origin evidence.
-func terminatedFixture(ancestor bool) (store.TerminatedProfileInput, *harness) {
+func terminatedFixture(ancestor bool) (recovery.TerminatedProfileInput, *harness) {
 	parent := journal.Root{Device: 11, Inode: 12, OwnerUID: 20}
 	root := journal.Root{Device: 11, Inode: 13, OwnerUID: 20}
 	b := handoff.Binding{ProfileID: profile.ProfileID, BackendGeneration: "current", BuildID: "build", HostLifetimeID: "host", ChildLaunchID: "child", ParentRoot: parent, ChatRoot: root}
 	p := handoff.Publication{Binding: b, HandoffID: "original", ReceiptDigest: [32]byte{3}}
-	in := store.TerminatedProfileInput{Profile: profile, Publication: p, KnownACKDigest: [32]byte{4}, OwnerID: "owner", ComputerID: "computer", AccessDigest: [32]byte{5}, Mutations: make([]recovery.ComputerSettledRecord, 2)}
+	in := recovery.TerminatedProfileInput{Profile: profile, Publication: p, KnownACKDigest: [32]byte{4}, OwnerID: "owner", ComputerID: "computer", AccessDigest: [32]byte{5}, Mutations: make([]recovery.ComputerSettledRecord, 2)}
 	w := journal.RetirementWrite{Scope: journal.Scope{ProfileID: profile.ProfileID, BackendGeneration: b.BackendGeneration}, Root: root, Revision: 1, Turns: []journal.RetirementTurn{}}
 	zero := 0
 	record := handoff.Record{Version: 1, Stage: handoff.Terminated, Origin: handoff.LiveOwner, Publication: p,

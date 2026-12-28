@@ -6,9 +6,9 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
@@ -16,7 +16,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 )
 
-func preparedInput() store.PreparedEmptyInput {
+func preparedInput() recovery.PreparedEmptyInput {
 	in := input()
 	in.Interrupted = nil
 	in.AccessDigest = [32]byte{1}
@@ -25,50 +25,26 @@ func preparedInput() store.PreparedEmptyInput {
 	s.HeadDigest, s.LifecycleDigest = [32]byte{2}, [32]byte{3}
 	s.Current.BackendGeneration, s.Current.BuildID, s.Current.HostLifetimeID, s.Current.ChildLaunchID = "current", "build0", "host1", "child1"
 	s.HostLifetimeID, s.ChildLaunchID = "host2", "child2"
-	return store.PreparedEmptyInput{Original: in, PendingSHA: [32]byte{4}, OriginalSteps: 1}
+	return recovery.PreparedEmptyInput{Original: in, PendingSHA: [32]byte{4}, OriginalSteps: 1}
 }
 
-type profiles struct{ valid bool }
-
-func (p profiles) Valid(recovery.RecoveryProfile) bool { return p.valid }
-func (profiles) ValidPath(string) bool                 { return true }
-func (profiles) Qualify(recovery.RecoveryProfile) (client.QualifiedRecoveryProfile, error) {
-	return nil, errors.New("not qualified here")
+type counted struct {
+	client.RecoveryProfiles
+	asked int
 }
 
-func TestValidPrepared(t *testing.T) {
-	validID := func(id string) bool { return id != "" }
-	if !ValidPrepared(preparedInput(), validID, profiles{true}) {
-		t.Fatal("valid selection refused")
-	}
-	if ValidPrepared(preparedInput(), validID, profiles{false}) {
-		t.Fatal("invalid profile accepted")
-	}
-	for name, edit := range map[string]func(*store.PreparedEmptyInput){
-		"operation":         func(in *store.PreparedEmptyInput) { in.Original.Selection.OperationID = "not-a-uuid" },
-		"owner":             func(in *store.PreparedEmptyInput) { in.Original.OwnerID = "" },
-		"current build":     func(in *store.PreparedEmptyInput) { in.Original.Selection.Current.BuildID = "" },
-		"pending":           func(in *store.PreparedEmptyInput) { in.PendingSHA = [32]byte{} },
-		"no steps":          func(in *store.PreparedEmptyInput) { in.OriginalSteps = 0 },
-		"too many steps":    func(in *store.PreparedEmptyInput) { in.OriginalSteps = 1025 },
-		"one mutation":      func(in *store.PreparedEmptyInput) { in.Original.Mutations = in.Original.Mutations[:1] },
-		"access":            func(in *store.PreparedEmptyInput) { in.Original.AccessDigest = [32]byte{} },
-		"head":              func(in *store.PreparedEmptyInput) { in.Original.Selection.HeadDigest = [32]byte{} },
-		"lifecycle":         func(in *store.PreparedEmptyInput) { in.Original.Selection.LifecycleDigest = [32]byte{} },
-		"other profile":     func(in *store.PreparedEmptyInput) { in.Original.Selection.Current.ProfileID = "p2" },
-		"other parent":      func(in *store.PreparedEmptyInput) { in.Original.Selection.Current.ParentRoot.Inode = 9 },
-		"other device":      func(in *store.PreparedEmptyInput) { in.Original.Selection.Current.ChatRoot.Device = 9 },
-		"chat is parent":    func(in *store.PreparedEmptyInput) { s := &in.Original.Selection.Current; s.ChatRoot = s.ParentRoot },
-		"other owner":       func(in *store.PreparedEmptyInput) { in.Original.Selection.Current.ChatRoot.OwnerUID = 0 },
-		"next profile":      func(in *store.PreparedEmptyInput) { in.Original.Selection.Next.ProfileID = "p2" },
-		"same generation":   func(in *store.PreparedEmptyInput) { in.Original.Selection.Next.BackendGeneration = "current" },
-		"same host":         func(in *store.PreparedEmptyInput) { in.Original.Selection.HostLifetimeID = "host1" },
-		"same child launch": func(in *store.PreparedEmptyInput) { in.Original.Selection.ChildLaunchID = "child1" },
-	} {
-		in := preparedInput()
-		edit(&in)
-		if ValidPrepared(in, validID, profiles{true}) {
-			t.Errorf("%s: accepted", name)
+func (c *counted) Valid(recovery.RecoveryProfile) bool { c.asked++; return false }
+
+func TestInspectPreparedAsksForTheProfileOnlyOfASpelledSelection(t *testing.T) {
+	visit := func(recovery.PreparedEmptyInspection) error { return nil }
+	unspelled := preparedInput()
+	unspelled.Original.OwnerID = ""
+	for want, in := range []recovery.PreparedEmptyInput{unspelled, preparedInput()} {
+		profiles := &counted{}
+		service := (&harness{}).service()
+		service.deps.Profiles = profiles
+		if _, err := service.InspectPrepared(context.Background(), InspectPreparedCommand{Input: in, Visit: visit}); err != handoff.Refused || profiles.asked != want {
+			t.Fatalf("InspectPrepared = %v after %d questions, want %d", err, profiles.asked, want)
 		}
 	}
 }
@@ -81,7 +57,7 @@ func TestInspectPreparedRefusesBeforeAnyEffect(t *testing.T) {
 	bad.OriginalSteps = 0
 	for name, c := range map[string]struct {
 		ctx   context.Context
-		in    store.PreparedEmptyInput
+		in    recovery.PreparedEmptyInput
 		visit func(recovery.PreparedEmptyInspection) error
 	}{
 		"cancelled": {cancelled, preparedInput(), func(recovery.PreparedEmptyInspection) error { return nil }},

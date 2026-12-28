@@ -19,12 +19,12 @@ import (
 func TestPendingReadsOnlyTheSelectedIntent(t *testing.T) {
 	parent := recoveryRoot(t, "", "state")
 	root := filepath.Join(parent.Path, "go-core")
-	original := store.EmptyRecoveryInput{Profile: recovery.RecoveryProfile{ProfileID: "p1", Root: root, Device: 1, Inode: 2}, OwnerID: "owner"}
+	original := recovery.EmptyRecoveryInput{Profile: recovery.RecoveryProfile{ProfileID: "p1", Root: root, Device: 1, Inode: 2}, OwnerID: "owner"}
 	raw, err := EncodeIntent(original)
 	if err != nil {
 		t.Fatal(err)
 	}
-	in := store.PreparedEmptyInput{Original: original, PendingSHA: sha256.Sum256(raw)}
+	in := recovery.PreparedEmptyInput{Original: original, PendingSHA: sha256.Sum256(raw)}
 	if _, err := pending(in); err != handoff.Refused {
 		t.Fatal("absent intent", err)
 	}
@@ -46,7 +46,7 @@ func TestPendingReadsOnlyTheSelectedIntent(t *testing.T) {
 
 func TestArchivedRefusesAnAbsentOrForeignArchive(t *testing.T) {
 	parent := recoveryRoot(t, "", "go-core")
-	in := store.PreparedEmptyInput{Original: store.EmptyRecoveryInput{Profile: recovery.RecoveryProfile{ProfileID: "p1", Root: parent.Path}, Selection: store.EmptyRecoverySelection{OperationID: "op", Current: handoff.Binding{ChatRoot: journal.Root{Device: 1, Inode: 2}}}}, OriginalSteps: 1}
+	in := recovery.PreparedEmptyInput{Original: recovery.EmptyRecoveryInput{Profile: recovery.RecoveryProfile{ProfileID: "p1", Root: parent.Path}, Selection: recovery.EmptyRecoverySelection{OperationID: "op", Current: handoff.Binding{ChatRoot: journal.Root{Device: 1, Inode: 2}}}}, OriginalSteps: 1}
 	if files, err := archived(context.Background(), in, handoffpolicy.RecordValidator{}); files != nil || err == nil {
 		t.Fatal(files, err)
 	}

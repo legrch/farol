@@ -26,7 +26,7 @@ type SubmitCommand struct {
 	Profiles        []domainselection.BrowserProfile
 	Request         domainselection.ModelRequest
 	Digest          [32]byte
-	Valid           func(rules.Capture) bool
+	Valid           func(domainselection.Capture) bool
 }
 
 // SubmitResult has the queued turn where Started: it was sent, found no free page
@@ -41,7 +41,7 @@ type SubmitResult struct {
 // Started is the turn a Send made and the model it was made for.
 type Started struct {
 	Turn    peer.ReadTurn
-	Capture rules.Capture
+	Capture domainselection.Capture
 }
 
 // Submit judges the preview, takes the model, turns the intent into a turn and
@@ -130,7 +130,7 @@ func (s *Service) start(ctx context.Context, cmd SubmitCommand, held *preview) (
 	if err != nil {
 		return nil, rules.ErrRefused
 	}
-	capture, err := s.parts.Intents.Resolve(ctx, resolving, held.receipt, cmd.Digest, func(account string) (rules.Capture, error) {
+	capture, err := s.parts.Intents.Resolve(ctx, resolving, held.receipt, cmd.Digest, func(account string) (domainselection.Capture, error) {
 		return s.choose(cmd, account)
 	})
 	if err != nil {
@@ -156,14 +156,14 @@ func (s *Service) start(ctx context.Context, cmd SubmitCommand, held *preview) (
 	return &Started{Turn: turn, Capture: capture}, nil
 }
 
-func (s *Service) choose(cmd SubmitCommand, account string) (rules.Capture, error) {
+func (s *Service) choose(cmd SubmitCommand, account string) (domainselection.Capture, error) {
 	chosen, err := s.parts.Models.Resolve(cmd.Policy, cmd.Request, cmd.Profiles, account)
 	if err != nil {
-		return rules.Capture{}, err
+		return domainselection.Capture{}, err
 	}
-	capture := rules.Capture{Selection: chosen.Selection, Resolution: chosen.Resolution, Required: chosen.Required}
+	capture := *chosen
 	if !cmd.Valid(capture) {
-		return rules.Capture{}, rules.ErrRefused
+		return domainselection.Capture{}, rules.ErrRefused
 	}
 	return capture, nil
 }

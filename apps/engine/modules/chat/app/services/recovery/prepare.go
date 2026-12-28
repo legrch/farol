@@ -16,7 +16,7 @@ import (
 // handoff to the initiating host and returns the publication the host
 // acknowledged; only that exact publication is ever acknowledged.
 type PrepareCommand struct {
-	Input store.EmptyRecoveryInput
+	Input domainrecovery.EmptyRecoveryInput
 	Host  func(handoff.Publication) (handoff.Publication, error)
 }
 
@@ -39,7 +39,7 @@ func (s *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResu
 	var ack domainrecovery.Acknowledgement
 	var preparationErr error
 	preservedSuccessfully := false
-	err := s.withClaims(ctx, in, func(v store.EmptyRecoveryInspection, held *claims) (resultErr error) {
+	err := s.withClaims(ctx, in, func(v domainrecovery.EmptyRecoveryInspection, held *claims) (resultErr error) {
 		defer func() { preparationErr = resultErr }()
 		if held.preserved != nil {
 			return fmt.Errorf("empty recovery preservation: %w", handoff.Refused)

@@ -17,7 +17,7 @@ type recordValidator struct{ err error }
 func (v recordValidator) Validate(handoff.Record) error { return v.err }
 
 type retiredInput struct {
-	selection store.PreservedRecoverySelection
+	selection recovery.PreservedRecoverySelection
 	observed  store.PreservedRecoveryObservation
 	head      *handoff.Head
 	retired   *capability.RecordedEmptyRetirement
@@ -45,7 +45,7 @@ func retiredFixture() retiredInput {
 	return retiredInput{s, o, &handoff.Head{Record: record, Digest: [32]byte{3}, EmptyRetirementChain: true}, &capability.RecordedEmptyRetirement{PreviousRevision: 4, Revision: 5}, recordValidator{}}
 }
 
-func (in retiredInput) run() (*store.PreservedRecoveryPlan, error) {
+func (in retiredInput) run() (*recovery.PreservedRecoveryPlan, error) {
 	return archive.New().SelectRetiredEmpty(in.selection, in.observed, in.head, in.retired, in.validator)
 }
 

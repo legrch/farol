@@ -48,16 +48,16 @@ func (s *Server) Submit(ctx context.Context, in *chatv1.ReadSubmit) (*chatv1.Rea
 		answer.Code = &out.Code
 		return answer, nil
 	}
-	answer.Started = s.mapping.Started(handle(out.Started.Turn), domainselection.Capture(out.Started.Capture))
+	answer.Started = s.mapping.Started(handle(out.Started.Turn), out.Started.Capture)
 	return answer, nil
 }
 
 // answerable judges a selection before there is a turn: the start that would
 // be answered for it, spelled as an answer is, fits the wire.
-func (s *Server) answerable(capture rules.Capture) bool {
+func (s *Server) answerable(capture domainselection.Capture) bool {
 	// A handle of the wire's shape stands for the turn.
 	sample := &chatv1.TurnHandle{HandleId: "h", Binding: &chatv1.TurnBinding{ProfileId: "p", BackendGeneration: "b", OwnerId: "o", SessionId: "s", TaskId: "t", TaskEpoch: 1, ParticipantId: "a", TurnId: "u", OperationId: "i", TurnGeneration: 1}}
-	data, err := protojson.MarshalOptions{EmitDefaultValues: true}.Marshal(s.mapping.Started(sample, domainselection.Capture(capture)))
+	data, err := protojson.MarshalOptions{EmitDefaultValues: true}.Marshal(s.mapping.Started(sample, capture))
 	return err == nil && wire.Validate("ChatStarted", data) == nil
 }
 

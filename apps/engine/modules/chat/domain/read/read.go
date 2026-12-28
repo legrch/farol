@@ -3,7 +3,6 @@
 package read
 
 import (
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"strings"
 	"unicode/utf16"
 
@@ -80,11 +79,4 @@ func Compose(workspace, path, text string) (Prompt, error) {
 // uses up.
 type Publication struct {
 	Fence, StoreRevision, SettingsRevision, Generation, ApprovalDigest, PublishOperationID string
-}
-
-// Capture is the one resolved model of a preview.
-type Capture struct {
-	Selection  selection.Selection
-	Resolution selection.ModelResolution
-	Required   selection.RequiredControls
 }

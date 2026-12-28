@@ -114,10 +114,10 @@ func TestPreserveTurnsEveryLaterFailureUnknown(t *testing.T) {
 func TestPreserveRefusesASecondPreservation(t *testing.T) {
 	h := &harness{}
 	held := &claims{preserved: &store.RecoveryPreservation{}}
-	if p, err := h.service().preserve(bounded(t), input(), store.PreservedRecoveryInspection{}, held); err != handoff.Refused || p != nil || len(h.events) != 0 {
+	if p, err := h.service().preserve(bounded(t), input(), domainrecovery.PreservedRecoveryInspection{}, held); err != handoff.Refused || p != nil || len(h.events) != 0 {
 		t.Fatalf("preserve = %v, %v after %v", p, err, h.events)
 	}
-	if p, err := h.service().preserve(bounded(t), input(), store.PreservedRecoveryInspection{}, nil); err != handoff.Refused || p != nil {
+	if p, err := h.service().preserve(bounded(t), input(), domainrecovery.PreservedRecoveryInspection{}, nil); err != handoff.Refused || p != nil {
 		t.Fatalf("preserve = %v, %v", p, err)
 	}
 }

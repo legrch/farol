@@ -7,7 +7,6 @@ import (
 	"io"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	emptyrecovery "github.com/legrch/farol/apps/engine/modules/chat/app/services/recovery"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
@@ -79,7 +78,7 @@ func RunPrepare(d Dependencies, args []string, in io.Reader, out, diagnostics io
 	}
 	reader := bufio.NewReaderSize(in, 65538)
 	raw, err := reader.ReadSlice('\n')
-	var selection store.EmptyRecoveryInput
+	var selection recovery.EmptyRecoveryInput
 	if err != nil || len(raw) > 65537 || !decode(raw, &selection) || !selected(selection) {
 		return 2
 	}
