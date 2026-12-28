@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 
+	hexdigest "github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
@@ -38,10 +39,10 @@ type planRecord struct {
 
 func planHash(raw []byte) string { v := sha256.Sum256(raw); return hex.EncodeToString(v[:]) }
 func validPlan(v planRecord, value record) bool {
-	return v.Source.Scope == value.Scope && v.Source.Revision <= uint64(len(value.Writes)) && validIntentDigest(v.Source.PublicationDigest) && validIntentDigest(v.OperationDigest) && validIntentDigest(v.BindingDigest) && validIntentDigest(v.IntentDigest) && validIntentDigest(v.WitnessDigest) && (v.Outcome == nil || validPlanOutcome(*v.Outcome))
+	return v.Source.Scope == value.Scope && v.Source.Revision <= uint64(len(value.Writes)) && hexdigest.Valid(v.Source.PublicationDigest) && hexdigest.Valid(v.OperationDigest) && hexdigest.Valid(v.BindingDigest) && hexdigest.Valid(v.IntentDigest) && hexdigest.Valid(v.WitnessDigest) && (v.Outcome == nil || validPlanOutcome(*v.Outcome))
 }
 func validPlanOutcome(o PlanOutcome) bool {
-	if o.HTTPStatus < 0 || o.HTTPStatus > 599 || (o.HTTPStatus > 0 && o.HTTPStatus < 100) || (o.ResponseDigest != "" && !validIntentDigest(o.ResponseDigest)) {
+	if o.HTTPStatus < 0 || o.HTTPStatus > 599 || (o.HTTPStatus > 0 && o.HTTPStatus < 100) || (o.ResponseDigest != "" && !hexdigest.Valid(o.ResponseDigest)) {
 		return false
 	}
 	if o.State == "completed" {

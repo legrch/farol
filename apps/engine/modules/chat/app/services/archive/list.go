@@ -3,6 +3,7 @@ package archive
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 )
 
@@ -24,7 +25,7 @@ type ListResult struct {
 }
 
 func (s *Service) List(ctx context.Context, query ListQuery) (*ListResult, error) {
-	if query.After != "" && !key(query.After) {
+	if query.After != "" && !digest.Valid(query.After) {
 		return nil, Invalid
 	}
 	lease, scope, err := s.admit(ctx)

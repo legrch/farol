@@ -10,11 +10,11 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
+	hexdigest "github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/updater"
 )
 
-var receiptDigest = regexp.MustCompile(`^[a-f0-9]{64}$`)
 var receiptVersion = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?$`)
 var receiptDecimal = regexp.MustCompile(`^(0|[1-9][0-9]{0,19})$`)
 
@@ -32,8 +32,8 @@ func receipt(source release.Build, proof updater.Closure, profileDigest string) 
 	if !proof.Confirms(proof) || proof.Desktop.PID > 9007199254740991 ||
 		!validStart || err != nil || instant.Format("2006-01-02T15:04:05.000Z") != at ||
 		len(source.Version) > 128 || !receiptVersion.MatchString(source.Version) ||
-		!receiptDigest.MatchString(source.Digest) || !receiptDigest.MatchString(source.BuildID) ||
-		!receiptDigest.MatchString(profileDigest) || !receiptDigest.MatchString(proof.Receipt.LastQuitSHA256) ||
+		!hexdigest.Valid(source.Digest) || !hexdigest.Valid(source.BuildID) ||
+		!hexdigest.Valid(profileDigest) || !hexdigest.Valid(proof.Receipt.LastQuitSHA256) ||
 		!receiptDecimal.MatchString(proof.Receipt.StateIdentity.Device) || !receiptDecimal.MatchString(proof.Receipt.StateIdentity.Inode) ||
 		proof.Receipt.StateIdentity.Inode == "0" {
 		return nil, errInventory

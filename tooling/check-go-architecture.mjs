@@ -225,7 +225,7 @@ const words = new Set(
   preserve proof protection receipt reconcile reconnect recorder recover
   refresher reverify runner send shared signature storage summarize summarizer
   trace transport validator vault window wire
-    assembly lazy once tunnel folder envelope socket work`
+    assembly lazy once tunnel folder envelope socket work uuid`
     .trim()
     .split(/\s+/u),
 );
@@ -287,6 +287,8 @@ const migrationCodes = [
   "GO_TRANSPORT_ROOT",
   // ADR-0004: one role file with the public type and New per package.
   "GO_ROLE_FILE",
+  // ADR-0002: a rule of the kernel is written once.
+  "GO_KERNEL_COPY",
 ];
 const scopes = [
   "boot",
@@ -1420,6 +1422,30 @@ function pure(zone) {
   );
 }
 
+// ADR-0002: the expressions that the kernel's predicates replace, in both
+// spellings of hexadecimal, each with the function that owns the rule.
+const kernelShapes = new Map(
+  ["a-f0-9", "0-9a-f"].flatMap((hex) => {
+    const run = (length) => `[${hex}]{${length}}`;
+    return [
+      [`^${run(64)}$`, "digest.Valid"],
+      [
+        `^${run(8)}-${run(4)}-4${run(3)}-[89ab]${run(3)}-${run(12)}$`,
+        "uuid.V4",
+      ],
+    ];
+  }),
+);
+
+function kernelCopyReports(file, tokens, report) {
+  const row = numbered("GO_KERNEL_COPY", file, report);
+  for (const { kind, value } of tokens) {
+    const owner = kind === "string" && kernelShapes.get(unquote(value));
+    if (owner)
+      row(`Copy of a kernel rule: use ${owner} of ${kernelRoot}/domain`);
+  }
+}
+
 // Lex Go comments and literals before inspecting imports. This scans every build
 // variant without executing package initializers or downloading a Go toolchain.
 // Go compilation remains responsible for syntax/types and platform selection.
@@ -2478,6 +2504,7 @@ export function checkGoArchitecture(root, options = {}) {
           parsed.tokens[clause + 1].value,
         ]),
       );
+    if (zone.kind !== "kernel") kernelCopyReports(file, parsed.tokens, report);
     if (!["generated", "contract"].includes(zone.kind)) {
       nameReports(file, zone, parsed.tokens, report);
       aliasReports(file, parsed.tokens, dependencies, report);

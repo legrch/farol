@@ -2,9 +2,9 @@ package archive
 
 import (
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
-	"github.com/legrch/farol/apps/engine/kernel/domain/root"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/root"
 )
 
 // Select compares independently selected metadata with canonical observations.

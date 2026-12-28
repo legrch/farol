@@ -4,6 +4,8 @@ import (
 	"context"
 	"strconv"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
+	"github.com/legrch/farol/apps/engine/kernel/domain/uuid"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 )
@@ -97,7 +99,7 @@ func derive(f client.TaskCurrentSettingsFacts, now int64, model *capability.Task
 	if !closed(r, "transport socketPath expectedCodexHome workspaceId projectId projectRoot projectIdentity gitCommonDirectory execution harness computerGeneration hostGeneration approvedAt expiresAt", "observeThreadId observeTurnId writerIdentity") || text(r["transport"]) != "codex-shared-proxy/v1" || !validReference(r) {
 		return nil
 	}
-	if !identifierPattern.MatchString(text(r["workspaceId"])) || !identifierPattern.MatchString(text(r["projectId"])) || !identity(r["projectIdentity"]) {
+	if !uuid.V4(text(r["workspaceId"])) || !uuid.V4(text(r["projectId"])) || !identity(r["projectIdentity"]) {
 		return nil
 	}
 	if _, present := r["writerIdentity"]; present && !identity(r["writerIdentity"]) {
@@ -106,7 +108,7 @@ func derive(f client.TaskCurrentSettingsFacts, now int64, model *capability.Task
 	if !closed(h, "executablePath executableSha256 version protocol schemaSha256 localVerification", "verifiedAt taskSource liveVerification agentVerification") || !versionPattern.MatchString(text(h["version"])) || text(h["protocol"]) != protocol {
 		return nil
 	}
-	if !digestPattern.MatchString(text(h["executableSha256"])) || !digestPattern.MatchString(text(h["schemaSha256"])) {
+	if !digest.Valid(text(h["executableSha256"])) || !digest.Valid(text(h["schemaSha256"])) {
 		return nil
 	}
 	if _, ok := timestamp(text(h["verifiedAt"])); !ok {
@@ -133,7 +135,7 @@ func derive(f client.TaskCurrentSettingsFacts, now int64, model *capability.Task
 			return nil
 		}
 	}
-	if !digestPattern.MatchString(text(v["buildId"])) {
+	if !digest.Valid(text(v["buildId"])) {
 		return nil
 	}
 	if _, ok := timestamp(text(v["verifiedAt"])); !ok {
@@ -276,7 +278,7 @@ func witness(w, h map[string]any, followup bool) bool {
 	}
 	c := obj(w["contract"])
 	if followup {
-		return closed(c, "kind protocol baseSchemaSha256 schemaSha256", "") && text(c["kind"]) == "codex-followup-schema/v1" && text(c["protocol"]) == protocol && digestPattern.MatchString(text(c["baseSchemaSha256"])) && digestPattern.MatchString(text(c["schemaSha256"]))
+		return closed(c, "kind protocol baseSchemaSha256 schemaSha256", "") && text(c["kind"]) == "codex-followup-schema/v1" && text(c["protocol"]) == protocol && digest.Valid(text(c["baseSchemaSha256"])) && digest.Valid(text(c["schemaSha256"]))
 	}
-	return closed(c, "version protocol schemaSha256 projectBoundCreateStatus", "") && versionPattern.MatchString(text(c["version"])) && text(c["protocol"]) == protocol && digestPattern.MatchString(text(c["schemaSha256"])) && yes(c["projectBoundCreateStatus"])
+	return closed(c, "version protocol schemaSha256 projectBoundCreateStatus", "") && versionPattern.MatchString(text(c["version"])) && text(c["protocol"]) == protocol && digest.Valid(text(c["schemaSha256"])) && yes(c["projectBoundCreateStatus"])
 }

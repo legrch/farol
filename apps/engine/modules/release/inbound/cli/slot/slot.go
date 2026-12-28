@@ -8,6 +8,7 @@ package slot
 import (
 	"context"
 	"fmt"
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/store"
 	slotapp "github.com/legrch/farol/apps/engine/modules/release/app/services/slot"
 	"github.com/legrch/farol/pkg/pipe"
@@ -56,7 +57,7 @@ func New[P store.SlotBindingPublisher](dependencies Dependencies[P]) command.Com
 
 func publish[P store.SlotBindingPublisher](dependencies Dependencies[P], args []string, inputFD, directoryFD int, deadline time.Time, out, diagnostics io.Writer) int {
 	build := dependencies.BuildID
-	if len(args) != 2 || args[0] != "--build-id" || args[1] != build || !identity(build) {
+	if len(args) != 2 || args[0] != "--build-id" || args[1] != build || !digest.Valid(build) {
 		return 2
 	}
 	// The child owns its inherited copies. Release borrows only directory until
@@ -94,17 +95,4 @@ func publish[P store.SlotBindingPublisher](dependencies Dependencies[P], args []
 		fmt.Fprintln(diagnostics, "installed slot binding refused or unconfirmed")
 	}
 	return code
-}
-
-// identity reports whether value is a build identity of 64 lowercase hex digits.
-func identity(value string) bool {
-	if len(value) != 64 {
-		return false
-	}
-	for _, c := range value {
-		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
-			return false
-		}
-	}
-	return true
 }

@@ -8,11 +8,11 @@ import (
 	"encoding/hex"
 	"errors"
 	"os"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
@@ -30,8 +30,6 @@ var (
 	// whether that client ever ends is not known.
 	errClientHeld = failure.New(failure.Unknown, client.TunnelEarlierClient)
 )
-
-var digestText = regexp.MustCompile(`^[a-f0-9]{64}$`)
 
 // Start starts the tunnel and waits for its readiness. Ending the wait through
 // ctx or Check leaves the tunnel running for Stop.
@@ -330,8 +328,8 @@ func validateStart(start client.TunnelStart) error {
 	if !absolute(start.Executable.Path) {
 		return errExecutableInvalid
 	}
-	if !digestText.MatchString(start.Executable.SHA256) || start.ConnectorGeneration == 0 || start.ComputerGeneration == 0 ||
-		!digestText.MatchString(start.BuildID) || !digestText.MatchString(start.LaunchContractSHA256) {
+	if !digest.Valid(start.Executable.SHA256) || start.ConnectorGeneration == 0 || start.ComputerGeneration == 0 ||
+		!digest.Valid(start.BuildID) || !digest.Valid(start.LaunchContractSHA256) {
 		return errStartInput
 	}
 	return nil

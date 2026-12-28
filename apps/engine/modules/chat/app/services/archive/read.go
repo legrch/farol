@@ -4,6 +4,7 @@ import (
 	"context"
 	"unicode/utf8"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 )
 
@@ -18,7 +19,7 @@ type ReadResult struct {
 }
 
 func (s *Service) Read(ctx context.Context, query ReadQuery) (*ReadResult, error) {
-	if !key(query.Key) || query.Digest == ([32]byte{}) {
+	if !digest.Valid(query.Key) || query.Digest == ([32]byte{}) {
 		return nil, Invalid
 	}
 	lease, scope, err := s.admit(ctx)

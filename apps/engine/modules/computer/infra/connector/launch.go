@@ -14,6 +14,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -29,7 +30,6 @@ const (
 
 var (
 	rootName   = regexp.MustCompile(`^farol-mcp-[A-Za-z0-9-]+$`)
-	hexDigest  = regexp.MustCompile(`^[a-f0-9]{64}$`)
 	launchKeys = []string{"schema", "opened", "lifecycleRoot", "challengeSha256"}
 )
 
@@ -105,7 +105,7 @@ func parse(data []byte) (client.MemberLaunch, bool) {
 	var opened wire.ComputerConnectorOpened
 	if json.Unmarshal(fields["schema"], &schema) != nil || schema != launchSchema ||
 		json.Unmarshal(fields["lifecycleRoot"], &lifecycle) != nil || !canonical(lifecycle) ||
-		json.Unmarshal(fields["challengeSha256"], &challenge) != nil || !hexDigest.MatchString(challenge) ||
+		json.Unmarshal(fields["challengeSha256"], &challenge) != nil || !digest.Valid(challenge) ||
 		wire.Validate("ComputerConnectorOpened", fields["opened"]) != nil || json.Unmarshal(fields["opened"], &opened) != nil {
 		return none, false
 	}

@@ -9,17 +9,15 @@ import (
 	"os/user"
 	"path/filepath"
 	"reflect"
-	"regexp"
 	"strings"
 	"time"
 
+	hexdigest "github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	domain "github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/repos/codec"
 )
 
 const retiringInterrupted = ".retiring-interrupted"
-
-var interruptedDigest = regexp.MustCompile(`^[a-f0-9]{64}$`)
 
 // RetireInterrupted removes only the pending intent acknowledged by the exact
 // interrupted-download receipt. A retirement that is cut off stays fenced until a
@@ -34,7 +32,7 @@ func (r *Repo) RetireInterrupted(ctx context.Context, parent *os.File, pending, 
 
 func (r *Repo) retireInterrupted(ctx context.Context, root string, parent *os.File, pending, receipt string) error {
 	pid := os.Getppid()
-	if parent == nil || pid <= 1 || ctx.Err() != nil || !interruptedDigest.MatchString(pending) || !interruptedDigest.MatchString(receipt) {
+	if parent == nil || pid <= 1 || ctx.Err() != nil || !hexdigest.Valid(pending) || !hexdigest.Valid(receipt) {
 		return errChanged
 	}
 	owner, err := r.Claim(root)

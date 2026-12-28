@@ -12,6 +12,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
@@ -52,7 +53,7 @@ func (Programs) Named(path string) (*client.TunnelExecutable, error) {
 }
 
 func verifyExecutable(selected client.TunnelExecutable) error {
-	if !digestText.MatchString(selected.SHA256) || !absolute(selected.Path) {
+	if !digest.Valid(selected.SHA256) || !absolute(selected.Path) {
 		return errSelectionInvalid
 	}
 	canonical, digest, err := pin(selected.Path)

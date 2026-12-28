@@ -1,6 +1,11 @@
 package connector
 
-import "regexp"
+import (
+	"regexp"
+
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
+	kerneluuid "github.com/legrch/farol/apps/engine/kernel/domain/uuid"
+)
 
 // Selection is the workspace a connection is for: the folder of the current
 // Computer verification, or nil where no folder is configured. Configured
@@ -154,20 +159,18 @@ type SeparateScope struct {
 }
 
 var (
-	appLabel   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9 ._-]{0,63}$`)
-	hexDigest  = regexp.MustCompile(`^[a-f0-9]{64}$`)
-	identifier = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
+	appLabel = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9 ._-]{0,63}$`)
 )
 
 // ValidDigest reports a SHA-256 in lowercase hexadecimal.
-func ValidDigest(value string) bool { return hexDigest.MatchString(value) }
+func ValidDigest(value string) bool { return digest.Valid(value) }
 
 // Valid reports a scope of the desktop's closed shape.
 func (s SeparateScope) Valid() bool {
 	return ValidTunnelID(s.TunnelID) && appLabel.MatchString(s.AppName) &&
 		s.ConnectorGeneration > 0 && s.ComputerGeneration > 0 &&
 		ValidDigest(s.RuntimeGeneration) && ValidDigest(s.ChallengeSHA256) && ValidDigest(s.BuildID) &&
-		(s.WorkspaceID == nil || identifier.MatchString(*s.WorkspaceID))
+		(s.WorkspaceID == nil || kerneluuid.V4(*s.WorkspaceID))
 }
 
 // Current reports that the separate check may be asked over these settings: an

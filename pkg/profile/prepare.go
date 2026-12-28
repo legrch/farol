@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"slices"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/uuid"
 	"golang.org/x/sys/unix"
 )
 
@@ -33,11 +34,9 @@ func NewID() string {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[:4], b[4:6], b[6:8], b[8:10], b[10:])
 }
 
-var uuid = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
-
 // ValidNewID says whether an ID may name a new Computer: a version 4 UUID, as
 // the settings document demands. An ID already recorded is not judged by it.
-func ValidNewID(id string) bool { return uuid.MatchString(id) }
+func ValidNewID(id string) bool { return uuid.V4(id) }
 
 // names are the names in a directory, none where there is no directory. A link
 // or anything else in its place is refused.

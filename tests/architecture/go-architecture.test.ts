@@ -1742,12 +1742,25 @@ const migrationCodes = [
   "GO_CONTRACT_SERVICE",
   "GO_TRANSPORT_ROOT",
   "GO_ROLE_FILE",
+  "GO_KERNEL_COPY",
 ];
 // The migration switch only grows. When a module migrates a rule, add the
 // scope to the enforcement file AND here in the same pull request; removing a
 // migrated scope from the file fails this floor.
 const migratedFloor: Record<string, string[]> = {
   GO_TRANSPORT_ROOT: ["transport"],
+  GO_KERNEL_COPY: [
+    "boot",
+    "chat",
+    "cmd",
+    "command",
+    "computer",
+    "gen",
+    "pkg",
+    "release",
+    "task",
+    "transport",
+  ],
   GO_ROLE_FILE: [
     "boot",
     "chat",
@@ -2489,6 +2502,57 @@ const service = "apps/engine/modules/chat/app/services/turn";
 const behavior = 'package turn\nfunc Valid(s string) bool { return s != "" }\n';
 
 describe("ADR-0002 migration rules", () => {
+  it("GO_KERNEL_COPY refuses an expression that the kernel replaces", () => {
+    const literal = (hex: string) => ({
+      digest: `^[${hex}]{64}$`,
+      uuid: `^[${hex}]{8}-[${hex}]{4}-4[${hex}]{3}-[89ab][${hex}]{3}-[${hex}]{12}$`,
+    });
+    const declare = (value: string) =>
+      `package turn\nvar shape = \`${value}\`\n`;
+    for (const hex of ["a-f0-9", "0-9a-f"])
+      for (const [name, owner] of [
+        ["digest", "digest.Valid"],
+        ["uuid", "uuid.V4"],
+      ] as const)
+        expect(
+          reportsOf(
+            { [`${turn}/turn.go`]: declare(literal(hex)[name]) },
+            "GO_KERNEL_COPY",
+          ),
+        ).toEqual([
+          expect.objectContaining({
+            file: `${turn}/turn.go`,
+            detail: `Copy of a kernel rule: use ${owner} of apps/engine/kernel/domain`,
+          }),
+        ]);
+    // The owner, a test and an expression with another grammar are no copy.
+    const exact = literal("a-f0-9").digest;
+    expect(
+      reportsOf(
+        {
+          "apps/engine/kernel/domain/digest/digest.go": declare(exact).replace(
+            "turn",
+            "digest",
+          ),
+          [`${turn}/turn.go`]: declare(`${exact.slice(0, -1)}\\.json$`),
+          [`${turn}/turn_test.go`]: declare(exact),
+        },
+        "GO_KERNEL_COPY",
+      ),
+    ).toEqual([]);
+    const blocked = run(
+      {
+        [`${turn}/turn.go`]: declare(exact),
+        [enforcementFile]: enforcement({
+          migrated: migrate("GO_KERNEL_COPY", "chat"),
+        }),
+      },
+      [],
+    );
+    expect(blocked.status, blocked.stdout).toBe(1);
+    expect(blocked.stdout).toContain(`GO_KERNEL_COPY ${turn}/turn.go: `);
+  });
+
   it("GO_PACKAGE_NAME admits the ADR-0002 words", () => {
     for (const word of ["budget", "peer", "settings", "failure", "selftest"])
       expect(

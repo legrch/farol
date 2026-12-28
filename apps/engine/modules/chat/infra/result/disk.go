@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/native/fresh"
 	"github.com/legrch/farol/pkg/descriptor"
@@ -212,17 +213,6 @@ func (d *resultDisk) check() error {
 	}
 	return nil
 }
-func validResultKey(key string) bool {
-	if len(key) != 64 {
-		return false
-	}
-	for _, b := range key {
-		if !(b >= '0' && b <= '9' || b >= 'a' && b <= 'f') {
-			return false
-		}
-	}
-	return true
-}
 func (d *resultDisk) inventory(ctx context.Context) ([]string, error) {
 	if ctx.Err() != nil || d.check() != nil {
 		return nil, resultFailure(Unknown, true)
@@ -252,7 +242,7 @@ func (d *resultDisk) inventory(ctx context.Context) ([]string, error) {
 			continue
 		}
 		key, kind, ok := strings.Cut(name, ".")
-		if !ok || !validResultKey(key) || (kind != "attempt" && kind != "commit") {
+		if !ok || !digest.Valid(key) || (kind != "attempt" && kind != "commit") {
 			return nil, resultFailure(Unknown, true)
 		}
 		bit := uint8(1)
@@ -305,7 +295,7 @@ func (d *resultDisk) readFile(ctx context.Context, name string, maximum int) ([]
 	return raw, nil
 }
 func (d *resultDisk) read(ctx context.Context, key string) ([]byte, error) {
-	if !validResultKey(key) {
+	if !digest.Valid(key) {
 		return nil, Invalid
 	}
 	raw, err := d.readFile(ctx, key+".attempt", journal.MaxResultRecordBytes)
@@ -349,7 +339,7 @@ func (d *resultDisk) write(ctx context.Context, name string, raw []byte) error {
 	return nil
 }
 func (d *resultDisk) append(ctx context.Context, key string, raw []byte) error {
-	if !validResultKey(key) || len(raw) == 0 || len(raw) > journal.MaxResultRecordBytes {
+	if !digest.Valid(key) || len(raw) == 0 || len(raw) > journal.MaxResultRecordBytes {
 		return Invalid
 	}
 	if err := d.write(ctx, key+".attempt", raw); err != nil {

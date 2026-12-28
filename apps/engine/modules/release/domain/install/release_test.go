@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/signature"
 )
 
@@ -152,7 +153,7 @@ func TestVersions(t *testing.T) {
 			t.Fatalf("CompareVersion(%q, %q) = %d, %t", tc.a, tc.b, got, ok)
 		}
 	}
-	if !digest(strings.Repeat("a", 64)) || digest(strings.Repeat("A", 64)) || digest(strings.Repeat("a", 63)) || digest(strings.Repeat("g", 64)) {
+	if !digest.Valid(strings.Repeat("a", 64)) || digest.Valid(strings.Repeat("A", 64)) || digest.Valid(strings.Repeat("a", 63)) || digest.Valid(strings.Repeat("g", 64)) {
 		t.Fatal("digest rule changed")
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -16,9 +17,6 @@ import (
 const maxSafe int64 = 9007199254740991
 const maxDate int64 = 8640000000000000
 const protocol = "codex-app-server/v2"
-
-var digestPattern = regexp.MustCompile(`^[a-f0-9]{64}$`)
-var identifierPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
 
 // The pinned Settings UUID validator permits mixed-case ordinary UUIDs, but
 // spells its special maximum UUID branch in lowercase only.
@@ -204,7 +202,7 @@ func local(v any) bool {
 		return false
 	}
 	for _, k := range []string{"executableSha256", "schemaSha256", "buildId"} {
-		if !digestPattern.MatchString(text(o[k])) {
+		if !digest.Valid(text(o[k])) {
 			return false
 		}
 	}
@@ -212,7 +210,7 @@ func local(v any) bool {
 	return ok
 }
 func validModel(s *capability.TaskSourceModelSelection) bool {
-	return s != nil && s.Harness == "codex" && len(s.ModelAlias) <= 80 && modelAliasPattern.MatchString(s.ModelAlias) && len(s.Model) <= 120 && modelPattern.MatchString(s.Model) && digestPattern.MatchString(s.ConfigSHA256) && (s.Effort == nil || effortPattern.MatchString(*s.Effort))
+	return s != nil && s.Harness == "codex" && len(s.ModelAlias) <= 80 && modelAliasPattern.MatchString(s.ModelAlias) && len(s.Model) <= 120 && modelPattern.MatchString(s.Model) && digest.Valid(s.ConfigSHA256) && (s.Effort == nil || effortPattern.MatchString(*s.Effort))
 }
 func validReference(route map[string]any) bool {
 	thread, hasThread := route["observeThreadId"]

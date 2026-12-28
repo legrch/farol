@@ -8,13 +8,14 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 )
 
 const safeInteger = 1<<53 - 1
 
 var (
 	uuidPattern  = regexp.MustCompile(`^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$`)
-	hexPattern   = regexp.MustCompile(`^[a-f0-9]{64}$`)
 	identPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$`)
 	kinds        = set(kindList)
 )
@@ -106,6 +107,12 @@ func matching(raw json.RawMessage, pattern *regexp.Regexp) (string, bool) {
 	return value, ok && pattern.MatchString(value)
 }
 
+// sha reads a text that is a SHA-256 digest.
+func sha(raw json.RawMessage) (string, bool) {
+	value, ok := text(raw)
+	return value, ok && digest.Valid(value)
+}
+
 // field reads an optional key into out, and fails only for a present one that
 // does not parse.
 func field[T any](o object, key string, out **T, parse func(json.RawMessage) (T, bool)) bool {
@@ -154,7 +161,7 @@ func parseTarget(raw json.RawMessage) (Target, bool) {
 		}
 		out.Command = &command
 	}
-	return out, field(in, "workspaceIdentity", &out.WorkspaceIdentity, func(v json.RawMessage) (string, bool) { return matching(v, hexPattern) }) &&
+	return out, field(in, "workspaceIdentity", &out.WorkspaceIdentity, sha) &&
 		field(in, "handle", &out.Handle, func(v json.RawMessage) (string, bool) { return one(v, "unrecognized") }) &&
 		field(in, "start", &out.Start, func(v json.RawMessage) (string, bool) { return one(v, "unknown") })
 }
@@ -357,7 +364,7 @@ func parse(in object) (Entry, bool) {
 	}
 	if !field(in, "requestId", &out.RequestID, func(v json.RawMessage) (string, bool) { return matching(v, uuidPattern) }) ||
 		!field(in, "readDiagnostic", &out.ReadDiagnostic, parseDiagnostic) ||
-		!field(in, "diagnosticBinding", &out.DiagnosticBinding, func(v json.RawMessage) (string, bool) { return matching(v, hexPattern) }) ||
+		!field(in, "diagnosticBinding", &out.DiagnosticBinding, sha) ||
 		!field(in, "lifecycle", &out.Lifecycle, parseLifecycle) {
 		return Entry{}, false
 	}

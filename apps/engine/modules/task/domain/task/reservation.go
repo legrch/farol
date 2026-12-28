@@ -3,6 +3,8 @@ package task
 import (
 	"strconv"
 	"strings"
+
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 )
 
 // NativeSeal retains command correlation only, never argv, stdin, environment,
@@ -24,17 +26,6 @@ type NativeReservation struct {
 	DeadlineUnixNano int64
 }
 
-func nativeDigest(s string) bool {
-	if len(s) != 64 {
-		return false
-	}
-	for _, c := range s {
-		if !(c >= 'a' && c <= 'f' || c >= '0' && c <= '9') {
-			return false
-		}
-	}
-	return true
-}
 func nativeIdentity(s string) bool {
 	v, err := strconv.ParseUint(s, 10, 64)
 	return err == nil && v != 0 && strconv.FormatUint(v, 10) == s
@@ -59,7 +50,7 @@ func nativePath(s string) bool {
 }
 func (r NativeReservation) Valid() bool {
 	s := r.Seal
-	return ID(r.OperationID) && r.Admission.Valid() && r.DeadlineUnixNano > 0 && nativeDigest(s.Digest) &&
+	return ID(r.OperationID) && r.Admission.Valid() && r.DeadlineUnixNano > 0 && digest.Valid(s.Digest) &&
 		ID(s.WorkspaceID) && nativePath(s.Root) && nativePath(s.Cwd) &&
 		(s.Cwd == s.Root || strings.HasPrefix(s.Cwd, s.Root+"/")) &&
 		nativeIdentity(s.RootIdentity.Device) && nativeIdentity(s.RootIdentity.Inode)

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	hexdigest "github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/input"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -83,7 +84,7 @@ func inside(path string) bool {
 
 var (
 	flag      = input.Schema{Kind: input.Flag}
-	digest    = matching("^[a-f0-9]{64}$")
+	digest    = matching(hexdigest.Pattern)
 	challenge = matching("^[!-~]{1,160}$")
 	uuid      = input.Schema{Kind: input.Text, Format: "uuid", Pattern: input.UUID}
 	workspace = bounded(input.Text, 1, 120)

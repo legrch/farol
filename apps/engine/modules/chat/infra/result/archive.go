@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 )
@@ -31,14 +32,14 @@ func NewArchive(root Root, options ArchiveOptions) *Archive {
 }
 
 func (a *Archive) ListStoredReplies(ctx context.Context, selection store.ArchiveListSelection) (*store.ArchivePage, error) {
-	if a == nil || nilContext(ctx) || ctx.Err() != nil || selection.ProfileID != a.root.ProfileID || !opaque.Valid(selection.ProfileID) || !opaque.Valid(selection.OwnerID) || selection.After != "" && !validResultKey(selection.After) {
+	if a == nil || nilContext(ctx) || ctx.Err() != nil || selection.ProfileID != a.root.ProfileID || !opaque.Valid(selection.ProfileID) || !opaque.Valid(selection.OwnerID) || selection.After != "" && !digest.Valid(selection.After) {
 		return nil, Invalid
 	}
 	return a.listArchive(ctx, selection)
 }
 
 func (a *Archive) ReadStoredReply(ctx context.Context, selection store.ArchiveReadSelection) (*store.ArchivedReply, error) {
-	if a == nil || nilContext(ctx) || ctx.Err() != nil || selection.ProfileID != a.root.ProfileID || !opaque.Valid(selection.ProfileID) || !opaque.Valid(selection.OwnerID) || !validResultKey(selection.Key) || selection.Digest == ([32]byte{}) {
+	if a == nil || nilContext(ctx) || ctx.Err() != nil || selection.ProfileID != a.root.ProfileID || !opaque.Valid(selection.ProfileID) || !opaque.Valid(selection.OwnerID) || !digest.Valid(selection.Key) || selection.Digest == ([32]byte{}) {
 		return nil, Invalid
 	}
 	return a.readArchive(ctx, selection)

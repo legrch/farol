@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"regexp"
 
+	hexdigest "github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
@@ -34,7 +35,6 @@ const (
 )
 
 var (
-	digestForm = regexp.MustCompile(`^[a-f0-9]{64}$`)
 	// submissionForm is how the notary names a submission.
 	submissionForm = regexp.MustCompile(`^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
 )
@@ -186,7 +186,7 @@ func read(data []byte) map[string]any {
 
 func digest(value any) (string, bool) {
 	text, _ := value.(string)
-	return text, digestForm.MatchString(text)
+	return text, hexdigest.Valid(text)
 }
 
 func once(value any, entry string) bool {

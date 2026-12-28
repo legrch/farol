@@ -2,9 +2,9 @@ package lifecycle
 
 import (
 	"context"
-	"strings"
 	"unicode/utf8"
 
+	hexdigest "github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
@@ -82,7 +82,7 @@ func (s *Service) promoteConversation(ctx context.Context, h *Handle, input capa
 	if err != nil {
 		return nil, err
 	}
-	if !validIntentDigest(digest) {
+	if !hexdigest.Valid(digest) {
 		return nil, Invalid
 	}
 	s.deps.Gate.Lock()
@@ -334,10 +334,6 @@ func (s *Service) stageReadWithdrawalACK(m *mutation) error {
 
 func bareReadAdmission(view turn.Snapshot) bool {
 	return view.Phase == turn.Admitted && !view.Reserved && !view.Bound && !view.SendIntent && !view.HasResult && view.OutstandingCallID == ""
-}
-
-func validIntentDigest(digest string) bool {
-	return len(digest) == 64 && strings.IndexFunc(digest, func(c rune) bool { return !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) }) == -1
 }
 
 // publishPromotion runs only under the commit gate after its exact known receipt.

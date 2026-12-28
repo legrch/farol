@@ -4,6 +4,8 @@ import (
 	"context"
 	"strings"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 )
 
 func TestRetiredNamesAreOnlyExactRetiredChatChildren(t *testing.T) {
@@ -23,7 +25,7 @@ func TestRetiredKeyIsStableAndNamespaced(t *testing.T) {
 	key := strings.Repeat("a", 64)
 	got := retiredKey(name, key)
 	// The released cursor grammar: a change here orphans a client's cursor.
-	if got != "9e5ec54741273ac2aec00cc53e590687067555265a4cae44c845a997fe3712ee" || !validResultKey(got) {
+	if got != "9e5ec54741273ac2aec00cc53e590687067555265a4cae44c845a997fe3712ee" || !digest.Valid(got) {
 		t.Fatal("aggregate key changed", got)
 	}
 	if retiredKey(name[:len(name)-1]+"2", key) == got {

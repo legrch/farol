@@ -4,8 +4,8 @@ package turn
 
 import (
 	"math"
-	"strings"
 
+	hexdigest "github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
 )
 
@@ -209,7 +209,7 @@ type Turn struct {
 }
 
 func New(identity Identity, digest string) (Turn, error) {
-	if !identity.valid() || !sha256(digest) {
+	if !identity.valid() || !hexdigest.Valid(digest) {
 		return Turn{}, Invalid
 	}
 	return Turn{identity: identity, digest: digest, phase: Admitted}, nil
@@ -508,10 +508,4 @@ func code(value string) bool {
 		return false
 	}
 	return true
-}
-
-func sha256(value string) bool {
-	return len(value) == 64 && strings.IndexFunc(value, func(ch rune) bool {
-		return !((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f'))
-	}) == -1
 }
