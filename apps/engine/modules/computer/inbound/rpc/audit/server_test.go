@@ -121,7 +121,7 @@ func openedWith(t *testing.T, log *service.Service) opened {
 	t.Helper()
 	timers := &hurried{ticks: make(chan time.Time)}
 	lifetime := service.Open(t.Context(), service.LifetimeDependencies{Log: log, Timers: timers, Gate: &sync.Mutex{}})
-	return opened{Pipes: Pipes{Closer: lifetime,
+	return opened{Pipes: Pipes{Owner: lifetime,
 		Desktop: bound(t, New(lifetime, true), computerv1connect.AuditServiceAppendProcedure, computerv1connect.AuditServiceLabelProcedure,
 			computerv1connect.AuditServiceSnapshotProcedure, computerv1connect.AuditServiceNoticeProcedure, computerv1connect.AuditServiceFlushProcedure),
 		Attached: bound(t, New(lifetime, false), computerv1connect.AuditServiceAppendProcedure, computerv1connect.AuditServiceLabelProcedure,

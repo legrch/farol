@@ -274,7 +274,7 @@ func OperationsLog(log *auditsvc.Lifetime) (auditrpc.Pipes, error) {
 		computerv1connect.AuditServiceLookupProcedure,
 		computerv1connect.AuditServiceFlushProcedure,
 	)
-	return auditrpc.Pipes{Closer: log, Desktop: desktop, Attached: attached}, err
+	return auditrpc.Pipes{Owner: log, Desktop: desktop, Attached: attached}, err
 }
 
 func openLog(served *auditrpc.Server, procedures ...string) (map[string]rpc.Method, error) {

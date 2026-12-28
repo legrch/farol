@@ -102,6 +102,14 @@ type SocketMethods struct {
 	Log      MethodGroup
 }
 
+// GroupWhen is group where enabled, none otherwise.
+func GroupWhen(enabled bool, group MethodGroup) MethodGroup {
+	if !enabled {
+		return nil
+	}
+	return group
+}
+
 // Merge asks the groups and joins what they answer; a later group overrides an
 // earlier one. The first error ends it and is returned as it is.
 func (s SocketMethods) Merge() (map[string]envelope.Method, error) {

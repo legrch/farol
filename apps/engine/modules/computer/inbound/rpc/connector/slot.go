@@ -143,10 +143,7 @@ func (c *Connector) Route(parts *Parts, slot *Slot, ceiling domain.ExecutionCeil
 		Edits:   func() (map[string]envelope.Method, error) { return c.mutationMethods(slot) },
 		Selected: func() MethodGroup {
 			selected := c.Shell()
-			if selected == nil {
-				return nil
-			}
-			return func() (map[string]envelope.Method, error) { return c.processMethods(slot, selected) }
+			return GroupWhen(selected != nil, func() (map[string]envelope.Method, error) { return c.processMethods(slot, selected) })
 		},
 		Log: func() (map[string]envelope.Method, error) {
 			if c.Log == nil {

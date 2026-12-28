@@ -280,3 +280,14 @@ func TestSocketMethodsWithoutTheReportOfEditsHaveNone(t *testing.T) {
 		t.Fatal(merged, err)
 	}
 }
+
+func TestGroupWhenIsTheGroupOnlyWhereEnabled(t *testing.T) {
+	asked := errors.New("asked")
+	group := func() (map[string]envelope.Method, error) { return nil, asked }
+	if GroupWhen(false, group) != nil || GroupWhen(true, nil) != nil {
+		t.Fatal("a group that is not enabled")
+	}
+	if _, err := GroupWhen(true, group)(); err != asked {
+		t.Fatal("another group", err)
+	}
+}
