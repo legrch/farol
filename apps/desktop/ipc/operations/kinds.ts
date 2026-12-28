@@ -2,7 +2,7 @@ import {
   mappedOperationCodes,
   mappedOperationOutcome,
   type OperationOutcomeCode,
-} from "./operation-outcomes.ts";
+} from "./outcomes.ts";
 
 /** Static recording vocabulary. Never extend it from runtime/provider values. */
 export const operationKinds = [

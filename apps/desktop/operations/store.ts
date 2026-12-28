@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { BridgeError, RequestNotSentError } from "../bridge/errors";
 import type { ComputerReadRequest, Json, Outcome } from "../bridge/wire";
-import type { NativeRefusalReason } from "../renderer/native-refusal";
+import type { NativeRefusalReason } from "../ipc/operations/refusal";
 import { createTotalOperationsRecorder } from "./recorder";
 import { namesDigest, resolveOperationEntries } from "./target";
 import {
@@ -16,7 +16,7 @@ import {
   type OperationsSnapshot,
   type OperationStatement,
   type ExecutionReferences,
-} from "../renderer/operations-contract";
+} from "../ipc/operations/row";
 
 /** The Go core, which alone reads and writes the operations log. */
 export type OperationsLink = Readonly<{

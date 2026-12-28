@@ -13,7 +13,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   OperationEntrySchema,
   type OperationMetadata,
-} from "../../apps/desktop/renderer/operations-contract";
+} from "../../apps/desktop/ipc/operations/row";
 import { createTotalOperationsRecorder } from "../../apps/desktop/operations/recorder";
 import { BridgeError } from "../../apps/desktop/bridge/client.ts";
 import { ComputerBridge } from "../../apps/desktop/bridge/computer.ts";

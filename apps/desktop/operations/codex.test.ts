@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { OperationsRecorder } from "../renderer/operations-contract";
+import type { OperationsRecorder } from "../ipc/operations/row";
 import type { CodexHostProbe } from "../provider/probe";
 import { recordedCodexProbe } from "./codex";
 

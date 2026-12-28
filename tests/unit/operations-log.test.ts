@@ -21,9 +21,9 @@ import {
   type OperationWorkspaceLabels,
 } from "../../apps/desktop/operations/target";
 import { afterEach, expect, it, vi } from "vitest";
-import { recordableOperationCodes } from "../../apps/desktop/renderer/operations-vocabulary";
+import { recordableOperationCodes } from "../../apps/desktop/ipc/operations/kinds";
 import { createTotalOperationsRecorder } from "../../apps/desktop/operations/recorder";
-import { type OperationMetadata } from "../../apps/desktop/renderer/operations-contract";
+import { type OperationMetadata } from "../../apps/desktop/ipc/operations/row";
 import { OperationsStore } from "../../apps/desktop/operations/store";
 import {
   BridgeError,

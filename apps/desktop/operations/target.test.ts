@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import type { OperationEntry } from "../renderer/operations-contract";
+import type { OperationEntry } from "../ipc/operations/row";
 import {
   namesDigest,
   resolveOperationEntries,

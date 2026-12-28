@@ -1,12 +1,9 @@
 import {
   NativeRefusalReasonSchema,
   type NativeRefusalReason,
-} from "./native-refusal.ts";
+} from "./refusal.ts";
 import { z } from "zod";
-import {
-  operationKinds,
-  recordableOperationCodes,
-} from "./operations-vocabulary.ts";
+import { operationKinds, recordableOperationCodes } from "./kinds.ts";
 
 export const operationSources = [
   "ChatGPT",

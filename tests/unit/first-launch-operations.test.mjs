@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { expect, it } from "vitest";
-import { OperationsSnapshotSchema } from "../../apps/desktop/renderer/operations-contract.ts";
+import { OperationsSnapshotSchema } from "../../apps/desktop/ipc/operations/row.ts";
 import { parseFirstLaunchOperations } from "../e2e/lib/first-launch-operations.mjs";
 
 const snapshot = () => ({

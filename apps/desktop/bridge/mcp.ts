@@ -1,10 +1,10 @@
-import { NativeRefusalReasonSchema } from "../renderer/native-refusal";
+import { NativeRefusalReasonSchema } from "../ipc/operations/refusal";
 import type {
   OperationMetadata,
   OperationsRecorder,
   OperationStatement,
-} from "../renderer/operations-contract";
-import { WorkspaceReadDiagnosticSchema } from "../renderer/operations-contract";
+} from "../ipc/operations/row";
+import { WorkspaceReadDiagnosticSchema } from "../ipc/operations/row";
 import { answered } from "../operations/observe";
 import { createHash, randomUUID } from "node:crypto";
 import { McpServer, type CallToolResult } from "@modelcontextprotocol/server";

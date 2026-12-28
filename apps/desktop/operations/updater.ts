@@ -1,5 +1,5 @@
 import type { InstalledUpdaterPorts } from "../../../src/modules/release/contract/updater";
-import type { OperationsRecorder } from "../renderer/operations-contract";
+import type { OperationsRecorder } from "../ipc/operations/row";
 import { observeOperation } from "./observe";
 
 /** Records actual port calls, including automatic checks and normal-Quit apply.

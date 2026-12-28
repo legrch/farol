@@ -1,4 +1,4 @@
-import { OperationsSnapshotSchema } from "../../../apps/desktop/renderer/operations-contract.ts";
+import { OperationsSnapshotSchema } from "../../../apps/desktop/ipc/operations/row.ts";
 
 // A native witness requires the producer's actual uncertainty diagnostic.
 // The ordinary reader's compatibility default cannot qualify missing evidence.

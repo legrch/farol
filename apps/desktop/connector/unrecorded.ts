@@ -1,4 +1,4 @@
-import { mappedOperationOutcome } from "../renderer/operation-outcomes";
+import { mappedOperationOutcome } from "../ipc/operations/outcomes";
 
 /**
  * The code of a record that could not be written after an effect. Its own code

@@ -181,9 +181,9 @@ installed. No logger invokes retries or reconciliation.
 
 ## Closed vocabulary and field provenance (B9)
 
-`apps/desktop/renderer/operation-outcomes.ts` owns one explicit mapping from
+`apps/desktop/ipc/operations/outcomes.ts` owns one explicit mapping from
 codes and outcome kinds to `done`, `refused`, `failed`, `unknown` or `pending`.
-`operations-vocabulary.ts` derives the recording vocabulary from that mapping:
+`kinds.ts` derives the recording vocabulary from that mapping:
 `farolOperationCodes`, the explicit `providerOperationCodes`, and
 `provider_error`. Provider codes are limited to `server_error`,
 `rate_limit_exceeded`, `invalid_api_key`, `insufficient_quota`,

@@ -1,4 +1,4 @@
-import { normalizeNativeRefusalResponse } from "../renderer/native-refusal";
+import { normalizeNativeRefusalResponse } from "../ipc/operations/refusal";
 import { randomUUID } from "node:crypto";
 import type { EventEmitter } from "node:events";
 import { createConnection } from "node:net";

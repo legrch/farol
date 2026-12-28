@@ -7,7 +7,7 @@ import {
   buildEngine,
   RuledConfigurationService as ProductConfigurationService,
 } from "../../../tests/support/rules";
-import { mappedOperationOutcome } from "../renderer/operation-outcomes";
+import { mappedOperationOutcome } from "../ipc/operations/outcomes";
 import { fixtureTaskModelPolicy } from "../../../tests/fixtures/task-policy";
 import { admissionFixture } from "../../../tests/support/desktop-admission";
 import {

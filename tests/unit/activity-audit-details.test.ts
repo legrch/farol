@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AuditDetailsSchema } from "../../apps/desktop/renderer/operations-contract";
+import { AuditDetailsSchema } from "../../apps/desktop/ipc/operations/row";
 
 const empty = { state: "filtered" };
 const details = (command: unknown) => ({

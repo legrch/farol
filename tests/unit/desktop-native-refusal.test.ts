@@ -4,7 +4,7 @@ import { validate } from "../../apps/desktop/bridge/wire";
 import {
   nativeRefusalReasons,
   normalizeNativeRefusalResponse,
-} from "../../apps/desktop/renderer/native-refusal";
+} from "../../apps/desktop/ipc/operations/refusal";
 
 // Detached JSON/codec fixtures only; no native process or profile access.
 describe("native refusal response diagnostics", () => {

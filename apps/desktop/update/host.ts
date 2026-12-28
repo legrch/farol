@@ -7,7 +7,7 @@ import type { DesktopAuthority } from "../host/authority";
 import { BridgeError } from "../bridge/errors";
 import { RESTART_REQUIRED } from "../bridge/update";
 import { handedOffBlocker, type DesktopAdmission } from "../host/admission";
-import type { OperationsRecorder } from "../renderer/operations-contract";
+import type { OperationsRecorder } from "../ipc/operations/row";
 import { createQuitUpdatePreparation } from "../quit/preparation";
 import { drainInstalledComputer } from "../../../src/apps/desktop/installed-computer-drain";
 import type {

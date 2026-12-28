@@ -2,21 +2,21 @@ import { z } from "zod";
 import {
   NativeRefusalReasonSchema,
   type NativeRefusalReason,
-} from "../renderer/native-refusal";
+} from "../ipc/operations/refusal";
 import type {
   OperationMetadata,
   OperationRejection,
   OperationsRecorder,
   OperationStatement,
-} from "../renderer/operations-contract";
+} from "../ipc/operations/row";
 import {
   OperationMetadataSchema,
   OperationOutcomeSchema,
   OperationDurationSchema,
   OperationWorkspaceLabelsSchema,
   OperationReferenceSchema,
-} from "../renderer/operations-contract";
-import { operationKinds } from "../renderer/operations-vocabulary";
+} from "../ipc/operations/row";
+import { operationKinds } from "../ipc/operations/kinds";
 import { closedWord } from "./answer";
 
 const maxRecentRejections = 5;

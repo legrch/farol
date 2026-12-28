@@ -5,7 +5,7 @@ import {
   OperationWorkspaceLabelsSchema,
   type OperationEntry,
   type OperationMetadata,
-} from "../renderer/operations-contract";
+} from "../ipc/operations/row";
 
 export type OperationWorkspaceLabels = readonly {
   workspaceId: string;

@@ -1,4 +1,4 @@
-import type { OperationsRecorder } from "../renderer/operations-contract";
+import type { OperationsRecorder } from "../ipc/operations/row";
 import { answered, observeOperation } from "../operations/observe";
 import { isDeepStrictEqual } from "node:util";
 import { BridgeError } from "../bridge/client.ts";
