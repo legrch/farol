@@ -294,7 +294,7 @@ func (s *Starts) acknowledged(ctx context.Context, operation string, current con
 	byOwner := order.Ended == connector.EndedByOwner
 	command := CloseCommand{OperationID: operation, Binding: current, OriginalStopParent: order.OriginalStopParent,
 		Ordinary: !byOwner, OwnerStop: byOwner, ClientGone: order.ClientGone,
-		OwnerID: id.OwnerID, ComputerID: id.ComputerID, Ledger: s.Home.Ledger(),
+		OwnerID: id.OwnerID, ComputerID: id.ComputerID,
 		Acknowledge: func(recovery string) (_ string, err error) {
 			receipt.Recovery = recovery
 			digest, err = s.Digests.CloseDigest(receipt)
