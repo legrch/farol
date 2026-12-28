@@ -25,7 +25,7 @@ export function everyStep(): string {
   return [
     entry(),
     ...readdirSync(path.dirname(compositionPath("host")))
-      .filter((name) => name.endsWith(".ts"))
+      .filter((name) => name.endsWith(".ts") && name !== "run.ts")
       .map((name) => composition(name.slice(0, -3))),
   ].join("\n");
 }

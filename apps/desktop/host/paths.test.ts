@@ -2,7 +2,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { desktopStatePaths } from "./paths";
 
-// Golden table: the exact strings the former `*Root()` builders in main.ts
+// Golden table: the exact strings the former `*Root()` builders
 // produced for a given `app.getPath("userData")`. Production, Dev and Owner
 // Preview differ only in that directory, so one layout is pinned per identity.
 const identities = [
