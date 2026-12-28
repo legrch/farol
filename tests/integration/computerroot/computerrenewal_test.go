@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/legrch/farol/apps/engine/boot/container"
 	"reflect"
 	"slices"
 	"sync"
@@ -16,7 +17,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
-	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -719,13 +719,13 @@ func (s *renewalDeadlineStore) UpdateApprovalWithPublication(ctx context.Context
 // readback has five seconds of its own.
 func TestComputerRenewalKeepsBothFiveSecondBounds(t *testing.T) {
 	for name, tc := range map[string]struct {
-		renew func(*computerConnector, *connectorrpc.Parts) error
+		renew func(*computerConnector, *container.ConnectorParts) error
 		poll  time.Duration
 	}{
-		"proactive poll": {func(s *computerConnector, parts *connectorrpc.Parts) error {
+		"proactive poll": {func(s *computerConnector, parts *container.ConnectorParts) error {
 			return s.Renew(context.Background(), parts)
 		}, 5 * time.Second},
-		"before an operation": {func(s *computerConnector, _ *connectorrpc.Parts) error {
+		"before an operation": {func(s *computerConnector, _ *container.ConnectorParts) error {
 			return s.root.refreshCurrentApproval(context.Background())
 		}, 0},
 	} {

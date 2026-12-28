@@ -52,13 +52,17 @@ the approval and the renewal, `connector` the health, the polling and the owner
 of a verification, `execution` the lease of a verification and `workspace` its
 inspection, `mutation` the ledger and the edits. `process.Root` is the owner of
 the commands; the operations log asks it how one ended. `Connector` in
-`inbound/rpc/connector` joins them for one slot. Boot constructs it with the
-root's parts, reads of which happen when used, and wires the self-test and the
-selected Codex read, which the adapter cannot import. `execution.Route` takes
-the one lease of each operation, and `inbound/rpc/workspace` serves the
-workspace over it. The writes and commands a slot serves on its socket are
-`inbound/rpc/mutation` and `inbound/rpc/process`, which boot opens for each slot
-over the contracts `MutationService` and `ProcessService`.
+`boot/container` joins them for one slot, whose parts are `ConnectorParts`
+([ADR-0005](../../../decisions/0005-assembly-container.md)). The root's late
+parts are read when used: the journal, the clock, the writers of the edits and
+of the commands, the shell, the selected Codex read and the handoff.
+`execution.Route` takes the one lease of each operation, and
+`inbound/rpc/workspace` serves the workspace over it. The writes and commands a
+slot serves on its socket are `inbound/rpc/mutation` and `inbound/rpc/process`,
+which boot opens for each slot over the contracts `MutationService` and
+`ProcessService`. `inbound/rpc/connector` keeps the registration, the mapping of
+values, the handshake and listening of the socket and the merge of its method
+groups.
 `inbound/rpc/connector` serves the session itself over `ConnectorService`: the
 health, the polling and the verification of whatever slot is current on the
 desktop's own pipe, and the verification of exactly one slot on that slot's

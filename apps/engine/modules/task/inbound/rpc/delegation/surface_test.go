@@ -55,19 +55,19 @@ func TestSurfaceRetainsOnlyWhatAnAvailableProfileSelected(t *testing.T) {
 		if s != nil {
 			t.Fatal("surface without an available profile")
 		}
-		delegationTestFailure(t, err, "TASK_RUNTIME_OWNER_UNAVAILABLE")
+		delegationTestComposed(t, err, "TASK_RUNTIME_OWNER_UNAVAILABLE")
 	}
 	if s, err := NewSurface[string](&surfaceTestProfile{}, nil); s != nil {
 		t.Fatal("surface without its address map")
 	} else {
-		delegationTestFailure(t, err, "TASK_RUNTIME_OWNER_UNAVAILABLE")
+		delegationTestComposed(t, err, "TASK_RUNTIME_OWNER_UNAVAILABLE")
 	}
 	empty := map[string]*Ingress{}
 	if s, err := NewSurface[string](&surfaceTestProfile{}, empty); err != nil {
 		t.Fatal(err)
 	} else {
 		_, err = s.SelectCodex(ctx, "nothing selected")
-		delegationTestFailure(t, err, "TASK_RUNTIME_UNAVAILABLE")
+		delegationTestComposed(t, err, "TASK_RUNTIME_UNAVAILABLE")
 		if len(empty) != 0 {
 			t.Fatal("an empty selection kept an address", empty)
 		}
@@ -77,7 +77,7 @@ func TestSurfaceRetainsOnlyWhatAnAvailableProfileSelected(t *testing.T) {
 		t.Fatal("nil surface advertised methods")
 	}
 	_, err := absent.SelectCodex(ctx, "turn")
-	delegationTestFailure(t, err, "TASK_RUNTIME_OWNER_UNAVAILABLE")
+	delegationTestComposed(t, err, "TASK_RUNTIME_OWNER_UNAVAILABLE")
 
 	profile := &surfaceTestProfile{ingress: &Ingress{}}
 	handles := map[string]*Ingress{}
@@ -104,17 +104,17 @@ func TestSurfaceRetainsOnlyWhatAnAvailableProfileSelected(t *testing.T) {
 	if h != nil || len(handles) != 4096 {
 		t.Fatal("address bound exceeded", h)
 	}
-	delegationTestFailure(t, err, "TASK_RUNTIME_UNAVAILABLE")
+	delegationTestComposed(t, err, "TASK_RUNTIME_UNAVAILABLE")
 	clear(handles)
 	profile.afterwards = func() { profile.closed = closed }
 	h, err = s.SelectCodex(ctx, "late")
 	if h != nil || len(handles) != 0 {
 		t.Fatal("closed profile published a late selection", h)
 	}
-	delegationTestFailure(t, err, "TASK_RUNTIME_OWNER_UNAVAILABLE")
+	delegationTestComposed(t, err, "TASK_RUNTIME_OWNER_UNAVAILABLE")
 	before := len(profile.inputs)
 	_, err = s.SelectCodex(ctx, "closed")
-	delegationTestFailure(t, err, "TASK_RUNTIME_OWNER_UNAVAILABLE")
+	delegationTestComposed(t, err, "TASK_RUNTIME_OWNER_UNAVAILABLE")
 	if len(profile.inputs) != before {
 		t.Fatal("closed profile was asked to select")
 	}

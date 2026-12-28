@@ -4,9 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/socket"
@@ -37,32 +36,25 @@ func socketOf(binding wire.ComputerConnectorBinding) socket.Endpoint {
 }
 
 // Listen starts connector endpoints that serve published methods alone, each
-// connection as members makes it; nil serves every connection the same.
-func Listen(published socket.Published, members socket.Sessions) func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (client.ConnectorTransport, error) {
-	return func(ctx context.Context, binding wire.ComputerConnectorBinding, methods map[string]envelope.Method) (client.ConnectorTransport, error) {
+// connection as members makes it; nil serves every connection the same. The
+// listener of a failed start is still returned and still answers.
+func Listen(published socket.Published, members socket.Sessions) func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (Listener, error) {
+	return func(ctx context.Context, binding wire.ComputerConnectorBinding, methods map[string]envelope.Method) (Listener, error) {
 		listener, err := socket.Listen(ctx, socketOf(binding), published, methods, members)
-		return Listener{binding: bindingFromWire(binding), listener: listener}, err
+		return Listener{listener: listener}, err
 	}
 }
 
-func bindingFromWire(b wire.ComputerConnectorBinding) domain.Binding {
-	return domain.Binding{BuildID: b.BuildId, ProfileID: b.ProfileId, BackendGeneration: b.BackendGeneration, RuntimeID: b.RuntimeId, ConnectorGeneration: b.ConnectorGeneration}
-}
+// Listener is the shared listener under the connector's refusal. It wraps a nil
+// listener too, that of a failed start.
+type Listener struct{ listener *socket.Listener }
 
-// Listener presents the shared listener as a domain endpoint. It wraps a nil
-// listener too, so the endpoint of a failed start still answers.
-type Listener struct {
-	binding  domain.Binding
-	listener *socket.Listener
-}
-
-// Endpoint of a failed start is the zero endpoint, which no Open accepts.
-func (l Listener) Endpoint() domain.Endpoint {
+// Address is where the listener is reached, empty for a failed start.
+func (l Listener) Address() (path, token string) {
 	if l.listener == nil {
-		return domain.Endpoint{}
+		return "", ""
 	}
-	path, token := l.listener.Address()
-	return domain.Endpoint{Binding: l.binding, SocketPath: path, Token: token}
+	return l.listener.Address()
 }
 
 // Close of a failed start has nothing to settle and says so.
@@ -90,3 +82,67 @@ type IDs struct{}
 
 // NewID is one host-protocol identifier.
 func (IDs) NewID() (string, error) { return envelope.NewID() }
+
+// MethodGroup answers one group of a slot's socket methods when it is asked.
+type MethodGroup func() (map[string]envelope.Method, error)
+
+// SocketMethods are the method groups of one slot's socket, in the order they
+// are asked. A nil group is skipped.
+type SocketMethods struct {
+	Workspace, Verification MethodGroup
+	// Reads are the reads of another module.
+	Reads MethodGroup
+	// Editing reports that the root has edits. Without them, or without the
+	// report, neither the edits nor the commands are asked.
+	Editing func() bool
+	Edits   MethodGroup
+	// Selected is the group of the commands over the shell selected when it is
+	// asked, nil without one.
+	Selected func() MethodGroup
+	Log      MethodGroup
+}
+
+// GroupWhen is group where enabled, none otherwise.
+func GroupWhen(enabled bool, group MethodGroup) MethodGroup {
+	if !enabled {
+		return nil
+	}
+	return group
+}
+
+// Merge asks the groups and joins what they answer; a later group overrides an
+// earlier one. The first error ends it and is returned as it is.
+func (s SocketMethods) Merge() (map[string]envelope.Method, error) {
+	methods := map[string]envelope.Method{}
+	add := func(group MethodGroup) error {
+		if group == nil {
+			return nil
+		}
+		added, err := group()
+		if err != nil {
+			return err
+		}
+		maps.Copy(methods, added)
+		return nil
+	}
+	for _, group := range []MethodGroup{s.Workspace, s.Verification, s.Reads} {
+		if err := add(group); err != nil {
+			return nil, err
+		}
+	}
+	// Read after the groups above, and the shell after the edits.
+	if s.Editing != nil && s.Editing() {
+		if err := add(s.Edits); err != nil {
+			return nil, err
+		}
+		if s.Selected != nil {
+			if err := add(s.Selected()); err != nil {
+				return nil, err
+			}
+		}
+	}
+	if err := add(s.Log); err != nil {
+		return nil, err
+	}
+	return methods, nil
+}

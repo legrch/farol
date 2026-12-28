@@ -18,12 +18,12 @@ import (
 	execution "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
+	sessionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	processct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
 	publicationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
-	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 	documentpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/policy"
 	reservationpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/reservation"
@@ -111,7 +111,7 @@ func selectedRead(hostID string, reader thread.Reader) *selection.HostRead {
 // current publication under the slot owner's gate; each socket operation takes
 // its own read lease of the slot. The handoff is served beside it; handoff is nil
 // where no launch composed one.
-func codexMethods(lifetime context.Context, root *publication.Service, read *selection.HostRead, handoff *handoffsvc.Run, slot *connectorrpc.Slot) (map[string]envelope.Method, *connectordomain.CodexRead, error) {
+func codexMethods(lifetime context.Context, root *publication.Service, read *selection.HostRead, handoff *handoffsvc.Run, slot *sessionsvc.Slot[*ConnectorParts]) (map[string]envelope.Method, *connectordomain.CodexRead, error) {
 	parts := slot.Attachment()
 	sealed := read.Open(lifetime, selection.SlotDependencies{WithDeadline: context.WithDeadline, Lease: parts.Route.LendRead, Owner: codexclient.PublishedOwner(connectorsvc.Lent{Owner: parts.Owner}.WithPublication, func() (*codexclient.AuthoritySnapshot, controlct.Reference, error) {
 		held, err := root.Held(context.Background(), publication.HeldQuery{State: true, Known: true})

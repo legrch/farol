@@ -21,6 +21,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/registry"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/run"
+	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	evidencecommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/evidence"
 	inspectionct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/inspection"
 	evidencerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/evidence"
@@ -123,7 +124,7 @@ func ComputerServer() *dispatch.Service {
 // after the connector.
 func (o *owners) supportOver(log *auditsvc.Service) func() *evidencerpc.Server {
 	return func() *evidencerpc.Server {
-		return evidencerpc.New(evidencesvc.New(evidencesvc.Dependencies{Log: evidencerpc.Log{Service: log},
-			Settings: evidencerpc.Settings{Owner: o.settings}, Files: evidencerepo.File{}, Timers: systemclock.System{}}))
+		return evidencerpc.New(evidencesvc.New(evidencesvc.Dependencies{Log: auditsvc.Evidence{Log: log},
+			Settings: settingssvc.Evidence{Settings: o.settings}, Files: evidencerepo.File{}, Timers: systemclock.System{}}))
 	}
 }

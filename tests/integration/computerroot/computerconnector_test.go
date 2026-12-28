@@ -36,7 +36,6 @@ import (
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	mutationstate "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
-	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
@@ -49,12 +48,12 @@ import (
 // computerConnector is these composition tests' view of the module connector
 // beside its root.
 type computerConnector struct {
-	*connectorrpc.Connector
+	*container.Connector
 	root *ComputerIngress
 }
 
 func composeConnector(ctx context.Context, root *ComputerIngress, journal computerrepo.ConnectorJournal, clock port.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error), originalStop computerrepo.OriginalStopValidator, restriction computerrepo.StopRestriction) (*computerConnector, error) {
-	connector, err := container.ComputerConnector(ctx, root.shared(), root.root, root.typed, root.lateWriter, root.lateShell,
+	connector, err := container.ComputerConnector(ctx, root.shared(), root.root, root.typed, root.lateEdits, root.lateCommands, root.lateShell,
 		func() *selection.HostRead { return nil }, func() *handoffsvc.Run { return nil }, BuildID, journal, clock, start, originalStop, restriction)
 	if err != nil {
 		return nil, err
@@ -629,21 +628,24 @@ func connectorShutdownKeepsUncertainty(s *computerConnector) bool {
 	return !connectorSlotUsable(s) && s.Shutdown() != nil
 }
 
+// connectorSlot is one connector incarnation of a composed root.
+type connectorSlot = session.Slot[*container.ConnectorParts]
+
 // connectorSlotHandle is the usable current slot, read through the admission
 // as a self-test request reads it. The boot self-test wiring still takes
-// *connectorrpc.Slot; never read slot state through it. Use it only to pass a
+// *connectorSlot; never read slot state through it. Use it only to pass a
 // slot into that wiring or to reach the boot parts it needs (owner, guard,
 // route).
-func connectorSlotHandle(t *testing.T, s *computerConnector) *connectorrpc.Slot {
+func connectorSlotHandle(t *testing.T, s *computerConnector) *connectorSlot {
 	t.Helper()
 	out, err := s.Service.SelfTestSlot(context.Background(), session.SelfTestSlotQuery{})
 	if err != nil {
 		t.Fatal("no usable current slot", err)
 	}
-	return out.Slot.(*connectorrpc.Slot)
+	return out.Slot.(*connectorSlot)
 }
 
-func (s *computerConnector) sessionFixture() session.Fixture[*connectorrpc.Parts] {
+func (s *computerConnector) sessionFixture() session.Fixture[*container.ConnectorParts] {
 	return session.FixtureOf(s.Service)
 }
 
@@ -2017,8 +2019,8 @@ func TestComputerConnectorOpenHoldsRootPublicationLockFromRefreshToReturn(t *tes
 // clears a newer one, and a nil slot changes nothing.
 func TestConnectorRenewalAttachAndDetachKeepOneRootScope(t *testing.T) {
 	root, _, _, _ := settingsFixture(t)
-	s := publication.Session[*connectorrpc.Parts]{Publications: root.root, Slot: func(p *connectorrpc.Parts) *publication.Renewals { return &p.Renewals }}
-	older, newer := &connectorrpc.Parts{Renewals: publication.Renewals{Built: &publication.Renewal{}}}, &connectorrpc.Parts{Renewals: publication.Renewals{Built: &publication.Renewal{}}}
+	s := publication.Session[*container.ConnectorParts]{Publications: root.root, Slot: func(p *container.ConnectorParts) *publication.Renewals { return &p.Renewals }}
+	older, newer := &container.ConnectorParts{Renewals: publication.Renewals{Built: &publication.Renewal{}}}, &container.ConnectorParts{Renewals: publication.Renewals{Built: &publication.Renewal{}}}
 	s.AttachRenewal(older)
 	if root.attachedRenewal() != older.Built || older.Renewal != older.Built {
 		t.Fatal("attach")

@@ -6,13 +6,9 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
-	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/native/fresh"
 	handoffrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/handoff"
-	computerport "github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	auditsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	connectionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
@@ -21,25 +17,18 @@ import (
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	hostservice "github.com/legrch/farol/apps/engine/modules/computer/app/services/host"
 	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
-	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	resumesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/resume"
-	sessionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	startsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
-	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 	recoverypeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/continuity"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/peers/image"
-	processinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/process"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
-	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	tunnelinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/tunnel"
 	imagect "github.com/legrch/farol/apps/engine/modules/release/inbound/peers/image"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
@@ -57,10 +46,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/infra/intent"
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
-	wire "github.com/legrch/farol/gen/desktop/v1"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/descriptor"
-	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/lifetime"
 	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/netgex/rpc"
@@ -85,44 +72,6 @@ func TypedCalls() (workspacerpc.Typed, error) {
 	}
 	return workspacerpc.Typed{Read: workspacerpc.Read(opened), List: workspacerpc.List(opened), Search: workspacerpc.Search(opened),
 		Catalogue: workspacerpc.Catalogue(opened), Bootstrap: workspacerpc.Bootstrap(opened)}, nil
-}
-
-// connector is the one connector of this root. The late parts are read from the
-// root when called.
-func (s *ComputerIngress) connector(ctx context.Context, buildID string, journal computerrepo.ConnectorJournal, clock computerport.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error), originalStop computerrepo.OriginalStopValidator, restriction computerrepo.StopRestriction) (*connectorrpc.Connector, error) {
-	return ComputerConnector(ctx, s.held, s.root, s.typed, func() connectorrpc.Writer { return s.mutations.Writer(mutationsvc.RootOf(s.root)) }, func() computercapability.ShellSelection { return s.processes },
-		func() *selection.HostRead { return s.codexRead }, func() *handoffsvc.Run { return s.handoff }, buildID, journal, clock, start, originalStop, restriction)
-}
-
-// ComputerConnector composes the one connector of a root. Its admission is
-// constructed here, once per backend lifetime. writer, shell, codex and handoff
-// answer with what the root has when the connector is called.
-func ComputerConnector(ctx context.Context, held rootinfra.Root, root *publication.Service, typed workspacerpc.Typed,
-	writer func() connectorrpc.Writer, shell func() computercapability.ShellSelection, codex func() *selection.HostRead, handoff func() *handoffsvc.Run,
-	buildID string, journal computerrepo.ConnectorJournal, clock computerport.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error),
-	originalStop computerrepo.OriginalStopValidator, restriction computerrepo.StopRestriction) (connector *connectorrpc.Connector, err error) {
-	if err := connectorrpc.Owned(root != nil); err != nil {
-		return nil, err
-	}
-	connector, err = connectorrpc.Compose(ctx, connectorrpc.Dependencies{
-		Publications: root, Claims: held.Claim,
-		Identify: sessionsvc.IdentityOf(func() string { return buildID }, held.Identity),
-		Native:   held.Native,
-		Status: func(ctx context.Context) (uint64, bool, error) {
-			status, err := held.Store().Status(ctx)
-			return status.Generation, status.ApprovalPresent, err
-		},
-		Authority: settingsAuthority(held, root),
-		Writer:    writer,
-		Shell:     shell,
-		Reads: func(slot *connectorrpc.Slot) (map[string]envelope.Method, *connectordomain.CodexRead, error) {
-			return codexMethods(connector.Lifetime, root, codex(), handoff(), slot)
-		},
-		Workspace: workspacerpc.Slot(typed), Verifies: bind.SlotConnector[*connectorrpc.Parts], Mutations: bind.SlotMutation, Processes: bind.SlotProcess, Journal: journal, Clock: clock, Dial: start, Admission: admission.New(), OriginalStop: originalStop, Restriction: restriction,
-		AuditFilter: processinfra.NewScalarFilter(), AuditCodec: connectorinfra.AuditCodec{}, Observe: processsvc.ObserveOver(processinfra.NewObservationWorkspace), Bound: connectorinfra.BindingToWire,
-		IDs: connectorrpc.IDs{}, Codec: connectorinfra.Codec{LifecycleRoot: profile.ValidPath}, Digests: connectorinfra.Digest{},
-	})
-	return connector, err
 }
 
 // connectionOwners are the owners of the connection's life and of the

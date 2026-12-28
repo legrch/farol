@@ -398,7 +398,7 @@ func chatComputerWireServe(t *testing.T, f *chatComputerFixture, served owners) 
 		cancel()
 		t.Fatal(err)
 	}
-	served.browser = browser
+	served.browser, served.connector = browser, &Connector{}
 	runtime := &nativeRuntime{owners: served}
 	methods, err := runtime.Methods()
 	if err != nil {

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	admissioncap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/admission"
+	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	admissionct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/admission"
 	controlct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/control"
@@ -19,7 +20,7 @@ func TestIngressPassesEachOperationItsSelectedValues(t *testing.T) {
 	ctx := context.Background()
 	selected := f.selected(t, 1)
 	g := delegationTestNew(t, selected)
-	if g.Scope() != selected.Scope || g.Control() != selected.Control {
+	if g.scope != selected.Scope || g.Control() != selected.Control {
 		t.Fatal("selection changed")
 	}
 	resolved, err := g.Resolve(ctx)
@@ -239,12 +240,12 @@ func TestIngressWithoutContractsOrContextIsUnavailable(t *testing.T) {
 
 func TestNewIngressRefusesAnUnusableInitiatingTurn(t *testing.T) {
 	for _, parent := range []controlct.Parent{{}, {ThreadID: "parent"}, {TurnID: "turn"}} {
-		delegationTestFailure(t, CheckParent(parent), "TASK_INPUT_INVALID")
+		delegationTestComposed(t, CheckParent(parent), "TASK_INPUT_INVALID")
 		g, err := NewIngress(Selected{Parent: parent})
 		if g != nil {
 			t.Fatal("unusable parent composed")
 		}
-		delegationTestFailure(t, err, "TASK_INPUT_INVALID")
+		delegationTestComposed(t, err, "TASK_INPUT_INVALID")
 	}
 	if err := CheckParent(controlct.Parent{ThreadID: "parent", TurnID: "turn"}); err != nil {
 		t.Fatal(err)
@@ -262,6 +263,35 @@ func TestIngressBodiesCarryNoAuthority(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestARefusalIsReadByItsCodeWhicheverItIs(t *testing.T) {
+	served, composed := &Failure{Code: "TASK_NOT_FOUND"}, profilesvc.Refuse("TASK_RUNTIME_INPUT_INVALID")
+	for name, sample := range map[string]struct {
+		err  error
+		code string
+		ok   bool
+	}{
+		"served":           {served, "TASK_NOT_FOUND", true},
+		"composed":         {composed, "TASK_RUNTIME_INPUT_INVALID", true},
+		"wrapped served":   {fmt.Errorf("late: %w", served), "TASK_NOT_FOUND", true},
+		"wrapped composed": {errors.Join(errors.New("closed"), composed), "TASK_RUNTIME_INPUT_INVALID", true},
+		"another":          {errors.New("private diagnostic"), "", false},
+		"none":             {nil, "", false},
+	} {
+		if code, ok := refusalCode(sample.err); code != sample.code || ok != sample.ok {
+			t.Fatal(name, code, ok)
+		}
+	}
+	if served.Error() != "TASK_NOT_FOUND" {
+		t.Fatal(served.Error())
+	}
+	// A request answers its own refusal for one that composition made.
+	delegationTestFailure(t, failure(composed), "TASK_RUNTIME_INPUT_INVALID")
+	out, err := refusal(composed)
+	if err != nil || out.Status != "refused" || out.Code != "TASK_RUNTIME_INPUT_INVALID" {
+		t.Fatal(out, err)
 	}
 }
 

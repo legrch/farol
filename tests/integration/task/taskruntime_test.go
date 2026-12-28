@@ -16,6 +16,7 @@ import (
 	computerprocess "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	tasksvc "github.com/legrch/farol/apps/engine/modules/task/app/services/task"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/admission"
@@ -36,7 +37,7 @@ type (
 	TaskRuntimeInputs  = delegation.Inputs
 	ClaudeTaskInputs   = claudeclient.Deferred
 	TaskRuntime        = delegation.Runtime
-	TaskRuntimeFailure = delegation.Failure
+	TaskRuntimeFailure = profilesvc.Failure
 )
 
 func claudeOf(in TaskRuntimeInputs) *ClaudeTaskInputs { return in.Claude.(*ClaudeTaskInputs) }

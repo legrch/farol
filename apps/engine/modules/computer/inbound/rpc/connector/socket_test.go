@@ -12,21 +12,21 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
-	"github.com/legrch/farol/tests/support/mapping"
 )
 
-// The hub type-asserts the launch publisher on its endpoint, so the wrapper must
-// keep every method the bare listener offers the hub.
+// The connector's transport is made over the listener, so the wrapper must keep
+// every method the bare listener offers it.
 var _ interface {
-	Endpoint() domain.Endpoint
+	Address() (string, string)
 	Close(context.Context) error
+	Retire()
 	PublishLaunch(context.Context, []byte) (string, string, error)
 } = Listener{}
 
@@ -38,6 +38,9 @@ func TestAFailedStartIsUnavailable(t *testing.T) {
 		t.Fatal("a failed start must refuse launch publication", err)
 	}
 	(Listener{}).Retire()
+	if path, token := (Listener{}).Address(); path != "" || token != "" {
+		t.Fatal("a failed start has an address", path, token)
+	}
 	// Nothing published serves nothing, whatever methods are offered.
 	offered := map[string]envelope.Method{"computer.workspace.list": {Handle: func(context.Context, envelope.Request) (*envelope.Outcome, error) {
 		return &envelope.Outcome{Status: "ok"}, nil
@@ -102,15 +105,15 @@ func startNative(t *testing.T) Listener {
 		t.Skip("the real connector listener exists only on darwin")
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	started, err := Listen(Published(), nil)(ctx, nativeBinding(), map[string]envelope.Method{"computer.workspace.list": {Handle: func(context.Context, envelope.Request) (*envelope.Outcome, error) {
+	listener, err := Listen(Published(), nil)(ctx, nativeBinding(), map[string]envelope.Method{"computer.workspace.list": {Handle: func(context.Context, envelope.Request) (*envelope.Outcome, error) {
 		return &envelope.Outcome{Status: "ok"}, nil
 	}}})
 	if err != nil {
 		cancel()
 		t.Fatal("connector start failed; any partial endpoint is preserved", err)
 	}
-	listener := started.(Listener)
-	root := filepath.Dir(listener.Endpoint().SocketPath)
+	socketPath, _ := listener.Address()
+	root := filepath.Dir(socketPath)
 	t.Cleanup(func() {
 		cancel()
 		closing, stop := context.WithTimeout(context.Background(), 3*time.Second)
@@ -134,9 +137,9 @@ func startNative(t *testing.T) Listener {
 
 func TestListenerWrapsARealConnectorListener(t *testing.T) {
 	listener := startNative(t)
-	path, token := listener.listener.Address()
-	if got, want := listener.Endpoint(), (domain.Endpoint{Binding: mapping.BindingFromWire(nativeBinding()), SocketPath: path, Token: token}); got != want {
-		t.Fatal("endpoint changed by the wrapper")
+	path, token := listener.Address()
+	if inner, secret := listener.listener.Address(); path != inner || token != secret || path == "" || token == "" {
+		t.Fatal("address changed by the wrapper")
 	}
 	data := []byte(`{"schema":"farol-go-connector/1"}` + "\n")
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
@@ -171,5 +174,120 @@ func TestIDsAreFreshHostIdentifiers(t *testing.T) {
 	second, again := IDs{}.NewID()
 	if err != nil || again != nil || first == second || !envelope.ValidID(first) || !envelope.ValidID(second) {
 		t.Fatal(first, second, err, again)
+	}
+}
+
+// Every group and the two facts are either there or not. The groups and facts
+// are asked in one order, a later group overrides an earlier one, and the first
+// failure ends it with that error.
+func TestSocketMethodsMergeTheGroupsOfOneSlot(t *testing.T) {
+	names := []string{"workspace", "verification", "reads", "edits", "commands", "log"}
+	// Bits 0..5 are the groups of names, then Editing and a selected shell.
+	const editing, selected = 1 << 6, 1 << 7
+	for present := range 1 << 8 {
+		// failing is the group that fails, -1 for none.
+		for failing := -1; failing < len(names); failing++ {
+			var asked []string
+			failure := errors.New("refused")
+			group := func(i int) MethodGroup {
+				if present&(1<<i) == 0 {
+					return nil
+				}
+				return func() (map[string]envelope.Method, error) {
+					asked = append(asked, names[i])
+					var err error
+					if i == failing {
+						err = failure
+					}
+					// Each group offers its own name and the one every group offers.
+					offered := func(context.Context, envelope.Request) (*envelope.Outcome, error) {
+						return &envelope.Outcome{Code: names[i]}, nil
+					}
+					return map[string]envelope.Method{names[i]: {Handle: offered}, "shared": {Handle: offered}}, err
+				}
+			}
+			merged, err := SocketMethods{
+				Workspace: group(0), Verification: group(1), Reads: group(2),
+				Editing: func() bool { asked = append(asked, "editing"); return present&editing != 0 },
+				Edits:   group(3),
+				Selected: func() MethodGroup {
+					asked = append(asked, "selected")
+					if present&selected == 0 {
+						return nil
+					}
+					return group(4)
+				},
+				Log: group(5),
+			}.Merge()
+
+			var order, served []string
+			var failed bool
+			ask := func(i int) {
+				if failed || present&(1<<i) == 0 {
+					return
+				}
+				order, served, failed = append(order, names[i]), append(served, names[i]), i == failing
+			}
+			ask(0)
+			ask(1)
+			ask(2)
+			if !failed {
+				order = append(order, "editing")
+				if present&editing != 0 {
+					ask(3)
+					if !failed {
+						order = append(order, "selected")
+						if present&selected != 0 {
+							ask(4)
+						}
+					}
+				}
+			}
+			ask(5)
+			if !slices.Equal(asked, order) {
+				t.Fatal(present, failing, "asked", asked, "want", order)
+			}
+			if failed {
+				if merged != nil || err != failure {
+					t.Fatal(present, failing, "failure", merged, err)
+				}
+				continue
+			}
+			want := len(served)
+			if want > 0 {
+				want++
+				last, _ := merged["shared"].Handle(t.Context(), envelope.Request{})
+				if last.Code != served[len(served)-1] {
+					t.Fatal(present, "an earlier group overrode a later one", last.Code, served)
+				}
+			}
+			if err != nil || merged == nil || len(merged) != want {
+				t.Fatal(present, failing, "merged", merged, err)
+			}
+			for _, name := range served {
+				if _, ok := merged[name]; !ok {
+					t.Fatal(present, "lost", name)
+				}
+			}
+		}
+	}
+}
+
+func TestSocketMethodsWithoutTheReportOfEditsHaveNone(t *testing.T) {
+	refuse := func() (map[string]envelope.Method, error) { return nil, errors.New("asked") }
+	merged, err := SocketMethods{Edits: refuse, Selected: func() MethodGroup { return refuse }}.Merge()
+	if err != nil || len(merged) != 0 {
+		t.Fatal(merged, err)
+	}
+}
+
+func TestGroupWhenIsTheGroupOnlyWhereEnabled(t *testing.T) {
+	asked := errors.New("asked")
+	group := func() (map[string]envelope.Method, error) { return nil, asked }
+	if GroupWhen(false, group) != nil || GroupWhen(true, nil) != nil {
+		t.Fatal("a group that is not enabled")
+	}
+	if _, err := GroupWhen(true, group)(); err != asked {
+		t.Fatal("another group", err)
 	}
 }

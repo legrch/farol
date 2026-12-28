@@ -20,11 +20,15 @@ func BindingToWire(b domain.Binding) wire.ComputerConnectorBinding {
 	return wire.ComputerConnectorBinding{BuildId: b.BuildID, ProfileId: b.ProfileID, BackendGeneration: b.BackendGeneration, RuntimeId: b.RuntimeID, ConnectorGeneration: b.ConnectorGeneration}
 }
 
+func bindingFromWire(b wire.ComputerConnectorBinding) domain.Binding {
+	return domain.Binding{BuildID: b.BuildId, ProfileID: b.ProfileId, BackendGeneration: b.BackendGeneration, RuntimeID: b.RuntimeId, ConnectorGeneration: b.ConnectorGeneration}
+}
+
 func openedFromWire(o wire.ComputerConnectorOpened) domain.Opened {
-	b, e := o.Endpoint.Binding, o.Execution
+	e := o.Execution
 	opened := domain.Opened{
 		Endpoint: domain.Endpoint{
-			Binding:    domain.Binding{BuildID: b.BuildId, ProfileID: b.ProfileId, BackendGeneration: b.BackendGeneration, RuntimeID: b.RuntimeId, ConnectorGeneration: b.ConnectorGeneration},
+			Binding:    bindingFromWire(o.Endpoint.Binding),
 			SocketPath: o.Endpoint.SocketPath, Token: o.Endpoint.Token,
 		},
 		Execution:            domain.Execution{OwnerID: e.OwnerId, SessionID: e.SessionId, TaskID: e.TaskId, TaskEpoch: e.TaskEpoch, ParticipantID: e.ParticipantId, TurnID: e.TurnId, Generation: e.Generation},

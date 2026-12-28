@@ -24,7 +24,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
-	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -36,7 +35,7 @@ import (
 // computerConnector is these composition tests' view of the module connector
 // beside its root.
 type computerConnector struct {
-	*connectorrpc.Connector
+	*Connector
 	root *ComputerIngress
 }
 
@@ -154,7 +153,7 @@ func TestTheSocketServesExactlyThesePublishedMethods(t *testing.T) {
 		t.Fatalf("published methods = %v, %v", got, err)
 	}
 	// The socket serves what a slot has of the connector's session, and no more.
-	slot, err := bind.SlotConnector[*connectorrpc.Parts](nil, nil)
+	slot, err := bind.SlotConnector[*ConnectorParts](nil, nil)
 	if err != nil || len(slot) != 3 {
 		t.Fatal(slot, err)
 	}
@@ -173,7 +172,7 @@ func TestTheSocketServesExactlyThesePublishedMethods(t *testing.T) {
 // HoldPublication serializes publication IO with this root's host admission
 // paths.
 func (s *computerConnector) HoldPublication(fn func() error) error {
-	return publication.Session[*connectorrpc.Parts]{Publications: s.root.root}.HoldPublication(fn)
+	return publication.Session[*ConnectorParts]{Publications: s.root.root}.HoldPublication(fn)
 }
 
 // mutations is the root's mutation owner as the connector reads it now.
@@ -454,16 +453,16 @@ func newConnectorFixture(t *testing.T) (*computerConnector, *connectorJournalFix
 
 // connectorSlotHandle is the usable current slot, read through the admission
 // as a self-test request reads it. The boot self-test wiring still takes
-// *connectorrpc.Slot; never read slot state through it. Use it only to pass a
+// *session.Slot[*ConnectorParts]; never read slot state through it. Use it only to pass a
 // slot into that wiring or to reach the boot parts it needs (owner, guard,
 // route).
-func connectorSlotHandle(t *testing.T, s *computerConnector) *connectorrpc.Slot {
+func connectorSlotHandle(t *testing.T, s *computerConnector) *session.Slot[*ConnectorParts] {
 	t.Helper()
 	out, err := s.Service.SelfTestSlot(context.Background(), session.SelfTestSlotQuery{})
 	if err != nil {
 		t.Fatal("no usable current slot", err)
 	}
-	return out.Slot.(*connectorrpc.Slot)
+	return out.Slot.(*session.Slot[*ConnectorParts])
 }
 
 func TestComputerConnectorRuntimeWithdrawsIngressBeforeDrain(t *testing.T) {

@@ -71,7 +71,7 @@ func TestRuntimeCloseJoinsEverySelfTestCollectorOfTheOriginalParent(t *testing.T
 				if !ledger.beginSelfTestParent(run, cancel) {
 					t.Fatal("parent refused")
 				}
-				rt := &nativeRuntime{owners: owners{mutations: ledger.writeOwner}}
+				rt := &nativeRuntime{owners: owners{mutations: ledger.writeOwner, connector: &Connector{}}}
 				closed := make(chan error, 1)
 				go func() { closed <- rt.Close() }()
 				synctest.Wait()
@@ -325,7 +325,7 @@ func (g *closeProbeGate) Unlock() { g.mu.Unlock() }
 // Historical read authority is revoked first, the lifetime is cancelled next
 // and only then is stage admission closed.
 func TestRuntimeCloseRevokesHistoryThenCancelsThenClosesStageAdmission(t *testing.T) {
-	rt := &nativeRuntime{lifetime: desktoplifetime.NewLifetime(context.Background())}
+	rt := &nativeRuntime{owners: owners{connector: &Connector{}}, lifetime: desktoplifetime.NewLifetime(context.Background())}
 	lifetime := rt.lifetime.Context()
 	var seen []string
 	note := func(step string) {
@@ -544,7 +544,7 @@ func TestRuntimeCloseRefusesNewWorkFromItsStartAndAnotherCallerWaits(t *testing.
 	release := sync.OnceFunc(func() { close(active) })
 	defer release()
 	owner := stageinfra.Fixture{Active: active}.Owner()
-	rt := &nativeRuntime{owners: owners{conversations: chat.ingress, ingress: computer, browser: exchange, stageOwner: owner, journal: &chatrepo.Repository{}}}
+	rt := &nativeRuntime{owners: owners{conversations: chat.ingress, ingress: computer, browser: exchange, stageOwner: owner, journal: &chatrepo.Repository{}, connector: &Connector{}}}
 	if methods, err := rt.Methods(); err != nil || len(methods) == 0 {
 		t.Fatal("open runtime refused its methods", err)
 	}

@@ -25,7 +25,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
-	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	stageinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/stage"
@@ -46,7 +45,8 @@ type taskSelection = publicationpeer.Selection
 type writeOwner interface {
 	Edits() *delivery.Edits
 	Scratch() selftestsvc.Scratch
-	Writer(mutationsvc.RootID) connectorrpc.Writer
+	EditWriter(mutationsvc.RootID) mutationsvc.Writer
+	CommandWriter() processsvc.Writer
 	Joined(mutationsvc.RootID) bool
 	Delivery(delivery.Store) (*delivery.Capability, error)
 	Retire() error

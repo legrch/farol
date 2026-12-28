@@ -33,7 +33,6 @@ import (
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
-	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	evidencerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/evidence"
 	folderrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/folder"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
@@ -73,7 +72,7 @@ type owners struct {
 	journal                  *chatrepo.Repository
 	chat                     *chatlifecycle.Service
 	ingress                  *ComputerIngress
-	connector                *connectorrpc.Connector
+	connector                *Connector
 	mutations                *writeOwner
 	settingsDelivery         *delivery.Capability
 	settings                 *settingssvc.Service
@@ -287,7 +286,7 @@ func (r *nativeRuntime) release() error {
 		desktoplifetime.Owned(r.stageOwner, (*stageinfra.Owner).Close),
 		desktoplifetime.Owned(r.mutations, (*writeOwner).JoinSelfTest),
 		r.withdrawAndCloseRead,
-		desktoplifetime.Owned(r.connector, (*connectorrpc.Connector).Shutdown),
+		desktoplifetime.Owned(r.connector, (*Connector).Shutdown),
 		// The desktop is gone: a drain it held is given up.
 		desktoplifetime.Owned(r.launch.kept, (*fencesvc.Kept).Close),
 		desktoplifetime.Owned(r.mutations, (*writeOwner).JoinCollectors),
@@ -307,7 +306,8 @@ func (r *nativeRuntime) release() error {
 		r.handOver,
 		desktoplifetime.Owned(r.profile, (*profile.Qualified).Close),
 	)
-	r.connector.Stopped(closed) // Last: how the stop the closing flush began ended.
+	// Last: how the stop the closing flush began ended.
+	_ = desktoplifetime.Owned(r.connector, func(c *Connector) error { c.Stopped(closed); return nil })()
 	return closed
 }
 
@@ -383,7 +383,7 @@ func (r *nativeRuntime) methods() (map[string]envelope.Method, error) {
 	// only through Go delivery policy: no second public edit/ACK path avoids it.
 	merged, err := envelope.Merge(typed,
 		r.ingress.Methods(),
-		envelope.When(r.connector != nil, func() map[string]envelope.Method { return r.connector.Methods() }))
+		r.connector.Methods())
 	if err != nil {
 		return nil, errors.New("native_method_conflict")
 	}

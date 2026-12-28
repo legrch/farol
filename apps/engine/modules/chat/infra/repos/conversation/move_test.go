@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
 )
 
@@ -104,9 +105,8 @@ func TestSetAsideStaysUntoldUntilTold(t *testing.T) {
 	}
 }
 
-// movesOnce moves an entry to a free name and never over one that is taken.
-func movesOnce(t *testing.T) {
-	t.Helper()
+// A file is set aside under a free name and never over one that is taken.
+func TestMoveNeverTakesATakenName(t *testing.T) {
 	root := t.TempDir()
 	for _, name := range []string{"one", "two"} {
 		if err := os.WriteFile(filepath.Join(root, name), []byte(name), 0o600); err != nil {
@@ -119,10 +119,10 @@ func movesOnce(t *testing.T) {
 	}
 	defer directory.Close()
 	at := int(directory.Fd())
-	if err := moveAside(at, "one", "two"); !errors.Is(err, unix.EEXIST) {
+	if err := descriptor.RenameNew(at, "one", "two"); !errors.Is(err, unix.EEXIST) {
 		t.Fatal("over a taken name", err)
 	}
-	if err := moveAside(at, "one", "three"); err != nil {
+	if err := descriptor.RenameNew(at, "one", "three"); err != nil {
 		t.Fatal(err)
 	}
 	for name, want := range map[string]string{"two": "two", "three": "one"} {
@@ -169,7 +169,7 @@ func TestSetAsideSaysWhatAFailedRenameProves(t *testing.T) {
 		}
 		r.system.moveAside = func(directory int, from, to string) error {
 			if row.moved {
-				if err := moveAside(directory, from, to); err != nil {
+				if err := descriptor.RenameNew(directory, from, to); err != nil {
 					return err
 				}
 			}

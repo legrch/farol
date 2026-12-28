@@ -14,6 +14,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
 )
 
@@ -274,7 +275,7 @@ func TestScratchExclusivePublicationNative(t *testing.T) {
 	if err := unix.Fstat(candidateFD, &candidate); err != nil {
 		t.Fatal(err)
 	}
-	if err := renameExclusive(stageFD, "candidate", destFD, "leaf"); err != nil {
+	if err := descriptor.MoveNew(stageFD, "candidate", destFD, "leaf"); err != nil {
 		t.Fatal(err)
 	}
 	if err := unix.Fstatat(destFD, "leaf", &published, unix.AT_SYMLINK_NOFOLLOW); err != nil {
@@ -286,7 +287,7 @@ func TestScratchExclusivePublicationNative(t *testing.T) {
 	if err := unix.Mkdirat(stageFD, "second", 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := renameExclusive(stageFD, "second", destFD, "leaf"); !errors.Is(err, unix.EEXIST) {
+	if err := descriptor.MoveNew(stageFD, "second", destFD, "leaf"); !errors.Is(err, unix.EEXIST) {
 		t.Fatalf("collision did not refuse: %v", err)
 	}
 	var after unix.Stat_t

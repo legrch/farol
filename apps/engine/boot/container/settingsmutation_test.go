@@ -26,7 +26,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
-	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	stageinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/stage"
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
@@ -309,8 +308,8 @@ func TestAbsentOwnerHasNoSurface(t *testing.T) {
 	if !reflect.DeepEqual(absent.Scratch(), selftestsvc.Scratch{}) {
 		t.Fatal("an absent owner has scratch effects")
 	}
-	if writer := absent.Writer(mutationsvc.RootID{}); writer != (connectorrpc.Writer{}) || absent.Joined(mutationsvc.RootID{}) {
-		t.Fatal("an absent owner writes", writer)
+	if edits, commands := absent.EditWriter(mutationsvc.RootID{}), absent.CommandWriter(); edits != (mutationsvc.Writer{}) || commands != (processsvc.Writer{}) || absent.Joined(mutationsvc.RootID{}) {
+		t.Fatal("an absent owner writes", edits, commands)
 	}
 	if err := absent.Retire(); err != nil {
 		t.Fatal(err)
@@ -331,12 +330,12 @@ func TestAbsentOwnerHasNoSurface(t *testing.T) {
 // never writes through this owner.
 func TestOwnerJoinsOnlyItsOwnRoot(t *testing.T) {
 	owner := composedOwner(t)
-	writer := owner.Writer(owner.ID).Edits
+	writer := owner.EditWriter(owner.ID)
 	if writer.Records == nil || !writer.Joined || writer.Repository != owner.Writes.Repository || writer.Native != owner.Writes.Native || writer.Digester != owner.Writes.Digester {
 		t.Fatal("own root", writer)
 	}
 	another := mutationsvc.RootOf(&ownerRoot{"root"})
-	if owner.Writer(another).Edits.Joined || owner.Joined(another) || owner.Joined(mutationsvc.RootID{}) {
+	if owner.EditWriter(another).Joined || owner.Joined(another) || owner.Joined(mutationsvc.RootID{}) {
 		t.Fatal("another root was joined")
 	}
 }

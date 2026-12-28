@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
+	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -34,7 +35,7 @@ type Surface[T any] struct {
 // the surface writes that map, under its own lock.
 func NewSurface[T any](profile Profile[T], handles map[string]*Ingress) (*Surface[T], error) {
 	if profile == nil || handles == nil || profile.Available(context.Background()) != nil {
-		return nil, &Failure{Code: "TASK_RUNTIME_OWNER_UNAVAILABLE"}
+		return nil, profilesvc.Refuse("TASK_RUNTIME_OWNER_UNAVAILABLE")
 	}
 	return &Surface[T]{profile: profile, budget: budget.New(time.Now, context.WithDeadline), handles: handles}, nil
 }
@@ -43,11 +44,11 @@ func NewSurface[T any](profile Profile[T], handles map[string]*Ingress) (*Surfac
 // address of the selected facade; selection remains lazy and does not dispatch.
 func (s *Surface[T]) SelectCodex(ctx context.Context, input T) (*wire.TaskHandle, error) {
 	if s == nil || s.profile == nil || s.profile.Available(ctx) != nil {
-		return nil, &Failure{Code: "TASK_RUNTIME_OWNER_UNAVAILABLE"}
+		return nil, profilesvc.Refuse("TASK_RUNTIME_OWNER_UNAVAILABLE")
 	}
 	id, err := envelope.NewID()
 	if err != nil {
-		return nil, &Failure{Code: "TASK_RUNTIME_UNAVAILABLE"}
+		return nil, profilesvc.Refuse("TASK_RUNTIME_UNAVAILABLE")
 	}
 	// Selection can wait on the parent owner. Do not hold the address map
 	// mutex across that work; the profile bounds its selected routes to 4096.
@@ -56,15 +57,15 @@ func (s *Surface[T]) SelectCodex(ctx context.Context, input T) (*wire.TaskHandle
 		return nil, err
 	}
 	if g == nil {
-		return nil, &Failure{Code: "TASK_RUNTIME_UNAVAILABLE"}
+		return nil, profilesvc.Refuse("TASK_RUNTIME_UNAVAILABLE")
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err = s.profile.Available(ctx); err != nil {
-		return nil, &Failure{Code: "TASK_RUNTIME_OWNER_UNAVAILABLE"}
+		return nil, profilesvc.Refuse("TASK_RUNTIME_OWNER_UNAVAILABLE")
 	}
 	if len(s.handles) >= 4096 || s.handles[id] != nil {
-		return nil, &Failure{Code: "TASK_RUNTIME_UNAVAILABLE"}
+		return nil, profilesvc.Refuse("TASK_RUNTIME_UNAVAILABLE")
 	}
 	s.handles[id] = g
 	return &wire.TaskHandle{HandleId: id}, nil

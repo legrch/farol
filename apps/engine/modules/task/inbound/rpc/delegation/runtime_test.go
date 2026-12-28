@@ -72,7 +72,7 @@ func TestComposeRefusesInTheSelectedOrder(t *testing.T) {
 		if r != nil {
 			t.Fatal("refused composition built a runtime", c.code)
 		}
-		delegationTestFailure(t, err, c.code)
+		delegationTestComposed(t, err, c.code)
 	}
 }
 
@@ -116,14 +116,14 @@ func TestCheckSelectionAndHostRefuseBeforeConstruction(t *testing.T) {
 	}
 	other := in.Binding
 	other.Model = "other"
-	delegationTestFailure(t, checkSelection(in.Route, in.Binding, other, scope), "TASK_RUNTIME_IDENTITY_MISMATCH")
+	delegationTestComposed(t, checkSelection(in.Route, in.Binding, other, scope), "TASK_RUNTIME_IDENTITY_MISMATCH")
 	scope.TaskEpoch++
-	delegationTestFailure(t, checkSelection(in.Route, in.Binding, in.Binding, scope), "TASK_RUNTIME_IDENTITY_MISMATCH")
+	delegationTestComposed(t, checkSelection(in.Route, in.Binding, in.Binding, scope), "TASK_RUNTIME_IDENTITY_MISMATCH")
 	if err := checkHost(&delegationTestProvider{}, 1); err != nil {
 		t.Fatal(err)
 	}
 	var typed *delegationTestProvider
-	delegationTestFailure(t, checkHost(1, typed), "TASK_RUNTIME_CLAUDE_HOST_UNAVAILABLE")
+	delegationTestComposed(t, checkHost(1, typed), "TASK_RUNTIME_CLAUDE_HOST_UNAVAILABLE")
 }
 
 func TestHostSelectsTheReservationThenChecksThenComposes(t *testing.T) {
@@ -169,14 +169,14 @@ func TestHostSelectsTheReservationThenChecksThenComposes(t *testing.T) {
 	if got != nil || asked != nil {
 		t.Fatal(got, asked)
 	}
-	delegationTestFailure(t, err, "TASK_RUNTIME_CLAUDE_HOST_UNAVAILABLE")
+	delegationTestComposed(t, err, "TASK_RUNTIME_CLAUDE_HOST_UNAVAILABLE")
 	incomplete := base
 	incomplete.Prerequisites = []any{1, typed}
 	got, err = ask(incomplete, route)
 	if got != nil || !slices.Equal(asked, []string{"durable"}) {
 		t.Fatal(got, asked)
 	}
-	delegationTestFailure(t, err, "TASK_RUNTIME_CLAUDE_HOST_UNAVAILABLE")
+	delegationTestComposed(t, err, "TASK_RUNTIME_CLAUDE_HOST_UNAVAILABLE")
 	// The default's own refusal comes first and unchanged.
 	unopened := incomplete
 	unopened.Durable = func(repo.SelectedReservation) (client.Provider, error) { return nil, refused }
@@ -189,7 +189,7 @@ func TestHostSelectsTheReservationThenChecksThenComposes(t *testing.T) {
 	if got != nil {
 		t.Fatal("failed composition published a provider", got)
 	}
-	delegationTestFailure(t, err, "TASK_RUNTIME_INPUT_INVALID")
+	delegationTestComposed(t, err, "TASK_RUNTIME_INPUT_INVALID")
 }
 
 // openTestClaude scripts one selected invocation and records what was asked.
@@ -242,7 +242,7 @@ func TestOpenNeverSwitchesTheBoundProvider(t *testing.T) {
 		if r != nil {
 			t.Fatal("refused selection built a runtime", name)
 		}
-		delegationTestFailure(t, err, c.code)
+		delegationTestComposed(t, err, c.code)
 	}
 }
 
@@ -250,7 +250,7 @@ func TestOpenAsksTheSelectedInvocationInOrder(t *testing.T) {
 	in, composed := openTestInputs(t)
 	in.Binding.Provider, in.Codex = task.Claude, nil
 	scope := admissionScope(in.Route.Selection())
-	unknown := &Failure{Code: "TASK_RUNTIME_OUTCOME_UNKNOWN"}
+	unknown := profilesvc.Refuse("TASK_RUNTIME_OUTCOME_UNKNOWN")
 	var typed *delegationTestProvider
 	for name, c := range map[string]struct {
 		claude openTestClaude
@@ -272,8 +272,8 @@ func TestOpenAsksTheSelectedInvocationInOrder(t *testing.T) {
 		if r != nil || !slices.Equal(invocation.asked, c.asked) {
 			t.Fatal(name, r, invocation.asked)
 		}
-		delegationTestFailure(t, err, c.code)
-		if name == "native" && err != error(unknown) {
+		delegationTestComposed(t, err, c.code)
+		if name == "native" && err != unknown {
 			t.Fatal("native refusal was classified again", err)
 		}
 	}
@@ -306,5 +306,5 @@ func TestSelectedProviderRefusesAnUnknownProvider(t *testing.T) {
 	if provider != nil {
 		t.Fatal("unknown provider took an executor", provider)
 	}
-	delegationTestFailure(t, err, "TASK_RUNTIME_INPUT_INVALID")
+	delegationTestComposed(t, err, "TASK_RUNTIME_INPUT_INVALID")
 }

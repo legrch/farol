@@ -15,7 +15,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
-	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
 )
 
@@ -130,7 +129,8 @@ func TestSelfTestReadsTheFilesOfItsSlot(t *testing.T) {
 		t.Fatal("a slot over two workspaces", parts.Scratch, parts.Route.Workspace)
 	}
 	s.root.native = &selfTestReadNative{Files: served}
-	native, scratch, _ := connectorrpc.SlotRoute(connectorSlotHandle(t, s))
+	handle := connectorSlotHandle(t, s).Attachment()
+	native, scratch := handle.Route.Workspace, handle.Scratch
 	if native != computerstore.Workspace(served) || scratch != computerstore.ScratchReader(served) {
 		t.Fatal("the slot follows the root", native, scratch)
 	}

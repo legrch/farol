@@ -29,7 +29,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	sourcect "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
 	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/thread"
-	"github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/delegation"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -660,7 +659,7 @@ func composeHandoff(t *testing.T, prepare func(*handoffRun)) *handoffRun {
 			return closeJournal()
 		}
 		h.directory = &handoffScratch{path: f.input.ScratchRoot, events: h.events}
-		h.run = &nativeRuntime{owners: owners{ingress: s.root, conversations: profile.chat}, lifetime: desktoplifetime.NewLifetime(context.Background())}
+		h.run = &nativeRuntime{owners: owners{ingress: s.root, conversations: profile.chat, connector: &Connector{}}, lifetime: desktoplifetime.NewLifetime(context.Background())}
 		area := &taskArea{lifetime: context.Background(), owned: &h.run.owners}
 		area.codex.Get(func() taskCodex {
 			return taskCodex{codexclient.ProfileRead{HostID: "codex", Verifier: f.verifier, Now: f.input.Now},
@@ -869,7 +868,7 @@ func TestAClosingRunWithdrawsBeforeItEndsTheRead(t *testing.T) {
 // What the handoff alone knows about its end reaches the caller of the run.
 func TestTaskHandoffUnknownOpeningReachesTheEndOfTheRun(t *testing.T) {
 	h := composeHandoff(t, func(h *handoffRun) {
-		h.opening = &delegation.Failure{Code: "TASK_RUNTIME_OUTCOME_UNKNOWN"}
+		h.opening = profilesvc.Refuse("TASK_RUNTIME_OUTCOME_UNKNOWN")
 	})
 	if listed := h.list(); listed.Status != "unknown" || listed.Code == nil || *listed.Code != task.ErrUnknown.Error() {
 		t.Fatal("an unknown opening was told as a plain refusal", listed)

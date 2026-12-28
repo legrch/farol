@@ -461,7 +461,7 @@ func TestNativeRuntimeLateStartStepsRunInOrder(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			state := &nativeRuntime{buildID: BuildID, owners: owners{profile: qualified}, lifetime: desktoplifetime.NewLifetime(probe)}
+			state := &nativeRuntime{buildID: BuildID, owners: owners{profile: qualified, connector: &Connector{}}, lifetime: desktoplifetime.NewLifetime(probe)}
 			if err := state.start(probe, launch, "generation-1"); err == nil || err.Error() != row.want {
 				t.Errorf("failure %v", err)
 			}

@@ -21,10 +21,17 @@ func Rename(from int, name string, to int, target string, flags uint) error {
 	return Unimplemented(unix.Renameat2(from, name, to, target, flags))
 }
 
+// MoveNew renames an entry from one pinned directory to a name in another,
+// never over an entry that has that name, and follows no link. It is Rename
+// with RENAME_NOREPLACE, so it takes one name on each side.
+func MoveNew(from int, name string, to int, target string) error {
+	return Rename(from, name, to, target, unix.RENAME_NOREPLACE)
+}
+
 // RenameNew gives an entry of a pinned directory another name in it, never over
 // an entry that has that name, and follows no link.
 func RenameNew(dir int, from, to string) error {
-	return Rename(dir, from, dir, to, unix.RENAME_NOREPLACE)
+	return MoveNew(dir, from, dir, to)
 }
 
 func single(name string) bool {

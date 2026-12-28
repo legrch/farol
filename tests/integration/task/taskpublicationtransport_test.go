@@ -46,7 +46,7 @@ func TestTaskPublicationTransportRetainsOriginalHandleClientAndEpoch(t *testing.
 	scope := record.Turn.Scope
 	owned := p.f.profile.retained(scope.TaskID).Selected[scope.TaskID]
 	client := owned.Client
-	if first == nil || first.Scope().TaskEpoch != 1 || scope.TaskEpoch != 1 || codexclient.SelectedProfile(record.Turn.Selection).Selection != before.Selection || record.Turn.Parent != task.Parent(p.input.Parent) || owned.Turns[scope].Route != record.Route || len(p.f.profile.ownedClients()) != 1 || p.f.task.pipe.launches.Load() != 0 || p.f.task.store.snapshot != nil {
+	if first == nil || scope.TaskEpoch != 1 || codexclient.SelectedProfile(record.Turn.Selection).Selection != before.Selection || record.Turn.Parent != task.Parent(p.input.Parent) || owned.Turns[scope].Route != record.Route || len(p.f.profile.ownedClients()) != 1 || p.f.task.pipe.launches.Load() != 0 || p.f.task.store.snapshot != nil {
 		t.Fatal("published selection changed the original lazy scope/client")
 	}
 	peer := taskWireTestConnectMethods(t, s.Methods(), p.f.profile.peer)
@@ -251,8 +251,22 @@ func TestTaskPublicationTransportLostReplyReadsOriginalOperationWithoutReplay(t 
 				}
 			}
 			after, err := p.f.task.store.Lookup(context.Background(), operation)
-			if err != nil || !reflect.DeepEqual(before, after) || s.handles[h.HandleId] != first || first.Scope().TaskEpoch != 1 || !taskProfileTestSame(p.f.profile, scope.TaskID, owned, client) || len(p.f.profile.ownedClients()) != 1 || p.f.task.pipe.launches.Load() != 1 || p.f.task.pipe.count("thread/start") != 1 || p.f.task.pipe.count("turn/start") != 1 {
+			if err != nil || !reflect.DeepEqual(before, after) || s.handles[h.HandleId] != first || !taskProfileTestSame(p.f.profile, scope.TaskID, owned, client) || len(p.f.profile.ownedClients()) != 1 || p.f.task.pipe.launches.Load() != 1 || p.f.task.pipe.count("thread/start") != 1 || p.f.task.pipe.count("turn/start") != 1 {
 				t.Fatal("operation read changed original scope/client/journal or replayed effect", err)
+			}
+			// The facade still admits the exact turn it was selected for, epoch
+			// included: another one is refused as another identity. A lost
+			// provider reply closes the route instead, which then admits none.
+			if providerReplyLost {
+				return
+			}
+			var held *task.CurrentBinding
+			err = owned.Turns[scope].Route.WithCurrent(context.Background(), func(current *task.CurrentBinding) error { held = current; return nil })
+			if err != nil || held == nil || held.TaskEpoch != 1 || *held != scope {
+				t.Fatal("the route holds another turn", held, err)
+			}
+			if _, err := first.Resolve(context.Background()); err != nil {
+				t.Fatal("the retained facade lost its original turn", err)
 			}
 		})
 	}

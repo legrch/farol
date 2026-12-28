@@ -2,8 +2,7 @@
 // computer.support.export over the one publisher. One command carries the file
 // the owner chose and what only the desktop knows; the log and the settings are
 // read from their owners. It answers the file's name, size and digest, and no
-// part of the report or of a path. Log and Settings are what the publisher reads
-// those owners through.
+// part of the report or of a path.
 package evidence
 
 import (

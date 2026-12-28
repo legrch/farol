@@ -118,11 +118,12 @@ func compose(t *testing.T) *product {
 		return app.Connect(lifetime, app.ConnectionDependencies{Gate: &sync.Mutex{}, Fence: fences.Borrow(raised), Timers: clock.System{}, Patience: 20 * time.Millisecond})
 	}, member)
 	serving, cancel := context.WithCancel(context.Background())
-	p.listener, err = server.Listen(server.Published(), sessions)(serving, binding, methods)
+	started, err := server.Listen(server.Published(), sessions)(serving, binding, methods)
 	if err != nil {
 		cancel()
 		t.Fatal(err)
 	}
+	p.listener = transportOf(binding, started)
 	t.Cleanup(func() {
 		defer cancel()
 		closing, stop := context.WithTimeout(context.Background(), 5*time.Second)

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/netgex/rpc"
 )
 
 func TestEveryMethodIsClosedAndRefusedWithoutADirectory(t *testing.T) {
@@ -37,5 +38,40 @@ func TestEveryMethodIsClosedAndRefusedWithoutADirectory(t *testing.T) {
 				t.Error(name, "open shape", code)
 			}
 		}
+	}
+}
+
+// ending counts what a connector tells its log.
+type ending struct {
+	closed  int
+	stopped []bool
+}
+
+func (e *ending) Close()                 { e.closed++ }
+func (e *ending) Stopped(confirmed bool) { e.stopped = append(e.stopped, confirmed) }
+
+// Without an owner the pipes are no log, whatever methods they hold.
+func TestPipesWithoutAnOwnerAreNoLog(t *testing.T) {
+	opened := map[string]rpc.Method{}
+	owned := &ending{}
+	for _, tc := range []struct {
+		name  string
+		pipes Pipes
+		log   bool
+	}{
+		{"zero", Pipes{}, false},
+		{"methods alone", Pipes{Desktop: opened, Attached: opened}, false},
+		{"owned", Pipes{Owner: owned, Desktop: opened, Attached: opened}, true},
+	} {
+		host, socket := tc.pipes.Host(), tc.pipes.Socket(nil)
+		if (host != nil) != tc.log || (socket != nil) != tc.log {
+			t.Fatal(tc.name, "methods", host, socket)
+		}
+		tc.pipes.Close()
+		tc.pipes.Stopped(true)
+		tc.pipes.Stopped(false)
+	}
+	if owned.closed != 1 || !slices.Equal(owned.stopped, []bool{true, false}) {
+		t.Fatal("the owner was not told", owned.closed, owned.stopped)
 	}
 }

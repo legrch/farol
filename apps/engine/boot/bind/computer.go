@@ -256,7 +256,8 @@ func SelfTest(served bool, slot func(context.Context) (*selftestapp.Slot, error)
 
 // OperationsLog opens the operations log for the connector, which carries it on
 // the desktop's pipe and on those of the attached processes. Each kind has a
-// registry of its own, for the same methods mean another thing there.
+// registry of its own, for the same methods mean another thing there. A launch
+// without a repository still has a log; log is never nil.
 func OperationsLog(log *auditsvc.Lifetime) (auditrpc.Pipes, error) {
 	desktop, err := openLog(auditrpc.New(log, true),
 		computerv1connect.AuditServiceAppendProcedure,
@@ -274,7 +275,7 @@ func OperationsLog(log *auditsvc.Lifetime) (auditrpc.Pipes, error) {
 		computerv1connect.AuditServiceLookupProcedure,
 		computerv1connect.AuditServiceFlushProcedure,
 	)
-	return auditrpc.Pipes{Closer: log, Desktop: desktop, Attached: attached}, err
+	return auditrpc.Pipes{Owner: log, Desktop: desktop, Attached: attached}, err
 }
 
 func openLog(served *auditrpc.Server, procedures ...string) (map[string]rpc.Method, error) {

@@ -108,7 +108,7 @@ type computerArea struct {
 
 	ingresses  assembly.Lazy[*ComputerIngress]
 	journals   assembly.Lazy[*accessrepo.ConnectorJournal]
-	connectors assembly.Lazy[*connectorrpc.Connector]
+	connectors assembly.Lazy[*Connector]
 	stops      assembly.Once[*connectorsvc.OriginalStopOwner]
 	checks     assembly.Once[*connectorsvc.ConnectionCheckOwner]
 }
@@ -132,8 +132,8 @@ func (a *computerArea) journal() (*accessrepo.ConnectorJournal, error) {
 }
 
 // connector is the one connector over the ingress.
-func (a *computerArea) connector() (*connectorrpc.Connector, error) {
-	return a.connectors.Get(func() (*connectorrpc.Connector, error) {
+func (a *computerArea) connector() (*Connector, error) {
+	return a.connectors.Get(func() (*Connector, error) {
 		journal, err := a.journal()
 		if err != nil {
 			return nil, err
@@ -159,7 +159,7 @@ func (a *computerArea) connector() (*connectorrpc.Connector, error) {
 func (a *computerArea) stopOwner() *connectorsvc.OriginalStopOwner {
 	return a.stops.Get(func() *connectorsvc.OriginalStopOwner {
 		return connectorsvc.NewOriginalStopOwner(
-			a.owned.store, nativeboot.New(), sessionsvc.Stops{Sessions: a.owned.connector.Sessions()},
+			a.owned.store, nativeboot.New(), sessionsvc.Stops{Sessions: a.owned.connector.Service},
 			connectorsvc.StopScope{ProfileID: a.launch.Profile.ProfileID, OwnerID: a.launch.OwnerID,
 				ComputerID: a.launch.ComputerID, BackendGeneration: a.peer.BackendGeneration,
 				HostLifetimeID: a.launch.HostLifetimeID},
@@ -173,7 +173,7 @@ func (a *computerArea) stopOwner() *connectorsvc.OriginalStopOwner {
 func (a *computerArea) checkOwner() *connectorsvc.ConnectionCheckOwner {
 	return a.checks.Get(func() *connectorsvc.ConnectionCheckOwner {
 		return connectorsvc.NewConnectionCheckOwner(
-			a.owned.store, sessionsvc.Checks{Sessions: a.owned.connector.Sessions()}, connectorinfra.Digest{}, connectorsvc.ConnectionCheckScope{
+			a.owned.store, sessionsvc.Checks{Sessions: a.owned.connector.Service}, connectorinfra.Digest{}, connectorsvc.ConnectionCheckScope{
 				ProfileID: a.launch.Profile.ProfileID, OwnerID: a.launch.OwnerID,
 				ComputerID: a.launch.ComputerID,
 			},
@@ -328,7 +328,7 @@ func peerOf(held rootinfra.Root) wire.Context {
 
 // handoffGroup is the methods of the handoff for one connector slot, where the launch
 // turned it on.
-func handoffGroup(handoff *handoffsvc.Run, parts *connectorrpc.Parts) invocation.Group {
+func handoffGroup(handoff *handoffsvc.Run, parts *ConnectorParts) invocation.Group {
 	return bind.Handoff(handoff.Over(capability.HandoffSlot{Read: parts.Route.LendRead, Published: connectorsvc.Lent{Owner: parts.Owner, Unavailable: workspacect.StoreUnavailable}.Published, Stopped: envelope.StopOf,
 		Write: func(ctx context.Context) (time.Time, func(context.Context) error, error) {
 			return parts.Route.Lend(ctx, authority.Write)
@@ -337,7 +337,7 @@ func handoffGroup(handoff *handoffsvc.Run, parts *connectorrpc.Parts) invocation
 
 // selfTest selects the current slot of connector for one self-test request of
 // this root.
-func (s *ComputerIngress) selfTest(connector *connectorrpc.Connector) func(context.Context) (*selftestsvc.Slot, error) {
+func (s *ComputerIngress) selfTest(connector *Connector) func(context.Context) (*selftestsvc.Slot, error) {
 	return selftestsvc.Selection(sessionsvc.SelfTests(connector.Service),
 		ConnectorSelfTest(s.held, s.root, connector, func() selftestsvc.Scratch { return s.mutations.Scratch() },
 			func() bool { return s.mutations.Joined(mutationsvc.RootOf(s.root)) }, func() computercapability.ShellSelection { return s.processes }))
@@ -351,9 +351,9 @@ func SelfTestBoundary() selftestsvc.Boundary {
 
 // ConnectorSelfTest is the self-test of a root over one slot of connector.
 // Everything is read from the root when called.
-func ConnectorSelfTest(held rootinfra.Root, root *publication.Service, connector *connectorrpc.Connector, scratch func() selftestsvc.Scratch, joined func() bool,
-	shell func() computercapability.ShellSelection) func(*connectorrpc.Slot) selftestsvc.Connector {
-	return func(slot *connectorrpc.Slot) selftestsvc.Connector {
+func ConnectorSelfTest(held rootinfra.Root, root *publication.Service, connector *Connector, scratch func() selftestsvc.Scratch, joined func() bool,
+	shell func() computercapability.ShellSelection) func(*sessionsvc.Slot[*ConnectorParts]) selftestsvc.Connector {
+	return func(slot *sessionsvc.Slot[*ConnectorParts]) selftestsvc.Connector {
 		port := connector.SlotPort(slot)
 		confirm := connector.Confirm(slot)
 		return selftestsvc.Connector{Boundary: SelfTestBoundary(), Slot: port, Confirm: confirm, Authority: connector.SettingsCurrent,
@@ -366,8 +366,9 @@ func ConnectorSelfTest(held rootinfra.Root, root *publication.Service, connector
 					return processsvc.SelectShell(shell(), processct.ServiceFailure)
 				}},
 			Checks: func() computercapability.SelfTestChecks {
-				native, scratch, route := connectorrpc.SlotRoute(slot)
-				return workspacesvc.SelfTest{Execution: port.Execution, Native: native, Scratch: scratch, Call: selftestinfra.Calls(func() workspacerpc.Route { return workspacerpc.RouteOf(route()) })}
+				parts := slot.Attachment()
+				return workspacesvc.SelfTest{Execution: port.Execution, Native: parts.Route.Workspace, Scratch: parts.Scratch,
+					Call: selftestinfra.Calls(func() workspacerpc.Route { return workspacerpc.RouteOf(slot.Attachment().Route) })}
 			}}
 	}
 }

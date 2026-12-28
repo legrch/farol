@@ -11,6 +11,7 @@ import (
 	admissioncap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/admission"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	tasksvc "github.com/legrch/farol/apps/engine/modules/task/app/services/task"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	admissionct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/admission"
@@ -193,6 +194,18 @@ func delegationTestNew(t *testing.T, selected Selected) *Ingress {
 	return g
 }
 
+// delegationTestComposed expects what refuses the composition of a turn: Task's
+// own profile refusal, never the adapter's.
+func delegationTestComposed(t *testing.T, err error, code string) {
+	t.Helper()
+	var composed *profilesvc.Failure
+	var served *Failure
+	if !errors.As(err, &composed) || errors.As(err, &served) || composed.Code != code || err.Error() != code {
+		t.Fatalf("error=%v want=%s", err, code)
+	}
+}
+
+// delegationTestFailure expects what refuses a request.
 func delegationTestFailure(t *testing.T, err error, code string) {
 	t.Helper()
 	var failure *Failure

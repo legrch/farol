@@ -26,20 +26,20 @@ func TestNewSelectorNeedsAComposedSurfaceAndLifetime(t *testing.T) {
 	lifetime := profileTestNew(t).Service
 	for _, surface := range []*Surface[capability.ProfileTurn]{nil, {}} {
 		selector, err := NewSelector(surface, profile, nil, &sync.Mutex{})
-		var failure *Failure
-		if selector != nil || !errors.As(err, &failure) || failure.Code != "TASK_RUNTIME_OWNER_UNAVAILABLE" {
-			t.Fatal(selector, err)
+		if selector != nil {
+			t.Fatal(selector)
 		}
+		delegationTestComposed(t, err, "TASK_RUNTIME_OWNER_UNAVAILABLE")
 	}
 	selector, err := NewSelector(nil, profile, lifetime, &sync.Mutex{})
-	delegationTestFailure(t, err, "TASK_RUNTIME_OWNER_UNAVAILABLE")
+	delegationTestComposed(t, err, "TASK_RUNTIME_OWNER_UNAVAILABLE")
 	if selector != nil {
 		t.Fatal(selector)
 	}
 	// An empty surface, or one over another profile, is refused beside a valid lifetime.
 	for _, surface := range []*Surface[capability.ProfileTurn]{{}, {profile: selectorTestProfile{"other"}}} {
 		selector, err = NewSelector(surface, profile, lifetime, &sync.Mutex{})
-		delegationTestFailure(t, err, "TASK_RUNTIME_OWNER_UNAVAILABLE")
+		delegationTestComposed(t, err, "TASK_RUNTIME_OWNER_UNAVAILABLE")
 		if selector != nil {
 			t.Fatal(selector)
 		}

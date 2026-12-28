@@ -58,10 +58,6 @@ type DispatchResponse struct {
 	Delivery       string              `json:"delivery"`
 }
 
-// Failure is the refusal of the profile lifetime: a turn is selected inside it, so
-// a refusal keeps its code and type through this adapter.
-type Failure = profilesvc.Failure
-
 // Selected is what trusted composition chose for one turn: the contracts of one
 // built runtime and the values no request can supply.
 type Selected struct {
@@ -90,7 +86,7 @@ type Ingress struct {
 // builds a runtime.
 func CheckParent(parent controlct.Parent) error {
 	if !task.ID(parent.ThreadID) || !task.ID(parent.TurnID) {
-		return &Failure{Code: "TASK_INPUT_INVALID"}
+		return profilesvc.Refuse("TASK_INPUT_INVALID")
 	}
 	return nil
 }
@@ -117,9 +113,7 @@ func NewIngress(in Selected) (*Ingress, error) {
 	}, nil
 }
 
-// Control lets the profile route a later effect to this same selection, and
-// Scope names the turn it was selected for.
-func (g *Ingress) Scope() task.CurrentBinding   { return g.scope }
+// Control lets the profile route a later effect to this same selection.
 func (g *Ingress) Control() *controlct.Contract { return g.control }
 
 // failure keeps the code of the contract that refused, and names no other error.
@@ -127,7 +121,6 @@ func failure(err error) error {
 	var c *controlct.Failure
 	var o *observationct.Failure
 	var a *admissionct.Failure
-	var own *Failure
 	code := "TASK_OUTCOME_UNKNOWN"
 	switch {
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
@@ -138,8 +131,10 @@ func failure(err error) error {
 		code = o.Code
 	case errors.As(err, &a):
 		code = a.Code
-	case errors.As(err, &own):
-		code = own.Code
+	default:
+		if own, ok := refusalCode(err); ok {
+			code = own
+		}
 	}
 	return &Failure{Code: code}
 }
@@ -168,9 +163,8 @@ func (g *Ingress) selectedAdmission(ctx context.Context, requireActive bool) err
 		return err
 	})
 	if err != nil {
-		var own *Failure
-		if errors.As(err, &own) {
-			return own
+		if own, ok := refusalCode(err); ok {
+			return &Failure{Code: own}
 		}
 		return failure(err)
 	}
