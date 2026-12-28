@@ -256,9 +256,8 @@ func TestAChatsJourneys(t *testing.T) {
 	e.approve(fx.workspace, "write")
 	// Two more folders, each approved under its own operation.
 	also := func(folder, operation string) string {
-		add := addition(t, folder)
-		access, label := "write", operation
-		add.Add.Access, add.Add.Picked.Label = &access, &label
+		add := e.addition(folder, "write")
+		add.Add.Picked.Label = &operation
 		return value(e.authority(operation, add).WorkspaceId)
 	}
 	versioned, large := also(repository, "add-versioned"), also(big, "add-big")
