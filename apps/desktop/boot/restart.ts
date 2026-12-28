@@ -105,9 +105,8 @@ export function composeRestart(
         recoverWithin(RECORDS_MS, "restart_records_pending", recoverRecords),
       tasks: () => done.initializeLiveTaskState(),
       context: () => recoverEngineContext(done, proceed),
-      folders: () => done.withdrawDriftedWorkspaceChecksAtLaunch(),
-      resume: (settled) => {
-        resumeConnector(base, done, admission, settled, {
+      resume: () => {
+        resumeConnector(base, done, admission, {
           ran,
           restarts,
           cancelled: () => desktopAdmission.quitInProgress,

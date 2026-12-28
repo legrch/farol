@@ -6,6 +6,7 @@ import (
 
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
 
 // The owners around the life of the connection, as the owner's commands and the
@@ -129,7 +130,32 @@ type ConnectionStarts interface {
 	Signal(context.Context, ConnectionEvent)
 }
 
-// ConnectionLaunch is what the desktop knows about the run that is starting.
+// LaunchWithdrawal is what became of the approved folders at a launch. Status and
+// Code are the withdrawal's own.
+type LaunchWithdrawal struct {
+	Status RecordStatus
+	Code   string
+	// Settled says no vanished folder kept its evidence: a connector may start.
+	Settled bool
+	// Drifts are the folders that no longer compare with their saved pair, in
+	// their saved order.
+	Drifts []folder.Drift
+	// Vanished counts the folders found gone and Withdrawn says they lost their
+	// evidence.
+	Vanished  int
+	Withdrawn bool
+}
+
+// LaunchFolders is the owner of the approved folders as a launch asks it.
+type LaunchFolders interface {
+	// Withdraw withdraws the evidence of the approved folders that are gone, under
+	// the reservation of the authority, which it takes and gives back itself. It
+	// is asked once, and only a settled answer allows a start.
+	Withdraw(context.Context) LaunchWithdrawal
+}
+
+// ConnectionLaunch is what the resume needs to know about the run that is
+// starting. Settled: the host and the approved folders allow a start.
 type ConnectionLaunch struct {
 	Environment, BuildEnvironment string
 	PreviousRunClean, Settled     bool

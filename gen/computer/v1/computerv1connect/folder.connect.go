@@ -30,8 +30,6 @@ const (
 	FolderServicePickProcedure = "/farol.computer.v1.FolderService/Pick"
 	// FolderServiceCheckProcedure is the procedure name of the FolderService's Check RPC.
 	FolderServiceCheckProcedure = "/farol.computer.v1.FolderService/Check"
-	// FolderServiceWithdrawProcedure is the procedure name of the FolderService's Withdraw RPC.
-	FolderServiceWithdrawProcedure = "/farol.computer.v1.FolderService/Withdraw"
 	// FolderServiceListProcedure is the procedure name of the FolderService's List RPC.
 	FolderServiceListProcedure = "/farol.computer.v1.FolderService/List"
 	// FolderServiceSearchProcedure is the procedure name of the FolderService's Search RPC.
@@ -70,13 +68,6 @@ var (
 			StreamType: connect.StreamTypeUnary,
 			Schema:     v1.File_computer_v1_folder_proto.Services().ByName("FolderService").Methods().ByName("Check"),
 			Procedure:  FolderServiceCheckProcedure,
-		}
-	})
-	folderServiceWithdrawSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_computer_v1_folder_proto.Services().ByName("FolderService").Methods().ByName("Withdraw"),
-			Procedure:  FolderServiceWithdrawProcedure,
 		}
 	})
 	folderServiceListSpec = sync.OnceValue(func() connect.Spec {
@@ -145,8 +136,6 @@ type FolderServiceClient interface {
 	Pick(context.Context, *v1.FolderPickRequest) (*v1.FolderPickAnswer, error)
 	// Inspects one saved folder and records what it finds.
 	Check(context.Context, *v1.FolderCheckRequest) (*v1.FolderAnswer, error)
-	// Withdraws the evidence of the folders that are gone.
-	Withdraw(context.Context, *v1.FolderWithdrawRequest) (*v1.FolderWithdrawAnswer, error)
 	// Names what one folder holds.
 	List(context.Context, *v1.FolderListRequest) (*v1.FolderListAnswer, error)
 	// Finds a text in the files of one folder and the folders below it.
@@ -179,8 +168,6 @@ type FolderServiceHandler interface {
 	Pick(context.Context, *v1.FolderPickRequest) (*v1.FolderPickAnswer, error)
 	// Inspects one saved folder and records what it finds.
 	Check(context.Context, *v1.FolderCheckRequest) (*v1.FolderAnswer, error)
-	// Withdraws the evidence of the folders that are gone.
-	Withdraw(context.Context, *v1.FolderWithdrawRequest) (*v1.FolderWithdrawAnswer, error)
 	// Names what one folder holds.
 	List(context.Context, *v1.FolderListRequest) (*v1.FolderListAnswer, error)
 	// Finds a text in the files of one folder and the folders below it.
@@ -207,7 +194,6 @@ func RegisterFolderServiceHandler(server *connect.Server, svc FolderServiceHandl
 		connect.Method{Spec: folderServiceDiscardSpec(), Handler: adapter.discard},
 		connect.Method{Spec: folderServicePickSpec(), Handler: adapter.pick},
 		connect.Method{Spec: folderServiceCheckSpec(), Handler: adapter.check},
-		connect.Method{Spec: folderServiceWithdrawSpec(), Handler: adapter.withdraw},
 		connect.Method{Spec: folderServiceListSpec(), Handler: adapter.list},
 		connect.Method{Spec: folderServiceSearchSpec(), Handler: adapter.search},
 		connect.Method{Spec: folderServicePrepareSpec(), Handler: adapter.prepare},
@@ -232,10 +218,6 @@ func (UnimplementedFolderServiceHandler) Pick(context.Context, *v1.FolderPickReq
 
 func (UnimplementedFolderServiceHandler) Check(context.Context, *v1.FolderCheckRequest) (*v1.FolderAnswer, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "farol.computer.v1.FolderService.Check is not implemented")
-}
-
-func (UnimplementedFolderServiceHandler) Withdraw(context.Context, *v1.FolderWithdrawRequest) (*v1.FolderWithdrawAnswer, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "farol.computer.v1.FolderService.Withdraw is not implemented")
 }
 
 func (UnimplementedFolderServiceHandler) List(context.Context, *v1.FolderListRequest) (*v1.FolderListAnswer, error) {
@@ -293,14 +275,6 @@ func (c *folderServiceClient) Pick(ctx context.Context, req *v1.FolderPickReques
 func (c *folderServiceClient) Check(ctx context.Context, req *v1.FolderCheckRequest) (*v1.FolderAnswer, error) {
 	var res v1.FolderAnswer
 	if err := c.client.CallUnary(ctx, folderServiceCheckSpec(), req, &res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
-func (c *folderServiceClient) Withdraw(ctx context.Context, req *v1.FolderWithdrawRequest) (*v1.FolderWithdrawAnswer, error) {
-	var res v1.FolderWithdrawAnswer
-	if err := c.client.CallUnary(ctx, folderServiceWithdrawSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -402,18 +376,6 @@ func (h folderServiceHandler) check(ctx context.Context, _ connect.Spec, stream 
 		return err
 	}
 	res, err := h.svc.Check(ctx, &req)
-	if err != nil {
-		return err
-	}
-	return stream.Send(res)
-}
-
-func (h folderServiceHandler) withdraw(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.FolderWithdrawRequest
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	res, err := h.svc.Withdraw(ctx, &req)
 	if err != nil {
 		return err
 	}

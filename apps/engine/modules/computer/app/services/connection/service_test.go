@@ -73,8 +73,14 @@ type world struct {
 	commands, quitting bool
 	waits              time.Duration
 	run                string
-	reports            chan []capability.ConnectionReport
-	times              chan time.Time
+	// folders is what a launch finds of the approved folders, and looking, where
+	// set, runs while they are looked at.
+	folders capability.LaunchWithdrawal
+	looking func()
+	// asked is what the resume was asked for last.
+	asked   capability.ConnectionLaunch
+	reports chan []capability.ConnectionReport
+	times   chan time.Time
 }
 
 func (w *world) note(call string) {
@@ -151,6 +157,22 @@ func (w *world) Configure(_ context.Context, change capability.KeyChange) capabi
 		w.set(func() { w.document = w.saves })
 	}
 	return w.key
+}
+
+// Withdraw is the withdrawal of the folders at a launch.
+func (w *world) Withdraw(context.Context) capability.LaunchWithdrawal {
+	w.note("folders")
+	if w.looking != nil {
+		w.looking()
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.folders
+}
+
+// fine are folders that hold no start back.
+func fine() capability.LaunchWithdrawal {
+	return capability.LaunchWithdrawal{Status: Done, Settled: true, Withdrawn: true}
 }
 
 type starts struct{ *world }
@@ -244,8 +266,9 @@ func (s starts) Waited() uint64 {
 
 type resumes struct{ *world }
 
-func (r resumes) Launch(context.Context, capability.ConnectionLaunch) (string, error) {
+func (r resumes) Launch(_ context.Context, asked capability.ConnectionLaunch) (string, error) {
 	r.note("launch")
+	r.set(func() { r.asked = asked })
 	return r.run, nil
 }
 
@@ -328,7 +351,7 @@ func serve(t *testing.T, w *world) *Service {
 	w.reports = make(chan []capability.ConnectionReport)
 	w.times = make(chan time.Time)
 	names := 0
-	s := New(Dependencies{Records: w, Starts: starts{w}, Resume: resumes{w}, Keys: w, Reservation: w, Slot: w,
+	s := New(Dependencies{Records: w, Starts: starts{w}, Resume: resumes{w}, Keys: w, Reservation: w, Slot: w, Folders: w,
 		Taken: func() bool { w.mu.Lock(); defer w.mu.Unlock(); return w.taken },
 		Busy:  func() bool { w.mu.Lock(); defer w.mu.Unlock(); return w.busy },
 		Earlier: func() bool {

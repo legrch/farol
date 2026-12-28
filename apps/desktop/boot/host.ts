@@ -35,7 +35,7 @@ function composeDesktop(base: DesktopBase): DesktopSteps {
     installedUpdates: () => services.installedUpdates,
     e2eTunnelClientExecutable: () => status.e2eTunnelClientExecutable(),
   });
-  const tasks: TaskStep = composeTasks(base, authority, {
+  const tasks: TaskStep = composeTasks(base, {
     desktopAdmission: () => services.desktopAdmission,
     applyLayout: () => navigation.applyLayout(),
     publishLayout: () => navigation.publishLayout(),

@@ -420,8 +420,6 @@ export async function launch(mac: Machine) {
     Object.assign(done, {
       ...createWorkspaceHost({
         ...picked,
-        folderLink: () => cells.desk.goCore.get()?.documents ?? null,
-        facts: done.desktopFacts,
       } as never),
       ...createWorkspaceCommands({
         ...picked,

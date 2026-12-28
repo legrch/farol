@@ -133,7 +133,6 @@ describe("main startup update ordering", () => {
         "await presentDesktop(",
         "warmBrowser(",
         "armUpdates(",
-        "await done.withdrawDriftedWorkspaceChecksAtLaunch()",
         "resumeConnector(",
       ],
     );

@@ -281,7 +281,6 @@ function follow(state: string, cell: { engine: Engine }) {
         next.opened = await new TaskRegistryBridge(cell.engine.client).open();
       },
       context: none,
-      folders: async () => true,
       resume: () => undefined,
     },
   });

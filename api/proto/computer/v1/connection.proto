@@ -20,8 +20,11 @@ option go_package = "github.com/legrch/farol/gen/computer/v1;computerv1";
 // A command lasts as long as what it waits for and an observation waits for
 // news, so every method is served beside the other calls.
 service ConnectionService {
-  // Starts the connector or repairs it. When the desktop is gone, what the start
-  // still waits for is given up.
+  // Starts the connector or repairs it. A launch is the first start of a host
+  // without a window: the checks of the approved folders that are gone are
+  // withdrawn first, and where that is not settled it is the answer and nothing
+  // is started. When the desktop is gone, what the start still waits for is
+  // given up.
   rpc Start(ConnectorStart) returns (ConnectorStarted) {
     option (farol.method.v1.outer_name) = "computer.connector.start";
   }
@@ -149,7 +152,9 @@ message ResumeLaunch {
   string environment = 1;
   string build_environment = 2;
   bool previous_run_clean = 3;
-  bool settled = 4;
+  // The start of the app is finished and the host allows a start. Whether the
+  // approved folders allow it too, the core finds out itself.
+  bool may_start = 4;
   // This core takes the place of one whose end the desktop saw.
   optional bool successor = 5;
   repeated ConnectorRestart restarts = 6;
@@ -162,11 +167,23 @@ message ResumeSignal {
   optional string drain = 3;
 }
 
+// What the launch's withdrawal of the approved folders that are gone came to.
+message ResumeFolders {
+  // The folders that no longer compare with their saved pair, in saved order.
+  repeated string drifts = 1;
+  uint32 vanished = 2;
+  // The vanished folders lost their evidence.
+  bool withdrawn = 3;
+  optional string code = 4;
+}
+
 message ResumeSignalled {
   string status = 1;
   optional string code = 2;
   // What a run of Farol's own came to.
   optional string outcome = 3;
+  // Of a launch that looked at the folders.
+  ResumeFolders folders = 4;
 }
 
 message ConnectorObserve {

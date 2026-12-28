@@ -37,26 +37,10 @@ import {
 } from "../fixtures/agent-verification";
 
 import { taskPolicy, fixtureTaskModelPolicy } from "../fixtures/task-policy";
-import { createWorkspaceHost } from "../../apps/desktop/configuration/workspace";
+import { launchFolders } from "../support/connection";
 import { GuidedWorkspaceAccess } from "../../apps/desktop/renderer/computer/folder/access";
 import { onboardingFacts } from "../../apps/desktop/ipc/computer/onboarding";
 const roots: string[] = [];
-
-// The launch check of the saved folders, as the desktop asks it of Go.
-function launchCheck(service: ProductConfigurationService): Promise<boolean> {
-  const host = createWorkspaceHost({
-    folderLink: () => service.core!.documents,
-    // The core was told as it started that nothing is under way.
-    facts: { changed: async () => true },
-    desktopGoCore: () => null,
-    window: () => null,
-    showOpenDialog: async () => ({ canceled: true, filePaths: [] }),
-    showMessageBox: async () => ({ response: 1 }),
-    discoverExecutables: async () => ({ candidates: [], searched: [] }),
-    env: {},
-  });
-  return host.withdrawDriftedWorkspaceChecksAtLaunch();
-}
 
 describe("workspace stopped publication revision", () => {
   async function connected() {
@@ -688,7 +672,9 @@ describe("launch drift withdrawal", () => {
     if (before.status !== "ready") throw new Error("settings missing");
     expect(before.settings.connectors.secureMcp.runtime?.state).toBe("ready");
     // The saved folder is not there: Go withdraws its check.
-    await expect(launchCheck(service)).resolves.toBe(true);
+    await expect(launchFolders(service.core!)).resolves.toMatchObject({
+      answer: { folders: { vanished: 1, withdrawn: true } },
+    });
     const after = service.snapshot();
     if (after.status !== "ready") throw new Error("settings missing");
     expect(after.settings.connectors.secureMcp.runtime).toBeNull();
@@ -836,7 +822,7 @@ describe("legacy live-only attachment capture at launch", () => {
   // first write of a resumed start, which clears the live attachment. Whether
   // it resumes is Go's to decide (tests/integration/resume).
   async function launch(service: ProductConfigurationService) {
-    await launchCheck(service);
+    await launchFolders(service.core!);
     expect((await service.recordSecureMcpStopped()).ok).toBe(true);
   }
 
@@ -881,7 +867,7 @@ describe("legacy live-only attachment capture at launch", () => {
     const live = secureMcp(unsaved.snapshot()).attachment;
     expect(live).not.toBeNull();
 
-    await launchCheck(unsaved);
+    await launchFolders(unsaved.core!);
 
     const after = secureMcp(unsaved.snapshot());
     expect(after.runtime).toBeNull();

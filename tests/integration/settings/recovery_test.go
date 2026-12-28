@@ -277,7 +277,7 @@ func compose(t *testing.T) *composed {
 	c.browser = browsesvc.Folders{Publication: publicationsvc.Folders{Root: c.root}, Native: native,
 		Clock: func() port.Clock { return accessrepo.Clock{} }}
 	c.folders = foldersvc.New(foldersvc.Dependencies{Records: records, Roots: folderrepo.Roots{},
-		Browser: c.browser, Connector: beside, Slot: c.slot, BuildID: composedBuild, Home: house,
+		Browser: c.browser, Connector: beside, Slot: c.slot, Authority: &reservation, BuildID: composedBuild, Home: house,
 		Now: time.Now, NewID: profile.NewID, WithTimeout: context.WithTimeout})
 	beside.Authorities = service.Authorities{Settings: c.owner}
 	c.authority = authoritysvc.New(authoritysvc.Dependencies{Records: beside, Stops: beside, Continuity: beside,

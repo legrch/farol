@@ -5,7 +5,6 @@ import type {
   MessageBoxOptions,
   OpenDialogOptions,
 } from "electron";
-import type { DesktopFactsOwner } from "../host/facts";
 import type {
   CodexDiscoveryLink,
   DiscoveryCandidate,
@@ -18,26 +17,17 @@ import {
   type ConfirmUntrustedCandidate,
 } from "../update/reverify";
 import type { WorkspaceRootIdentity } from "../ipc/configuration/contract";
-import {
-  askFolderWithdrawal,
-  type FolderLink,
-  type SelectedWorkspace,
-} from "./folder";
+import type { SelectedWorkspace } from "./folder";
 
-// The workspace folder the owner chooses, its measured identity, and the launch
-// check of the saved folders. Go makes that check, holds the authority across
-// it and withdraws what it finds gone; this never retries or reinterprets a
-// failed withdrawal: it reports that the caller must not resume. Main keeps every owner; each `let` there is a late getter here,
-// so a value is read at the moment it is needed, never at the moment this is
-// built.
+// The workspace folder the owner chooses and its measured identity. Main keeps
+// every owner; each `let` there is a late getter here, so a value is read at the
+// moment it is needed, never at the moment this is built.
 
 // How long the chosen folder is measured. A call on a volume that hangs never
 // returns and cannot be cancelled.
 const PICK_MEASUREMENT_MS = 10_000;
 
 export type WorkspaceHostPorts = Readonly<{
-  folderLink: () => FolderLink | null;
-  facts: Pick<DesktopFactsOwner, "changed">;
   window: () => BrowserWindow | null;
   showOpenDialog: (
     window: BrowserWindow,
@@ -54,8 +44,6 @@ export type WorkspaceHostPorts = Readonly<{
 
 export function createWorkspaceHost(ports: WorkspaceHostPorts) {
   const {
-    folderLink,
-    facts,
     window,
     showOpenDialog,
     showMessageBox,
@@ -121,45 +109,6 @@ export function createWorkspaceHost(ports: WorkspaceHostPorts) {
     } finally {
       clearTimeout(timer);
     }
-  }
-
-  // Returns false when a vanished folder could not be withdrawn, or nothing
-  // says it was: the caller must then not resume.
-  async function withdrawDriftedWorkspaceChecksAtLaunch(): Promise<boolean> {
-    let drifted = 0;
-    let settled = false;
-    let withdrawn = false;
-    let code: string | null = null;
-    // The window and Settings IPC are already open. Go itself holds the
-    // authority across the measurement and the write, so a manual Connect or
-    // Agent admission cannot start with the stale grant meanwhile. It judges by
-    // what it was told, so nothing is asked over older facts.
-    if (await facts.changed()) {
-      const reply = await askFolderWithdrawal(folderLink);
-      const answer = reply.answer;
-      if (answer) {
-        for (const drift of answer.drifts)
-          console.warn(
-            `FAROL_WORKSPACE_ROOT_OBSERVED:${JSON.stringify({ drift })}`,
-          );
-        drifted = answer.vanished;
-        settled = answer.settled;
-        withdrawn = answer.withdrawn;
-        // Refused where a competing change owns this moment: do not resume on
-        // top of an unmeasured grant.
-        code = answer.code ?? null;
-      } else code = reply.code ?? "SETTINGS_WRITE_FAILED";
-    } else code = "SETTINGS_UNAVAILABLE";
-    if (drifted > 0 || code !== null)
-      console.warn(
-        "FAROL_WORKSPACE_ROOT_DRIFT:" +
-          JSON.stringify({
-            workspaces: drifted,
-            withdrawn,
-            ...(code ? { code } : {}),
-          }),
-      );
-    return settled;
   }
 
   async function selectedWorkspace(): Promise<
@@ -233,7 +182,6 @@ export function createWorkspaceHost(ports: WorkspaceHostPorts) {
 
   return {
     measuredRootIdentity,
-    withdrawDriftedWorkspaceChecksAtLaunch,
     selectedWorkspace,
     reverifyDiscoveredCandidate,
   };

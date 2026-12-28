@@ -276,42 +276,6 @@ func (x *FolderCheckRequest) GetCheckId() string {
 	return ""
 }
 
-type FolderWithdrawRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *FolderWithdrawRequest) Reset() {
-	*x = FolderWithdrawRequest{}
-	mi := &file_computer_v1_folder_proto_msgTypes[5]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *FolderWithdrawRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*FolderWithdrawRequest) ProtoMessage() {}
-
-func (x *FolderWithdrawRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_folder_proto_msgTypes[5]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use FolderWithdrawRequest.ProtoReflect.Descriptor instead.
-func (*FolderWithdrawRequest) Descriptor() ([]byte, []int) {
-	return file_computer_v1_folder_proto_rawDescGZIP(), []int{5}
-}
-
 type FolderListRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	WorkspaceId   string                 `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
@@ -322,7 +286,7 @@ type FolderListRequest struct {
 
 func (x *FolderListRequest) Reset() {
 	*x = FolderListRequest{}
-	mi := &file_computer_v1_folder_proto_msgTypes[6]
+	mi := &file_computer_v1_folder_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -334,7 +298,7 @@ func (x *FolderListRequest) String() string {
 func (*FolderListRequest) ProtoMessage() {}
 
 func (x *FolderListRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_folder_proto_msgTypes[6]
+	mi := &file_computer_v1_folder_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -347,7 +311,7 @@ func (x *FolderListRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FolderListRequest.ProtoReflect.Descriptor instead.
 func (*FolderListRequest) Descriptor() ([]byte, []int) {
-	return file_computer_v1_folder_proto_rawDescGZIP(), []int{6}
+	return file_computer_v1_folder_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *FolderListRequest) GetWorkspaceId() string {
@@ -375,7 +339,7 @@ type FolderSearchRequest struct {
 
 func (x *FolderSearchRequest) Reset() {
 	*x = FolderSearchRequest{}
-	mi := &file_computer_v1_folder_proto_msgTypes[7]
+	mi := &file_computer_v1_folder_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -387,7 +351,7 @@ func (x *FolderSearchRequest) String() string {
 func (*FolderSearchRequest) ProtoMessage() {}
 
 func (x *FolderSearchRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_folder_proto_msgTypes[7]
+	mi := &file_computer_v1_folder_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -400,7 +364,7 @@ func (x *FolderSearchRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FolderSearchRequest.ProtoReflect.Descriptor instead.
 func (*FolderSearchRequest) Descriptor() ([]byte, []int) {
-	return file_computer_v1_folder_proto_rawDescGZIP(), []int{7}
+	return file_computer_v1_folder_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *FolderSearchRequest) GetWorkspaceId() string {
@@ -433,7 +397,7 @@ type FolderPrepareRequest struct {
 
 func (x *FolderPrepareRequest) Reset() {
 	*x = FolderPrepareRequest{}
-	mi := &file_computer_v1_folder_proto_msgTypes[8]
+	mi := &file_computer_v1_folder_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -445,7 +409,7 @@ func (x *FolderPrepareRequest) String() string {
 func (*FolderPrepareRequest) ProtoMessage() {}
 
 func (x *FolderPrepareRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_folder_proto_msgTypes[8]
+	mi := &file_computer_v1_folder_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -458,7 +422,7 @@ func (x *FolderPrepareRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FolderPrepareRequest.ProtoReflect.Descriptor instead.
 func (*FolderPrepareRequest) Descriptor() ([]byte, []int) {
-	return file_computer_v1_folder_proto_rawDescGZIP(), []int{8}
+	return file_computer_v1_folder_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *FolderPrepareRequest) GetWorkspaceId() string {
@@ -479,7 +443,7 @@ type FolderPreviewRequest struct {
 
 func (x *FolderPreviewRequest) Reset() {
 	*x = FolderPreviewRequest{}
-	mi := &file_computer_v1_folder_proto_msgTypes[9]
+	mi := &file_computer_v1_folder_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -491,7 +455,7 @@ func (x *FolderPreviewRequest) String() string {
 func (*FolderPreviewRequest) ProtoMessage() {}
 
 func (x *FolderPreviewRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_folder_proto_msgTypes[9]
+	mi := &file_computer_v1_folder_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -504,7 +468,7 @@ func (x *FolderPreviewRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FolderPreviewRequest.ProtoReflect.Descriptor instead.
 func (*FolderPreviewRequest) Descriptor() ([]byte, []int) {
-	return file_computer_v1_folder_proto_rawDescGZIP(), []int{9}
+	return file_computer_v1_folder_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *FolderPreviewRequest) GetWorkspaceId() string {
@@ -537,7 +501,7 @@ type FolderCancelRequest struct {
 
 func (x *FolderCancelRequest) Reset() {
 	*x = FolderCancelRequest{}
-	mi := &file_computer_v1_folder_proto_msgTypes[10]
+	mi := &file_computer_v1_folder_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -549,7 +513,7 @@ func (x *FolderCancelRequest) String() string {
 func (*FolderCancelRequest) ProtoMessage() {}
 
 func (x *FolderCancelRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_folder_proto_msgTypes[10]
+	mi := &file_computer_v1_folder_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -562,7 +526,7 @@ func (x *FolderCancelRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FolderCancelRequest.ProtoReflect.Descriptor instead.
 func (*FolderCancelRequest) Descriptor() ([]byte, []int) {
-	return file_computer_v1_folder_proto_rawDescGZIP(), []int{10}
+	return file_computer_v1_folder_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *FolderCancelRequest) GetOperationId() string {
@@ -585,7 +549,7 @@ type FolderApplyRequest struct {
 
 func (x *FolderApplyRequest) Reset() {
 	*x = FolderApplyRequest{}
-	mi := &file_computer_v1_folder_proto_msgTypes[11]
+	mi := &file_computer_v1_folder_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -597,7 +561,7 @@ func (x *FolderApplyRequest) String() string {
 func (*FolderApplyRequest) ProtoMessage() {}
 
 func (x *FolderApplyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_folder_proto_msgTypes[11]
+	mi := &file_computer_v1_folder_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -610,7 +574,7 @@ func (x *FolderApplyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FolderApplyRequest.ProtoReflect.Descriptor instead.
 func (*FolderApplyRequest) Descriptor() ([]byte, []int) {
-	return file_computer_v1_folder_proto_rawDescGZIP(), []int{11}
+	return file_computer_v1_folder_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *FolderApplyRequest) GetOperationId() string {
@@ -652,7 +616,7 @@ type FolderResultRequest struct {
 
 func (x *FolderResultRequest) Reset() {
 	*x = FolderResultRequest{}
-	mi := &file_computer_v1_folder_proto_msgTypes[12]
+	mi := &file_computer_v1_folder_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -664,7 +628,7 @@ func (x *FolderResultRequest) String() string {
 func (*FolderResultRequest) ProtoMessage() {}
 
 func (x *FolderResultRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_folder_proto_msgTypes[12]
+	mi := &file_computer_v1_folder_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -677,7 +641,7 @@ func (x *FolderResultRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FolderResultRequest.ProtoReflect.Descriptor instead.
 func (*FolderResultRequest) Descriptor() ([]byte, []int) {
-	return file_computer_v1_folder_proto_rawDescGZIP(), []int{12}
+	return file_computer_v1_folder_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *FolderResultRequest) GetOperationId() string {
@@ -705,7 +669,7 @@ type FolderAnswer struct {
 
 func (x *FolderAnswer) Reset() {
 	*x = FolderAnswer{}
-	mi := &file_computer_v1_folder_proto_msgTypes[13]
+	mi := &file_computer_v1_folder_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -717,7 +681,7 @@ func (x *FolderAnswer) String() string {
 func (*FolderAnswer) ProtoMessage() {}
 
 func (x *FolderAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_folder_proto_msgTypes[13]
+	mi := &file_computer_v1_folder_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -730,7 +694,7 @@ func (x *FolderAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FolderAnswer.ProtoReflect.Descriptor instead.
 func (*FolderAnswer) Descriptor() ([]byte, []int) {
-	return file_computer_v1_folder_proto_rawDescGZIP(), []int{13}
+	return file_computer_v1_folder_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *FolderAnswer) GetStatus() string {
@@ -767,7 +731,7 @@ type FolderPickAnswer struct {
 
 func (x *FolderPickAnswer) Reset() {
 	*x = FolderPickAnswer{}
-	mi := &file_computer_v1_folder_proto_msgTypes[14]
+	mi := &file_computer_v1_folder_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -779,7 +743,7 @@ func (x *FolderPickAnswer) String() string {
 func (*FolderPickAnswer) ProtoMessage() {}
 
 func (x *FolderPickAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_folder_proto_msgTypes[14]
+	mi := &file_computer_v1_folder_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -792,7 +756,7 @@ func (x *FolderPickAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FolderPickAnswer.ProtoReflect.Descriptor instead.
 func (*FolderPickAnswer) Descriptor() ([]byte, []int) {
-	return file_computer_v1_folder_proto_rawDescGZIP(), []int{14}
+	return file_computer_v1_folder_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *FolderPickAnswer) GetStatus() string {
@@ -830,110 +794,6 @@ func (x *FolderPickAnswer) GetDisplayPath() string {
 	return ""
 }
 
-type FolderWithdrawAnswer struct {
-	state  protoimpl.MessageState `protogen:"open.v1"`
-	Status string                 `protobuf:"bytes,1,opt,name=status,proto3" json:"status,omitempty"`
-	Code   *string                `protobuf:"bytes,2,opt,name=code,proto3,oneof" json:"code,omitempty"`
-	State  *SettingsState         `protobuf:"bytes,3,opt,name=state,proto3" json:"state,omitempty"`
-	// No vanished folder kept its evidence: a connector may resume.
-	Settled bool `protobuf:"varint,4,opt,name=settled,proto3" json:"settled,omitempty"`
-	// The folders that no longer compare with their saved pair, in saved order.
-	Drifts   []string `protobuf:"bytes,5,rep,name=drifts,proto3" json:"drifts,omitempty"`
-	Vanished uint32   `protobuf:"varint,6,opt,name=vanished,proto3" json:"vanished,omitempty"`
-	// The vanished folders lost their evidence.
-	Withdrawn bool `protobuf:"varint,7,opt,name=withdrawn,proto3" json:"withdrawn,omitempty"`
-	// The folders that could not be measured. Their evidence stays.
-	Unmeasured    []string `protobuf:"bytes,8,rep,name=unmeasured,proto3" json:"unmeasured,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *FolderWithdrawAnswer) Reset() {
-	*x = FolderWithdrawAnswer{}
-	mi := &file_computer_v1_folder_proto_msgTypes[15]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *FolderWithdrawAnswer) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*FolderWithdrawAnswer) ProtoMessage() {}
-
-func (x *FolderWithdrawAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_folder_proto_msgTypes[15]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use FolderWithdrawAnswer.ProtoReflect.Descriptor instead.
-func (*FolderWithdrawAnswer) Descriptor() ([]byte, []int) {
-	return file_computer_v1_folder_proto_rawDescGZIP(), []int{15}
-}
-
-func (x *FolderWithdrawAnswer) GetStatus() string {
-	if x != nil {
-		return x.Status
-	}
-	return ""
-}
-
-func (x *FolderWithdrawAnswer) GetCode() string {
-	if x != nil && x.Code != nil {
-		return *x.Code
-	}
-	return ""
-}
-
-func (x *FolderWithdrawAnswer) GetState() *SettingsState {
-	if x != nil {
-		return x.State
-	}
-	return nil
-}
-
-func (x *FolderWithdrawAnswer) GetSettled() bool {
-	if x != nil {
-		return x.Settled
-	}
-	return false
-}
-
-func (x *FolderWithdrawAnswer) GetDrifts() []string {
-	if x != nil {
-		return x.Drifts
-	}
-	return nil
-}
-
-func (x *FolderWithdrawAnswer) GetVanished() uint32 {
-	if x != nil {
-		return x.Vanished
-	}
-	return 0
-}
-
-func (x *FolderWithdrawAnswer) GetWithdrawn() bool {
-	if x != nil {
-		return x.Withdrawn
-	}
-	return false
-}
-
-func (x *FolderWithdrawAnswer) GetUnmeasured() []string {
-	if x != nil {
-		return x.Unmeasured
-	}
-	return nil
-}
-
 type FolderListAnswer struct {
 	state  protoimpl.MessageState `protogen:"open.v1"`
 	Status string                 `protobuf:"bytes,1,opt,name=status,proto3" json:"status,omitempty"`
@@ -948,7 +808,7 @@ type FolderListAnswer struct {
 
 func (x *FolderListAnswer) Reset() {
 	*x = FolderListAnswer{}
-	mi := &file_computer_v1_folder_proto_msgTypes[16]
+	mi := &file_computer_v1_folder_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -960,7 +820,7 @@ func (x *FolderListAnswer) String() string {
 func (*FolderListAnswer) ProtoMessage() {}
 
 func (x *FolderListAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_folder_proto_msgTypes[16]
+	mi := &file_computer_v1_folder_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -973,7 +833,7 @@ func (x *FolderListAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FolderListAnswer.ProtoReflect.Descriptor instead.
 func (*FolderListAnswer) Descriptor() ([]byte, []int) {
-	return file_computer_v1_folder_proto_rawDescGZIP(), []int{16}
+	return file_computer_v1_folder_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *FolderListAnswer) GetStatus() string {
@@ -1019,7 +879,7 @@ type FolderSearchAnswer struct {
 
 func (x *FolderSearchAnswer) Reset() {
 	*x = FolderSearchAnswer{}
-	mi := &file_computer_v1_folder_proto_msgTypes[17]
+	mi := &file_computer_v1_folder_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1031,7 +891,7 @@ func (x *FolderSearchAnswer) String() string {
 func (*FolderSearchAnswer) ProtoMessage() {}
 
 func (x *FolderSearchAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_folder_proto_msgTypes[17]
+	mi := &file_computer_v1_folder_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1044,7 +904,7 @@ func (x *FolderSearchAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FolderSearchAnswer.ProtoReflect.Descriptor instead.
 func (*FolderSearchAnswer) Descriptor() ([]byte, []int) {
-	return file_computer_v1_folder_proto_rawDescGZIP(), []int{17}
+	return file_computer_v1_folder_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *FolderSearchAnswer) GetStatus() string {
@@ -1097,7 +957,7 @@ type FolderPreview struct {
 
 func (x *FolderPreview) Reset() {
 	*x = FolderPreview{}
-	mi := &file_computer_v1_folder_proto_msgTypes[18]
+	mi := &file_computer_v1_folder_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1109,7 +969,7 @@ func (x *FolderPreview) String() string {
 func (*FolderPreview) ProtoMessage() {}
 
 func (x *FolderPreview) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_folder_proto_msgTypes[18]
+	mi := &file_computer_v1_folder_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1122,7 +982,7 @@ func (x *FolderPreview) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FolderPreview.ProtoReflect.Descriptor instead.
 func (*FolderPreview) Descriptor() ([]byte, []int) {
-	return file_computer_v1_folder_proto_rawDescGZIP(), []int{18}
+	return file_computer_v1_folder_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *FolderPreview) GetOperationId() string {
@@ -1179,7 +1039,7 @@ type FolderPreviewAnswer struct {
 
 func (x *FolderPreviewAnswer) Reset() {
 	*x = FolderPreviewAnswer{}
-	mi := &file_computer_v1_folder_proto_msgTypes[19]
+	mi := &file_computer_v1_folder_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1191,7 +1051,7 @@ func (x *FolderPreviewAnswer) String() string {
 func (*FolderPreviewAnswer) ProtoMessage() {}
 
 func (x *FolderPreviewAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_folder_proto_msgTypes[19]
+	mi := &file_computer_v1_folder_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1204,7 +1064,7 @@ func (x *FolderPreviewAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FolderPreviewAnswer.ProtoReflect.Descriptor instead.
 func (*FolderPreviewAnswer) Descriptor() ([]byte, []int) {
-	return file_computer_v1_folder_proto_rawDescGZIP(), []int{19}
+	return file_computer_v1_folder_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *FolderPreviewAnswer) GetStatus() string {
@@ -1254,7 +1114,7 @@ type FolderMutation struct {
 
 func (x *FolderMutation) Reset() {
 	*x = FolderMutation{}
-	mi := &file_computer_v1_folder_proto_msgTypes[20]
+	mi := &file_computer_v1_folder_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1266,7 +1126,7 @@ func (x *FolderMutation) String() string {
 func (*FolderMutation) ProtoMessage() {}
 
 func (x *FolderMutation) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_folder_proto_msgTypes[20]
+	mi := &file_computer_v1_folder_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1279,7 +1139,7 @@ func (x *FolderMutation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FolderMutation.ProtoReflect.Descriptor instead.
 func (*FolderMutation) Descriptor() ([]byte, []int) {
-	return file_computer_v1_folder_proto_rawDescGZIP(), []int{20}
+	return file_computer_v1_folder_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *FolderMutation) GetOperationId() string {
@@ -1364,7 +1224,7 @@ type FolderMutationAnswer struct {
 
 func (x *FolderMutationAnswer) Reset() {
 	*x = FolderMutationAnswer{}
-	mi := &file_computer_v1_folder_proto_msgTypes[21]
+	mi := &file_computer_v1_folder_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1376,7 +1236,7 @@ func (x *FolderMutationAnswer) String() string {
 func (*FolderMutationAnswer) ProtoMessage() {}
 
 func (x *FolderMutationAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_folder_proto_msgTypes[21]
+	mi := &file_computer_v1_folder_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1389,7 +1249,7 @@ func (x *FolderMutationAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FolderMutationAnswer.ProtoReflect.Descriptor instead.
 func (*FolderMutationAnswer) Descriptor() ([]byte, []int) {
-	return file_computer_v1_folder_proto_rawDescGZIP(), []int{21}
+	return file_computer_v1_folder_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *FolderMutationAnswer) GetStatus() string {
@@ -1441,8 +1301,7 @@ const file_computer_v1_folder_proto_rawDesc = "" +
 	"\x12FolderCheckRequest\x12!\n" +
 	"\fworkspace_id\x18\x01 \x01(\tR\vworkspaceId\x12\x1e\n" +
 	"\bcheck_id\x18\x02 \x01(\tH\x00R\acheckId\x88\x01\x01B\v\n" +
-	"\t_check_id\"\x17\n" +
-	"\x15FolderWithdrawRequest\"[\n" +
+	"\t_check_id\"[\n" +
 	"\x11FolderListRequest\x12!\n" +
 	"\fworkspace_id\x18\x01 \x01(\tR\vworkspaceId\x12#\n" +
 	"\rrelative_path\x18\x02 \x01(\tR\frelativePath\"w\n" +
@@ -1480,19 +1339,7 @@ const file_computer_v1_folder_proto_rawDesc = "" +
 	"\fdisplay_path\x18\x05 \x01(\tH\x02R\vdisplayPath\x88\x01\x01B\a\n" +
 	"\x05_codeB\x0f\n" +
 	"\r_selection_idB\x0f\n" +
-	"\r_display_path\"\x94\x02\n" +
-	"\x14FolderWithdrawAnswer\x12\x16\n" +
-	"\x06status\x18\x01 \x01(\tR\x06status\x12\x17\n" +
-	"\x04code\x18\x02 \x01(\tH\x00R\x04code\x88\x01\x01\x126\n" +
-	"\x05state\x18\x03 \x01(\v2 .farol.computer.v1.SettingsStateR\x05state\x12\x18\n" +
-	"\asettled\x18\x04 \x01(\bR\asettled\x12\x16\n" +
-	"\x06drifts\x18\x05 \x03(\tR\x06drifts\x12\x1a\n" +
-	"\bvanished\x18\x06 \x01(\rR\bvanished\x12\x1c\n" +
-	"\twithdrawn\x18\a \x01(\bR\twithdrawn\x12\x1e\n" +
-	"\n" +
-	"unmeasured\x18\b \x03(\tR\n" +
-	"unmeasuredB\a\n" +
-	"\x05_code\"\x84\x01\n" +
+	"\r_display_path\"\x84\x01\n" +
 	"\x10FolderListAnswer\x12\x16\n" +
 	"\x06status\x18\x01 \x01(\tR\x06status\x12\x17\n" +
 	"\x04code\x18\x02 \x01(\tH\x00R\x04code\x88\x01\x01\x12\x18\n" +
@@ -1538,12 +1385,12 @@ const file_computer_v1_folder_proto_rawDesc = "" +
 	"\x04code\x18\x02 \x01(\tH\x00R\x04code\x88\x01\x01\x126\n" +
 	"\x05state\x18\x03 \x01(\v2 .farol.computer.v1.SettingsStateR\x05state\x12=\n" +
 	"\bmutation\x18\x04 \x01(\v2!.farol.computer.v1.FolderMutationR\bmutationB\a\n" +
-	"\x05_code2\x80\v\n" +
+	"\x05_code2\x83\n" +
+	"\n" +
 	"\rFolderService\x12p\n" +
 	"\aDiscard\x12'.farol.computer.v1.FolderDiscardRequest\x1a\x1f.farol.computer.v1.FolderAnswer\"\x1b\xca\xf3\x18\x17computer.folder.discard\x12k\n" +
 	"\x04Pick\x12$.farol.computer.v1.FolderPickRequest\x1a#.farol.computer.v1.FolderPickAnswer\"\x18\xca\xf3\x18\x14computer.folder.pick\x12j\n" +
-	"\x05Check\x12%.farol.computer.v1.FolderCheckRequest\x1a\x1f.farol.computer.v1.FolderAnswer\"\x19\xca\xf3\x18\x15computer.folder.check\x12{\n" +
-	"\bWithdraw\x12(.farol.computer.v1.FolderWithdrawRequest\x1a'.farol.computer.v1.FolderWithdrawAnswer\"\x1c\xca\xf3\x18\x18computer.folder.withdraw\x12k\n" +
+	"\x05Check\x12%.farol.computer.v1.FolderCheckRequest\x1a\x1f.farol.computer.v1.FolderAnswer\"\x19\xca\xf3\x18\x15computer.folder.check\x12k\n" +
 	"\x04List\x12$.farol.computer.v1.FolderListRequest\x1a#.farol.computer.v1.FolderListAnswer\"\x18\xca\xf3\x18\x14computer.folder.list\x12s\n" +
 	"\x06Search\x12&.farol.computer.v1.FolderSearchRequest\x1a%.farol.computer.v1.FolderSearchAnswer\"\x1a\xca\xf3\x18\x16computer.folder.search\x12w\n" +
 	"\aPrepare\x12'.farol.computer.v1.FolderPrepareRequest\x1a&.farol.computer.v1.FolderPreviewAnswer\"\x1b\xca\xf3\x18\x17computer.folder.prepare\x12w\n" +
@@ -1565,73 +1412,68 @@ func file_computer_v1_folder_proto_rawDescGZIP() []byte {
 	return file_computer_v1_folder_proto_rawDescData
 }
 
-var file_computer_v1_folder_proto_msgTypes = make([]protoimpl.MessageInfo, 22)
+var file_computer_v1_folder_proto_msgTypes = make([]protoimpl.MessageInfo, 20)
 var file_computer_v1_folder_proto_goTypes = []any{
-	(*FolderDiscardRequest)(nil),  // 0: farol.computer.v1.FolderDiscardRequest
-	(*FolderRootIdentity)(nil),    // 1: farol.computer.v1.FolderRootIdentity
-	(*FolderPicked)(nil),          // 2: farol.computer.v1.FolderPicked
-	(*FolderPickRequest)(nil),     // 3: farol.computer.v1.FolderPickRequest
-	(*FolderCheckRequest)(nil),    // 4: farol.computer.v1.FolderCheckRequest
-	(*FolderWithdrawRequest)(nil), // 5: farol.computer.v1.FolderWithdrawRequest
-	(*FolderListRequest)(nil),     // 6: farol.computer.v1.FolderListRequest
-	(*FolderSearchRequest)(nil),   // 7: farol.computer.v1.FolderSearchRequest
-	(*FolderPrepareRequest)(nil),  // 8: farol.computer.v1.FolderPrepareRequest
-	(*FolderPreviewRequest)(nil),  // 9: farol.computer.v1.FolderPreviewRequest
-	(*FolderCancelRequest)(nil),   // 10: farol.computer.v1.FolderCancelRequest
-	(*FolderApplyRequest)(nil),    // 11: farol.computer.v1.FolderApplyRequest
-	(*FolderResultRequest)(nil),   // 12: farol.computer.v1.FolderResultRequest
-	(*FolderAnswer)(nil),          // 13: farol.computer.v1.FolderAnswer
-	(*FolderPickAnswer)(nil),      // 14: farol.computer.v1.FolderPickAnswer
-	(*FolderWithdrawAnswer)(nil),  // 15: farol.computer.v1.FolderWithdrawAnswer
-	(*FolderListAnswer)(nil),      // 16: farol.computer.v1.FolderListAnswer
-	(*FolderSearchAnswer)(nil),    // 17: farol.computer.v1.FolderSearchAnswer
-	(*FolderPreview)(nil),         // 18: farol.computer.v1.FolderPreview
-	(*FolderPreviewAnswer)(nil),   // 19: farol.computer.v1.FolderPreviewAnswer
-	(*FolderMutation)(nil),        // 20: farol.computer.v1.FolderMutation
-	(*FolderMutationAnswer)(nil),  // 21: farol.computer.v1.FolderMutationAnswer
-	(*SettingsState)(nil),         // 22: farol.computer.v1.SettingsState
-	(*SearchMatch)(nil),           // 23: farol.computer.v1.SearchMatch
+	(*FolderDiscardRequest)(nil), // 0: farol.computer.v1.FolderDiscardRequest
+	(*FolderRootIdentity)(nil),   // 1: farol.computer.v1.FolderRootIdentity
+	(*FolderPicked)(nil),         // 2: farol.computer.v1.FolderPicked
+	(*FolderPickRequest)(nil),    // 3: farol.computer.v1.FolderPickRequest
+	(*FolderCheckRequest)(nil),   // 4: farol.computer.v1.FolderCheckRequest
+	(*FolderListRequest)(nil),    // 5: farol.computer.v1.FolderListRequest
+	(*FolderSearchRequest)(nil),  // 6: farol.computer.v1.FolderSearchRequest
+	(*FolderPrepareRequest)(nil), // 7: farol.computer.v1.FolderPrepareRequest
+	(*FolderPreviewRequest)(nil), // 8: farol.computer.v1.FolderPreviewRequest
+	(*FolderCancelRequest)(nil),  // 9: farol.computer.v1.FolderCancelRequest
+	(*FolderApplyRequest)(nil),   // 10: farol.computer.v1.FolderApplyRequest
+	(*FolderResultRequest)(nil),  // 11: farol.computer.v1.FolderResultRequest
+	(*FolderAnswer)(nil),         // 12: farol.computer.v1.FolderAnswer
+	(*FolderPickAnswer)(nil),     // 13: farol.computer.v1.FolderPickAnswer
+	(*FolderListAnswer)(nil),     // 14: farol.computer.v1.FolderListAnswer
+	(*FolderSearchAnswer)(nil),   // 15: farol.computer.v1.FolderSearchAnswer
+	(*FolderPreview)(nil),        // 16: farol.computer.v1.FolderPreview
+	(*FolderPreviewAnswer)(nil),  // 17: farol.computer.v1.FolderPreviewAnswer
+	(*FolderMutation)(nil),       // 18: farol.computer.v1.FolderMutation
+	(*FolderMutationAnswer)(nil), // 19: farol.computer.v1.FolderMutationAnswer
+	(*SettingsState)(nil),        // 20: farol.computer.v1.SettingsState
+	(*SearchMatch)(nil),          // 21: farol.computer.v1.SearchMatch
 }
 var file_computer_v1_folder_proto_depIdxs = []int32{
 	1,  // 0: farol.computer.v1.FolderPicked.identity:type_name -> farol.computer.v1.FolderRootIdentity
 	2,  // 1: farol.computer.v1.FolderPickRequest.picked:type_name -> farol.computer.v1.FolderPicked
-	22, // 2: farol.computer.v1.FolderAnswer.state:type_name -> farol.computer.v1.SettingsState
-	22, // 3: farol.computer.v1.FolderPickAnswer.state:type_name -> farol.computer.v1.SettingsState
-	22, // 4: farol.computer.v1.FolderWithdrawAnswer.state:type_name -> farol.computer.v1.SettingsState
-	23, // 5: farol.computer.v1.FolderSearchAnswer.matches:type_name -> farol.computer.v1.SearchMatch
-	22, // 6: farol.computer.v1.FolderPreviewAnswer.state:type_name -> farol.computer.v1.SettingsState
-	18, // 7: farol.computer.v1.FolderPreviewAnswer.preview:type_name -> farol.computer.v1.FolderPreview
-	22, // 8: farol.computer.v1.FolderMutationAnswer.state:type_name -> farol.computer.v1.SettingsState
-	20, // 9: farol.computer.v1.FolderMutationAnswer.mutation:type_name -> farol.computer.v1.FolderMutation
-	0,  // 10: farol.computer.v1.FolderService.Discard:input_type -> farol.computer.v1.FolderDiscardRequest
-	3,  // 11: farol.computer.v1.FolderService.Pick:input_type -> farol.computer.v1.FolderPickRequest
-	4,  // 12: farol.computer.v1.FolderService.Check:input_type -> farol.computer.v1.FolderCheckRequest
-	5,  // 13: farol.computer.v1.FolderService.Withdraw:input_type -> farol.computer.v1.FolderWithdrawRequest
-	6,  // 14: farol.computer.v1.FolderService.List:input_type -> farol.computer.v1.FolderListRequest
-	7,  // 15: farol.computer.v1.FolderService.Search:input_type -> farol.computer.v1.FolderSearchRequest
-	8,  // 16: farol.computer.v1.FolderService.Prepare:input_type -> farol.computer.v1.FolderPrepareRequest
-	9,  // 17: farol.computer.v1.FolderService.Preview:input_type -> farol.computer.v1.FolderPreviewRequest
-	10, // 18: farol.computer.v1.FolderService.Cancel:input_type -> farol.computer.v1.FolderCancelRequest
-	11, // 19: farol.computer.v1.FolderService.Apply:input_type -> farol.computer.v1.FolderApplyRequest
-	12, // 20: farol.computer.v1.FolderService.Observe:input_type -> farol.computer.v1.FolderResultRequest
-	12, // 21: farol.computer.v1.FolderService.Acknowledge:input_type -> farol.computer.v1.FolderResultRequest
-	13, // 22: farol.computer.v1.FolderService.Discard:output_type -> farol.computer.v1.FolderAnswer
-	14, // 23: farol.computer.v1.FolderService.Pick:output_type -> farol.computer.v1.FolderPickAnswer
-	13, // 24: farol.computer.v1.FolderService.Check:output_type -> farol.computer.v1.FolderAnswer
-	15, // 25: farol.computer.v1.FolderService.Withdraw:output_type -> farol.computer.v1.FolderWithdrawAnswer
-	16, // 26: farol.computer.v1.FolderService.List:output_type -> farol.computer.v1.FolderListAnswer
-	17, // 27: farol.computer.v1.FolderService.Search:output_type -> farol.computer.v1.FolderSearchAnswer
-	19, // 28: farol.computer.v1.FolderService.Prepare:output_type -> farol.computer.v1.FolderPreviewAnswer
-	19, // 29: farol.computer.v1.FolderService.Preview:output_type -> farol.computer.v1.FolderPreviewAnswer
-	13, // 30: farol.computer.v1.FolderService.Cancel:output_type -> farol.computer.v1.FolderAnswer
-	21, // 31: farol.computer.v1.FolderService.Apply:output_type -> farol.computer.v1.FolderMutationAnswer
-	21, // 32: farol.computer.v1.FolderService.Observe:output_type -> farol.computer.v1.FolderMutationAnswer
-	13, // 33: farol.computer.v1.FolderService.Acknowledge:output_type -> farol.computer.v1.FolderAnswer
-	22, // [22:34] is the sub-list for method output_type
-	10, // [10:22] is the sub-list for method input_type
-	10, // [10:10] is the sub-list for extension type_name
-	10, // [10:10] is the sub-list for extension extendee
-	0,  // [0:10] is the sub-list for field type_name
+	20, // 2: farol.computer.v1.FolderAnswer.state:type_name -> farol.computer.v1.SettingsState
+	20, // 3: farol.computer.v1.FolderPickAnswer.state:type_name -> farol.computer.v1.SettingsState
+	21, // 4: farol.computer.v1.FolderSearchAnswer.matches:type_name -> farol.computer.v1.SearchMatch
+	20, // 5: farol.computer.v1.FolderPreviewAnswer.state:type_name -> farol.computer.v1.SettingsState
+	16, // 6: farol.computer.v1.FolderPreviewAnswer.preview:type_name -> farol.computer.v1.FolderPreview
+	20, // 7: farol.computer.v1.FolderMutationAnswer.state:type_name -> farol.computer.v1.SettingsState
+	18, // 8: farol.computer.v1.FolderMutationAnswer.mutation:type_name -> farol.computer.v1.FolderMutation
+	0,  // 9: farol.computer.v1.FolderService.Discard:input_type -> farol.computer.v1.FolderDiscardRequest
+	3,  // 10: farol.computer.v1.FolderService.Pick:input_type -> farol.computer.v1.FolderPickRequest
+	4,  // 11: farol.computer.v1.FolderService.Check:input_type -> farol.computer.v1.FolderCheckRequest
+	5,  // 12: farol.computer.v1.FolderService.List:input_type -> farol.computer.v1.FolderListRequest
+	6,  // 13: farol.computer.v1.FolderService.Search:input_type -> farol.computer.v1.FolderSearchRequest
+	7,  // 14: farol.computer.v1.FolderService.Prepare:input_type -> farol.computer.v1.FolderPrepareRequest
+	8,  // 15: farol.computer.v1.FolderService.Preview:input_type -> farol.computer.v1.FolderPreviewRequest
+	9,  // 16: farol.computer.v1.FolderService.Cancel:input_type -> farol.computer.v1.FolderCancelRequest
+	10, // 17: farol.computer.v1.FolderService.Apply:input_type -> farol.computer.v1.FolderApplyRequest
+	11, // 18: farol.computer.v1.FolderService.Observe:input_type -> farol.computer.v1.FolderResultRequest
+	11, // 19: farol.computer.v1.FolderService.Acknowledge:input_type -> farol.computer.v1.FolderResultRequest
+	12, // 20: farol.computer.v1.FolderService.Discard:output_type -> farol.computer.v1.FolderAnswer
+	13, // 21: farol.computer.v1.FolderService.Pick:output_type -> farol.computer.v1.FolderPickAnswer
+	12, // 22: farol.computer.v1.FolderService.Check:output_type -> farol.computer.v1.FolderAnswer
+	14, // 23: farol.computer.v1.FolderService.List:output_type -> farol.computer.v1.FolderListAnswer
+	15, // 24: farol.computer.v1.FolderService.Search:output_type -> farol.computer.v1.FolderSearchAnswer
+	17, // 25: farol.computer.v1.FolderService.Prepare:output_type -> farol.computer.v1.FolderPreviewAnswer
+	17, // 26: farol.computer.v1.FolderService.Preview:output_type -> farol.computer.v1.FolderPreviewAnswer
+	12, // 27: farol.computer.v1.FolderService.Cancel:output_type -> farol.computer.v1.FolderAnswer
+	19, // 28: farol.computer.v1.FolderService.Apply:output_type -> farol.computer.v1.FolderMutationAnswer
+	19, // 29: farol.computer.v1.FolderService.Observe:output_type -> farol.computer.v1.FolderMutationAnswer
+	12, // 30: farol.computer.v1.FolderService.Acknowledge:output_type -> farol.computer.v1.FolderAnswer
+	20, // [20:31] is the sub-list for method output_type
+	9,  // [9:20] is the sub-list for method input_type
+	9,  // [9:9] is the sub-list for extension type_name
+	9,  // [9:9] is the sub-list for extension extendee
+	0,  // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_computer_v1_folder_proto_init() }
@@ -1643,22 +1485,21 @@ func file_computer_v1_folder_proto_init() {
 	file_computer_v1_workspace_proto_init()
 	file_computer_v1_folder_proto_msgTypes[2].OneofWrappers = []any{}
 	file_computer_v1_folder_proto_msgTypes[4].OneofWrappers = []any{}
-	file_computer_v1_folder_proto_msgTypes[9].OneofWrappers = []any{}
+	file_computer_v1_folder_proto_msgTypes[8].OneofWrappers = []any{}
+	file_computer_v1_folder_proto_msgTypes[12].OneofWrappers = []any{}
 	file_computer_v1_folder_proto_msgTypes[13].OneofWrappers = []any{}
 	file_computer_v1_folder_proto_msgTypes[14].OneofWrappers = []any{}
 	file_computer_v1_folder_proto_msgTypes[15].OneofWrappers = []any{}
-	file_computer_v1_folder_proto_msgTypes[16].OneofWrappers = []any{}
 	file_computer_v1_folder_proto_msgTypes[17].OneofWrappers = []any{}
+	file_computer_v1_folder_proto_msgTypes[18].OneofWrappers = []any{}
 	file_computer_v1_folder_proto_msgTypes[19].OneofWrappers = []any{}
-	file_computer_v1_folder_proto_msgTypes[20].OneofWrappers = []any{}
-	file_computer_v1_folder_proto_msgTypes[21].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_computer_v1_folder_proto_rawDesc), len(file_computer_v1_folder_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   22,
+			NumMessages:   20,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

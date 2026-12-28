@@ -34,9 +34,9 @@ desktop. It asks for what the desktop's launch asks for, once and in its order:
 1. the task registry, the recovery of the tasks' contexts, the saved settings and
    [whether a key is saved](connector.md);
 2. the facts of its host, which open the engine's admission;
-3. the withdrawal of the check of each approved folder that
-   [is gone](folder.md): where that is not settled, nothing is started;
-4. one start.
+3. one start, of kind `launch`: the engine first withdraws the check of each
+   approved folder that [is gone](folder.md), and starts nothing where that is not
+   settled.
 
 The folders, the tunnel and its key are those the owner saved earlier: there is no
 control channel yet, so nothing can be approved or changed here.

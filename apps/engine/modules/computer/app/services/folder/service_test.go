@@ -60,8 +60,13 @@ type world struct {
 	// hides is the write after which the document cannot be shown.
 	hides string
 	// answers replace what the owners would say.
-	recorded  map[string]capability.Recorded
-	failed    error
+	recorded map[string]capability.Recorded
+	failed   error
+	// taken: another holds the authority. holding counts the holds of it, and
+	// writing runs while the settings are written.
+	taken     bool
+	holding   int
+	writing   func()
 	found     capability.FolderRoot
 	offered   *capability.FolderOffer
 	notReady  error
@@ -100,13 +105,21 @@ func opened(t *testing.T, name string) (*world, *Service) {
 	if w.doc == nil {
 		t.Fatal("no document", name)
 	}
-	return w, New(Dependencies{WithTimeout: context.WithTimeout, Records: w, Roots: w, Browser: w, Edits: w, Journal: w, Connector: w,
+	return w, New(Dependencies{WithTimeout: context.WithTimeout, Records: w, Roots: w, Browser: w, Edits: w, Journal: w, Connector: w, Authority: w,
 		BuildID: strings.Repeat("a", 64), Home: "/farol-folders/home",
 		Now: func() time.Time { return w.now },
 		NewID: func() string {
 			w.ids++
 			return "00000000-0000-4000-9000-" + strconv.Itoa(100000000000+w.ids)
 		}})
+}
+
+func (w *world) HoldChange(context.Context) (func(), bool) {
+	if w.taken {
+		return nil, false
+	}
+	w.holding++
+	return func() { w.holding-- }, true
 }
 
 func (w *world) note(call string) { w.calls = append(w.calls, call) }
@@ -131,6 +144,9 @@ func (w *world) Current(context.Context) *document.Object {
 
 func (w *world) write(kind string, change settings.Change) capability.Recorded {
 	w.note(kind)
+	if w.writing != nil {
+		w.writing()
+	}
 	if answer, scripted := w.recorded[kind]; scripted {
 		if w.landed[kind] {
 			w.doc, _ = change(w.doc)
@@ -385,7 +401,7 @@ func TestEveryRecordWriteIsDetachedAndBounded(t *testing.T) {
 	_, _ = s.Verify(ended, VerifyCommand{WorkspaceID: "00000000-0000-4000-8000-00000000000b"})
 	w, s := over("ready")
 	delete(w.disk, "/farol-folders/a")
-	_, _ = s.Withdraw(ended, WithdrawCommand{})
+	_, _ = s.Withdraw(ended, WithdrawCommand{Facts: func() Facts { return Facts{} }})
 	w, s = over("legacy")
 	w.journal = &capability.FolderRecorded{Phase: "prepared"}
 	_, _ = s.Observe(context.Background(), ObserveQuery{OperationID: pendedA})

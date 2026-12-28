@@ -264,9 +264,8 @@ func TestAPipeClosedDuringTheLaunchsOwnStartDoesNotWaitForTheClient(t *testing.T
 			next.publish("publish-next")
 			next.push(client, false)
 			held := fx.write(t, filepath.Join("home", moment.file), moment.holds)
-			checked := data[wire.FolderWithdrawAnswer](t, "FolderWithdrawAnswer", next.ok("computer.folder.withdraw", wire.Empty{}, "check"))
 			next.start("computer.resume.signal", wire.ComputerResumeSignal{Kind: "launch", Launch: &wire.ComputerResumeLaunch{
-				Environment: "installed", BuildEnvironment: "installed", PreviousRunClean: true, Settled: checked.Settled}}, "launch")
+				Environment: "installed", BuildEnvironment: "installed", PreviousRunClean: true, MayStart: true}}, "launch")
 			address := ""
 			if moment.holds != "" {
 				// The first run's connect asked the same command once.

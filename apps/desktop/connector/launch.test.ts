@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { validate } from "../bridge/wire";
 import {
   answeredCommands,
@@ -15,9 +15,10 @@ function harness(
   status: "done" | "refused" | "unknown" = "done",
   outcome?: string,
 ) {
-  const resume = vi.fn(async () => ({
+  const looked = { drifts: [], vanished: 0, withdrawn: false };
+  const resume = vi.fn(async (_signal?: unknown): Promise<object> => ({
     status,
-    ...(outcome ? { answer: { outcome } } : {}),
+    ...(outcome ? { answer: { status, outcome, folders: looked } } : {}),
   }));
   const stop = vi.fn(async (_kind: string) => ({ status: "done" as string }));
   const stops = createConnectorStops(
@@ -39,7 +40,12 @@ function harness(
       environment: "preview",
       buildEnvironment: "preview",
       previousRunClean: true,
-      settled: true,
+    },
+    facts: {
+      changed: vi.fn(async () => {
+        events.push("facts");
+        return true;
+      }),
     },
     cancelled: () => false,
     desktopAdmission: { closed: () => false, quitInProgress: () => false },
@@ -57,6 +63,11 @@ function harness(
     );
   return { ports, resume, stop, stops, stages, events, run };
 }
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 describe("the launch resume", () => {
   it.each([
@@ -80,7 +91,7 @@ describe("the launch resume", () => {
     h.ports.cancelled = () => true;
     await h.run();
     expect(h.resume.mock.calls).toEqual([
-      [{ kind: "launch", launch: { ...h.ports.launch, settled: false } }],
+      [{ kind: "launch", launch: { ...h.ports.launch, mayStart: false } }],
     ]);
     expect(h.stages).toEqual(["connector-resume-skipped"]);
   });
@@ -100,7 +111,12 @@ describe("the launch resume", () => {
     h.ports.restarts = [{ atMillis: "1" }];
     await h.run();
     const { restarts } = h.ports;
-    const launch = { ...h.ports.launch, successor: true, restarts };
+    const launch = {
+      ...h.ports.launch,
+      successor: true,
+      restarts,
+      mayStart: true,
+    };
     expect(h.resume.mock.calls).toEqual([[{ kind: "launch", launch }]]);
     expect(validate("ComputerResumeSignal", { kind: "launch", launch })).toBe(
       true,
@@ -121,6 +137,7 @@ describe("the launch resume", () => {
       const launch = {
         ...h.ports.launch,
         ...(counts ? { successor: true } : {}),
+        mayStart: true,
       };
       expect(h.resume.mock.calls).toEqual([[{ kind: "launch", launch }]]);
     },
@@ -156,7 +173,7 @@ describe("the launch resume", () => {
     const launch = {
       ...h.ports.launch,
       previousRunClean: false,
-      settled: false,
+      mayStart: false,
     };
     expect(h.resume.mock.calls).toEqual([[{ kind: "launch", launch }]]);
   });
@@ -177,6 +194,200 @@ describe("the launch resume", () => {
     expect(h.resume).not.toHaveBeenCalled();
     expect(h.stages).toEqual(["connector-resume-skipped"]);
     expect(h.events).toContain("checked");
+  });
+});
+
+// Go looks at the approved folders inside the launch. The desktop logs what it
+// says of them, and never reads a missing word as leave to start.
+describe("the folders of a launch", () => {
+  const drift = (found: object) =>
+    "FAROL_WORKSPACE_ROOT_DRIFT:" + JSON.stringify(found);
+  const observed = (found: string) =>
+    "FAROL_WORKSPACE_ROOT_OBSERVED:" + JSON.stringify({ drift: found });
+  const warnings = () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    return () => warn.mock.calls.map(([line]) => line);
+  };
+  const reply = (folders?: object) => ({
+    status: "done",
+    answer: { status: "done", ...(folders ? { folders } : {}) },
+  });
+
+  it("are looked at once Go holds the facts", async () => {
+    const lines = warnings();
+    const h = harness("done", "started");
+    h.resume.mockImplementationOnce(async () => {
+      expect(h.events).toEqual(["facts"]);
+      return reply({ drifts: [], vanished: 0, withdrawn: false });
+    });
+    await h.run();
+    expect(h.resume).toHaveBeenCalledOnce();
+    expect(lines()).toEqual([]);
+  });
+
+  it.each<[string, object, string[]]>([
+    [
+      "each drift and the vanished folders Go withdrew",
+      reply({
+        drifts: ["device-renumbered", "unmeasured"],
+        vanished: 1,
+        withdrawn: true,
+      }),
+      [
+        observed("device-renumbered"),
+        observed("unmeasured"),
+        drift({ workspaces: 1, withdrawn: true }),
+      ],
+    ],
+    [
+      "a vanished folder whose evidence Go left",
+      reply({
+        drifts: [],
+        vanished: 1,
+        withdrawn: false,
+        code: "CONNECTOR_STOP_REQUIRED",
+      }),
+      [
+        drift({
+          workspaces: 1,
+          withdrawn: false,
+          code: "CONNECTOR_STOP_REQUIRED",
+        }),
+      ],
+    ],
+    [
+      "another change that holds the authority",
+      reply({
+        drifts: [],
+        vanished: 0,
+        withdrawn: false,
+        code: "AUTHORITY_CHANGE_IN_PROGRESS",
+      }),
+      [
+        drift({
+          workspaces: 0,
+          withdrawn: false,
+          code: "AUTHORITY_CHANGE_IN_PROGRESS",
+        }),
+      ],
+    ],
+    [
+      "a lost answer",
+      { status: "unknown" },
+      [
+        drift({
+          workspaces: 0,
+          withdrawn: false,
+          code: "SETTINGS_WRITE_FAILED",
+        }),
+      ],
+    ],
+    [
+      "a refused call",
+      { status: "refused", code: "SETTINGS_UNAVAILABLE" },
+      [
+        drift({
+          workspaces: 0,
+          withdrawn: false,
+          code: "SETTINGS_UNAVAILABLE",
+        }),
+      ],
+    ],
+    ["nothing of a launch that was made before", reply(), []],
+  ])("logs %s, and asks once", async (_name, answer, logged) => {
+    const lines = warnings();
+    const h = harness();
+    h.resume.mockResolvedValueOnce(answer);
+    await h.run();
+    expect(h.resume).toHaveBeenCalledOnce();
+    expect(lines()).toEqual(logged);
+  });
+
+  it("allow no start over facts Go does not hold, and Go still hears of it", async () => {
+    const lines = warnings();
+    const h = harness("done", "skipped");
+    h.ports.facts.changed.mockResolvedValueOnce(false);
+    h.resume.mockResolvedValueOnce(
+      reply({ drifts: [], vanished: 0, withdrawn: true }),
+    );
+    await h.run();
+    expect(h.resume.mock.calls).toEqual([
+      [{ kind: "launch", launch: { ...h.ports.launch, mayStart: false } }],
+    ]);
+    expect(lines()).toEqual([
+      drift({ workspaces: 0, withdrawn: false, code: "SETTINGS_UNAVAILABLE" }),
+    ]);
+  });
+
+  it("are named unknown without a core", async () => {
+    const lines = warnings();
+    const h = harness();
+    h.ports.connection = () => null;
+    h.ports.facts.changed.mockResolvedValueOnce(false);
+    await h.run();
+    expect(lines()).toEqual([
+      drift({ workspaces: 0, withdrawn: false, code: "SETTINGS_UNAVAILABLE" }),
+    ]);
+  });
+
+  describe("where the call never reached Go", () => {
+    const unrun = {
+      status: "refused",
+      code: "SETTINGS_UNAVAILABLE",
+      unrun: true,
+    };
+
+    async function launched(
+      replies: object[],
+      during: (h: ReturnType<typeof harness>) => void = () => {},
+    ) {
+      vi.useFakeTimers();
+      warnings();
+      const h = harness();
+      h.resume.mockImplementation(async () => {
+        during(h);
+        return replies.shift() ?? unrun;
+      });
+      const run = h.run();
+      await vi.runAllTimersAsync();
+      await run;
+      return h;
+    }
+
+    it("are asked for again", async () => {
+      const h = await launched([unrun, unrun, reply()]);
+      expect(h.resume).toHaveBeenCalledTimes(3);
+    });
+
+    it("are given up after five tries", async () => {
+      const h = await launched([]);
+      expect(h.resume).toHaveBeenCalledTimes(5);
+      expect(h.stages).toEqual(["connector-resume-refused"]);
+    });
+
+    it("are not asked of a core that is gone", async () => {
+      const h = await launched([{ ...unrun, gone: true }]);
+      expect(h.resume).toHaveBeenCalledOnce();
+    });
+
+    it("are not asked for once the desktop is closed", async () => {
+      const h = await launched([], (made) => {
+        made.ports.desktopAdmission.closed = () => true;
+      });
+      expect(h.resume).toHaveBeenCalledOnce();
+    });
+
+    it("allow no start that the owner took over meanwhile", async () => {
+      const h = await launched([unrun, reply()], (made) => {
+        made.ports.cancelled = () => true;
+      });
+      expect(
+        h.resume.mock.calls.map(
+          ([signal]) =>
+            (signal as { launch: { mayStart: boolean } }).launch.mayStart,
+        ),
+      ).toEqual([true, false]);
+    });
   });
 });
 

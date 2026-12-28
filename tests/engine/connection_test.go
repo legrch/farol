@@ -1013,8 +1013,7 @@ func TestNoKeyIsSavedBesideAClientThatWasLeft(t *testing.T) {
 	e.end(t)
 }
 
-// resumes makes the launch check of the folders as the desktop does and tells
-// the launch, after a clean or an unclean run, what that check settled.
+// resumes tells the launch as the desktop does, after a clean or an unclean run.
 func (e *engine) resumes(operation string, clean bool) wire.ComputerResumeSignalled {
 	e.t.Helper()
 	return e.launches(operation, wire.ComputerResumeLaunch{PreviousRunClean: clean})
@@ -1023,8 +1022,7 @@ func (e *engine) resumes(operation string, clean bool) wire.ComputerResumeSignal
 // launches is resumes with every fact of the launch that varies.
 func (e *engine) launches(operation string, launch wire.ComputerResumeLaunch) wire.ComputerResumeSignalled {
 	e.t.Helper()
-	checked := data[wire.FolderWithdrawAnswer](e.t, "FolderWithdrawAnswer", e.ok("computer.folder.withdraw", wire.Empty{}, "check-"+operation))
-	launch.Environment, launch.BuildEnvironment, launch.Settled = "installed", "installed", checked.Settled
+	launch.Environment, launch.BuildEnvironment, launch.MayStart = "installed", "installed", true
 	return data[wire.ComputerResumeSignalled](e.t, "ComputerResumeSignalled", e.ok("computer.resume.signal",
 		wire.ComputerResumeSignal{Kind: "launch", Launch: &launch}, operation))
 }

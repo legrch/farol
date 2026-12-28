@@ -81,9 +81,8 @@ func (fx *fixture) next(t *testing.T, client tunnel) *engine {
 // it.
 func (e *engine) askResume() string {
 	e.t.Helper()
-	checked := data[wire.FolderWithdrawAnswer](e.t, "FolderWithdrawAnswer", e.ok("computer.folder.withdraw", wire.Empty{}, "check"))
 	return e.start("computer.resume.signal", wire.ComputerResumeSignal{Kind: "launch", Launch: &wire.ComputerResumeLaunch{
-		Environment: "installed", BuildEnvironment: "installed", PreviousRunClean: true, Settled: checked.Settled}}, "launch")
+		Environment: "installed", BuildEnvironment: "installed", PreviousRunClean: true, MayStart: true}}, "launch")
 }
 
 // runsOn waits until the connector runs and nothing is under way or owed.
@@ -171,23 +170,19 @@ func TestOnlyAConnectorThatRunsIsObservedAsOne(t *testing.T) {
 	stopped.quits(client)
 
 	held := fx.next(t, client)
-	// The launch's folder check ends before the update takes the authority.
-	checked := data[wire.FolderWithdrawAnswer](t, "FolderWithdrawAnswer",
-		held.ok("computer.folder.withdraw", wire.Empty{}, "check-held"))
-	update := data[wire.ComputerAuthorityHeld](t, "ComputerAuthorityHeld",
-		held.ok("computer.authority.hold", wire.ComputerAuthorityHold{Kind: "update"}, "hold"))
-	if update.Status != "done" {
-		t.Fatalf("the hold: %s %s", update.Status, value(update.Code))
+	// A check has the connector, not the authority, which the launch takes for the
+	// folders: under a hold of that one the launch makes no start at all.
+	check := data[wire.ComputerAuthorityHeld](t, "ComputerAuthorityHeld",
+		held.ok("computer.authority.hold", wire.ComputerAuthorityHold{Kind: "check"}, "hold"))
+	if check.Status != "done" {
+		t.Fatalf("the hold: %s %s", check.Status, value(check.Code))
 	}
-	launch := wire.ComputerResumeLaunch{PreviousRunClean: true,
-		Environment: "installed", BuildEnvironment: "installed", Settled: checked.Settled}
-	got := data[wire.ComputerResumeSignalled](t, "ComputerResumeSignalled", held.ok("computer.resume.signal",
-		wire.ComputerResumeSignal{Kind: "launch", Launch: &launch}, "launch"))
+	got := held.launches("launch", wire.ComputerResumeLaunch{PreviousRunClean: true})
 	if value(got.Outcome) != "waiting" {
 		t.Fatalf("a launch under a hold: %s %s", got.Status, value(got.Outcome))
 	}
 	held.linked("held")
-	held.ok("computer.authority.release", wire.ComputerAuthorityRelease{Id: *update.Id}, "release")
+	held.ok("computer.authority.release", wire.ComputerAuthorityRelease{Id: *check.Id}, "release")
 	// An answered command has the owed start asked again without its delay.
 	held.ok("computer.resume.signal", wire.ComputerResumeSignal{Kind: "answered"}, "answered")
 	held.runsOn()

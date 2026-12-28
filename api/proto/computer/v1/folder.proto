@@ -28,10 +28,6 @@ service FolderService {
   rpc Check(FolderCheckRequest) returns (FolderAnswer) {
     option (farol.method.v1.outer_name) = "computer.folder.check";
   }
-  // Withdraws the evidence of the folders that are gone.
-  rpc Withdraw(FolderWithdrawRequest) returns (FolderWithdrawAnswer) {
-    option (farol.method.v1.outer_name) = "computer.folder.withdraw";
-  }
   // Names what one folder holds.
   rpc List(FolderListRequest) returns (FolderListAnswer) {
     option (farol.method.v1.outer_name) = "computer.folder.list";
@@ -91,8 +87,6 @@ message FolderCheckRequest {
   optional string check_id = 2;
 }
 
-message FolderWithdrawRequest {}
-
 message FolderListRequest {
   string workspace_id = 1;
   string relative_path = 2;
@@ -144,21 +138,6 @@ message FolderPickAnswer {
   SettingsState state = 3;
   optional string selection_id = 4;
   optional string display_path = 5;
-}
-
-message FolderWithdrawAnswer {
-  string status = 1;
-  optional string code = 2;
-  SettingsState state = 3;
-  // No vanished folder kept its evidence: a connector may resume.
-  bool settled = 4;
-  // The folders that no longer compare with their saved pair, in saved order.
-  repeated string drifts = 5;
-  uint32 vanished = 6;
-  // The vanished folders lost their evidence.
-  bool withdrawn = 7;
-  // The folders that could not be measured. Their evidence stays.
-  repeated string unmeasured = 8;
 }
 
 message FolderListAnswer {

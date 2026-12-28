@@ -36,7 +36,9 @@ func TestAStartAnswersWhatCameOfIt(t *testing.T) {
 		`{"status":"unknown","code":"CODE","retryAtMillis":"1900000600000",`+shownState+`,`+madeAttempt+`,"clientGone":true,`+madeEvidence+`}`)
 	answers(t, call(t, methods, method, "flow", `{"kind":"start","resume":true}`),
 		`{"status":"unknown","code":"CODE","retryAtMillis":"1900000600000",`+shownState+`,`+madeAttempt+`,"clientGone":true,`+madeEvidence+`}`)
-	want := []service.StartCommand{{}, {Repair: true}, {Resume: true}}
+	owner.outcome = service.Outcome{Status: service.Refused, Code: "CODE"}
+	answers(t, call(t, methods, method, "first", `{"kind":"launch"}`), `{"status":"refused","code":"CODE",`+shownState+`}`)
+	want := []service.StartCommand{{}, {Repair: true}, {Resume: true}, {Launch: true}}
 	for i, command := range want {
 		if owner.calls[i] != command {
 			t.Fatal(i, owner.calls[i])
@@ -47,9 +49,11 @@ func TestAStartAnswersWhatCameOfIt(t *testing.T) {
 // Only a start and the Stop that a page asks can be the folder flow's.
 func TestOnlyAStartIsTheFolderFlows(t *testing.T) {
 	owner := &recorder{}
-	got := call(t, served(t, owner), "computer.connector.start", "fresh", `{"kind":"repair","resume":true}`)
-	if got.Status != "refused" || got.Code != "invalid_ingress_request" || len(owner.calls) != 0 {
-		t.Fatal(got, owner.calls)
+	for _, kind := range []string{"repair", "launch"} {
+		got := call(t, served(t, owner), "computer.connector.start", "fresh", `{"kind":"`+kind+`","resume":true}`)
+		if got.Status != "refused" || got.Code != "invalid_ingress_request" || len(owner.calls) != 0 {
+			t.Fatal(kind, got, owner.calls)
+		}
 	}
 }
 

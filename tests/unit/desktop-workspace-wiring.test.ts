@@ -39,8 +39,6 @@ describe("workspace host wiring in main", () => {
 
   it("shares the const owners and the function ports by reference", async () => {
     const { body } = await read();
-    // Built after the composition, so read on first use.
-    expect(body).toContain(" facts: () => done.desktopFacts,");
     expect(body).toContain(" discoverExecutables,");
   });
 
@@ -68,12 +66,9 @@ describe("workspace host wiring in main", () => {
       expect(source).not.toContain(moved);
   });
 
-  it("takes the four folder functions from the composition under their old names", async () => {
+  it("takes the folder functions from the composition under their old names", async () => {
     const { source } = await read();
     expect(source).toContain("...workspaces,");
-    expect(composition("startup")).toContain(
-      "await done.withdrawDriftedWorkspaceChecksAtLaunch()",
-    );
   });
 
   it("still lends the wrappers to every consumer by their old names", async () => {
@@ -90,17 +85,19 @@ describe("workspace host wiring in main", () => {
     );
     for (const name of ["selectedWorkspace"])
       expect(configuration).toContain(` ${name}: ports.${name},`);
-    // The launch scan is awaited once before the app resumes.
+  });
+
+  // Go withdraws the folders that are gone inside the launch, by what it holds of
+  // the desktop. No step before it may say or carry what they allow.
+  it("leaves the folders of a launch to the one word to Go", () => {
     expect(composition("startup")).toContain(
-      "const driftSettled = await done.withdrawDriftedWorkspaceChecksAtLaunch();",
+      "resumeConnector(base, done, admission);",
     );
-    // Once more for an engine started in place of a lost one.
-    expect(
-      everyStep().match(/withdrawDriftedWorkspaceChecksAtLaunch\(/g),
-    ).toHaveLength(2);
-    expect(composition("restart")).toContain(
-      "folders: () => done.withdrawDriftedWorkspaceChecksAtLaunch(),",
+    expect(composition("restart").replace(/\s+/g, " ")).toContain(
+      "resume: () => { resumeConnector(base, done, admission, { ran, restarts,",
     );
+    expect(composition("quit")).toContain("facts: done.desktopFacts,");
+    expect(everyStep()).not.toMatch(/Withdraw\w*AtLaunch|driftSettled/);
   });
 
   it("lets Quit look at the operations log without opening one", () => {

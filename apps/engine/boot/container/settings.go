@@ -295,7 +295,7 @@ func (r *nativeRuntime) startFolders(area *settingsArea, directory string) error
 		// The desktop's own journal of the edits it admitted before this core did.
 		Journal:   folderrepo.Journal{Root: filepath.Join(directory, "workspace-mutations")},
 		Connector: folderConnector{r}, BuildID: r.buildID, Home: area.launch.Home, Now: time.Now,
-		NewID: profile.NewID, WithTimeout: context.WithTimeout, Slot: r.slot,
+		NewID: profile.NewID, WithTimeout: context.WithTimeout, Slot: r.slot, Authority: &r.reserving,
 	})
 	r.startConnection(newAuthority(r, directory, area.launch.Home, area.writer, commands))
 	return nil

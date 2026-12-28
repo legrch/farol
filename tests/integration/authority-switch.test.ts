@@ -4,8 +4,17 @@
 // provider or account is involved.
 import fs from "node:fs/promises";
 import path from "node:path";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
+import { ConnectionBridge } from "../../apps/desktop/bridge/computer/connection";
 import { DesktopFactsBridge } from "../../apps/desktop/bridge/computer/facts";
 import { createAuthorityCommands } from "../../apps/desktop/configuration/authority";
 import {
@@ -13,7 +22,8 @@ import {
   ProductSettingsStore,
 } from "../../apps/desktop/configuration/product";
 import { DesktopAdmission } from "../../apps/desktop/host/admission";
-import { createWorkspaceHost } from "../../apps/desktop/configuration/workspace";
+import { startConnectorResume } from "../../apps/desktop/connector/launch";
+import { createConnectorStops } from "../../apps/desktop/connector/stops";
 import { createDesktopAuthority } from "../../apps/desktop/host/authority";
 import { createDesktopFacts } from "../../apps/desktop/host/facts";
 import type {
@@ -167,13 +177,40 @@ async function desktop() {
     expect(verified.code).toBeUndefined();
     return workspaceId;
   }
-  const launchCheck = () =>
-    createWorkspaceHost({
-      folderLink: () => core?.documents ?? null,
+  /** The launch as the desktop makes it, and what it logs of the folders. */
+  const launch = async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const link = new ConnectionBridge(core!.client, core!.documents);
+    const told = vi.spyOn(link, "resume");
+    await startConnectorResume({
+      connection: () => link,
+      cancelled: () => false,
+      launch: {
+        environment: "preview",
+        buildEnvironment: "preview",
+        previousRunClean: true,
+      },
       facts,
-    } as unknown as Parameters<
-      typeof createWorkspaceHost
-    >[0]).withdrawDriftedWorkspaceChecksAtLaunch();
+      stops: createConnectorStops(
+        () => false,
+        () => null,
+      ),
+      replaced: null,
+      restarts: [],
+      desktopAdmission: admission,
+      startupStage: () => undefined,
+      window: () => null,
+      startConnectorTransportWatch: () => undefined,
+      finishConnectionCheck: () => undefined,
+    });
+    const logged = warn.mock.calls.map(([line]) => String(line));
+    warn.mockRestore();
+    return {
+      logged,
+      mayStart: told.mock.calls.map(([signal]) => signal.launch?.mayStart),
+      folders: (await told.mock.results[0]!.value).answer?.folders,
+    };
+  };
   return {
     state,
     facts,
@@ -184,7 +221,7 @@ async function desktop() {
     start,
     stop,
     bound,
-    launchCheck,
+    launch,
   };
 }
 
@@ -330,14 +367,28 @@ describe("the launch check of the folders over the real core", () => {
   it("settles a bound folder that is still there", async () => {
     const d = await desktop();
     await d.bound();
-    await expect(d.launchCheck()).resolves.toBe(true);
+    await expect(d.launch()).resolves.toEqual({
+      logged: [],
+      mayStart: [true],
+      folders: { drifts: [], vanished: 0, withdrawn: true },
+    });
   });
 
-  it("settles nothing over facts Go does not hold", async () => {
+  it("allows no start over facts Go does not hold", async () => {
     const d = await desktop();
     await d.bound();
     d.state.opened = false;
-    await expect(d.launchCheck()).resolves.toBe(false);
+    await expect(d.launch()).resolves.toMatchObject({
+      logged: [
+        "FAROL_WORKSPACE_ROOT_DRIFT:" +
+          JSON.stringify({
+            workspaces: 0,
+            withdrawn: false,
+            code: "SETTINGS_UNAVAILABLE",
+          }),
+      ],
+      mayStart: [false],
+    });
   });
 });
 

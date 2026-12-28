@@ -87,7 +87,9 @@ type Dependencies struct {
 	Resume      capability.ConnectionResume
 	Keys        capability.ConnectionKeys
 	Reservation capability.KeyReservation
-	Slot        Slot
+	// Folders is asked once before the start of a launch.
+	Folders capability.LaunchFolders
+	Slot    Slot
 	// Taken reports a holder of the reservation, Busy one of the slot.
 	Taken, Busy func() bool
 	// Earlier reports that a client this process does not own holds the client's
@@ -141,8 +143,9 @@ type Service struct {
 	stopping   int
 	starts     map[*begun]struct{}
 	connecting bool
-	// launching says that a start of the launch is still to come.
-	launching bool
+	// spent says that the one launch is under way or was made; looks, that it still
+	// looks at the folders; launching, that a start of it is still to come.
+	spent, looks, launching bool
 	// drain is the newest update's drain, under its name.
 	drain   *capability.ConnectionDrain
 	drained string

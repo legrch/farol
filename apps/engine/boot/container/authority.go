@@ -169,11 +169,9 @@ func (a *authorityArea) admissions() foldersvc.Facts {
 	return foldersvc.Facts{Closed: held.Closed, Connecting: a.slot.Busy()}
 }
 
-// folderAdmissions is what the folder commands ask around their owner. Each
-// that changes what is approved holds the one authority.
+// folderAdmissions is what the folder commands ask around their owner.
 func (a *authorityArea) folderAdmissions() folderrpc.Admissions {
-	return folderrpc.Admissions{Facts: a.admissions,
-		Reserve: authoritysvc.Reservation{Authority: a.authority}.HoldChange, Enter: a.facts.EnterEdit}
+	return folderrpc.Admissions{Facts: a.admissions, Enter: a.facts.EnterEdit}
 }
 
 // codexCheck checks a Codex, one that the desktop names or the chosen one, in

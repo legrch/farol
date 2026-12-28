@@ -169,13 +169,9 @@ export async function startDesktop(
     proceed();
     warmBrowser(base);
     armUpdates(base, done);
-    // A reboot can renumber the startup volume; with path-bound approval that
-    // no longer refuses calls, so the connector resumes normally. A folder that
-    // is gone has its check withdrawn first; if that withdrawal fails, do not
-    // resume at all.
-    const driftSettled = await done.withdrawDriftedWorkspaceChecksAtLaunch();
-    proceed();
-    resumeConnector(base, done, admission, driftSettled);
+    // Go looks at the approved folders before it gives the connection back. A
+    // reboot can renumber the startup volume, which refuses nothing.
+    resumeConnector(base, done, admission);
   });
   engine.startupFinished();
 }

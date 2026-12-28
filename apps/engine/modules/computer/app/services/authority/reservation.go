@@ -97,8 +97,9 @@ func (s *Service) try(holder Holder, command admission.Command) (func(), Held) {
 type Reservation struct{ Authority *Service }
 
 var (
-	_ capability.KeyReservation   = Reservation{}
-	_ capability.StartReservation = Reservation{}
+	_ capability.KeyReservation    = Reservation{}
+	_ capability.StartReservation  = Reservation{}
+	_ capability.ChangeReservation = Reservation{}
 )
 
 // ReserveKeyChange takes the reservation and the connector's slot.

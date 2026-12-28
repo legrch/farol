@@ -95,7 +95,6 @@ export function resumeConnector(
   base: DesktopBase,
   done: DesktopSteps,
   admission: Admission,
-  driftSettled: boolean,
   replaced?: Readonly<{
     ran: boolean;
     restarts: readonly ComputerConnectorRestart[];
@@ -112,8 +111,8 @@ export function resumeConnector(
       environment: runtimeEnvironment,
       buildEnvironment,
       previousRunClean: admission.previousHostAdmissionReady,
-      settled: driftSettled,
     },
+    facts: done.desktopFacts,
     stops: connectorStops,
     replaced: replaced ?? null,
     restarts: replaced?.restarts ?? [],

@@ -8,10 +8,12 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
-// StartCommand is the owner's start of the connector, or its repair. Resume is
-// the folder flow's of the window, which no owner pressed: it gives back what a
-// change ended, once, and ends no Stop of his.
-type StartCommand struct{ Repair, Resume bool }
+// StartCommand is the owner's start of the connector, or its repair. Launch is the
+// first start of a host without a window, which the withdrawal of the folders
+// that are gone precedes. Resume is the folder flow's of the window, which no
+// owner pressed: it gives back what a change ended, once, and ends no Stop of
+// his.
+type StartCommand struct{ Repair, Launch, Resume bool }
 
 // StartResult is its answer.
 type StartResult struct{ Outcome }
@@ -24,6 +26,7 @@ func (s *Service) Start(ctx context.Context, command StartCommand) (*StartResult
 		return &StartResult{refused(connector.RefusedRunning)}, nil
 	}
 	defer done()
+	s.overtake()
 	ctx = mine.ctx
 	if s.deps.Desktop.Closed() {
 		return &StartResult{refused(connector.RefusedAuthority)}, nil
@@ -37,8 +40,32 @@ func (s *Service) Start(ctx context.Context, command StartCommand) (*StartResult
 		s.started(answer)
 		return &StartResult{answered(answer)}, nil
 	}
+	if command.Launch {
+		if held := s.withheld(ctx); held != nil {
+			return &StartResult{*held}, nil
+		}
+	}
 	defer s.commanded(ctx)()
 	return &StartResult{answered(s.run(mine, command.Repair, false))}, nil
+}
+
+// withheld withdraws the checks of the approved folders that are gone and answers
+// what keeps the start back: the withdrawal that is not settled, with its own
+// code, or a Stop or a Quit that began meanwhile.
+func (s *Service) withheld(ctx context.Context) *Outcome {
+	folders := s.deps.Folders.Withdraw(ctx)
+	var held Outcome
+	switch {
+	case folders.Status != Done:
+		held = Outcome{Status: folders.Status, Code: folders.Code}
+	case !folders.Settled:
+		held = Outcome{Status: Unknown}
+	case ctx.Err() != nil || s.deps.Desktop.Closed():
+		held = refused(connector.RefusedAuthority)
+	default:
+		return nil
+	}
+	return &held
 }
 
 // commanded begins one command of the owner over the connector and answers its
@@ -101,6 +128,7 @@ func (s *Service) Connect(ctx context.Context, command ConnectCommand) (*Connect
 		return &ConnectResult{Outcome: refused(connector.RefusedRunning), Step: KeyAdmission}, nil
 	}
 	defer done()
+	s.overtake()
 	ctx = mine.ctx
 	if s.deps.Desktop.Closed() {
 		return &ConnectResult{Outcome: refused(connector.RefusedAuthority), Step: KeyAdmission}, nil

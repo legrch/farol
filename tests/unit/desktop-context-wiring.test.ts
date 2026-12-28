@@ -30,7 +30,7 @@ describe("task owner wiring in main", () => {
     expect(assembly.indexOf("assembleTaskThread({")).toBeGreaterThan(owner);
     expect(composition("tasks")).toContain("const tasks = assembleTasks({");
     const host = composition("host");
-    const composed = host.indexOf("composeTasks(base, authority, {");
+    const composed = host.indexOf("composeTasks(base, {");
     expect(composed).toBeGreaterThanOrEqual(0);
     expect(composed).toBeLessThan(host.indexOf("startDesktop("));
   });
