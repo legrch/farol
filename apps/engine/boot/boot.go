@@ -16,7 +16,6 @@ import (
 	hostcommand "github.com/legrch/farol/apps/engine/modules/computer/command/host"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/command/launch"
 	servercommand "github.com/legrch/farol/apps/engine/modules/computer/command/server"
-	tunneldesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/tunnel"
 	fenceinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/fence"
 	processinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/process"
 	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
@@ -51,10 +50,6 @@ func serve(ctx context.Context, profileID string, launch *launchcommand.Launch[*
 		return err
 	}
 	generation := hex.EncodeToString(bytes[:])
-	tasks, err := container.TaskMethods()
-	if err != nil {
-		return err
-	}
 	tunnel := container.Tunnel()
 	// The anchor ends the tunnel's group when this process ends, however it
 	// ends; closing also joins the calls under way.
@@ -65,6 +60,10 @@ func serve(ctx context.Context, profileID string, launch *launchcommand.Launch[*
 			result = errors.Join(result, err)
 		}
 	}()
+	own, err := container.ServeMethods(tunnel)
+	if err != nil {
+		return err
+	}
 	// As NewNativeRuntime composes it, joined with the tunnel before it serves.
 	compose := func(ctx context.Context, launch launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Config], generation string) (launchcommand.Application[map[string]envelope.Method], error) {
 		runtime, err := container.NewNativeRuntime(ctx, launch, generation, BuildID)
@@ -75,7 +74,7 @@ func serve(ctx context.Context, profileID string, launch *launchcommand.Launch[*
 		return runtime, nil
 	}
 	return launchcommand.Host(ctx, launch, generation, compose, func(native map[string]envelope.Method) error {
-		methods, err := envelope.Merge(tasks, tunneldesktop.Adapter{Service: tunnel}.Methods(), native)
+		methods, err := envelope.Merge(own, native)
 		if err != nil {
 			return errors.New("native_method_conflict")
 		}

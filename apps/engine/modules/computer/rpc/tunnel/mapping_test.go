@@ -11,7 +11,7 @@ import (
 
 func healthOf(t *testing.T, read *client.TunnelHealth, want string) {
 	t.Helper()
-	answers(t, call(t, &recorder{observed: service.ObserveResult{Health: read}}, observing, `{"health":true}`), `{`+still+want+`}`)
+	answers(t, call(t, &recorder{observed: service.ObserveResult{Health: read}}, observe, `{"health":true}`), `{`+still+want+`}`)
 }
 
 func TestHealthKeepsOnlyASnapshotTheWireAdmits(t *testing.T) {
@@ -61,6 +61,46 @@ func TestPollingIsSpelledWithWhatWasReported(t *testing.T) {
 		`,"polling":{"runtimeGeneration":"g","samples":{"errors":"3"}}`:                                      {RuntimeGeneration: "g", Errors: &count},
 		`,"polling":{"runtimeGeneration":"g","samples":{"cycles":"3","errors":"3","lastSuccessMillis":"3"}}`: {RuntimeGeneration: "g", Cycles: &count, Errors: &count, LastSuccessMillis: &count},
 	} {
-		answers(t, call(t, &recorder{observed: service.ObserveResult{Polling: read}}, observing, `{"polling":true}`), `{`+still+want+`}`)
+		answers(t, call(t, &recorder{observed: service.ObserveResult{Polling: read}}, observe, `{"polling":true}`), `{`+still+want+`}`)
 	}
+}
+
+func TestAStateIsSpelledWithItsExit(t *testing.T) {
+	code, large := 7, 1<<40
+	for want, state := range map[string]service.Snapshot{
+		`{` + still + `}`: {},
+		`{"state":{"running":true,"unresolved":true,"runtimeGeneration":"run","stops":"2","revision":"3"}}`: {
+			TunnelState: client.TunnelState{Running: true, Unresolved: true, RuntimeGeneration: "run"}, Stops: 2, Revision: 3},
+		`{"state":{"running":false,"unresolved":false,"exit":{"exited":true,"code":7},"stops":"0","revision":"0"}}`: {
+			TunnelState: client.TunnelState{Exit: &client.TunnelExit{Exited: true, Code: &code}}},
+		// A code that cannot be one is left out.
+		`{"state":{"running":false,"unresolved":false,"exit":{"exited":true,"signal":"SIGKILL"},"stops":"0","revision":"0"}}`: {
+			TunnelState: client.TunnelState{Exit: &client.TunnelExit{Exited: true, Code: &large, Signal: "SIGKILL"}}},
+	} {
+		answers(t, call(t, &recorder{observed: service.ObserveResult{State: state}}, observe, `{}`), want)
+	}
+}
+
+func TestTheNextItemIsSpelled(t *testing.T) {
+	code := 7
+	for want, seen := range map[string]service.ObserveResult{
+		`"done":{"job":"1","status":"ok","canonicalPath":"/client","sha256":"digest","version":"1.0.0"}`: {Done: &service.Done{Job: 1, End: service.EndOK,
+			Probed: client.TunnelProbed{Executable: client.TunnelExecutable{Path: "/client", SHA256: "digest"}, Version: "1.0.0"}}},
+		`"done":{"job":"2","status":"refused","code":"CONNECTOR_STOP_REQUIRED"}`: {Done: &service.Done{Job: 2, End: service.EndRefused, Code: "CONNECTOR_STOP_REQUIRED"}},
+		`"done":{"job":"3","status":"failed","code":"CONNECTOR_DOCTOR_FAILED"}`:  {Done: &service.Done{Job: 3, End: service.EndFailed, Code: "CONNECTOR_DOCTOR_FAILED"}},
+		`"done":{"job":"4","status":"unknown"}`:                                  {Done: &service.Done{Job: 4, End: service.EndUnknown}},
+		`"report":{"source":"connector-tunnel","event":"exit","code":"CONNECTOR_TUNNEL_EXIT","state":"observed","phase":"active","runtimeGeneration":"generation","exitCode":7,"forced":false}`: {
+			Report: &client.TunnelReport{Source: client.TunnelClientSource, Event: "exit", Code: "CONNECTOR_TUNNEL_EXIT", Phase: client.TunnelActive, RuntimeGeneration: "generation", ExitCode: &code}},
+		`"report":{"source":"connector-anchor","event":"cleanup-unknown","code":"CONNECTOR_STOP_UNCONFIRMED","state":"outcome_unknown","phase":"closing","runtimeGeneration":"generation","signal":"SIGKILL","forced":true}`: {
+			Report: &client.TunnelReport{Source: client.TunnelAnchorSource, Event: "cleanup-unknown", Code: "CONNECTOR_STOP_UNCONFIRMED", Unknown: true, Phase: client.TunnelClosing, RuntimeGeneration: "generation", Signal: "SIGKILL", Forced: true}},
+	} {
+		answers(t, call(t, &recorder{observed: seen}, observe, `{"next":true}`), `{`+still+`,`+want+`}`)
+	}
+}
+
+// A message holds only valid text.
+func TestTextOfAProcessIsMadeValid(t *testing.T) {
+	bad := "a\xffb"
+	seen := service.ObserveResult{Done: &service.Done{Job: 1, End: service.EndOK, Probed: client.TunnelProbed{Version: bad}}}
+	answers(t, call(t, &recorder{observed: seen}, observe, `{"next":true}`), `{`+still+`,"done":{"job":"1","status":"ok","version":"a�b"}}`)
 }

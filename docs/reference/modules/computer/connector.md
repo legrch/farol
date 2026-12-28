@@ -1451,7 +1451,7 @@ Open points, none guessed at meanwhile:
 
 ### The desktop calls
 
-`apps/engine/modules/computer/desktop/tunnel` serves `computer.tunnel.{observe,probe}`
+`apps/engine/modules/computer/rpc/tunnel` serves `computer.tunnel.{observe,probe}`
 over `app/services/tunnel`; the
 configuration, the check, the start and the stop of the client are Go's own, in
 process, and no wire method asks for them. A probe answers with a job; `observe` with `next`
