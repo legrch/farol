@@ -146,8 +146,11 @@ func (s *Service) begin(ctx context.Context, selected Selection, request EditInp
 		return nil, ErrCapacity
 	}
 	snapshot, err := s.load(ctx)
-	if err != nil {
+	if errors.Is(err, ErrInvalid) {
 		return nil, err
+	}
+	if err != nil {
+		return nil, &Unread{cause: err}
 	}
 	if err := s.fenced(snapshot, request.WorkspaceID); err != nil {
 		return nil, err
