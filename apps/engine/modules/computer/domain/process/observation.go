@@ -91,3 +91,55 @@ func (o Observation) Completed() State {
 	}
 	return Unknown
 }
+
+// Coherent reports that the facts do not contradict each other, whatever state
+// is claimed over them: every closed value is a known one, a running root has no
+// end and no confirmed cleanup, an exited one has exactly one end and no pending
+// cleanup, and an exited supervisor has a waited root and all its output.
+func (o Observation) Coherent() bool {
+	switch o.Supervisor {
+	case "", SupervisorRunning, SupervisorUnknown:
+	case SupervisorExited:
+		if o.Root != RootExited || !o.Waited || !o.OutputDrained {
+			return false
+		}
+	default:
+		return false
+	}
+	known := func(c Cleanup) bool { return c == CleanupPending || c == CleanupConfirmed || c == CleanupUnverified }
+	if !known(o.GroupCleanup) || !known(o.DescendantCleanup) {
+		return false
+	}
+	switch o.Root {
+	case RootRunning:
+		return !o.Waited && o.ExitCode == nil && o.ExitSignal == 0 && o.GroupCleanup != CleanupConfirmed && o.DescendantCleanup != CleanupConfirmed
+	case RootExited:
+		return o.Waited && (o.ExitCode != nil && *o.ExitCode >= 0 && *o.ExitCode <= 255 && o.ExitSignal == 0 || o.ExitCode == nil && o.ExitSignal > 0 && o.ExitSignal <= 128) &&
+			o.GroupCleanup != CleanupPending && o.DescendantCleanup != CleanupPending
+	default:
+		return false
+	}
+}
+
+// Consistent reports that coherent facts allow state. A completion is allowed
+// only where Completed proves it, and Unknown claims nothing.
+func (o Observation) Consistent(state State) bool {
+	if !o.Coherent() {
+		return false
+	}
+	switch state {
+	case Unknown:
+		return true
+	case Terminal, Exited:
+		return o.Completed() == state
+	case Running:
+		// Root exit can precede the original supervisor Wait. That is still a
+		// live observation, whose cleanup facts are independent and unverified.
+		if o.Root == RootExited {
+			return o.Supervisor == SupervisorRunning
+		}
+		return o.Supervisor != SupervisorUnknown && o.GroupCleanup != CleanupUnverified && o.DescendantCleanup != CleanupUnverified
+	default:
+		return false
+	}
+}

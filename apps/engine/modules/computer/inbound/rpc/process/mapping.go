@@ -31,8 +31,8 @@ func offset(value string) (uint64, bool) {
 func mustOffset(value string) uint64 { n, _ := offset(value); return n }
 
 // ProcessResult is one read's answer under the slot's current execution. A
-// window that does not match the request, or facts that contradict each other,
-// are an unknown outcome.
+// window that does not match the request, or a value outside the wire's bounds, is
+// an unknown outcome. Whether the facts allow the state is the service's answer.
 func ProcessResult(current domain.Execution, in *computerv1.ConnectorProcessRead, out *processct.ReadResponse) (*computerv1.ConnectorProcessResult, error) {
 	invalid := func() (*computerv1.ConnectorProcessResult, error) { return nil, unknown() }
 	if out == nil || out.Handle != in.GetHandle() || out.StdoutOffset != mustOffset(in.GetStdoutOffset()) || out.StderrOffset != mustOffset(in.GetStderrOffset()) ||
@@ -59,40 +59,12 @@ func ProcessResult(current domain.Execution, in *computerv1.ConnectorProcessRead
 	if out.EndedLeftRunning {
 		result.EndedLeftRunning = &out.EndedLeftRunning
 	}
-	if out.Supervisor == processct.SupervisorExited && (out.RootState != processct.RootExited || !out.RootWaited || !out.OutputDrained) {
-		return invalid()
-	}
-	if out.State != processct.Unknown && out.Supervisor == processct.SupervisorUnknown {
-		return invalid()
-	}
-	// Root exit can precede the original supervisor Wait. Preserve that live
-	// observation without promoting its independent, unverified cleanup facts.
-	supervisorPending := out.RootState == processct.RootExited && out.Supervisor == processct.SupervisorRunning
-	if out.State == processct.Running && !supervisorPending && (out.GroupCleanup == processct.CleanupUnverified || out.DescendantCleanup == processct.CleanupUnverified) {
-		return invalid()
-	}
 	if out.ExitCode != nil {
 		if *out.ExitCode < 0 || *out.ExitCode > 255 {
 			return invalid()
 		}
 		code := uint32(*out.ExitCode)
 		result.ExitCode = &code
-	}
-	if out.RootState == processct.RootRunning {
-		if out.RootWaited || out.ExitCode != nil || out.ExitSignal != 0 || out.GroupCleanup == processct.CleanupConfirmed || out.DescendantCleanup == processct.CleanupConfirmed || (out.State == processct.Terminal || out.State == processct.Exited) {
-			return invalid()
-		}
-	} else if out.RootState == processct.RootExited {
-		if !out.RootWaited || (out.ExitCode == nil) == (out.ExitSignal == 0) || out.GroupCleanup == processct.CleanupPending || out.DescendantCleanup == processct.CleanupPending || (out.State == processct.Running && !supervisorPending) {
-			return invalid()
-		}
-	}
-	if out.State == processct.Terminal && (out.Supervisor == processct.SupervisorRunning || out.GroupCleanup != processct.CleanupConfirmed || out.DescendantCleanup != processct.CleanupConfirmed || !out.OutputDrained) {
-		return invalid()
-	}
-	if out.State == processct.Exited && (out.RootState != processct.RootExited || out.Supervisor != processct.SupervisorExited || !out.OutputDrained ||
-		(out.GroupCleanup != processct.CleanupUnverified && out.DescendantCleanup != processct.CleanupUnverified)) {
-		return invalid()
 	}
 	// The answer is admitted as it will be spelled.
 	data, err := protojson.MarshalOptions{EmitDefaultValues: true}.Marshal(result)
