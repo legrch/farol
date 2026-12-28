@@ -389,6 +389,7 @@ func (r *nativeRuntime) typed() (map[string]envelope.Method, error) {
 		bind.SelfTest(r.connector != nil, SelfTestSelection(func() selftestdesktop.Join[*connectordesktop.Slot, connectordesktop.SlotPort] {
 			return r.ingress.selfTest(r.connector)
 		})),
+		bind.Update(r.updater),
 		bind.Support(evidencerpc.Where(r.document != nil && r.support != nil, r.support), claim),
 	)
 }

@@ -42,7 +42,6 @@ import (
 	slotcommand "github.com/legrch/farol/apps/engine/modules/release/command/slot"
 	updatercommand "github.com/legrch/farol/apps/engine/modules/release/command/updater"
 	imagect "github.com/legrch/farol/apps/engine/modules/release/contracts/image"
-	updatedesktop "github.com/legrch/farol/apps/engine/modules/release/desktop/update"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/signature"
 	updaterdomain "github.com/legrch/farol/apps/engine/modules/release/domain/updater"
 	hostclient "github.com/legrch/farol/apps/engine/modules/release/infra/clients/host"
@@ -68,17 +67,18 @@ import (
 // from.
 type releaseArea struct {
 	updaterService assembly.Once[*updaterapp.Service]
-	installedOnce  assembly.Once[*updatesvc.Lifetime]
+	updateLifetime assembly.Once[*updatesvc.Lifetime]
 	bringing       assembly.Once[*deliverysvc.Service]
 	// helpers is the launcher's side of a helper's life; only serve has one.
 	helpers *desktoplauncher.Channel
 }
 
 // updateOwners is what serve keeps of updates from its first step on. helpers is
-// how the desktop launcher keeps an installer helper alive. updates and delivery,
-// the typed server of its work, are there together or not at all.
+// how the desktop launcher keeps an installer helper alive. updates, delivery,
+// the typed server of its work, and updater are there together or not at all.
 type updateOwners struct {
 	updates  *installedUpdates
+	updater  *updatesvc.Lifetime
 	delivery *deliveryrpc.Server
 	helpers  *desktoplauncher.Channel
 }
@@ -234,7 +234,7 @@ func (a *releaseArea) images() *imagect.Contract {
 // updates is the installed updater on serve. It is built when the desktop opens it,
 // so this opens and starts nothing.
 func (a *releaseArea) updates() *updatesvc.Lifetime {
-	return a.installedOnce.Get(func() *updatesvc.Lifetime {
+	return a.updateLifetime.Get(func() *updatesvc.Lifetime {
 		return updatesvc.NewLifetime(updatesvc.Dependencies{Clock: updaternative.Clock{}, Timers: updaternative.Clock{}, Gate: updaternative.Gates{}.Gate(), Keeper: a.helpers, NewID: envelope.NewID})
 	})
 }
@@ -340,12 +340,8 @@ type installedUpdates struct {
 
 func (a *releaseArea) installed() updateOwners {
 	works := worksvc.New(worksvc.Dependencies{Gate: updaternative.Gates{}.Gate(), Timers: updaternative.Clock{}, NewID: envelope.NewID})
-	return updateOwners{helpers: a.helpers, updates: &installedUpdates{updater: a.updates(), work: works},
+	return updateOwners{helpers: a.helpers, updater: a.updates(), updates: &installedUpdates{updater: a.updates(), work: works},
 		delivery: deliveryrpc.New(works, a.delivery(), sweepsvc.New(sweepnative.New()))}
-}
-
-func (u *installedUpdates) methods() map[string]envelope.Method {
-	return updatedesktop.New(u.updater).Methods()
 }
 
 // shutdown ends the updater first, so that it asks for nothing more, and then

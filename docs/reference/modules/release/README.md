@@ -55,7 +55,7 @@ policy needs its own runtime wiring, build closure and fresh source acceptance.
 `domain/update` owns the pure updater rules and `app/services/update` owns one
 lifetime of them. The application performs no native execution, filesystem,
 networking or ambient timing. A clock and a timer are injected. The service has
-no background discovery/restart loop; `desktop/update` is its only transport.
+no background discovery/restart loop; `rpc/update` is its only transport.
 
 `domain/recovery.go` classifies exact measured physical pairs and process evidence.
 It does not mutate directories, clear journals, replay apply, or issue launch.
@@ -337,12 +337,15 @@ unknown there: it then asks for a restart ([lost channel](#driver)).
 
 ## Desktop methods
 
-`desktop/update` is the service on the desktop protocol, one method for each of
-its methods: `release.update.` followed by `open` (initialize), `status`,
-`check`, `manual`, `scheduled`, `download`, `skip`, `later`, `prepare`,
-`restart`, `confirm`, `restore`, `acknowledge`, `automatic`, `onquit`, `quit`,
-`close`, `next`, `answer` and `progress`. Bodies and answers are the closed
-`ReleaseUpdate*` shapes of the protocol schema. The service writes nothing itself;
+`rpc/update` serves the updater on the desktop protocol under
+[its contract](../../../../api/proto/release/v1/update.proto). It only reads and
+spells the wire: `Lifetime` in `app/services/update` keeps the one updater of the
+engine. There is one method for each of the service's: `release.update.` followed
+by `open` (initialize), `status`, `check`, `manual`, `scheduled`, `download`,
+`skip`, `later`, `prepare`, `restart`, `confirm`, `acknowledge`, `automatic`,
+`onquit`, `quit`, `close`, `next`, `answer` and `progress`. Bodies and
+answers are the closed `ReleaseUpdate*` shapes of the protocol schema. The service
+writes nothing itself;
 [the update's own records](#the-update-from-its-release-to-the-offer) have another
 owner.
 
@@ -378,7 +381,7 @@ kind or of another shape is refused and changes nothing. A desktop answers
 `refused` with a code and `recovery` only for a failure it knows had no effect,
 and `lost` for anything else. No answer is expired: only the service abandons an
 effect. A code outside the closed list of
-[the adapter](../../../../apps/engine/modules/release/desktop/update/refusal.go) is taken as
+[the rules](../../../../apps/engine/modules/release/domain/update/refusal.go) is taken as
 `lost`, whatever status carried it. The
 [shared fixture](../../../../tests/fixtures/release-update-codes.json) holds the
 same list: what the desktop's port files give, what the driver says itself, the
@@ -388,8 +391,8 @@ not excluded there by name. `progress` of a download needs no consumer: the
 rules limit how often a value is published.
 
 **Lost channel.** When the pipe ends, or an effect was taken and its reply could
-not be delivered, the adapter calls `Lose` once. No further service is made in
-that core lifetime: `open` is then unavailable.
+not be delivered, the channel is lost, once. No further service is made in that core
+lifetime: `open` is then unavailable.
 
 **Close and retirement.** The core's close ends the channel first and then closes
 the service, within five seconds, before the runtime releases its owners. An
@@ -520,7 +523,7 @@ Where it differs from `InstalledUpdater`, besides the rules' own differences:
   command the service says failed rejects.
 
 Its tests replay the scenario table against an exchange that a Go test records
-from the real adapter (`release-update-wire.json`, written again with `-record`).
+from the real methods (`release-update-wire.json`, written again with `-record`).
 
 ## Preserved lifecycle behavior
 
