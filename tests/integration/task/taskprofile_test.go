@@ -22,6 +22,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	controlct "github.com/legrch/farol/apps/engine/modules/task/contracts/control"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	taskchild "github.com/legrch/farol/apps/engine/modules/task/infra/child"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -61,7 +62,7 @@ func taskProfileTestSetup(t *testing.T, drop bool) *taskProfileTestFixture {
 
 // taskProfileIdentity is the identity check composition holds its profile to.
 func taskProfileIdentity(peer wire.Context, owner string, chat *container.ChatIngress) bool {
-	return profile.Bound(peer, owner, chat, profile.Judges[wire.Context]{Owner: envelope.ValidID, Missing: taskrepo.Missing,
+	return profile.Bound(peer, owner, chat, profile.Judges[wire.Context]{Owner: envelope.ValidID, Missing: taskchild.Missing,
 		Peer: func(peer wire.Context) error { return envelope.ValidateValue("Context", peer) }})
 }
 

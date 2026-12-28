@@ -28,6 +28,7 @@ import (
 	controlct "github.com/legrch/farol/apps/engine/modules/task/contracts/control"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	wf "github.com/legrch/farol/apps/engine/modules/task/domain/workflow"
+	taskchild "github.com/legrch/farol/apps/engine/modules/task/infra/child"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	parentpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peer/parent"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
@@ -720,7 +721,7 @@ func (log *workflowProfileParents) observe(p *TaskProfile) {
 	p.serve(profile.New(profile.Dependencies{OwnerID: p.owner, ProfileID: p.peer.ProfileId, BackendGeneration: p.peer.BackendGeneration,
 		Bound:   func() bool { return taskProfileIdentity(p.peer, p.owner, p.chat) },
 		Journal: p.journal, Clients: p.clients, Gate: &p.gate, Closed: &p.closed,
-		Missing: taskrepo.Missing, Refuse: profile.Refuse, Classify: profile.RuntimeFailure,
+		Missing: taskchild.Missing, Refuse: profile.Refuse, Classify: profile.RuntimeFailure,
 		Chats: func(handle string) (peerport.ProfileChat, error) {
 			chat, err := chats(handle)
 			if err != nil {

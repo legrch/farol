@@ -47,6 +47,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/contracts/thread"
 	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	taskchild "github.com/legrch/farol/apps/engine/modules/task/infra/child"
 	claude "github.com/legrch/farol/apps/engine/modules/task/infra/clients/claude"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/filesystem"
@@ -175,7 +176,7 @@ type TaskProfile struct {
 // It never creates a missing profile child or restores active admissions.
 // Physical storage qualification/exclusive old-writer handoff are separate gates.
 func OpenTaskProfile(qualified *profile.Qualified, peer wire.Context, owner string, chat *ChatIngress, clients *codexclient.ProfileClients) (*TaskProfile, error) {
-	journal, err := taskrepo.OpenChild(bound(peer, owner, chat), peer.ProfileId, qualified, taskrepo.OpenSelected, taskrepo.Refusals{Refuse: profilesvc.Refuse, Classify: profilesvc.RuntimeFailure})
+	journal, err := taskchild.Open(bound(peer, owner, chat), peer.ProfileId, qualified, taskrepo.OpenSelected, taskchild.Refusals{Refuse: profilesvc.Refuse, Classify: profilesvc.RuntimeFailure})
 	if err != nil {
 		return nil, err
 	}
@@ -196,12 +197,12 @@ func TaskLifetime(peer wire.Context, owner string, chat *ChatIngress, journal *t
 	return profilesvc.New(profilesvc.Dependencies{OwnerID: owner, ProfileID: peer.ProfileId, BackendGeneration: peer.BackendGeneration,
 		Bound:   func() bool { return bound(peer, owner, chat) },
 		Journal: journal, Clients: clients, Chats: chats, Gate: gate, Closed: closed,
-		Missing: taskrepo.Missing, Refuse: profilesvc.Refuse, Classify: profilesvc.RuntimeFailure})
+		Missing: taskchild.Missing, Refuse: profilesvc.Refuse, Classify: profilesvc.RuntimeFailure})
 }
 
 // bound reports that peer, owner and chat still name one backend.
 func bound(peer wire.Context, owner string, chat *ChatIngress) bool {
-	return profilesvc.Bound(peer, owner, chat, profilesvc.Judges[wire.Context]{Owner: envelope.ValidID, Missing: taskrepo.Missing,
+	return profilesvc.Bound(peer, owner, chat, profilesvc.Judges[wire.Context]{Owner: envelope.ValidID, Missing: taskchild.Missing,
 		Peer: func(peer wire.Context) error { return envelope.ValidateValue("Context", peer) }})
 }
 
@@ -319,14 +320,14 @@ func (a *taskArea) compose(r *nativeRuntime, read tasklaunch.Read) {
 	r.ingress.handoff = r.handoff
 	// Only a launch that may control tasks publishes the proofs that offer it.
 	// Without that the owner may still have to stop a task an earlier one made.
-	r.measures(read.Handoff.Control, taskrepo.Owed(a.owned.profile, taskrepo.Unfinished))
+	r.measures(read.Handoff.Control, taskchild.Owed(a.owned.profile, taskrepo.Unfinished))
 }
 
 // handedOff looks for an unfinished task of the handoff in the journal, also in a
 // launch that turned none on: an earlier one may have left it. Whether this one
 // did is known once the start composed it, so it is asked with every look.
 func (r *nativeRuntime) handedOff() func() string {
-	return taskrepo.Remaining(r.profile, taskrepo.HandedOff, func() bool { return r.handoff.Serves() })
+	return taskchild.Remaining(r.profile, taskrepo.HandedOff, func() bool { return r.handoff.Serves() })
 }
 
 func (a *taskArea) codexOf() taskCodex {
