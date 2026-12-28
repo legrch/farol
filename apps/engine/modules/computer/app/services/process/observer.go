@@ -138,9 +138,6 @@ func (c *Connector) Cold(ctx context.Context, query ColdQuery) (*ReadResult, err
 		!c.valid(query.OperationID) || !c.valid(request.Handle) || request.StdoutOffset > MaximumOutput || request.StderrOffset > MaximumOutput {
 		return nil, refuse("PROCESS_INPUT_INVALID")
 	}
-	if c.d.Results == nil {
-		return nil, refuse("PROCESS_HANDLE_MISMATCH")
-	}
 	operation := query.OperationID
 	current := &guard{ReadLease: query.Lease, c: c, operation: operation}
 	// Gate internal journal IO by the current authenticated READ lifetime.
@@ -152,7 +149,7 @@ func (c *Connector) Cold(ctx context.Context, query ColdQuery) (*ReadResult, err
 	scope := query.Lease.ConnectorScope()
 	identity := mutation.Identity{Scope: mutation.ScopeConnector, OperationID: operation,
 		OwnerID: scope.OwnerID, ProfileID: scope.Host.ProfileID, ComputerID: scope.ComputerID}
-	result, err := c.d.Results.LoadProcessTerminal(ctx, identity)
+	result, err := c.d.Journal.LoadProcessTerminal(ctx, identity)
 	if currentErr := current.check(ctx); currentErr != nil {
 		return nil, currentErr
 	}

@@ -46,9 +46,6 @@ func (c *Connector) Start(ctx context.Context, cmd StartCommand) (*StartResult, 
 	if !c.slot(cmd.Slot) || ctx == nil || ctx.Err() != nil || !c.valid(cmd.OperationID) || !c.valid(cmd.CallID) || cmd.Select == nil {
 		return nil, refuse("PROCESS_INPUT_INVALID")
 	}
-	if c.d.Reservations == nil {
-		return nil, refuse("PROCESS_UNAVAILABLE")
-	}
 	generation, err := strconv.ParseUint(cmd.Slot.Publication().Generation, 10, 64)
 	if err != nil || generation > 9007199254740991 {
 		return nil, refuse("PROCESS_INPUT_INVALID")
@@ -100,7 +97,7 @@ func (c *Connector) Start(ctx context.Context, cmd StartCommand) (*StartResult, 
 	selected := ConnectorReservationScope{Host: cmd.Slot.Host(), OwnerID: c.d.OwnerID, ComputerID: c.d.ComputerID,
 		CallID: cmd.CallID, ComputerGeneration: generation, Generation: callGeneration}
 	c.d.Ledger.With(func(repo.LedgerHeld[*Attempt]) { attempt.origin = selected })
-	reservation, err := c.d.Reservations.ConnectorProcessReservation(selected)
+	reservation, err := c.d.Journal.ConnectorProcessReservation(selected)
 	if err != nil || reservation == nil {
 		err = refuse("PROCESS_UNAVAILABLE")
 		finish(err, true)

@@ -40,10 +40,12 @@ type ScratchRepository interface {
 	ScratchFileCleanupRepository
 }
 
-// MutationJournal is the one journal of a root's writes and of its self-tests.
-// Trusted composition selects it whole; each owner takes the part it uses.
+// MutationJournal is the one journal of a root's writes, of its processes and of
+// its self-tests. Trusted composition selects it whole; each owner takes the
+// part it uses.
 type MutationJournal interface {
 	ScratchRepository
+	ProcessJournal
 	SelfTestRepository
 	SelfTestHistoryRepository
 	SelfTestMarkerRepository

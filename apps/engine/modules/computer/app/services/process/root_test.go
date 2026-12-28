@@ -29,17 +29,17 @@ func (r *rootRecords) Processes() (repo.Ledger[*Attempt], error) {
 }
 
 func rootOver(h *connectorHarness, records *rootRecords) Root {
-	return Root{Writer: func() Writer { return WriterOf(records, nil) }, Identity: func() client.ConnectorIdentity { return client.ConnectorIdentity{OwnerID: "owner"} },
+	return Root{Writer: func() Writer { return WriterOf(records, h.d.Journal) }, Identity: func() client.ConnectorIdentity { return client.ConnectorIdentity{OwnerID: "owner"} },
 		Clock: func() port.Clock { return h.d.Clock }, Timers: h.d.Timers, Gate: h.d.Gate, Lifetime: h.d.Lifetime, Filter: h.d.Filter, Codec: h.d.Codec,
 		Slots: h.d.Slots, Valid: h.d.Valid, Retirement: func() error { return errors.New("retired") }, WithTimeout: context.WithTimeout}
 }
 
 func TestWriterOfKeepsTheRecordsAndTheRepository(t *testing.T) {
-	if got := WriterOf((*rootRecords)(nil), struct{ repo.MutationRepository }{}); got != (Writer{}) {
+	if got := WriterOf((*rootRecords)(nil), struct{ repo.ProcessJournal }{}); got != (Writer{}) {
 		t.Fatal("an absent owner's records", got)
 	}
-	records, repository := &rootRecords{}, struct{ repo.MutationRepository }{}
-	if got := WriterOf(records, repository); got.Records != Records(records) || got.Repository != repo.MutationRepository(repository) {
+	records, repository := &rootRecords{}, struct{ repo.ProcessJournal }{}
+	if got := WriterOf(records, repository); got.Records != Records(records) || got.Repository != repo.ProcessJournal(repository) {
 		t.Fatal("writer", got)
 	}
 }
@@ -67,6 +67,26 @@ func TestAnUnreadableLedgerIsNeitherDrainedNorEnded(t *testing.T) {
 		if root.CommandsEnded(context.Background(), 0) {
 			t.Fatal(name, "commands nobody can count have ended")
 		}
+	}
+}
+
+// An owner with a ledger and no journal refuses its operations, as one without
+// a ledger does, and still answers for the attempts it holds.
+func TestAnOwnerWithoutAJournalRefusesAndStillCounts(t *testing.T) {
+	h := newConnectorHarness(t)
+	h.d.Journal = nil
+	h.stage("operation", Fixture{CollectionDone: make(chan struct{})}.Attempt(), false)
+	root := rootOver(h, &rootRecords{view: h.l})
+	if root.Connector().ready() {
+		t.Fatal("an owner without a journal is ready")
+	}
+	if root.CommandsEnded(context.Background(), 0) {
+		t.Fatal("a running command has ended")
+	}
+	bounded, cancel := context.WithTimeout(context.Background(), 10*time.Millisecond)
+	defer cancel()
+	if err := root.DrainProcesses(bounded); err == nil || err.Error() != "retired" {
+		t.Fatal("a running command was drained", err)
 	}
 }
 
@@ -105,7 +125,7 @@ func TestProcessEndIsReadOnlyInItsLifetimeAndWhereItWasObserved(t *testing.T) {
 		t.Fatal(err)
 	}
 	root := rootOver(h, &rootRecords{view: h.l})
-	host := p.result.Scope.Host
+	host := h.inspect(p).Result.Scope.Host
 	reference := audit.Reference{OperationID: "operation", BuildID: host.BuildID, RuntimeID: host.RuntimeID}
 	if fact, observed := root.ProcessEnd(context.Background(), reference); !observed || fact.OperationID != "operation" || fact.BuildID != host.BuildID || fact.RuntimeID != host.RuntimeID || fact.Details == nil || fact.Damaged {
 		t.Fatal("the end", fact, observed)

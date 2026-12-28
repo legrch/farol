@@ -53,10 +53,7 @@ func TestStartAdmitsOnceAndFinishesBeforeStartFailures(t *testing.T) {
 	ctx := context.Background()
 	h := newConnectorHarness(t)
 	cmd := StartCommand{Slot: h.slot, OperationID: "operation", CallID: "call", Select: selection(nil, nil, &Failure{Code: "PROCESS_PREPARATION_WORKSPACE_STALE"})}
-	if _, err := h.c.Start(ctx, cmd); failureOf(t, err).Code != "PROCESS_UNAVAILABLE" {
-		t.Fatal("start without reservations")
-	}
-	h.d.Reservations = reservationsDouble{h.owned.r}
+	h.d.Journal = &journalDouble{reservation: h.owned.r}
 	c := NewConnector(h.d)
 	if _, err := c.Start(ctx, cmd); failureOf(t, err).Code != "PROCESS_PREPARATION_WORKSPACE_STALE" {
 		t.Fatal("refused preparation lost its code")
@@ -75,12 +72,6 @@ func TestStartAdmitsOnceAndFinishesBeforeStartFailures(t *testing.T) {
 	}
 }
 
-type reservationsDouble struct{ r Reservation }
-
-func (d reservationsDouble) ConnectorProcessReservation(ConnectorReservationScope) (Reservation, error) {
-	return d.r, nil
-}
-
 func TestStartAdmissionOrder(t *testing.T) {
 	ctx := context.Background()
 	for name, tc := range map[string]struct {
@@ -92,15 +83,16 @@ func TestStartAdmissionOrder(t *testing.T) {
 		"foreign-run": {func(_ *connectorHarness, c *StartCommand) {
 			c.Run = &Run{Owns: func() bool { return false }}
 		}, "PROCESS_UNAVAILABLE", false},
-		"frozen":   {func(h *connectorHarness, _ *StartCommand) { h.l.state.Frozen = true }, "PROCESS_OUTCOME_UNKNOWN", false},
-		"draining": {func(h *connectorHarness, _ *StartCommand) { h.l.state.Draining = true }, "PROCESS_OUTCOME_UNKNOWN", false},
-		"claim":    {func(h *connectorHarness, _ *StartCommand) { h.l.claim = errors.New("claimed") }, "", true},
+		"frozen":         {func(h *connectorHarness, _ *StartCommand) { h.l.state.Frozen = true }, "PROCESS_OUTCOME_UNKNOWN", false},
+		"draining":       {func(h *connectorHarness, _ *StartCommand) { h.l.state.Draining = true }, "PROCESS_OUTCOME_UNKNOWN", false},
+		"claim":          {func(h *connectorHarness, _ *StartCommand) { h.l.claim = errors.New("claimed") }, "", true},
+		"no-reservation": {func(h *connectorHarness, _ *StartCommand) { h.d.Journal = &journalDouble{} }, "PROCESS_UNAVAILABLE", true},
 		"crossed": {func(h *connectorHarness, _ *StartCommand) {
 			h.slot.admitFn = func() error { return authority.Fail("AUTHORITY_EXPIRED", "task-grant") }
 		}, "", true},
 	} {
 		h := newConnectorHarness(t)
-		h.d.Reservations = reservationsDouble{h.owned.r}
+		h.d.Journal = &journalDouble{reservation: h.owned.r}
 		cmd := StartCommand{OperationID: "operation", CallID: "call", Select: selection(nil, nil, nil)}
 		tc.edit(h, &cmd)
 		cmd.Slot = h.slot
@@ -113,7 +105,7 @@ func TestStartAdmissionOrder(t *testing.T) {
 
 func TestStartRefusesWhenTheLedgerFreezesDuringSelection(t *testing.T) {
 	h := newConnectorHarness(t)
-	h.d.Reservations = reservationsDouble{h.owned.r}
+	h.d.Journal = &journalDouble{reservation: h.owned.r}
 	frozen := func(context.Context, Execution) (Prepared, ObservationWorkspace, error) {
 		h.l.With(func(held repo.LedgerHeld[*Attempt]) { held.State().Reserved = true })
 		return h.owned.launch, workspaceFixture(h.owned.s, h.owned.lease.execution), nil
@@ -150,7 +142,7 @@ func TestShellChecksItsInputBeforeTheSlot(t *testing.T) {
 
 func TestShellRefusesASealOutsideItsInput(t *testing.T) {
 	h := newConnectorHarness(t)
-	h.d.Reservations = reservationsDouble{h.owned.r}
+	h.d.Journal = &journalDouble{reservation: h.owned.r}
 	cmd := ShellCommand{Slot: h.slot, OperationID: "operation", CallID: "call", Input: client.ShellInput{WorkspaceID: "code", RelativeCwd: "sub"},
 		Select: func(context.Context, Execution, client.ShellInput) (Prepared, ObservationWorkspace, error) {
 			return h.owned.launch, workspaceFixture(h.owned.s, h.owned.lease.execution), nil

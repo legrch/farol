@@ -433,7 +433,8 @@ func TestConnectorCancelAfterPublishedExitDoesNotSignalOrInventUnknown(t *testin
 				t.Fatal(err)
 			}
 			p := s.mutations().fixture().Records()[started.OperationId].Process
-			before := processsvc.Inspect(p).Publication
+			// Once its output is released nothing else writes the attempt.
+			before := awaitProcessReleased(t, s, started.OperationId).Publication
 			request := processWireCancel(t, s)
 			code, status := "PROCESS_ALREADY_EXITED", "refused"
 			switch mode {
@@ -582,9 +583,9 @@ func TestConnectorProcessWireExactOutcomePerRefusal(t *testing.T) {
 		{name: "start-scratch-pending", prepare: func(s *computerConnector, _ *connectorProcessJournalDouble, _ *processWireNative) {
 			insert(s, "scratch", &settingsMutationOperation{Pending: true, Stage: selftestsvc.AttemptFixture{}.Attempt()})
 		}, request: start, want: refused("PROCESS_UNAVAILABLE")},
-		{name: "start-no-reservation-owner", prepare: func(s *computerConnector, j *connectorProcessJournalDouble, _ *processWireNative) {
+		{name: "start-no-reservation", prepare: func(s *computerConnector, j *connectorProcessJournalDouble, _ *processWireNative) {
 			s.mutations().dependencies.Repository = j.chatMutationJournal
-		}, request: start, want: refused("PROCESS_UNAVAILABLE")},
+		}, request: start, want: refused("PROCESS_UNAVAILABLE"), claimed: true},
 		{name: "start-lost-reservation", prepare: func(_ *computerConnector, j *connectorProcessJournalDouble, _ *processWireNative) {
 			j.reserveFail = true
 		}, request: start, want: envelope.Outcome{Status: "unknown", Code: "PROCESS_RESERVATION_UNKNOWN"}, claimed: true, reserves: 1, spawns: -1},
@@ -599,7 +600,7 @@ func TestConnectorProcessWireExactOutcomePerRefusal(t *testing.T) {
 			in.Execution.TurnId = "other"
 			return "computer.process.read", "", in
 		}, want: unknown, reserves: 1},
-		{name: "read-absent-without-stored-results", request: read, want: refused("PROCESS_HANDLE_MISMATCH")},
+		{name: "read-absent", request: read, want: refused("PROCESS_RESULT_UNAVAILABLE")},
 		{name: "read-file-record", prepare: func(s *computerConnector, _ *connectorProcessJournalDouble, _ *processWireNative) {
 			insert(s, "wire-process", &settingsMutationOperation{ConnectorScope: true, Settled: true, Workspace: "work", Path: "note.md"})
 		}, request: read, want: refused("PROCESS_HANDLE_MISMATCH")},

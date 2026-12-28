@@ -15,6 +15,7 @@ import (
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	mutation "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	mutationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/mutation"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
@@ -56,9 +57,34 @@ func (s *computerConnector) mutate(ctx context.Context, slot *connectorrpc.Slot,
 // computerMutationDependencies is the write owners a test composes over.
 type computerMutationDependencies = computercapability.MutationOwners
 
+// unservedJournal holds what a journal double does not serve, one level below
+// what it does.
+type unservedJournal struct{ computerrepo.MutationJournal }
+
+// emptyProcessJournal is a working journal that holds no process: it reserves
+// and publishes none, and has none to read.
+type emptyProcessJournal struct{}
+
+func (emptyProcessJournal) ConnectorProcessReservation(processdomain.ConnectorScope) (computerrepo.ProcessReservation, error) {
+	return nil, errors.New("no reservation")
+}
+
+func (emptyProcessJournal) PublishProcessTerminal(context.Context, processdomain.Completion) (string, error) {
+	return "", errors.New("no publication")
+}
+
+func (emptyProcessJournal) LoadProcessTerminal(context.Context, mutation.Identity) (*processdomain.Completion, error) {
+	return nil, nil
+}
+
+func (emptyProcessJournal) LoadProcessOutput(context.Context, mutation.Identity, string, []processdomain.OutputChunk) ([][]byte, error) {
+	return nil, errors.New("no such output")
+}
+
 type chatMutationJournal struct {
 	// The self-test's records are no part of this double.
-	computerrepo.MutationJournal
+	unservedJournal
+	emptyProcessJournal
 	records               map[mutation.Identity]mutation.State
 	admits, saves, loads  int
 	admitFault, saveFault string

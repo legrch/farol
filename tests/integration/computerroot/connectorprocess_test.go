@@ -148,8 +148,7 @@ type connectorProcessJournalDouble struct {
 	recorded, rebound bool
 }
 
-// storedProcessJournalDouble is a journal that also reads stored results, and
-// holds none. It counts the lookups.
+// storedProcessJournalDouble holds no stored result and counts the lookups.
 type storedProcessJournalDouble struct {
 	*connectorProcessJournalDouble
 	lookups int
@@ -249,12 +248,23 @@ func (n *connectorProcessNativeDouble) Spawn(ctx context.Context, request proces
 	return n, nil
 }
 
-func (n *connectorProcessNativeDouble) unlocked() bool {
-	if !n.s.mutations().fixture().TryLock() {
-		return false
+// ledgerGateFree reports whether the caller runs outside the ledger gate. A
+// release holds it for a moment on its own goroutine, so a taken gate is tried
+// again: one that the caller itself holds never comes free.
+func ledgerGateFree(s *computerConnector) bool {
+	for deadline := time.Now().Add(time.Second); ; time.Sleep(time.Millisecond) {
+		if s.mutations().fixture().TryLock() {
+			s.mutations().fixture().Gate().Unlock()
+			return true
+		}
+		if time.Now().After(deadline) {
+			return false
+		}
 	}
-	n.s.mutations().fixture().Gate().Unlock()
-	return connectorGuardFree(n.s)
+}
+
+func (n *connectorProcessNativeDouble) unlocked() bool {
+	return ledgerGateFree(n.s) && connectorGuardFree(n.s)
 }
 
 func (n *connectorProcessNativeDouble) ObserveWorkspace(context.Context) (*processsvc.ObservedWorkspace, error) {

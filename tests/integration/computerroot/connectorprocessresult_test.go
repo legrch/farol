@@ -26,10 +26,9 @@ type storedProcessDouble struct {
 }
 
 func (r *storedProcessDouble) LoadProcessTerminal(_ context.Context, id domain.Identity) (*processsvc.TerminalResult, error) {
-	if !r.s.mutations().fixture().TryLock() {
+	if !ledgerGateFree(r.s) {
 		return nil, errors.New("load under ledger gate")
 	}
-	r.s.mutations().fixture().Gate().Unlock()
 	if connectorKeptGuard(r.s) == nil || !connectorGuardFree(r.s) {
 		return nil, errors.New("load under current owner gate")
 	}

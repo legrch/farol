@@ -9,6 +9,7 @@ import (
 )
 
 type publisherDouble struct {
+	journalDouble
 	digest    string
 	err       error
 	publishes int
@@ -34,7 +35,7 @@ func capturedFixture(t *testing.T) (*connectorHarness, *Attempt, *publisherDoubl
 	p := Fixture{Origin: result.Scope, Service: f.s, CollectionDone: make(chan struct{})}.Attempt()
 	h.stage("operation", p, false)
 	publisher := &publisherDouble{digest: strings.Repeat("c", 64), l: h.l}
-	h.d.Publisher = publisher
+	h.d.Journal = publisher
 	h.c = NewConnector(h.d)
 	return h, p, publisher, func(context.Context) (*TerminalResult, error) { copy := result.Clone(); return &copy, nil }
 }
@@ -45,7 +46,7 @@ func TestRetainPublishesOnceOutsideTheGate(t *testing.T) {
 	if err != nil || out.Digest != publisher.digest || publisher.publishes != 1 || publisher.underGate {
 		t.Fatal("publication", out, err, publisher)
 	}
-	if p.publication != publisher.digest || p.result == nil || p.capturing {
+	if kept := h.inspect(p); kept.Publication != publisher.digest || kept.Result == nil || kept.Capturing {
 		t.Fatal("acknowledged publication was not retained")
 	}
 	if _, err := h.c.Retain(context.Background(), RetainCommand{OperationID: "operation", Attempt: p, Capture: capture}); failureOf(t, err).Code != "PROCESS_RESULT_ATTEMPT_CONSUMED" || publisher.publishes != 1 {
@@ -75,10 +76,6 @@ func TestRetainRefusesAReplacedOrUnreadyAttempt(t *testing.T) {
 	h.l.state.Frozen = true
 	if _, err := h.c.Retain(context.Background(), RetainCommand{OperationID: "operation", Attempt: p, Capture: capture}); failureOf(t, err).Code != "PROCESS_UNAVAILABLE" || publisher.publishes != 0 {
 		t.Fatal("frozen ledger")
-	}
-	h.d.Publisher = nil
-	if _, err := NewConnector(h.d).Retain(context.Background(), RetainCommand{OperationID: "operation", Attempt: p, Capture: capture}); failureOf(t, err).Code != "PROCESS_UNAVAILABLE" {
-		t.Fatal("no publisher")
 	}
 }
 

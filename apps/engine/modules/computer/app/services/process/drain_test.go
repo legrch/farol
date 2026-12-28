@@ -140,7 +140,7 @@ func TestACollectedCommandHasEndedOnlyWhereItsTreeHas(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newConnectorHarness(t)
-			h.d.Publisher = &publisherDouble{digest: strings.Repeat("c", 64), l: h.l}
+			h.d.Journal = &publisherDouble{digest: strings.Repeat("c", 64), l: h.l}
 			c := NewConnector(h.d)
 			f := newOwnedFixture(t, []byte("out"), nil, true)
 			p := Fixture{Origin: connectorScopeDouble(), Service: f.s, CollectionDone: make(chan struct{})}.Attempt()
@@ -152,8 +152,8 @@ func TestACollectedCommandHasEndedOnlyWhereItsTreeHas(t *testing.T) {
 			if row.after != nil {
 				row.after(f)
 			}
-			if (p.result != nil) != row.kept {
-				t.Fatal("the result", p.result, p.collectionErr)
+			if kept := h.inspect(p); (kept.Result != nil) != row.kept {
+				t.Fatal("the result", kept.Result, kept.CollectionErr)
 			}
 			// It is asked at this moment too, with no time left to wait.
 			over, cancel := context.WithCancel(ctx)

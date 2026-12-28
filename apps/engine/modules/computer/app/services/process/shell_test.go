@@ -13,6 +13,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 // ledgerDouble is one root's operation ledger for process attempts: one
@@ -158,6 +159,26 @@ func (timersDouble) Ticker(time.Duration) (<-chan time.Time, func()) {
 	return make(chan time.Time), func() {}
 }
 
+// journalDouble is a working journal that holds nothing: it reserves only with
+// the reservation it was given, and publishes nothing.
+type journalDouble struct{ reservation Reservation }
+
+func (j *journalDouble) ConnectorProcessReservation(ConnectorReservationScope) (Reservation, error) {
+	if j.reservation == nil {
+		return nil, errors.New("no reservation")
+	}
+	return j.reservation, nil
+}
+func (j *journalDouble) PublishProcessTerminal(context.Context, TerminalResult) (string, error) {
+	return "", errors.New("no publication")
+}
+func (j *journalDouble) LoadProcessTerminal(context.Context, mutation.Identity) (*TerminalResult, error) {
+	return nil, nil
+}
+func (j *journalDouble) LoadProcessOutput(context.Context, mutation.Identity, string, []OutputChunk) ([][]byte, error) {
+	return nil, errors.New("no such output")
+}
+
 type connectorHarness struct {
 	l     *ledgerDouble
 	c     *Connector
@@ -170,7 +191,7 @@ func newConnectorHarness(t *testing.T) *connectorHarness {
 	t.Helper()
 	owned := newOwnedFixture(t, nil, nil, false)
 	l := newLedgerDouble()
-	d := ConnectorDependencies{Codec: measured{}, Ledger: l, Claim: func(id string) error { l.claims = append(l.claims, id); return l.claim },
+	d := ConnectorDependencies{Codec: measured{}, Ledger: l, Journal: &journalDouble{}, Claim: func(id string) error { l.claims = append(l.claims, id); return l.claim },
 		OwnerID: "owner", ComputerID: "computer", ProfileID: "profile", Clock: owned.clock, Timers: timersDouble{},
 		Gate: func() Gate { return &sync.Mutex{} }, Lifetime: context.Background(), Slots: make(chan struct{}, 2), Valid: identifier}
 	return &connectorHarness{l: l, c: NewConnector(d), d: d, owned: owned,
@@ -182,6 +203,13 @@ func (h *connectorHarness) stage(operation string, p *Attempt, settled bool) {
 	h.l.With(func(repo.LedgerHeld[*Attempt]) {
 		h.l.records[operation] = &recordDouble{attempt: p, settled: settled}
 	})
+}
+
+// inspect reads p under the ledger gate, as a release may be writing it.
+func (h *connectorHarness) inspect(p *Attempt) Fixture {
+	var out Fixture
+	h.l.With(func(repo.LedgerHeld[*Attempt]) { out = Inspect(p) })
+	return out
 }
 
 func failureOf(t *testing.T, err error) *Failure {
@@ -259,6 +287,64 @@ func TestConnectorWithoutPortsRefusesEveryOperation(t *testing.T) {
 	}
 	if out, err := c.Drain(ctx, DrainCommand{}); err != nil || out == nil {
 		t.Fatal("drain without a ledger has nothing to do")
+	}
+}
+
+// Without its journal a connector refuses as one without a ledger does, and a
+// drain still counts the attempts the ledger holds.
+func TestConnectorWithoutAJournalRefusesEveryOperation(t *testing.T) {
+	h := newConnectorHarness(t)
+	ctx := context.Background()
+	leased, err := h.c.Lease(ctx, LeaseQuery{Slot: h.slot})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.d.Observe = func(Seal) (ObservationWorkspace, error) { return nil, errors.New("unused") }
+	h.d.Journal = nil
+	c := NewConnector(h.d)
+	if c.ready() {
+		t.Fatal("ready without a journal")
+	}
+	request := OutputCommand{Handle: "h"}
+	selected := func(context.Context, Execution) (Prepared, ObservationWorkspace, error) { return nil, nil, nil }
+	p := Fixture{CollectionDone: make(chan struct{})}.Attempt()
+	for name, tc := range map[string]struct {
+		call func() error
+		code string
+	}{
+		"start": {func() error {
+			_, err := c.Start(ctx, StartCommand{Slot: h.slot, OperationID: "op", CallID: "call", Select: selected})
+			return err
+		}, "PROCESS_INPUT_INVALID"},
+		"read": {func() error {
+			_, err := c.Read(ctx, ReadQuery{Slot: h.slot, OperationID: "op", Request: request})
+			return err
+		}, "PROCESS_UNAVAILABLE"},
+		"cold": {func() error {
+			_, err := c.Cold(ctx, ColdQuery{Lease: leased.Lease, OperationID: "op", Request: request})
+			return err
+		}, "PROCESS_INPUT_INVALID"},
+		"cancel": {func() error {
+			_, err := c.Cancel(ctx, CancelCommand{Slot: h.slot, CancelOperationID: "c", OperationID: "op", Handle: "h"})
+			return err
+		}, "PROCESS_INPUT_INVALID"},
+		"retain": {func() error {
+			_, err := c.Retain(ctx, RetainCommand{OperationID: "op", Attempt: p})
+			return err
+		}, "PROCESS_UNAVAILABLE"},
+	} {
+		if f := failureOf(t, tc.call()); f.Code != tc.code || f.Unknown {
+			t.Error(name, f)
+		}
+	}
+	if len(h.l.claims) != 0 || len(h.l.records) != 0 {
+		t.Fatal("a refused operation was recorded", h.l.claims)
+	}
+	h.stage("op", p, false)
+	bounded, cancel := context.WithTimeout(ctx, 10*time.Millisecond)
+	defer cancel()
+	if _, err := c.Drain(bounded, DrainCommand{}); err == nil || commandsEnded(t, ctx, c, false) {
+		t.Fatal("a running command was drained", err)
 	}
 }
 
