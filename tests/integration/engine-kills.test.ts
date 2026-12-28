@@ -11,7 +11,7 @@ import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { ConnectorMutationBridge } from "../../apps/desktop/bridge/change";
 import { ConnectorProcessBridge } from "../../apps/desktop/bridge/process";
 import { UpdateDriver } from "../../apps/desktop/bridge/update";
-import { mappedOperationOutcome } from "../../apps/desktop/renderer/operation-outcomes";
+import { mappedOperationOutcome } from "../../apps/desktop/ipc/operations/outcomes";
 import type { InstalledUpdaterPorts } from "../../src/modules/release/contract/updater";
 import {
   build,

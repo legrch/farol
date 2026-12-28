@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 
 import { observeOperation } from "../../apps/desktop/operations/observe";
 import { OperationsStore } from "../../apps/desktop/operations/store";
-import type { OperationMetadata } from "../../apps/desktop/renderer/operations-contract";
+import type { OperationMetadata } from "../../apps/desktop/operations/recorder";
 import { expectGoldenTable } from "../support/golden";
 
 type Report = Readonly<{

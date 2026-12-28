@@ -83,6 +83,8 @@ export function declaredOperationOutcomes(): Map<string, Set<string>> {
         // operation results; their records are not Activity outcomes.
         ![
           "apps/desktop/renderer",
+          // The mapping itself is not a producer of codes.
+          "apps/desktop/ipc/operations",
           "apps/desktop/operations",
           "apps/desktop/quit",
         ].includes(file)

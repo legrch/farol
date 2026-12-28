@@ -1,15 +1,15 @@
 import { expect, it, vi } from "vitest";
 import { z } from "zod";
-import { OperationsDiagnosticsSchema } from "../../apps/desktop/renderer/operations-contract";
+import { OperationsDiagnosticsSchema } from "../../apps/desktop/ipc/operations/snapshot";
 import {
   operationCodesByOutcome,
   mappedOperationOutcome,
   type OperationOutcomeCode,
-} from "../../apps/desktop/renderer/operation-outcomes";
+} from "../../apps/desktop/ipc/operations/outcomes";
 import { observeOperation } from "../../apps/desktop/operations/observe";
 import { createTotalOperationsRecorder } from "../../apps/desktop/operations/recorder";
 import { declaredOperationOutcomes } from "./operations-outcome-inventory";
-import { recordableOperationCode } from "../../apps/desktop/renderer/operations-vocabulary";
+import { recordableOperationCode } from "../../apps/desktop/ipc/operations/codes";
 import type { ProductConfigurationResult } from "../../src/pkg/product-settings/contract";
 import {
   ProductTaskCommandResultSchema,
@@ -17,7 +17,7 @@ import {
 } from "../../src/modules/chat/contract/product-task";
 import type { BackendLifecycleObservation } from "../../apps/desktop/bridge/client";
 import { configurationOperation } from "../../apps/desktop/operations/configuration";
-import { nativeRefusalReasons } from "../../apps/desktop/renderer/native-refusal";
+import { nativeRefusalReasons } from "../../apps/desktop/ipc/operations/refusal";
 
 type Mapped<T> = Exclude<T, OperationOutcomeCode> extends never ? true : false;
 // Compiler coverage comes from the actual inferred contracts, including enums

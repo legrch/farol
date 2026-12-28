@@ -1,7 +1,7 @@
 import {
   OperationsSnapshotSchema,
   rebuiltRows,
-} from "../../operations-contract";
+} from "../../../ipc/operations/snapshot";
 import type {
   ActivityEntry,
   WindowSnapshot,

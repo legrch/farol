@@ -1,5 +1,5 @@
 import type { z } from "zod";
-import type { OperationsSnapshotSchema } from "../../operations-contract";
+import type { OperationsSnapshotSchema } from "../../../ipc/operations/snapshot";
 import type { WindowSnapshot } from "../../../../../src/ui/renderer/contract";
 
 type Operations = z.infer<typeof OperationsSnapshotSchema>;

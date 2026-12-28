@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
-import { mappedOperationOutcome } from "./operation-outcomes";
-import { refusedCodes } from "./refusedcodes";
+import { mappedOperationOutcome } from "./outcomes";
+import { refusedCodes } from "./refused";
 
 it("lists each refused code once and keeps it classified as refused", () => {
   expect(refusedCodes.length).toBeGreaterThan(0);

@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   mappedOperationCodes,
   mappedOperationOutcome,
-} from "../../apps/desktop/renderer/operation-outcomes";
+} from "../../apps/desktop/ipc/operations/outcomes";
 import { SelfTestResponseSchema } from "../../apps/desktop/renderer/diagnostic";
 import {
   ProductTaskCommandResultSchema,
