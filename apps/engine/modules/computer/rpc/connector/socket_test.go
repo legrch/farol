@@ -19,6 +19,7 @@ import (
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/tests/support/mapping"
 )
 
 // The hub type-asserts the launch publisher on its endpoint, so the wrapper must
@@ -134,7 +135,7 @@ func startNative(t *testing.T) Listener {
 func TestListenerWrapsARealConnectorListener(t *testing.T) {
 	listener := startNative(t)
 	path, token := listener.listener.Address()
-	if got, want := listener.Endpoint(), (domain.Endpoint{Binding: bindingFromWire(nativeBinding()), SocketPath: path, Token: token}); got != want {
+	if got, want := listener.Endpoint(), (domain.Endpoint{Binding: mapping.BindingFromWire(nativeBinding()), SocketPath: path, Token: token}); got != want {
 		t.Fatal("endpoint changed by the wrapper")
 	}
 	data := []byte(`{"schema":"farol-go-connector/1"}` + "\n")

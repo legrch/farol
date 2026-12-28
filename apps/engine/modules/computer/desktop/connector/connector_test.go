@@ -55,7 +55,7 @@ func connectorDependencies(t *testing.T) Dependencies {
 		Bound: func(b domain.Binding) wire.ComputerConnectorBinding {
 			return wire.ComputerConnectorBinding{RuntimeId: b.RuntimeID, ConnectorGeneration: b.ConnectorGeneration}
 		},
-		IDs: idsDouble{}, Codec: codecDouble{}, Digests: digestDouble{},
+		IDs: idsDouble{}, Codec: codecDouble{}, AuditCodec: auditCodecDouble{}, Digests: digestDouble{},
 		Workspace: func(*execution.Route, wire.Context) (map[string]envelope.Method, envelope.Method) {
 			return map[string]envelope.Method{}, envelope.Method{}
 		},
@@ -89,6 +89,7 @@ func TestNewRefusesAnIncompleteComposition(t *testing.T) {
 		"binding":      func(d *Dependencies) { d.Bound = nil },
 		"ids":          func(d *Dependencies) { d.IDs = nil },
 		"codec":        func(d *Dependencies) { d.Codec = nil },
+		"audit codec":  func(d *Dependencies) { d.AuditCodec = nil },
 		"digests":      func(d *Dependencies) { d.Digests = nil },
 		"verifies":     func(d *Dependencies) { d.Verifies = nil },
 		"workspace":    func(d *Dependencies) { d.Workspace = nil },
@@ -169,6 +170,7 @@ type digestDouble struct{ capability.ConnectorDigester }
 // idsDouble and codecDouble stand for the host edge; nothing here opens.
 type idsDouble struct{ client.IDs }
 type codecDouble struct{ client.ConnectorCodec }
+type auditCodecDouble struct{ client.AuditCodec }
 
 type carriedLog struct {
 	closed  int
