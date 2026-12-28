@@ -102,7 +102,7 @@ func TestACallerThatLeftReachesNoOwner(t *testing.T) {
 // method's own unavailability.
 func TestAFailureOfTheOwnerIsUnavailable(t *testing.T) {
 	ready := &app.ResolveResult{Status: app.Ready}
-	for _, owner := range []*recorder{{fails: errors.New("lost")}, {resolved: ready}} {
+	for _, owner := range []*recorder{{fails: errors.New("lost")}, {resolved: ready}, {}} {
 		methods := served(t, owner)
 		for name := range bodies {
 			unavailable(t, t.Context(), methods, name)

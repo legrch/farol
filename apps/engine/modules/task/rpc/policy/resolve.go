@@ -23,6 +23,9 @@ func (s *Server) Resolve(ctx context.Context, in *taskv1.ModelPolicyRequest) (*t
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	if result == nil {
+		return nil, errIncomplete
+	}
 	out := &taskv1.ModelPolicyResponse{Revision: in.GetRevision(), Status: string(result.Status)}
 	if result.Status == app.Ready {
 		selected := result.Selection
