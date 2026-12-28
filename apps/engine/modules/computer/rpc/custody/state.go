@@ -7,8 +7,9 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
-// reading is the settings as their owner shows them, in the contract.
-func reading(read func(context.Context) (wire.SettingsDocumentState, error)) func(context.Context) (*computerv1.SettingsState, error) {
+// State is the settings as their owner shows them, in the contract: what the
+// answer of a call that may have changed them carries.
+func State(read func(context.Context) (wire.SettingsDocumentState, error)) func(context.Context) (*computerv1.SettingsState, error) {
 	return func(ctx context.Context) (*computerv1.SettingsState, error) {
 		shown, err := read(ctx)
 		if err != nil {

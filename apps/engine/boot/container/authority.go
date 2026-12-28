@@ -30,6 +30,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	tunnelinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/tunnel"
+	folderrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/folder"
 	modelapp "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
 	routesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/route"
 	taskpublication "github.com/legrch/farol/apps/engine/modules/task/desktop/publication"
@@ -151,11 +152,10 @@ func (a *authorityArea) admissions() foldersvc.Facts {
 	return foldersvc.Facts{Agent: held.Agent, Closed: held.Closed, Connecting: a.slot.Busy()}
 }
 
-// route is the desktop route of the folder commands. Each that changes what is
-// approved holds the one authority.
-func (a *authorityArea) route() *folderdesktop.Wire {
-	document := a.runtime.document
-	return &folderdesktop.Wire{Folders: a.folders, Shown: document.Shown, Claim: document.Claim, Facts: a.admissions,
+// folderAdmissions is what the folder commands ask around their owner. Each
+// that changes what is approved holds the one authority.
+func (a *authorityArea) folderAdmissions() folderrpc.Admissions {
+	return folderrpc.Admissions{Facts: a.admissions,
 		Reserve: authoritydesktop.Reservation{Authority: a.authority}.HoldChange, Enter: a.facts.EnterEdit}
 }
 

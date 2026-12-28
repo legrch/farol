@@ -128,10 +128,10 @@ func over(t *testing.T, records adapter.Records, proofs capability.VerificationP
 		Now: time.Now, NewID: func() string { return "00000000-0000-4000-8000-000000000002" },
 	})
 	server := connect.NewServer()
-	typed := New(custody, func(context.Context) (wire.SettingsDocumentState, error) {
+	typed := New(custody, State(func(context.Context) (wire.SettingsDocumentState, error) {
 		*reads++
 		return wire.SettingsDocumentState{Sequence: "1", Served: "none"}, *lost
-	})
+	}))
 	typed.Register(server)
 	opened, err := rpc.Bind(server, invocation.Name, computerv1connect.CustodyServiceConfigureProcedure,
 		computerv1connect.CustodyServiceBeginProcedure, computerv1connect.CustodyServiceClaimProcedure,

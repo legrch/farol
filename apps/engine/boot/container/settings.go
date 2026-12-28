@@ -358,6 +358,7 @@ func preparedTask(state func(func(string) error) error, ledger *chatoperation.Se
 // services.
 func (r *nativeRuntime) typed() (map[string]envelope.Method, error) {
 	claim := func(id string) error { return r.document.Claim(id) }
+	state := bind.SettingsState(func(ctx context.Context) (wire.SettingsDocumentState, error) { return r.document.Shown(ctx) })
 	return invocation.Open(
 		bind.Chat(bind.ChatServices{
 			Archive: r.retiredArchive, Operations: r.operations, Saved: r.savedChat, Checks: r.checks,
@@ -369,7 +370,8 @@ func (r *nativeRuntime) typed() (map[string]envelope.Method, error) {
 		bind.Check(r.ingress.checkOwner),
 		bind.Host(r.desktopFacts),
 		// A launch without a settings document has no owner of the key either.
-		bind.Custody(r.custody, func(ctx context.Context) (wire.SettingsDocumentState, error) { return r.document.Shown(ctx) }, claim),
+		bind.Custody(r.custody, state, claim),
+		bind.Folders(r.folders, state, r.folderAdmissions, claim),
 		bind.Support(evidencerpc.Where(r.document != nil && r.support != nil, r.support), claim),
 	)
 }

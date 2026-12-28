@@ -53,12 +53,12 @@ func TestAStateSurvivesBothWaysUnchanged(t *testing.T) {
 }
 
 func TestAReadIsGivenAsItCame(t *testing.T) {
-	got, err := reading(func(context.Context) (wire.SettingsDocumentState, error) { return full(), nil })(t.Context())
+	got, err := State(func(context.Context) (wire.SettingsDocumentState, error) { return full(), nil })(t.Context())
 	if err != nil || !reflect.DeepEqual(spelled(t, got), full()) {
 		t.Fatal(got, err)
 	}
 	lost := errors.New("lost")
-	got, err = reading(func(context.Context) (wire.SettingsDocumentState, error) { return full(), lost })(t.Context())
+	got, err = State(func(context.Context) (wire.SettingsDocumentState, error) { return full(), lost })(t.Context())
 	if got != nil || !errors.Is(err, lost) {
 		t.Fatal(got, err)
 	}

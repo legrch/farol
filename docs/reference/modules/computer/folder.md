@@ -14,9 +14,10 @@ each of them answers `SETTINGS_UNAVAILABLE`.
   search, the preview, approval and cancel of one edit, its observation and
   acknowledgement. It answers done, refused (nothing was written or sent) or
   unknown.
-- `desktop/folder` is its wire, one `computer.folder.*` method per operation,
-  and composes it with the settings owner, the browsing contract of the
-  publication in force at the asked generation and the edit delivery;
+- `rpc/folder` serves it, one `computer.folder.*` method per operation, under
+  the contract `api/proto/computer/v1/folder.proto`.
+- `desktop/folder` composes it with the settings owner, the browsing contract of
+  the publication in force at the asked generation and the edit delivery;
   `infra/repos/folder` measures a saved root and reads the journal the desktop
   wrote itself before it delivered edits through Go.
 

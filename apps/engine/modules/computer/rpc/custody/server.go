@@ -29,8 +29,8 @@ type Server struct {
 }
 
 // New returns the server over custody, whose answers carry what state reads.
-func New(custody *service.Service, state func(context.Context) (wire.SettingsDocumentState, error)) *Server {
-	return &Server{custody, reading(state)}
+func New(custody *service.Service, state func(context.Context) (*computerv1.SettingsState, error)) *Server {
+	return &Server{custody, state}
 }
 
 // Register puts the methods on server. That publishes none: boot lists the
