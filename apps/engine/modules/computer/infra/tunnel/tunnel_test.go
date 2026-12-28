@@ -23,7 +23,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 )
 
 // anchorMode turns this test binary into the anchor process. lateAnchorMode is
@@ -443,7 +443,7 @@ func TestHealthKeepsTheFirstInstanceOfOneTunnel(t *testing.T) {
 	}
 	// A read that outlives its tunnel answers nothing.
 	real := h.supervisor.system.health
-	h.supervisor.system.health = func(ctx context.Context, base string) *domain.ConnectionHealthSnapshot {
+	h.supervisor.system.health = func(ctx context.Context, base string) *connection.Sample {
 		snapshot := real(ctx, base)
 		must(t, h.supervisor.Stop())
 		return snapshot

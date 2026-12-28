@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/pkg/fake"
 )
@@ -86,7 +86,7 @@ func (h *harness) health(q HealthQuery) (*HealthResult, error) {
 }
 
 func (h *harness) healthQuery() HealthQuery {
-	return HealthQuery{Binding: h.binding, ExpectedInstanceID: "instance", Snapshot: &domain.ConnectionHealthSnapshot{RuntimeInstanceID: "instance", SnapshotAtMillis: 5}}
+	return HealthQuery{Binding: h.binding, ExpectedInstanceID: "instance", Snapshot: &connection.Sample{RuntimeInstanceID: "instance", SnapshotAtMillis: 5}}
 }
 
 func (h *harness) requireAdmissionFree() {
@@ -346,7 +346,7 @@ func TestHealthRefusesAnOriginThatCannotAnswerStopped(t *testing.T) {
 		"consumed":                   {func(h *harness, _ *HealthQuery) { h.service.closed.Consumed = true }, 0},
 		"not owner stopped":          {func(h *harness, _ *HealthQuery) { h.service.closed.OwnerStopped = false }, 0},
 		"not retired":                {func(h *harness, _ *HealthQuery) { h.service.closed.Retired = false }, 0},
-		"snapshot present":           {func(h *harness, q *HealthQuery) { q.Snapshot = &domain.ConnectionHealthSnapshot{} }, 0},
+		"snapshot present":           {func(h *harness, q *HealthQuery) { q.Snapshot = &connection.Sample{} }, 0},
 		"foreign binding":            {func(h *harness, q *HealthQuery) { q.Binding.BackendGeneration = "foreign" }, 0},
 		"foreign instance":           {func(h *harness, q *HealthQuery) { q.ExpectedInstanceID = "foreign" }, 0},
 		"recovery pending":           {func(h *harness, _ *HealthQuery) { h.ports.ledger.disposition = "pending_operation" }, 1},

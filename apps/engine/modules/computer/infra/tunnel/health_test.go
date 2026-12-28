@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 )
 
 func TestProbeReadyAcceptsOnlyADirectSuccess(t *testing.T) {
@@ -95,22 +95,22 @@ type wireSnapshot struct {
 	}
 }
 
-func (w *wireSnapshot) detached() *domain.ConnectionHealthSnapshot {
+func (w *wireSnapshot) detached() *connection.Sample {
 	if w == nil {
 		return nil
 	}
-	result := &domain.ConnectionHealthSnapshot{
+	result := &connection.Sample{
 		SnapshotAtMillis: w.SnapshotAtMillis, RuntimeInstanceID: w.RuntimeInstanceID,
 		RuntimeStartedAtMillis: w.RuntimeStartedAtMillis, RuntimeLifecycle: w.RuntimeLifecycle,
 		RuntimeLimited: w.RuntimeLimited, Live: w.Live, Ready: w.Ready, Truncated: w.Truncated,
 	}
 	if poll := w.ControlPlane; poll != nil {
-		result.ControlPlane = &domain.ControlPlaneHealth{Status: poll.Status, State: poll.State, Limited: poll.Limited,
-			ObservedAtMillis: poll.ObservedAtMillis, Details: (*domain.ControlPlaneHealthDetails)(poll.Details)}
+		result.ControlPlane = &connection.ControlPlane{Status: poll.Status, State: poll.State, Limited: poll.Limited,
+			ObservedAtMillis: poll.ObservedAtMillis, Details: (*connection.ControlPlaneDetails)(poll.Details)}
 	}
 	if delivery := w.ResponseDelivery; delivery != nil {
-		result.ResponseDelivery = &domain.ResponseDeliveryHealth{Status: delivery.Status, State: delivery.State, Limited: delivery.Limited,
-			ObservedAtMillis: delivery.ObservedAtMillis, Details: (*domain.ResponseDeliveryHealthDetails)(delivery.Details)}
+		result.ResponseDelivery = &connection.Delivery{Status: delivery.Status, State: delivery.State, Limited: delivery.Limited,
+			ObservedAtMillis: delivery.ObservedAtMillis, Details: (*connection.DeliveryDetails)(delivery.Details)}
 	}
 	return result
 }

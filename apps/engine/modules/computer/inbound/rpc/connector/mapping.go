@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 )
@@ -73,19 +73,19 @@ func (s *seconds) of(text string) float64 {
 // Snapshot is what the desktop read of the client's health, each supplied part of
 // it before anything is observed, also a detail that can contribute nothing good.
 // One that cannot be told is an invalid request: no part is left out for it.
-func Snapshot(in *computerv1.ConnectorHealthSnapshot) (*domain.ConnectionHealthSnapshot, error) {
+func Snapshot(in *computerv1.ConnectorHealthSnapshot) (*connection.Sample, error) {
 	if in == nil {
 		return nil, nil
 	}
 	var told seconds
-	read := &domain.ConnectionHealthSnapshot{
+	read := &connection.Sample{
 		SnapshotAtMillis: in.GetSnapshotAtMillis(), RuntimeInstanceID: in.GetRuntimeInstanceId(), RuntimeStartedAtMillis: in.GetRuntimeStartedAtMillis(),
 		RuntimeLifecycle: in.GetRuntimeLifecycle(), RuntimeLimited: in.GetRuntimeLimited(), Live: in.GetLive(), Ready: in.GetReady(), Truncated: in.GetTruncated(),
 	}
 	if poll := in.GetControlPlane(); poll != nil {
-		read.ControlPlane = &domain.ControlPlaneHealth{Status: poll.GetStatus(), State: poll.GetState(), Limited: poll.GetLimited(), ObservedAtMillis: copied(poll.ObservedAtMillis)}
+		read.ControlPlane = &connection.ControlPlane{Status: poll.GetStatus(), State: poll.GetState(), Limited: poll.GetLimited(), ObservedAtMillis: copied(poll.ObservedAtMillis)}
 		if d := poll.GetDetails(); d != nil {
-			read.ControlPlane.Details = &domain.ControlPlaneHealthDetails{
+			read.ControlPlane.Details = &connection.ControlPlaneDetails{
 				LastAttemptMillis: copied(d.LastAttemptMillis), LastSuccessMillis: copied(d.LastSuccessMillis),
 				LastErrorMillis: copied(d.LastErrorMillis), NextRetryMillis: copied(d.NextRetryMillis),
 				ConsecutiveFailures: d.GetConsecutiveFailures(), CurrentPollAgeSeconds: told.of(d.GetCurrentPollAgeSeconds()),
@@ -95,10 +95,10 @@ func Snapshot(in *computerv1.ConnectorHealthSnapshot) (*domain.ConnectionHealthS
 		}
 	}
 	if delivery := in.GetResponseDelivery(); delivery != nil {
-		read.ResponseDelivery = &domain.ResponseDeliveryHealth{Status: delivery.GetStatus(), State: delivery.GetState(), Limited: delivery.GetLimited(),
+		read.ResponseDelivery = &connection.Delivery{Status: delivery.GetStatus(), State: delivery.GetState(), Limited: delivery.GetLimited(),
 			ObservedAtMillis: copied(delivery.ObservedAtMillis)}
 		if d := delivery.GetDetails(); d != nil {
-			read.ResponseDelivery.Details = &domain.ResponseDeliveryHealthDetails{
+			read.ResponseDelivery.Details = &connection.DeliveryDetails{
 				InProgress: d.GetInProgress(), Attempts: d.GetAttempts(), Retries: d.GetRetries(),
 				Accepted: d.GetAccepted(), Completed: d.GetCompleted(), TerminalFailures: d.GetTerminalFailures(),
 				LastAcceptedMillis: copied(d.LastAcceptedMillis), LastCompletedMillis: copied(d.LastCompletedMillis), LastFailureMillis: copied(d.LastFailureMillis),

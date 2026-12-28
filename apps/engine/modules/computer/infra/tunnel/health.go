@@ -16,7 +16,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 )
 
 // The reads of the owned tunnel's loopback endpoint: its readiness and its
@@ -66,7 +66,7 @@ func probeReady(ctx context.Context, url string) bool {
 }
 
 // readHealth is one read of the health report, nil when it gives nothing.
-func readHealth(ctx context.Context, base string) *domain.ConnectionHealthSnapshot {
+func readHealth(ctx context.Context, base string) *connection.Sample {
 	body, ok := get(ctx, base+"/health?details=true", maximumHealthBytes)
 	if !ok {
 		return nil
@@ -200,7 +200,7 @@ func (f fields) httpStatus() (*uint64, bool) {
 
 // parseHealth reads a schema-v1 report. An unreadable report is nil; an
 // unreadable component or detail block is left out of the rest.
-func parseHealth(data []byte) *domain.ConnectionHealthSnapshot {
+func parseHealth(data []byte) *connection.Sample {
 	data = bytes.TrimPrefix(data, []byte("\ufeff"))
 	if !utf8.Valid(data) || !json.Valid(data) {
 		return nil
@@ -226,7 +226,7 @@ func parseHealth(data []byte) *domain.ConnectionHealthSnapshot {
 		return nil
 	}
 	components := report.object("components")
-	return &domain.ConnectionHealthSnapshot{
+	return &connection.Sample{
 		SnapshotAtMillis: at, RuntimeInstanceID: instance, RuntimeStartedAtMillis: started,
 		RuntimeLifecycle: lifecycle, RuntimeLimited: limited, Live: live, Ready: ready, Truncated: truncated,
 		ControlPlane:     controlHealth(components.object("control-plane")),
@@ -242,17 +242,17 @@ func component(input fields) (status string, limited bool, observed *uint64, ok 
 	return status, limited, observed, hasStatus && hasLimited && hasObserved
 }
 
-func controlHealth(input fields) *domain.ControlPlaneHealth {
+func controlHealth(input fields) *connection.ControlPlane {
 	status, limited, observed, ok := component(input)
 	state, hasState := input.word("state", "starting", "polling", "idle", "backoff", "backpressured", "stopped")
 	if !ok || !hasState {
 		return nil
 	}
-	return &domain.ControlPlaneHealth{Status: status, State: state, Limited: limited, ObservedAtMillis: observed,
+	return &connection.ControlPlane{Status: status, State: state, Limited: limited, ObservedAtMillis: observed,
 		Details: controlDetails(input.object("details"))}
 }
 
-func controlDetails(input fields) *domain.ControlPlaneHealthDetails {
+func controlDetails(input fields) *connection.ControlPlaneDetails {
 	attempt, a := input.moment("last_attempt")
 	success, b := input.moment("last_success")
 	failed, c := input.moment("last_error")
@@ -267,24 +267,24 @@ func controlDetails(input fields) *domain.ControlPlaneHealthDetails {
 	if !a || !b || !c || !d || !e || !f || !g || !h || !i || !j || !k {
 		return nil
 	}
-	return &domain.ControlPlaneHealthDetails{
+	return &connection.ControlPlaneDetails{
 		LastAttemptMillis: attempt, LastSuccessMillis: success, LastErrorMillis: failed, NextRetryMillis: retry,
 		ConsecutiveFailures: failures, CurrentPollAgeSeconds: age, ConfiguredWaitSeconds: configured,
 		EffectiveWaitSeconds: effective, DeadlineSeconds: deadline, FailureCategory: category, HTTPStatus: status,
 	}
 }
 
-func deliveryHealth(input fields) *domain.ResponseDeliveryHealth {
+func deliveryHealth(input fields) *connection.Delivery {
 	status, limited, observed, ok := component(input)
 	state, hasState := input.identifier("state", 32)
 	if !ok || !hasState {
 		return nil
 	}
-	return &domain.ResponseDeliveryHealth{Status: status, State: state, Limited: limited, ObservedAtMillis: observed,
+	return &connection.Delivery{Status: status, State: state, Limited: limited, ObservedAtMillis: observed,
 		Details: deliveryDetails(input.object("details"))}
 }
 
-func deliveryDetails(input fields) *domain.ResponseDeliveryHealthDetails {
+func deliveryDetails(input fields) *connection.DeliveryDetails {
 	progress, a := input.count("in_progress")
 	attempts, b := input.count("attempts")
 	retries, c := input.count("retries")
@@ -300,7 +300,7 @@ func deliveryDetails(input fields) *domain.ResponseDeliveryHealthDetails {
 	if !a || !b || !c || !d || !e || !f || !g || !h || !i || !j || !k || !l {
 		return nil
 	}
-	return &domain.ResponseDeliveryHealthDetails{
+	return &connection.DeliveryDetails{
 		InProgress: progress, Attempts: attempts, Retries: retries, Accepted: accepted, Completed: completed,
 		TerminalFailures: terminal, LastAcceptedMillis: lastAccepted, LastCompletedMillis: lastCompleted,
 		LastFailureMillis: lastFailure, Disposition: disposition, FailureCategory: category, HTTPStatus: status,

@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 )
@@ -17,7 +17,7 @@ import (
 type HealthQuery struct {
 	Binding            connector.Binding
 	ExpectedInstanceID string
-	Snapshot           *domain.ConnectionHealthSnapshot
+	Snapshot           *connection.Sample
 }
 
 // HealthResult is a detached presentation value. Recent transport does not

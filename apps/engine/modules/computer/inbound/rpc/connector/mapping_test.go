@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -69,7 +69,7 @@ func decodedSnapshot(input *wire.ComputerConnectorHealthSnapshot) (*computerv1.C
 }
 
 // healthSnapshot is the snapshot conversion from the wire's spelling.
-func healthSnapshot(input *wire.ComputerConnectorHealthSnapshot) (*domain.ConnectionHealthSnapshot, error) {
+func healthSnapshot(input *wire.ComputerConnectorHealthSnapshot) (*connection.Sample, error) {
 	message, err := decodedSnapshot(input)
 	if err != nil {
 		return nil, err
@@ -92,15 +92,15 @@ func TestHealthMapsAllDetachedSnapshotFields(t *testing.T) {
 	delivery.LastCompletedMillis, delivery.LastFailureMillis = healthString("90000"), healthString("95000")
 	delivery.Disposition, delivery.FailureCategory, delivery.HttpStatus = "retry", healthString("timeout"), healthTestStatus(504)
 	got, err := healthSnapshot(input)
-	want := &domain.ConnectionHealthSnapshot{
+	want := &connection.Sample{
 		SnapshotAtMillis: 200_000, RuntimeInstanceID: "instance-health", RuntimeStartedAtMillis: 1000,
 		RuntimeLifecycle: "running", RuntimeLimited: true, Live: false, Ready: false, Truncated: true,
-		ControlPlane: &domain.ControlPlaneHealth{Status: "degraded", State: "backoff", Limited: true, ObservedAtMillis: healthTestMillis(100_000), Details: &domain.ControlPlaneHealthDetails{
+		ControlPlane: &connection.ControlPlane{Status: "degraded", State: "backoff", Limited: true, ObservedAtMillis: healthTestMillis(100_000), Details: &connection.ControlPlaneDetails{
 			LastAttemptMillis: healthTestMillis(199_000), LastSuccessMillis: healthTestMillis(199_000), LastErrorMillis: healthTestMillis(199_500), NextRetryMillis: healthTestMillis(205_000),
 			ConsecutiveFailures: 3, CurrentPollAgeSeconds: 0.125, ConfiguredWaitSeconds: 30.25, EffectiveWaitSeconds: 31.5, DeadlineSeconds: 60.75,
 			FailureCategory: healthString("network_error"), HTTPStatus: healthTestMillis(503),
 		}},
-		ResponseDelivery: &domain.ResponseDeliveryHealth{Status: "degraded", State: "retry", Limited: true, ObservedAtMillis: healthTestMillis(100_000), Details: &domain.ResponseDeliveryHealthDetails{
+		ResponseDelivery: &connection.Delivery{Status: "degraded", State: "retry", Limited: true, ObservedAtMillis: healthTestMillis(100_000), Details: &connection.DeliveryDetails{
 			InProgress: 1, Attempts: 2, Retries: 3, Accepted: 4, Completed: 5, TerminalFailures: 6,
 			LastAcceptedMillis: healthTestMillis(80_000), LastCompletedMillis: healthTestMillis(90_000), LastFailureMillis: healthTestMillis(95_000),
 			Disposition: "retry", FailureCategory: healthString("timeout"), HTTPStatus: healthTestMillis(504),

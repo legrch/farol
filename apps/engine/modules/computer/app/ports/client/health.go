@@ -3,7 +3,7 @@ package client
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 )
 
 // ConnectorHealthQuery carries detached observations, never authority or
@@ -11,7 +11,7 @@ import (
 // unobserved snapshot.
 type ConnectorHealthQuery struct {
 	ExpectedInstanceID string
-	Snapshot           *domain.ConnectionHealthSnapshot
+	Snapshot           *connection.Sample
 }
 
 // ConnectorHealth is a detached presentation value. Recent transport does not

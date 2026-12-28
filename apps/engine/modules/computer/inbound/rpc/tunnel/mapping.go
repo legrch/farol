@@ -6,7 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -114,7 +114,7 @@ func admitted(shown *computerv1.ConnectorHealthSnapshot) bool {
 	return err == nil && wire.Validate("ComputerConnectorHealthSnapshot", raw) == nil
 }
 
-func snapshot(read *domain.ConnectionHealthSnapshot) *computerv1.ConnectorHealthSnapshot {
+func snapshot(read *connection.Sample) *computerv1.ConnectorHealthSnapshot {
 	result := &computerv1.ConnectorHealthSnapshot{
 		SnapshotAtMillis: read.SnapshotAtMillis, RuntimeInstanceId: text(read.RuntimeInstanceID),
 		RuntimeStartedAtMillis: read.RuntimeStartedAtMillis, RuntimeLifecycle: text(read.RuntimeLifecycle),
