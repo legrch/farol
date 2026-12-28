@@ -70,10 +70,9 @@ func processSnapshot(s *computerConnector, operation string) (*settingsMutationO
 }
 
 func (p *connectorProcessPublisherDouble) PublishProcessTerminal(_ context.Context, result processsvc.TerminalResult) (string, error) {
-	if !p.s.mutations().fixture().TryLock() {
+	if !ledgerGateFree(p.s) {
 		return "", errors.New("publication under ledger gate")
 	}
-	p.s.mutations().fixture().Gate().Unlock()
 	if !connectorGuardFree(p.s) {
 		return "", errors.New("publication under current host gate")
 	}
@@ -87,6 +86,42 @@ func (p *connectorProcessPublisherDouble) PublishProcessTerminal(_ context.Conte
 		p.after()
 	}
 	return p.digest, p.err
+}
+
+// LoadProcessTerminal reads back what was published, the lost acknowledgement
+// of it included, for the identity it was published under alone.
+func (p *connectorProcessPublisherDouble) LoadProcessTerminal(_ context.Context, id mutation.Identity) (*processsvc.TerminalResult, error) {
+	if p.result == nil || id != publishedIdentity(p.result) {
+		return nil, nil
+	}
+	copy := p.result.Clone()
+	return &copy, nil
+}
+
+func publishedIdentity(result *processsvc.TerminalResult) mutation.Identity {
+	return mutation.Identity{Scope: mutation.ScopeConnector, OperationID: result.Intent.OperationID,
+		OwnerID: result.Scope.OwnerID, ProfileID: result.Scope.Host.ProfileID, ComputerID: result.Scope.ComputerID}
+}
+
+func (p *connectorProcessPublisherDouble) LoadProcessOutput(ctx context.Context, id mutation.Identity, publication string, chunks []processsvc.OutputChunk) ([][]byte, error) {
+	result, err := p.LoadProcessTerminal(ctx, id)
+	return p.output(result, err, publication, chunks)
+}
+
+// output cuts the chunks out of a loaded result published with this digest.
+func (p *connectorProcessPublisherDouble) output(result *processsvc.TerminalResult, err error, publication string, chunks []processsvc.OutputChunk) ([][]byte, error) {
+	if err != nil || result == nil || publication != p.digest {
+		return nil, errors.Join(err, errors.New("no such output"))
+	}
+	out := make([][]byte, len(chunks))
+	for i, c := range chunks {
+		data := map[string][]byte{"stdout": result.Observation.Stdout, "stderr": result.Observation.Stderr}[c.Stream]
+		if c.Offset+uint64(c.Bytes) > uint64(len(data)) {
+			return nil, errors.New("no such chunk")
+		}
+		out[i] = data[c.Offset : c.Offset+uint64(c.Bytes)]
+	}
+	return out, nil
 }
 
 func TestConnectorProcessTerminalKnownPublicationSettlesOriginal(t *testing.T) {
@@ -108,6 +143,34 @@ func TestConnectorProcessTerminalKnownPublicationSettlesOriginal(t *testing.T) {
 	}
 	if s.mutations().freezeForRetirement() != nil || native.spawns != 1 || journal.reserves != 1 {
 		t.Fatal("known result not settled or start repeated")
+	}
+}
+
+// The journal double holds a result for its own identity alone, so a readback
+// that asks for another one is seen by the tests that use it.
+func TestAPublishedOutputIsReadUnderItsOwnIdentityAlone(t *testing.T) {
+	s, store, child := connectorProcessStoreFixture(t)
+	start := startConnectorProcessFixture(t, s, child)
+	child.terminal = true
+	if _, err := s.retainProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID); err != nil {
+		t.Fatal(err)
+	}
+	awaitProcessReleased(t, s, start.OperationID)
+	own := publishedIdentity(store.result)
+	if _, err := store.LoadProcessOutput(context.Background(), own, store.digest, nil); err != nil {
+		t.Fatal(err)
+	}
+	for name, change := range map[string]func(*mutation.Identity){
+		"operation": func(id *mutation.Identity) { id.OperationID = "other" },
+		"owner":     func(id *mutation.Identity) { id.OwnerID = "other" },
+		"profile":   func(id *mutation.Identity) { id.ProfileID = "other" },
+		"computer":  func(id *mutation.Identity) { id.ComputerID = "other" },
+	} {
+		other := own
+		change(&other)
+		if out, err := store.LoadProcessOutput(context.Background(), other, store.digest, nil); out != nil || err == nil {
+			t.Error(name, out, err)
+		}
 	}
 }
 
@@ -161,8 +224,8 @@ func TestConnectorProcessTerminalLostAndLatePublicationRemainUnsettled(t *testin
 	}
 }
 
-// connectorProcessStoreDouble reads back what it published. fault and change
-// stand for a store that fails or answers something else.
+// connectorProcessStoreDouble counts what is read back. fault and change stand
+// for a store that fails or answers something else.
 type connectorProcessStoreDouble struct {
 	*connectorProcessPublisherDouble
 	fault  error
@@ -171,32 +234,21 @@ type connectorProcessStoreDouble struct {
 	loads  int
 }
 
-func (d *connectorProcessStoreDouble) LoadProcessTerminal(context.Context, mutation.Identity) (*processsvc.TerminalResult, error) {
+func (d *connectorProcessStoreDouble) LoadProcessTerminal(ctx context.Context, id mutation.Identity) (*processsvc.TerminalResult, error) {
 	d.loads++
-	if d.fault != nil || d.gone || d.result == nil {
+	if d.fault != nil || d.gone {
 		return nil, d.fault
 	}
-	copy := d.result.Clone()
-	if d.change != nil {
-		d.change(&copy)
+	result, err := d.connectorProcessPublisherDouble.LoadProcessTerminal(ctx, id)
+	if result != nil && d.change != nil {
+		d.change(result)
 	}
-	return &copy, nil
+	return result, err
 }
 
 func (d *connectorProcessStoreDouble) LoadProcessOutput(ctx context.Context, id mutation.Identity, publication string, chunks []processsvc.OutputChunk) ([][]byte, error) {
 	result, err := d.LoadProcessTerminal(ctx, id)
-	if err != nil || result == nil || publication != d.digest {
-		return nil, errors.Join(err, errors.New("no such output"))
-	}
-	out := make([][]byte, len(chunks))
-	for i, c := range chunks {
-		data := map[string][]byte{"stdout": result.Observation.Stdout, "stderr": result.Observation.Stderr}[c.Stream]
-		if c.Offset+uint64(c.Bytes) > uint64(len(data)) {
-			return nil, errors.New("no such chunk")
-		}
-		out[i] = data[c.Offset : c.Offset+uint64(c.Bytes)]
-	}
-	return out, nil
+	return d.output(result, err, publication, chunks)
 }
 
 func connectorProcessStoreFixture(t *testing.T) (*computerConnector, *connectorProcessStoreDouble, *connectorProcessNativeDouble) {

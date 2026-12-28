@@ -80,6 +80,7 @@ func TestReadRefusesBeforeReachingTheEngine(t *testing.T) {
 }
 
 type storedDouble struct {
+	journalDouble
 	result *TerminalResult
 	err    error
 	loads  []mutation.Identity
@@ -101,11 +102,8 @@ func TestColdReadClassifiesTheStoredResult(t *testing.T) {
 		t.Fatal("cold read without an observer")
 	}
 	h.d.Observe = func(Seal) (ObservationWorkspace, error) { return nil, errors.New("replaced") }
-	if _, err := NewConnector(h.d).Cold(context.Background(), query); failureOf(t, err).Code != "PROCESS_HANDLE_MISMATCH" {
-		t.Fatal("cold read without stored results")
-	}
 	stored := &storedDouble{}
-	h.d.Results = stored
+	h.d.Journal = stored
 	if _, err := NewConnector(h.d).Cold(context.Background(), query); failureOf(t, err).Code != "PROCESS_RESULT_UNAVAILABLE" {
 		t.Fatal("absent stored result")
 	}
@@ -126,7 +124,7 @@ func TestColdReadClassifiesTheStoredResult(t *testing.T) {
 func TestARestedRecordIsReadFromTheJournal(t *testing.T) {
 	h := newConnectorHarness(t)
 	stored := &storedDouble{}
-	h.d.Results = stored
+	h.d.Journal = stored
 	h.d.Observe = func(Seal) (ObservationWorkspace, error) { return nil, errors.New("unused") }
 	h.l.records["operation"] = &recordDouble{settled: true, rested: true}
 	c := NewConnector(h.d)

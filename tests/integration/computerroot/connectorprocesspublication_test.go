@@ -33,6 +33,8 @@ func TestConnectorProcessPublicationReconnectAndColdLifetimeKeepOriginal(t *test
 		s.mutations().fixture().Records()[start.OperationID].Settled || connectorEndpointOf(t, s).current(t).Endpoint.Binding.RuntimeId != "publication-successor" {
 		t.Fatal("connector replacement lost original publication or provenance")
 	}
+	// The successor reads the published output back from the journal.
+	awaitProcessReleased(t, s, start.OperationID)
 	request := processct.ReadRequest{Handle: start.Handle}
 	out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, request)
 	if err != nil || out == nil || out.State != processct.Exited || out.StdoutBase64 != "c2F2ZWQ=" || out.StderrBase64 != "ZXJy" ||
@@ -45,7 +47,7 @@ func TestConnectorProcessPublicationReconnectAndColdLifetimeKeepOriginal(t *test
 	if out, err := s.cancelProcess(context.Background(), connectorSlotHandle(t, s), "successor-cancel", start.OperationID, start.Handle); out != nil || err == nil || err.Error() != "PROCESS_CONTROL_LIFETIME_MISMATCH" {
 		t.Fatal("successor adopted original control", out, err)
 	}
-	if journal.reserves != 1 || child.spawns != 1 || child.reads != 2 || publisher.publishes != 1 {
+	if journal.reserves != 1 || child.spawns != 1 || child.reads != 1 || publisher.publishes != 1 {
 		t.Fatal("reconnect repeated execution, capture or publication")
 	}
 	// Use exactly the collector's published value, rather than a separately

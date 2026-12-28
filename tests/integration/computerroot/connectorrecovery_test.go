@@ -132,6 +132,8 @@ func TestConnectorRecoverySettledProcessRetainsResultAndBlocksControl(t *testing
 	collectionDone := processCollectionDone(s, started.OperationId)
 	close(child.completed)
 	awaitProcessCollectionDone(t, collectionDone)
+	// Once its output is released nothing else writes the attempt.
+	awaitProcessReleased(t, s, started.OperationId)
 	record := s.mutations().fixture().Records()[started.OperationId]
 	original := record.Process
 	in, disposition := closeRecoveryFixture(t, s, in)

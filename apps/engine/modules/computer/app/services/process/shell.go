@@ -10,7 +10,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 // The connector process operations: Start, Read, Cancel, Audit and Drain of
@@ -20,32 +19,6 @@ import (
 // operation ledger, reached through repo.Ledger, and composition may build
 // a Connector per call.
 
-// Reservations is the SAME mutation repository's process reservation. There
-// is no separate process journal, positive admission cache or handle
-// registry.
-type Reservations interface {
-	ConnectorProcessReservation(ConnectorReservationScope) (Reservation, error)
-}
-
-// StoredResults loads the original terminal result a connector process
-// published, for a cold read.
-type StoredResults interface {
-	LoadProcessTerminal(context.Context, mutation.Identity) (*TerminalResult, error)
-}
-
-// StoredOutput reads back chosen chunks of the result published with the given
-// digest, one slice each, for a command whose facts and chunk digests are still
-// held. Those prove the bytes, so a store whose writer is fenced still answers.
-type StoredOutput interface {
-	LoadProcessOutput(context.Context, mutation.Identity, string, []OutputChunk) ([][]byte, error)
-}
-
-// Publisher durably publishes one original terminal result and returns its
-// lowercase hex digest.
-type Publisher interface {
-	PublishProcessTerminal(context.Context, TerminalResult) (string, error)
-}
-
 // Selection is a trusted, already qualified producer for one Start. It
 // consumes the SAME admitted lease, may inspect native inputs and must not
 // reserve, spawn or signal. It returns a fixed physical workspace observer,
@@ -53,8 +26,8 @@ type Publisher interface {
 type Selection func(context.Context, Execution) (Prepared, ObservationWorkspace, error)
 
 // ConnectorDependencies are the ports of the connector process operations.
-// A missing Ledger, Clock or Valid makes every operation refuse; a missing
-// repository port refuses only the operation that needs it.
+// Without the Ledger, the Journal, Claim, Clock, Timers, Gate or Valid every
+// operation refuses. A drain needs the Ledger alone.
 type ConnectorDependencies struct {
 	// Ledger is the root's operation ledger for process attempts.
 	Ledger repo.Ledger[*Attempt]
@@ -63,11 +36,9 @@ type ConnectorDependencies struct {
 	Claim func(string) error
 	// OwnerID, ComputerID and ProfileID are the root's identity.
 	OwnerID, ComputerID, ProfileID string
-	Reservations                   Reservations
-	Results                        StoredResults
-	// Outputs reads released output back; without it none is released.
-	Outputs   StoredOutput
-	Publisher Publisher
+	// Journal reserves each process, keeps its published result and reads
+	// released output back.
+	Journal repo.ProcessJournal
 	// Observe selects the fixed physical workspace observer of an original
 	// seal, for a cold read.
 	Observe func(Seal) (ObservationWorkspace, error)
@@ -228,7 +199,7 @@ func uncertain() error         { return &Failure{Code: "PROCESS_OUTCOME_UNKNOWN"
 
 // ready reports the operations' own ports.
 func (c *Connector) ready() bool {
-	return c != nil && c.d.Ledger != nil && c.d.Claim != nil && c.d.Clock != nil && c.d.Timers != nil && c.d.Gate != nil && c.d.Valid != nil
+	return c != nil && c.d.Ledger != nil && c.d.Journal != nil && c.d.Claim != nil && c.d.Clock != nil && c.d.Timers != nil && c.d.Gate != nil && c.d.Valid != nil
 }
 
 // slot reports a ready slot of this root.

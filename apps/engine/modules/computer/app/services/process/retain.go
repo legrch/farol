@@ -25,7 +25,7 @@ type RetainResult struct{ Digest string }
 // Publication has no current-connector dependency and grants no disclosure.
 // Reconnect still needs a fresh admitted READ and physical checks.
 func (c *Connector) Retain(ctx context.Context, cmd RetainCommand) (*RetainResult, error) {
-	if !c.ready() || c.d.Publisher == nil {
+	if !c.ready() {
 		return nil, refuse("PROCESS_UNAVAILABLE")
 	}
 	operation, original := cmd.OperationID, cmd.Attempt
@@ -88,7 +88,7 @@ func (c *Connector) Retain(ctx context.Context, cmd RetainCommand) (*RetainResul
 	}
 	// Publication is outside current-owner/app/ledger gates. The retained copy
 	// survives any late error, but visible stored bytes cannot settle a lost ACK.
-	digest, err := c.d.Publisher.PublishProcessTerminal(ctx, result.Clone())
+	digest, err := c.d.Journal.PublishProcessTerminal(ctx, result.Clone())
 	decoded, decodeErr := hex.DecodeString(digest)
 	c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
 		defer close(original.publicationDone)
@@ -108,9 +108,7 @@ func (c *Connector) Retain(ctx context.Context, cmd RetainCommand) (*RetainResul
 	if err != nil {
 		return nil, err
 	}
-	if c.d.Outputs != nil {
-		go c.release(original, operation, digest, *result)
-	}
+	go c.release(original, operation, digest, *result)
 	return &RetainResult{Digest: digest}, nil
 }
 
