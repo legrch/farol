@@ -11,7 +11,7 @@ import (
 
 // The live updater composes the LIVE-predecessor apply path of
 // resources/native/update_helper.py (run(), the non-closed branches) over the
-// existing Go owners. The desktop selects it (`run-live-release-helper`)
+// existing Go owners. The engine starts it (`run-live-release-helper`)
 // whenever no promotion lease is transferred. It accepts apply with or
 // without relaunch and recover with relaunch only (offline recover refuses
 // before any IO). Requested relaunch follows verified target installation or

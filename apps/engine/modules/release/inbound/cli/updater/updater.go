@@ -15,9 +15,10 @@ import (
 )
 
 // The exact first arguments that select the commands. They are flat,
-// kebab-case and verb-first like their siblings; the desktop selects the
-// closed one, with the promotion lease on fd5, for every closed apply, and
-// the live one for every live apply; it would do a relaunching recover too. Neither has an interpreter alternative.
+// kebab-case and verb-first like their siblings; the engine starts
+// the live one for an update of the running app and the owned one for a
+// replacement from outside it. Only tests start the closed one, with the
+// promotion lease on fd5. None has an interpreter alternative.
 const (
 	ClosedName = "run-closed-release-helper"
 	OwnedName  = "run-owned-release-helper"
