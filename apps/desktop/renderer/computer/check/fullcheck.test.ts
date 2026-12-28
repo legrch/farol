@@ -52,22 +52,44 @@ const intent = (state: Intent["state"], code: string | null = null) => ({
 });
 
 it("says of the last Full check what its intent and the clearing left", () => {
-  expect(fullCheckSaid(undefined, undefined)).toBe("");
-  expect(fullCheckSaid(intent("pending"), "kept")).toBe(
+  expect(fullCheckSaid(undefined, undefined, false)).toBe("");
+  expect(fullCheckSaid(intent("pending"), "kept", false)).toBe(
     "Preparing Full check…",
   );
-  expect(fullCheckSaid(intent("unknown"), "cleared")).toContain(
+  expect(fullCheckSaid(intent("unknown"), "cleared", false)).toContain(
     "Could not confirm",
   );
-  expect(fullCheckSaid(intent("refused"), "cleared")).toContain("is cleared");
-  expect(fullCheckSaid(intent("refused"), "kept")).toContain(
+  expect(fullCheckSaid(intent("refused"), "cleared", false)).toContain(
+    "is cleared",
+  );
+  expect(fullCheckSaid(intent("refused"), "kept", false)).toContain(
     "could not be cleared",
   );
   expect(
-    fullCheckSaid(intent("refused", "CHATGPT_TASK_RESULT_UNREAD"), "clearing"),
+    fullCheckSaid(
+      intent("refused", "CHATGPT_TASK_RESULT_UNREAD"),
+      "clearing",
+      false,
+    ),
   ).toContain("never read");
-  expect(fullCheckSaid(intent("applied"), undefined)).toBe(
+  expect(fullCheckSaid(intent("applied"), undefined, false)).toBe(
     "Full check sent. View ChatGPT.",
+  );
+});
+
+it("speaks of this chat only in the chat the Full check was asked in", () => {
+  expect(fullCheckSaid(intent("unknown"), undefined, false)).toBe(
+    "Could not confirm whether the Full check was sent. Check this chat; you can run it again.",
+  );
+  expect(fullCheckSaid(intent("unknown"), undefined, true)).toBe(
+    "Could not confirm whether the Full check in another chat was sent. Open that chat to check it.",
+  );
+  expect(fullCheckSaid(intent("applied"), undefined, true)).toBe("");
+  expect(fullCheckSaid(intent("pending"), undefined, true)).toBe(
+    "Preparing Full check…",
+  );
+  expect(fullCheckSaid(intent("refused"), undefined, true)).toBe(
+    fullCheckNotSent(null),
   );
 });
 

@@ -11,7 +11,11 @@ export type SendPort = Readonly<{
   >;
 }>;
 
-export function runFullCheck(port: SendPort, taskId: string): void {
+/** The operation ID of the run it started; none while another one is held. */
+export function runFullCheck(
+  port: SendPort,
+  taskId: string,
+): string | undefined {
   const { busy, facade } = port;
   if (busy.current) return;
   busy.current = true;
@@ -38,4 +42,5 @@ export function runFullCheck(port: SendPort, taskId: string): void {
     .finally(() => {
       busy.current = false;
     });
+  return operationId;
 }
