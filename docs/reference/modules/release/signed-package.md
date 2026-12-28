@@ -198,7 +198,7 @@ component in the table above. `--deep` is only for checking.
 
 The last two columns are **[part 2]**, but for the words and the extractor's pin, which
 are read **[today]**: Go `release.go`, `document.go`, `claim.go`, the manifest of a
-local record in `github-release.ts`, and `verification.go`. Three limits hold until the
+local record in `github-release.ts`, and `verification.go`. Two limits hold until the
 policy check is written:
 
 - Go's installer refuses every signed release. One of the pinned team ends with
@@ -206,11 +206,8 @@ policy check is written:
   another team, or any in a build without a pinned team, is no manifest that this build
   reads, and ends earlier with `INSTALL_MANIFEST_INVALID`.
 - `claim.go` asks the verifier for the measured `teamId`, and no verifier gives one yet.
-- The desktop's own verifier, which works only where no Go core runs and for the import
-  with the app closed, refuses every signed release, and with a pinned team every
-  unsigned one too (`packageMatchesRelease`). So a signed build imports nothing yet.
 
-A fourth one is a limit for part 2. An image is captured only of the copy in
+A third one is a limit for part 2. An image is captured only of the copy in
 `/Applications`. A signed copy in `~/Applications` has none, so it finds no extractor
 that it may trust and cannot update. Part 2 either captures one there too, or says
 that a signed copy belongs in `/Applications`.

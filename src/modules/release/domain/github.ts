@@ -139,32 +139,6 @@ export type FetchedJson = Readonly<{
   redirects: readonly string[];
 }>;
 
-export type ImportedArchive = Readonly<{
-  handle: string;
-  size: number;
-  sha256: string;
-}>;
-
-export type PackageIdentity = Readonly<{
-  product: string;
-  bundleId: string;
-  version: string;
-  buildVersion: string;
-  updateChannel: string;
-  buildId: string;
-  sourceCommit: string;
-  sourceTreeDigest: string;
-  artifactSha256: string;
-  signing: string;
-  notarized: boolean;
-}>;
-
-export type VerifiedPackage = Readonly<{
-  identity: PackageIdentity;
-  stagedAppPath: string;
-  stagingRoot: string;
-}>;
-
 export type PortFailure = Readonly<{
   ok: false;
   kind:
@@ -182,11 +156,6 @@ export type GithubReleasePorts = Readonly<{
     url: string,
     maxBytes: number,
   ): Promise<Readonly<{ ok: true; value: FetchedJson }> | PortFailure>;
-  // Must rehash the staged bytes and verify the extracted package with the existing package verifier.
-  verifyPackage(
-    handle: string,
-    manifest: RetainedReleaseManifest,
-  ): Promise<Readonly<{ ok: true; value: VerifiedPackage }> | PortFailure>;
 }>;
 
 /** Whether a record names the pinned team. Who may follow whom is Go's rule. */

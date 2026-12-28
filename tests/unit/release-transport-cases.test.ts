@@ -1,6 +1,5 @@
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { mkdtemp, readdir, realpath, rm } from "node:fs/promises";
 import type { RequestOptions } from "node:https";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -183,26 +182,17 @@ beforeAll(async () => {
 });
 afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
 
-let root = "";
-afterEach(async () => {
-  vi.restoreAllMocks();
-  await rm(root, { recursive: true, force: true });
-});
+afterEach(() => void vi.restoreAllMocks());
 
 const documents = table.cases.filter((row) => row.left === undefined);
 it.each(documents)("$name", async (row) => {
   vi.spyOn(Date, "now").mockReturnValue(table.now);
-  root = await realpath(await mkdtemp(path.join(tmpdir(), "release-stage-")));
   replies = [...row.replies];
   asked = [];
   sent = [];
-  const transport = createGithubUpdateTransport({
-    privateStateDirectory: root,
-    verifyPackage: () => Promise.reject(new Error("no package here")),
-  });
+  const transport = createGithubUpdateTransport();
   const got = await transport.fetchJson(row.url, row.limit);
   expect(got).toEqual(expectedEnd(row.end));
-  expect(await readdir(root)).toEqual([]);
   expect(asked).toEqual(row.asked);
   expect(replies).toEqual([]);
   for (const headers of sent) expect(headers).toEqual(table.headers);

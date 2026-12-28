@@ -7,11 +7,6 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { nativeArchiveFixture } from "../support/native-archive-fixture.mjs";
 import { NATIVE_ARCHIVE_SHA256 } from "../../tooling/native-archive-build.mjs";
 import { verifyPackageContent } from "../../tooling/verify-package-content.mjs";
-import {
-  createUpdatePackageVerifier,
-  PackageVerificationError,
-  UPDATE_ARCHIVE_HELPER_SHA256,
-} from "../../src/modules/release/infra/native/verifier";
 
 const pythonOracle = path.resolve(
   import.meta.dirname,
@@ -83,7 +78,6 @@ async function fixture(entries, run) {
 
 describe("disposable release archive extraction", () => {
   it("uses the same bounded executable pin in the build and runtime", async () => {
-    expect(UPDATE_ARCHIVE_HELPER_SHA256).toBe(NATIVE_ARCHIVE_SHA256);
     const bytes = await fs.readFile(helper);
     expect(createHash("sha256").update(bytes).digest("hex")).toBe(
       NATIVE_ARCHIVE_SHA256,
@@ -250,57 +244,6 @@ describe("shared package verifier entry", () => {
         expectedChannel: "local-preview-only",
       }),
     ).rejects.toThrow("PACKAGE_TREE_DIGEST_LEGACY");
-  });
-});
-
-describe("private handle verification", () => {
-  it("binds a handle to a measured app only after package verification and cleans rejected staging", async () => {
-    await fixture(base, async ({ archive }) => {
-      const parent = await fs.mkdtemp(
-        path.join(os.tmpdir(), "farol-verifier-stage-"),
-      );
-      try {
-        const bytes = await fs.readFile(archive);
-        const verifier = createUpdatePackageVerifier({
-          archivePathForHandle: async (handle) => {
-            expect(handle).toBe("private-handle");
-            return archive;
-          },
-          stagingParent: parent,
-          extractorPath: helper,
-          verifierPath: path.resolve(
-            import.meta.dirname,
-            "../../tooling/verify-package-standalone.mjs",
-          ),
-          nodeExecutable: process.execPath,
-        });
-        const manifest = {
-          product: "Farol",
-          bundleId: "io.github.legrch.farol",
-          version: "0.1.0-owner.beta.1",
-          buildVersion: "2",
-          channel: "owner-beta",
-          sourceCommit: "a".repeat(40),
-          sourceTreeDigest: "b".repeat(64),
-          buildId: "c".repeat(64),
-          artifactSha256: "d".repeat(64),
-          archiveSize: bytes.length,
-          archiveSha256: createHash("sha256").update(bytes).digest("hex"),
-          signing: "unsigned",
-          notarized: false,
-        };
-        await expect(
-          verifier.verifyPackage("private-handle", manifest),
-        ).rejects.toMatchObject({
-          code: "package_mismatch",
-        });
-        expect(verifier.verifiedAppPath("private-handle")).toBeNull();
-        expect(await fs.readdir(parent)).toEqual([]);
-        expect(PackageVerificationError.name).toBe("PackageVerificationError");
-      } finally {
-        await fs.rm(parent, { recursive: true, force: true });
-      }
-    });
   });
 });
 

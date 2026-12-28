@@ -1,4 +1,3 @@
-import { localManifestRepeats } from "./candidate.ts";
 import {
   FAROL_BUNDLE_ID,
   GITHUB_RELEASE_PAGES,
@@ -15,7 +14,6 @@ import {
   type GithubReleasePorts,
   type InstalledReleaseIdentity,
   type Outcome,
-  type PackageIdentity,
   type ReleaseAsset,
   type ReleaseManifest,
   type RetainedReleaseManifest,
@@ -263,32 +261,6 @@ export function parseRetainedGithubReleaseManifest(
   return parsed;
 }
 
-/** The retained build and all comparisons must come from the same observation. */
-export function replacementSourceManifest(
-  record: RetainedReleaseRecord,
-  selected?: Pick<
-    ReleaseManifest,
-    "buildId" | "archiveSha256" | "artifactSha256"
-  >,
-): RetainedReleaseManifest | null {
-  const prior = parseRetainedGithubReleaseManifest(record);
-  if (!prior.ok) return null;
-  if (selected !== undefined) {
-    const { buildId, archiveSha256, artifactSha256 } = selected;
-    if (
-      ![buildId, archiveSha256, artifactSha256].every(
-        (field) => typeof field === "string" && SHA256.test(field),
-      ) ||
-      localManifestRepeats(
-        { buildId, archiveSha256, artifactSha256 },
-        prior.value,
-      )
-    )
-      return null;
-  }
-  return prior.value;
-}
-
 function validResponseUrl(
   expected: string,
   finalUrl: string,
@@ -492,33 +464,4 @@ export async function findGithubReleaseManifest(
   )
     return failure("release_mismatch");
   return { ok: true, value: manifest };
-}
-
-/**
- * Only for the import with the app closed: a signed package is judged by Go. A
- * build with a pinned team takes no unsigned one, so it takes nothing here.
- */
-export function packageMatchesRelease(
-  actual: PackageIdentity,
-  expected: RetainedReleaseManifest,
-  team: string = PINNED_TEAM,
-): boolean {
-  return (
-    team === "" &&
-    expected.signing === "unsigned" &&
-    actual.product === expected.product &&
-    actual.bundleId === expected.bundleId &&
-    actual.version === expected.version &&
-    actual.buildVersion === expected.buildVersion &&
-    actual.updateChannel ===
-      (expected.channel === "owner-beta"
-        ? "github-owner-beta"
-        : "github-stable") &&
-    actual.buildId === expected.buildId &&
-    actual.sourceCommit === expected.sourceCommit &&
-    actual.sourceTreeDigest === expected.sourceTreeDigest &&
-    actual.artifactSha256 === expected.artifactSha256 &&
-    actual.signing === expected.signing &&
-    actual.notarized === expected.notarized
-  );
 }

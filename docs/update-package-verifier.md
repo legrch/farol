@@ -18,28 +18,25 @@ The producer must bundle `tooling/verify-package-standalone.mjs` and its
 imports into one trusted installed resource. It also builds and attests the
 native Go extractor from `resources/native/go/cmd/update-archive`, including
 its compiler, source and dependency identities. The packaged executable keeps
-the resource filename `update-archive.py` for update compatibility; the native
-adapter supplies that pinned executable as `extractorPath` and executes it
+the resource filename `update-archive.py` for update compatibility; the engine
+(`infra/native/verification`) pins that executable by its digest and executes it
 directly, without Python. `resources/native/update_archive.py` remains a
 historical parity-test oracle, not the installed extractor.
 
-The adapter supplies the bundled verifier as `verifierPath`, an owner-private
-staging parent, and a resolver from its opaque download handle to its private
-archive path. The installed Electron executable runs the trusted verifier entry
+The engine takes the bundled verifier and the Electron executable from the
+execution image of the running installation and runs the trusted verifier entry
 in Node mode. The extracted app is never executed for verification. In Go-aware
 builds the install/swap helpers are the attested Go entries; see
 [runtime dependencies](development/runtime-dependencies.md) for the remaining
 legacy/dev Python paths.
 
-`createUpdatePackageVerifier().verifyPackage(handle, manifest)` rehashes
-the actual regular archive through an `O_NOFOLLOW` descriptor, checks its
-exact size, extracts into a disposable directory, and verifies the whole app
-tree digest plus embedded source, build, bundle, version, signing, and pinned
-runtime identity. It returns measured `PackageIdentity` including
-`buildVersion`, and an in-memory binding from handle to the validated app
-path for the install helper. On rejection, the disposable extraction is
-removed. The caller discards a successful extraction after use; after a
-restart it must reverify the private handle rather than trust a saved path.
+The engine rehashes the actual regular archive, checks its exact size, extracts
+it into a disposable directory, and has the verifier measure the whole app tree
+digest plus embedded source, build, bundle, version, signing, and pinned runtime
+identity, including `buildVersion`. On rejection, the disposable extraction is
+removed. A successful extraction is discarded after use; after a restart the
+private archive is verified again rather than trusted by a saved path. The
+desktop has no verifier of its own.
 Each extraction carries a `lease.json` naming its owner process and extractor
 children, so a launch after a crash can reclaim it; see
 [Extraction leases and startup reclaim](installed-update-runtime.md#extraction-leases-and-startup-reclaim).

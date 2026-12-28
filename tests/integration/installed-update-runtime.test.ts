@@ -49,7 +49,6 @@ const mocks = vi.hoisted(() => ({
   copyApp: vi.fn(),
   captureExecution: vi.fn(),
   recheckExecution: vi.fn(),
-  stagingParents: [] as string[],
   // The team pinned in the build that judges an imported package.
   team: undefined as string | undefined,
 }));
@@ -63,14 +62,15 @@ vi.mock("node:child_process", async (original) => ({
       mocks.exec(...args),
   }),
 }));
-vi.mock("../../src/modules/release/app/github-release", async (original) => {
-  const actual =
-    await original<
-      typeof import("../../src/modules/release/app/github-release")
-    >();
+vi.mock("../../src/modules/release/app/github-release", async (original) => ({
+  ...(await original<
+    typeof import("../../src/modules/release/app/github-release")
+  >()),
+  findGithubReleaseManifest: mocks.find,
+}));
+vi.mock("../support/package-identity", async (original) => {
+  const actual = await original<typeof import("../support/package-identity")>();
   return {
-    ...actual,
-    findGithubReleaseManifest: mocks.find,
     packageMatchesRelease: (
       ...[identity, expected]: Parameters<typeof actual.packageMatchesRelease>
     ) => actual.packageMatchesRelease(identity, expected, mocks.team),
@@ -79,12 +79,6 @@ vi.mock("../../src/modules/release/app/github-release", async (original) => {
 vi.mock("../../src/modules/release/infra/native/transport", () => ({
   createGithubUpdateTransport: () => ({
     cancelPending: mocks.cancelPending,
-  }),
-}));
-vi.mock("../../src/modules/release/infra/native/verifier", () => ({
-  createUpdatePackageVerifier: (options: { stagingParent: string }) => ({
-    ...(mocks.stagingParents.push(options.stagingParent), {}),
-    discard: mocks.discardPackage,
   }),
 }));
 vi.mock("../../src/modules/release/infra/native/helper", async (original) => ({
@@ -3093,35 +3087,6 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
     },
   );
 
-  it("bounds abandoned extraction directories before invoking a verifier or opening an archive", async () => {
-    const { createUpdatePackageVerifier } = await vi.importActual<
-      typeof import("../../src/modules/release/infra/native/verifier")
-    >("../../src/modules/release/infra/native/verifier");
-    const directory = path.join(root, "bounded-extractions");
-    await fs.mkdir(directory, { mode: 0o700 });
-    for (const name of [
-      "farol-update-verify-abandoned1",
-      "farol-update-verify-abandoned2",
-    ])
-      await fs.mkdir(path.join(directory, name));
-    const lookup = vi.fn();
-    const verifier = createUpdatePackageVerifier({
-      stagingParent: directory,
-      extractorPath: "/unused",
-      verifierPath: "/unused",
-      archivePathForHandle: lookup,
-    });
-    await expect(
-      verifier.verifyPackage("opaque", manifest),
-    ).rejects.toMatchObject({ code: "stage_capacity" });
-    expect(lookup).not.toHaveBeenCalled();
-    expect(mocks.exec).not.toHaveBeenCalled();
-    expect((await fs.readdir(directory)).sort()).toEqual([
-      "farol-update-verify-abandoned1",
-      "farol-update-verify-abandoned2",
-    ]);
-  });
-
   it("never enables updates for a task-run copy or redirected installed slot", async () => {
     expect(
       await createClassRuntime({
@@ -3863,56 +3828,6 @@ ${scenario === "missing" ? "" : `<key>CFBundleVersion</key><string>${scenario ==
     expect(mocks.download).toHaveBeenCalledTimes(1);
     next!.close();
   });
-
-  it.each(["helper", "home"])(
-    "keeps a real %s preflight failure known and recoverable without spawning",
-    async (failure) => {
-      const first = await prepared();
-      const actual = await vi.importActual<
-        typeof import("../../src/modules/release/infra/native/helper")
-      >("../../src/modules/release/infra/native/helper");
-      mocks.helper.mockImplementationOnce(async (_path, request) => {
-        if (failure === "home")
-          vi.mocked(os.userInfo).mockReturnValueOnce({
-            ...os.userInfo(),
-            uid: -1,
-          });
-        return actual.startInstalledUpdateHelper(
-          {
-            kind: "go",
-            helper: {
-              buildId: build.buildId,
-              qualify: async () => {
-                if (failure === "helper")
-                  throw new Error("UPDATE_EXECUTION_RESOURCES_UNCONFIRMED");
-                return path.join(root, "never-spawned-farol-backend");
-              },
-              remeasure: async () =>
-                path.join(root, "never-spawned-farol-backend"),
-            },
-          },
-          request,
-        );
-      });
-      await first.restart();
-      expect(first.snapshot()).toMatchObject({
-        phase: "ready",
-        blockedBy: "UPDATE_HELPER_NOT_STARTED",
-      });
-      expect(release).toHaveBeenCalledTimes(1);
-      expect(quit).not.toHaveBeenCalled();
-      expect(JSON.parse(await fs.readFile(ready, "utf8")).operation).toBeNull();
-      first.close();
-      const next = await createClassRuntime(options());
-      await next!.initialize();
-      expect(next!.snapshot()).toMatchObject({
-        phase: "ready",
-        deferred: true,
-      });
-      expect(mocks.helper).toHaveBeenCalledTimes(1);
-      next!.close();
-    },
-  );
 
   it("reconciles an interrupted confirmed-refusal cleanup before a later explicit attempt", async () => {
     const controller = await prepared();

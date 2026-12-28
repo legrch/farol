@@ -38,23 +38,6 @@ vi.mock("node:child_process", async (original) => ({
       mocks.exec(...args),
   }),
 }));
-vi.mock("../../src/modules/release/infra/native/helper", async (original) => ({
-  ...(await original<
-    typeof import("../../src/modules/release/infra/native/helper")
-  >()),
-  startInstalledUpdateHelper: mocks.helper,
-}));
-vi.mock("../../src/modules/release/infra/native/transport", () => ({
-  createGithubUpdateTransport: () => ({
-    verifyPackage: mocks.verify,
-    cancelPending: () => undefined,
-    discard: async () => undefined,
-    reclaimRetained: mocks.reclaimArchive,
-  }),
-}));
-vi.mock("../../src/modules/release/infra/native/verifier", () => ({
-  createUpdatePackageVerifier: () => ({ discard: mocks.discardPackage }),
-}));
 import {
   composeInstalledUpdates,
   type InstalledUpdateRuntimeOptions,

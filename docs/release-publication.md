@@ -89,7 +89,7 @@ SHA-256, and the embedded Go core claims) are not exercised here; the
 update-pair rehearsal and a real update remain separate evidence. A verifier is refused when its SHA-256 is not on the list, when no
 verifier is given, or when it is the candidate's own (by path or by identical
 bytes). The verifier's stdout must be JSON with exactly the fields the
-installed updater compares (`measuredMatches` and `packageMatchesRelease`):
+installed updater compares (`domain/verification` of the engine):
 `product`, `bundleId`, `version`, `buildVersion`, `updateChannel`, `buildId`,
 `sourceCommit`, `sourceTreeDigest`, `artifactSha256`, `signing` and `notarized`,
 each equal to the candidate's `artifact.json`. It prints one `PASS` or

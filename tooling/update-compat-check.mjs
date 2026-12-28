@@ -34,7 +34,7 @@ export const SUPPORTED_PREVIOUS_RELEASES = Object.freeze([
 ]);
 
 // The identity every verifier prints. The installed updater compares exactly
-// these fields (measuredMatches and packageMatchesRelease) with the release.
+// these fields (domain/verification of the engine) with the release.
 const IDENTITY_FIELDS = [
   "product",
   "bundleId",

@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   findGithubReleaseManifest,
-  packageMatchesRelease,
   parseGithubReleaseManifest,
   parseRetainedGithubReleaseManifest,
 } from "../../src/modules/release/app/github-release";
@@ -82,26 +81,6 @@ function ports(
         value: url === GITHUB_RELEASES_API ? releases : document,
         finalUrl: url,
         redirects: [],
-      },
-    })),
-    verifyPackage: vi.fn(async () => ({
-      ok: true as const,
-      value: {
-        identity: {
-          product: "Farol",
-          bundleId: "io.github.legrch.farol",
-          version,
-          buildVersion: "2",
-          updateChannel: "github-stable",
-          buildId: digest("c"),
-          sourceCommit,
-          sourceTreeDigest: digest("b"),
-          artifactSha256: digest("d"),
-          signing: "unsigned",
-          notarized: false,
-        },
-        stagedAppPath: "/fixture/stage/Farol.app",
-        stagingRoot: "/fixture/stage",
       },
     })),
   };
@@ -240,23 +219,10 @@ describe("new release and retained manifest boundaries", () => {
     ).toEqual({ ok: false, code: "release_mismatch" });
   });
 
-  it("decodes an archive-only Ready record for local package reverification", async () => {
-    const decoded = parseRetainedGithubReleaseManifest({
-      ...record,
-      operation: null,
-    });
-    if (!decoded.ok) throw new Error("missing retained manifest");
-    const verified = await ports().verifyPackage(record.handle, decoded.value);
-    if (!verified.ok) throw new Error("missing fixture package");
-    expect(packageMatchesRelease(verified.value.identity, decoded.value)).toBe(
-      true,
-    );
+  it("decodes an archive-only Ready record", () => {
     expect(
-      packageMatchesRelease(
-        { ...verified.value.identity, buildId: digest("f") },
-        decoded.value,
-      ),
-    ).toBe(false);
+      parseRetainedGithubReleaseManifest({ ...record, operation: null }),
+    ).toEqual({ ok: true, value: historical });
   });
 
   it("requires the retained record schema and a bounded existing handle", () => {
@@ -309,16 +275,6 @@ describe("a signed release as a local record", () => {
     // This build has no publisher, and the feed is never asked for one here.
     expect(parseRetainedGithubReleaseManifest(record).ok).toBe(false);
     expect(parseGithubReleaseManifest(document).ok).toBe(false);
-    if (decoded.ok)
-      expect(
-        packageMatchesRelease(
-          {
-            ...decoded.value,
-            updateChannel: "github-stable",
-          } as unknown as Parameters<typeof packageMatchesRelease>[0],
-          decoded.value,
-        ),
-      ).toBe(false);
   });
 });
 
@@ -867,51 +823,5 @@ describe("newer release manifest format", () => {
       ok: false,
       code: "release_format_newer",
     });
-  });
-});
-
-describe("staged package identity", () => {
-  it("matches retained staged packages by build version and owner-beta update channel", () => {
-    const betaManifest = {
-      ...manifest,
-      channel: "owner-beta" as const,
-      version: "0.1.1-owner.beta.1",
-      archiveName: "Farol-0.1.1-owner.beta.1-darwin-arm64.zip",
-    };
-    const packageIdentity = {
-      product: betaManifest.product,
-      bundleId: betaManifest.bundleId,
-      version: betaManifest.version,
-      buildVersion: betaManifest.buildVersion,
-      updateChannel: "github-owner-beta",
-      buildId: betaManifest.buildId,
-      sourceCommit: betaManifest.sourceCommit,
-      sourceTreeDigest: betaManifest.sourceTreeDigest,
-      artifactSha256: betaManifest.artifactSha256,
-      signing: betaManifest.signing,
-      notarized: betaManifest.notarized,
-    };
-    expect(packageMatchesRelease(packageIdentity, betaManifest)).toBe(true);
-    expect(
-      packageMatchesRelease(packageIdentity, betaManifest, signedCases.team),
-    ).toBe(false);
-    expect(
-      packageMatchesRelease(
-        { ...packageIdentity, buildVersion: "1" },
-        betaManifest,
-      ),
-    ).toBe(false);
-    expect(
-      packageMatchesRelease(
-        { ...packageIdentity, updateChannel: "local-preview-only" },
-        betaManifest,
-      ),
-    ).toBe(false);
-    expect(
-      packageMatchesRelease(
-        { ...packageIdentity, updateChannel: "github-stable" },
-        betaManifest,
-      ),
-    ).toBe(false);
   });
 });

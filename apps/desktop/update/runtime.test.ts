@@ -2324,14 +2324,6 @@ describe("shared-slot first-launch adoption at startup (pure ports; GitHub doubl
       expect.anything(),
     );
     expect(adoptionMocks.transport).toHaveBeenCalledOnce();
-    const transportOptions = adoptionMocks.transport.mock.calls[0]![0] as {
-      privateStateDirectory: string;
-      verifyPackage(): Promise<unknown>;
-    };
-    expect(transportOptions.privateStateDirectory).toBe(root);
-    await expect(transportOptions.verifyPackage()).rejects.toThrow(
-      "UPDATE_ADOPTION_PACKAGE_UNUSED",
-    );
     expect(captureMock).toHaveBeenCalledOnce();
     expect(captureMock.mock.calls[0]![0]).toMatchObject({
       sourceApp: sharedApp,

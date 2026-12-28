@@ -407,7 +407,7 @@ func TestEncodeClosed(t *testing.T) {
 }
 
 // live-request.json holds the bytes that a stand-in helper read from its request
-// channel when startInstalledUpdateHelper of the desktop started it with
+// channel when the desktop still launched it itself, with
 // applyRequest for three launches; only the home of the account was replaced.
 //
 //go:embed testdata/live-request.json

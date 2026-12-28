@@ -24,8 +24,7 @@ type LocalIdentity = Pick<
   "buildId" | "archiveSha256" | "artifactSha256"
 >;
 
-/** Compare the selection before importing it under a new handle. */
-export function localManifestRepeats(
+function localManifestRepeats(
   selected: LocalIdentity,
   original: LocalIdentity,
 ): boolean {

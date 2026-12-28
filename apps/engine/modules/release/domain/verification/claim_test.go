@@ -100,7 +100,7 @@ func TestWhatASignedPackageClaims(t *testing.T) {
 		}
 	}
 	measured := func(team string) bool {
-		return Measured([]byte(`{"product":"Farol","bundleId":"io.github.legrch.farol","version":"1.0.1","buildVersion":"","buildId":"","sourceCommit":"","sourceTreeDigest":"","artifactSha256":"","signing":"developer-id","notarized":true`+team+`}`), m)
+		return Measured([]byte(`{"product":"Farol","bundleId":"io.github.legrch.farol","version":"1.0.1","buildVersion":"","buildId":"","sourceCommit":"","sourceTreeDigest":"","artifactSha256":"","updateChannel":"`+Channel(m.Channel)+`","signing":"developer-id","notarized":true`+team+`}`), m)
 	}
 	if !measured(`,"teamId":"TESTTEAM00"`) || measured("") || measured(`,"teamId":"OTHERTEAM0"`) {
 		t.Error("the measured team is not the one of the release")
