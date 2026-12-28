@@ -38,6 +38,7 @@ import (
 	auditrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/audit"
 	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	memberrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/lifecycle"
+	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	auditrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/audit"
 	fencerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/fence"
@@ -138,7 +139,7 @@ func DialConnector(members socket.Sessions) (func(context.Context, wire.Computer
 	if err != nil {
 		return nil, err
 	}
-	return connectorrpc.Listen(published, members), nil
+	return connectorinfra.Transports(connectorrpc.Listen(published, members)), nil
 }
 
 // LaunchRoot is the launch root of one state directory as a composition that

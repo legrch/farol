@@ -1054,6 +1054,36 @@
     {
       "code": "GO_INBOUND_VALUE",
       "file": "apps/engine/modules/computer/inbound/rpc/connector/slot.go",
+      "detail": "Connector.SlotPort answers connector.Service: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/slot.go",
+      "detail": "Connector.SlotPort answers execution.Route: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/slot.go",
+      "detail": "Connector.SlotPort answers publication.Guard: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/slot.go",
+      "detail": "Connector.SlotPort answers publication.Renewals: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/slot.go",
+      "detail": "Connector.SlotPort answers session.SlotPort: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/slot.go",
+      "detail": "Connector.SlotPort answers store.ScratchReader: an adapter gives out only its own responses"
+    },
+    {
+      "code": "GO_INBOUND_VALUE",
+      "file": "apps/engine/modules/computer/inbound/rpc/connector/slot.go",
       "detail": "Connector.Start answers client.ConnectorTransport: an adapter gives out only its own responses"
     },
     {
@@ -1094,36 +1124,6 @@
     {
       "code": "GO_INBOUND_VALUE",
       "file": "apps/engine/modules/computer/inbound/rpc/connector/slot.go",
-      "detail": "SlotPort.Admit answers capability.Execution: an adapter gives out only its own responses"
-    },
-    {
-      "code": "GO_INBOUND_VALUE",
-      "file": "apps/engine/modules/computer/inbound/rpc/connector/slot.go",
-      "detail": "SlotPort.Binding answers connector.Binding: an adapter gives out only its own responses"
-    },
-    {
-      "code": "GO_INBOUND_VALUE",
-      "file": "apps/engine/modules/computer/inbound/rpc/connector/slot.go",
-      "detail": "SlotPort.Execution answers connector.Execution: an adapter gives out only its own responses"
-    },
-    {
-      "code": "GO_INBOUND_VALUE",
-      "file": "apps/engine/modules/computer/inbound/rpc/connector/slot.go",
-      "detail": "SlotPort.Host answers connector.Host: an adapter gives out only its own responses"
-    },
-    {
-      "code": "GO_INBOUND_VALUE",
-      "file": "apps/engine/modules/computer/inbound/rpc/connector/slot.go",
-      "detail": "SlotPort.Publication answers connector.Publication: an adapter gives out only its own responses"
-    },
-    {
-      "code": "GO_INBOUND_VALUE",
-      "file": "apps/engine/modules/computer/inbound/rpc/connector/slot.go",
-      "detail": "SlotPort.Sealed answers authority.Approval: an adapter gives out only its own responses"
-    },
-    {
-      "code": "GO_INBOUND_VALUE",
-      "file": "apps/engine/modules/computer/inbound/rpc/connector/slot.go",
       "detail": "SlotRoute answers execution.Route: an adapter gives out only its own responses"
     },
     {
@@ -1135,16 +1135,6 @@
       "code": "GO_INBOUND_VALUE",
       "file": "apps/engine/modules/computer/inbound/rpc/connector/slot.go",
       "detail": "SlotRoute answers store.Workspace: an adapter gives out only its own responses"
-    },
-    {
-      "code": "GO_INBOUND_VALUE",
-      "file": "apps/engine/modules/computer/inbound/rpc/connector/socket.go",
-      "detail": "Listen answers client.ConnectorTransport: an adapter gives out only its own responses"
-    },
-    {
-      "code": "GO_INBOUND_VALUE",
-      "file": "apps/engine/modules/computer/inbound/rpc/connector/socket.go",
-      "detail": "Listener.Endpoint answers connector.Endpoint: an adapter gives out only its own responses"
     },
     {
       "code": "GO_INBOUND_VALUE",

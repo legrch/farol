@@ -6,8 +6,6 @@ import (
 	"errors"
 	"maps"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/socket"
@@ -38,32 +36,25 @@ func socketOf(binding wire.ComputerConnectorBinding) socket.Endpoint {
 }
 
 // Listen starts connector endpoints that serve published methods alone, each
-// connection as members makes it; nil serves every connection the same.
-func Listen(published socket.Published, members socket.Sessions) func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (client.ConnectorTransport, error) {
-	return func(ctx context.Context, binding wire.ComputerConnectorBinding, methods map[string]envelope.Method) (client.ConnectorTransport, error) {
+// connection as members makes it; nil serves every connection the same. The
+// listener of a failed start is still returned and still answers.
+func Listen(published socket.Published, members socket.Sessions) func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (Listener, error) {
+	return func(ctx context.Context, binding wire.ComputerConnectorBinding, methods map[string]envelope.Method) (Listener, error) {
 		listener, err := socket.Listen(ctx, socketOf(binding), published, methods, members)
-		return Listener{binding: bindingFromWire(binding), listener: listener}, err
+		return Listener{listener: listener}, err
 	}
 }
 
-func bindingFromWire(b wire.ComputerConnectorBinding) domain.Binding {
-	return domain.Binding{BuildID: b.BuildId, ProfileID: b.ProfileId, BackendGeneration: b.BackendGeneration, RuntimeID: b.RuntimeId, ConnectorGeneration: b.ConnectorGeneration}
-}
+// Listener is the shared listener under the connector's refusal. It wraps a nil
+// listener too, that of a failed start.
+type Listener struct{ listener *socket.Listener }
 
-// Listener presents the shared listener as a domain endpoint. It wraps a nil
-// listener too, so the endpoint of a failed start still answers.
-type Listener struct {
-	binding  domain.Binding
-	listener *socket.Listener
-}
-
-// Endpoint of a failed start is the zero endpoint, which no Open accepts.
-func (l Listener) Endpoint() domain.Endpoint {
+// Address is where the listener is reached, empty for a failed start.
+func (l Listener) Address() (path, token string) {
 	if l.listener == nil {
-		return domain.Endpoint{}
+		return "", ""
 	}
-	path, token := l.listener.Address()
-	return domain.Endpoint{Binding: l.binding, SocketPath: path, Token: token}
+	return l.listener.Address()
 }
 
 // Close of a failed start has nothing to settle and says so.

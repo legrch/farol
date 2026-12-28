@@ -17,17 +17,16 @@ import (
 	"testing"
 	"time"
 
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
-	"github.com/legrch/farol/tests/support/mapping"
 )
 
-// The hub type-asserts the launch publisher on its endpoint, so the wrapper must
-// keep every method the bare listener offers the hub.
+// The connector's transport is made over the listener, so the wrapper must keep
+// every method the bare listener offers it.
 var _ interface {
-	Endpoint() domain.Endpoint
+	Address() (string, string)
 	Close(context.Context) error
+	Retire()
 	PublishLaunch(context.Context, []byte) (string, string, error)
 } = Listener{}
 
@@ -39,6 +38,9 @@ func TestAFailedStartIsUnavailable(t *testing.T) {
 		t.Fatal("a failed start must refuse launch publication", err)
 	}
 	(Listener{}).Retire()
+	if path, token := (Listener{}).Address(); path != "" || token != "" {
+		t.Fatal("a failed start has an address", path, token)
+	}
 	// Nothing published serves nothing, whatever methods are offered.
 	offered := map[string]envelope.Method{"computer.workspace.list": {Handle: func(context.Context, envelope.Request) (*envelope.Outcome, error) {
 		return &envelope.Outcome{Status: "ok"}, nil
@@ -103,15 +105,15 @@ func startNative(t *testing.T) Listener {
 		t.Skip("the real connector listener exists only on darwin")
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	started, err := Listen(Published(), nil)(ctx, nativeBinding(), map[string]envelope.Method{"computer.workspace.list": {Handle: func(context.Context, envelope.Request) (*envelope.Outcome, error) {
+	listener, err := Listen(Published(), nil)(ctx, nativeBinding(), map[string]envelope.Method{"computer.workspace.list": {Handle: func(context.Context, envelope.Request) (*envelope.Outcome, error) {
 		return &envelope.Outcome{Status: "ok"}, nil
 	}}})
 	if err != nil {
 		cancel()
 		t.Fatal("connector start failed; any partial endpoint is preserved", err)
 	}
-	listener := started.(Listener)
-	root := filepath.Dir(listener.Endpoint().SocketPath)
+	socketPath, _ := listener.Address()
+	root := filepath.Dir(socketPath)
 	t.Cleanup(func() {
 		cancel()
 		closing, stop := context.WithTimeout(context.Background(), 3*time.Second)
@@ -135,9 +137,9 @@ func startNative(t *testing.T) Listener {
 
 func TestListenerWrapsARealConnectorListener(t *testing.T) {
 	listener := startNative(t)
-	path, token := listener.listener.Address()
-	if got, want := listener.Endpoint(), (domain.Endpoint{Binding: mapping.BindingFromWire(nativeBinding()), SocketPath: path, Token: token}); got != want {
-		t.Fatal("endpoint changed by the wrapper")
+	path, token := listener.Address()
+	if inner, secret := listener.listener.Address(); path != inner || token != secret || path == "" || token == "" {
+		t.Fatal("address changed by the wrapper")
 	}
 	data := []byte(`{"schema":"farol-go-connector/1"}` + "\n")
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
