@@ -3,11 +3,24 @@ import type { WindowController } from "../../../../../src/ui/renderer/controller
 import { initial } from "../../snapshot";
 import { attachUpdatesOwner, projectUpdates } from "./owner";
 
-it("allows nothing on the update while a command's outcome is unknown", () => {
-  const projection = projectUpdates({
+it("withdraws the offer while a command's outcome is unknown", () => {
+  const offered = {
     ...initial,
-    status: "current",
-    update: { phase: "available", version: "1.0.0", deferred: false },
+    status: "current" as const,
+    update: {
+      phase: "available" as const,
+      version: "1.0.0",
+      deferred: false,
+      offer: "offer-a",
+    },
+  };
+  expect(projectUpdates(offered).allowed).toMatchObject({
+    download: true,
+    skip: true,
+    later: true,
+  });
+  const projection = projectUpdates({
+    ...offered,
     intents: { "update-notice": { id: "n", state: "unknown", code: "X" } },
   });
   expect(projection.outcome).toBe("unknown");
