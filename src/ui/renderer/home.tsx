@@ -12,6 +12,7 @@ import { connectionPresentation } from "../../../apps/desktop/renderer/computer/
 import { setupChecklist } from "../../../apps/desktop/renderer/pages/setup/checklist";
 import {
   busyPingRefusal,
+  deepTestNames,
   pingRefusalText,
 } from "../../../apps/desktop/renderer/computer/check/words";
 import { folderRefusal } from "../../../apps/desktop/renderer/computer/folder/refusals";
@@ -29,14 +30,21 @@ import { writtenRefusal } from "../../../apps/desktop/renderer/intents";
 import { connectorRefusal } from "../remedy";
 import { signedOutPage } from "./sign-in-presentation";
 import { useSetupIntents, retainedSetupIntents } from "./settings";
-import { unresolvedActions } from "../../../apps/desktop/renderer/actions";
+import {
+  actionNames,
+  stepOf,
+  unresolvedActions,
+} from "../../../apps/desktop/renderer/actions";
 import {
   activityCategory,
   activityGroups,
   activityGroupResult,
+  eventState,
 } from "../../../apps/desktop/renderer/computer/activity/model";
-import { connectorWorkspaceSelection } from "../../pkg/product-settings/choice";
-import { selectedConnectorApp } from "../../pkg/product-settings/connector-app-selection";
+import {
+  checkedTime,
+  previousAppCheck,
+} from "../../../apps/desktop/renderer/computer/connection/checked";
 import type { RendererFacade, WindowSnapshot } from "./contract";
 import { engineDown } from "../../pkg/ipc/runtime";
 
@@ -98,94 +106,11 @@ const stepLabels = {
   connection: "Connect this Mac",
   attachment: "Add Farol to ChatGPT and test it",
 };
-function checkedTime(snapshot: WindowSnapshot) {
-  const at =
-    snapshot.configuration?.status === "ready"
-      ? snapshot.configuration.settings.connectors.secureMcp.runtime?.observedAt
-      : undefined;
-  const date = at ? new Date(at) : null;
-  return date && Number.isFinite(date.getTime())
-    ? date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })
-    : "time unavailable";
-}
-function previousAppCheck(
-  snapshot: WindowSnapshot,
-): { when: string; currentSettings: boolean } | null {
-  if (snapshot.configuration?.status !== "ready") return null;
-  const settings = snapshot.configuration.settings;
-  const connector = settings.connectors.secureMcp;
-  const previous = connector.lastVerifiedAttachment;
-  if (!previous) return null;
-  const at = new Date(previous.verifiedAt);
-  if (!Number.isFinite(at.getTime())) return null;
-  return {
-    when: at.toLocaleString(),
-    currentSettings:
-      previous.tunnelId === connector.tunnelId &&
-      previous.connectorGeneration === connector.generation &&
-      previous.computerGeneration === settings.computer.generation &&
-      previous.workspaceId === connectorWorkspaceSelection(settings) &&
-      selectedConnectorApp(connector) !== null,
-  };
-}
 function taskStatus(task: WindowSnapshot["tasks"]["tasks"][number]) {
   if (task.agent?.observation === "unavailable") return "Status unavailable";
   if (task.context?.phase === "outcome_unknown") return "Result unconfirmed";
   if (task.context?.phase === "blocked") return "Needs attention";
   return eventState(task.agent?.phase ?? task.lifecycle);
-}
-function eventState(phase: string | null) {
-  if (phase === "completed" || phase === "done") return "Done";
-  if (phase === "outcome_unknown") return "Result unconfirmed";
-  if (phase === "running") return "Working";
-  if (phase === "pending") return "Pending";
-  if (phase === "refused") return "Refused";
-  if (phase === "failed") return "Failed";
-  if (phase === "cancelled") return "Interrupted";
-  return "Recorded";
-}
-// What a refused row calls the action the owner asked for.
-const actionNames: Readonly<Record<string, string>> = {
-  "chatgpt.open-browser": "Opening ChatGPT",
-  "chatgpt.open-sign-in": "Opening sign-in",
-  "chatgpt.present-browser": "Opening ChatGPT",
-  "chatgpt.verify": "Checking sign-in",
-  "computer.add-workspace": "Adding a workspace",
-  "computer.check-folder": "Checking a workspace",
-  "computer.keep-settings": "Using the saved settings",
-  "computer.remove-workspace": "Removing a workspace",
-  "computer.rename": "Renaming a workspace",
-  "computer.update-access": "Changing workspace access",
-  "computer.update-commands": "Changing allowed commands",
-  "computer.update-file-policy": "Changing file rules",
-  "computer.update-git-history": "Changing Git history access",
-  "computer.verify-workspace": "Checking a workspace",
-  "connector.check-attachment": "Checking the ChatGPT app",
-  "connector.check-health": "Checking the connection",
-  "connector.discover-client": "Finding the connection helper",
-  "connector.repair": "Repairing the connection",
-  "connector.save-and-connect": "Saving and connecting",
-  "connector.select-chatgpt-app": "Choosing the ChatGPT app",
-  "connector.start": "Connecting",
-  "connector.stop": "Disconnecting",
-  "connector.verify-app": "Checking the ChatGPT app",
-  "connector.verify-separate-app": "Checking the ChatGPT app",
-  "support.export": "Exporting the support file",
-};
-const attachmentKinds = [
-  "connector.verify-app",
-  "connector.verify-separate-app",
-  "connector.check-attachment",
-  "connector.select-chatgpt-app",
-];
-// The Setup step that holds the control a refused action is made with.
-function stepOf(kind: string) {
-  if (attachmentKinds.includes(kind)) return "attachment";
-  if (kind.startsWith("computer.")) return "folders";
-  if (kind.startsWith("connector.")) return "connection";
-  if (kind === "chatgpt.verify" || kind === "chatgpt.open-sign-in")
-    return "signin";
-  return undefined;
 }
 // What a finished setup still names when something needs its owner.
 const problemNames = {
@@ -194,11 +119,6 @@ const problemNames = {
   connection: "connection",
   attachment: "ChatGPT app",
   state: "connection",
-};
-const deepTestNames: Readonly<Record<string, string>> = {
-  run: "The Full check",
-  status: "Reading the Full check results",
-  ack: "Confirming the Full check result",
 };
 
 /** A read-only landing page with explicit local diagnostics on demand. */
