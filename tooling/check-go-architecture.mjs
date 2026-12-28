@@ -342,7 +342,7 @@ const bootLineBudget = 400;
 // program, peers a neighbour.
 const inboundKinds = new Set(["rpc", "cli", "peers"]);
 // What no command reaches: a package of the engine or a kit that no command
-// imports, on any platform Farol is built for, is dead code. An exception names
+// imports, on any platform the engine is built for, is dead code. An exception names
 // its reason, and one that is no longer needed is refused too. Task delegation
 // needs none: boot imports it although no desktop call opens it yet.
 const engineCommand = `${engineRoot}/cmd/farol`;
