@@ -13,7 +13,7 @@ import {
   task,
   signInReply,
 } from "../../../../tests/renderer/fixture";
-import { signInPresentation } from "../../../../src/ui/renderer/sign-in-presentation";
+import { signInPresentation } from "../chat/session/presentation";
 import { setupChecklist } from "../pages/setup/checklist";
 import { commandAllowed } from "../command/allowed";
 import { ProductConfigurationCommandSchema } from "../../../../src/pkg/product-settings/contract";

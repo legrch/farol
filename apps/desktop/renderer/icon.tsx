@@ -1,7 +1,4 @@
-import {
-  designIconPath,
-  designIconViewBox,
-} from "../../../src/ui/renderer/design-icons";
+import { designIconPath, designIconViewBox } from "./kit/icons";
 
 export function Icon({ name }: { name: string }) {
   return (

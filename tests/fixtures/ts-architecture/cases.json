@@ -138,46 +138,46 @@
   {
     "name": "file names",
     "files": {
-      "src/ui/page.ts": "export function page() { return 1; }\n",
-      "src/ui/page.test.ts": "export {};\n",
-      "src/ui/view.tsx": "export type View = string;\n",
-      "src/ui/env.d.ts": "declare const build: string;\n",
-      "src/ui/task-page.ts": "export type TaskPage = string;\n",
-      "src/ui/taskPage.ts": "export type TaskPage = string;\n",
-      "src/ui/task_page.ts": "export type TaskPage = string;\n",
-      "src/ui/task.page.ts": "export type TaskPage = string;\n",
-      "src/ui/page.spec.ts": "export type Spec = string;\n",
-      "src/ui/task-page.test.ts": "export {};\n"
+      "apps/desktop/renderer/kit/page.ts": "export function page() { return 1; }\n",
+      "apps/desktop/renderer/kit/page.test.ts": "export {};\n",
+      "apps/desktop/renderer/kit/view.tsx": "export type View = string;\n",
+      "apps/desktop/renderer/kit/env.d.ts": "declare const build: string;\n",
+      "apps/desktop/renderer/kit/task-page.ts": "export type TaskPage = string;\n",
+      "apps/desktop/renderer/kit/taskPage.ts": "export type TaskPage = string;\n",
+      "apps/desktop/renderer/kit/task_page.ts": "export type TaskPage = string;\n",
+      "apps/desktop/renderer/kit/task.page.ts": "export type TaskPage = string;\n",
+      "apps/desktop/renderer/kit/page.spec.ts": "export type Spec = string;\n",
+      "apps/desktop/renderer/kit/task-page.test.ts": "export {};\n"
     },
     "reports": [
       {
         "code": "TS_FILE_WORD",
-        "file": "src/ui/page.spec.ts",
+        "file": "apps/desktop/renderer/kit/page.spec.ts",
         "detail": "File name is not one lowercase word: page.spec"
       },
       {
         "code": "TS_FILE_WORD",
-        "file": "src/ui/task-page.test.ts",
+        "file": "apps/desktop/renderer/kit/task-page.test.ts",
         "detail": "File name is not one lowercase word: task-page"
       },
       {
         "code": "TS_FILE_WORD",
-        "file": "src/ui/task-page.ts",
+        "file": "apps/desktop/renderer/kit/task-page.ts",
         "detail": "File name is not one lowercase word: task-page"
       },
       {
         "code": "TS_FILE_WORD",
-        "file": "src/ui/task.page.ts",
+        "file": "apps/desktop/renderer/kit/task.page.ts",
         "detail": "File name is not one lowercase word: task.page"
       },
       {
         "code": "TS_FILE_WORD",
-        "file": "src/ui/taskPage.ts",
+        "file": "apps/desktop/renderer/kit/taskPage.ts",
         "detail": "File name is not one lowercase word: taskPage"
       },
       {
         "code": "TS_FILE_WORD",
-        "file": "src/ui/task_page.ts",
+        "file": "apps/desktop/renderer/kit/task_page.ts",
         "detail": "File name is not one lowercase word: task_page"
       }
     ],
@@ -186,46 +186,46 @@
   {
     "name": "files with behavior need a co-located test",
     "files": {
-      "src/ui/clock.ts": "export function now() {\n  return 1;\n}\n",
-      "src/ui/timer.ts": "export function tick() {\n  return 1;\n}\n",
-      "src/ui/timer.test.ts": "export {};\n",
-      "src/ui/view.tsx": "export function View() {\n  return null;\n}\n",
-      "src/ui/view.test.ts": "export {};\n",
-      "src/ui/arrow.ts": "export const double = (value: number) => value * 2;\n",
-      "src/ui/effect.ts": "console.log(\"loaded\");\n",
-      "src/ui/method.ts": "export const store = {\n  load() {\n    return 1;\n  },\n};\n",
-      "src/ui/port.ts": "export interface Port {\n  load(id: string): Promise<string>;\n}\nexport type Id = string;\nexport enum Kind {\n  One,\n}\n",
-      "src/ui/box.ts": "export class Box {\n  constructor(readonly value: string) {}\n}\n",
-      "src/ui/schema.ts": "import { z } from \"zod\";\nexport const schema = z.object({});\nexport { schema as other };\nexport default schema;\n",
-      "src/ui/refine.ts": "import { z } from \"zod\";\nexport const id = z.string().refine((value) => value !== \"\");\n",
-      "src/ui/globals.d.ts": "declare function build(): string;\n",
+      "apps/desktop/renderer/kit/clock.ts": "export function now() {\n  return 1;\n}\n",
+      "apps/desktop/renderer/kit/timer.ts": "export function tick() {\n  return 1;\n}\n",
+      "apps/desktop/renderer/kit/timer.test.ts": "export {};\n",
+      "apps/desktop/renderer/kit/view.tsx": "export function View() {\n  return null;\n}\n",
+      "apps/desktop/renderer/kit/view.test.ts": "export {};\n",
+      "apps/desktop/renderer/kit/arrow.ts": "export const double = (value: number) => value * 2;\n",
+      "apps/desktop/renderer/kit/effect.ts": "console.log(\"loaded\");\n",
+      "apps/desktop/renderer/kit/method.ts": "export const store = {\n  load() {\n    return 1;\n  },\n};\n",
+      "apps/desktop/renderer/kit/port.ts": "export interface Port {\n  load(id: string): Promise<string>;\n}\nexport type Id = string;\nexport enum Kind {\n  One,\n}\n",
+      "apps/desktop/renderer/kit/box.ts": "export class Box {\n  constructor(readonly value: string) {}\n}\n",
+      "apps/desktop/renderer/kit/schema.ts": "import { z } from \"zod\";\nexport const schema = z.object({});\nexport { schema as other };\nexport default schema;\n",
+      "apps/desktop/renderer/kit/refine.ts": "import { z } from \"zod\";\nexport const id = z.string().refine((value) => value !== \"\");\n",
+      "apps/desktop/renderer/kit/globals.d.ts": "declare function build(): string;\n",
       "apps/desktop/bridge/wire.ts": "// Generated by farol-wire/2; schema SHA-256 0. DO NOT EDIT.\nexport function decode() {\n  return 1;\n}\n",
       "src/boot/boot.ts": "export function run() {\n  return 1;\n}\n"
     },
     "reports": [
       {
         "code": "TS_TEST_MISSING",
-        "file": "src/ui/arrow.ts",
+        "file": "apps/desktop/renderer/kit/arrow.ts",
         "detail": "File with behavior has no co-located test: arrow.test.ts"
       },
       {
         "code": "TS_TEST_MISSING",
-        "file": "src/ui/clock.ts",
+        "file": "apps/desktop/renderer/kit/clock.ts",
         "detail": "File with behavior has no co-located test: clock.test.ts"
       },
       {
         "code": "TS_TEST_MISSING",
-        "file": "src/ui/effect.ts",
+        "file": "apps/desktop/renderer/kit/effect.ts",
         "detail": "File with behavior has no co-located test: effect.test.ts"
       },
       {
         "code": "TS_TEST_MISSING",
-        "file": "src/ui/method.ts",
+        "file": "apps/desktop/renderer/kit/method.ts",
         "detail": "File with behavior has no co-located test: method.test.ts"
       },
       {
         "code": "TS_TEST_MISSING",
-        "file": "src/ui/refine.ts",
+        "file": "apps/desktop/renderer/kit/refine.ts",
         "detail": "File with behavior has no co-located test: refine.test.ts"
       }
     ],
@@ -234,21 +234,21 @@
   {
     "name": "orphan tests",
     "files": {
-      "src/ui/journey.test.ts": "export {};\n",
-      "src/ui/types.d.ts": "declare const value: string;\n",
-      "src/ui/types.test.ts": "export {};\n",
-      "src/ui/page.ts": "export type Page = string;\n",
-      "src/ui/page.test.tsx": "export {};\n"
+      "apps/desktop/renderer/kit/journey.test.ts": "export {};\n",
+      "apps/desktop/renderer/kit/types.d.ts": "declare const value: string;\n",
+      "apps/desktop/renderer/kit/types.test.ts": "export {};\n",
+      "apps/desktop/renderer/kit/page.ts": "export type Page = string;\n",
+      "apps/desktop/renderer/kit/page.test.tsx": "export {};\n"
     },
     "reports": [
       {
         "code": "TS_TEST_ORPHAN",
-        "file": "src/ui/journey.test.ts",
+        "file": "apps/desktop/renderer/kit/journey.test.ts",
         "detail": "No same-named source beside this test: journey"
       },
       {
         "code": "TS_TEST_ORPHAN",
-        "file": "src/ui/types.test.ts",
+        "file": "apps/desktop/renderer/kit/types.test.ts",
         "detail": "No same-named source beside this test: types"
       }
     ],

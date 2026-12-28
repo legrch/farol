@@ -15,7 +15,7 @@ import type { RendererFacade } from "../contract/facade";
 import type { WindowSnapshot } from "../contract/snapshot";
 import { ChatDirect } from "../chat/direct/direct";
 import { ChatReadonly } from "../chat/readonly/page";
-import { TaskEditor } from "../../../../src/ui/renderer/task";
+import { TaskEditor } from "../task/work/task";
 import { Search } from "./search";
 
 type SheetsProps = Readonly<{

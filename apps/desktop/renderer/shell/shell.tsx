@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { shellGeometry } from "../../../../src/pkg/shell-layout/geometry";
-import { useRenderer } from "../../../../src/ui/renderer/services";
+import { useRenderer } from "./services";
 import type { ActivityFilter } from "../computer/activity/model";
 import { useFullCheck } from "../computer/check/full";
 import { useSetupIntents } from "../feedback";

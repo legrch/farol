@@ -2,7 +2,7 @@ import type { SetupCheckpoint } from "../../checkpoint/model";
 import { computerSetup } from "../../computer/connection/ready";
 import { setupCompletionChecks } from "../../checkpoint/completion";
 import { setupStepCheck, stepInputsChanged } from "./gate";
-import { signInPresentation } from "../../../../../src/ui/renderer/sign-in-presentation";
+import { signInPresentation } from "../../chat/session/presentation";
 import { setupSections, type SetupChecklistEntry } from "./sections";
 import type { Intent } from "../../contract/intent";
 import type { WindowSnapshot } from "../../contract/snapshot";

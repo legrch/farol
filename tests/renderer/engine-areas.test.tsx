@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { stopRowCause } from "../../apps/desktop/renderer/actions";
 import { actionFeedback } from "../../apps/desktop/renderer/intents";
 import { WindowController } from "../../apps/desktop/renderer/window/controller";
-import { Services } from "../../src/ui/renderer/services";
+import { Services } from "../../apps/desktop/renderer/shell/services";
 import { Shell } from "../../apps/desktop/renderer/shell/shell";
 import type { EngineState } from "../../src/pkg/ipc/runtime";
 import { bootstrap, fixture, task } from "./fixture";

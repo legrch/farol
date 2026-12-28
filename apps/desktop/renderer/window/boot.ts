@@ -9,7 +9,7 @@ import type { ConfigurationRequestOrder } from "./order";
 import type {
   ConnectionStatusClock,
   ConnectionStatusRead,
-} from "../../../../src/ui/renderer/connection/clock";
+} from "../computer/connection/clock";
 import type { PreloadApi } from "../contract/preload";
 import type { WindowSnapshot } from "../contract/snapshot";
 import type { SignIn } from "../chat/session/observation";

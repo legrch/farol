@@ -1,16 +1,16 @@
-import { startUpdatesWindow } from "../../../apps/desktop/renderer/release/update/entry";
-import { attachUpdatesOwner } from "../../../apps/desktop/renderer/release/update/owner";
-import { isUpdatesDocument } from "../../../apps/desktop/ipc/release/updates";
-import { isCompactShell } from "../../pkg/shell-layout/geometry";
-import { parseNavigationShortcuts } from "../../pkg/ipc/shortcuts";
+import { startUpdatesWindow } from "../release/update/entry";
+import { attachUpdatesOwner } from "../release/update/owner";
+import { isUpdatesDocument } from "../../ipc/release/updates";
+import { isCompactShell } from "../../../../src/pkg/shell-layout/geometry";
+import { parseNavigationShortcuts } from "../../../../src/pkg/ipc/shortcuts";
 import { StrictMode, useLayoutEffect, useRef } from "react";
-import { ConnectionGuide } from "./connection-guide";
+import { ConnectionGuide } from "./guide";
 import { createRoot } from "react-dom/client";
-import { Services } from "./services";
-import { WindowController } from "../../../apps/desktop/renderer/window/controller";
-import { Shell } from "../../../apps/desktop/renderer/shell/shell";
-import type { PreloadApi } from "../../../apps/desktop/renderer/contract/preload";
-import type { Appearance } from "../../../apps/desktop/renderer/contract/snapshot";
+import { Services } from "../shell/services";
+import { WindowController } from "./controller";
+import { Shell } from "../shell/shell";
+import type { PreloadApi } from "../contract/preload";
+import type { Appearance } from "../contract/snapshot";
 // Only the fixed local shell document may enter the read-only guide mode.
 function isGuideDocument(url: URL): boolean {
   return (

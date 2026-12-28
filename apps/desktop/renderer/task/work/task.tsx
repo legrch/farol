@@ -1,9 +1,9 @@
 import { useState } from "react";
-import type { Intent } from "../../../apps/desktop/renderer/contract/intent";
-import type { RendererFacade } from "../../../apps/desktop/renderer/contract/facade";
-import type { WindowSnapshot } from "../../../apps/desktop/renderer/contract/snapshot";
-import { agentOwesResult } from "../../modules/chat/contract/agent";
-import type { ProductTaskCommand } from "../../modules/chat/contract/product-task";
+import type { Intent } from "../../contract/intent";
+import type { RendererFacade } from "../../contract/facade";
+import type { WindowSnapshot } from "../../contract/snapshot";
+import { agentOwesResult } from "../../../../../src/modules/chat/contract/agent";
+import type { ProductTaskCommand } from "../../../../../src/modules/chat/contract/product-task";
 export function taskActionFeedback(label: string, result: Intent) {
   if (result.state === "pending") return `${label}: In progress…`;
   if (result.state === "unknown")

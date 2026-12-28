@@ -1,6 +1,6 @@
-import { dependencyFences } from "../../../apps/desktop/renderer/command/fences";
-import type { Intent } from "../../../apps/desktop/renderer/contract/intent";
-import type { WindowSnapshot } from "../../../apps/desktop/renderer/contract/snapshot";
+import { dependencyFences } from "../../command/fences";
+import type { Intent } from "../../contract/intent";
+import type { WindowSnapshot } from "../../contract/snapshot";
 
 // The page as it was last read, whatever else is unconfirmed.
 export function signedOutPage(snapshot: WindowSnapshot): boolean {

@@ -1,6 +1,6 @@
 // The sign-in step of Setup and Settings.
 import { engineDown } from "../../../../../src/pkg/ipc/runtime";
-import { signInPresentation } from "../../../../../src/ui/renderer/sign-in-presentation";
+import { signInPresentation } from "./presentation";
 import { retainedSetupIntents } from "../../feedback";
 import { actionFeedback } from "../../intents";
 import { Command, GateNotice, type PageProps } from "../../page";

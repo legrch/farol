@@ -1,5 +1,5 @@
 import { createContext, useContext, useSyncExternalStore } from "react";
-import type { RendererFacade } from "../../../apps/desktop/renderer/contract/facade";
+import type { RendererFacade } from "../contract/facade";
 export const Services = createContext<RendererFacade | null>(null);
 export function useRenderer() {
   const facade = useContext(Services);

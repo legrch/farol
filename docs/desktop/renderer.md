@@ -81,8 +81,8 @@ commands no single press reaches.
 
 ## Current shell implementation
 
-The production build entry is `src/ui/renderer/entry.tsx`, with one React root,
-one controller and exclusive ownership of its descendants. The old `shell.ts`
+The production build entry is `apps/desktop/renderer/window/entry.tsx`, with one
+React root, one controller and exclusive ownership of its descendants. The old `shell.ts`
 entry and its HTML/CSS were removed from the source tree. The shared geometry in
 `src/pkg/shell-layout/geometry.ts` supplies a 58px toolbar, a 62px desktop icon
 rail and a 232px default contextual sidebar (resizable from 152px to 288px).

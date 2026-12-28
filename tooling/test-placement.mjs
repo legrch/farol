@@ -8,10 +8,7 @@
 export const colocatedRoots = Object.freeze(["src", "apps/desktop"]);
 
 /** Co-located tests here need a DOM and run with vitest.renderer.config.ts. */
-export const rendererRoots = Object.freeze([
-  "src/ui/renderer",
-  "apps/desktop/renderer",
-]);
+export const rendererRoots = Object.freeze(["apps/desktop/renderer"]);
 
 // Any test-named JavaScript/TypeScript file, as tooling/check-architecture.mjs
 // names it. Only `.test.ts` and `.test.tsx` are admitted beside source.

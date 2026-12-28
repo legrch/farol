@@ -1,7 +1,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it } from "vitest";
-import type { RendererFacade } from "../../../apps/desktop/renderer/contract/facade";
+import type { RendererFacade } from "../contract/facade";
 import { Services, useRenderer } from "./services";
 
 (

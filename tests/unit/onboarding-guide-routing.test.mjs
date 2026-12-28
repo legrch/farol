@@ -92,13 +92,20 @@ it("retains the renderer shell resources in the source packaging contract", () =
   expect(BUILD_ENTRIES).toContain("shell.js");
   expect(BUILD_ENTRIES).toContain("shell.css");
   const build = fs.readFileSync("tooling/build.mjs", "utf8");
-  expect(build).toContain('entryPoints: ["src/ui/renderer/entry.tsx"]');
+  expect(build).toContain(
+    'entryPoints: ["apps/desktop/renderer/window/entry.tsx"]',
+  );
   expect(build).toContain('outfile: "_output/build/app/shell.js"');
-  expect(build).toContain('readBuildInput("src/ui/renderer/shell.html")');
+  expect(build).toContain(
+    'readBuildInput("apps/desktop/renderer/shell/shell.html")',
+  );
   expect(build).toContain(
     'fs.writeFile("_output/build/app/shell.html", bytes)',
   );
-  const html = fs.readFileSync("src/ui/renderer/shell.html", "utf8");
+  const html = fs.readFileSync(
+    "apps/desktop/renderer/shell/shell.html",
+    "utf8",
+  );
   expect(html).toContain('src="shell.js"');
   expect(html).toContain('href="shell.css"');
   const packager = fs.readFileSync("tooling/package.mjs", "utf8");
@@ -106,7 +113,12 @@ it("retains the renderer shell resources in the source packaging contract", () =
   expect(packager).toContain("path.join(appResources, entry)");
   expect(
     path.basename(
-      fileURLToPath(new URL("../src/ui/renderer/shell.html", import.meta.url)),
+      fileURLToPath(
+        new URL(
+          "../../apps/desktop/renderer/shell/shell.html",
+          import.meta.url,
+        ),
+      ),
     ),
   ).toBe("shell.html");
 });

@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  designIconPath,
-  designIconViewBox,
-} from "../../src/ui/renderer/design-icons";
+import { designIconPath, designIconViewBox } from "./icons";
 
 describe("approved Farol design glyphs", () => {
   it("uses the reference viewBox, not a twenty-four-unit reinterpretation", () => {

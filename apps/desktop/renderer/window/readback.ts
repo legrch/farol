@@ -9,7 +9,7 @@ import {
 import type {
   ConnectionStatusBootstrap,
   ConnectionStatusRead,
-} from "../../../../src/ui/renderer/connection/clock";
+} from "../computer/connection/clock";
 import type { ActivityEntry } from "../computer/activity/entry";
 import type { Intent } from "../contract/intent";
 import type { NativeRefreshResult } from "../contract/facade";

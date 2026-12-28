@@ -15,7 +15,7 @@ import {
 } from "../../src/modules/chat/contract/product-task";
 import { updateOutcomeUnresolved } from "../../src/modules/release/contract/installed";
 import { taskFailure } from "../../apps/desktop/renderer/task/work/send";
-import { taskActionFeedback } from "../../src/ui/renderer/task";
+import { taskActionFeedback } from "../../apps/desktop/renderer/task/work/task";
 import { updateResultMessage } from "../../apps/desktop/renderer/release/update/words";
 import { task } from "./fixture";
 import { mount, readySettings } from "./setup-fixture";

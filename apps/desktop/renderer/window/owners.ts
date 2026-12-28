@@ -3,7 +3,7 @@
 import type { NavigationShortcuts } from "../../../../src/pkg/ipc/shortcuts";
 import type { ProductConfigurationCommand } from "../../../../src/pkg/product-settings/contract";
 import { ConfigurationRequestOrder } from "./order";
-import { ConnectionStatusClock } from "../../../../src/ui/renderer/connection/clock";
+import { ConnectionStatusClock } from "../computer/connection/clock";
 import type { Appearance } from "../contract/snapshot";
 import type { Destination } from "../contract/destination";
 import type { PreloadApi } from "../contract/preload";

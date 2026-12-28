@@ -9,7 +9,7 @@ const read = (file: string) =>
 
 describe("the window's styles", () => {
   it.each([
-    "src/ui/renderer/shell.css",
+    "apps/desktop/renderer/shell/shell.css",
     "apps/desktop/renderer/pages/home/home.css",
     "apps/desktop/renderer/pages/setup/setup.css",
     "apps/desktop/renderer/chat/archive/archive.css",
@@ -23,7 +23,7 @@ describe("the window's styles", () => {
   });
 
   it("shapes the connection dot apart from its colour", () => {
-    const css = read("src/ui/renderer/shell.css");
+    const css = read("apps/desktop/renderer/shell/shell.css");
     expect(css).toMatch(
       /\.rail-connection\[data-connected="false"\] \.connection-dot \{[^}]*border:/u,
     );

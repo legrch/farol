@@ -1,10 +1,7 @@
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it } from "vitest";
-import {
-  designIconPath,
-  designIconViewBox,
-} from "../../../src/ui/renderer/design-icons";
+import { designIconPath, designIconViewBox } from "./kit/icons";
 import { Icon } from "./icon";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });

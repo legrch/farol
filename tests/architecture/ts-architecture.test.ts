@@ -49,7 +49,7 @@ const migrationCodes = [
 // migrated scope from the file fails this floor.
 const migratedFloor: Record<string, string[]> = {
   // Every rule blocks in every scope that has no recorded finding for it.
-  TS_LAYER_FOLDER: ["apps", "boot", "desktop", "pkg", "task", "ui"],
+  TS_LAYER_FOLDER: ["apps", "boot", "desktop", "pkg", "task"],
   TS_FOLDER_WORD: [
     "agent",
     "apps",
@@ -59,7 +59,6 @@ const migratedFloor: Record<string, string[]> = {
     "desktop",
     "release",
     "task",
-    "ui",
   ],
   TS_FILE_WORD: ["boot", "task"],
   TS_TEST_MISSING: ["boot", "task"],
@@ -73,7 +72,6 @@ const migratedFloor: Record<string, string[]> = {
     "pkg",
     "release",
     "task",
-    "ui",
   ],
   TS_BOOT_TEST: [
     "agent",
@@ -85,7 +83,6 @@ const migratedFloor: Record<string, string[]> = {
     "pkg",
     "release",
     "task",
-    "ui",
   ],
   TS_BOOT_LOGIC: [
     "agent",
@@ -97,7 +94,6 @@ const migratedFloor: Record<string, string[]> = {
     "pkg",
     "release",
     "task",
-    "ui",
   ],
   TS_APP_MODULE_INTERNAL: [
     "agent",
@@ -107,7 +103,6 @@ const migratedFloor: Record<string, string[]> = {
     "pkg",
     "release",
     "task",
-    "ui",
   ],
   TS_RENDERER_IMPORT: [
     "agent",
@@ -117,7 +112,6 @@ const migratedFloor: Record<string, string[]> = {
     "pkg",
     "release",
     "task",
-    "ui",
   ],
 };
 
@@ -522,6 +516,7 @@ describe("ADR-0002 TypeScript enforcement switch", () => {
 
   const importer = "apps/desktop/chat/retired.ts";
   const target = "apps/desktop/renderer/replies.ts";
+  const second = "apps/desktop/renderer/kit/window.ts";
   const rendererFinding = {
     code: "TS_RENDERER_IMPORT",
     file: importer,
@@ -529,22 +524,22 @@ describe("ADR-0002 TypeScript enforcement switch", () => {
   };
   const shared = {
     [target]: "export type Reply = string;\n",
-    "src/ui/window.ts": "export type Window = string;\n",
+    [second]: "export type Window = string;\n",
   };
 
   it("refuses a new import of the renderer, type imports included", () => {
     const result = check({
       ...shared,
       [importer]:
-        'import type { Reply } from "../renderer/replies";\nexport type Retired = Reply | import("../../../src/ui/window").Window;\n',
-      "src/ui/renderer/view.ts":
-        'export type { Reply } from "../../../apps/desktop/renderer/replies";\n',
+        'import type { Reply } from "../renderer/replies";\nexport type Retired = Reply | import("../renderer/kit/window").Window;\n',
+      "apps/desktop/renderer/kit/view.ts":
+        'export type { Reply } from "../replies";\n',
       [enforcementFile]: enforcement(),
     });
     expect(
       result.report.violations.filter(({ code }) => code === "TS_REPORT_NEW"),
     ).toEqual(
-      [target, "src/ui/window.ts"].map((file) => ({
+      [second, target].map((file) => ({
         code: "TS_REPORT_NEW",
         file: importer,
         detail: `TS_RENDERER_IMPORT Imports the renderer: ${file}: not in the baseline; fix it (adding a row needs reviewed --write-baseline --admit-new)`,

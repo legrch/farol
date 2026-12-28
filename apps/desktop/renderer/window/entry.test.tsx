@@ -9,10 +9,10 @@ const mocks = vi.hoisted(() => ({
     throw new Error("GUIDE_TOUCHED_SHELL");
   }),
 }));
-vi.mock("../../apps/desktop/renderer/window/controller", () => ({
+vi.mock("./controller", () => ({
   WindowController: mocks.controller,
 }));
-vi.mock("../../apps/desktop/renderer/shell/shell", () => ({
+vi.mock("../shell/shell", () => ({
   Shell: mocks.shell,
 }));
 
@@ -48,7 +48,7 @@ async function enter(url: string) {
   );
   document.body.innerHTML = '<div id="root"></div>';
   await act(async () => {
-    await import("../../src/ui/renderer/entry");
+    await import("./entry");
   });
   return { bridge, storage, writes };
 }

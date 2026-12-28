@@ -110,7 +110,7 @@ export async function buildLinuxApp(root = repository) {
   await bundle({
     ...common,
     define: { "process.env.NODE_ENV": '"production"' },
-    entryPoints: ["src/ui/renderer/entry.tsx"],
+    entryPoints: ["apps/desktop/renderer/window/entry.tsx"],
     format: "iife",
     jsx: "automatic",
     outfile: at("shell.js"),
@@ -125,7 +125,7 @@ export async function buildLinuxApp(root = repository) {
 
   for (const [from, name] of [
     ["resources/native/runtime.cjs", "runtime.cjs"],
-    ["src/ui/renderer/shell.html", "shell.html"],
+    ["apps/desktop/renderer/shell/shell.html", "shell.html"],
     ["resources.json", "resource-manifest.json"],
     ...GEIST_RESOURCES.map((resource) => [resource.source, resource.output]),
     ...BRAND_RESOURCES.map((resource) => [
@@ -140,7 +140,7 @@ export async function buildLinuxApp(root = repository) {
       (
         await Promise.all(
           [
-            "src/ui/renderer/shell.css",
+            "apps/desktop/renderer/shell/shell.css",
             "apps/desktop/renderer/pages/home/home.css",
             "apps/desktop/renderer/pages/setup/setup.css",
             "apps/desktop/renderer/chat/archive/archive.css",

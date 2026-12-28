@@ -5,7 +5,7 @@ it.each([
   [
     "shell",
     "apps/desktop/renderer/shell/toolbar.tsx",
-    "src/ui/renderer/shell.css",
+    "apps/desktop/renderer/shell/shell.css",
   ],
 ])(
   "%s declares a title drag region with interactive controls excluded",

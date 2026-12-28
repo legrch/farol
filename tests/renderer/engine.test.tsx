@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { commandAllowed } from "../../apps/desktop/renderer/command/allowed";
 import { WindowController } from "../../apps/desktop/renderer/window/controller";
 import { restartedLineMs } from "../../apps/desktop/renderer/shell/engine";
-import { Services } from "../../src/ui/renderer/services";
+import { Services } from "../../apps/desktop/renderer/shell/services";
 import { Shell } from "../../apps/desktop/renderer/shell/shell";
 import type { EngineState } from "../../src/pkg/ipc/runtime";
 import { bootstrap, deferred, fixture, task } from "./fixture";
