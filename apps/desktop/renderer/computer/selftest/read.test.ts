@@ -44,7 +44,11 @@ it("reads the record once, each operation in it once", async () => {
 });
 
 it.each([
-  ["another kind", { ok: true, kind: "start", observation: {} }, undefined],
+  [
+    "another kind",
+    { ok: true, kind: "start", observation: { selection, state: "unknown" } },
+    undefined,
+  ],
   ["a refusal", { ok: false, code: "SELF_TEST_UNAVAILABLE" }, undefined],
   [
     "another workspace's marker",

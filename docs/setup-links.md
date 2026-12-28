@@ -81,12 +81,12 @@ The inventory below covers every deleted component file reported by
 All four components and their original component tests are restored from
 `6ca65fec`; the same inventory against the corrected HEAD is empty.
 
-| Deleted component at `642d4543`                                 | Disposition                                                                       | Where it is mounted (sheet without an opener)            |
-| --------------------------------------------------------------- | --------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| `apps/desktop/renderer/chat/direct/direct.tsx` (`ChatDirect`)   | Restored, including account confirmation and unknown-send fences                  | Chat conversations: new conversation                     |
-| `apps/desktop/renderer/chat/readonly/page.tsx` (`ChatReadonly`) | Restored, including verified read-only workspace scope and exact-operation fences | Chat conversations: file preview and active conversation |
-| `src/ui/renderer/chat-history.tsx` (`ChatHistory`)              | Restored, including explicit local reads and context/epoch checks                 | Chat conversations: Saved Chat answers                   |
-| `src/ui/renderer/retired-replies.tsx` (`RetiredReplies`)        | Restored with its tests to preserve the related recovery reader                   | Chat conversations: Stored replies                       |
+| Deleted component at `642d4543`                          | Disposition                                                                       | Where it is mounted (sheet without an opener)            |
+| -------------------------------------------------------- | --------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| `src/ui/renderer/chat-direct.tsx` (`ChatDirect`)         | Restored, including account confirmation and unknown-send fences                  | Chat conversations: new conversation                     |
+| `src/ui/renderer/chat-readonly.tsx` (`ChatReadonly`)     | Restored, including verified read-only workspace scope and exact-operation fences | Chat conversations: file preview and active conversation |
+| `src/ui/renderer/chat-history.tsx` (`ChatHistory`)       | Restored, including explicit local reads and context/epoch checks                 | Chat conversations: Saved Chat answers                   |
+| `src/ui/renderer/retired-replies.tsx` (`RetiredReplies`) | Restored with its tests to preserve the related recovery reader                   | Chat conversations: Stored replies                       |
 
 The intentionally removed inline Settings surfaces are outside that deleted-file
 list: Setup duplicates now live in Setup, diagnostic action readback lives in
