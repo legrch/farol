@@ -11,6 +11,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	domainread "github.com/legrch/farol/apps/engine/modules/chat/domain/read"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
+	domainturn "github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	computer "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/intent"
 	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 )
@@ -83,7 +84,7 @@ func calls(p *Peer) map[string]func() error {
 		},
 		"promote": func() error {
 			got, busy, err := p.Promote(ctx, "d", receipt, capture, "prompt")
-			if err == nil && (busy || got != domainread.Turn{HandleID: "handle", Binding: domainread.Binding{TaskID: "t", TaskEpoch: 1}}) {
+			if err == nil && (busy || got != domainread.Turn{HandleID: "handle", Binding: domainturn.TurnBinding{TaskID: "t", TaskEpoch: 1}}) {
 				return errors.New("crossed turn")
 			}
 			return err
