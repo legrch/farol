@@ -83,3 +83,17 @@ func TestCloseAnswersSuccessOnceAndRefusesAbsentLifetimes(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestRetireClosesOnlyAPresentLifetime(t *testing.T) {
+	ctx := context.Background()
+	if err := Retire(ctx, false, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := Retire(ctx, true, nil); err != task.ErrUnavailable {
+		t.Fatal(err)
+	}
+	f := newFixture(t)
+	if err := Retire(ctx, true, f.service); err != nil || strings.Join(f.events, " ") != "journal" {
+		t.Fatal(err, f.events)
+	}
+}

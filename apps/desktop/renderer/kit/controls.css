@@ -4,10 +4,6 @@
   font-size: 0.75rem;
   padding: 0;
 }
-.empty {
-  color: var(--muted);
-  padding: 26px 0;
-}
 .setting-row {
   display: flex;
   justify-content: space-between;

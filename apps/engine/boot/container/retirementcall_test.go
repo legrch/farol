@@ -8,13 +8,13 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/command/launch"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
-	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
+	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 )
 
 // NativeLaunch is the trusted launch these fixtures hand to composition.
-type NativeLaunch = launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Config]
+type NativeLaunch = launchcommand.Launch[*tasklaunch.Read, *shellinfra.Config]
 
 // Shared wire invocation for CPU and native retirement tests. Native fixtures
 // retain their Darwin build constraints and explicit native-lane admission.

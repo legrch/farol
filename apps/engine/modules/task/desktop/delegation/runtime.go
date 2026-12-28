@@ -2,7 +2,6 @@ package delegation
 
 import (
 	"context"
-	"errors"
 	"reflect"
 	"time"
 
@@ -12,36 +11,13 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	tasksvc "github.com/legrch/farol/apps/engine/modules/task/app/services/task"
 	admissionct "github.com/legrch/farol/apps/engine/modules/task/contracts/admission"
 	controlct "github.com/legrch/farol/apps/engine/modules/task/contracts/control"
 	observationct "github.com/legrch/farol/apps/engine/modules/task/contracts/observation"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
-
-// Refused says that a composition failure is a plain refusal, so that nothing of
-// it is left in doubt. Whoever composes over this package asks it by that name
-// without importing it.
-func (e *Failure) Refused() bool { return e.Code != "TASK_RUNTIME_OUTCOME_UNKNOWN" }
-
-// RuntimeFailure is the composition refusal of a Task error.
-func RuntimeFailure(err error) error {
-	code := "TASK_RUNTIME_UNAVAILABLE"
-	switch {
-	case errors.Is(err, task.ErrInvalid):
-		code = "TASK_RUNTIME_INPUT_INVALID"
-	case errors.Is(err, task.ErrIdentity):
-		code = "TASK_RUNTIME_IDENTITY_MISMATCH"
-	case errors.Is(err, task.ErrUnknown):
-		code = "TASK_RUNTIME_OUTCOME_UNKNOWN"
-	case errors.Is(err, task.ErrUnsupported):
-		code = "TASK_RUNTIME_CAPABILITY_UNAVAILABLE"
-	}
-	return &Failure{code}
-}
-
-// Refuse is the composition refusal of a public code.
-func Refuse(code string) error { return &Failure{code} }
 
 // Chosen keeps the port composition chose, a typed nil included, and builds the
 // default only when none was given: an invalid port is not a request for
@@ -74,13 +50,13 @@ func admissionScope(b task.CurrentBinding) task.AdmissionBinding {
 // authority, before any provider is built.
 func CheckRuntime(route repo.SelectedJournal, selected task.Binding, authority peer.Authority) error {
 	if Missing(route) {
-		return &Failure{"TASK_RUNTIME_OWNER_UNAVAILABLE"}
+		return &Failure{Code: "TASK_RUNTIME_OWNER_UNAVAILABLE"}
 	}
 	if !admissionScope(route.Selection()).Valid() || !selected.Valid() {
-		return &Failure{"TASK_RUNTIME_INPUT_INVALID"}
+		return &Failure{Code: "TASK_RUNTIME_INPUT_INVALID"}
 	}
 	if Missing(authority) {
-		return &Failure{"TASK_RUNTIME_AUTHORITY_UNAVAILABLE"}
+		return &Failure{Code: "TASK_RUNTIME_AUTHORITY_UNAVAILABLE"}
 	}
 	return nil
 }
@@ -89,7 +65,7 @@ func CheckRuntime(route repo.SelectedJournal, selected task.Binding, authority p
 // admission scope.
 func CheckSelection(route repo.SelectedJournal, selected, invocation task.Binding, scope task.AdmissionBinding) error {
 	if invocation != selected || scope != admissionScope(route.Selection()) {
-		return &Failure{"TASK_RUNTIME_IDENTITY_MISMATCH"}
+		return &Failure{Code: "TASK_RUNTIME_IDENTITY_MISMATCH"}
 	}
 	return nil
 }
@@ -98,7 +74,7 @@ func CheckSelection(route repo.SelectedJournal, selected, invocation task.Bindin
 func CheckHost(prerequisites ...any) error {
 	for _, v := range prerequisites {
 		if Missing(v) {
-			return &Failure{"TASK_RUNTIME_CLAUDE_HOST_UNAVAILABLE"}
+			return &Failure{Code: "TASK_RUNTIME_CLAUDE_HOST_UNAVAILABLE"}
 		}
 	}
 	return nil
@@ -133,7 +109,7 @@ func (h Host[S, R]) Provider(selected S, operation string, route repo.SelectedJo
 	}
 	provider, err := h.Compose(selected, operation, reservations)
 	if err != nil {
-		return nil, RuntimeFailure(err)
+		return nil, profilesvc.RuntimeFailure(err)
 	}
 	return provider, nil
 }
@@ -191,7 +167,7 @@ func selectedProvider(in Inputs) (client.Provider, error) {
 	switch in.Binding.Provider {
 	case task.Codex:
 		if Missing(in.Codex) {
-			return nil, &Failure{"TASK_RUNTIME_CODEX_ADAPTER_UNAVAILABLE"}
+			return nil, &Failure{Code: "TASK_RUNTIME_CODEX_ADAPTER_UNAVAILABLE"}
 		}
 		// The concrete Client keeps its ObservedProvider implementation and
 		// owning lifetime. Root closes it; this per-turn facade does not.
@@ -199,35 +175,35 @@ func selectedProvider(in Inputs) (client.Provider, error) {
 	case task.Claude:
 		return claudeProvider(in)
 	default:
-		return nil, &Failure{"TASK_RUNTIME_INPUT_INVALID"}
+		return nil, &Failure{Code: "TASK_RUNTIME_INPUT_INVALID"}
 	}
 }
 
 func claudeProvider(in Inputs) (client.Provider, error) {
 	if Missing(in.Claude) {
-		return nil, &Failure{"TASK_RUNTIME_CLAUDE_SELECTION_UNAVAILABLE"}
+		return nil, &Failure{Code: "TASK_RUNTIME_CLAUDE_SELECTION_UNAVAILABLE"}
 	}
 	selected, scope := in.Claude.Selected()
 	if err := CheckSelection(in.Route, in.Binding, selected, scope); err != nil {
 		return nil, err
 	}
 	if err := in.Claude.Check(); err != nil {
-		return nil, RuntimeFailure(err)
+		return nil, profilesvc.RuntimeFailure(err)
 	}
 	native, contract := in.Claude.Held()
 	if !Missing(native) {
 		return in.Claude.Native(in.Route)
 	}
 	if Missing(contract) {
-		return nil, &Failure{"TASK_RUNTIME_COMPUTER_PROCESS_UNAVAILABLE"}
+		return nil, &Failure{Code: "TASK_RUNTIME_COMPUTER_PROCESS_UNAVAILABLE"}
 	}
 	if err := in.Claude.Preselect(); err != nil {
-		return nil, RuntimeFailure(err)
+		return nil, profilesvc.RuntimeFailure(err)
 	}
 	// A preselected contract cannot supply the missing deferred native
 	// composition or its qualification. Neither authority nor a Host is
 	// inferred from a Prepare echo.
-	return nil, &Failure{"TASK_RUNTIME_CLAUDE_HOST_UNAVAILABLE"}
+	return nil, &Failure{Code: "TASK_RUNTIME_CLAUDE_HOST_UNAVAILABLE"}
 }
 
 // Composition is what trusted composition chose to build one turn's runtime.
@@ -259,7 +235,7 @@ func Compose(in Composition) (*Runtime, error) {
 		return nil, err
 	}
 	if Missing(in.Provider) {
-		return nil, &Failure{"TASK_RUNTIME_PROVIDER_UNAVAILABLE"}
+		return nil, &Failure{Code: "TASK_RUNTIME_PROVIDER_UNAVAILABLE"}
 	}
 	delivery := in.Delivery
 	if Missing(delivery) {
@@ -268,19 +244,19 @@ func Compose(in Composition) (*Runtime, error) {
 	providers := map[task.Provider]client.Provider{in.Binding.Provider: budget.New(time.Now, context.WithDeadline).Provider(in.Provider)}
 	service, err := tasksvc.NewOwned(in.Route, binding.New(in.Binding, in.Authority), providers, delivery, in.Fingerprint, in.Progress)
 	if err != nil {
-		return nil, RuntimeFailure(err)
+		return nil, profilesvc.RuntimeFailure(err)
 	}
 	controller, err := admissioncap.New(in.Route, in.Route.Selection())
 	if err != nil {
-		return nil, RuntimeFailure(err)
+		return nil, profilesvc.RuntimeFailure(err)
 	}
 	control, err := controlct.New(service)
 	if err != nil {
-		return nil, RuntimeFailure(err)
+		return nil, profilesvc.RuntimeFailure(err)
 	}
 	observation, err := observationct.New(service)
 	if err != nil {
-		return nil, RuntimeFailure(err)
+		return nil, profilesvc.RuntimeFailure(err)
 	}
 	return &Runtime{service: service, control: control, observation: observation, admission: admissionct.New(controller)}, nil
 }

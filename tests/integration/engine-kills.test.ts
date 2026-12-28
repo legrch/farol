@@ -10,7 +10,7 @@ import { afterAll, beforeAll, expect, it, vi } from "vitest";
 
 import { ConnectorMutationBridge } from "../../apps/desktop/mcp/engine/change";
 import { ConnectorProcessBridge } from "../../apps/desktop/mcp/engine/process";
-import { UpdateDriver } from "../../apps/desktop/bridge/update";
+import { UpdateDriver } from "../../apps/desktop/update/driver/driver";
 import { mappedOperationOutcome } from "../../apps/desktop/ipc/operations/outcomes";
 import type { InstalledUpdaterPorts } from "../../src/modules/release/contract/updater";
 import {

@@ -472,7 +472,7 @@ not drained.
 
 ### Driver
 
-`apps/desktop/bridge/update.ts` is the client of those methods. It offers the
+`apps/desktop/update/driver/driver.ts` is the client of those methods. It offers the
 public methods of `InstalledUpdater` and performs the effects through the same
 ports, declared in `contract/updater.ts` and held equal to the ones of
 `app/installed.ts` by a type test while both exist.

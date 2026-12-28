@@ -47,6 +47,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/contracts/thread"
 	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	taskchild "github.com/legrch/farol/apps/engine/modules/task/infra/child"
 	claude "github.com/legrch/farol/apps/engine/modules/task/infra/clients/claude"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/filesystem"
@@ -54,6 +55,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/signature"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/id"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/intent"
+	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/lease"
 	parentpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peer/parent"
 	processpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peer/process"
@@ -64,6 +66,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/infra/scratch"
 	settingsnative "github.com/legrch/farol/apps/engine/modules/task/infra/settings"
 	workflowrt "github.com/legrch/farol/apps/engine/modules/task/infra/workflow"
+	selectionrpc "github.com/legrch/farol/apps/engine/modules/task/rpc/selection"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/assembly"
 	"github.com/legrch/farol/pkg/clock"
@@ -95,28 +98,25 @@ func taskReaders() (documentpeer.Tasks, documentpeer.Models) {
 }
 
 // selectedRead is the launcher's read of one host over a published reader.
-func selectedRead(hostID string, reader thread.Reader) *delegation.HostRead {
-	return &delegation.HostRead{HostID: hostID, Reader: codexclient.SelectedPort(reader)}
+func selectedRead(hostID string, reader thread.Reader) *selection.HostRead {
+	return &selection.HostRead{HostID: hostID, Reader: codexclient.SelectedPort(reader)}
 }
 
 // codexMethods is the selected Codex read of one connector slot, sealed to the
 // current publication under the slot owner's gate; each socket operation takes
-// its own read lease of the slot. handoff is nil where no launch composed one.
-func codexMethods(lifetime context.Context, root *publication.Service, read *delegation.HostRead, handoff *handoffsvc.Run, slot *connectordesktop.Slot) (map[string]envelope.Method, *connectordomain.CodexRead, error) {
+// its own read lease of the slot. The handoff is served beside it; handoff is nil
+// where no launch composed one.
+func codexMethods(lifetime context.Context, root *publication.Service, read *selection.HostRead, handoff *handoffsvc.Run, slot *connectordesktop.Slot) (map[string]envelope.Method, *connectordomain.CodexRead, error) {
 	parts := slot.Attachment()
-	methods, selected := read.Methods(lifetime, codexclient.PublishedOwner(connectorsvc.Lent{Owner: parts.Owner}.WithPublication, func() (*codexclient.AuthoritySnapshot, controlct.Reference, error) {
+	sealed := read.Open(lifetime, selection.SlotDependencies{WithDeadline: context.WithDeadline, Lease: parts.Route.LendRead, Owner: codexclient.PublishedOwner(connectorsvc.Lent{Owner: parts.Owner}.WithPublication, func() (*codexclient.AuthoritySnapshot, controlct.Reference, error) {
 		held, err := root.Held(context.Background(), publication.HeldQuery{State: true, Known: true})
 		if err != nil {
 			held = &publication.HeldResult{}
 		}
 		return publicationpeer.Named(held.Known.Carried())
-	}), parts.Route.LendRead)
-	served, err := handoffMethods(handoff, parts)
-	if err != nil {
-		return nil, nil, err
-	}
-	joined, err := envelope.Merge(methods, served)
-	return joined, connectorinfra.SelectedRead(selected), err
+	})})
+	methods, err := invocation.Open(bind.Selection(sealed), handoffGroup(handoff, parts))
+	return methods, connectorinfra.SelectedRead(selectionrpc.Selection(sealed)), err
 }
 
 // NewTaskRuntime composes one turn's runtime over the provider its binding
@@ -155,7 +155,7 @@ func NewClaudeHost(issuer *execution.Service, preparer processsvc.InvocationPrep
 // TaskReservation is the durable launch reservation of the selected route.
 func TaskReservation(route repo.SelectedReservation) (processsvc.Reservation, error) {
 	selected, err := reservationct.New(route)
-	published, err := reservationpeer.New(selected, err, delegation.Refuse)
+	published, err := reservationpeer.New(selected, err, profilesvc.Refuse)
 	if err != nil {
 		return nil, err
 	}
@@ -176,7 +176,7 @@ type TaskProfile struct {
 // It never creates a missing profile child or restores active admissions.
 // Physical storage qualification/exclusive old-writer handoff are separate gates.
 func OpenTaskProfile(qualified *profile.Qualified, peer wire.Context, owner string, chat *ChatIngress, clients *codexclient.ProfileClients) (*TaskProfile, error) {
-	journal, err := delegation.OpenChild(delegation.Bound(peer, owner, chat), peer.ProfileId, qualified, taskrepo.OpenSelected)
+	journal, err := taskchild.Open(bound(peer, owner, chat), peer.ProfileId, qualified, taskrepo.OpenSelected, taskchild.Refusals{Refuse: profilesvc.Refuse, Classify: profilesvc.RuntimeFailure})
 	if err != nil {
 		return nil, err
 	}
@@ -195,9 +195,15 @@ func TaskLifetime(peer wire.Context, owner string, chat *ChatIngress, journal *t
 		return parentpeer.Turn{Binding: h.Binding, Admission: h.Conversation.Admission}, nil
 	})
 	return profilesvc.New(profilesvc.Dependencies{OwnerID: owner, ProfileID: peer.ProfileId, BackendGeneration: peer.BackendGeneration,
-		Bound:   func() bool { return delegation.Bound(peer, owner, chat) },
+		Bound:   func() bool { return bound(peer, owner, chat) },
 		Journal: journal, Clients: clients, Chats: chats, Gate: gate, Closed: closed,
-		Missing: delegation.Missing, Refuse: delegation.Refuse, Classify: delegation.RuntimeFailure})
+		Missing: taskchild.Missing, Refuse: profilesvc.Refuse, Classify: profilesvc.RuntimeFailure})
+}
+
+// bound reports that peer, owner and chat still name one backend.
+func bound(peer wire.Context, owner string, chat *ChatIngress) bool {
+	return profilesvc.Bound(peer, owner, chat, profilesvc.Judges[wire.Context]{Owner: envelope.ValidID, Missing: taskchild.Missing,
+		Peer: func(peer wire.Context) error { return envelope.ValidateValue("Context", peer) }})
 }
 
 // NewTaskProfile serves one lifetime with the Chat and the journal it was built
@@ -215,7 +221,7 @@ func (p *TaskProfile) SelectCodex(ctx context.Context, turn capability.ProfileTu
 }
 
 func (p *TaskProfile) service() *profilesvc.Service {
-	return delegation.Held(p, func(p *TaskProfile) *profilesvc.Service { return p.lifetime })
+	return profilesvc.Held(p, func(p *TaskProfile) *profilesvc.Service { return p.lifetime })
 }
 
 // Available lets the delegation surface refuse a closed profile.
@@ -226,7 +232,7 @@ func (p *TaskProfile) Available(ctx context.Context) error {
 
 // Close retires the Task lifetime; the outer profile owner stays open.
 func (p *TaskProfile) Close(ctx context.Context) error {
-	return delegation.Retire(ctx, p != nil, p.service())
+	return profilesvc.Retire(ctx, p != nil, p.service())
 }
 
 // NewWorkflow captures a workflow over turns this profile already selected. No
@@ -290,7 +296,7 @@ type taskArea struct {
 	lifetime context.Context
 	owned    *owners
 	// read is the launch's selection; only a launch that made one asks for it.
-	read delegation.ReadLaunch
+	read tasklaunch.Read
 
 	codex  assembly.Once[taskCodex]
 	shared assembly.Once[*profilesvc.Shared[*TaskProfile]]
@@ -306,7 +312,7 @@ func SelectedCodex(hostID string) (codexclient.ProfileRead, *codexclient.Native)
 
 // compose wires the selected read of a launch and, where it turned it on, the
 // handoff beside it, over one lifetime.
-func (a *taskArea) compose(r *nativeRuntime, read delegation.ReadLaunch) {
+func (a *taskArea) compose(r *nativeRuntime, read tasklaunch.Read) {
 	a.read = read
 	r.codexRead = a.codexRead()
 	r.ingress.codexRead = selectedRead(read.HostID, thread.ReaderFunc(r.ReadSelectedCodex))
@@ -314,14 +320,14 @@ func (a *taskArea) compose(r *nativeRuntime, read delegation.ReadLaunch) {
 	r.ingress.handoff = r.handoff
 	// Only a launch that may control tasks publishes the proofs that offer it.
 	// Without that the owner may still have to stop a task an earlier one made.
-	r.measures(read.Handoff.Control, delegation.Owed(a.owned.profile, taskrepo.Unfinished))
+	r.measures(read.Handoff.Control, taskchild.Owed(a.owned.profile, taskrepo.Unfinished))
 }
 
 // handedOff looks for an unfinished task of the handoff in the journal, also in a
 // launch that turned none on: an earlier one may have left it. Whether this one
 // did is known once the start composed it, so it is asked with every look.
 func (r *nativeRuntime) handedOff() func() string {
-	return delegation.HandedOff(r.profile, taskrepo.HandedOff, func() bool { return r.handoff.Serves() })
+	return taskchild.Remaining(r.profile, taskrepo.HandedOff, func() bool { return r.handoff.Serves() }, &r.handedOffSeen)
 }
 
 func (a *taskArea) codexOf() taskCodex {
@@ -380,5 +386,5 @@ func NewCodexRead(ctx context.Context, directory store.SelectedDirectory, profil
 // Only the explicitly selected, admitted connector registers the read method.
 // The ordinary host-pipe registry and real launcher do not activate this source.
 func (r *nativeRuntime) ReadSelectedCodex(ctx context.Context, request thread.Request) (*thread.Response, error) {
-	return delegation.Current(r, func(r *nativeRuntime) (bool, *selection.Service) { return r.lifetime.Closed(), r.codexRead }).Read(ctx, request)
+	return thread.New(selection.Current(r, func(r *nativeRuntime) (bool, *selection.Service) { return r.lifetime.Closed(), r.codexRead })).Read(ctx, request)
 }

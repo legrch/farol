@@ -152,17 +152,6 @@
     gap: 10px;
   }
 }
-.delivery-notice {
-  position: absolute;
-  bottom: 12px;
-  left: 78px;
-  right: 16px;
-  z-index: 2;
-  padding: 12px;
-  border: 1px solid var(--line);
-  background: var(--sheet);
-  border-radius: 8px;
-}
 .toolbar-title h1:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 3px;

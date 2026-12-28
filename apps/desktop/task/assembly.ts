@@ -1,7 +1,5 @@
-import {
-  ChatGptRoute,
-  type ChatGptRouteOptions,
-} from "../../../src/apps/desktop/chatgpt/route";
+import { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
+import type { ChatGptRouteOptions } from "../../../src/apps/desktop/chatgpt/options";
 import { TaskMutationGate } from "./gate";
 import {
   ProductTaskCommandResultSchema,

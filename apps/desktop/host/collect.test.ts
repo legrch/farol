@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { InstalledUpdaterPorts } from "../../../src/modules/release/contract/updater";
 import { UpdateChannel } from "../bridge/channel";
-import { UpdateDriver } from "../bridge/update";
+import { UpdateDriver } from "../update/driver/driver";
 import type { Outcome } from "../bridge/wire";
 import { createConnectorStops } from "../connector/stops";
 import type { CollectPorts } from "./collect";
