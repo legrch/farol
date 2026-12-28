@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { OperationsSnapshotSchema } from "../../../apps/desktop/renderer/operations-contract";
-import { journalReader } from "./journal";
+import { OperationsSnapshotSchema } from "../../operations-contract";
+import { journalReader, list } from "./list";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -197,4 +197,53 @@ it("asks for everything when the delta builds on rows it does not hold", () => {
   journal.read(sent(reply(full, { revision: "r.1" })));
   expect(journal.read(rowless("r.3", { ...delta, since: "r.2" }))).toBeNull();
   expect(journal.known()).toBe("");
+});
+
+it("reads one at a time, and nothing once the window is closed", async () => {
+  let closed = false;
+  let answer = (_: unknown) => {};
+  const operations = vi.fn(
+    () => new Promise<unknown>((resolve) => (answer = resolve)),
+  );
+  const publish = vi.fn();
+  const read = list({ operations }, () => closed, publish);
+  const first = read();
+  await read();
+  expect(operations).toHaveBeenCalledTimes(1);
+  closed = true;
+  answer(reply([entry(1)]));
+  await first;
+  await read();
+  expect(operations).toHaveBeenCalledTimes(1);
+  expect(publish).not.toHaveBeenCalled();
+});
+
+it("says nothing of a read that fails once the window is closed", async () => {
+  let closed = false;
+  let fail = (_: Error) => {};
+  const publish = vi.fn();
+  const read = list(
+    { operations: () => new Promise((_, reject) => (fail = reject)) },
+    () => closed,
+    publish,
+  );
+  const pending = read();
+  closed = true;
+  fail(new Error("gone"));
+  await pending;
+  expect(publish).not.toHaveBeenCalled();
+});
+
+it("says once that reads fail, and nothing where there is no log", async () => {
+  const publish = vi.fn();
+  const read = list(
+    { operations: () => Promise.reject(new Error("gone")) },
+    () => false,
+    publish,
+  );
+  await read();
+  await read();
+  expect(publish).toHaveBeenCalledTimes(1);
+  await list({}, () => false, publish)();
+  expect(publish).toHaveBeenCalledTimes(1);
 });

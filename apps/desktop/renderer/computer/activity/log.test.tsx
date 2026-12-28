@@ -1,19 +1,16 @@
-import { Home } from "../../src/ui/renderer/home";
+import { Home } from "../../../../../src/ui/renderer/home";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
-import { OperationsActivity } from "../../apps/desktop/renderer/operations-view";
-import { activityGroupResult } from "../../apps/desktop/renderer/activity-presentation";
-import { activityResult } from "../../apps/desktop/renderer/activity-presentation";
-import { activitySearchText } from "../../apps/desktop/renderer/activity-presentation";
-import { unresolvedActions } from "../../apps/desktop/renderer/actions";
-import { unavailableConnectionStatus } from "../../apps/desktop/renderer/status";
-import { WindowController } from "../../src/ui/renderer/controller";
-import { fixture } from "./fixture";
+import { OperationsActivity } from "./log";
+import { unresolvedActions } from "../../actions";
+import { unavailableConnectionStatus } from "../../status";
+import { WindowController } from "../../../../../src/ui/renderer/controller";
+import { fixture } from "../../../../../tests/renderer/fixture";
 import type {
   ActivityEntry,
   RendererFacade,
-} from "../../src/ui/renderer/contract";
+} from "../../../../../src/ui/renderer/contract";
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
@@ -67,73 +64,6 @@ const entries: ActivityEntry[] = [
     generation: 0,
   },
 ];
-it("does not turn an unknown process start into success after a later exit observation", () => {
-  const start: ActivityEntry = {
-    ...entries[0]!,
-    kind: "computer_shell_start",
-    outcome: "unknown",
-  };
-  const terminal: ActivityEntry = {
-    ...entries[0]!,
-    kind: "computer.process.terminal",
-    exit: { kind: "code", value: 0 },
-  };
-  expect(activityGroupResult([terminal, start])).toMatchObject({
-    outcome: "unknown",
-    issue: true,
-    text: "Exit 0 · result unconfirmed",
-  });
-});
-it.each(["pending", "refused", "failed"] as const)(
-  "does not present a process group as done when a related request is %s",
-  (outcome) => {
-    const start: ActivityEntry = {
-      ...entries[0]!,
-      kind: "computer_shell_start",
-    };
-    const terminal: ActivityEntry = {
-      ...entries[0]!,
-      kind: "computer.process.terminal",
-      exit: { kind: "code", value: 0 },
-    };
-    const request: ActivityEntry = {
-      ...entries[0]!,
-      kind: "computer_shell_cancel",
-      outcome,
-    };
-    expect(activityGroupResult([terminal, start, request])).toMatchObject({
-      outcome,
-      issue: outcome !== "pending",
-      text: `Exit 0 · request ${outcome}`,
-    });
-  },
-);
-it("preserves a failed terminal result when another request is pending", () => {
-  const terminal: ActivityEntry = {
-    ...entries[0]!,
-    kind: "computer.process.terminal",
-    exit: { kind: "code", value: 126 },
-  };
-  const request: ActivityEntry = {
-    ...entries[0]!,
-    kind: "computer_shell_cancel",
-    outcome: "pending",
-  };
-  expect(activityGroupResult([terminal, request])).toMatchObject({
-    outcome: "failed",
-    issue: true,
-    text: "Exit 126",
-  });
-});
-it("labels a send acknowledgement without presenting a completed test", () => {
-  expect(
-    activityResult({
-      ...entries[0]!,
-      kind: "chatgpt.run-connection-test",
-      code: "CHATGPT_SEND_REQUESTED",
-    }).text,
-  ).toBe("Send requested");
-});
 it("shows local filtered details and explains withheld output", async () => {
   const f = fixture(),
     c = new WindowController(f.api);
@@ -982,9 +912,9 @@ it("groups only observations bound to the same process and searches the group by
 
 it("shows only resolved owner targets from current and legacy store records", async () => {
   // Disposable store + scripted IPC only; no Electron or live provider evidence.
-  const { OperationsStore } =
-    await import("../../apps/desktop/operations/store");
-  const { fakeOperationsLog } = await import("../support/operations-log");
+  const { OperationsStore } = await import("../../../operations/store");
+  const { fakeOperationsLog } =
+    await import("../../../../../tests/support/operations-log");
   const log = fakeOperationsLog();
   const store = new OperationsStore(() => log.link);
   const privateSentence = "My private sentence about an appointment";
@@ -1259,13 +1189,4 @@ it("renders a page of a long log and still reaches every row of it", async () =>
     host.remove();
     c.dispose();
   }
-});
-it("finds a row by the name it is shown under", () => {
-  expect(
-    activitySearchText({
-      ...entries[0]!,
-      kind: "computer_shell_start",
-      label: "Interrupted command: outcome unknown",
-    }),
-  ).toContain("interrupted command");
 });

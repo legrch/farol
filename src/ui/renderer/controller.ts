@@ -18,8 +18,11 @@ import { ConversationDraftStore } from "./conversation-draft";
 import { z } from "zod";
 import { type ChatHistoryContext } from "../../pkg/ipc/history";
 import { adoptReadConversation } from "./read-conversation-state";
-import { appendActivity, eventEntry } from "./activity";
-import { journalReader } from "./journal";
+import {
+  appendActivity,
+  eventEntry,
+} from "../../../apps/desktop/renderer/computer/activity/events";
+import { list as activityList } from "../../../apps/desktop/renderer/computer/activity/list";
 import { setupCompletionKey, setupCompletionProof } from "./completion";
 import { readSuperseded, readUnavailable, sameOrBothAbsent } from "./fence";
 import { immutable } from "./freeze";
@@ -431,10 +434,15 @@ export class WindowController implements RendererFacade {
       .catch(() => {});
     const order = this.configOrder.begin();
     if (this.api.operations) {
-      void this.readOperations();
+      const readOperations = activityList(
+        this.api,
+        () => this.disposed,
+        (changed) => this.patch(changed),
+      );
+      void readOperations();
       // A window nobody can see needs no refresh; it reads again once shown.
       const seen = () => {
-        if (document.visibilityState !== "hidden") void this.readOperations();
+        if (document.visibilityState !== "hidden") void readOperations();
       };
       const timer = setInterval(seen, 1500);
       document.addEventListener("visibilitychange", seen);
@@ -598,23 +606,6 @@ export class WindowController implements RendererFacade {
     this.invalidateHistory();
     if (this.booting) this.overflow = true;
     this.patch({ status: "stale", evidence: null });
-  }
-  private operationsReading = false;
-  private readonly journal = journalReader();
-  private async readOperations(): Promise<void> {
-    if (!this.api.operations || this.operationsReading || this.disposed) return;
-    this.operationsReading = true;
-    try {
-      const reply = await this.api.operations(this.journal.known());
-      if (this.disposed) return;
-      const changed = this.journal.read(reply);
-      if (changed) this.patch(changed);
-    } catch {
-      const failed = this.journal.fail();
-      if (failed) this.patch(failed);
-    } finally {
-      this.operationsReading = false;
-    }
   }
   private adoptPageNotice(value: unknown): void {
     const parsed = PageNoticeSchema.nullable().safeParse(value);

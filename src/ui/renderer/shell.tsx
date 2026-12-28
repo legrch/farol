@@ -2,10 +2,8 @@ import { ConnectionTestButton } from "../../../apps/desktop/renderer/probe";
 import { fullCheckNotSent } from "../../../apps/desktop/renderer/fullcheck";
 import { ChatBrowser } from "../../../apps/desktop/renderer/browser";
 import { PageNoticeBar } from "../../../apps/desktop/renderer/notice";
-import {
-  Activity,
-  type ActivityFilter,
-} from "../../../apps/desktop/renderer/activity";
+import { Activity } from "../../../apps/desktop/renderer/computer/activity/activity";
+import type { ActivityFilter } from "../../../apps/desktop/renderer/computer/activity/model";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { isCompactShell, shellGeometry } from "../../pkg/shell-layout/geometry";
