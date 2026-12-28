@@ -83,13 +83,6 @@ export const cloudMixedFiles = Object.freeze(
       prerequisite:
         "Cloud stands in Linux's /tmp for the connector's fixed macOS /private/tmp",
     },
-    {
-      file: "tests/integration/supervised-update-backup.test.mjs",
-      excludedTests: [
-        "preserves a non-default symlink mode without following a dangling link",
-      ],
-      prerequisite: "Only macOS can set a symlink's own mode (fs.lchmod)",
-    },
   ].map((entry) =>
     Object.freeze({
       ...entry,

@@ -76,10 +76,6 @@ const allowlist = new Map([
   ],
   ["tooling/hunt-report.mjs", "Rejects evidence for another product build."],
   [
-    "tooling/supervised-update-resources.mjs",
-    "Rejects updates for another product identity.",
-  ],
-  [
     "tooling/update-slot-observer.mjs",
     "Validates the installed product update slot.",
   ],
@@ -111,10 +107,6 @@ const allowlist = new Map([
   [
     "tooling/retire-preview-install.py",
     "Rejects current bundles during historical retirement.",
-  ],
-  [
-    "tooling/supervised-update-backup.mjs",
-    "Reads and backs up the historical installed pair.",
   ],
   [
     "tests/e2e/predecessor-package-path.mjs",

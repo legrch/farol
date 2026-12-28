@@ -8,8 +8,6 @@ import { MAX_RECORD_BYTES } from "./record";
 import {
   canonicalOwnedDirectory,
   privateDirectory,
-  readCleanupMarker,
-  readDownloadPending,
   readReadyRecord,
   readRecord,
   readRestoreIntent,
@@ -298,25 +296,20 @@ describe("readRecord", () => {
     expect(await readRecord(at("missing.json"))).toBeNull();
   });
 
-  it("reports the sha256 and a private copy of the exact bytes", async () => {
+  it("reports the sha256 of the exact bytes", async () => {
     const text = '{ "spaced" : 1 }\n';
     const file = await put("r.json", text);
     const digest = vi.fn();
-    const bytes = vi.fn();
-    await readRecord(file, true, digest, MAX_RECORD_BYTES, bytes);
+    await readRecord(file, true, digest);
     expect(digest).toHaveBeenCalledExactlyOnceWith(
       createHash("sha256").update(text).digest("hex"),
     );
-    expect(bytes).toHaveBeenCalledOnce();
-    expect(bytes.mock.calls[0]![0].toString("utf8")).toBe(text);
   });
 
   it("does not report anything for a missing file", async () => {
     const digest = vi.fn();
-    const bytes = vi.fn();
-    await readRecord(at("none"), true, digest, MAX_RECORD_BYTES, bytes);
+    await readRecord(at("none"), true, digest);
     expect(digest).not.toHaveBeenCalled();
-    expect(bytes).not.toHaveBeenCalled();
   });
 
   it("accepts a record of exactly the maximum size and refuses one byte more", async () => {
@@ -324,6 +317,30 @@ describe("readRecord", () => {
     expect(await readRecord(exact)).toBe("a".repeat(MAX_RECORD_BYTES - 2));
     const over = await put("over.json", json(MAX_RECORD_BYTES + 1));
     await rejectsWith(readRecord(over), "UPDATE_RECORD_INVALID");
+  });
+
+  it("reads a whole record of which each read gives only a part", async () => {
+    const file = await put("r.json", '{"handle":"/r/archive.zip"}\n');
+    const open = fs.open.bind(fs);
+    let reads = 0;
+    vi.spyOn(fs, "open").mockImplementation(async (...args) => {
+      const handle = await open(...args);
+      const read = handle.read.bind(handle) as (
+        ...given: unknown[]
+      ) => Promise<{ bytesRead: number; buffer: Buffer }>;
+      vi.spyOn(handle, "read").mockImplementation((async (
+        buffer: Buffer,
+        offset: number,
+        length: number,
+        position: number,
+      ) => {
+        reads++;
+        return read(buffer, offset, Math.min(length, 7), position);
+      }) as typeof handle.read);
+      return handle;
+    });
+    expect(await readRecord(file)).toEqual({ handle: "/r/archive.zip" });
+    expect(reads).toBeGreaterThan(1);
   });
 
   it("honors a caller maximum in place of the record bound", async () => {
@@ -781,170 +798,8 @@ describe("readRestoreIntent", () => {
   });
 });
 
-describe("readCleanupMarker", () => {
-  const absent = async (file: string) => {
-    try {
-      await fs.lstat(file);
-      return false;
-    } catch (error) {
-      return (error as NodeJS.ErrnoException).code === "ENOENT";
-    }
-  };
-
-  it("reads only a verified absence as no cleanup pending", async () => {
-    expect(await readCleanupMarker(at("none.json"), readRecord, absent)).toBe(
-      null,
-    );
-  });
-
-  it("returns the content of a present marker unjudged", async () => {
-    const file = await put(
-      "package-cleanup-pending.json",
-      '{"schema":"other","anything":1}\n',
-    );
-    expect(await readCleanupMarker(file, readRecord, absent)).toEqual({
-      schema: "other",
-      anything: 1,
-    });
-  });
-
-  it.each([
-    ["JSON null", "null\n"],
-    ["truncated JSON", '{"schema":"farol.update-package-clean'],
-    ["an empty file", ""],
-  ])(
-    "classifies a present %s as UPDATE_RECORD_INVALID",
-    async (_name, text) => {
-      const file = await put("package-cleanup-pending.json", text);
-      await rejectsWith(
-        readCleanupMarker(file, readRecord, absent),
-        "UPDATE_RECORD_INVALID",
-      );
-    },
-  );
-
-  it("classifies a marker that cannot be read safely as invalid", async () => {
-    const file = await put(
-      "package-cleanup-pending.json",
-      '{"schema":"x"}\n',
-      0o644,
-    );
-    await rejectsWith(
-      readCleanupMarker(file, readRecord, absent),
-      "UPDATE_RECORD_INVALID",
-    );
-  });
-
-  describe("strictness the repair tool also applies", () => {
-    const putBytes = async (bytes: Buffer) => {
-      const file = at("package-cleanup-pending.json");
-      await fs.writeFile(file, bytes, { mode: 0o600 });
-      await fs.chmod(file, 0o600);
-      return file;
-    };
-    const marker = (extra = "") =>
-      `{"schema":"farol.update-package-cleanup/1","handle":"/r/a.zip"${extra}}\n`;
-
-    it("accepts a repeated key name in different objects and as a value", async () => {
-      const file = await put(
-        "package-cleanup-pending.json",
-        '{"handle":"handle","a":{"handle":1},"b":[{"handle":2},{"handle":3}],"c":"\\"handle\\":"}\n',
-      );
-      expect(await readCleanupMarker(file, readRecord, absent)).toMatchObject({
-        handle: "handle",
-      });
-    });
-    it("refuses invalid UTF-8 that a permissive decoder replaces with U+FFFD", async () => {
-      const bytes = Buffer.concat([
-        Buffer.from('{"schema":"farol.update-package-cleanup/1","handle":"/r/'),
-        Buffer.from([0xff, 0xfe]),
-        Buffer.from('.zip"}\n'),
-      ]);
-      const file = await putBytes(bytes);
-      // A permissive decoder accepts it, which was the defect; the record
-      // reader itself now refuses it.
-      expect(JSON.parse(bytes.toString("utf8")).handle).toBe(
-        "/r/\ufffd\ufffd.zip",
-      );
-      await rejectsWith(readRecord(file), "UPDATE_RECORD_INVALID");
-      await rejectsWith(
-        readCleanupMarker(file, readRecord, absent),
-        "UPDATE_RECORD_INVALID",
-      );
-    });
-    it.each([
-      ["a repeated top-level key", marker(',"handle":"/r/b.zip"')],
-      ["a repeated key spelled with an escape", marker(',"hand\\u006ce":"/x"')],
-      ["a repeated key in a nested object", marker(',"n":{"k":1,"k":2}')],
-      [
-        "a repeated key inside an array element",
-        marker(',"n":[{"k":1,"k":2}]'),
-      ],
-    ])(
-      "refuses %s, which a permissive parser lets the last one win",
-      async (_name, text) => {
-        const file = await put("package-cleanup-pending.json", text);
-        expect(JSON.parse(text)).not.toBeNull();
-        await rejectsWith(readRecord(file), "UPDATE_RECORD_INVALID");
-        await rejectsWith(
-          readCleanupMarker(file, readRecord, absent),
-          "UPDATE_RECORD_INVALID",
-        );
-      },
-    );
-    it.each([
-      ["an escaped NUL in the handle", '"handle":"/r/a\\u0000b.zip"', "handle"],
-      ["a newline in the handle", '"handle":"/r/a\\nb.zip"', "handle"],
-      ["a DEL in the handle", '"handle":"/r/a\\u007fb.zip"', "handle"],
-      [
-        "an escaped NUL in the operation root",
-        '"handle":"/r/a.zip","operationRoot":"/r/a\\u0000b"',
-        "operationRoot",
-      ],
-      [
-        "a tab in the operation root",
-        '"handle":"/r/a.zip","operationRoot":"/r/a\\tb"',
-        "operationRoot",
-      ],
-    ])("refuses %s", async (_name, fields) => {
-      const file = await put(
-        "package-cleanup-pending.json",
-        `{"schema":"farol.update-package-cleanup/1",${fields}}\n`,
-      );
-      await rejectsWith(
-        readCleanupMarker(file, readRecord, absent),
-        "UPDATE_RECORD_INVALID",
-      );
-    });
-    it("leaves other content to the settlement, not the reader", async () => {
-      const file = await put(
-        "package-cleanup-pending.json",
-        '{"schema":"farol.update-package-cleanup/1","handle":"relative/a.zip","extra":true}\n',
-      );
-      expect(await readCleanupMarker(file, readRecord, absent)).toMatchObject({
-        extra: true,
-      });
-    });
-  });
-
-  it("keeps a code the reader already classified", async () => {
-    await rejectsWith(
-      readCleanupMarker(
-        at("x.json"),
-        async () => {
-          throw new Error("UPDATE_RECORD_CHANGED");
-        },
-        absent,
-      ),
-      "UPDATE_RECORD_CHANGED",
-    );
-  });
-});
-
-describe.each([
-  ["readDownloadPending", readDownloadPending, "download-pending.json"],
-  ["readReadyRecord", readReadyRecord, "ready.json"],
-] as const)("%s", (_reader, readPresent, name) => {
+describe("readReadyRecord", () => {
+  const name = "ready.json";
   const absent = async (file: string) => {
     try {
       await fs.lstat(file);
@@ -955,12 +810,14 @@ describe.each([
   };
 
   it("reads only a verified absence as no record", async () => {
-    expect(await readPresent(at("none.json"), readRecord, absent)).toBe(null);
+    expect(await readReadyRecord(at("none.json"), readRecord, absent)).toBe(
+      null,
+    );
   });
 
   it("returns the content of a present record unjudged", async () => {
     const file = await put(name, '{"schema":"other","anything":1}\n');
-    expect(await readPresent(file, readRecord, absent)).toEqual({
+    expect(await readReadyRecord(file, readRecord, absent)).toEqual({
       schema: "other",
       anything: 1,
     });
@@ -976,7 +833,7 @@ describe.each([
     async (_case, text) => {
       const file = await put(name, text);
       await rejectsWith(
-        readPresent(file, readRecord, absent),
+        readReadyRecord(file, readRecord, absent),
         "UPDATE_RECORD_INVALID",
       );
     },
@@ -996,7 +853,7 @@ describe.each([
     await fs.chmod(file, 0o600);
     await rejectsWith(readRecord(file), "UPDATE_RECORD_INVALID");
     await rejectsWith(
-      readPresent(file, readRecord, absent),
+      readReadyRecord(file, readRecord, absent),
       "UPDATE_RECORD_INVALID",
     );
   });
@@ -1013,7 +870,7 @@ describe.each([
       expect(JSON.parse(text)).not.toBeNull();
       await rejectsWith(readRecord(file), "UPDATE_RECORD_INVALID");
       await rejectsWith(
-        readPresent(file, readRecord, absent),
+        readReadyRecord(file, readRecord, absent),
         "UPDATE_RECORD_INVALID",
       );
     },
@@ -1024,29 +881,22 @@ describe.each([
       name,
       '{"handle":"h","a":{"handle":1},"b":[{"handle":2},{"handle":3}],"c":"\\"handle\\":"}\n',
     );
-    expect(await readPresent(file, readRecord, absent)).toMatchObject({
+    expect(await readReadyRecord(file, readRecord, absent)).toMatchObject({
       handle: "h",
-    });
-  });
-
-  it("does not apply the marker's path control-character rule", async () => {
-    const file = await put(name, '{"handle":"/r/a\\nb.zip"}\n');
-    expect(await readPresent(file, readRecord, absent)).toMatchObject({
-      handle: "/r/a\nb.zip",
     });
   });
 
   it("classifies a record that cannot be read safely as invalid", async () => {
     const file = await put(name, '{"schema":"x"}\n', 0o644);
     await rejectsWith(
-      readPresent(file, readRecord, absent),
+      readReadyRecord(file, readRecord, absent),
       "UPDATE_RECORD_INVALID",
     );
   });
 
   it("keeps a code the reader already classified", async () => {
     await rejectsWith(
-      readPresent(
+      readReadyRecord(
         at("x.json"),
         async () => {
           throw new Error("UPDATE_RECORD_CHANGED");
@@ -1103,14 +953,9 @@ describe("every reader of an update record decodes strictly", () => {
   // an unlink or an admission (the file name each uses is the real one).
   const readers: [string, string, (file: string) => Promise<unknown>][] = [
     [
-      "readRecord (ready, last-update, download intent, journals)",
+      "readRecord (ready, last-update, journals)",
       "ready.json",
       (file) => readRecord(file),
-    ],
-    [
-      "readCleanupMarker (startup, settlement re-read)",
-      "package-cleanup-pending.json",
-      (file) => readCleanupMarker(file, readRecord, absent),
     ],
     [
       "readRestoreIntent (startup, recovery, relaunch)",

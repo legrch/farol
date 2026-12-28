@@ -94,12 +94,10 @@ export async function readRecord(
   privateMode = true,
   observeDigest?: (digest: string) => void,
   maximumBytes = MAX_RECORD_BYTES,
-  observeBytes?: (bytes: Buffer) => void,
 ): Promise<unknown | null> {
   let before;
   let value: unknown;
   let digest: string;
-  let observedBytes: Buffer | undefined;
   try {
     before = await fs.lstat(file);
   } catch (error) {
@@ -150,7 +148,6 @@ export async function readRecord(
     const bytes = buffer.subarray(0, bytesRead);
     value = parseStrictJson(bytes);
     digest = createHash("sha256").update(bytes).digest("hex");
-    if (observeBytes) observedBytes = Buffer.from(bytes);
   } finally {
     await fd.close();
   }
@@ -167,7 +164,6 @@ export async function readRecord(
   )
     throw new Error("UPDATE_RECORD_CHANGED");
   observeDigest?.(digest!);
-  observeBytes?.(observedBytes!);
   return value;
 }
 // The one decoder for every update record, which is why every reader that
@@ -219,32 +215,6 @@ export async function readRestoreIntent(
   if (!parsed.success) throw new Error("UPDATE_RECORD_INVALID");
   return parsed.data;
 }
-// The cleanup marker fences updates while a verifier extraction may be on disk,
-// so it needs the same presence rule as the restore intent (only a verified
-// absence is "no marker"; JSON null is present and invalid) on top of the
-// strict decoding every record gets. A NUL or other control character in a
-// path field is invalid as well; that is stricter than the repair tool, which
-// refuses NUL and backslash but accepts the other control characters. Beyond that its content is returned unjudged:
-// only the engine settles a marker.
-export async function readCleanupMarker(
-  file: string,
-  read: typeof readRecord,
-  absent: (file: string) => Promise<boolean>,
-): Promise<unknown | null> {
-  const value = await readPresentRecord(file, read, absent);
-  if (
-    typeof value === "object" &&
-    value !== null &&
-    !Array.isArray(value) &&
-    (["handle", "operationRoot"] as const).some((field) => {
-      const item = (value as Record<string, unknown>)[field];
-      return typeof item === "string" && CONTROL.test(item);
-    })
-  )
-    throw new Error("UPDATE_RECORD_INVALID");
-  return value;
-}
-const CONTROL = /[\u0000-\u001f\u007f]/u;
 // `text` already parsed as JSON, so this only walks its structure: it keeps one
 // key set per open object and decodes each key through JSON.parse so that
 // escaped spellings of the same key collide.
@@ -276,20 +246,9 @@ function hasDuplicateKeys(text: string): boolean {
   }
   return false;
 }
-// The retained-download records are fences too: download-pending.json says a
-// download may have left a stage behind, and ready.json says an archive is
-// retained for install. Both need the presence rule above, so a present file
-// holding JSON null is never read as "no download" or "nothing prepared". They
-// decode as strictly as every record (`readRecord` refuses invalid UTF-8 and a
-// repeated key), so every present-but-invalid reader agrees. The content is not
-// judged here; the caller parses it with its own schema.
-export async function readDownloadPending(
-  file: string,
-  read: typeof readRecord,
-  absent: (file: string) => Promise<boolean>,
-): Promise<unknown | null> {
-  return readPresentRecord(file, read, absent);
-}
+// ready.json is a fence too: it says an archive is retained for install, so a
+// present file holding JSON null is never read as "nothing prepared". The content
+// is not judged here; the caller parses it with its own schema.
 export async function readReadyRecord(
   file: string,
   read: typeof readRecord,
@@ -326,23 +285,17 @@ export function diskFull(error: unknown): boolean {
   return code === "ENOSPC" || code === "EDQUOT";
 }
 
-/** A record as `writeRecord` leaves it. */
-export const recordBytes = (value: unknown) => `${JSON.stringify(value)}\n`;
-
 export async function writeRecord(
   file: string,
   value: unknown,
   beforeEffect: () => void = () => undefined,
-  expectedDigest?: string,
-  publish?: (temporary: string) => Promise<void>,
 ): Promise<void> {
-  const bytes = recordBytes(value);
+  const bytes = `${JSON.stringify(value)}\n`;
   if (Buffer.byteLength(bytes) > MAX_RECORD_BYTES)
     throw new Error("UPDATE_RECORD_OVERSIZED");
   const temporary = `${file}.${randomBytes(12).toString("hex")}`;
   beforeEffect();
   const fd = await fs.open(temporary, "wx", 0o600);
-  let handedOff = false;
   try {
     try {
       beforeEffect();
@@ -353,24 +306,8 @@ export async function writeRecord(
       await fd.close();
     }
     beforeEffect();
-    if (expectedDigest !== undefined) {
-      // The profile owner serializes writers. Check the original bytes again
-      // after syncing the temporary file, just before replacing the name.
-      let observed: string | null = null;
-      await readRecord(file, true, (digest) => {
-        observed = digest;
-      });
-      if (observed !== expectedDigest)
-        throw new Error("UPDATE_ORIGINAL_READY_CHANGED");
-      beforeEffect();
-    }
-    if (publish) {
-      handedOff = true;
-      await publish(temporary);
-    } else await fs.rename(temporary, file);
+    await fs.rename(temporary, file);
   } catch (error) {
-    // Once Go owns publication, a lost reply may hide a completed rename.
-    if (handedOff) throw error;
     // Not renamed: the name is this call's own and nobody reads it, and on a
     // full disk what it holds is room the next attempt needs.
     await fs.unlink(temporary).catch(() => undefined);

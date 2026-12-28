@@ -30,7 +30,7 @@ Some deferred integration files mix portable policy with physical host
 requirements. Their portable cases are also NOT RUN in this profile unless a
 mixed-file selector explicitly includes them. The selected build-provenance,
 promotion flow and CLI, installed update runtime, connector launch loader,
-native Computer reader, read-only Computer MCP and supervised backup cases
+native Computer reader and read-only Computer MCP cases
 remain in Cloud. Do not describe this partial selection as full native coverage
 or as proof that every deferred failure is native. Existing full CI still runs
 those files without these selectors.

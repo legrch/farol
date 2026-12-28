@@ -59,7 +59,6 @@ export function receiptTargetMismatch(
  * verified manual replacement sits between the last update and this launch.
  */
 export function manualReplacementApplies(input: {
-  supervised: boolean;
   installLocation: string;
   settled: Build | null;
   receiptRunningBuildId: string;
@@ -68,7 +67,6 @@ export function manualReplacementApplies(input: {
   compareVersions(left: string, right: string): number | null;
 }): boolean {
   return (
-    !input.supervised &&
     input.installLocation === "shared" &&
     input.settled !== null &&
     input.receiptRunningBuildId === input.settled.buildId &&

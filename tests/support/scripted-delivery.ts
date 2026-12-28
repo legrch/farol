@@ -1,29 +1,15 @@
 import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import type { Client } from "../../apps/desktop/bridge/client";
 import type { Outcome } from "../../apps/desktop/bridge/wire";
 import { installedSlotBindingBytes } from "../../src/modules/release/infra/native/binding";
 import { manifestTarget } from "../../apps/desktop/update/identity";
-import { applyRequest } from "../../apps/desktop/update/request";
-import {
-  applyRefusalRecord,
-  cleanupMarkerFor,
-  downloadIntentFor,
-  interruptedDownloadRecord,
-  newDownloadStage,
-  stageIdentityOf,
-} from "../../apps/desktop/update/intent";
-import {
-  downloadFailureCode,
-  downloadIntentConflicts,
-} from "../../apps/desktop/update/stage";
+import { cleanupMarkerFor } from "../../apps/desktop/update/intent";
 import {
   captureInstalledProcessStart,
   type InstalledUpdateLaunch,
 } from "../../src/modules/release/infra/native/helper";
-import type { InstalledUpdaterPorts } from "../../src/modules/release/contract/updater";
 import { packageMatchesRelease } from "../../src/modules/release/app/github-release";
 import type {
   PackageIdentity,
@@ -93,9 +79,78 @@ export type DeliveryScript = Readonly<{
     request: ScriptedRequest,
     launch: ScriptedLaunch,
   ): Promise<InstalledUpdateLaunch>;
-  /** What the records say of a restart, once nothing is unpacked any more. */
-  recover?: InstalledUpdaterPorts["recover"];
 }>;
+
+// The records as Go writes them.
+type Build = Readonly<{ digest: string; version: string; buildId: string }>;
+type Operation = Readonly<{
+  operationId: string;
+  source: Build;
+  target: Build;
+}>;
+type StageIdentity = Readonly<{
+  dev: string;
+  ino: string;
+  birthtimeNs: string;
+}>;
+type Intent = Readonly<{
+  schema: "farol.update-download-intent/1";
+  buildId: string;
+  archiveSha256: string;
+  download: {
+    phase: "downloading" | "verifying";
+    id: string;
+    producer: Readonly<{ pid: number; processStart: string }>;
+    identity?: StageIdentity;
+  };
+}>;
+const stageIdentityOf = (
+  stat: Readonly<{ dev: bigint; ino: bigint; birthtimeNs: bigint }>,
+): StageIdentity => ({
+  dev: String(stat.dev),
+  ino: String(stat.ino),
+  birthtimeNs: String(stat.birthtimeNs),
+});
+const failureCode = (code: string) => `UPDATE_${code.toUpperCase()}`;
+
+/** The request that the engine gives to its helper. */
+function applyRequest(input: {
+  installLocation: "shared" | "legacy";
+  operationId: string;
+  stagedIdentity: StageIdentity;
+  source: Build;
+  target: Build;
+  quitApply: boolean;
+  ownPid: number;
+  processStart: string;
+  presentation?: "sidecar-only";
+}) {
+  const { stagedIdentity: staged, source, target, quitApply } = input;
+  return {
+    action: "apply" as const,
+    installLocation: input.installLocation,
+    operationId: input.operationId,
+    stagedIdentity: {
+      device: staged.dev,
+      inode: staged.ino,
+      birthtimeNs: staged.birthtimeNs,
+    },
+    source,
+    target,
+    drain: {
+      status: "reconciled" as const,
+      acceptedSource: source.buildId,
+      acceptedTarget: target.buildId,
+    },
+    pid: input.ownPid,
+    processStart: input.processStart,
+    waitSeconds: 120,
+    relaunch: !quitApply,
+    ...(!quitApply && input.presentation
+      ? { relaunchPresentation: input.presentation }
+      : {}),
+  };
+}
 
 export type ScriptedRequest = ReturnType<typeof applyRequest>;
 export type ScriptedLaunch = Readonly<{
@@ -159,8 +214,10 @@ export function scriptedDelivery(root: string, script: DeliveryScript) {
       throw uncertain();
     }
   };
-  // The rules of a settlement are Go's and are tested there. Here they are those of
-  // the route that has no engine, behind the cleanup that only an engine does.
+  // The rules of a settlement are Go's and are tested there with the whole table of
+  // tests/fixtures/update-settle-table.json. Here are only the answers that a later
+  // start of these tests goes on from; what a helper left of a restart, or an old
+  // restore, is unknown to it and is never guessed.
   let cleaned: Fields | undefined;
   const cleanup = async () => {
     const said = await script.cleanup?.();
@@ -168,96 +225,88 @@ export function scriptedDelivery(root: string, script: DeliveryScript) {
       said ?? { complete: await present(root), incomplete: false, kept: 0 }
     );
   };
+  // Each caller names what it takes from a record that this file wrote.
+  const record = async (name: string): Promise<Record<string, any> | null> => {
+    if (!(await present(file(name)))) return null;
+    let read: unknown;
+    try {
+      read = JSON.parse(await fs.readFile(file(name), "utf8"));
+    } catch {
+      read = null;
+    }
+    if (read === null) throw uncertain("UPDATE_RECORD_INVALID");
+    return read as Record<string, any>;
+  };
   const reconcile = async () => {
     const stays = await script.reconcile?.();
     if (stays) throw uncertain(stays);
-    const intent = JSON.parse(await fs.readFile(pending, "utf8")) as Parameters<
-      typeof interruptedDownloadRecord
-    >[0];
-    await fs.rm(file(`download-${intent.download!.id}`), {
+    const intent = (await record("download-pending.json")) as Intent;
+    await fs.rm(file(`download-${intent.download.id}`), {
       recursive: true,
       force: true,
     });
-    await write(
-      file("last-interrupted-download.json"),
-      interruptedDownloadRecord(intent, new Date().toISOString()),
-    );
+    await write(file("last-interrupted-download.json"), {
+      schema: "farol.interrupted-download/1",
+      intent,
+      outcome: "producer-ended-stage-removed",
+      observedAt: new Date().toISOString(),
+    });
     await fs.unlink(pending);
   };
-  const settle = async (body: Fields) => {
-    if (!script.recover) throw new Error("nobody said what the records say");
-    const recover = () =>
-      script.recover!().catch(() => {
-        throw uncertain("UPDATE_RECOVERY_UNAVAILABLE");
-      });
-    const record = async (name: string) =>
-      JSON.parse(await fs.readFile(file(name), "utf8").catch(() => "null"));
-    cleaned ??= await cleanup();
-    const kept = await record("ready.json");
-    if (kept?.preparation && !body.source) return { outcome: "source" };
-    // Model only the engine's witnessed preparation cleanup. Never infer ownership
-    // from a directory name or ask the engine-less route to remove the bundle.
-    if (kept?.operation === null && kept.preparation) {
-      const op = kept.preparation;
-      if (
-        typeof op.operationId !== "string" ||
-        !/^[a-f0-9]{32}$/u.test(op.operationId)
+  // Go gives a prepared copy up only as the one that its record names, for the
+  // unchanged source. Never infer its owner from the name of a directory.
+  const unprepare = async (kept: Record<string, any>, body: Fields) => {
+    const op = kept.preparation as Operation;
+    const refused = () => uncertain("UPDATE_PREPARATION_UNRECONCILED");
+    if (!/^[a-f0-9]{32}$/u.test(op.operationId)) throw refused();
+    const directory = file(op.operationId);
+    const staged = path.join(directory, "staged.app");
+    const binding = path.join(directory, "slot-binding.json");
+    const image = body.slot === "/Applications/Farol.app" ? "shared" : "legacy";
+    const target = manifestTarget(kept.manifest);
+    const source = body.source as Fields;
+    if (
+      !source.digest ||
+      op.source.digest !== source.digest ||
+      op.source.version !== body.version ||
+      op.source.buildId !== body.buildId ||
+      op.target.digest !== target.digest ||
+      op.target.version !== target.version ||
+      op.target.buildId !== target.buildId ||
+      !(await fs.readFile(binding).catch(() => Buffer.alloc(0))).equals(
+        installedSlotBindingBytes(op, image),
       )
-        throw uncertain("UPDATE_PREPARATION_UNRECONCILED");
-      const directory = file(op.operationId);
-      const staged = path.join(directory, "staged.app");
-      if (await present(staged)) {
-        const source = body.source as Fields | undefined;
-        const expected = op.source;
-        const tmp = await fs.realpath(os.tmpdir());
-        const realRoot = await fs.realpath(root);
-        const relative = path.relative(tmp, realRoot);
-        if (!relative || relative.startsWith("..") || path.isAbsolute(relative))
-          throw uncertain("UPDATE_PREPARATION_UNRECONCILED");
-        const parentStat = await fs.lstat(directory);
-        const stageStat = await fs.lstat(staged, { bigint: true });
-        const binding = path.join(directory, "slot-binding.json");
-        const bindingStat = await fs.lstat(binding);
-        const names = await fs.readdir(directory);
-        const image =
-          body.slot === "/Applications/Farol.app" ? "shared" : "legacy";
-        const target = manifestTarget(kept.manifest);
-        if (
-          !parentStat.isDirectory() ||
-          !stageStat.isDirectory() ||
-          !bindingStat.isFile() ||
-          names.length !== 2 ||
-          !names.includes("staged.app") ||
-          !names.includes("slot-binding.json") ||
-          (await present(file("restore-pending.json"))) ||
-          !kept.stagedIdentity ||
-          JSON.stringify(stageIdentityOf(stageStat)) !==
-            JSON.stringify(kept.stagedIdentity) ||
-          !source?.digest ||
-          expected?.digest !== source.digest ||
-          expected?.version !== body.version ||
-          expected?.buildId !== body.buildId ||
-          op.target?.digest !== target.digest ||
-          op.target?.version !== target.version ||
-          op.target?.buildId !== target.buildId ||
-          !(await fs.readFile(binding)).equals(
-            installedSlotBindingBytes(op, image),
-          )
-        )
-          throw uncertain("UPDATE_PREPARATION_UNRECONCILED");
-        // A changed record is no authority to remove the previously inspected copy.
-        if (JSON.stringify(await record("ready.json")) !== JSON.stringify(kept))
-          throw uncertain("UPDATE_PREPARATION_UNRECONCILED");
-        await fs.rm(staged, { recursive: true, force: false });
-      }
+    )
+      throw refused();
+    if (await present(staged)) {
+      if (
+        JSON.stringify(
+          stageIdentityOf(await fs.lstat(staged, { bigint: true })),
+        ) !== JSON.stringify(kept.stagedIdentity) ||
+        (await fs.readdir(directory)).length !== 2
+      )
+        throw refused();
+      await fs.rm(staged, { recursive: true });
     }
-    const marker = file("package-cleanup-pending.json");
-    if (await present(marker)) {
-      // An unfinished copy goes behind the marker too.
-      await recover();
-      const { handle, operationRoot } = await record(
-        "package-cleanup-pending.json",
-      );
+    const { preparation: _, stagedIdentity: __, ...offered } = kept;
+    await write(file("ready.json"), offered);
+    return offered;
+  };
+  const settle = async (body: Fields) => {
+    cleaned ??= await cleanup();
+    if (await present(file("restore-pending.json")))
+      throw uncertain("UPDATE_RESTORE_OUTCOME_UNKNOWN");
+    const last = await record("last-update.json");
+    let kept = await record("ready.json");
+    if (kept && kept.operation === undefined)
+      throw uncertain("UPDATE_RECOVERY_UNAVAILABLE");
+    if (kept && kept.operation !== null)
+      throw uncertain("UPDATE_HELPER_EXIT_UNCONFIRMED");
+    if (kept && !body.source) return { outcome: "source" };
+    if (kept?.preparation) kept = await unprepare(kept, body);
+    const marker = await record("package-cleanup-pending.json");
+    if (marker) {
+      const { handle, operationRoot } = marker;
       if (
         cleaned.complete !== true ||
         !handle.startsWith(`${root}/`) ||
@@ -265,74 +314,52 @@ export function scriptedDelivery(root: string, script: DeliveryScript) {
           (await present(path.join(operationRoot, "staged.app"))))
       )
         throw uncertain();
-      await fs.unlink(marker);
+      await fs.unlink(file("package-cleanup-pending.json"));
     }
-    const interrupted = !kept && (await present(pending));
-    if (interrupted) await reconcile();
-    if (kept?.operation === null) {
-      if (!body.source) return { outcome: "source" };
-      if (!(body.source as Fields).digest && !kept.preparation)
-        throw uncertain("UPDATE_SOURCE_IDENTITY_UNCONFIRMED");
-      if (cleaned.complete !== true)
-        throw uncertain("UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED");
-    }
-    // A verified, committed pair is settled by the engine. The standalone
-    // supervisor deliberately refuses to retire another producer's record.
-    if (kept && (await present(pending))) {
-      const intent = await record("download-pending.json");
-      if (
-        !intent?.download ||
-        !kept.manifest ||
-        kept.preparation ||
-        downloadIntentConflicts(intent, kept, kept.manifest)
-      )
-        throw uncertain("UPDATE_STAGING_OUTCOME_UNKNOWN");
-      const prior = await digestOf(pending);
-      const ready = await digestOf(file("ready.json"));
-      const judged = await script.verify(kept.handle, kept.manifest);
-      if (!judged.ok) throw lost(judged);
-      if (!packageMatchesRelease(judged.value.identity, kept.manifest))
-        throw uncertain("UPDATE_PACKAGE_MISMATCH");
-      await script.discard(kept.handle);
-      if (
-        prior !== (await digestOf(pending)) ||
-        ready !== (await digestOf(file("ready.json")))
-      )
-        throw uncertain("UPDATE_STAGING_OUTCOME_UNKNOWN");
-      await fs.unlink(pending);
+    if (!kept) {
+      const interrupted = await present(pending);
+      if (interrupted) await reconcile();
       return {
-        outcome: "ready",
-        handle: kept.handle,
-        downloadId: kept.downloadId,
-        record: ready,
-        manifest: kept.manifest,
-        ...(kept.notes ? { notes: kept.notes } : {}),
+        outcome: interrupted && !marker ? "interrupted" : "idle",
+        // An update that was given up is not brought in again by itself.
+        ...(last?.phase === "rolled_back"
+          ? { declinedBuildId: last.manifest.buildId }
+          : {}),
       };
     }
-    const said = await recover();
-    if (!said.ok && said.recoveryRequired !== false) throw uncertain(said.code);
-    if (said.ok && said.update) {
-      const { handle, manifest, notes } = said.update;
-      const { downloadId } = await record("ready.json");
-      return {
-        outcome: "ready",
-        handle,
-        ...(downloadId ? { downloadId } : {}),
-        record: await digestOf(file("ready.json")),
-        manifest,
-        ...(notes ? { notes } : {}),
-      };
-    }
-    const receipt = await record("last-update.json");
-    const declined =
-      receipt?.phase === "rolled_back"
-        ? { declinedBuildId: receipt.operation.target.buildId }
-        : {};
-    if (!said.ok)
-      return { outcome: "settled", phase: "rolled_back", ...declined };
+    if (!(body.source as Fields).digest)
+      throw uncertain("UPDATE_SOURCE_IDENTITY_UNCONFIRMED");
+    if (cleaned.complete !== true)
+      throw uncertain("UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED");
+    const intent = await record("download-pending.json");
+    if (
+      intent &&
+      (intent.buildId !== kept.manifest.buildId ||
+        intent.archiveSha256 !== kept.manifest.archiveSha256 ||
+        intent.download?.id !== kept.downloadId)
+    )
+      throw uncertain();
+    const judged = await script.verify(kept.handle, kept.manifest);
+    if (!judged.ok)
+      throw uncertain(
+        judged.certainty === "unknown"
+          ? undefined
+          : judged.reason === "stage_capacity"
+            ? "UPDATE_VERIFICATION_RECOVERY_REQUIRED"
+            : "UPDATE_RETAINED_PACKAGE_INVALID",
+      );
+    if (!packageMatchesRelease(judged.value.identity, kept.manifest))
+      throw uncertain("UPDATE_RETAINED_PACKAGE_INVALID");
+    opened = { handle: kept.handle };
+    await discard();
+    if (intent) await fs.unlink(pending);
     return {
-      outcome: interrupted && !receipt ? "interrupted" : "idle",
-      ...declined,
+      outcome: "ready",
+      handle: kept.handle,
+      ...(kept.downloadId ? { downloadId: kept.downloadId } : {}),
+      record: await digestOf(file("ready.json")),
+      manifest: kept.manifest,
+      ...(kept.notes ? { notes: kept.notes } : {}),
     };
   };
   const does: Record<string, (body: Fields, tell: Tell) => Promise<unknown>> = {
@@ -351,11 +378,17 @@ export function scriptedDelivery(root: string, script: DeliveryScript) {
       const { manifest } = found;
       const downloadId = randomBytes(16).toString("hex");
       const folder = file(`download-${downloadId}`);
-      const stage = newDownloadStage(downloadId, {
-        pid: process.pid,
-        processStart: "fixture-start",
-      });
-      const intent = downloadIntentFor(manifest, stage);
+      const stage: Intent["download"] = {
+        phase: "downloading",
+        id: downloadId,
+        producer: { pid: process.pid, processStart: "fixture-start" },
+      };
+      const intent: Intent = {
+        schema: "farol.update-download-intent/1",
+        buildId: manifest.buildId,
+        archiveSha256: manifest.archiveSha256,
+        download: stage,
+      };
       await fs.mkdir(root, { recursive: true, mode: 0o700 });
       await write(pending, intent);
       await fs.mkdir(folder, { mode: 0o700 });
@@ -533,13 +566,13 @@ type Tell = (state: Fields) => void;
 
 const refusal = ({ code, retryAt }: Refused) =>
   new Failed(
-    downloadFailureCode(code),
+    failureCode(code),
     false,
     retryAt === undefined ? {} : { retryAt: String(retryAt) },
   );
 const lost = ({ kind, certainty, reason }: Lost) =>
   new Failed(
-    downloadFailureCode(kind),
+    failureCode(kind),
     certainty === "unknown",
     reason === undefined ? {} : { reason },
   );
@@ -770,7 +803,12 @@ export async function scriptLaunch(
       throw uncertain();
     await fs.writeFile(
       path.join(root, `${operationId}-refusal.json`),
-      `${JSON.stringify(applyRefusalRecord(operation, reason))}\n`,
+      `${JSON.stringify({
+        schema: "farol.update-refusal/1",
+        action: "apply",
+        operation,
+        code: reason,
+      })}\n`,
       { mode: 0o600 },
     );
     // A preparation again until its copy is gone, then only an offer.

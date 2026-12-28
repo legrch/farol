@@ -151,27 +151,6 @@ export const Retained = StoredUpdate.extend({
   (record) =>
     !record.stagedIdentity || !!record.operation !== !!record.preparation,
 );
-export const DownloadStage = z.strictObject({
-  phase: z.enum(["downloading", "verifying"]).optional(),
-  id: z.string().regex(/^[a-f0-9]{32}$/u),
-  producer: z.strictObject({
-    pid: z.number().int().min(2),
-    processStart: z.string().min(1).max(128),
-  }),
-  identity: z
-    .strictObject({
-      dev: z.string().regex(/^[0-9]{1,30}$/u),
-      ino: z.string().regex(/^[0-9]{1,30}$/u),
-      birthtimeNs: z.string().regex(/^[0-9]{1,30}$/u),
-    })
-    .optional(),
-});
-export const DownloadIntent = z.strictObject({
-  schema: z.literal("farol.update-download-intent/1"),
-  download: DownloadStage.optional(),
-  buildId: Digest,
-  archiveSha256: Digest,
-});
 export const Journal = Operation.extend({
   schema: z.literal("farol.installed-update-journal/1"),
   phase: z.enum([
