@@ -180,11 +180,7 @@ func compose(ctx context.Context, scenario string) (*desktopserver.Server, *stat
 	if err != nil {
 		return nil, nil, err
 	}
-	sending, err := invocation.Open(bind.Chat(bind.ChatServices{Sender: ingress.Sender}))
-	if err != nil {
-		return nil, nil, err
-	}
-	methods, err := envelope.Merge(ingress.Methods(), sending)
+	methods, err := invocation.Open(bind.Chat(bind.ChatServices{Turns: ingress.Turns, Sender: ingress.Sender}))
 	if err != nil {
 		return nil, nil, err
 	}

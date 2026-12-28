@@ -9,7 +9,7 @@ import (
 
 func TestChatStateSeparatesResultDeliveryAndRelease(t *testing.T) {
 	f := newChatFixture(t)
-	owned := f.start(t, "state-lifecycle", chatInput(true))
+	owned := f.admitted(t, "state-lifecycle", chatInput(true))
 	ctx := context.Background()
 	observe := func() {
 		t.Helper()
@@ -26,7 +26,7 @@ func TestChatStateSeparatesResultDeliveryAndRelease(t *testing.T) {
 		t.Fatal("expected a completed result awaiting delivery", err)
 	}
 	want := wire.ChatState{
-		Handle: owned.Wire(), ConversationId: result.ConversationID,
+		Handle: owned.wire(t), ConversationId: result.ConversationID,
 		Phase: "result-ready", HasResult: true,
 	}
 	check := func() {
@@ -34,7 +34,7 @@ func TestChatStateSeparatesResultDeliveryAndRelease(t *testing.T) {
 		writes, prepares := len(f.journal.entries), f.physical.prepares
 		sends, observations := f.physical.sends, f.physical.observes
 		for range 2 {
-			if got := readChatStateFixture(t, f.ingress, want.Handle); got != want {
+			if got := f.state(t, want.Handle); got != want {
 				t.Fatalf("state = %+v, want %+v", got, want)
 			}
 		}
@@ -52,4 +52,15 @@ func TestChatStateSeparatesResultDeliveryAndRelease(t *testing.T) {
 	observe()
 	want.LifecycleSettled, want.Released, want.FollowReady = true, true, true
 	check()
+}
+
+func TestStateAnswersTheExactJSON(t *testing.T) {
+	f, h := wired(t)
+	out, err := f.call(t, "chat.conversation.state", "", wire.ChatHandleRequest{HandleId: h.HandleId})
+	got := decoded[wire.ChatState](t, out, err)
+	b := h.Binding
+	want := `{"handle":{"handleId":"` + h.HandleId + `","binding":{"profileId":"profile","backendGeneration":"backend","ownerId":"owner","sessionId":"session","taskId":"` + b.TaskId + `","taskEpoch":"1","participantId":"` + b.ParticipantId + `","turnId":"` + b.TurnId + `","operationId":"wired","turnGeneration":"1"}},"conversationId":"","phase":"` + got.Phase + `","hasResult":false,"deliveryAcknowledged":false,"lifecycleSettled":false,"released":false,"followReady":false}`
+	if got.Phase == "" || string(out.Data) != want {
+		t.Fatal(string(out.Data))
+	}
 }

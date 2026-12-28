@@ -8,15 +8,7 @@ import (
 	"github.com/legrch/farol/pkg/envelope"
 )
 
-func (s *Ingress) serveCreate(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
-	var in wire.ChatCreate
-	if r.OperationID == "" || envelope.DecodeBody(r, "ChatCreate", &in) != nil {
-		return envelope.InvalidRequest()
-	}
-	v, e := s.create(ctx, r.OperationID, in)
-	return envelope.ShapedResult("ChatHandle", v, e)
-}
-
+// create admits one turn as chat.conversation.create does, for the fixture seam.
 func (s *Ingress) create(ctx context.Context, operation string, in wire.ChatCreate) (*wire.ChatHandle, error) {
 	if !envelope.ValidID(operation) {
 		return nil, turnsvc.ErrOperationRefused

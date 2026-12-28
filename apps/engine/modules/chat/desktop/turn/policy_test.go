@@ -11,7 +11,7 @@ import (
 )
 
 func TestChatModelPolicyBoundsItsWireArrays(t *testing.T) {
-	base := chatStartInput()
+	base := startModel()
 	harnesses := func(n int) []wire.ChatHarnessPolicy {
 		out := make([]wire.ChatHarnessPolicy, n)
 		for i := range out {
@@ -92,5 +92,14 @@ func TestChatModelPolicyKeepsEveryMappedValue(t *testing.T) {
 	policy.Harnesses = nil
 	if _, got, err := ModelPolicy(policy, profiles); err == nil || err.Error() != "chat_model_selection_invalid" || got != nil {
 		t.Fatal("refusal changed", got, err)
+	}
+}
+
+// startModel is one configured policy and compiled browser profile.
+func startModel() wire.ChatStart {
+	low := "low"
+	return wire.ChatStart{
+		Policy:   wire.ChatModelPolicy{DefaultHarness: "browser", Harnesses: []wire.ChatHarnessPolicy{{Name: "browser", DefaultModel: "chatgpt", Models: []wire.ChatConfiguredModel{{Alias: "chatgpt", Model: "controlled-model", DefaultEffort: &low}}}}},
+		Profiles: []wire.ChatBrowserModelProfile{{Id: "configured", Executor: "browser", RuntimeModel: "controlled-model", ModelId: "controlled-model", DefaultEffort: "low", Mode: "standard", Efforts: []wire.ChatModelEffort{{Requested: "low", Resolved: "low"}}}},
 	}
 }

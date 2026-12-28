@@ -3,23 +3,26 @@ package turn
 import (
 	"context"
 	"errors"
-	"fmt"
 	"testing"
 
 	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
 )
 
+// A handle that was looked up before its ID was retained again sends nothing.
 func TestAKeptHandleNeverSendsTheTurnThatReplacedIt(t *testing.T) {
 	ctx := context.Background()
-	f := newChatStartFixture(t)
-	id := f.startOrdinary(t, "kept").Handle.HandleId
-	kept, err := f.ingress.Get(id)
+	f := newChatFixture(t)
+	h, err := f.ingress.create(ctx, "kept", chatInput(false))
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept, err := f.ingress.Get(h.HandleId)
 	if err != nil {
 		t.Fatal(err)
 	}
 	checked := errors.New("the check of the replacement")
-	replacement := f.ingress.Retain(id, kept.Binding, &conversation.Handle{}, func(context.Context) error { return checked })
+	replacement := f.ingress.Retain(h.HandleId, kept.Binding, &conversation.Handle{}, func(context.Context) error { return checked })
 	if err := kept.Send(ctx, 0); !errors.Is(err, turnsvc.ErrHandleRefused) {
 		t.Fatal(err)
 	}
@@ -28,36 +31,9 @@ func TestAKeptHandleNeverSendsTheTurnThatReplacedIt(t *testing.T) {
 	}
 }
 
-// A used ID is refused for the whole lifetime: a successful start whose reply
-// was lost cannot be admitted again, however many operations came after it.
-func TestChatStartReusedOperationStaysRefusedAfterLifetimeBudgetWouldHaveBeenSpent(t *testing.T) {
-	ctx := context.Background()
-	f := newChatStartFixture(t)
-	started := f.startOrdinary(t, "lost-reply-start")
-	invalid := chatStartInput()
-	invalid.Profiles[0].Executor = "unsupported"
-	for n := range 1500 {
-		if _, err := f.ingress.start(ctx, fmt.Sprintf("later-%d", n), invalid); err == nil {
-			t.Fatal("invalid model admitted")
-		}
-	}
-	handles, entries, effects := f.retained(), len(f.journal.entries), f.effects()
-	for _, id := range []string{"lost-reply-start", "later-0", "later-1499"} {
-		if out, err := f.ingress.start(ctx, id, chatStartInput()); err == nil || out != nil || err.Error() != "chat_ingress_refused" {
-			t.Fatal("reused operation ID admitted", id, out, err)
-		}
-		if out, err := f.ingress.create(ctx, id, chatStartFollowInput(started, started.Handle)); err == nil || out != nil || err.Error() != "chat_ingress_refused" {
-			t.Fatal("reused operation ID admitted by create", id, out, err)
-		}
-	}
-	if f.retained() != handles || len(f.journal.entries) != entries || f.effects() != effects {
-		t.Fatal("refused reuse minted work", f.effects())
-	}
-}
-
 func TestChatRefusedCreateKeepsItsOperationClaimed(t *testing.T) {
 	ctx := context.Background()
-	f := newChatStartFixture(t)
+	f := newChatFixture(t)
 	missing := "missing-previous"
 	in := chatInput(false)
 	in.PreviousHandle = &missing
@@ -69,5 +45,25 @@ func TestChatRefusedCreateKeepsItsOperationClaimed(t *testing.T) {
 	}
 	if len(f.journal.entries) != 0 {
 		t.Fatal("refused create published")
+	}
+}
+
+// A turn that was admitted outside the owner is reached and sent like any other.
+func TestARetainedTurnIsReachedByItsName(t *testing.T) {
+	f := newChatFixture(t)
+	h, err := f.ingress.create(context.Background(), "reached", chatInput(false))
+	if err != nil {
+		t.Fatal(err)
+	}
+	owned, err := f.ingress.Get(h.HandleId)
+	if err != nil || owned.Wire() != *h {
+		t.Fatal(owned, err)
+	}
+	retained := f.ingress.Retain("retained", owned.Binding, owned.Conversation, nil)
+	if got, err := f.ingress.Get("retained"); err != nil || got.Wire() != retained.Wire() || f.retained() != 2 {
+		t.Fatal(got, err)
+	}
+	if _, err := f.ingress.Get("absent"); err == nil {
+		t.Fatal("an unknown handle was found")
 	}
 }

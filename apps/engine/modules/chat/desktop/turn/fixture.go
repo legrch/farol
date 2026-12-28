@@ -15,7 +15,7 @@ type Fixture struct{ s *Ingress }
 // FixtureOf returns the test seam of s.
 func FixtureOf(s *Ingress) Fixture { return Fixture{s: s} }
 
-// Create admits as chat.conversation.create does, without the wire decoding.
+// Create admits as chat.conversation.create does.
 func (f Fixture) Create(ctx context.Context, operation string, input wire.ChatCreate) (*wire.ChatHandle, error) {
 	return f.s.create(ctx, operation, input)
 }

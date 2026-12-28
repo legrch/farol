@@ -20,6 +20,10 @@ func controls(c wire.BrowserRequiredControls) selection.RequiredControls {
 	return selection.RequiredControls{Model: c.Model, Effort: c.Effort, Mode: c.Mode, Connector: c.Connector}
 }
 
+func wireSelection(s selection.Selection) wire.BrowserSelection {
+	return wire.BrowserSelection{Provider: s.Provider, Alias: s.Alias, AccountId: s.AccountID, ModelId: s.ModelID, Effort: s.Effort, Mode: s.Mode, ToolsEnabled: s.ToolsEnabled, ConnectorId: s.ConnectorID, ConnectorGrantId: s.ConnectorGrantID}
+}
+
 // WireCapture renders the captured selection of a start.
 func WireCapture(capture client.ModelSelectionCapture) (wire.BrowserSelection, wire.BrowserResolution, wire.BrowserRequiredControls) {
 	resolved := wireSelection(capture.Selection)
