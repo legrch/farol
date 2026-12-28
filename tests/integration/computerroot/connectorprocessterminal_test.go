@@ -89,13 +89,18 @@ func (p *connectorProcessPublisherDouble) PublishProcessTerminal(_ context.Conte
 }
 
 // LoadProcessTerminal reads back what was published, the lost acknowledgement
-// of it included.
-func (p *connectorProcessPublisherDouble) LoadProcessTerminal(context.Context, mutation.Identity) (*processsvc.TerminalResult, error) {
-	if p.result == nil {
+// of it included, for the identity it was published under alone.
+func (p *connectorProcessPublisherDouble) LoadProcessTerminal(_ context.Context, id mutation.Identity) (*processsvc.TerminalResult, error) {
+	if p.result == nil || id != publishedIdentity(p.result) {
 		return nil, nil
 	}
 	copy := p.result.Clone()
 	return &copy, nil
+}
+
+func publishedIdentity(result *processsvc.TerminalResult) mutation.Identity {
+	return mutation.Identity{Scope: mutation.ScopeConnector, OperationID: result.Intent.OperationID,
+		OwnerID: result.Scope.OwnerID, ProfileID: result.Scope.Host.ProfileID, ComputerID: result.Scope.ComputerID}
 }
 
 func (p *connectorProcessPublisherDouble) LoadProcessOutput(ctx context.Context, id mutation.Identity, publication string, chunks []processsvc.OutputChunk) ([][]byte, error) {
@@ -138,6 +143,34 @@ func TestConnectorProcessTerminalKnownPublicationSettlesOriginal(t *testing.T) {
 	}
 	if s.mutations().freezeForRetirement() != nil || native.spawns != 1 || journal.reserves != 1 {
 		t.Fatal("known result not settled or start repeated")
+	}
+}
+
+// The journal double holds a result for its own identity alone, so a readback
+// that asks for another one is seen by the tests that use it.
+func TestAPublishedOutputIsReadUnderItsOwnIdentityAlone(t *testing.T) {
+	s, store, child := connectorProcessStoreFixture(t)
+	start := startConnectorProcessFixture(t, s, child)
+	child.terminal = true
+	if _, err := s.retainProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID); err != nil {
+		t.Fatal(err)
+	}
+	awaitProcessReleased(t, s, start.OperationID)
+	own := publishedIdentity(store.result)
+	if _, err := store.LoadProcessOutput(context.Background(), own, store.digest, nil); err != nil {
+		t.Fatal(err)
+	}
+	for name, change := range map[string]func(*mutation.Identity){
+		"operation": func(id *mutation.Identity) { id.OperationID = "other" },
+		"owner":     func(id *mutation.Identity) { id.OwnerID = "other" },
+		"profile":   func(id *mutation.Identity) { id.ProfileID = "other" },
+		"computer":  func(id *mutation.Identity) { id.ComputerID = "other" },
+	} {
+		other := own
+		change(&other)
+		if out, err := store.LoadProcessOutput(context.Background(), other, store.digest, nil); out != nil || err == nil {
+			t.Error(name, out, err)
+		}
 	}
 }
 
