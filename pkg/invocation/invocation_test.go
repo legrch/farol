@@ -34,14 +34,16 @@ var (
 type ledger struct {
 	chatv1connect.OperationServiceHandler
 	calls int
-	// operation is the ID that the last call named.
+	// operation is the ID that the last call named, and ending what told it that its
+	// connection stops.
 	operation string
+	ending    <-chan struct{}
 	answer    func() (*chatv1.OperationRecord, error)
 }
 
 func (l *ledger) Acknowledge(ctx context.Context, in *chatv1.OperationKey) (*chatv1.OperationRecord, error) {
 	l.calls++
-	l.operation = Operation(ctx)
+	l.operation, l.ending = Operation(ctx), Ending(ctx)
 	if l.answer != nil {
 		return l.answer()
 	}
@@ -381,5 +383,74 @@ func TestAMethodKnowsTheOperationOfItsCall(t *testing.T) {
 	}
 	if got := Operation(t.Context()); got != "" {
 		t.Fatal("an operation outside a call", got)
+	}
+}
+
+// A method that settles is told of the end of its own connection, and no other is.
+func TestAMethodThatSettlesKnowsTheEndOfItsConnection(t *testing.T) {
+	service, ending := &ledger{}, make(chan struct{})
+	method := opened(t, service)
+	request := envelope.Request{Body: json.RawMessage(body), Ending: ending}
+	settling := acknowledge.Read(passed).Shared().Settles()(method)
+	if !settling.Settles || !settling.Shared || settling.Concurrent {
+		t.Fatal(settling)
+	}
+	if out, err := settling.Handle(t.Context(), request); err != nil || out.Status != "ok" || service.ending == nil {
+		t.Fatal(out, err, service.ending)
+	}
+	select {
+	case <-service.ending:
+		t.Fatal("an end that has not come")
+	default:
+	}
+	close(ending)
+	<-service.ending
+	plain := acknowledge.Read(passed)(method)
+	if plain.Settles || plain.Shared {
+		t.Fatal(plain)
+	}
+	if out, err := plain.Handle(t.Context(), request); err != nil || out.Status != "ok" || service.ending != nil {
+		t.Fatal(out, err, service.ending)
+	}
+	if Ending(t.Context()) != nil {
+		t.Fatal("an end outside a call")
+	}
+}
+
+// A body that is too long reaches no method and spends no operation ID.
+func TestABodyIsAdmittedOnlyWithinItsLimit(t *testing.T) {
+	service, claims := &ledger{}, fence.New()
+	served := acknowledge.Once(claims.Claim, "repeated", passed).Beside()
+	method := opened(t, service)
+	request := envelope.Request{OperationID: "one", Body: json.RawMessage(body)}
+	if out, err := served.Within(len(body)-1)(method).Handle(t.Context(), request); err != nil || out.Status != "refused" || service.calls != 0 {
+		t.Fatal(out, err, service.calls)
+	}
+	exact := served.Within(len(body))(method)
+	if out, err := exact.Handle(t.Context(), request); err != nil || out.Status != "ok" || service.calls != 1 || !exact.Concurrent {
+		t.Fatal(out, err, service.calls)
+	}
+}
+
+// An answer may be a refusal by itself, and it keeps what it says.
+func TestAnAnswerMayNameItsOutcome(t *testing.T) {
+	judged := acknowledge
+	judged.Status = func(out *chatv1.OperationRecord) (string, string) {
+		if out.GetPhase() == "prepared" {
+			return "refused", "not_begun"
+		}
+		return "", "unused"
+	}
+	service := &ledger{}
+	method := judged.Read(passed)(opened(t, service))
+	request := envelope.Request{Body: json.RawMessage(body)}
+	if out, err := method.Handle(t.Context(), request); err != nil || out.Status != "refused" || out.Code != "not_begun" || len(out.Data) == 0 {
+		t.Fatal(out, err)
+	}
+	service.answer = func() (*chatv1.OperationRecord, error) {
+		return &chatv1.OperationRecord{OperationId: id, Kind: "readonly", Phase: "result_retained", CreatedAt: "then", UpdatedAt: "now"}, nil
+	}
+	if out, err := method.Handle(t.Context(), request); err != nil || out.Status != "ok" || out.Code != "" {
+		t.Fatal(out, err)
 	}
 }
