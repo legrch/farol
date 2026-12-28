@@ -1,15 +1,6 @@
-import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { readFileSync } from "node:fs";
-import {
-  mkdtemp,
-  readdir,
-  readFile,
-  realpath,
-  rm,
-  stat,
-  writeFile,
-} from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { performance } from "node:perf_hooks";
@@ -22,6 +13,7 @@ import {
   onTestFinished,
   vi,
 } from "vitest";
+import { CodexProbeBridge } from "../../apps/desktop/bridge/task/probe";
 import { startDesktop } from "../../apps/desktop/boot/startup";
 import { runPrimaryStartup } from "../../apps/desktop/host/primary";
 import { hostCells } from "../../apps/desktop/host/state";
@@ -852,107 +844,58 @@ const cleanQuit = async (f: ReturnType<typeof fixture>) => {
   expect(f.dialog).not.toHaveBeenCalled();
 };
 
-// The desktop checks the chosen Codex by itself beside the start. A Quit in the
-// middle of the schema command ends that command with everything it started.
+// The desktop has the chosen Codex checked by itself beside the start. A Quit, or
+// a lost engine, in the middle of it waits for no answer: the engine bounds and
+// ends what it runs.
 describe("a Quit during the desktop's own check of Codex", () => {
-  it("ends the schema command and hands nothing to the engine", async () => {
-    const home = await realpath(
-      await mkdtemp(path.join(os.tmpdir(), "farol-recheck-")),
-    );
-    onTestFinished(() => rm(home, { recursive: true, force: true }));
-    const [codex, noted, asked] = ["codex", "native.pid", "asked"].map((name) =>
-      path.join(home, name),
-    ) as [string, string, string];
-    const script = [
-      "#!/bin/sh",
-      '[ "$1" = --version ] && { echo codex-cli 1.2.3; exit 0; }',
-      `trap "echo > '${asked}'; exit 0" TERM`,
-      "(trap '' TERM; exec sleep 40) &",
-      `echo $! > '${noted}'`,
-      "wait",
-      "",
-    ].join("\n");
-    await writeFile(codex, script, { mode: 0o700 });
-    const f = fixture();
+  const chosen = {
+    executablePath: "/fixture/codex",
+    executableSha256: "a".repeat(64),
+  };
+  /** An engine that is asked to check and never answers. */
+  const silent = (core: object) => {
+    const request = vi.fn(() => new Promise<never>(() => undefined));
     const prove = vi.fn();
-    Object.assign(f.core, {
-      documents: {
-        unproven: {
-          executablePath: codex,
-          executableSha256: createHash("sha256").update(script).digest("hex"),
-        },
-        prove,
-      },
+    Object.assign(core, {
+      documents: { unproven: chosen, prove },
+      codexProbe: new CodexProbeBridge({
+        request,
+        verifiedContext: { profileId: "p", backendGeneration: "g" },
+      } as unknown as ConstructorParameters<typeof CodexProbeBridge>[0]),
     });
-    // Startup ends while the schema command still runs.
+    return { request, prove };
+  };
+  const checks = (request: ReturnType<typeof vi.fn>, count: number) =>
+    vi.waitFor(() => expect(request).toHaveBeenCalledTimes(count), {
+      timeout: 10_000,
+    });
+
+  it("gives the check up and hands nothing to the engine", async () => {
+    const f = fixture();
+    const { request, prove } = silent(f.core);
+    // Startup ends while the check still runs.
     await f.start();
-    const native = await vi.waitFor(
-      async () => {
-        const pid = Number(await readFile(noted, "utf8"));
-        expect(pid).toBeGreaterThan(1);
-        return pid;
-      },
-      { timeout: 10_000 },
-    );
+    await checks(request, 1);
     host.app.quit();
-    // Asked to end; what has not by then is killed.
-    await vi.waitFor(() => readFile(asked), { timeout: 3_000 });
     await vi.advanceTimersByTimeAsync(1_000);
     await cleanQuit(f);
     expect(prove).not.toHaveBeenCalled();
     expect(f.cells.work.hostCheckClients.size).toBe(0);
-    await vi.waitFor(() => expect(() => process.kill(native, 0)).toThrow(), {
-      timeout: 5_000,
-    });
-    expect(await readdir(path.join(root, "codexHostProbe"))).toEqual([]);
   }, 30_000);
 
   it("is given up with a lost engine and made again for the next one", async () => {
-    const home = await realpath(
-      await mkdtemp(path.join(os.tmpdir(), "farol-recheck-")),
-    );
-    onTestFinished(() => rm(home, { recursive: true, force: true }));
-    const codex = path.join(home, "codex");
-    const noted = path.join(home, "checks");
-    const script = [
-      "#!/bin/sh",
-      '[ "$1" = --version ] && { echo codex-cli 1.2.3; exit 0; }',
-      `echo $$ >> '${noted}'`,
-      "exec sleep 40",
-      "",
-    ].join("\n");
-    await writeFile(codex, script, { mode: 0o700 });
     const f = fixture();
-    const prove = vi.fn();
-    Object.assign(f.core, {
-      documents: {
-        unproven: {
-          executablePath: codex,
-          executableSha256: createHash("sha256").update(script).digest("hex"),
-        },
-        prove,
-      },
-    });
-    const checks = (count: number) =>
-      vi.waitFor(
-        async () => {
-          const pids = (await readFile(noted, "utf8")).trim().split("\n");
-          expect(pids).toHaveLength(count);
-          return pids.map(Number);
-        },
-        { timeout: 10_000 },
-      );
+    const { request, prove } = silent(f.core);
     await f.start();
-    const [first] = await checks(1);
+    await checks(request, 1);
     const lostAt = Date.now();
     f.lose();
     await vi.waitFor(() => expect(f.cells.run.engineRestarts.get()).toBe(1), {
       timeout: 10_000,
     });
-    // The restart did not wait for the time limit of the lost engine's check.
+    // The restart did not wait for the answer of the lost engine's check.
     expect(Date.now() - lostAt).toBeLessThan(10_000);
-    expect(() => process.kill(first!, 0)).toThrow();
-    await checks(2);
+    await checks(request, 2);
     host.app.quit();
     await vi.advanceTimersByTimeAsync(1_000);
     await cleanQuit(f);

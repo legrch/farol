@@ -25,6 +25,8 @@ export const doneCodes = [
   "authenticated",
   "available",
   "backend_requested_clean_exit",
+  // A check of a Codex executable that was made.
+  "checked",
   "closed_predecessor_ready",
   "completed",
   "confirmed",

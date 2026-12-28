@@ -37,7 +37,6 @@ describe("desktopStatePaths", () => {
       secureMcpConnector: `${s}/secure-mcp-connector`,
       secureMcpLaunch: `${s}/secure-mcp-connector/computer-authority`,
       secureMcpCredential: `${p}/secure-mcp-connector`,
-      codexHostProbe: `${s}/codex-host-probe`,
       workspaceMutations: `${s}/workspace-mutations`,
       productAgentInputs: `${s}/product-agent-inputs`,
     });

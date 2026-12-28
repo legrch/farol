@@ -576,9 +576,17 @@ not have to use the file picker. Go owns the whole read: `domain/codex` the
 rules, `app/services/discover` the order, `infra/clients/filesystem` the places
 and file identity, `infra/clients/signature` the signature port,
 `rpc/codex` the wire. The request carries nothing; the answer names
-candidates and grants nothing. Nothing is executed: the desktop's
-`probeCodexHost` stays the only authority on whether a chosen binary runs, and
-its owner confirmation (`apps/desktop/update/reverify.ts`) stays.
+candidates and grants nothing. Nothing is executed: `task.codex.probe` stays the
+only authority on whether a chosen binary runs, and the desktop's owner
+confirmation (`apps/desktop/update/reverify.ts`) stays.
+
+`task.codex.probe` checks one executable that the desktop names, the owner's pick
+or the saved one, with the digest a search read where one did:
+`app/services/probe` owns the call, `infra/clients/probe` runs the program twice,
+in folders below `codex-host-probe` of the state directory, and reads what that
+proves, and `rpc/probe` spells the answer. Nothing is saved: the desktop hands
+what was measured to the settings owner. It is offered by a launch with a state
+directory.
 
 - Places: `ChatGPT.app` and `Codex.app` resources, the two Homebrew `bin` paths,
   and one level of `~/.nvm/versions/node` with the vendored binary of this

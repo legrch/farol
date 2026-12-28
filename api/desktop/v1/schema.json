@@ -36,6 +36,7 @@
     "task.observation.read": "read",
     "task.codex.selected.read": "read",
     "task.codex.discover": "read",
+    "task.codex.probe": "read",
     "task.codex.route.approve": "effect",
     "task.codex.route.revoke": "effect",
     "task.resume": "effect",
@@ -1627,6 +1628,126 @@
           "type": "boolean",
           "optional": true
         }
+      }
+    },
+    "TaskCodexExpected": {
+      "type": "object",
+      "fields": {
+        "canonicalPath": { "type": "string", "maxBytes": 4096 },
+        "sha256": { "type": "string", "maxBytes": 64 }
+      }
+    },
+    "TaskCodexProbe": {
+      "type": "object",
+      "fields": {
+        "executablePath": { "type": "string", "maxBytes": 4096 },
+        "expected": { "type": "TaskCodexExpected", "optional": true }
+      }
+    },
+    "TaskCodexCapabilities": {
+      "type": "object",
+      "fields": {
+        "dynamicTools": { "type": "boolean" },
+        "correlatedToolCalls": { "type": "boolean" },
+        "descendantObservation": { "type": "boolean" },
+        "collabObservation": { "type": "boolean" },
+        "compaction": { "type": "boolean" }
+      }
+    },
+    "TaskCodexHandoffContract": {
+      "type": "object",
+      "fields": {
+        "version": { "type": "string" },
+        "protocol": { "type": "string" },
+        "schemaSha256": { "type": "string" },
+        "projectBoundCreateStatus": { "type": "boolean" }
+      }
+    },
+    "TaskCodexSchemaWitness": {
+      "type": "object",
+      "fields": {
+        "kind": { "type": "string" },
+        "protocol": { "type": "string" },
+        "baseSchemaSha256": { "type": "string" },
+        "schemaSha256": { "type": "string" }
+      }
+    },
+    "TaskCodexHandoffSource": {
+      "type": "object",
+      "fields": {
+        "executablePath": { "type": "string", "maxBytes": 4096 },
+        "executableSha256": { "type": "string" },
+        "baseSchemaSha256": { "type": "string" },
+        "status": { "type": "text", "values": ["supported", "unavailable"] },
+        "contract": { "type": "TaskCodexHandoffContract", "optional": true },
+        "code": { "type": "string", "optional": true }
+      }
+    },
+    "TaskCodexFollowupSource": {
+      "type": "object",
+      "fields": {
+        "executablePath": { "type": "string", "maxBytes": 4096 },
+        "executableSha256": { "type": "string" },
+        "baseSchemaSha256": { "type": "string" },
+        "status": { "type": "text", "values": ["supported", "unavailable"] },
+        "contract": { "type": "TaskCodexSchemaWitness", "optional": true },
+        "code": { "type": "string", "optional": true }
+      }
+    },
+    "TaskCodexTaskSource": {
+      "type": "object",
+      "fields": {
+        "handoff": { "type": "TaskCodexHandoffSource" },
+        "followup": { "type": "TaskCodexFollowupSource" }
+      }
+    },
+    "TaskCodexTaskControls": {
+      "type": "object",
+      "fields": {
+        "messageLacking": { "type": "boolean", "optional": true },
+        "message": { "type": "TaskCodexSchemaWitness", "optional": true },
+        "interrupt": { "type": "TaskCodexSchemaWitness", "optional": true }
+      }
+    },
+    "TaskCodexTaskControlsRefused": {
+      "type": "object",
+      "fields": {
+        "message": { "type": "string", "optional": true },
+        "interrupt": { "type": "string", "optional": true }
+      }
+    },
+    "TaskCodexHost": {
+      "type": "object",
+      "fields": {
+        "executablePath": { "type": "string", "maxBytes": 4096 },
+        "executableSha256": { "type": "string" },
+        "version": { "type": "string" },
+        "protocol": { "type": "string" },
+        "schemaSha256": { "type": "string" },
+        "capabilities": { "type": "TaskCodexCapabilities" },
+        "taskSource": { "type": "TaskCodexTaskSource" },
+        "taskControls": { "type": "TaskCodexTaskControls" },
+        "taskControlsRefused": { "type": "TaskCodexTaskControlsRefused" }
+      }
+    },
+    "TaskCodexProbeResponse": {
+      "type": "object",
+      "fields": {
+        "status": { "type": "text", "values": ["checked", "refused"] },
+        "host": { "type": "TaskCodexHost", "optional": true },
+        "code": {
+          "type": "text",
+          "optional": true,
+          "values": [
+            "CODEX_HOST_SELECTION_INVALID",
+            "CODEX_HOST_EXECUTABLE_UNSAFE",
+            "CODEX_HOST_DISCOVERY_CANDIDATE_STALE",
+            "CODEX_HOST_PROBE_FAILED",
+            "CODEX_HOST_INCOMPATIBLE"
+          ]
+        },
+        "check": { "type": "string", "optional": true },
+        "version": { "type": "string", "optional": true }
       }
     },
     "TaskCodexRouteApprove": {

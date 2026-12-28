@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import type { OperationsRecorder } from "./recorder";
-import type { CodexHostProbe } from "../provider/probe";
+import type { CodexHostProbe } from "../bridge/task/probe";
 import { recordedCodexProbe } from "./codex";
 
-const input = { executablePath: "/fixture/codex", scratchRoot: "/scratch" };
+const input = { executablePath: "/fixture/codex" };
 
 function fixture(probe: () => Promise<unknown>) {
   const record = vi.fn<OperationsRecorder["record"]>();

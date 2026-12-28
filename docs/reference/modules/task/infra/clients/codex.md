@@ -126,9 +126,10 @@ them says so.
   client logs and stores none, and the answer holds no command line, output, file
   content or other vendor text.
 
-No path, command or file change field is part of the host schema selection in
-`apps/desktop/hostschema`, which covers only `thread/items/list`, its entries
-(`turnId`, `item`) and the `agentMessage` item. The shapes above are those of the
+No path, command or file change field is part of what the handoff proof of
+`infra/clients/probe` asks of a host, which covers of items only
+`thread/items/list`, its entries (`turnId`, `item`) and the `agentMessage` item.
+The shapes above are those of the
 schema that CLI 0.177.4 generates, and no check holds a host to them: a changed
 exit code field gives no code, and a changed file change shape gives no answer.
 

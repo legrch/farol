@@ -1112,7 +1112,6 @@ describe("installed update host", () => {
           }),
           admission: h.admission,
           probe,
-          scratchRoot: () => "/scripted/scratch",
           buildId: "c".repeat(64),
         },
         running,

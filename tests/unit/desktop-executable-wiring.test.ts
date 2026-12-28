@@ -39,17 +39,17 @@ describe("executable host wiring in main", () => {
   it("shares the const owners and the function ports by reference", async () => {
     const { source, body } = await read();
     expect(body).toContain(
-      " statePaths, buildIdentity, directory, configurationFailure: base.configurationFailure, probeCodexHost: recordedCodexProbe(done.operationsStore, probeCodexHost), probeTunnelClient,",
+      " buildIdentity, directory, configurationFailure: base.configurationFailure, probeCodexHost: recordedCodexProbe( done.operationsStore, engineCodexCheck(cells.desk.goCore.get), ), probeTunnelClient,",
     );
     expect(source).toMatch(/\nconst \{ cells, directory \} = base;/);
     expect(source).toMatch(
-      /\n {2}buildIdentity,\n[^}]*\bstatePaths,[^}]*\} = base\.environment;/,
+      /\n {2}buildIdentity,\n[^}]*\} = base\.environment;/,
     );
     expect(composition("base")).toContain(
       "...configurationFailures(cells.desk.configuration.get),",
     );
     expect(source).toContain(
-      'import { probeCodexHost } from "../provider/probe";',
+      'import { engineCodexCheck } from "../bridge/task/probe";',
     );
   });
 

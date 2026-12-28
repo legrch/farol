@@ -1,13 +1,12 @@
 import type { SettingsDocuments } from "../bridge/computer/settings";
-import type { probeCodexHost } from "../provider/probe";
+import type { CodexHostCheck } from "../bridge/task/probe";
 import type { DesktopAdmission } from "./admission";
 
 type RecheckPorts = Readonly<{
   documents: () =>
     Pick<SettingsDocuments, "unproven" | "prove"> | null | undefined;
   admission: Pick<DesktopAdmission, "closed" | "occupied" | "reserveAdmitted">;
-  probe: typeof probeCodexHost;
-  scratchRoot: () => string;
+  probe: CodexHostCheck;
   buildId: string;
 }>;
 
@@ -19,9 +18,9 @@ type RecheckPorts = Readonly<{
  * no proof and is not tried again; the owner is told nothing.
  *
  * It is a task of the Codex host like the owner's own check, and none begins
- * beside one or once Farol is closing. Once given up it starts nothing, a running
- * command is ended and nothing is handed to the engine. It holds no update back:
- * it only reads, and under one it hands nothing over.
+ * beside one or once Farol is closing. Once given up it starts nothing, is waited
+ * for no more and nothing is handed to the engine; the engine bounds its own run.
+ * It holds no update back: it only reads, and under one it hands nothing over.
  */
 export async function recheckCodexHost(
   ports: RecheckPorts,
@@ -38,7 +37,6 @@ export async function recheckCodexHost(
     if ((await reservation.refusal()) || over()) return;
     const probe = await ports.probe({
       executablePath: chosen.executablePath,
-      scratchRoot: ports.scratchRoot(),
       expectedDiscovery: {
         canonicalPath: chosen.executablePath,
         sha256: chosen.executableSha256,

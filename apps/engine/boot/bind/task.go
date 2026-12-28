@@ -3,12 +3,14 @@ package bind
 import (
 	"connectrpc.com/connect/v2"
 	handoffapp "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
+	probeapp "github.com/legrch/farol/apps/engine/modules/task/app/services/probe"
 	registryapp "github.com/legrch/farol/apps/engine/modules/task/app/services/registry"
 	routeapp "github.com/legrch/farol/apps/engine/modules/task/app/services/route"
 	selectionapp "github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
 	codexrpc "github.com/legrch/farol/apps/engine/modules/task/rpc/codex"
 	handoffrpc "github.com/legrch/farol/apps/engine/modules/task/rpc/handoff"
 	policyrpc "github.com/legrch/farol/apps/engine/modules/task/rpc/policy"
+	proberpc "github.com/legrch/farol/apps/engine/modules/task/rpc/probe"
 	registryrpc "github.com/legrch/farol/apps/engine/modules/task/rpc/registry"
 	routerpc "github.com/legrch/farol/apps/engine/modules/task/rpc/route"
 	selectionrpc "github.com/legrch/farol/apps/engine/modules/task/rpc/selection"
@@ -25,6 +27,18 @@ func Codex(discovery codexrpc.Discovery) invocation.Group {
 		Procedures: []string{taskv1connect.CodexServiceDiscoverProcedure},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{codexrpc.Methods(opened)}
+		},
+	}
+}
+
+// Probe is the check of one Codex, where this launch has a state directory for
+// it to work below.
+func Probe(checks *probeapp.Service) invocation.Group {
+	return invocation.Group{
+		Register:   func(server *connect.Server) { proberpc.New(checks).Register(server) },
+		Procedures: []string{taskv1connect.ProbeServiceProbeProcedure},
+		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
+			return []map[string]envelope.Method{envelope.When(checks != nil, func() map[string]envelope.Method { return proberpc.Methods(opened) })}
 		},
 	}
 }

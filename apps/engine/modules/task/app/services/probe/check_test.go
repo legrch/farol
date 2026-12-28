@@ -1,0 +1,54 @@
+package probe
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+)
+
+type pick struct {
+	calls    int
+	name     string
+	expected *codex.Expected
+	probed   codex.Probed
+	err      error
+	during   func()
+}
+
+func (p *pick) Pick(_ context.Context, name string, expected *codex.Expected) (codex.Probed, error) {
+	p.calls, p.name, p.expected = p.calls+1, name, expected
+	if p.during != nil {
+		p.during()
+	}
+	return p.probed, p.err
+}
+
+func TestCheckAnswersProofOrClosedRefusal(t *testing.T) {
+	expected := &codex.Expected{Path: "/real", SHA256: "a"}
+	proven := &pick{probed: codex.Probed{Path: "/real"}}
+	got, err := New(Dependencies{Probe: proven}).Check(context.Background(), CheckQuery{Path: "/link", Expected: expected})
+	if err != nil || got.Refused != nil || got.Probed.Path != "/real" || proven.name != "/link" || proven.expected != expected {
+		t.Error(got, err)
+	}
+	for _, code := range []string{codex.SelectionInvalid, codex.ExecutableUnsafe, codex.CandidateStale, codex.ProbeFailed, codex.Incompatible} {
+		got, err := New(Dependencies{Probe: &pick{err: &codex.Failure{Code: code}}}).Check(context.Background(), CheckQuery{})
+		if err != nil || got.Refused == nil || got.Refused.Code != code {
+			t.Error(code, got, err)
+		}
+	}
+	for _, unknown := range []error{errors.New("private"), &codex.Failure{Code: codex.HostRecheck}} {
+		if got, err := New(Dependencies{Probe: &pick{err: unknown}}).Check(context.Background(), CheckQuery{}); got != nil || err != unknown {
+			t.Error(got, err)
+		}
+	}
+}
+
+func TestCheckOfACallerThatLeftAnswersNothing(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	picked := &pick{err: &codex.Failure{Code: codex.ProbeFailed}, during: cancel}
+	if got, err := New(Dependencies{Probe: picked}).Check(ctx, CheckQuery{}); got != nil || !errors.Is(err, context.Canceled) {
+		t.Error(got, err)
+	}
+}

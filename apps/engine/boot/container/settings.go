@@ -106,6 +106,7 @@ func (r *nativeRuntime) startDocument(ctx context.Context, area *settingsArea, d
 	}
 	// wire: the writer over Task's readers. A first run names this computer.
 	tasks, models := taskReaders()
+	r.codexCheck = codexCheck(directory)
 	area.writer = settingssvc.New(settingssvc.Dependencies{Documents: files, Held: files.Held(), Timers: systemclock.System{}, History: r.store, Stops: r.store, Tasks: tasks, Models: models, Leases: leases,
 		NewID: func() string { return area.launch.ComputerID }, Delivery: area.launch.SettingsMutations, WithTimeout: context.WithTimeout,
 		// An owed publication is made under the reservation, which the owner of
@@ -325,6 +326,7 @@ func (r *nativeRuntime) typed() (map[string]envelope.Method, error) {
 		}),
 		bind.Session(r.fresh != nil, r.session),
 		bind.Route(r.codexRoute, claim),
+		bind.Probe(r.codexCheck),
 		bind.Registry(r.liveTasks),
 		bind.HandoffOwner(r.handoff.Owner()),
 		bind.Launch(r.launch.lifetime, r.launch.fence, r.launch.kept),

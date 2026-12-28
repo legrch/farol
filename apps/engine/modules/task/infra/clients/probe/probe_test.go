@@ -237,3 +237,111 @@ func TestProbeRefusesAnotherScratchRoot(t *testing.T) {
 		t.Error("a relative name: ", err)
 	}
 }
+
+func TestPickProvesWhatANameLeadsTo(t *testing.T) {
+	i := install(t, compatible(t), `echo "$PATH" > "$0.path"; `+printsVersion+"\n"+generates)
+	link := filepath.Join(i.root, "bin")
+	must(t, os.Mkdir(link, 0o700))
+	link = filepath.Join(link, "codex")
+	must(t, os.Symlink(i.name, link))
+	want := desktop
+	want.Path, want.SHA256 = i.name, saved(i.name).SHA256
+	for _, expected := range []*codex.Expected{nil, {Path: want.Path, SHA256: want.SHA256}} {
+		if got, err := New(i.scratch).Pick(context.Background(), link, expected); err != nil || got != want {
+			t.Errorf("%+v %v", got, err)
+		}
+	}
+	i.clean(t)
+	searched, err := os.ReadFile(i.name + ".path")
+	must(t, err)
+	if !strings.HasPrefix(string(searched), i.root+":") {
+		t.Error("its own folder is not searched first: ", string(searched))
+	}
+}
+
+func TestPickRefusesBeforeAnythingRuns(t *testing.T) {
+	i := install(t, compatible(t), `echo ran >> "$0.ran"; `+printsVersion+"\n"+generates)
+	sum := saved(i.name).SHA256
+	writable := filepath.Join(i.root, "writable")
+	must(t, os.WriteFile(writable, []byte("bytes"), 0o700))
+	must(t, os.Chmod(writable, 0o777))
+	gone, leave := context.WithCancel(context.Background())
+	leave()
+	for name, tc := range map[string]struct {
+		ctx      context.Context
+		name     string
+		expected *codex.Expected
+		want     string
+	}{
+		"other bytes":   {context.Background(), i.name, &codex.Expected{Path: i.name, SHA256: strings.Repeat("0", 64)}, codex.CandidateStale},
+		"another file":  {context.Background(), i.name, &codex.Expected{Path: writable, SHA256: sum}, codex.CandidateStale},
+		"a relative":    {context.Background(), "codex", nil, codex.SelectionInvalid},
+		"writable":      {context.Background(), writable, nil, codex.ExecutableUnsafe},
+		"a caller gone": {gone, i.name, nil, codex.ProbeFailed},
+	} {
+		got, err := New(i.scratch).Pick(tc.ctx, tc.name, tc.expected)
+		if code(err) != tc.want || got != (codex.Probed{}) {
+			t.Errorf("%s: %+v %v", name, got, err)
+		}
+	}
+	if _, err := os.Lstat(i.name + ".ran"); err == nil {
+		t.Fatal("it ran")
+	}
+}
+
+func TestPickRunsOnlyWhatItReadAndProvesOnlyWhatStayed(t *testing.T) {
+	i := install(t, compatible(t), "{\n"+`if [ "$1" = --version ]; then echo "codex-cli 0.153.4"; cp "$0" "$0.new"; mv "$0.new" "$0"; exit; fi`+
+		"\n"+`echo ran >> "$0.second"`+"\n"+generates+"\nexit\n}")
+	if _, err := New(i.scratch).Pick(context.Background(), i.name, nil); code(err) != codex.ProbeFailed {
+		t.Error("replaced before its schema: ", err)
+	}
+	if _, err := os.Lstat(i.name + ".second"); err == nil {
+		t.Error("the second run started")
+	}
+
+	// The picked link is led elsewhere, to the same bytes, while its file runs.
+	i = install(t, compatible(t), printsVersion+"\n"+generates+"\n"+`cp "$0" "$0.other"; ln -sf "$0.other" "$0.link"`)
+	must(t, os.Symlink(i.name, i.name+".link"))
+	got, err := New(i.scratch).Pick(context.Background(), i.name+".link", nil)
+	if moved := (codex.Witness{Code: codex.TaskSourceChanged}); err != nil || got.Handoff != moved || got.Followup != moved || got.Message != (codex.Witness{}) {
+		t.Errorf("%+v %v", got, err)
+	}
+}
+
+func TestProbeKeepsTheBaselineWhereATaskSourceCannotBeRead(t *testing.T) {
+	for text, want := range map[string]string{
+		`rm "$5/v2/ProjectListParams.json"`: codex.SchemaUnsafe,
+		`mv "$5/v2/ProjectListParams.json" "$5/v2/kept"; ln -s kept "$5/v2/ProjectListParams.json"`: codex.SchemaUnsafe,
+		`echo "{invalid" > "$5/v2/ProjectListParams.json"`:                                          codex.SchemaInvalid,
+		`echo "{}" > "$5/v2/ProjectListParams.json"`:                                                codex.HandoffLacking,
+	} {
+		got, err := install(t, compatible(t), printsVersion+"\n"+generates+"\n"+text).probe(context.Background())
+		refused := codex.Witness{Code: want}
+		if err != nil || got.SchemaSHA256 != desktop.SchemaSHA256 || got.Handoff != refused || got.Followup != refused || got.Message != (codex.Witness{}) {
+			t.Errorf("%s: %+v %v", text, got, err)
+		}
+	}
+}
+
+func TestProbeSweepFollowsNoLinkAndGoesOnPastAStuckFolder(t *testing.T) {
+	i := install(t, compatible(t), printsVersion+"\n"+generates)
+	old := time.Now().Add(-abandoned - time.Hour)
+	outside, stuck := filepath.Join(i.root, "outside"), filepath.Join(i.scratch, "probe-stuck")
+	for _, name := range []string{outside, stuck} {
+		must(t, os.MkdirAll(filepath.Join(name, "schema"), 0o700))
+		must(t, os.WriteFile(filepath.Join(name, "schema", "v2.json"), []byte("{}"), 0o600))
+		must(t, os.Chtimes(name, old, old))
+	}
+	must(t, os.Symlink(outside, filepath.Join(i.scratch, "probe-linked")))
+	must(t, os.Chmod(filepath.Join(stuck, "schema"), 0o500))
+	defer os.Chmod(filepath.Join(stuck, "schema"), 0o700)
+	if _, err := i.probe(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(outside, "schema", "v2.json")); err != nil {
+		t.Error("the sweep followed a link: ", err)
+	}
+	if names, _ := os.ReadDir(i.scratch); len(names) != 2 {
+		t.Error(names)
+	}
+}
