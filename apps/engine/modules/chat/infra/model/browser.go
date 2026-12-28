@@ -5,6 +5,7 @@ package model
 import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 )
@@ -22,7 +23,7 @@ const (
 // owner. Its positive revision provides the catalogue epoch for this one
 // retained capture. Copying these values cannot create a private account Grant.
 type BrowserSource struct {
-	Approval    client.AccountApproval
+	Approval    account.Approval
 	Observation approval.AccountObservation
 }
 
@@ -39,7 +40,7 @@ type BrowserCapture struct {
 // Browser is CaptureBrowser behind the application's browser model port.
 type Browser struct{}
 
-func (Browser) Correlate(capture selection.Capture, approval client.AccountApproval, observation approval.AccountObservation, nowMillis uint64) (client.BrowserModel, error) {
+func (Browser) Correlate(capture selection.Capture, approval account.Approval, observation approval.AccountObservation, nowMillis uint64) (client.BrowserModel, error) {
 	original, err := CaptureBrowser(capture, BrowserSource{Approval: approval, Observation: observation}, nowMillis)
 	if err != nil {
 		return nil, err

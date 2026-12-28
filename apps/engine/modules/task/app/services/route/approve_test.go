@@ -159,7 +159,7 @@ func TestApproveRefusals(t *testing.T) {
 func TestApproveIsOverTheRevisionItRead(t *testing.T) {
 	s, w := open(t)
 	w.on["probe /fixture/codex"] = func() { w.revision = 6 }
-	w.answer = peer.RouteAnswer{Status: peer.RouteRefused, Code: codex.InputInvalid}
+	w.answer = peer.RouteAnswer{Status: task.RouteRefused, Code: codex.InputInvalid}
 	if got := approve(t, s, chosen()); got.Outcome != refused(codex.InputInvalid) || w.over != 5 {
 		t.Error(got, w.over)
 	}

@@ -1,6 +1,7 @@
 package client
 
 import (
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 )
@@ -20,5 +21,5 @@ type BrowserModel interface {
 
 // BrowserModels maps a capture to the account-scoped model policy.
 type BrowserModels interface {
-	Correlate(capture selection.Capture, approval AccountApproval, observation approval.AccountObservation, nowMillis uint64) (BrowserModel, error)
+	Correlate(capture selection.Capture, approval account.Approval, observation approval.AccountObservation, nowMillis uint64) (BrowserModel, error)
 }

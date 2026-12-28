@@ -6,13 +6,14 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	connectiondomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 // Report is one recovery, numbered in the order they ended.
 type Report struct {
 	Sequence uint64
-	capability.ConnectionReport
+	connectiondomain.Report
 }
 
 // look is what one look at the owners saw.
@@ -212,7 +213,7 @@ func (s *Service) check() {
 		s.checks--
 		for _, report := range reports {
 			s.reported++
-			s.reports = append(s.reports, Report{Sequence: s.reported, ConnectionReport: report})
+			s.reports = append(s.reports, Report{Sequence: s.reported, Report: report})
 		}
 		s.reports = s.reports[max(len(s.reports)-maxReports, 0):]
 		s.mu.unlock()

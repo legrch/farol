@@ -417,7 +417,7 @@ func (d *desktop) offer(event, name string, held capability.FolderPending) (*cap
 	if r := found.Result.Receipt; r != nil {
 		size, err := strconv.ParseUint(r.Bytes, 10, 64)
 		must(d.t, err)
-		out.Written = &capability.FolderWritten{RelativePath: r.RelativePath, Operation: r.Operation, Bytes: size,
+		out.Written = &rules.Written{RelativePath: r.RelativePath, Operation: r.Operation, Bytes: size,
 			Replacements: r.Replacements, BeforeSHA256: r.BeforeSHA256, AfterSHA256: r.AfterSHA256}
 	}
 	return out, nil

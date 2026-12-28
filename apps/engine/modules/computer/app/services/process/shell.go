@@ -115,7 +115,7 @@ type Attempt struct {
 	auditDone      chan struct{}
 	auditLock      chan struct{}
 	auditFinal     bool
-	auditDetails   AuditDetails
+	auditDetails   process.AuditDetails
 	auditAvailable bool
 }
 

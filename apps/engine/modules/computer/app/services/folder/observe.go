@@ -80,7 +80,7 @@ func (s *Service) historical(ctx context.Context, held capability.FolderPending)
 		return answer(Outcome{Status: Done, Code: rules.CodeNotAdmitted})
 	case found.Phase == "completed" && found.Written != nil:
 		result := answer(done())
-		result.Mutation = &Mutation{OperationID: held.OperationID, WorkspaceID: held.WorkspaceID, FolderWritten: *found.Written,
+		result.Mutation = &Mutation{OperationID: held.OperationID, WorkspaceID: held.WorkspaceID, Written: *found.Written,
 			ResultRetention: "durable", Redelivered: true}
 		return result
 	case found.Phase == "failed":

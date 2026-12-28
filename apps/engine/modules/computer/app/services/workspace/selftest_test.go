@@ -11,6 +11,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 )
 
 const selfTestRun = "00000000-0000-4000-8000-000000000001"
@@ -111,7 +112,7 @@ func TestSelfTestRefusesBeforeItsCall(t *testing.T) {
 			calls = append(calls, call)
 			return nil, refuse
 		}}
-	for _, kind := range []client.SelfTestCheckKind{client.SelfTestRead, client.SelfTestList, client.SelfTestSearch} {
+	for _, kind := range []selftest.CheckKind{selftest.Read, selftest.List, selftest.Search} {
 		if w.Bound(kind) {
 			t.Fatal("unbound workspace bound", kind)
 		}
@@ -126,7 +127,7 @@ func TestSelfTestRefusesBeforeItsCall(t *testing.T) {
 		t.Fatal("selected without a bound workspace")
 	}
 	w.Scratch = &fixtureNative{}
-	for _, kind := range []client.SelfTestCheckKind{client.SelfTestRead, client.SelfTestList, client.SelfTestSearch, client.SelfTestBootstrap, client.SelfTestCatalogue} {
+	for _, kind := range []selftest.CheckKind{selftest.Read, selftest.List, selftest.Search, selftest.Bootstrap, selftest.Catalogue} {
 		if !w.Bound(kind) {
 			t.Fatal("bound workspace unbound", kind)
 		}
@@ -153,10 +154,10 @@ func TestSelfTestRefusesBeforeItsCall(t *testing.T) {
 	// An execution that does not parse is unknown, as the store's refusal for
 	// a read; nothing is selected.
 	execution.TaskEpoch = "01"
-	for _, kind := range []client.SelfTestCheckKind{client.SelfTestRead, client.SelfTestList} {
+	for _, kind := range []selftest.CheckKind{selftest.Read, selftest.List} {
 		_, err := w.Check(context.Background(), client.SelfTestCheckInput{Kind: kind})
 		var f *mutation.SelfTestFailure
-		if kind == client.SelfTestRead && (!errors.As(err, &f) || f.Workspace == nil || f.Workspace.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE") || kind != client.SelfTestRead && !errors.Is(err, errUnknown) {
+		if kind == selftest.Read && (!errors.As(err, &f) || f.Workspace == nil || f.Workspace.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE") || kind != selftest.Read && !errors.Is(err, errUnknown) {
 			t.Fatal("unparsed execution", kind, err)
 		}
 	}

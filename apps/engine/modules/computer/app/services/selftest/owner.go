@@ -35,7 +35,7 @@ type Steps interface {
 	Shell(kind ShellKind, workspace, operation, call, cancelOperation string) (ShellProcess, error)
 	// Bound reports the slot's workspace can serve kind over a run's
 	// fixture custody.
-	Bound(client.SelfTestCheckKind) bool
+	Bound(selftest.CheckKind) bool
 	// Check makes one workspace check's connector call.
 	Check(context.Context, client.SelfTestCheckInput) (*client.SelfTestCheck, error)
 }
@@ -277,15 +277,15 @@ func (p *planOwner) WorkspaceCheck(ctx context.Context, name, call string) selft
 	request := client.SelfTestCheckInput{CallID: call, WorkspaceID: p.workspace, Mismatch: mismatch, Binding: read.Binding}
 	switch name {
 	case "catalogue":
-		request.Kind = client.SelfTestCatalogue
+		request.Kind = selftest.Catalogue
 	case "bootstrap":
-		request.Kind, request.RelativePath = client.SelfTestBootstrap, "."
+		request.Kind, request.RelativePath = selftest.Bootstrap, "."
 	case "list":
-		request.Kind, request.RelativePath = client.SelfTestList, leaf
+		request.Kind, request.RelativePath = selftest.List, leaf
 	case "search", "directory search":
 		// The directory variant traverses only the retained fixture; neither
 		// variant proves nested traversal or ordinary ignore-rule behavior.
-		request.Kind, request.RelativePath, request.Pattern = client.SelfTestSearch, leaf+"/check.txt", "Farol self-test verified"
+		request.Kind, request.RelativePath, request.Pattern = selftest.Search, leaf+"/check.txt", "Farol self-test verified"
 		if name == "directory search" {
 			request.RelativePath = leaf
 		}
@@ -301,19 +301,19 @@ func (p *planOwner) WorkspaceCheck(ctx context.Context, name, call string) selft
 	}
 	match, code := false, mismatch
 	switch request.Kind {
-	case client.SelfTestCatalogue:
+	case selftest.Catalogue:
 		// A refused entry is the catalogue's report that this very folder
 		// cannot be opened; it is not a match and reports its refusal code.
 		match, code = out.Match, out.MatchCode
-	case client.SelfTestBootstrap:
+	case selftest.Bootstrap:
 		match = out.Complete && out.WorkspaceID == p.workspace && out.RelativeDirectory == "."
-	case client.SelfTestList:
+	case selftest.List:
 		if out.Truncated {
 			step.Code = "SELF_TEST_SCAN_LIMITED"
 			return step
 		}
 		match = len(out.Entries) == 1 && out.Entries[0] == "check.txt"
-	case client.SelfTestSearch:
+	case selftest.Search:
 		if out.ResultLimited || out.ScanLimited {
 			step.Code = "SELF_TEST_SCAN_LIMITED"
 			return step
@@ -333,7 +333,7 @@ func (p *planOwner) WorkspaceCheck(ctx context.Context, name, call string) selft
 func (p *planOwner) read(ctx context.Context, call string) selftest.Step {
 	step := selftest.Step{Name: "read", Operation: call, Status: "unknown"}
 	run := p.run
-	if !p.steps.Bound(client.SelfTestRead) {
+	if !p.steps.Bound(selftest.Read) {
 		return readFailed(step.Name, call, p.steps.Unavailable())
 	}
 	read, err := p.v.BeginRead(ctx, BeginReadCommand{Run: run, EditHash: FileHash(FileAfter)})
@@ -345,7 +345,7 @@ func (p *planOwner) read(ctx context.Context, call string) selftest.Step {
 	if err := p.steps.Confirm(bounded); err != nil {
 		return readFailed(step.Name, call, err)
 	}
-	out, err := p.steps.Check(bounded, client.SelfTestCheckInput{Kind: client.SelfTestRead, CallID: call, WorkspaceID: run.Workspace(), RelativePath: mutation.ScratchPath(run.Operation()) + "/check.txt", Binding: read.Binding})
+	out, err := p.steps.Check(bounded, client.SelfTestCheckInput{Kind: selftest.Read, CallID: call, WorkspaceID: run.Workspace(), RelativePath: mutation.ScratchPath(run.Operation()) + "/check.txt", Binding: read.Binding})
 	if err != nil {
 		return readFailed(step.Name, call, err)
 	}

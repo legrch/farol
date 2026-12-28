@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/approval"
 	appmodel "github.com/legrch/farol/apps/engine/modules/chat/app/services/selection"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	domainapproval "github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
@@ -47,7 +48,7 @@ func existingOwners(t *testing.T) fixture {
 		t.Fatal(err)
 	}
 	c := &clock{now: 100}
-	scope := client.AccountScope{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session"}
+	scope := account.Scope{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session"}
 	owner, err := approval.New(scope, gate.New(), c)
 	if err != nil {
 		t.Fatal(err)
@@ -59,7 +60,7 @@ func existingOwners(t *testing.T) fixture {
 	}
 	grant := minted.Grant
 	source := modelruntime.BrowserSource{Observation: observation}
-	if err := grant.WithCurrent(context.Background(), scope, "approval", observation, func(a client.AccountApproval) error {
+	if err := grant.WithCurrent(context.Background(), scope, "approval", observation, func(a account.Approval) error {
 		source.Approval = a
 		return nil
 	}); err != nil {
@@ -252,7 +253,7 @@ func TestModelsCaptureNeverReplacesPrivateAccountGrant(t *testing.T) {
 	}
 	called := false
 	err := f.grant.WithCurrent(context.Background(), f.source.Approval.Scope, f.source.Approval.ApprovalID, f.source.Observation,
-		func(client.AccountApproval) error { called = true; return nil })
+		func(account.Approval) error { called = true; return nil })
 	if err != domainapproval.Stale || called {
 		t.Fatal("detached models pin replaced original revoked account authority")
 	}

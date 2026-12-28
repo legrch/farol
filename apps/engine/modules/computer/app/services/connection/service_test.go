@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	connectiondomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
@@ -79,7 +80,7 @@ type world struct {
 	looking func()
 	// asked is what the resume was asked for last.
 	asked   capability.ConnectionLaunch
-	reports chan []capability.ConnectionReport
+	reports chan []connectiondomain.Report
 	times   chan time.Time
 }
 
@@ -235,7 +236,7 @@ func (s starts) Stop(_ context.Context, asked capability.ConnectionStop) capabil
 	return capability.ConnectionStopped{ConnectionAnswer: s.stop, Left: s.left}
 }
 
-func (s starts) Observe(ctx context.Context) []capability.ConnectionReport {
+func (s starts) Observe(ctx context.Context) []connectiondomain.Report {
 	select {
 	case reports := <-s.reports:
 		return reports
@@ -348,7 +349,7 @@ func serve(t *testing.T, w *world) *Service {
 	if w.document == nil {
 		w.document = first()
 	}
-	w.reports = make(chan []capability.ConnectionReport)
+	w.reports = make(chan []connectiondomain.Report)
 	w.times = make(chan time.Time)
 	names := 0
 	s := New(Dependencies{Records: w, Starts: starts{w}, Resume: resumes{w}, Keys: w, Reservation: w, Slot: w, Folders: w,

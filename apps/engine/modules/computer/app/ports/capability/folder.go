@@ -146,7 +146,7 @@ type FolderJournal interface {
 type FolderRecorded struct {
 	Phase   string
 	Failure string
-	Written *FolderWritten
+	Written *folder.Written
 }
 
 // FolderPending is the edit the document says is still undelivered. An empty
@@ -164,15 +164,6 @@ type FolderReceipt struct {
 	Pending FolderPending
 }
 
-// FolderWritten is what a completed edit wrote.
-type FolderWritten struct {
-	RelativePath, Operation string
-	Bytes                   uint64
-	Replacements            uint32
-	BeforeSHA256            *string
-	AfterSHA256             string
-}
-
 // FolderOffer is an outcome offered for delivery. An empty Phase is an edit
 // that has no outcome yet. Written is set where the phase is completed and
 // Failure where it is not.
@@ -182,7 +173,7 @@ type FolderOffer struct {
 	WorkspaceID string
 	Phase       string
 	Failure     string
-	Written     *FolderWritten
+	Written     *folder.Written
 	// Retention is durable or memory_only.
 	Retention string
 }

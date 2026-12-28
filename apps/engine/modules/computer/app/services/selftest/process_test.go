@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 )
 
 // commandsDouble is the owner of the commands: it answers its own one process
@@ -29,34 +30,34 @@ func (p *commandsDouble) Select(command client.SelfTestCommand) (capability.Self
 	return p, !p.absent
 }
 
-func (p *commandsDouble) Start(_ context.Context, run *capability.SelfTestRun) (*client.SelfTestShellStarted, error) {
+func (p *commandsDouble) Start(_ context.Context, run *capability.SelfTestRun) (*selftest.ShellStarted, error) {
 	p.starts++
 	p.inside()
 	p.runs = append(p.runs, run)
 	if p.startErr != nil {
 		return nil, p.startErr
 	}
-	return &client.SelfTestShellStarted{Handle: "handle"}, nil
+	return &selftest.ShellStarted{Handle: "handle"}, nil
 }
 
-func (p *commandsDouble) Read(_ context.Context, handle string) (*client.SelfTestShellRead, error) {
+func (p *commandsDouble) Read(_ context.Context, handle string) (*selftest.ShellRead, error) {
 	p.reads++
 	p.inside()
 	p.handles = append(p.handles, handle)
 	if p.readErr != nil {
 		return nil, p.readErr
 	}
-	return &client.SelfTestShellRead{Handle: handle, State: ProcessExited}, nil
+	return &selftest.ShellRead{Handle: handle, State: selftest.ProcessExited}, nil
 }
 
-func (p *commandsDouble) Cancel(_ context.Context, handle string) (*client.SelfTestShellCancelled, error) {
+func (p *commandsDouble) Cancel(_ context.Context, handle string) (*selftest.ShellCancelled, error) {
 	p.cancels++
 	p.inside()
 	p.handles = append(p.handles, handle)
 	if p.cancelEr != nil {
 		return nil, p.cancelEr
 	}
-	return &client.SelfTestShellCancelled{Status: CancelRequested}, nil
+	return &selftest.ShellCancelled{Status: selftest.CancelRequested}, nil
 }
 
 func (p *commandsDouble) inside() {

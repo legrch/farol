@@ -76,7 +76,7 @@ func (s *computerConnector) processTerminalAudit(operation, build, runtime strin
 	return out.Audit, out.Observed
 }
 
-func (s *computerConnector) processTerminalAuditDetails(ctx context.Context, operation, build, runtime string) (processsvc.AuditDetails, bool) {
+func (s *computerConnector) processTerminalAuditDetails(ctx context.Context, operation, build, runtime string) (process.AuditDetails, bool) {
 	out, _ := s.Commands().Connector().Details(ctx, processsvc.AuditQuery{OperationID: operation, BuildID: build, RuntimeID: runtime})
 	return out.Details, out.Available
 }

@@ -7,6 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/id"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	domainaccount "github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -67,8 +68,8 @@ func (c *Conversation) Authorize(ctx context.Context, current capability.SendCur
 		return errAccountUnavailable
 	}
 	b := c.original
-	scope := client.AccountScope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID}
-	return c.account.Grant.WithCurrent(ctx, scope, c.account.ApprovalID, observed, func(approval client.AccountApproval) error {
+	scope := domainaccount.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID}
+	return c.account.Grant.WithCurrent(ctx, scope, c.account.ApprovalID, observed, func(approval domainaccount.Approval) error {
 		if approval.PrincipalKey != c.selected {
 			return errSelectionCrossed
 		}

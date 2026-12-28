@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // AuditQuery names one original operation by its build and runtime.
@@ -57,7 +58,7 @@ func (c *Connector) published(query AuditQuery) (*TerminalResult, *Attempt, *rel
 
 // DetailsResult is the operation's filtered audit details, when available.
 type DetailsResult struct {
-	Details   AuditDetails
+	Details   processdomain.AuditDetails
 	Available bool
 }
 
@@ -125,7 +126,7 @@ func (c *Connector) projectInSlot(p *Attempt, result TerminalResult) {
 
 // audit runs change and reads the details under p's audit lock; the details
 // read are those before change.
-func (p *Attempt) audit(change func(*Attempt)) (AuditDetails, bool, bool) {
+func (p *Attempt) audit(change func(*Attempt)) (processdomain.AuditDetails, bool, bool) {
 	p.auditLock <- struct{}{}
 	defer func() { <-p.auditLock }()
 	details, available, final := p.auditDetails, p.auditAvailable, p.auditFinal

@@ -10,6 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // Records is the part of the root's operation ledger its commands use.
@@ -169,7 +170,7 @@ func factOf(end TerminalAudit, found DetailsResult) audit.Fact {
 	details := found.Details
 	if !found.Available {
 		unavailable := empty("unavailable", "filter_unavailable")
-		details = AuditDetails{Command: unavailable, Stdout: unavailable, Stderr: unavailable}
+		details = processdomain.AuditDetails{Command: unavailable, Stdout: unavailable, Stderr: unavailable}
 	}
 	read, ok := audit.ParseDetails(audit.Marshal(audit.Details{Command: excerptOf(details.Command), Stdout: excerptOf(details.Stdout), Stderr: excerptOf(details.Stderr)}))
 	if !ok {
@@ -181,7 +182,7 @@ func factOf(end TerminalAudit, found DetailsResult) audit.Fact {
 }
 
 // excerptOf omits what an excerpt does not say.
-func excerptOf(value AuditExcerpt) audit.Excerpt {
+func excerptOf(value processdomain.AuditExcerpt) audit.Excerpt {
 	result := audit.Excerpt{State: value.State}
 	if value.Reason != "" {
 		result.Reason = &value.Reason

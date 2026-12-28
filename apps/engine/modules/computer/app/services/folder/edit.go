@@ -201,7 +201,7 @@ type ApplyCommand struct {
 // Mutation is the outcome of an edit as the owner is shown it.
 type Mutation struct {
 	OperationID, WorkspaceID string
-	capability.FolderWritten
+	rules.Written
 	ResultRetention string
 	Redelivered     bool
 }
@@ -303,7 +303,7 @@ func (s *Service) delivered(offer capability.FolderOffer, redelivered bool) (Out
 	}
 	switch {
 	case offer.Phase == "completed" && offer.Written != nil:
-		return done(), &Mutation{OperationID: offer.OperationID, WorkspaceID: offer.WorkspaceID, FolderWritten: *offer.Written,
+		return done(), &Mutation{OperationID: offer.OperationID, WorkspaceID: offer.WorkspaceID, Written: *offer.Written,
 			ResultRetention: offer.Retention, Redelivered: redelivered}
 	case offer.Phase == "completed":
 		return unknown(rules.CodeMutationUnknown), nil

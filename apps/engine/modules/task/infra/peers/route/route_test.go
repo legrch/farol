@@ -25,7 +25,7 @@ func TestRequestCarriesEveryValue(t *testing.T) {
 }
 
 func TestAnswersKeepTheirMeaning(t *testing.T) {
-	for in, want := range map[routect.Status]peer.RouteStatus{routect.Done: peer.RouteDone, routect.Refused: peer.RouteRefused, routect.Unknown: peer.RouteUnknown, 0: 0, 99: 0} {
+	for in, want := range map[routect.Status]task.RouteStatus{routect.Done: task.RouteDone, routect.Refused: task.RouteRefused, routect.Unknown: task.RouteUnknown, 0: 0, 99: 0} {
 		if got, err := answer(routect.Response{Status: in, Code: "code"}, nil); err != nil || got != (peer.RouteAnswer{Status: want, Code: "code"}) {
 			t.Error(in, got, err)
 		}

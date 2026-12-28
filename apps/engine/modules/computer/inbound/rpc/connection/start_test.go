@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
+	connectiondomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
@@ -16,8 +16,8 @@ import (
 func made() service.Outcome {
 	id := strings.Repeat("a", 32)
 	return service.Outcome{Status: service.Unknown, Code: "CODE", RetryAt: time.UnixMilli(1900000600000), Gone: true,
-		Attempt:  &capability.ConnectionAttempt{RequestID: id, OperationID: id, Unknown: true},
-		Evidence: &capability.ConnectionEvidence{RuntimeGeneration: id, ComputerGeneration: 3, BuildID: id}}
+		Attempt:  &connectiondomain.Attempt{RequestID: id, OperationID: id, Unknown: true},
+		Evidence: &connectiondomain.Evidence{RuntimeGeneration: id, ComputerGeneration: 3, BuildID: id}}
 }
 
 var (

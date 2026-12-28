@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/approval"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	domainapproval "github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 )
 
@@ -93,11 +93,11 @@ func (g *AccountGrant) WithCurrent(ctx context.Context, scope AccountScope, appr
 	if g == nil || inspect == nil {
 		return domainapproval.Invalid
 	}
-	return g.grant.WithCurrent(ctx, toScope(scope), approvalID, toObservation(observation), func(client.AccountApproval) error { return inspect() })
+	return g.grant.WithCurrent(ctx, toScope(scope), approvalID, toObservation(observation), func(account.Approval) error { return inspect() })
 }
 
-func toScope(s AccountScope) client.AccountScope {
-	return client.AccountScope{ProfileID: s.ProfileID, BackendGeneration: s.BackendGeneration, OwnerID: s.OwnerID, SessionID: s.SessionID}
+func toScope(s AccountScope) account.Scope {
+	return account.Scope{ProfileID: s.ProfileID, BackendGeneration: s.BackendGeneration, OwnerID: s.OwnerID, SessionID: s.SessionID}
 }
 
 func toObservation(o AccountSnapshot) domainapproval.AccountObservation {

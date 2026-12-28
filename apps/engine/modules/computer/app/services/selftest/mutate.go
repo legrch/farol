@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
@@ -12,12 +11,12 @@ import (
 
 // FileMutate is the one connector mutation of a fixture file under
 // operation and call as the run's own check.
-type FileMutate func(ctx context.Context, operation, call string, request client.SelfTestFileInput, run capability.SelfTestRun) (*selftest.Outcome, error)
+type FileMutate func(ctx context.Context, operation, call string, request selftest.FileInput, run capability.SelfTestRun) (*selftest.Outcome, error)
 
 // fileRequestValid reports request one of the two fixture operations: the
 // write of the original text without an expected digest, or its one edit
 // from the original's digest.
-func fileRequestValid(request client.SelfTestFileInput) bool {
+func fileRequestValid(request selftest.FileInput) bool {
 	if request.Edit {
 		return request.ExpectedSHA256 == FileHash(FileBefore) && request.OldText == FileBefore && request.NewText == FileAfter
 	}
@@ -25,7 +24,7 @@ func fileRequestValid(request client.SelfTestFileInput) bool {
 }
 
 // fileRun is r's run of request over bounded.
-func (v *Service) fileRun(r *Run, bounded *BoundWorkspace, request client.SelfTestFileInput) capability.SelfTestRun {
+func (v *Service) fileRun(r *Run, bounded *BoundWorkspace, request selftest.FileInput) capability.SelfTestRun {
 	binding := bounded.Binding()
 	return capability.SelfTestRun{Workspace: r.Workspace(), OperationID: r.Operation(), Owner: r.Owner(), Native: bounded, Generation: binding.Creation.ComputerGeneration,
 		Bound: bounded.Bound() && binding.Valid() && binding.Creation.Identity.OperationID == r.Operation() && binding.Creation.WorkspaceID == r.Workspace() && fileRequestValid(request),
@@ -95,10 +94,10 @@ func (v *Service) MutateFile(ctx context.Context, cmd MutateFileCommand) (*Mutat
 		return nil, cmd.Unavailable()
 	}
 	path := binding.Creation.RelativePath + "/check.txt"
-	request := client.SelfTestFileInput{WorkspaceID: r.workspace, RelativePath: path, Content: FileBefore}
+	request := selftest.FileInput{WorkspaceID: r.workspace, RelativePath: path, Content: FileBefore}
 	bound := &boundWorkspace{native: cmd.Native, binding: binding, directory: file.Directory, unavailable: cmd.Unavailable}
 	if cmd.Edit {
-		request = client.SelfTestFileInput{WorkspaceID: r.workspace, RelativePath: path, Edit: true, ExpectedSHA256: FileHash(FileBefore), OldText: FileBefore, NewText: FileAfter}
+		request = selftest.FileInput{WorkspaceID: r.workspace, RelativePath: path, Edit: true, ExpectedSHA256: FileHash(FileBefore), OldText: FileBefore, NewText: FileAfter}
 		original := file.File
 		bound.previous, bound.expected = file.Previous, &original
 	}

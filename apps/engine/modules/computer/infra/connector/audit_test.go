@@ -6,19 +6,19 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // The audit detail as sent and as measured against the entry limit.
 func TestAuditDetailsGoldenBytes(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
-		value processsvc.AuditDetails
+		value process.AuditDetails
 		want  string
 	}{
-		{"AuditFull", processsvc.AuditDetails{Command: processsvc.AuditExcerpt{State: "filtered", Text: "a<b>&c\u2028ж"}, Stdout: processsvc.AuditExcerpt{State: "withheld", Reason: "entry_limit"}, Stderr: processsvc.AuditExcerpt{State: "filtered-truncated", Reason: "reason", Text: "text"}}, `{"command":{"state":"filtered","text":"a\u003cb\u003e\u0026c\u2028ж"},"stdout":{"state":"withheld","reason":"entry_limit"},"stderr":{"state":"filtered-truncated","reason":"reason","text":"text"}}`},
-		{"AuditZero", processsvc.AuditDetails{}, `{"command":{"state":""},"stdout":{"state":""},"stderr":{"state":""}}`},
+		{"AuditFull", process.AuditDetails{Command: process.AuditExcerpt{State: "filtered", Text: "a<b>&c\u2028ж"}, Stdout: process.AuditExcerpt{State: "withheld", Reason: "entry_limit"}, Stderr: process.AuditExcerpt{State: "filtered-truncated", Reason: "reason", Text: "text"}}, `{"command":{"state":"filtered","text":"a\u003cb\u003e\u0026c\u2028ж"},"stdout":{"state":"withheld","reason":"entry_limit"},"stderr":{"state":"filtered-truncated","reason":"reason","text":"text"}}`},
+		{"AuditZero", process.AuditDetails{}, `{"command":{"state":""},"stdout":{"state":""},"stderr":{"state":""}}`},
 	} {
 		got, err := json.Marshal(auditRecord(tc.value))
 		if err != nil || string(got) != tc.want {
@@ -72,7 +72,7 @@ func TestProjectionEntryBoundIsExact(t *testing.T) {
 		t.Fatal("an entry of exactly the limit was not kept", len(encoded), err)
 	}
 	got = processsvc.ProjectAudit(completeAudit(command, stdout, stderr+"a"), keepAudit, AuditCodec{})
-	withheld := client.AuditExcerpt{State: "withheld", Reason: "entry_limit"}
+	withheld := process.AuditExcerpt{State: "withheld", Reason: "entry_limit"}
 	if got.Command.Text != command || got.Stdout != withheld || got.Stderr != withheld {
 		t.Fatalf("one byte over the limit: %+v", got)
 	}

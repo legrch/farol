@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 func identity(value string) (string, error) { return value, nil }
@@ -15,7 +16,7 @@ func identity(value string) (string, error) { return value, nil }
 // measured stands for the adapter's codec where only an ordinary size matters.
 type measured struct{}
 
-func (measured) Size(details AuditDetails) (int, error) {
+func (measured) Size(details processdomain.AuditDetails) (int, error) {
 	encoded, err := json.Marshal(details)
 	return len(encoded), err
 }
@@ -23,7 +24,7 @@ func (measured) Size(details AuditDetails) (int, error) {
 // sizes answers one size per measurement and repeats the last.
 type sizes []int
 
-func (s *sizes) Size(AuditDetails) (int, error) {
+func (s *sizes) Size(processdomain.AuditDetails) (int, error) {
 	next := (*s)[0]
 	if len(*s) > 1 {
 		*s = (*s)[1:]
@@ -34,7 +35,7 @@ func (s *sizes) Size(AuditDetails) (int, error) {
 // unmeasured refuses to answer; its size alone would fit.
 type unmeasured struct{}
 
-func (unmeasured) Size(AuditDetails) (int, error) { return 0, errors.New("unmeasured") }
+func (unmeasured) Size(processdomain.AuditDetails) (int, error) { return 0, errors.New("unmeasured") }
 func complete(command, stdout, stderr string) AuditInput {
 	return AuditInput{Command: command, Stdout: []byte(stdout), Stderr: []byte(stderr), OutputDrained: true, StdoutNext: uint64(len(stdout)), StdoutBytes: uint64(len(stdout)), StderrNext: uint64(len(stderr)), StderrBytes: uint64(len(stderr))}
 }
@@ -126,18 +127,18 @@ func TestProjectionFilterFailureNeverReturnsInput(t *testing.T) {
 // measure keeps no text.
 func TestProjectionBoundsTheMeasuredEntry(t *testing.T) {
 	in := complete("pwd", "out", "err")
-	withheld := AuditExcerpt{State: "withheld", Reason: "entry_limit"}
-	command := AuditExcerpt{State: "filtered", Text: "pwd"}
-	stdout, stderr := AuditExcerpt{State: "filtered", Text: "out"}, AuditExcerpt{State: "filtered", Text: "err"}
+	withheld := processdomain.AuditExcerpt{State: "withheld", Reason: "entry_limit"}
+	command := processdomain.AuditExcerpt{State: "filtered", Text: "pwd"}
+	stdout, stderr := processdomain.AuditExcerpt{State: "filtered", Text: "out"}, processdomain.AuditExcerpt{State: "filtered", Text: "err"}
 	for name, test := range map[string]struct {
 		codec client.AuditCodec
-		want  AuditDetails
+		want  processdomain.AuditDetails
 	}{
-		"at the limit":    {&sizes{entryLimit}, AuditDetails{Command: command, Stdout: stdout, Stderr: stderr}},
-		"over once":       {&sizes{entryLimit + 1, entryLimit}, AuditDetails{Command: command, Stdout: withheld, Stderr: withheld}},
-		"still over":      {&sizes{entryLimit + 1}, AuditDetails{Command: withheld, Stdout: withheld, Stderr: withheld}},
-		"unmeasurable":    {unmeasured{}, AuditDetails{Command: withheld, Stdout: withheld, Stderr: withheld}},
-		"without a codec": {nil, AuditDetails{Command: withheld, Stdout: withheld, Stderr: withheld}},
+		"at the limit":    {&sizes{entryLimit}, processdomain.AuditDetails{Command: command, Stdout: stdout, Stderr: stderr}},
+		"over once":       {&sizes{entryLimit + 1, entryLimit}, processdomain.AuditDetails{Command: command, Stdout: withheld, Stderr: withheld}},
+		"still over":      {&sizes{entryLimit + 1}, processdomain.AuditDetails{Command: withheld, Stdout: withheld, Stderr: withheld}},
+		"unmeasurable":    {unmeasured{}, processdomain.AuditDetails{Command: withheld, Stdout: withheld, Stderr: withheld}},
+		"without a codec": {nil, processdomain.AuditDetails{Command: withheld, Stdout: withheld, Stderr: withheld}},
 	} {
 		if got := ProjectAudit(in, identity, test.codec); got != test.want {
 			t.Fatalf("%s: %+v", name, got)

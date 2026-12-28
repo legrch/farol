@@ -10,6 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 )
 
 // SelfTest is the owner of the commands as the self-test asks it for the
@@ -51,7 +52,7 @@ type selected struct {
 func (s selected) confirm(ctx context.Context) error { return s.Confirm(ctx, s.execution) }
 
 // Start starts the process, for run when it is set.
-func (s selected) Start(ctx context.Context, run *capability.SelfTestRun) (*client.SelfTestShellStarted, error) {
+func (s selected) Start(ctx context.Context, run *capability.SelfTestRun) (*selftest.ShellStarted, error) {
 	var owned *Run
 	if run != nil {
 		owned = &Run{Workspace: run.Workspace, Owner: run.Owner, Owns: run.Owns}
@@ -61,12 +62,12 @@ func (s selected) Start(ctx context.Context, run *capability.SelfTestRun) (*clie
 	if err != nil {
 		return nil, shellFailure(err)
 	}
-	return &client.SelfTestShellStarted{Handle: out.Dispatched().Handle}, nil
+	return &selftest.ShellStarted{Handle: out.Dispatched().Handle}, nil
 }
 
 // Read reads the started process from offset zero of each stream, under the
 // slot's live execution.
-func (s selected) Read(ctx context.Context, handle string) (*client.SelfTestShellRead, error) {
+func (s selected) Read(ctx context.Context, handle string) (*selftest.ShellRead, error) {
 	if err := s.confirm(ctx); err != nil {
 		return nil, shellFailure(err)
 	}
@@ -78,7 +79,7 @@ func (s selected) Read(ctx context.Context, handle string) (*client.SelfTestShel
 }
 
 // Cancel cancels the started process, under the slot's live execution.
-func (s selected) Cancel(ctx context.Context, handle string) (*client.SelfTestShellCancelled, error) {
+func (s selected) Cancel(ctx context.Context, handle string) (*selftest.ShellCancelled, error) {
 	if err := s.confirm(ctx); err != nil {
 		return nil, shellFailure(err)
 	}
@@ -90,7 +91,7 @@ func (s selected) Cancel(ctx context.Context, handle string) (*client.SelfTestSh
 	if stopped == nil {
 		return nil, nil
 	}
-	return &client.SelfTestShellCancelled{Status: client.SelfTestCancelStatus(stopped.Status)}, nil
+	return &selftest.ShellCancelled{Status: selftest.CancelStatus(stopped.Status)}, nil
 }
 
 // shellFailure classifies a process error as the connector process outcome
@@ -108,7 +109,7 @@ func shellFailure(err error) error {
 	return &mutation.SelfTestShellFailure{Code: "PROCESS_OUTCOME_UNKNOWN"}
 }
 
-func shellRead(out *OutputResult) *client.SelfTestShellRead {
+func shellRead(out *OutputResult) *selftest.ShellRead {
 	if out == nil {
 		return nil
 	}
@@ -118,8 +119,8 @@ func shellRead(out *OutputResult) *client.SelfTestShellRead {
 		exit := *o.ExitCode
 		code = &exit
 	}
-	return &client.SelfTestShellRead{Handle: o.Handle, State: client.SelfTestProcessState(out.State), RootState: client.SelfTestRootState(o.Root), Supervisor: client.SelfTestSupervisorState(o.Supervisor),
-		RootWaited: o.Waited, ExitCode: code, ExitSignal: o.ExitSignal, GroupCleanup: client.SelfTestCleanup(o.GroupCleanup), DescendantCleanup: client.SelfTestCleanup(o.DescendantCleanup),
+	return &selftest.ShellRead{Handle: o.Handle, State: selftest.ProcessState(out.State), RootState: selftest.RootState(o.Root), Supervisor: selftest.SupervisorState(o.Supervisor),
+		RootWaited: o.Waited, ExitCode: code, ExitSignal: o.ExitSignal, GroupCleanup: selftest.Cleanup(o.GroupCleanup), DescendantCleanup: selftest.Cleanup(o.DescendantCleanup),
 		StdoutBase64: base64.StdEncoding.EncodeToString(o.Stdout), StderrBase64: base64.StdEncoding.EncodeToString(o.Stderr), StdoutOffset: o.StdoutOffset, StderrOffset: o.StderrOffset, StdoutNext: o.StdoutNext, StderrNext: o.StderrNext,
 		StdoutBytes: o.StdoutBytes, StderrBytes: o.StderrBytes, OutputLimitReached: o.OutputLimitReached, OutputDrained: o.OutputDrained, CancelRequested: o.CancelRequested,
 		TimedOut: o.TimedOut, AuthorityLost: o.AuthorityLost}

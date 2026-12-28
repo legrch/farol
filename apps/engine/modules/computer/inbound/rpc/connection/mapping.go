@@ -4,8 +4,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
+	connectiondomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 )
@@ -40,14 +40,14 @@ func proven(holds bool) *bool {
 	return &holds
 }
 
-func attempt(held *capability.ConnectionAttempt) *computerv1.ConnectorAttempt {
+func attempt(held *connectiondomain.Attempt) *computerv1.ConnectorAttempt {
 	if held == nil {
 		return nil
 	}
 	return &computerv1.ConnectorAttempt{RequestId: text(held.RequestID), OperationId: text(held.OperationID), Unknown: held.Unknown}
 }
 
-func evidence(held *capability.ConnectionEvidence) *computerv1.ConnectorEvidence {
+func evidence(held *connectiondomain.Evidence) *computerv1.ConnectorEvidence {
 	if held == nil {
 		return nil
 	}

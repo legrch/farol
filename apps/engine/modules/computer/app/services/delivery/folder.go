@@ -162,7 +162,7 @@ func shown(found Offer) *capability.FolderOffer {
 		out.Failure = result.Failure.Code
 	}
 	if written := result.Receipt; written != nil {
-		out.Written = &capability.FolderWritten{RelativePath: written.RelativePath, Operation: written.Operation, Bytes: written.Bytes,
+		out.Written = &rules.Written{RelativePath: written.RelativePath, Operation: written.Operation, Bytes: written.Bytes,
 			Replacements: written.Replacements, BeforeSHA256: written.BeforeSHA256, AfterSHA256: written.AfterSHA256}
 	}
 	return out

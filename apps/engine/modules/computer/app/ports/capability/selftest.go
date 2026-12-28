@@ -82,7 +82,7 @@ type SelfTestScratches interface {
 // them.
 type SelfTestFiles interface {
 	// Mutate makes one mutation under operation and call as run's own check.
-	Mutate(ctx context.Context, operation, call string, request client.SelfTestFileInput, run SelfTestRun) (*selftest.Outcome, error)
+	Mutate(ctx context.Context, operation, call string, request selftest.FileInput, run SelfTestRun) (*selftest.Outcome, error)
 	// Observe reads operation's durable outcome for path.
 	Observe(ctx context.Context, operation, workspace, path string) (*selftest.Outcome, error)
 	// Disclosure admits one read lease on the slot.
@@ -102,9 +102,9 @@ type SelfTestCommands interface {
 // is the caller that starts and cancels at most once. Every error is a
 // *mutation.SelfTestShellFailure.
 type SelfTestProcess interface {
-	Start(ctx context.Context, run *SelfTestRun) (*client.SelfTestShellStarted, error)
-	Read(ctx context.Context, handle string) (*client.SelfTestShellRead, error)
-	Cancel(ctx context.Context, handle string) (*client.SelfTestShellCancelled, error)
+	Start(ctx context.Context, run *SelfTestRun) (*selftest.ShellStarted, error)
+	Read(ctx context.Context, handle string) (*selftest.ShellRead, error)
+	Cancel(ctx context.Context, handle string) (*selftest.ShellCancelled, error)
 }
 
 // SelfTestChecks is the owner of the workspaces as the self-test asks it for
@@ -112,7 +112,7 @@ type SelfTestProcess interface {
 type SelfTestChecks interface {
 	// Bound reports the slot's workspace can serve kind over a run's fixture
 	// custody.
-	Bound(client.SelfTestCheckKind) bool
+	Bound(selftest.CheckKind) bool
 	// Check makes one check's call and answers its content-free facts.
 	Check(context.Context, client.SelfTestCheckInput) (*client.SelfTestCheck, error)
 }

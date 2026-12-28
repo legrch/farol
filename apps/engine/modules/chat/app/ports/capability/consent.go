@@ -7,6 +7,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	domainselection "github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
@@ -46,7 +47,7 @@ type CapturedModel interface{}
 type CaptureModelCommand struct {
 	Account     *client.ApprovedAccount
 	Capture     domainselection.Capture
-	Scope       client.AccountScope
+	Scope       account.Scope
 	Observation approval.AccountObservation
 	Clock       client.AccountClock
 }

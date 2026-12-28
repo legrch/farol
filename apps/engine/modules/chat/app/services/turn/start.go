@@ -6,6 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	domainaccount "github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	domainselection "github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
@@ -90,7 +91,7 @@ func (s *Service) Start(ctx context.Context, cmd StartCommand) (*StartResult, er
 // it. A failure to open the owner or to mint an ID, and one of the approval that
 // has no code of its own, stay unclassified.
 func (s *Service) approve(ctx context.Context, cmd StartCommand, capture domainselection.Capture) (*approved, error) {
-	scope := client.AccountScope{ProfileID: s.parts.ProfileID, BackendGeneration: s.parts.BackendGeneration, OwnerID: s.parts.OwnerID, SessionID: cmd.SessionID}
+	scope := domainaccount.Scope{ProfileID: s.parts.ProfileID, BackendGeneration: s.parts.BackendGeneration, OwnerID: s.parts.OwnerID, SessionID: cmd.SessionID}
 	owner, err := s.parts.Owners.Open(scope, s.parts.Clock)
 	if err != nil {
 		return nil, err

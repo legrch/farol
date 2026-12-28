@@ -316,7 +316,7 @@ func decode(raw []byte, held capability.FolderPending) (*capability.FolderRecord
 }
 
 // receipt is what a completed record says it wrote.
-func receipt(raw json.RawMessage) (*capability.FolderWritten, bool) {
+func receipt(raw json.RawMessage) (*rules.Written, bool) {
 	outcome, ok := object(raw, "receipt")
 	if !ok {
 		return nil, false
@@ -342,6 +342,6 @@ func receipt(raw json.RawMessage) (*capability.FolderWritten, bool) {
 	if !kinded || !operated || !placed || !sized || !replaced || !digested {
 		return nil, false
 	}
-	return &capability.FolderWritten{RelativePath: relative, Operation: operation, Bytes: size, Replacements: uint32(replacements),
+	return &rules.Written{RelativePath: relative, Operation: operation, Bytes: size, Replacements: uint32(replacements),
 		BeforeSHA256: before, AfterSHA256: after}, true
 }

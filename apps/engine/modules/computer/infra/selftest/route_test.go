@@ -12,6 +12,7 @@ import (
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 )
 
@@ -64,8 +65,8 @@ func TestCallsSelectTheRouteOfTheMomentOverTheChecksWorkspace(t *testing.T) {
 	}
 	binding := authority.Binding{TurnID: "turn"}
 	for _, c := range []capability.SelfTestCall{
-		{Workspace: namedWorkspace{name: "check"}, Binding: binding, Capability: authority.Read, Input: client.SelfTestCheckInput{Kind: client.SelfTestRead}},
-		{Workspace: namedWorkspace{name: "scan"}, Binding: binding, Capability: authority.Read, Input: client.SelfTestCheckInput{Kind: client.SelfTestCatalogue}},
+		{Workspace: namedWorkspace{name: "check"}, Binding: binding, Capability: authority.Read, Input: client.SelfTestCheckInput{Kind: selftest.Read}},
+		{Workspace: namedWorkspace{name: "scan"}, Binding: binding, Capability: authority.Read, Input: client.SelfTestCheckInput{Kind: selftest.Catalogue}},
 	} {
 		// A raw authority refusal of the selection is classified, and gains no
 		// contract's code.
@@ -87,7 +88,7 @@ func TestCallsClassifyTheContractsRefusal(t *testing.T) {
 	calls := []string{}
 	served := serviceFake{err: authority.Fail("AUTHORITY_CAPABILITY_DENIED", "task-grant")}
 	call := Calls(func() *routeFake { return &routeFake{calls: &calls, served: served} })
-	for _, kind := range []client.SelfTestCheckKind{client.SelfTestRead, client.SelfTestList, client.SelfTestSearch, client.SelfTestBootstrap, client.SelfTestCatalogue} {
+	for _, kind := range []selftest.CheckKind{selftest.Read, selftest.List, selftest.Search, selftest.Bootstrap, selftest.Catalogue} {
 		out, err := call(ended, capability.SelfTestCall{Workspace: namedWorkspace{}, Input: client.SelfTestCheckInput{Kind: kind}})
 		var f *mutation.SelfTestFailure
 		if out != nil || !errors.As(err, &f) || f.Mutation != nil || f.Workspace == nil || f.Workspace.Code == "" || f.Workspace.Retry != "never" {
@@ -111,7 +112,7 @@ func TestCallsMatchTheCheckedWorkspaceInTheCatalogue(t *testing.T) {
 		"refused": {MatchCode: "WORKSPACE_ROOT_CHANGED"},
 		"absent":  {MatchCode: "MISMATCH"},
 	} {
-		out, err := call(context.Background(), capability.SelfTestCall{Workspace: namedWorkspace{}, Input: client.SelfTestCheckInput{Kind: client.SelfTestCatalogue, WorkspaceID: workspace, Mismatch: "MISMATCH"}})
+		out, err := call(context.Background(), capability.SelfTestCall{Workspace: namedWorkspace{}, Input: client.SelfTestCheckInput{Kind: selftest.Catalogue, WorkspaceID: workspace, Mismatch: "MISMATCH"}})
 		if err != nil || out == nil || out.Match != want.Match || out.MatchCode != want.MatchCode {
 			t.Fatal(workspace, out, err)
 		}

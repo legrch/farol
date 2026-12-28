@@ -29,20 +29,6 @@ type ReadFile struct {
 	Bytes uint64
 }
 
-// ReadTurn is the queued turn of a promoted preview. It is not sent.
-type ReadTurn struct {
-	HandleID string
-	Binding  ReadBinding
-}
-
-// ReadBinding is the identity of a promoted turn.
-type ReadBinding struct {
-	ProfileID, BackendGeneration, OwnerID, SessionID, TaskID string
-	TaskEpoch                                                uint64
-	ParticipantID, TurnID, OperationID                       string
-	TurnGeneration                                           uint64
-}
-
 // ReadIntents is what Chat asks of Computer for one read-only task. A failure of
 // kind failure.Refused changed nothing; any other one may have, and is never
 // asked again. Every effect names an operation of its own.
@@ -54,6 +40,6 @@ type ReadIntents interface {
 	// Resolve asks choose at most once, for the approved account.
 	Resolve(ctx context.Context, operation string, receipt ReadReceipt, digest [32]byte, choose func(account string) (domainselection.Capture, error)) (domainselection.Capture, error)
 	// Promote reports busy where Chat's writer held it off and nothing changed.
-	Promote(ctx context.Context, operation string, receipt ReadReceipt, capture domainselection.Capture, prompt string) (turn ReadTurn, busy bool, err error)
+	Promote(ctx context.Context, operation string, receipt ReadReceipt, capture domainselection.Capture, prompt string) (turn domainread.Turn, busy bool, err error)
 	Withdraw(ctx context.Context, operation string, receipt ReadReceipt) error
 }

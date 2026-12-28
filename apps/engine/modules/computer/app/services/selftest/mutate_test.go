@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
@@ -37,14 +36,14 @@ func creationRecord(t *testing.T) *mutation.State {
 // workspace once, as the engine does, then answers its outcome.
 type fileConnector struct {
 	calls    int
-	requests []client.SelfTestFileInput
+	requests []selftest.FileInput
 	runs     []capability.SelfTestRun
 	owned    []bool
-	outcome  func(client.SelfTestFileInput) *selftest.Outcome
+	outcome  func(selftest.FileInput) *selftest.Outcome
 	err      error
 }
 
-func (c *fileConnector) mutate(ctx context.Context, operation, _ string, request client.SelfTestFileInput, run capability.SelfTestRun) (*selftest.Outcome, error) {
+func (c *fileConnector) mutate(ctx context.Context, operation, _ string, request selftest.FileInput, run capability.SelfTestRun) (*selftest.Outcome, error) {
 	c.calls++
 	c.requests = append(c.requests, request)
 	c.runs, c.owned = append(c.runs, run), append(c.owned, run.Owns())
@@ -59,7 +58,7 @@ func (c *fileConnector) mutate(ctx context.Context, operation, _ string, request
 }
 
 // durableFile is the confirmed durable outcome of request.
-func durableFile(request client.SelfTestFileInput) *selftest.Outcome {
+func durableFile(request selftest.FileInput) *selftest.Outcome {
 	kind, hash := "write", FileHash(FileBefore)
 	if request.Edit {
 		kind, hash = "edit", FileHash(FileAfter)
@@ -201,7 +200,7 @@ func TestFileRunIsBoundOnlyToTheRunsOwnScratchCheck(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	write := client.SelfTestFileInput{Content: FileBefore}
+	write := selftest.FileInput{Content: FileBefore}
 	bound := func(native store.ScratchBoundMutableWorkspace, binding mutation.ScratchCleanupBinding) *BoundWorkspace {
 		return &BoundWorkspace{w: &boundWorkspace{native: native, binding: binding}}
 	}
@@ -217,7 +216,7 @@ func TestFileRunIsBoundOnlyToTheRunsOwnScratchCheck(t *testing.T) {
 		"no binding":      h.v.fileRun(run, bound(&fileNative{}, mutation.ScratchCleanupBinding{}), write),
 		"other workspace": h.v.fileRun(run, bound(&fileNative{}, other), write),
 		"other scratch":   h.v.fileRun(run, bound(&fileNative{}, crossed), write),
-		"other request":   h.v.fileRun(run, bound(&fileNative{}, prepared.Binding()), client.SelfTestFileInput{Content: FileAfter}),
+		"other request":   h.v.fileRun(run, bound(&fileNative{}, prepared.Binding()), selftest.FileInput{Content: FileAfter}),
 	} {
 		if got.Bound {
 			t.Fatal(name, "bound")
@@ -226,12 +225,12 @@ func TestFileRunIsBoundOnlyToTheRunsOwnScratchCheck(t *testing.T) {
 }
 
 func TestFileRequestValidAdmitsOnlyTheTwoFixtureOperations(t *testing.T) {
-	write := client.SelfTestFileInput{Content: FileBefore}
-	edit := client.SelfTestFileInput{Edit: true, ExpectedSHA256: FileHash(FileBefore), OldText: FileBefore, NewText: FileAfter}
+	write := selftest.FileInput{Content: FileBefore}
+	edit := selftest.FileInput{Edit: true, ExpectedSHA256: FileHash(FileBefore), OldText: FileBefore, NewText: FileAfter}
 	if !fileRequestValid(write) || !fileRequestValid(edit) {
 		t.Fatal("a fixture operation refused")
 	}
-	for name, request := range map[string]client.SelfTestFileInput{
+	for name, request := range map[string]selftest.FileInput{
 		"other content": {Content: FileAfter},
 		"other digest":  {Edit: true, ExpectedSHA256: FileHash(FileAfter), OldText: FileBefore, NewText: FileAfter},
 		"other old":     {Edit: true, ExpectedSHA256: FileHash(FileBefore), OldText: FileAfter, NewText: FileAfter},
@@ -246,27 +245,27 @@ func TestFileRequestValidAdmitsOnlyTheTwoFixtureOperations(t *testing.T) {
 func TestMutateFileClosesAnUnconfirmedFile(t *testing.T) {
 	lost := errors.New("lost")
 	for name, c := range map[string]struct {
-		outcome func(client.SelfTestFileInput) *selftest.Outcome
+		outcome func(selftest.FileInput) *selftest.Outcome
 		err     error
 		want    error
 		reply   bool
 	}{
-		"another digest": {func(r client.SelfTestFileInput) *selftest.Outcome {
+		"another digest": {func(r selftest.FileInput) *selftest.Outcome {
 			out := durableFile(r)
 			out.AfterSHA256 = FileHash("other")
 			return out
 		}, nil, errStore, false},
-		"another path": {func(r client.SelfTestFileInput) *selftest.Outcome {
+		"another path": {func(r selftest.FileInput) *selftest.Outcome {
 			out := durableFile(r)
 			out.RelativePath = "other"
 			return out
 		}, nil, errStore, false},
-		"not durable": {func(r client.SelfTestFileInput) *selftest.Outcome {
+		"not durable": {func(r selftest.FileInput) *selftest.Outcome {
 			out := durableFile(r)
 			out.Publication = "pending"
 			return out
 		}, nil, errStore, false},
-		"failed": {func(r client.SelfTestFileInput) *selftest.Outcome {
+		"failed": {func(r selftest.FileInput) *selftest.Outcome {
 			return &selftest.Outcome{Phase: "failed", Publication: "durable"}
 		}, nil, nil, true},
 		"lost": {durableFile, lost, lost, true},

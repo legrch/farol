@@ -8,6 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 )
 
@@ -30,7 +31,7 @@ func Calls[R Selectable[R]](route func() R) capability.SelfTestCalls {
 		selected := route().Over(call.Workspace)
 		var contract *workspacect.Contract
 		var err error
-		if call.Input.Kind == client.SelfTestCatalogue {
+		if call.Input.Kind == selftest.Catalogue {
 			contract, err = selected.Catalogue(ctx, call.Binding)
 		} else {
 			contract, err = selected.Contract(ctx, call.Binding, call.Capability)
@@ -47,7 +48,7 @@ func check(ctx context.Context, contract *workspacect.Contract, call capability.
 	b, r, generation := call.Binding, call.Input, call.Generation
 	out := &client.SelfTestCheck{}
 	switch r.Kind {
-	case client.SelfTestRead:
+	case selftest.Read:
 		read, err := contract.Read(ctx, workspacect.ReadRequest{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, Generation: generation, CallID: r.CallID, WorkspaceID: r.WorkspaceID, RelativePath: r.RelativePath})
 		if err != nil {
 			return nil, Failure(err)
@@ -56,13 +57,13 @@ func check(ctx context.Context, contract *workspacect.Contract, call capability.
 			return nil, nil
 		}
 		out.Text, out.Bytes, out.SHA256, out.Paged = read.Text, read.Bytes, read.SHA256, read.Page != nil
-	case client.SelfTestCatalogue:
+	case selftest.Catalogue:
 		listed, err := contract.Catalogue(ctx, workspacect.CatalogueRequest{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, Generation: generation, CallID: r.CallID})
 		out.Match, out.MatchCode = listed.Match(r.WorkspaceID, r.Mismatch)
 		if err != nil {
 			return nil, Failure(err)
 		}
-	case client.SelfTestBootstrap:
+	case selftest.Bootstrap:
 		boot, err := contract.Bootstrap(ctx, workspacect.BootstrapRequest{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, Generation: generation, CallID: r.CallID, WorkspaceID: r.WorkspaceID, RelativeDirectory: r.RelativePath})
 		if err != nil {
 			return nil, Failure(err)
@@ -70,7 +71,7 @@ func check(ctx context.Context, contract *workspacect.Contract, call capability.
 		if boot != nil {
 			out.Complete, out.WorkspaceID, out.RelativeDirectory = boot.Complete, boot.WorkspaceID, boot.RelativeDirectory
 		}
-	case client.SelfTestList:
+	case selftest.List:
 		list, err := contract.List(ctx, workspacect.ListRequest{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, Generation: generation, CallID: r.CallID, WorkspaceID: r.WorkspaceID, RelativePath: r.RelativePath})
 		if err != nil {
 			return nil, Failure(err)
@@ -78,7 +79,7 @@ func check(ctx context.Context, contract *workspacect.Contract, call capability.
 		if list != nil {
 			out.Truncated, out.Entries = list.Truncated, append([]string(nil), list.Entries...)
 		}
-	case client.SelfTestSearch:
+	case selftest.Search:
 		found, err := contract.Search(ctx, workspacect.SearchRequest{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, Generation: generation, CallID: r.CallID, WorkspaceID: r.WorkspaceID, RelativePath: r.RelativePath, Pattern: r.Pattern})
 		if err != nil {
 			return nil, Failure(err)
