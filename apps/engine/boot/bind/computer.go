@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"connectrpc.com/connect/v2"
+	connectionapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
 	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 	custodyapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
 	fencesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/fence"
@@ -11,6 +12,7 @@ import (
 	hostapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/host"
 	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	checkrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/check"
+	connectionrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/connection"
 	custodyrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/custody"
 	evidencerpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/evidence"
 	folderrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/folder"
@@ -85,6 +87,29 @@ func Folders(folders *foldersvc.Service, state func(context.Context) (*computerv
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{envelope.When(folders != nil, func() map[string]envelope.Method { return folderrpc.Methods(opened, claim) })}
+		},
+	}
+}
+
+// Connection is the connector's life, where this launch has its owner. An answer
+// with the settings carries what state reads; handedOff tells an update of the
+// handed-off tasks, nil where the launch cannot; claim spends a command's
+// operation ID. A desktop that is gone abandons what a start waits for.
+func Connection(connection *connectionapp.Service, state func(context.Context) (*computerv1.SettingsState, error), handedOff func() string,
+	claim func(string) error) invocation.Group {
+	abandon := func() { _, _ = connection.Abandon(context.Background(), connectionapp.AbandonCommand{}) }
+	return invocation.Group{
+		Register: func(server *connect.Server) { connectionrpc.New(connection, state, handedOff).Register(server) },
+		Procedures: []string{
+			computerv1connect.ConnectionServiceStartProcedure,
+			computerv1connect.ConnectionServiceStopProcedure,
+			computerv1connect.ConnectionServiceConnectProcedure,
+			computerv1connect.ConnectionServiceSignalProcedure,
+			computerv1connect.ConnectionServiceResumeProcedure,
+			computerv1connect.ConnectionServiceObserveProcedure,
+		},
+		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
+			return []map[string]envelope.Method{envelope.When(connection != nil, func() map[string]envelope.Method { return connectionrpc.Methods(opened, claim, abandon) })}
 		},
 	}
 }

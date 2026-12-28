@@ -238,13 +238,13 @@ func TestReadIntentPromotionLetsTheBrowserReplyThatFreesChatBeRead(t *testing.T)
 		return id
 	}
 	early := map[string]wire.Response{}
-	await := func(id string) wire.Outcome {
+	// first is the one of ids that was replied to first.
+	first := func(ids ...string) string {
 		for {
-			if r, found := early[id]; found {
-				if r.Result == nil || r.Result.Status != "ok" {
-					t.Fatalf("request failed: %+v %+v", r.Result, r.Error)
+			for _, id := range ids {
+				if _, found := early[id]; found {
+					return id
 				}
-				return *r.Result
 			}
 			select {
 			case r, open := <-replies:
@@ -253,9 +253,16 @@ func TestReadIntentPromotionLetsTheBrowserReplyThatFreesChatBeRead(t *testing.T)
 				}
 				early[*r.Id] = r
 			case <-time.After(4 * time.Second):
-				t.Fatal("no reply", id)
+				t.Fatal("no reply", ids)
 			}
 		}
+	}
+	await := func(id string) wire.Outcome {
+		r := early[first(id)]
+		if r.Result == nil || r.Result.Status != "ok" {
+			t.Fatalf("request failed: %+v %+v", r.Result, r.Error)
+		}
+		return *r.Result
 	}
 	await(send("chat.readonly.prepare", "readonly-prepare", wire.ChatReadonlyPrepare{
 		OperationId: readOnlyTaskID, SessionId: "session", TurnId: "readonly-turn", WorkspaceId: "work", WorkspaceLabel: "Work", RelativePath: "note.md", Publication: computer.receipt(), Facts: readOnlyFacts()}))
@@ -268,14 +275,15 @@ func TestReadIntentPromotionLetsTheBrowserReplyThatFreesChatBeRead(t *testing.T)
 	soon := func() string {
 		return envelope.Decimal(uint64(time.Now().Add(4 * time.Second).UnixMilli()))
 	}
-	// command is the next one for the page, and answer replies to it as a page
-	// that does what it is asked, returning the operation it was for.
-	command := func() *wire.BrowserCommand {
-		var next wire.BrowserNextResult
-		if err := json.Unmarshal(await(send("chat.browser.next", "", wire.BrowserNext{DeadlineMillis: soon()})).Data, &next); err != nil || next.Command == nil {
+	// next asks for a command for the page, command is the one it got, and answer
+	// replies to it as a page that does what it is asked.
+	next := func() string { return send("chat.browser.next", "", wire.BrowserNext{DeadlineMillis: soon()}) }
+	command := func(asked string) *wire.BrowserCommand {
+		var got wire.BrowserNextResult
+		if err := json.Unmarshal(await(asked).Data, &got); err != nil || got.Command == nil {
 			t.Fatal("no browser command", err)
 		}
-		return next.Command
+		return got.Command
 	}
 	decode := func(c *wire.BrowserCommand, into any) {
 		if err := json.Unmarshal(c.Body, into); err != nil {
@@ -320,7 +328,7 @@ func TestReadIntentPromotionLetsTheBrowserReplyThatFreesChatBeRead(t *testing.T)
 		return send("chat.browser.reply", c.CommandId, wire.BrowserReply{CommandId: c.CommandId, Kind: c.Kind, Body: body})
 	}
 	dispatch := send("chat.conversation.dispatch", "dispatch", wire.ChatDispatch{HandleId: earlier.HandleId})
-	held := command()
+	held := command(next())
 	if held.Kind != "prepare" {
 		t.Fatal("first command", held.Kind)
 	}
@@ -328,14 +336,27 @@ func TestReadIntentPromotionLetsTheBrowserReplyThatFreesChatBeRead(t *testing.T)
 	model := readSelectionInput(computerpeer.IntentReceipt{})
 	promotion := send("chat.readonly.submit", "submit", wire.ChatReadonlySubmit{OperationId: readOnlyTaskID, Facts: readOnlyFacts(), Saved: true, Confirmed: true, Policy: model.Policy, Profiles: model.Profiles, Requested: model.Requested})
 	await(answer(held))
-	for len(sends) < 2 {
-		await(answer(command()))
+	for len(sends) < 1 {
+		await(answer(command(next())))
 	}
 	var submitted wire.ChatReadonlySubmitted
+	var dispatched wire.ChatDispatched
+	asked := next()
+	if first(promotion, asked) == promotion {
+		// The page takes one step at a time. A turn that came during the earlier
+		// one's stays queued, and the window asks for it again.
+		if err := json.Unmarshal(await(promotion).Data, &submitted); err != nil || submitted.Started == nil || submitted.Sent {
+			t.Fatal(submitted, err)
+		}
+		await(dispatch)
+		promotion = send("chat.conversation.dispatch", "dispatch-queued", wire.ChatDispatch{HandleId: submitted.Started.Handle.HandleId})
+	}
+	for await(answer(command(asked))); len(sends) < 2; {
+		await(answer(command(next())))
+	}
 	if err := json.Unmarshal(await(promotion).Data, &submitted); err != nil || submitted.Started == nil || !submitted.Sent {
 		t.Fatal(submitted, err)
 	}
-	var dispatched wire.ChatDispatched
 	if err := json.Unmarshal(await(dispatch).Data, &dispatched); err != nil || !dispatched.Sent || !slices.Equal(sends, []string{earlier.Binding.OperationId, "readonly-prepare"}) {
 		t.Fatal("the earlier turn went first", dispatched, sends, err)
 	}

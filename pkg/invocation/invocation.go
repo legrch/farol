@@ -257,6 +257,15 @@ func (s Served) Beside() Served {
 	}
 }
 
+// Gone calls left once when the peer that could ask the method has gone.
+func (s Served) Gone(left func()) Served {
+	return func(method rpc.Method) envelope.Method {
+		served := s(method)
+		served.PeerGone = left
+		return served
+	}
+}
+
 func (c Call[Body, Out]) served(effect bool, failed Failed) Served {
 	c.mustFit()
 	return func(method rpc.Method) envelope.Method {

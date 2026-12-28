@@ -1,0 +1,107 @@
+package connection
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
+	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/pkg/envelope"
+)
+
+const connectMethod = "computer.connector.connect"
+
+// An invented value in the shape of a key: no account accepts it.
+const marker = "fixture-runtime-key-marker-0000000000"
+
+func TestAConnectAnswersTheStepItReached(t *testing.T) {
+	owner := &recorder{}
+	methods := served(t, owner)
+	answers(t, call(t, methods, connectMethod, "bare", `{"tunnelId":"t"}`), `{"status":"done","step":"complete",`+shownState+`}`)
+	tunnel := "tunnel"
+	owner.outcome, owner.step = made(), service.KeySaved
+	owner.connect.Recovery = &capability.KeyRecovery{Generation: 1, Revision: 18446744073709551615, TunnelID: &tunnel}
+	answers(t, call(t, methods, connectMethod, "full", `{"tunnelId":"t"}`),
+		`{"status":"unknown","code":"CODE","step":"credentials","retryAtMillis":"1900000600000",`+shownState+
+			`,"recovery":{"generation":"1","revision":"18446744073709551615","tunnelId":"tunnel"},`+madeAttempt+`,"clientGone":true,`+madeEvidence+`}`)
+	owner.outcome, owner.step = service.Outcome{Status: service.Refused}, service.KeyAdmission
+	owner.connect.Recovery = &capability.KeyRecovery{}
+	answers(t, call(t, methods, connectMethod, "unnamed", `{"tunnelId":"t"}`),
+		`{"status":"refused","step":"credential-admission",`+shownState+`,"recovery":{"generation":"0","revision":"0"}}`)
+}
+
+func TestAConnectReachesItsOwnerWhole(t *testing.T) {
+	owner := &recorder{}
+	methods := served(t, owner)
+	call(t, methods, connectMethod, "bare", `{"tunnelId":"t"}`)
+	call(t, methods, connectMethod, "empty", `{"tunnelId":"t","key":""}`)
+	call(t, methods, connectMethod, "full", `{"tunnelId":"t","key":"`+marker+`","recovery":{"generation":"1","revision":"2","tunnelId":"old"}}`)
+	bare, _ := owner.calls[0].(service.ConnectCommand)
+	empty, _ := owner.calls[1].(service.ConnectCommand)
+	full, _ := owner.calls[2].(service.ConnectCommand)
+	if bare.TunnelID != "t" || bare.Key != nil || bare.Recovery != nil {
+		t.Fatal("bare")
+	}
+	// An empty key that is there is still a key given.
+	if empty.Key == nil || empty.Key.Reveal() != "" {
+		t.Fatal("empty")
+	}
+	if full.Key == nil || full.Key.Reveal() != marker || full.Recovery == nil || full.Recovery.Generation != 1 ||
+		full.Recovery.Revision != 2 || full.Recovery.TunnelID == nil || *full.Recovery.TunnelID != "old" {
+		t.Fatal("full")
+	}
+}
+
+// The key leaves the message before its owner is asked, not only after.
+func TestTheMessageGivesUpItsKey(t *testing.T) {
+	for _, fails := range []error{nil, errors.New("lost")} {
+		key := marker
+		in := &computerv1.ConnectorConnect{TunnelId: "t", Key: &key}
+		owner := &recorder{fails: fails}
+		held := true
+		owner.asked = func() { held = in.Key != nil }
+		_, err := New(owner, owner.state, nil).Connect(t.Context(), in)
+		if !errors.Is(err, fails) || held || in.Key != nil {
+			t.Fatal("the message holds the key", err)
+		}
+		if asked, _ := owner.calls[0].(service.ConnectCommand); asked.Key == nil || asked.Key.Reveal() != marker {
+			t.Fatal("the owner did not get the key")
+		}
+	}
+}
+
+// No answer, refusal or failure carries the key.
+func TestNoOutcomeCarriesTheKey(t *testing.T) {
+	body := `{"tunnelId":"t","key":"` + marker + `"}`
+	lost := errors.New("lost")
+	ctx, leave := context.WithCancel(t.Context())
+	leave()
+	for name, row := range map[string]struct {
+		owner     recorder
+		ctx       context.Context
+		operation string
+		bodies    []string
+	}{
+		"owner":    {recorder{fails: lost}, t.Context(), "operation", []string{body}},
+		"state":    {recorder{lost: lost}, t.Context(), "operation", []string{body}},
+		"left":     {recorder{}, ctx, "operation", []string{body}},
+		"repeated": {recorder{}, t.Context(), "operation", []string{body, body}},
+		"unnamed":  {recorder{}, t.Context(), "", []string{body}},
+		"invalid": {recorder{}, t.Context(), "operation", []string{`{"key":"` + marker + `"}`,
+			`{"tunnelId":"t","key":"` + marker + `","more":1}`, `{"key":"` + marker}},
+	} {
+		methods := served(t, &row.owner)
+		for _, body := range row.bodies {
+			out, err := methods[connectMethod].Handle(row.ctx, envelope.Request{OperationID: row.operation, Body: json.RawMessage(body)})
+			said, _ := json.Marshal(out)
+			if strings.Contains(string(said), marker) || out != nil && strings.Contains(string(out.Data), marker) ||
+				err != nil && strings.Contains(err.Error(), marker) {
+				t.Fatal(name, "carries the key")
+			}
+		}
+	}
+}

@@ -167,7 +167,6 @@ type connectionOwners struct {
 	// judge is connection as the tunnel's route asks it, nil without one.
 	judge      tunneldesktop.Judge
 	authority  authoritydesktop.Calls
-	connecting connectiondesktop.Calls
 	codexRoute *routesvc.Service
 	// log is the operations log of this backend.
 	log auditdesktop.Log
@@ -218,7 +217,6 @@ func (r *nativeRuntime) startConnection(area *authorityArea) {
 	r.codexRoute = area.codexRoutes(r.connectionCommanded)
 	// A settled read of the settings waits for a change under way too.
 	r.document.Changing = func() bool { return reservation.Held(context.Background()) }
-	r.connecting = connectiondesktop.Calls{Connection: r.connection, State: r.document.Shown, HandedOff: r.handedOff(), Claim: r.document.Claim}
 }
 
 // connectionMoved ends the waits of the window: a file mark moved.
