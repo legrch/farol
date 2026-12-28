@@ -27,7 +27,7 @@ func TestExecuteJudgesItsBoundsOnTheirSideOfTheRenewal(t *testing.T) {
 	most := strings.Repeat("x", 256*1024)
 	for name, change := range map[string]func(*capability.EditInput){
 		"no edits":          edits(0),
-		"257 edits":         edits(257),
+		"129 edits":         edits(129),
 		"workspace":         func(in *capability.EditInput) { in.WorkspaceID = "" },
 		"no path":           func(in *capability.EditInput) { in.Operation.RelativePath = "" },
 		"long path":         func(in *capability.EditInput) { in.Operation.RelativePath = strings.Repeat("я", 2049) },
@@ -67,7 +67,7 @@ func TestExecuteJudgesItsBoundsOnTheirSideOfTheRenewal(t *testing.T) {
 	}
 
 	for name, change := range map[string]func(*probe, *capability.EditInput){
-		"256 edits": func(_ *probe, in *capability.EditInput) { edits(256)(in) },
+		"128 edits": func(_ *probe, in *capability.EditInput) { edits(128)(in) },
 		"text":      func(_ *probe, in *capability.EditInput) { text(most, most[:1])(in) },
 		"size":      func(p *probe, _ *capability.EditInput) { p.size = 512*1024 - publicationSize(input().Authority) },
 	} {

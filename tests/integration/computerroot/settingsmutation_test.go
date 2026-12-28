@@ -22,7 +22,6 @@ import (
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
-	mutationct "github.com/legrch/farol/apps/engine/modules/computer/contracts/mutation"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	selftestdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/selftest"
@@ -576,7 +575,7 @@ func TestSettingsMutationLedgerCeilingRefusesBeforeClaim(t *testing.T) {
 	}
 	claims, admits, saves, calls := operationClaims(s.computer), journal.admits, journal.saves, native.calls
 	out, err := s.edit(context.Background(), "over-ceiling", in)
-	var classified *mutationct.Failure
+	var classified *authority.Failure
 	if out != nil || err == nil || err.Error() != "settings_mutation_attempt_consumed" || errors.As(err, &classified) {
 		t.Fatal("full ledger did not return the Settings ceiling refusal", out, err)
 	}
@@ -687,7 +686,7 @@ func TestSettingsMutationEarlyRefusalPrecedesRenewal(t *testing.T) {
 // records or claims.
 func TestSettingsMutationBoundsKeepTheirSideOfRenewal(t *testing.T) {
 	large := wire.ComputerTextEdit{OldText: "old", NewText: strings.Repeat("n", 200*1024)}
-	many := make([]wire.ComputerTextEdit, 257)
+	many := make([]wire.ComputerTextEdit, 129)
 	for i := range many {
 		many[i] = wire.ComputerTextEdit{OldText: "old", NewText: "new"}
 	}

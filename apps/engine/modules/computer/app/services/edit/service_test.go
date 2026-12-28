@@ -160,7 +160,6 @@ func TestEditsRefuseWithoutTheirPorts(t *testing.T) {
 		"renew":  func(d *Dependencies) { d.Renew = nil },
 		"engine": func(d *Dependencies) { d.Engine = nil },
 		"sizes":  func(d *Dependencies) { d.Sizes = nil },
-		"lost":   func(d *Dependencies) { d.Sizes = func() client.MutationDigester { return nil } },
 		"valid":  func(d *Dependencies) { d.Valid = nil },
 	} {
 		d := p.dependencies()
@@ -177,6 +176,21 @@ func TestEditsRefuseWithoutTheirPorts(t *testing.T) {
 	_, observed := p.service().Observe(cancelled, selected, observation)
 	if said(edited) != invalidCode || said(observed) != invalidCode || len(p.calls) != 0 {
 		t.Fatal("ended call", edited, observed, p.calls)
+	}
+}
+
+// A lost digester refuses an edit before anything is asked, and hides nothing of
+// an edit that was already made.
+func TestALostDigesterRefusesOnlyTheEdit(t *testing.T) {
+	p := &probe{answer: completed("durable")}
+	p.record = repo.SettingsRecord{Found: true, Read: ledger.SettingsReadable, Observer: retained{p}}
+	d := p.dependencies()
+	d.Sizes = func() client.MutationDigester { return nil }
+	if out, err := New(d).Execute(context.Background(), selected, input()); out != nil || said(err) != invalidCode || len(p.calls) != 0 {
+		t.Fatal("edit", out, err, p.calls)
+	}
+	if out, err := New(d).Observe(context.Background(), selected, observation); err != nil || out != p.answer {
+		t.Fatal("observation", out, err)
 	}
 }
 

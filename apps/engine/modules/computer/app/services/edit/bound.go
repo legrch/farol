@@ -13,10 +13,15 @@ const (
 	pathBytes    = 4096
 	textBytes    = 256 * 1024
 	requestBytes = 512 * 1024
+	// editTexts is how many texts one edit may change. The mutation itself takes
+	// more (mutation.MaxEdits), from a connector.
+	editTexts = 128
 	// publicationFrame is what a request spends on its publication beside the
-	// publication's own values: the names of its fields, their quotes and one
-	// separator. The values need no escaping, as shaped requires.
-	publicationFrame = 114
+	// publication's own values, which need no escaping, as shaped requires: 128
+	// bytes for its name, the names of its fields, their quotes and a separator,
+	// less the 14 bytes of the "Operation" wrapper that RequestSize counts and a
+	// request does not have.
+	publicationFrame = 128 - 14
 )
 
 // shaped reports an edit whose every part keeps its form and its own bound. It
@@ -25,7 +30,7 @@ const (
 func (e *Edits) shaped(operation string, in capability.EditInput) bool {
 	edit := in.Operation
 	if !e.d.Valid(operation) || !e.d.Valid(in.WorkspaceID) || !e.published(in.Authority) || !bounded(edit.RelativePath, 1, pathBytes) ||
-		!mutation.SHA256(edit.ExpectedSHA256) || len(edit.Edits) < 1 || len(edit.Edits) > mutation.MaxEdits {
+		!mutation.SHA256(edit.ExpectedSHA256) || len(edit.Edits) < 1 || len(edit.Edits) > editTexts {
 		return false
 	}
 	for _, text := range edit.Edits {

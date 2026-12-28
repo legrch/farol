@@ -31,8 +31,9 @@ type Dependencies struct {
 	// Engine is asked at every edit and observation, so the owner's identity and
 	// clock are the ones its root holds then.
 	Engine func() capability.SettingsEngine
-	// Sizes counts the encoded request. It is asked at every call too: an owner
-	// that lost its digester refuses before the ledger is asked.
+	// Sizes counts the encoded request. It is asked at every edit: an owner that
+	// lost its digester refuses one before the ledger is asked, and still answers
+	// what became of an earlier one.
 	Sizes func() client.MutationDigester
 	// Valid accepts an identifier.
 	Valid func(string) bool
@@ -50,7 +51,7 @@ func New(d Dependencies) *Edits { return &Edits{d: d} }
 
 // open reports a call that may be judged at all.
 func (e *Edits) open(ctx context.Context) bool {
-	return e.d.Ledger != nil && e.d.Renew != nil && e.d.Engine != nil && e.d.Sizes != nil && e.d.Sizes() != nil && e.d.Valid != nil && ctx != nil && ctx.Err() == nil
+	return e.d.Ledger != nil && e.d.Renew != nil && e.d.Engine != nil && e.d.Sizes != nil && e.d.Valid != nil && ctx != nil && ctx.Err() == nil
 }
 
 func invalid() error { return authority.Fail("COMPUTER_INVALID_REQUEST", "contract") }

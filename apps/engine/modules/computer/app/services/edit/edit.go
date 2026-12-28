@@ -13,7 +13,7 @@ import (
 // with that refusal, and a failure after execution started is never settled.
 func (e *Edits) Execute(ctx context.Context, selected capability.EditSelection, in capability.EditInput) (*mutation.Outcome, error) {
 	operation, path := selected.OperationID, in.Operation.RelativePath
-	if !e.open(ctx) || !e.shaped(operation, in) {
+	if !e.open(ctx) || e.d.Sizes() == nil || !e.shaped(operation, in) {
 		return nil, invalid()
 	}
 	// Refuse before the renewal can wait on the effects gate a recovery Open
