@@ -127,7 +127,8 @@ func (o *Owner) Edits() *editsvc.Edits {
 	if o == nil {
 		return editsvc.New(editsvc.Dependencies{})
 	}
-	return editsvc.New(editsvc.Dependencies{Ledger: o.Records, Renew: o.Renew, Sizes: o.Writes.Digester, Valid: envelope.ValidID,
+	return editsvc.New(editsvc.Dependencies{Ledger: o.Records, Renew: o.Renew, Valid: envelope.ValidID,
+		Sizes:  func() client.MutationDigester { return o.Writes.Digester },
 		Engine: func() capability.SettingsEngine { return o.Mutation() }})
 }
 

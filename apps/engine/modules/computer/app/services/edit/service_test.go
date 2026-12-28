@@ -51,7 +51,7 @@ func (p *probe) call(name string) { p.calls = append(p.calls, name) }
 
 func (p *probe) dependencies() Dependencies {
 	return Dependencies{Ledger: p, Renew: func(context.Context) error { p.call("renew"); return p.renew },
-		Engine: func() capability.SettingsEngine { return p }, Sizes: sizes{p: p},
+		Engine: func() capability.SettingsEngine { return p }, Sizes: func() client.MutationDigester { return sizes{p: p} },
 		Valid: func(id string) bool { return id != "" && !strings.Contains(id, " ") }}
 }
 
@@ -160,6 +160,7 @@ func TestEditsRefuseWithoutTheirPorts(t *testing.T) {
 		"renew":  func(d *Dependencies) { d.Renew = nil },
 		"engine": func(d *Dependencies) { d.Engine = nil },
 		"sizes":  func(d *Dependencies) { d.Sizes = nil },
+		"lost":   func(d *Dependencies) { d.Sizes = func() client.MutationDigester { return nil } },
 		"valid":  func(d *Dependencies) { d.Valid = nil },
 	} {
 		d := p.dependencies()

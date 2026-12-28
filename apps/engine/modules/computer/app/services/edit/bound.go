@@ -51,7 +51,7 @@ func decimal(text string) bool {
 // bound judges the encoded size of the whole request, its publication included,
 // and reads the Computer generation it is made for.
 func (e *Edits) bound(in capability.EditInput) (uint64, error) {
-	size, err := e.d.Sizes.RequestSize(client.MutationDigestInput{WorkspaceID: in.WorkspaceID, Operation: in.Operation})
+	size, err := e.d.Sizes().RequestSize(client.MutationDigestInput{WorkspaceID: in.WorkspaceID, Operation: in.Operation})
 	if err != nil || size+publicationSize(in.Authority) > requestBytes {
 		return 0, invalid()
 	}

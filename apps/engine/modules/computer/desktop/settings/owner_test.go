@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -18,6 +19,7 @@ import (
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
+	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
@@ -193,6 +195,28 @@ func TestOwnerWithoutItsRootHasNoAuthority(t *testing.T) {
 }
 
 type exchangeStore struct{ delivery.Store }
+
+// The edits read the write owners at each call: an owner that lost its digester
+// after they were composed refuses before it renews, admits or claims anything.
+func TestComposedEditsRefuseWithoutTheDigester(t *testing.T) {
+	d := ownerDependencies(t)
+	renewed, claimed := 0, 0
+	d.Renew = func(context.Context) error { renewed++; return nil }
+	d.Claim = func(string) error { claimed++; return nil }
+	owner, err := NewOwner(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	edits := owner.Edits()
+	edit := capability.EditInput{Authority: connector.Publication{Fence: "1", StoreRevision: "1", SettingsRevision: "1", Generation: "1",
+		ApprovalDigest: strings.Repeat("a", 64), PublishOperationID: "publish"}, WorkspaceID: "work",
+		Operation: state.Edit{RelativePath: "note.md", ExpectedSHA256: strings.Repeat("b", 64), Edits: []state.TextEdit{{OldText: "a", NewText: "b"}}}}
+	owner.Writes.Digester = nil
+	out, err := edits.Execute(context.Background(), capability.EditSelection{OperationID: "op"}, edit)
+	if out != nil || err == nil || err.Error() != "COMPUTER_INVALID_REQUEST (contract)" || renewed != 0 || claimed != 0 {
+		t.Fatal(out, err, renewed, claimed)
+	}
+}
 
 func TestOwnerStepsOfRetirementAndClose(t *testing.T) {
 	owner := composedOwner(t)

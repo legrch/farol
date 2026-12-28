@@ -124,17 +124,17 @@ func (r retained) Observe(ctx context.Context, q repo.SettingsObservation) (*sta
 }
 
 // outcome is the contract's answer as the edits judge it. No edit may be
-// retried, so a failure that says it may is left out, and the edits refuse an
-// answer without one.
+// retried, so an answer whose failure says it may is none at all, whatever else
+// it holds, and the edits refuse it as one that is not theirs.
 func outcome(v *mutationct.OwnerResponse, err error) (*state.Outcome, error) {
-	if err != nil || v == nil {
+	if err != nil || v == nil || v.Failure != nil && v.Failure.Retry != "never" {
 		return nil, err
 	}
 	out := &state.Outcome{OperationID: v.OperationID, WorkspaceID: v.WorkspaceID, ComputerGeneration: v.ComputerGeneration, Phase: v.Phase, Publication: v.Publication}
 	if r := v.Receipt; r != nil {
 		out.Receipt = &state.EffectReceipt{Operation: r.Operation, RelativePath: r.RelativePath, Bytes: r.Bytes, Replacements: r.Replacements, BeforeSHA256: r.BeforeSHA256, AfterSHA256: r.AfterSHA256}
 	}
-	if f := v.Failure; f != nil && f.Retry == "never" {
+	if f := v.Failure; f != nil {
 		out.Failure = &state.OutcomeFailure{Code: f.Code, Source: f.Source}
 	}
 	return out, nil

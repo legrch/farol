@@ -98,6 +98,15 @@ func TestOutcomeKeepsEveryFactOfTheContract(t *testing.T) {
 			t.Fatalf("retry %s: %+v %v", retry, got, err)
 		}
 	}
+	// A receipt beside a failure is no completion, whatever the failure says.
+	for _, retry := range []string{"never", "safe", ""} {
+		got, err := outcome(&mutationct.OwnerResponse{OperationID: "op", WorkspaceID: "work", ComputerGeneration: 3, Phase: "completed", Publication: "durable",
+			Receipt: &mutationct.Receipt{Operation: "edit", RelativePath: "note.md", Bytes: 7, Replacements: 2, BeforeSHA256: &before, AfterSHA256: strings.Repeat("b", 64)},
+			Failure: &mutationct.OutcomeFailure{Code: "AUTHORITY_PATH_DENIED", Source: "task-grant", Retry: retry}}, nil)
+		if err != nil || got.Answers(asked) {
+			t.Fatalf("a receipt beside a failure, retry %q: %+v %v", retry, got, err)
+		}
+	}
 }
 
 func TestQualifiedNeedsAnIdentifiedRootAndEveryWriteOwner(t *testing.T) {
