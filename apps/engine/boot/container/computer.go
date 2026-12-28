@@ -139,7 +139,7 @@ func (a *computerArea) connector() (*connectordesktop.Connector, error) {
 		if err != nil {
 			return nil, err
 		}
-		a.owned.log = a.stores.operationsLog(a.lifetime, connector.ProcessEnd)
+		a.owned.log = a.stores.operationsLog(a.lifetime, connectordesktop.Ends(connector.ProcessEnd))
 		connector.Log, a.owned.support = a.owned.log, a.owned.supportOver(a.owned.log.Service)
 		return connector, nil
 	})

@@ -43,7 +43,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/infra/id"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/lease"
 	repository "github.com/legrch/farol/apps/engine/modules/task/infra/repos/registry"
-	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -126,8 +125,7 @@ func settingsDocument(ctx context.Context, directory, computer string) (map[stri
 // operationsLog is the operations log of a state directory. No process runs
 // here whose end it could read.
 func operationsLog(ctx context.Context, directory, generation string) auditdesktop.Log {
-	ends := func(context.Context, string, string, string) *wire.ComputerProcessTerminalAudit { return nil }
-	served := auditsvc.New(auditsvc.Dependencies{Ends: auditdesktop.Ends(ends), Clock: accessrepo.Clock{}, Limits: audit.Kept,
+	served := auditsvc.New(auditsvc.Dependencies{Clock: accessrepo.Clock{}, Limits: audit.Kept,
 		Generation: generation, Gate: &sync.Mutex{}, Repository: auditrepo.New(filepath.Join(directory, "operations"), audit.Kept, time.Now)})
 	return auditdesktop.New(served, auditdesktop.Run(ctx, served))
 }

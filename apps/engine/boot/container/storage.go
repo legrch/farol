@@ -28,6 +28,7 @@ import (
 	chatrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 	operationrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/operation"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	auditsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
 	fencesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/fence"
@@ -232,7 +233,7 @@ func (a *storageArea) stage() (*stageinfra.Owner, error) {
 // operationsLog is the log of this launch's state directory, with the reading
 // of process ends over it. A launch without one has a log that refuses every
 // call and runs nothing.
-func (a *storageArea) operationsLog(lifetime context.Context, ends auditdesktop.Ends) auditdesktop.Log {
+func (a *storageArea) operationsLog(lifetime context.Context, ends peer.ProcessEnds) auditdesktop.Log {
 	parts := auditsvc.Dependencies{Ends: ends, Clock: accessrepo.Clock{}, Limits: audit.Kept, Generation: a.generation, Gate: &sync.Mutex{},
 		Interrupted: func() map[string]time.Time { return a.owned.mutationStore.UnsettledWrites() }}
 	_ = a.launch.State(func(directory string) error {

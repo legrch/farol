@@ -20,7 +20,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
-	adapter "github.com/legrch/farol/apps/engine/modules/computer/desktop/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	files "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/audit"
 )
@@ -105,7 +104,7 @@ func TestTheRowsAreThoseTheDesktopWrote(t *testing.T) {
 	for _, each := range cases(t) {
 		t.Run(each.Name, func(t *testing.T) {
 			log, repository := opened(t, time.Now)
-			rows := adapter.NewConnector(log, repository.NewID, time.Now)
+			rows := app.NewConnectors(log, &sync.Mutex{}, repository.NewID, time.Now)
 			ctx := context.Background()
 			if each.Operation != nil {
 				ended := rows.Begin(ctx, capability.ConnectorOperation{Kind: each.Operation.Kind, Source: each.Operation.Source})

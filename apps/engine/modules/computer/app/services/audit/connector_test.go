@@ -10,7 +10,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 )
 
@@ -43,12 +42,12 @@ type ticking struct{ now time.Time }
 
 func (c *ticking) Now() time.Time { return c.now }
 
-func logged() (*Connector, *disk, *ticking) {
+func logged() (*Connectors, *disk, *ticking) {
 	store, clock := &disk{}, &ticking{time.UnixMilli(1_792_670_400_000)}
-	log := app.New(app.Dependencies{Repository: store, Clock: clock, Limits: audit.Kept,
+	log := New(Dependencies{Repository: store, Clock: clock, Limits: audit.Kept,
 		Generation: "generation", Gate: &sync.Mutex{}})
 	next := 0
-	return NewConnector(log, func() string {
+	return NewConnectors(log, &sync.Mutex{}, func() string {
 		next++
 		return "00000000-0000-4000-8000-" + strconv.Itoa(100000000000+next)
 	}, clock.Now), store, clock

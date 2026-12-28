@@ -8,6 +8,7 @@ import (
 	"time"
 
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	auditsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	continuitysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/continuity"
 	custodysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
@@ -22,7 +23,6 @@ import (
 	servercommand "github.com/legrch/farol/apps/engine/modules/computer/command/server"
 	approvalct "github.com/legrch/farol/apps/engine/modules/computer/contracts/approval"
 	routect "github.com/legrch/farol/apps/engine/modules/computer/contracts/route"
-	auditdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/audit"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -102,7 +102,7 @@ func (a *authorityArea) compose() {
 		Slot: a.slot, Stops: r.ingress.stopOwner, Lifecycle: lifecycle, Session: session, Tunnel: a.tunnel, Samples: a.tunnel,
 		Keys: custodysvc.Keys{Custody: r.custody}, Receipts: r.launch.receipts, Desktop: a.facts,
 		MCP: connectorMCP(),
-		Log: auditdesktop.NewConnector(r.log.Service, profile.NewID, time.Now),
+		Log: auditsvc.NewConnectors(r.log.Service, &sync.Mutex{}, profile.NewID, time.Now),
 		Held: func() bool {
 			host, known := a.host()
 			return !known || tunnelinfra.Held(host.Root)
