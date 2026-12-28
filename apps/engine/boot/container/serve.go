@@ -202,7 +202,7 @@ func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*
 		if err != nil {
 			return err
 		}
-		// wire: the conversation ingress.
+		// wire: the live turns.
 		r.conversations, err = chats.conversations()
 		if err != nil {
 			return err

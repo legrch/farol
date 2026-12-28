@@ -9,17 +9,17 @@ import (
 	"errors"
 	"testing"
 
-	turndesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/turn"
+	conversation "github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	parentpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peer/parent"
 )
 
-func selectedTaskParent(h turndesktop.Handle) parentpeer.Selection {
+func selectedTaskParent(h conversation.Turn) parentpeer.Selection {
 	b := h.Binding
 	return parentpeer.Selection{Parent: task.Parent{ThreadID: "actual-external-parent-thread", TurnID: "actual-external-parent-turn"}, Binding: parentpeer.Binding{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID}}
 }
 
-func actualTaskParentPeer(t *testing.T, h turndesktop.Handle, s parentpeer.Selection) *parentpeer.Peer {
+func actualTaskParentPeer(t *testing.T, h conversation.Turn, s parentpeer.Selection) *parentpeer.Peer {
 	t.Helper()
 	current, err := h.Conversation.Admission()
 	if err != nil {
