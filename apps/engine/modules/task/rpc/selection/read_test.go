@@ -100,12 +100,11 @@ func TestTheAnswersOfTheSelectedRead(t *testing.T) {
 		"told not to":        {body: `{"includeResult":false}`, want: "ok  " + selected + `"lifecycle":"completed","text":"","source":"stored","snapshot":"non_atomic","retained":false,"resultEvidence":"provider_history"}`, leases: 1, asked: 1},
 		"completed, text":    {body: with, change: text("a <b> & \"c\"\n\u2028\x01\u00e9"), want: "ok  " + selected + `"lifecycle":"completed","text":"a \u003cb\u003e \u0026 \"c\"\n\u2028\u0001` + "\u00e9" + `","source":"stored","snapshot":"non_atomic","retained":false,"resultEvidence":"provider_history"}`, leases: 1, asked: 1},
 		"completed, no text": {body: with, want: "ok  " + selected + `"lifecycle":"completed","text":"","source":"stored","snapshot":"non_atomic","retained":false,"resultEvidence":"provider_history"}`, leases: 1, asked: 1},
-		// The wire admits no empty evidence, which is what these have: a turn that did
-		// not complete is unknown.
-		"running":     {body: with, change: open(task.Running), want: unknown, leases: 1, asked: 1},
-		"failed":      {body: without, change: open(task.Failed), want: unknown, leases: 1, asked: 1},
-		"interrupted": {body: without, change: open(task.Interrupted), want: unknown, leases: 1, asked: 1},
-		"needs input": {body: without, change: open(task.NeedsInput), want: unknown, leases: 1, asked: 1},
+		// A turn that did not complete says so, without text or evidence of a result.
+		"running":     {body: with, change: open(task.Running), want: "ok  " + selected + `"lifecycle":"running","text":"","source":"stored","snapshot":"non_atomic","retained":false,"resultEvidence":""}`, leases: 1, asked: 1},
+		"failed":      {body: without, change: open(task.Failed), want: "ok  " + selected + `"lifecycle":"failed","text":"","source":"stored","snapshot":"non_atomic","retained":false,"resultEvidence":""}`, leases: 1, asked: 1},
+		"interrupted": {body: without, change: open(task.Interrupted), want: "ok  " + selected + `"lifecycle":"interrupted","text":"","source":"stored","snapshot":"non_atomic","retained":false,"resultEvidence":""}`, leases: 1, asked: 1},
+		"needs input": {body: without, change: open(task.NeedsInput), want: "ok  " + selected + `"lifecycle":"needs_input","text":"","source":"stored","snapshot":"non_atomic","retained":false,"resultEvidence":""}`, leases: 1, asked: 1},
 		// Judged before a lease is taken.
 		"operation ID":   {body: without, operation: "effect", want: refused},
 		"no body":        {want: refused},
