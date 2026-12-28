@@ -23,8 +23,10 @@ import (
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
+	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/socket"
@@ -48,6 +50,49 @@ func composeConnector(ctx context.Context, root *ComputerIngress, journal comput
 // viewConnector is that view of the connector a runtime composed.
 func viewConnector(r *nativeRuntime) *computerConnector {
 	return &computerConnector{Connector: r.connector, root: r.ingress}
+}
+
+// Open, Close and what follows ask the session as the start, the original Stop's
+// owner and the checks do, in the wire's values these tests are written in.
+func (s *computerConnector) Open(ctx context.Context, operation string, in wire.ComputerConnectorOpen) (*wire.ComputerConnectorOpened, error) {
+	if envelope.ValidateValue("ComputerConnectorOpen", in) != nil {
+		return nil, workspacect.StoreUnavailable()
+	}
+	command := session.OpenCommand{OperationID: operation, Publication: connectordesktop.PublicationFromWire(in.Publication), RuntimeID: in.RuntimeId,
+		ConnectorGeneration: in.ConnectorGeneration, LaunchDigest: in.LaunchDigest, Challenge: in.ChallengeSha256, LifecycleRoot: in.LifecycleRoot}
+	if in.RecoveryFrom != nil {
+		from := connectordesktop.BindingFromWire(*in.RecoveryFrom)
+		command.RecoveryFrom = &from
+	}
+	out, err := s.Service.Open(ctx, command)
+	if err != nil {
+		return nil, err
+	}
+	opened := connectordesktop.OpenedToWire(out.Opened)
+	return &opened, nil
+}
+
+func (s *computerConnector) Close(ctx context.Context, operation string, in wire.ComputerConnectorClose) (*wire.ComputerConnectorClosed, error) {
+	if envelope.ValidateValue("ComputerConnectorClose", in) != nil {
+		return nil, workspacect.StoreUnavailable()
+	}
+	parent, id := "", s.Identity()
+	if in.OriginalStopParent != nil {
+		parent = *in.OriginalStopParent
+	}
+	closed := &wire.ComputerConnectorClosed{Binding: in.Binding, Closed: true}
+	receipt := connectordomain.CloseReceipt{Binding: connectordesktop.BindingFromWire(in.Binding)}
+	_, err := s.Service.Close(ctx, session.CloseCommand{OperationID: operation, Binding: receipt.Binding, OriginalStopParent: parent,
+		Ordinary: in.Reason == nil, OwnerStop: in.Reason != nil && *in.Reason == "owner_stop",
+		OwnerID: id.OwnerID, ComputerID: id.ComputerID, Ledger: s.Ledger(),
+		Acknowledge: func(recovery string) (string, error) {
+			receipt.Recovery, closed.Recovery = recovery, &recovery
+			return connectorinfra.Digest{}.CloseDigest(receipt)
+		}})
+	if err != nil {
+		return nil, err
+	}
+	return closed, nil
 }
 
 // Methods are the host-pipe methods the runtime registers for this connector.

@@ -32,6 +32,37 @@ func sumOf(text string) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// A close is digested as the reply the desktop reads: the journal of an original
+// stop holds that digest across versions.
+func TestACloseIsDigestedAsTheWireSpellsIt(t *testing.T) {
+	settled := "settled"
+	for _, build := range []string{"build", escaped} {
+		binding := domain.Binding{BuildID: build, ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "9007199254740993"}
+		wireBinding := wire.ComputerConnectorBinding{BuildId: build, ProfileId: "profile", BackendGeneration: "backend", RuntimeId: "runtime", ConnectorGeneration: "9007199254740993"}
+		for _, tc := range []struct {
+			receipt domain.CloseReceipt
+			reply   wire.ComputerConnectorClosed
+		}{
+			{domain.CloseReceipt{Binding: binding}, wire.ComputerConnectorClosed{Binding: wireBinding, Closed: true}},
+			{domain.CloseReceipt{Binding: binding, Recovery: settled}, wire.ComputerConnectorClosed{Recovery: &settled, Binding: wireBinding, Closed: true}},
+		} {
+			want := text(t, tc.reply)
+			if got := text(t, closeOf(tc.receipt)); got != want {
+				t.Fatal(got, want)
+			}
+			if got, err := (Digest{}).CloseDigest(tc.receipt); err != nil || got != sumOf(want) {
+				t.Fatal(got, err)
+			}
+		}
+	}
+	reply := `{"recovery":"settled","binding":{"buildId":"build","profileId":"profile","backendGeneration":"backend","runtimeId":"runtime","connectorGeneration":"9007199254740993"},"closed":true}`
+	got, err := (Digest{}).CloseDigest(domain.CloseReceipt{Recovery: settled, Binding: domain.Binding{BuildID: "build", ProfileID: "profile",
+		BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "9007199254740993"}})
+	if err != nil || got != sumOf(reply) {
+		t.Fatal(got, err)
+	}
+}
+
 // A receipt's record is the generated wire's, byte for byte.
 func TestAReceiptIsDigestedAsTheWireSpellsIt(t *testing.T) {
 	binding := domain.Binding{BuildID: escaped, ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "18446744073709551615"}

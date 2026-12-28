@@ -14,7 +14,10 @@ import (
 // here, apart from the generated wire: the same members, in the same order.
 type Digest struct{}
 
-var _ capability.ConnectorDigester = Digest{}
+var (
+	_ capability.ConnectorDigester = Digest{}
+	_ capability.CloseDigester     = Digest{}
+)
 
 type bindingRecord struct {
 	BuildID             string `json:"buildId"`
@@ -50,6 +53,20 @@ type catalogueReceiptRecord struct {
 	ChallengeSHA256 string          `json:"challengeSha256"`
 	CallIDSHA256    string          `json:"callIdSha256"`
 	WorkspaceCount  uint32          `json:"workspaceCount"`
+}
+
+type closeRecord struct {
+	Recovery string        `json:"recovery,omitempty"`
+	Binding  bindingRecord `json:"binding"`
+	Closed   bool          `json:"closed"`
+}
+
+// CloseDigest digests the receipt of one close: a receipt is of a close that
+// was made.
+func (Digest) CloseDigest(r domain.CloseReceipt) (string, error) { return digested(closeOf(r)) }
+
+func closeOf(r domain.CloseReceipt) closeRecord {
+	return closeRecord{Recovery: r.Recovery, Binding: bindingRecord(r.Binding), Closed: true}
 }
 
 // ReceiptDigest digests one workspace receipt.

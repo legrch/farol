@@ -85,8 +85,6 @@ type Dependencies struct {
 // lifetime over one root. The session service is the only writer of the slot.
 type Connector struct {
 	Dependencies
-	Host
-	Checks
 	// Service is the session of the one slot.
 	Service    *session.Service[*Parts]
 	auditSlots chan struct{}
@@ -109,7 +107,6 @@ func New(ctx context.Context, d Dependencies) (*Connector, error) {
 		d.Cancel()
 		return nil, workspacect.StoreUnavailable()
 	}
-	c.Host, c.Checks = Host{Sessions: c.Service, Home: c}, Checks{Sessions: c.Service}
 	return c, nil
 }
 

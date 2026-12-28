@@ -6,6 +6,13 @@ func Acknowledges(closed bool, acknowledged, original Binding) bool {
 	return closed && acknowledged == original
 }
 
+// CloseReceipt is what the session acknowledged of one close. Recovery is its
+// word on what may be opened next, empty where it says nothing.
+type CloseReceipt struct {
+	Binding  Binding
+	Recovery string
+}
+
 // RecoveryRefusal says why a Close that did not settle recovery refuses the
 // next step. Recovery is the receipt's own word; only "settled" refuses
 // nothing, and an unknown operation stays an unknown outcome.

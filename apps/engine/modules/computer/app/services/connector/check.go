@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	check "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
@@ -28,20 +29,12 @@ type (
 	ConnectionCheckSelection = client.ConnectionCheckSelection
 )
 
-type ConnectionCheckNative interface {
-	CurrentConnectionCheck(context.Context) (ConnectionCheckBinding, error)
-	ArmOriginalStatusCheck(context.Context, string, string, check.Scope) error
-	RecordOriginalStatusSend(context.Context, string, check.Scope) error
-	ConfirmOriginalConnectionCheck(context.Context, string, check.Scope) (string, error)
-	RetireOriginalConnectionCheck(context.Context, string, check.Scope) error
-}
-
 type ConnectionCheckScope struct {
 	ProfileID, OwnerID, ComputerID string
 }
 type ConnectionCheckOwner struct {
 	store    ConnectionCheckStore
-	native   ConnectionCheckNative
+	native   capability.ConnectionCheckNative
 	digester client.ConnectionCheckDigester
 	scope    ConnectionCheckScope
 	// holds is nil where no slot is composed.
@@ -50,7 +43,7 @@ type ConnectionCheckOwner struct {
 	readiness *CheckReadiness
 }
 
-func NewConnectionCheckOwner(store ConnectionCheckStore, native ConnectionCheckNative, digester client.ConnectionCheckDigester, scope ConnectionCheckScope) *ConnectionCheckOwner {
+func NewConnectionCheckOwner(store ConnectionCheckStore, native capability.ConnectionCheckNative, digester client.ConnectionCheckDigester, scope ConnectionCheckScope) *ConnectionCheckOwner {
 	return &ConnectionCheckOwner{store: store, native: native, digester: digester, scope: scope}
 }
 func (o *ConnectionCheckOwner) valid() bool {

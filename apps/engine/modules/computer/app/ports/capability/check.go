@@ -3,6 +3,7 @@ package capability
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -92,6 +93,23 @@ type ConnectorDigester interface {
 	ReceiptDigest(connector.VerificationReceipt) (string, error)
 	CatalogueReceiptDigest(connector.CatalogueReceipt) (string, error)
 	ProofDigest(ConnectorVerification) (string, error)
+}
+
+// CloseDigester owns the bytes of a close's receipt. An original Stop's journal
+// keeps the digest and the session compares it.
+type CloseDigester interface {
+	CloseDigest(connector.CloseReceipt) (string, error)
+}
+
+// ConnectionCheckNative is the connector's evidence for the owner of the
+// connection checks: the current slot's observation, and the one-shot rights of
+// the check that owner has recorded.
+type ConnectionCheckNative interface {
+	CurrentConnectionCheck(context.Context) (client.ConnectionCheckBinding, error)
+	ArmOriginalStatusCheck(context.Context, string, string, connector.Scope) error
+	RecordOriginalStatusSend(context.Context, string, connector.Scope) error
+	ConfirmOriginalConnectionCheck(context.Context, string, connector.Scope) (string, error)
+	RetireOriginalConnectionCheck(context.Context, string, connector.Scope) error
 }
 
 // ConnectorVerification is one content-free observation from this exact live

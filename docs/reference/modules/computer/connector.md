@@ -531,11 +531,13 @@ as `Starts`. `app/services/start` itself answers what the key's owner and the
 resume ask of it (`Process`, `Resumes`). `app/services/authority` answers the
 reservation port as `Reservation`, and `app/services/custody` the key port as
 `Keys`, which the tunnel's configuration already asks.
-`desktop/connector` answers the session port over `app/services/session` with
-`StartSession`, which stands where the desktop's host bridge stands: every open
-and close of the backend goes through it, and what the session says
-[published nothing](#an-open-that-failed) is refused. The composer gives it the publication of a
-Computer generation and the launch folder. Each
+`app/services/session` answers the session port as `Starts`, which stands where
+the desktop's host bridge stands: every open and close of the backend goes
+through it, and what the session says
+[published nothing](#an-open-that-failed) is refused. The composer gives it the
+publication of a Computer generation, the launch folder, its two locks and the
+digester of a close's receipt. The same package answers the original stop's
+owner as `Stops` and the connection check's owner as `Checks`. Each
 call has its own bound, the publication and the closing included, and what is
 composed returns when its context ends. The one exception is the publication
 effects gate, whose wait no context ends.
@@ -617,14 +619,14 @@ say nothing of it.
 Every failure of an Open before the first possible participant publication is
 `Unpublished` (`app/services/session`): the settings are not current, the
 approval was not refreshed, the limit is reached, a slot is already there, the
-participant owner was not made. `StartSession` answers each as never sent, with
-the failure's own code or `connector_open_refused_before_publication`, and holds
+participant owner was not made. The session's `Starts` answers each as never sent,
+with the failure's own code or `connector_open_refused_before_publication`, and holds
 nothing back: the next open is asked like any other.
 
 Any other failure may have published: the publication itself or a step after it,
 an answer without its launch contract, a close that was not acknowledged.
-`StartSession` then asks no further open or close of this backend, since neither
-is asked twice. The owner's Stop is the way out. It asks the session to settle
+The session's `Starts` then asks no further open or close of this backend, since
+neither is asked twice. The owner's Stop is the way out. It asks the session to settle
 the slot, and a slot whose close was never asked is closed, once. After a close
 that did not come to its end, the endpoint's handlers and the lease renewal are
 only awaited: a slot where either still lives is kept. The endpoint of a failed
@@ -733,8 +735,8 @@ close of a quitting desktop leaves it to Quit's Stop, which closes the
 supervision before it halts. A Stop that arrives while the lifecycle prepares
 withdraws the start like any other.
 
-`StartSession` sends the close of each, with the owner's reason or the original
-stop's parent, and answers the operation and the digest of the reply. Where no
+The session's `Starts` sends the close of each, with the owner's reason or the
+original stop's parent, and answers the operation and the digest of the reply. Where no
 session is open it refuses a parent with nothing sent. A close of unknown outcome
 is never sent again.
 
