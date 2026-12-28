@@ -54,9 +54,9 @@ with its first adapter and a change of the checker.
 ## Not taken over yet
 
 In Papersure a use case's command, query and result name no type of an outbound
-port. Farol does not hold that: on 2026-12-28 about 200 fields of them use types of
-`app/port` and `app/ports`, where [ADR-0004](0004-passive-ports-and-capabilities.md)
-puts such values. The checker does not refuse it. It is a change of its own.
+port. The owner took that over on 2026-12-28 with
+[ADR-0004](0004-passive-ports-and-capabilities.md), and `GO_PORT_VALUE` refuses a
+new one. What remains is listed in the checker's baseline.
 
 ## Rejected
 
