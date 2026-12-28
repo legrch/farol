@@ -8,7 +8,7 @@ import type { TaskRegistryCommand } from "../bridge/wire";
 
 // The one owner of the live tasks: every change of a task goes through it. It is
 // the Go registry, behind `remote.ts`, which orders the commands to its client
-// (`bridge/registry.ts`). The owner is in another process: every command answers
+// (`bridge/task/registry.ts`). The owner is in another process: every command answers
 // later, so each one decides and changes in one step, and nothing the caller read
 // before an answer is still true after it.
 

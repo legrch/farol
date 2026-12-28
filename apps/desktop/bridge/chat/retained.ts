@@ -9,7 +9,7 @@ export type RetainedAnswer = LedgerAnswer<ChatSaved>;
  * The desktop's client of Go's saved ChatGPT conversation. It keeps nothing:
  * every call is sent once and its answer classified. No call says where the
  * record is kept. What a finished task leaves goes with that task: see
- * bridge/prepared.ts.
+ * bridge/chat/prepared.ts.
  */
 export class RetainedConversationBridge {
   constructor(
