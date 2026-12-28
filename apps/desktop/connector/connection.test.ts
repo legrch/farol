@@ -103,6 +103,9 @@ function fixture(mode: "bootstrap" | "status" = "bootstrap") {
           phase,
           sendAuthorized: input.stage === "dispatch",
           ...(phase === "verified" ? { receiptDigest: digest } : {}),
+          ...(input.stage === "confirm"
+            ? { attachment: "recorded" as const }
+            : {}),
         };
       },
     ),
@@ -195,6 +198,7 @@ it("carries what the check did at each best-effort step into its verified result
     operationId: id,
     receiptDigest: digest,
     retained: false,
+    attachment: "recorded",
     steps,
   });
   expect(f.sends()).toBe(1);
@@ -209,6 +213,7 @@ it.each(["bootstrap", "status"] as const)(
       operationId: id,
       receiptDigest: digest,
       retained: false,
+      attachment: "recorded",
     });
     expect(f.sends()).toBe(1);
     expect(f.events).toEqual([
@@ -492,6 +497,7 @@ it.each(["bootstrap", "status"] as const)(
       operationId: id,
       receiptDigest: digest,
       retained: false,
+      attachment: "recorded",
     });
     expect(f.sends()).toBe(1);
     expect(f.go.advance.mock.calls.map(([x]) => x.stage)).toEqual([

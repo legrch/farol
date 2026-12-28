@@ -178,6 +178,7 @@ export class RuledConfigurationService extends OwnerConfigurationService {
       },
       custody: (call, body) => this.core!.documents.custody(call, body),
       settled: () => this.core!.documents.settled(),
+      refresh: () => this.core!.documents.refresh(),
       follow: (...follower) => {
         this.follower = follower;
         this.core!.documents.follow(...follower);

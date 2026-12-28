@@ -52,7 +52,7 @@ func TestEveryChangeIsOneOfTheSettingsOwners(t *testing.T) {
 	for label, recorded := range map[string]connector.Recorded{
 		"pending": out.MarkPending(ctx, connector.AppScope{}, nil),
 		"clear":   out.ClearPending(ctx, connector.PendingExpectation{}),
-		"attach":  out.Attach(ctx, connector.AttachmentProof{}, nil, time.Unix(0, 0)),
+		"attach":  out.Attach(ctx, connector.AttachmentProof{}, nil, time.Unix(0, 0), nil),
 	} {
 		if recorded.Status != connector.RecordRefused || recorded.Code != "SETTINGS_INPUT_INVALID" {
 			t.Fatal(label, recorded.Status, recorded.Code)
@@ -118,7 +118,7 @@ func TestAnAttachmentIsRecordedOnlyForTheSelectedFolder(t *testing.T) {
 		}
 		proof.WorkspaceID = &folder
 		before := file.saved
-		recorded := app.Credentials{Settings: owner}.Attach(ctx, proof, nil, time.Unix(0, 0))
+		recorded := app.Credentials{Settings: owner}.Attach(ctx, proof, nil, time.Unix(0, 0), nil)
 		if recorded.Status != want {
 			t.Fatal(folder, recorded.Status, recorded.Code)
 		}
@@ -152,12 +152,43 @@ func TestAnAttachmentIsRecordedOnlyOverTheScopeOfItsCheck(t *testing.T) {
 			t.Fatal(moved, err)
 		}
 		before := file.saved
-		recorded := app.Credentials{Settings: owner}.Attach(ctx, proof, &scope, time.Unix(0, 0))
+		recorded := app.Credentials{Settings: owner}.Attach(ctx, proof, &scope, time.Unix(0, 0), nil)
 		if recorded.Status != want {
 			t.Fatal(name, recorded.Status, recorded.Code)
 		}
 		if want == connector.RecordRefused && file.saved != before {
 			t.Fatal("a proof was written over another scope")
+		}
+	}
+}
+
+// The check a proof answered can be ended while the proof is recorded: the
+// writer asks up to the moment the document is replaced.
+func TestAnAttachmentOfAnEndedCheckIsNotWritten(t *testing.T) {
+	ctx := context.Background()
+	folder := "00000000-0000-4000-8000-000000000001"
+	proof := connector.AttachmentProof{WorkspaceID: &folder, RuntimeGeneration: strings.Repeat("b", 64), ComputerGeneration: 1,
+		BuildID: strings.Repeat("a", 64), ChallengeSHA256: strings.Repeat("c", 64), ReceiptSHA256: strings.Repeat("d", 64)}
+	record := func(ends int) (int, bool, connector.Recorded) {
+		file := &memory{saved: challenged(t)}
+		owner := owned(file)
+		if _, err := owner.Initialize(ctx, app.InitializeCommand{}); err != nil {
+			t.Fatal(err)
+		}
+		before, asked := file.saved, 0
+		recorded := app.Credentials{Settings: owner}.Attach(ctx, proof, nil, time.Unix(0, 0), func() bool {
+			asked++
+			return asked != ends
+		})
+		return asked, file.saved != before, recorded
+	}
+	asked, written, recorded := record(0)
+	if recorded.Status != connector.RecordDone || !written || asked < 3 {
+		t.Fatal(asked, written, recorded)
+	}
+	for ends := 1; ends <= asked; ends++ {
+		if _, written, recorded := record(ends); written || recorded.Status != connector.RecordRefused {
+			t.Fatal("ended at the question", ends, written, recorded)
 		}
 	}
 }

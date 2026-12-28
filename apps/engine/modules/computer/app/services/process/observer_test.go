@@ -34,13 +34,13 @@ func TestReadBeforeAndAfterCollectorSettlesAFailedStart(t *testing.T) {
 	if r := h.l.records["operation"]; r.pending || r.settled || failureOf(t, r.failure).Code != "PROCESS_RESERVATION_UNKNOWN" {
 		t.Fatal("record was not finished with the uncertain start", r)
 	}
-	query := ReadQuery{Slot: h.slot, OperationID: "operation", Request: OutputCommand{Handle: "owned-child"}}
-	_, err := h.c.Read(context.Background(), query)
+	query := ReadQuery{OperationID: "operation", Request: OutputCommand{Handle: "owned-child"}}
+	_, err := For(h.c, h.slot, nil).Read(context.Background(), query)
 	if f := failureOf(t, err); f.Code != "PROCESS_HANDLE_MISMATCH" || f.Unknown {
 		t.Fatal("read before settlement changed", f)
 	}
 	h.l.With(func(repo.LedgerHeld[*Attempt]) { Edit(p, func(f *Fixture) { f.CollectionErr = uncertain() }) })
-	_, err = h.c.Read(context.Background(), query)
+	_, err = For(h.c, h.slot, nil).Read(context.Background(), query)
 	if f := failureOf(t, err); f.Code != "PROCESS_OUTCOME_UNKNOWN" || !f.Unknown {
 		t.Fatal("read after settlement changed", f)
 	}
@@ -64,17 +64,17 @@ func TestReadRefusesBeforeReachingTheEngine(t *testing.T) {
 	} {
 		h := newConnectorHarness(t)
 		tc.stage(h)
-		_, err := h.c.Read(context.Background(), ReadQuery{Slot: h.slot, OperationID: "operation", Request: OutputCommand{Handle: "h"}})
+		_, err := For(h.c, h.slot, nil).Read(context.Background(), ReadQuery{OperationID: "operation", Request: OutputCommand{Handle: "h"}})
 		if f := failureOf(t, err); f.Code != tc.code || f.Unknown != tc.unknown {
 			t.Fatal(name, f)
 		}
 	}
 	h := newConnectorHarness(t)
-	if _, err := h.c.Read(context.Background(), ReadQuery{Slot: h.slot, OperationID: "bad id"}); failureOf(t, err).Code != "PROCESS_INPUT_INVALID" {
+	if _, err := For(h.c, h.slot, nil).Read(context.Background(), ReadQuery{OperationID: "bad id"}); failureOf(t, err).Code != "PROCESS_INPUT_INVALID" {
 		t.Fatal("invalid operation read")
 	}
 	h.slot.admitFn = func() error { return errors.New("withdrawn") }
-	if _, err := h.c.Read(context.Background(), ReadQuery{Slot: h.slot, OperationID: "operation"}); err == nil || err.Error() != "withdrawn" {
+	if _, err := For(h.c, h.slot, nil).Read(context.Background(), ReadQuery{OperationID: "operation"}); err == nil || err.Error() != "withdrawn" {
 		t.Fatal("admission error was not kept", err)
 	}
 }
@@ -93,7 +93,7 @@ func (s *storedDouble) LoadProcessTerminal(_ context.Context, id mutation.Identi
 
 func TestColdReadClassifiesTheStoredResult(t *testing.T) {
 	h := newConnectorHarness(t)
-	leased, err := h.c.Lease(context.Background(), LeaseQuery{Slot: h.slot})
+	leased, err := For(h.c, h.slot, nil).Lease(context.Background(), LeaseQuery{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +128,7 @@ func TestARestedRecordIsReadFromTheJournal(t *testing.T) {
 	h.d.Observe = func(Seal) (ObservationWorkspace, error) { return nil, errors.New("unused") }
 	h.l.records["operation"] = &recordDouble{settled: true, rested: true}
 	c := NewConnector(h.d)
-	_, err := c.Read(context.Background(), ReadQuery{Slot: h.slot, OperationID: "operation", Request: OutputCommand{Handle: "h"}})
+	_, err := For(c, h.slot, nil).Read(context.Background(), ReadQuery{OperationID: "operation", Request: OutputCommand{Handle: "h"}})
 	if f := failureOf(t, err); f.Code != "PROCESS_RESULT_UNAVAILABLE" || len(stored.loads) != 1 {
 		t.Fatal("the journal was not asked", f, stored.loads)
 	}

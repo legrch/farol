@@ -65,7 +65,7 @@ Relevant existing owners:
   since removed) took a boolean prerequisite, which does not bind an original
   operation.
 
-`app/services/delivery` is a workspace FILE-EDIT service, not a ProductSettings journal.
+`app/capabilities/delivery` is a workspace FILE-EDIT capability, not a ProductSettings journal.
 Operations audit and a legacy run/stopping marker are not effect receipts.
 No new writer, database, provider call, or approval owner is authorized here.
 

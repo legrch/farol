@@ -10,12 +10,12 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/delivery"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
@@ -77,7 +77,7 @@ func (s *SettingsMutationIngress) edit(ctx context.Context, operation string, in
 
 func (s *SettingsMutationIngress) freezeForRetirement() error { return s.owned().Retire() }
 
-func newSettingsDelivery(mutations *SettingsMutationIngress, store delivery.Store) (*delivery.Delivery, error) {
+func newSettingsDelivery(mutations *SettingsMutationIngress, store delivery.Store) (*delivery.Capability, error) {
 	return mutations.owned().Delivery(store)
 }
 
@@ -409,11 +409,11 @@ func TestComposedEditsRefuseWithoutTheDigester(t *testing.T) {
 		t.Fatal(err)
 	}
 	edits := owner.Edits()
-	edit := computercapability.EditInput{Authority: connectordomain.Publication{Fence: "1", StoreRevision: "1", SettingsRevision: "1", Generation: "1",
+	edit := delivery.EditInput{Authority: connectordomain.Publication{Fence: "1", StoreRevision: "1", SettingsRevision: "1", Generation: "1",
 		ApprovalDigest: strings.Repeat("a", 64), PublishOperationID: "publish"}, WorkspaceID: "work",
 		Operation: state.Edit{RelativePath: "note.md", ExpectedSHA256: strings.Repeat("b", 64), Edits: []state.TextEdit{{OldText: "a", NewText: "b"}}}}
 	owner.Writes.Digester = nil
-	out, err := edits.Execute(context.Background(), computercapability.EditSelection{OperationID: "op"}, edit)
+	out, err := edits.Execute(context.Background(), delivery.Selection{OperationID: "op"}, edit)
 	if out != nil || err == nil || err.Error() != "COMPUTER_INVALID_REQUEST (contract)" || renewed != 0 || claimed != 0 {
 		t.Fatal(out, err, renewed, claimed)
 	}

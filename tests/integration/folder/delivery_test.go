@@ -14,10 +14,10 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
+	deliverysvc "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	browsesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
-	deliverysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/delivery"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
 	publicationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"

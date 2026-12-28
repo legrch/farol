@@ -11,7 +11,6 @@ import (
 // CancelCommand cancels the original attempt OperationID through its handle
 // as the new operation CancelOperationID.
 type CancelCommand struct {
-	Slot                                   capability.Slot
 	CancelOperationID, OperationID, Handle string
 }
 
@@ -29,8 +28,8 @@ func (r *CancelResult) Stopped() *StopResult {
 // Cancel is cleanup of the SAME live owner, not a fresh execution admission.
 // A different connector lifetime may observe, but cannot recover a control
 // handle from stored bytes. The engine keeps its one-shot cancellation ACK.
-func (c *Connector) Cancel(ctx context.Context, cmd CancelCommand) (*CancelResult, error) {
-	slot, operation, handle := cmd.Slot, cmd.OperationID, cmd.Handle
+func (on Slotted) Cancel(ctx context.Context, cmd CancelCommand) (*CancelResult, error) {
+	c, slot, operation, handle := on.c, on.slot, cmd.OperationID, cmd.Handle
 	if ctx == nil || ctx.Err() != nil || !c.slot(slot) || !c.valid(cmd.CancelOperationID) || !c.valid(operation) || !c.valid(handle) || cmd.CancelOperationID == operation {
 		return nil, refuse("PROCESS_INPUT_INVALID")
 	}

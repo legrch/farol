@@ -14,6 +14,8 @@ type AttachCommand struct {
 	Wanted *connector.Wanted
 	// Scope is what the check was asked over, nil when it has none.
 	Scope *connector.AppScope
+	// Admit is asked up to the write itself, nil where nothing can withdraw it.
+	Admit func() bool
 }
 
 // Evidence names the attachment that is recorded.
@@ -99,7 +101,7 @@ func (s *Service) attach(ctx context.Context, command AttachCommand) (Outcome, *
 		WorkspaceID: proof.WorkspaceID, RuntimeGeneration: runtime.RuntimeGeneration,
 		ComputerGeneration: runtime.ComputerGeneration, BuildID: runtime.BuildID,
 		ChallengeSHA256: proof.ChallengeSHA256, ReceiptSHA256: proof.ReceiptSHA256,
-	}, command.Scope, s.deps.Now())
+	}, command.Scope, s.deps.Now(), command.Admit)
 	if attached.Status != Done {
 		return s.passed(ctx, attached), nil
 	}

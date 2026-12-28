@@ -14,10 +14,9 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/delivery"
-	editsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/edit"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
@@ -45,11 +44,11 @@ type taskSelection = publicationpeer.Selection
 
 // writeOwner is the mutation owner a runtime composes, as its neighbours ask it.
 type writeOwner interface {
-	Edits() *editsvc.Edits
+	Edits() *delivery.Edits
 	Scratch() selftestsvc.Scratch
 	Writer(mutationsvc.RootID) connectorrpc.Writer
 	Joined(mutationsvc.RootID) bool
-	Delivery(delivery.Store) (*delivery.Delivery, error)
+	Delivery(delivery.Store) (*delivery.Capability, error)
 	Retire() error
 	StopSelfTest() error
 	JoinSelfTest() error
@@ -103,7 +102,7 @@ func (s *SettingsMutationIngress) selfTestOwner() selftestsvc.Connector {
 	return selftestsvc.Connector{Boundary: container.SelfTestBoundary(), Scratch: s.owned().Scratch}
 }
 
-func newSettingsDelivery(mutations *SettingsMutationIngress, store delivery.Store) (*delivery.Delivery, error) {
+func newSettingsDelivery(mutations *SettingsMutationIngress, store delivery.Store) (*delivery.Capability, error) {
 	return mutations.owned().Delivery(store)
 }
 

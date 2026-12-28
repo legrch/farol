@@ -13,9 +13,9 @@ import (
 	computerport "github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
-	continuitysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/continuity"
 	execution "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	hostsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/host"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
@@ -72,10 +72,11 @@ type ComputerIngress struct {
 	// The interface keeps the root joins testable at the native storage
 	// boundary. Public construction still takes the concrete qualified Store;
 	// it cannot select a weaker authority owner.
-	store               accessrepo.Held
+	store accessrepo.Held
+	// continuity is the same Store's record of folder changes.
+	continuity          computerrepo.ContinuityCustody
 	stopOwner           *connectorsvc.OriginalStopOwner
 	checkOwner          *connectorsvc.ConnectionCheckOwner
-	continuityOwner     *continuitysvc.Service
 	intents             *intentsvc.Service // read intents over the root's gates
 	native              computerstore.Files
 	clock               computerport.Clock
@@ -192,15 +193,11 @@ func newComputerIngress(store *accessrepo.Store, chat *chatlifecycle.Service, na
 	if err := rootinfra.Composable(peer, ownerID, computerID, store != nil, chat != nil, native != nil); err != nil {
 		return nil, err
 	}
-	continuityOwner, err := continuitysvc.New(store)
-	if err != nil {
-		return nil, workspacect.StoreUnavailable()
-	}
 	typed, err := TypedCalls()
 	if err != nil {
 		return nil, err
 	}
-	s := &ComputerIngress{typed: typed, store: store, continuityOwner: continuityOwner, native: native, peer: peer, ownerID: ownerID, computerID: computerID}
+	s := &ComputerIngress{typed: typed, store: store, continuity: store, native: native, peer: peer, ownerID: ownerID, computerID: computerID}
 	if err := s.compose(); err != nil {
 		return nil, workspacect.StoreUnavailable()
 	}

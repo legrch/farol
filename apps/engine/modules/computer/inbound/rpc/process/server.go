@@ -23,19 +23,18 @@ const limit = 512 * 1024
 
 // Server holds what the commands of one slot use.
 type Server struct {
-	// connector returns the command operations over the root's current state;
-	// it is called once per request.
-	connector func() *service.Connector
-	slot      capability.Slot
+	// commands binds the root's current command operations to the slot and the
+	// shell; it is called once per request and what it returns is not kept.
+	commands func() service.Slotted
+	slot     capability.Slot
 	// check confirms that a request's execution still names the live slot.
 	check func(context.Context, domain.Execution) error
-	// selected is the qualified shell producer.
-	selected capability.ShellSelection
 }
 
-// New returns the server of slot.
+// New returns the server of slot. connector returns the command operations over
+// the root's current state, and selected is the qualified shell producer.
 func New(connector func() *service.Connector, slot capability.Slot, check func(context.Context, domain.Execution) error, selected capability.ShellSelection) *Server {
-	return &Server{connector: connector, slot: slot, check: check, selected: selected}
+	return &Server{commands: func() service.Slotted { return service.For(connector(), slot, selected) }, slot: slot, check: check}
 }
 
 // Register puts the methods on server. That publishes none: boot lists the

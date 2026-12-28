@@ -24,7 +24,7 @@ func (s *Server) Cancel(ctx context.Context, in *computerv1.ConnectorProcessCanc
 	if err := s.check(ctx, execution(in.GetExecution())); err != nil {
 		return nil, err
 	}
-	out, err := processct.ConnectorCancel(s.connector().Cancel(ctx, service.CancelCommand{Slot: s.slot, CancelOperationID: operation, OperationID: in.GetOperationId(), Handle: in.GetHandle()}))
+	out, err := processct.ConnectorCancel(s.commands().Cancel(ctx, service.CancelCommand{CancelOperationID: operation, OperationID: in.GetOperationId(), Handle: in.GetHandle()}))
 	if err != nil {
 		return nil, err
 	}

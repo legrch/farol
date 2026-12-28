@@ -277,13 +277,13 @@ func TestConnectorWithoutPortsRefusesEveryOperation(t *testing.T) {
 	c := NewConnector(ConnectorDependencies{Valid: identifier})
 	ctx := context.Background()
 	slot := &slotDouble{ready: true, host: connectorScopeDouble().Host}
-	if _, err := c.Start(ctx, StartCommand{Slot: slot, OperationID: "op", CallID: "call", Select: func(context.Context, Execution) (Prepared, ObservationWorkspace, error) { return nil, nil, nil }}); failureOf(t, err).Code != "PROCESS_INPUT_INVALID" {
+	if _, err := For(c, slot, nil).Start(ctx, StartCommand{OperationID: "op", CallID: "call", Select: func(context.Context, Execution) (Prepared, ObservationWorkspace, error) { return nil, nil, nil }}); failureOf(t, err).Code != "PROCESS_INPUT_INVALID" {
 		t.Fatal("start without ports")
 	}
-	if _, err := c.Read(ctx, ReadQuery{Slot: slot, OperationID: "op"}); failureOf(t, err).Code != "PROCESS_UNAVAILABLE" {
+	if _, err := For(c, slot, nil).Read(ctx, ReadQuery{OperationID: "op"}); failureOf(t, err).Code != "PROCESS_UNAVAILABLE" {
 		t.Fatal("read without ports")
 	}
-	if _, err := c.Cancel(ctx, CancelCommand{Slot: slot, CancelOperationID: "c", OperationID: "op", Handle: "h"}); failureOf(t, err).Code != "PROCESS_INPUT_INVALID" {
+	if _, err := For(c, slot, nil).Cancel(ctx, CancelCommand{CancelOperationID: "c", OperationID: "op", Handle: "h"}); failureOf(t, err).Code != "PROCESS_INPUT_INVALID" {
 		t.Fatal("cancel without ports")
 	}
 	if out, err := c.Drain(ctx, DrainCommand{}); err != nil || out == nil {
@@ -296,7 +296,7 @@ func TestConnectorWithoutPortsRefusesEveryOperation(t *testing.T) {
 func TestConnectorWithoutAJournalRefusesEveryOperation(t *testing.T) {
 	h := newConnectorHarness(t)
 	ctx := context.Background()
-	leased, err := h.c.Lease(ctx, LeaseQuery{Slot: h.slot})
+	leased, err := For(h.c, h.slot, nil).Lease(ctx, LeaseQuery{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -314,11 +314,11 @@ func TestConnectorWithoutAJournalRefusesEveryOperation(t *testing.T) {
 		code string
 	}{
 		"start": {func() error {
-			_, err := c.Start(ctx, StartCommand{Slot: h.slot, OperationID: "op", CallID: "call", Select: selected})
+			_, err := For(c, h.slot, nil).Start(ctx, StartCommand{OperationID: "op", CallID: "call", Select: selected})
 			return err
 		}, "PROCESS_INPUT_INVALID"},
 		"read": {func() error {
-			_, err := c.Read(ctx, ReadQuery{Slot: h.slot, OperationID: "op", Request: request})
+			_, err := For(c, h.slot, nil).Read(ctx, ReadQuery{OperationID: "op", Request: request})
 			return err
 		}, "PROCESS_UNAVAILABLE"},
 		"cold": {func() error {
@@ -326,7 +326,7 @@ func TestConnectorWithoutAJournalRefusesEveryOperation(t *testing.T) {
 			return err
 		}, "PROCESS_INPUT_INVALID"},
 		"cancel": {func() error {
-			_, err := c.Cancel(ctx, CancelCommand{Slot: h.slot, CancelOperationID: "c", OperationID: "op", Handle: "h"})
+			_, err := For(c, h.slot, nil).Cancel(ctx, CancelCommand{CancelOperationID: "c", OperationID: "op", Handle: "h"})
 			return err
 		}, "PROCESS_INPUT_INVALID"},
 		"retain": {func() error {

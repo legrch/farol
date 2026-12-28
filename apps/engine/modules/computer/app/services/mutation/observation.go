@@ -23,19 +23,20 @@ type Observation struct {
 
 var _ capability.CurrentMutationObservation = (*Observation)(nil)
 
-// ObservationQuery admits one READ lease on the live slot.
-type ObservationQuery struct{ Slot capability.Slot }
+// ObservationQuery admits one READ lease on the slot.
+type ObservationQuery struct{}
 
 // ObservationResult is the admitted read authority.
 type ObservationResult struct{ Observation *Observation }
 
 // Observation admits one READ lease on the slot's route. A missing slot is
 // the Unavailable refusal.
-func (c *Connector) Observation(ctx context.Context, query ObservationQuery) (*ObservationResult, error) {
-	if c == nil || query.Slot == nil || !query.Slot.Routed() {
+func (on Slotted) Observation(ctx context.Context, _ ObservationQuery) (*ObservationResult, error) {
+	c := on.c
+	if c == nil || on.slot == nil || !on.slot.Routed() {
 		return nil, c.unavailable()
 	}
-	lease, err := query.Slot.Admit(ctx, authority.Read)
+	lease, err := on.slot.Admit(ctx, authority.Read)
 	if err != nil {
 		return nil, err
 	}

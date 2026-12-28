@@ -27,7 +27,7 @@ func (s *Server) Start(ctx context.Context, in *computerv1.ConnectorProcessStart
 	request := process.ShellInput{WorkspaceID: in.GetWorkspaceId(), RelativeCwd: in.GetRelativeCwd(), Command: in.GetCommand(), Stdin: in.GetStdin(), Write: in.GetWrite()}
 	current := execution(in.GetExecution())
 	operation := invocation.Operation(ctx)
-	out, err := processct.ConnectorShell(s.connector().Shell(ctx, service.ShellCommand{Slot: s.slot, OperationID: operation, CallID: in.GetCallId(), Input: request, Select: s.selected,
+	out, err := processct.ConnectorShell(s.commands().Shell(ctx, service.ShellCommand{OperationID: operation, CallID: in.GetCallId(), Input: request,
 		Confirm: func(ctx context.Context) error { return s.check(ctx, current) }}))
 	if err != nil {
 		return nil, err

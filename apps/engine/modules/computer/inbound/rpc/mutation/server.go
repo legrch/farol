@@ -26,17 +26,18 @@ const limit = 512 * 1024
 
 // Server holds what the writes of one slot use.
 type Server struct {
-	// connector returns the write operations over the root's current state; it
-	// is called once per request.
-	connector func() *service.Connector
-	slot      capability.Slot
+	// writes binds the root's current write operations to the slot; it is
+	// called once per request and what it returns is not kept.
+	writes func() service.Slotted
+	slot   capability.Slot
 	// check confirms that a request's execution still names the live slot.
 	check func(context.Context, domain.Execution) error
 }
 
-// New returns the server of slot.
+// New returns the server of slot. connector returns the write operations over
+// the root's current state.
 func New(connector func() *service.Connector, slot capability.Slot, check func(context.Context, domain.Execution) error) *Server {
-	return &Server{connector: connector, slot: slot, check: check}
+	return &Server{writes: func() service.Slotted { return service.For(connector(), slot) }, slot: slot, check: check}
 }
 
 // Register puts the methods on server. That publishes none: boot lists the
@@ -67,7 +68,7 @@ func (s *Server) mutate(ctx context.Context, current *computerv1.ConnectorExecut
 	mutationct.FillConnectorCommand(&command, mutationct.ConnectorRequest{WorkspaceID: workspace, Operation: op})
 	operation := invocation.Operation(ctx)
 	path, _ := target(op)
-	out, err := mutationct.ConnectorMutate(s.connector().Mutate(ctx, service.MutateCommand{Slot: s.slot, OperationID: operation, CallID: call,
+	out, err := mutationct.ConnectorMutate(s.writes().Mutate(ctx, service.MutateCommand{OperationID: operation, CallID: call,
 		Request: command}))
 	if err != nil {
 		return nil, &explained{err, func(code string) string {

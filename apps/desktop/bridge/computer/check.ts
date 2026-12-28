@@ -31,13 +31,14 @@ export class ConnectionCheckBridge {
     body: Json,
     responseName: string,
     operationId?: string,
+    timeoutMs = 8_000,
   ): Promise<T> {
     const requestId = randomUUID();
     const context = this.client.verifiedContext;
     const outcome = await this.client.request(method, body, {
       id: requestId,
       ...(operationId === undefined ? {} : { operationId }),
-      timeoutMs: method === "computer.check.observe" ? behindSaveMillis : 8_000,
+      timeoutMs,
     });
     if (
       !validate("Outcome", outcome) ||
@@ -110,6 +111,8 @@ export class ConnectionCheckBridge {
       input as unknown as Json,
       "ComputerCheckAdvanceResponse",
       randomUUID(),
+      // Go records the attachment before it answers a confirm.
+      input.stage === "confirm" ? behindSaveMillis + 8_000 : undefined,
     );
     if (
       value.operationId !== input.operationId ||
@@ -118,6 +121,7 @@ export class ConnectionCheckBridge {
       (input.stage !== "dispatch" && value.sendAuthorized !== false) ||
       (input.stage === "confirm" &&
         (value.phase !== "verified" || value.receiptDigest === undefined)) ||
+      (input.stage === "confirm") !== (value.attachment !== undefined) ||
       (input.stage === "refuse" && value.phase !== "refused_before_send") ||
       (input.stage === "sent" && value.phase !== "send_acknowledged") ||
       (input.stage === "unknown" && value.phase !== "outcome_unknown")
@@ -134,6 +138,8 @@ export class ConnectionCheckBridge {
       "computer.check.observe",
       input,
       "ComputerCheckObserveResponse",
+      undefined,
+      behindSaveMillis,
     );
     if (
       value.operationId !== operationId ||

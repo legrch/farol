@@ -16,8 +16,8 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/selection"
 	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/selection"
 	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	domainselection "github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	chatturn "github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
@@ -1206,7 +1206,7 @@ type readCatalogue struct {
 }
 
 func (c readCatalogue) Resolve(requested intentdomain.Request, account string) (*intentdomain.Capture, error) {
-	out, err := selection.Resolver{Digests: intent.SHA256{}}.Resolve(c.policy, domainselection.ModelRequest{Harness: requested.Harness, Model: requested.Model, Effort: requested.Effort, RequestedMode: requested.Mode}, c.profiles, account)
+	out, err := selection.New(intent.SHA256{}).Resolve(c.policy, domainselection.ModelRequest{Harness: requested.Harness, Model: requested.Model, Effort: requested.Effort, RequestedMode: requested.Mode}, c.profiles, account)
 	if err != nil {
 		return nil, err
 	}

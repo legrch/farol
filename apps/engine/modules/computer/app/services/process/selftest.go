@@ -57,8 +57,8 @@ func (s selected) Start(ctx context.Context, run *capability.SelfTestRun) (*self
 	if run != nil {
 		owned = &Run{Workspace: run.Workspace, Owner: run.Owner, Owns: run.Owns}
 	}
-	out, err := s.Connector().Shell(ctx, ShellCommand{Slot: s.Slot, OperationID: s.command.OperationID, CallID: s.command.CallID, Input: s.command.Input,
-		Select: s.launch, Run: owned, Confirm: s.confirm})
+	out, err := For(s.Connector(), s.Slot, s.launch).Shell(ctx, ShellCommand{OperationID: s.command.OperationID, CallID: s.command.CallID, Input: s.command.Input,
+		Run: owned, Confirm: s.confirm})
 	if err != nil {
 		return nil, shellFailure(err)
 	}
@@ -71,7 +71,7 @@ func (s selected) Read(ctx context.Context, handle string) (*selftest.ShellRead,
 	if err := s.confirm(ctx); err != nil {
 		return nil, shellFailure(err)
 	}
-	out, err := s.Connector().Read(ctx, ReadQuery{Slot: s.Slot, OperationID: s.command.OperationID, Request: OutputCommand{Handle: handle}})
+	out, err := For(s.Connector(), s.Slot, s.launch).Read(ctx, ReadQuery{OperationID: s.command.OperationID, Request: OutputCommand{Handle: handle}})
 	if err != nil {
 		return nil, shellFailure(err)
 	}
@@ -83,7 +83,7 @@ func (s selected) Cancel(ctx context.Context, handle string) (*selftest.ShellCan
 	if err := s.confirm(ctx); err != nil {
 		return nil, shellFailure(err)
 	}
-	out, err := s.Connector().Cancel(ctx, CancelCommand{Slot: s.Slot, CancelOperationID: s.command.CancelOperationID, OperationID: s.command.OperationID, Handle: handle})
+	out, err := For(s.Connector(), s.Slot, s.launch).Cancel(ctx, CancelCommand{CancelOperationID: s.command.CancelOperationID, OperationID: s.command.OperationID, Handle: handle})
 	if err != nil {
 		return nil, shellFailure(err)
 	}

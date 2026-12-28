@@ -11,19 +11,19 @@ import (
 func TestObservationNeedsARoutedSlot(t *testing.T) {
 	h := newMutationHarness(t)
 	h.slot.ready = false
-	if _, err := h.c.Observation(context.Background(), ObservationQuery{Slot: h.slot}); err == nil {
+	if _, err := For(h.c, h.slot).Observation(context.Background(), ObservationQuery{}); err == nil {
 		t.Fatal("unrouted slot admitted a read")
 	}
 	unavailable := errors.New("unavailable")
 	h.d.Unavailable = func() error { return unavailable }
-	if _, err := NewConnector(h.d).Observation(context.Background(), ObservationQuery{Slot: h.slot}); err != unavailable {
+	if _, err := For(NewConnector(h.d), h.slot).Observation(context.Background(), ObservationQuery{}); err != unavailable {
 		t.Fatal("composition's refusal was not used", err)
 	}
 }
 
 func TestObservationRefusesAForeignIdentity(t *testing.T) {
 	h := newMutationHarness(t)
-	out, err := h.c.Observation(context.Background(), ObservationQuery{Slot: h.slot})
+	out, err := For(h.c, h.slot).Observation(context.Background(), ObservationQuery{})
 	if err != nil {
 		t.Fatal(err)
 	}

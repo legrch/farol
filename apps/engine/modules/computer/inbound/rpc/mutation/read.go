@@ -19,7 +19,7 @@ func (s *Server) Read(ctx context.Context, in *computerv1.ConnectorMutationRead)
 	if err := s.check(ctx, execution(in.GetExecution())); err != nil {
 		return nil, err
 	}
-	out, err := mutationct.ConnectorObserve(s.connector().Observe(ctx, service.ObserveQuery{Slot: s.slot, OperationID: in.GetOperationId(),
+	out, err := mutationct.ConnectorObserve(s.writes().Observe(ctx, service.ObserveQuery{OperationID: in.GetOperationId(),
 		Request: service.ConnectorObservation{WorkspaceID: in.GetWorkspaceId(), RelativePath: in.GetRelativePath()}}))
 	if err != nil {
 		return nil, err

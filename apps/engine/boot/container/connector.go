@@ -168,7 +168,7 @@ func (r *nativeRuntime) startConnection(area *authorityArea) {
 	r.ingress.checkOwner.Holds(r.slot, systemclock.System{})
 	r.ingress.checkOwner.Judges(connectorsvc.CheckReadiness{
 		Records: settingssvc.Starts{Settings: area.settings}, Process: startsvc.Process{Tunnel: area.tunnel.State, Starts: area.starts},
-		Claims: r.claims, Recovered: area.facts, BuildID: r.buildID,
+		Claims: r.claims, Recovered: area.facts, Attachments: custodysvc.Checks{Custody: r.custody}, BuildID: r.buildID,
 	})
 	reservation := authoritysvc.Reservation{Authority: area.authority}
 	owner := area.starts.Service

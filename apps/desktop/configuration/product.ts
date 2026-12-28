@@ -43,7 +43,7 @@ export type { ProductSettingsStoreOptions, ProductConfigurationDependencies };
 /** What the service asks of the core; see bridge/computer/settings. */
 export type SettingsLink = Pick<
   SettingsDocuments,
-  "change" | "follow" | "custody" | "settled"
+  "change" | "follow" | "custody" | "settled" | "refresh"
 >;
 
 /** What the file held when this process read it, before its engine ran. */
@@ -286,6 +286,11 @@ export class ProductConfigurationService {
    */
   settled(): Promise<boolean> {
     return this.link?.settled() ?? Promise.resolve(false);
+  }
+
+  /** Shows what Go wrote while it answered a call of another of its owners. */
+  refresh(): Promise<void> {
+    return this.link?.refresh() ?? Promise.resolve();
   }
 
   async captureLiveAttachment(): Promise<MutationResult> {

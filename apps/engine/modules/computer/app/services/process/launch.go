@@ -7,17 +7,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
-// StartCommand starts one selected process on the live slot. Requests cannot
-// inject a lease, scope, journal or replacement producer.
+// StartCommand starts one selected process. Requests cannot inject a slot,
+// lease, scope, journal or replacement producer.
 type StartCommand struct {
-	Slot                capability.Slot
 	OperationID, CallID string
 	Select              Selection
 	// Audit is the already filtered command the ledger may keep.
@@ -42,20 +40,21 @@ func (r *StartResult) Dispatched() *DispatchResult {
 // later error keeps that attempt consumed, and an error after Dispatch was
 // entered is never settled here: only the original child's collection and
 // publication can settle it.
-func (c *Connector) Start(ctx context.Context, cmd StartCommand) (*StartResult, error) {
-	if !c.slot(cmd.Slot) || ctx == nil || ctx.Err() != nil || !c.valid(cmd.OperationID) || !c.valid(cmd.CallID) || cmd.Select == nil {
+func (on Slotted) Start(ctx context.Context, cmd StartCommand) (*StartResult, error) {
+	c := on.c
+	if !c.slot(on.slot) || ctx == nil || ctx.Err() != nil || !c.valid(cmd.OperationID) || !c.valid(cmd.CallID) || cmd.Select == nil {
 		return nil, refuse("PROCESS_INPUT_INVALID")
 	}
-	generation, err := strconv.ParseUint(cmd.Slot.Publication().Generation, 10, 64)
+	generation, err := strconv.ParseUint(on.slot.Publication().Generation, 10, 64)
 	if err != nil || generation > 9007199254740991 {
 		return nil, refuse("PROCESS_INPUT_INVALID")
 	}
-	callGeneration, err := strconv.ParseUint(cmd.Slot.Execution().Generation, 10, 64)
+	callGeneration, err := strconv.ParseUint(on.slot.Execution().Generation, 10, 64)
 	if err != nil || callGeneration > 9007199254740991 {
 		return nil, refuse("PROCESS_INPUT_INVALID")
 	}
 	operation := cmd.OperationID
-	attempt := newAttempt(cmd.Slot, generation, cmd.Audit)
+	attempt := newAttempt(on.slot, generation, cmd.Audit)
 	var owner *ledger.RunToken
 	if cmd.Run != nil {
 		owner = cmd.Run.Owner
@@ -88,13 +87,13 @@ func (c *Connector) Start(ctx context.Context, cmd StartCommand) (*StartResult, 
 		finish(err, true)
 		return nil, err
 	}
-	lease, err := cmd.Slot.Admit(ctx, authority.Shell)
+	lease, err := on.slot.Admit(ctx, authority.Shell)
 	if err != nil {
 		finish(err, true)
 		return nil, err
 	}
 	// Copy original provenance once and pass the identical value to both owners.
-	selected := ConnectorReservationScope{Host: cmd.Slot.Host(), OwnerID: c.d.OwnerID, ComputerID: c.d.ComputerID,
+	selected := ConnectorReservationScope{Host: on.slot.Host(), OwnerID: c.d.OwnerID, ComputerID: c.d.ComputerID,
 		CallID: cmd.CallID, ComputerGeneration: generation, Generation: callGeneration}
 	c.d.Ledger.With(func(repo.LedgerHeld[*Attempt]) { attempt.origin = selected })
 	reservation, err := c.d.Journal.ConnectorProcessReservation(selected)
@@ -157,14 +156,12 @@ func (c *Connector) Start(ctx context.Context, cmd StartCommand) (*StartResult, 
 	return &StartResult{Response: out}, nil
 }
 
-// ShellCommand starts one connector shell command on the live slot. It is
-// the owner-bound path for connector commands; a foreground self-test check
-// reuses it without manufacturing a task, lease, producer or replacement.
+// ShellCommand starts one connector shell command. It is the owner-bound path
+// for connector commands; a foreground self-test check reuses it without
+// manufacturing a task, lease, producer or replacement.
 type ShellCommand struct {
-	Slot                capability.Slot
 	OperationID, CallID string
 	Input               process.ShellInput
-	Select              capability.ShellSelection
 	// Confirm confirms the request's execution still names this live slot.
 	Confirm func(context.Context) error
 	Run     *Run
@@ -183,9 +180,9 @@ func (r *ShellResult) Dispatched() *DispatchResult {
 
 // Shell checks the shell input, confirms the slot, projects the audit
 // command and starts the selected launch whose seal matches the input.
-func (c *Connector) Shell(ctx context.Context, cmd ShellCommand) (*ShellResult, error) {
-	in := cmd.Input
-	if ctx == nil || cmd.Select == nil || !authority.RelativeCwd(in.RelativeCwd) || strings.ContainsRune(in.Command, 0) {
+func (on Slotted) Shell(ctx context.Context, cmd ShellCommand) (*ShellResult, error) {
+	c, in := on.c, cmd.Input
+	if ctx == nil || on.selected == nil || !authority.RelativeCwd(in.RelativeCwd) || strings.ContainsRune(in.Command, 0) {
 		return nil, refuse("PROCESS_INPUT_INVALID")
 	}
 	if cmd.Run != nil && (in.WorkspaceID != cmd.Run.Workspace || in.RelativeCwd != "." || in.Write) {
@@ -199,9 +196,9 @@ func (c *Connector) Shell(ctx context.Context, cmd ShellCommand) (*ShellResult, 
 	}
 	// Only the filtered command enters the ledger.
 	command := c.filter(ctx, in.Command)
-	out, err := c.Start(ctx, StartCommand{Slot: cmd.Slot, OperationID: cmd.OperationID, CallID: cmd.CallID, Audit: command, Run: cmd.Run,
+	out, err := on.Start(ctx, StartCommand{OperationID: cmd.OperationID, CallID: cmd.CallID, Audit: command, Run: cmd.Run,
 		Select: func(ctx context.Context, lease Execution) (Prepared, ObservationWorkspace, error) {
-			prepared, workspace, err := cmd.Select(ctx, lease, in)
+			prepared, workspace, err := on.selected(ctx, lease, in)
 			if err != nil || prepared == nil || workspace == nil {
 				return nil, nil, Preparation(err)
 			}

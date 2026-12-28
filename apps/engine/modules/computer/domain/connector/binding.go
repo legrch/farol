@@ -120,10 +120,15 @@ func (s AppScope) Claimable(settings Settings) bool {
 // reading its proof: a consumed challenge is read from the proof that consumed
 // it. It grants no Send.
 func (s AppScope) Current(settings Settings) bool {
+	selection, selected := settings.Computer.Selection()
+	return selected && same(selection, s.WorkspaceID) && s.bound(settings)
+}
+
+// bound is everything of Current but the selection of the folder.
+func (s AppScope) bound(settings Settings) bool {
 	connector := settings.Connector
 	runtime := connector.Runtime
-	selection, selected := settings.Computer.Selection()
-	if settings.Computer.Generation != s.ComputerGeneration || !selected || !same(selection, s.WorkspaceID) ||
+	if settings.Computer.Generation != s.ComputerGeneration ||
 		connector.TunnelID == nil || *connector.TunnelID != s.TunnelID ||
 		connector.Generation != s.ConnectorGeneration ||
 		runtime == nil || runtime.RuntimeGeneration != s.RuntimeGeneration || runtime.BuildID != s.BuildID {

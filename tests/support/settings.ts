@@ -208,6 +208,7 @@ export class OwnerConfigurationService extends ProductConfigurationService {
         link.change(kind, now, input, this.over.getStore()),
       custody: (call, body) => link.custody(call, body),
       settled: () => link.settled(),
+      refresh: () => link.refresh(),
       follow: (...follower) => link.follow(...follower),
     };
   }
@@ -427,6 +428,7 @@ export function approving(documents: SettingsDocuments): SettingsLink {
     },
     custody: (call, body) => documents.custody(call, body),
     settled: () => documents.settled(),
+    refresh: () => documents.refresh(),
     follow: (...follower) => documents.follow(...follower),
   };
 }

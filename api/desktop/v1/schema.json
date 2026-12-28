@@ -1293,6 +1293,11 @@
           "type": "string",
           "pattern": "^[a-f0-9]{64}$",
           "optional": true
+        },
+        "attachment": {
+          "type": "text",
+          "values": ["recorded", "unverified", "changed", "unsaved"],
+          "optional": true
         }
       }
     },

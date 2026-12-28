@@ -62,7 +62,7 @@ func (s *Service) drained(
 	defer free()
 	// A record that cannot be read, as behind an Access Store left unread by a
 	// write of unknown end, is no change under way either.
-	pending, err := s.deps.Continuity.Pending(ctx)
+	pending, err := pendingContinuity(ctx, s.deps.Continuity)
 	if err != nil {
 		return s.refused(ctx, codeUnavailable)
 	}

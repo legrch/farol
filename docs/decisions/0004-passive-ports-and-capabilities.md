@@ -90,6 +90,19 @@ What a command, query or result carries is a domain type. A live object (a lock,
 a slot, a custody, a callback) is given to the constructor or obtained inside,
 never handed in or out through a command or result.
 
+Where the object belongs to one call (a slot, the recheck of a caller), a package
+function `For(service, object)` binds it for that call. The baseline lists what is
+not moved yet. Three of its groups stay on purpose:
+
+- the current turn, its send authorization and the live conversation of a chat
+  (`chat/app/services/lifecycle` and `turn`): the object is the proof that the
+  caller still holds this very turn. A lookup by its number could reach the turn
+  that replaced it;
+- the observer queries of `computer/app/services/process`: `inbound/peers` may not
+  hold the concrete service that a binding needs;
+- the profile of a task (`task/app/services/profile`): its commands get their form
+  when tasks are started and continued from a chat.
+
 A port may name a type of a lower kind, in this order only: `repo`, `store`,
 then `peer` and `client`, then `capability`. The opposite direction, and any
 import between `peer` and `client`, is refused: opening an installation returns

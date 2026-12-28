@@ -6,9 +6,9 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/consent"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	domainjournal "github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	domainselection "github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
@@ -29,7 +29,7 @@ func sharedTurns(t *testing.T) (*conversation.Facade, *turn.Service, *conversati
 	if err != nil {
 		t.Fatal(err)
 	}
-	service, err := turn.New(turn.Dependencies{Conversations: lifecycle.NewConversations(s), ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", Resolver: selection.Resolver{}, Owners: approval.Owners{}, Consent: consent.New(model.Browser{}), Clock: systemclock.System{}, NewID: envelope.NewID, Gate: gate.New()})
+	service, err := turn.New(turn.Dependencies{Conversations: lifecycle.NewConversations(s), ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", Resolver: selection.New(nil), Owners: approval.Owners{}, Consent: consent.New(model.Browser{}), Clock: systemclock.System{}, NewID: envelope.NewID, Gate: gate.New()})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -79,7 +79,7 @@ type Outcome struct {
 type Dependencies struct {
 	Records    capability.AuthorityRecords
 	Stops      capability.OriginalStops
-	Continuity capability.WorkspaceContinuity
+	Continuity repo.ContinuityCustody
 	Lifecycle  capability.ExecutionLifecycle
 	Connector  capability.ExecutionConnector
 	Receipts   repo.VerificationReceipt

@@ -50,7 +50,7 @@ func connectorWriteFixture() mutationct.ConnectorRequest {
 func (s *computerConnector) mutate(ctx context.Context, slot *connectorrpc.Slot, operation, call string, request mutationct.ConnectorRequest) (*mutationct.ConnectorResponse, error) {
 	var command mutationsvc.ConnectorCommand
 	mutationct.FillConnectorCommand(&command, request)
-	return mutationct.ConnectorMutate(s.Edits().Connector().Mutate(ctx, mutationsvc.MutateCommand{Slot: s.SlotPort(slot), OperationID: operation, CallID: call,
+	return mutationct.ConnectorMutate(mutationsvc.For(s.Edits().Connector(), s.SlotPort(slot)).Mutate(ctx, mutationsvc.MutateCommand{OperationID: operation, CallID: call,
 		Request: command}))
 }
 

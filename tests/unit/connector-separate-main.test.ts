@@ -7,10 +7,7 @@ import { connectorWorkspaceSelection } from "../../apps/desktop/ipc/configuratio
 import { prepareConnectorCheckDocument } from "../../apps/desktop/browser/readiness";
 import { currentConnectorAttachment } from "../../apps/desktop/connector/wait";
 import { connectorVerificationProof } from "../../apps/desktop/connector/proof";
-import {
-  connectorAppBindingCurrent,
-  createConnectorCheck,
-} from "../../apps/desktop/connector/check";
+import { createConnectorCheck } from "../../apps/desktop/connector/check";
 import { createConnectorVerify } from "../../apps/desktop/connector/verify";
 import { appVerificationBegun } from "../support/app-verification";
 import { connectorCheckHost } from "../support/connector-check-ports";
@@ -182,6 +179,7 @@ function fixture() {
         recordChatGptObservation: async () => ({ ok: true }),
         custody,
         confirm,
+        refresh: async () => {},
       },
       chatGptRoute: ownerRoute,
       createManagedChatGptRoute: createRoute,
@@ -246,7 +244,6 @@ function fixture() {
   };
   const check = createConnectorCheck(connectorCheckHost(context));
   const testConnection = vi.fn(check.testConnectionCommand);
-  context.connectorAppBindingCurrent = connectorAppBindingCurrent;
   context.connectorCheck = () => ({
     testConnectionCommand: testConnection,
     checkSecureMcpAttachment: check.checkSecureMcpAttachment,
@@ -322,6 +319,7 @@ describe("actual separate-check desktop admission", () => {
           phase,
           sendAuthorized: stage === "dispatch",
           ...(phase === "verified" ? { receiptDigest } : {}),
+          ...(stage === "confirm" ? { attachment: "recorded" } : {}),
         };
       },
     );
@@ -375,7 +373,7 @@ describe("actual separate-check desktop admission", () => {
       original.connectors.secureMcp.attachment,
     );
     expect(connector.challenge).toBeNull();
-    // Setup's re-check ran the module's own attachment check exactly once.
+    // Go recorded with its confirm: Setup's re-check reserved nothing more.
     expect(f.extraAdmissions()).toBe(0);
   });
 

@@ -22,7 +22,6 @@ import {
 } from "./connection";
 import {
   connectorAppBinding,
-  connectorAppBindingCurrent,
   connectorAppScope,
   createConnectorCheck,
   type ConnectorAppVerificationBinding,
@@ -35,7 +34,7 @@ import {
 // The explicit check coordinator is scripted: its own claim/prepare/advance
 // protocol is tested with the coordinator. This file covers what the host adds
 // around it, namely refusal order, admission reservations, the late reads
-// across each await, and publication of the attachment after a first check.
+// across each await, and what it shows of the record Go made of a first check.
 type RunArguments = [
   { kind: string; operationId: string; taskId: string },
   {
@@ -155,6 +154,9 @@ function build(mode: "pending" | "attached" = "pending") {
     observeConnectionCheck: vi.fn(),
   };
   const owner = {
+    refresh: vi.fn(async () => {
+      events.push("settings-refreshed");
+    }),
     snapshot: vi.fn(() =>
       state.snapshotStatus === "ready"
         ? { status: "ready" as const, settings: state.settings }
@@ -244,17 +246,12 @@ function build(mode: "pending" | "attached" = "pending") {
       if (code) return { state: "refused", operationId: cmd.operationId, code };
       throw error;
     }
-    // Go retains the receipt once a first check is verified.
-    state.observed = proofFor(
-      connector.challenge?.challengeSha256 ??
-        connector.attachment!.challengeSha256,
-      settings.computer.workspaces.length === 0 ? null : fixtureWorkspaceId,
-    );
     return {
       state: "verified",
       operationId: cmd.operationId,
       receiptDigest: "d".repeat(64),
       retained: false,
+      attachment: "recorded",
     };
   };
   const replaceSettings = (change: (next: typeof settings) => void) => {
@@ -286,9 +283,8 @@ function build(mode: "pending" | "attached" = "pending") {
 type Fixture = ReturnType<typeof build>;
 
 const failure = (error: string) => ({ ok: false, error });
-/** The attachment publications. A check publishes under the connector
- * admission it already holds for its Send, so it reserves none of its own. */
-const publications = (f: Fixture) => f.owner.attach.mock.calls.length;
+/** What a check showed of the settings Go wrote. */
+const refreshes = (f: Fixture) => f.owner.refresh.mock.calls.length;
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -298,7 +294,7 @@ afterEach(() => {
 type Json = Record<string, unknown>;
 
 // Go judges the binding of an app check before the claim; what this process
-// still asks of it for the page and the receipt has to answer the same.
+// still asks of it for the page has to answer the same.
 // `apps/engine/modules/computer/domain/settings/binding_test.go` replays these rows too.
 describe("the binding rules this process shares with Go", () => {
   const table = JSON.parse(
@@ -315,7 +311,6 @@ describe("the binding rules this process shares with Go", () => {
       base: string;
       set: Json;
       attachment: boolean;
-      current: boolean;
       separate: boolean;
     }[];
   };
@@ -339,11 +334,9 @@ describe("the binding rules this process shares with Go", () => {
     const { buildId } = table.scope;
     expect({
       attachment: currentConnectorAttachment(saved, buildId) !== null,
-      current: connectorAppBindingCurrent(saved, table.scope),
       separate: separateAppVerificationScopeCurrent(saved, separate, buildId),
     }).toEqual({
       attachment: answer.attachment,
-      current: answer.current,
       separate: answer.separate,
     });
   });
@@ -367,87 +360,6 @@ describe("connectorAppBinding", () => {
     const scope = connectorAppScope(binding);
     expect(validate("ComputerCustodyScope", scope)).toBe(true);
     expect(connectorAppBinding(scope)).toEqual(binding);
-  });
-});
-
-describe("connectorAppBindingCurrent", () => {
-  function expected(f: Fixture): ConnectorAppVerificationBinding {
-    return {
-      tunnelId: f.connector.tunnelId!,
-      connectorGeneration: f.connector.generation,
-      computerGeneration: f.settings.computer.generation,
-      runtimeGeneration: f.connector.runtime!.runtimeGeneration,
-      challengeSha256: f.connector.challenge!.challengeSha256,
-      buildId: fixtureBuildId,
-      workspaceId: fixtureWorkspaceId,
-      appName: "Farol Dev",
-    };
-  }
-
-  it("accepts the exact binding, with or without the app name", () => {
-    const f = build();
-    expect(connectorAppBindingCurrent(f.settings, expected(f))).toBe(true);
-    const { appName: _appName, ...withoutApp } = expected(f);
-    expect(connectorAppBindingCurrent(f.settings, withoutApp)).toBe(true);
-  });
-
-  it.each([
-    [
-      "computer generation",
-      (f: Fixture) => void (f.settings.computer.generation += 1),
-    ],
-    ["tunnel id", (f: Fixture) => void (f.connector.tunnelId = "other-tunnel")],
-    [
-      "connector generation",
-      (f: Fixture) => void (f.connector.generation += 1),
-    ],
-    [
-      "runtime generation",
-      (f: Fixture) =>
-        void (f.connector.runtime!.runtimeGeneration = "f".repeat(64)),
-    ],
-    [
-      "runtime build",
-      (f: Fixture) => void (f.connector.runtime!.buildId = "e".repeat(64)),
-    ],
-    [
-      "challenge",
-      (f: Fixture) =>
-        void (f.connector.challenge!.challengeSha256 = "e".repeat(64)),
-    ],
-    [
-      "selected app",
-      (f: Fixture) => void (f.connector.chatgptApp!.name = "Other"),
-    ],
-    [
-      "workspace selection",
-      (f: Fixture) => void (f.settings.computer.workspaces = []),
-    ],
-  ])("rejects a changed %s", (_name, change) => {
-    const f = build();
-    const binding = expected(f);
-    change(f);
-    expect(connectorAppBindingCurrent(f.settings, binding)).toBe(false);
-  });
-
-  it("falls back to the current attachment's challenge once the challenge is consumed", () => {
-    const f = build("attached");
-    const binding: ConnectorAppVerificationBinding = {
-      tunnelId: f.connector.tunnelId!,
-      connectorGeneration: f.connector.generation,
-      computerGeneration: f.settings.computer.generation,
-      runtimeGeneration: f.connector.runtime!.runtimeGeneration,
-      challengeSha256: f.connector.attachment!.challengeSha256,
-      buildId: fixtureBuildId,
-      workspaceId: fixtureWorkspaceId,
-    };
-    expect(connectorAppBindingCurrent(f.settings, binding)).toBe(true);
-    expect(
-      connectorAppBindingCurrent(f.settings, {
-        ...binding,
-        challengeSha256: "e".repeat(64),
-      }),
-    ).toBe(false);
   });
 });
 
@@ -495,10 +407,8 @@ describe("checkSecureMcpAttachment", () => {
   // alone knows.
   it("asks Go to record the attachment and returns its evidence", async () => {
     const f = build();
-    const result = await f.check.checkSecureMcpAttachment(fixtureWorkspaceId);
-    expect(f.owner.custody).toHaveBeenCalledExactlyOnceWith("attach", {
-      wanted: { workspaceId: fixtureWorkspaceId },
-    });
+    const result = await f.check.checkSecureMcpAttachment();
+    expect(f.owner.custody).toHaveBeenCalledExactlyOnceWith("attach", {});
     expect(result).toMatchObject({
       ok: true,
       evidence: {
@@ -513,31 +423,11 @@ describe("checkSecureMcpAttachment", () => {
     expect(f.core.observeComputerConnectorVerification).not.toHaveBeenCalled();
   });
 
-  it("names no folder, the checked binding and a stopped tunnel", async () => {
+  it("asks Go also where the tunnel is stopped", async () => {
     const f = build();
     f.runtime.isRunning.mockReturnValue(false);
-    await f.check.checkSecureMcpAttachment(null, {
-      tunnelId: "tunnel",
-      connectorGeneration: 2,
-      computerGeneration: 3,
-      runtimeGeneration: "runtime",
-      challengeSha256: "digest",
-      buildId: fixtureBuildId,
-      workspaceId: null,
-      appName: "Farol Dev",
-    });
-    expect(f.owner.custody).toHaveBeenCalledExactlyOnceWith("attach", {
-      wanted: {},
-      scope: {
-        tunnelId: "tunnel",
-        connectorGeneration: "2",
-        computerGeneration: "3",
-        runtimeGeneration: "runtime",
-        challengeSha256: "digest",
-        buildId: fixtureBuildId,
-        appName: "Farol Dev",
-      },
-    });
+    await f.check.checkSecureMcpAttachment();
+    expect(f.owner.custody).toHaveBeenCalledExactlyOnceWith("attach", {});
   });
 
   it("returns Go's refusal, and reads an answer without evidence as none", async () => {
@@ -638,7 +528,7 @@ describe("testConnectionCommand admission and sampling", () => {
     );
     expect(coordinator).not.toHaveBeenCalled();
     expect(f.route.runReadonlyTask).not.toHaveBeenCalled();
-    expect(f.owner.attach).not.toHaveBeenCalled();
+    expect(f.owner.refresh).not.toHaveBeenCalled();
     expect(f.admission.occupied("chatgpt-task")).toBe(false);
     expect(f.admission.occupied("connector-task")).toBe(false);
     // The next check is admitted, and leaves its entry as it ends.
@@ -707,18 +597,17 @@ describe("testConnectionCommand admission and sampling", () => {
         return inner(...values);
       };
       const result = await f.check.testConnectionCommand(command);
-      // Published to the caller, evidence and attachment included.
+      // Published to the caller, with what Go wrote shown.
       expect(result).toMatchObject({
         ok: true,
         evidence: { kind: "connector.connection-check" },
       });
-      expect(f.owner.attach).toHaveBeenCalledOnce();
+      expect(f.owner.refresh).toHaveBeenCalledOnce();
       // The turn is still running: no other task may overlap it.
       expect(f.admission.occupied("chatgpt-task")).toBe(true);
       expect(f.admission.occupied("connector-task")).toBe(true);
       expect(f.connection.sample).not.toHaveBeenCalled();
-      // The attachment was written under the admission the check held, with no
-      // admission of its own.
+      // The record took no admission of its own.
       expect(f.reservations).toEqual(["chatgpt-task", "connector-task"]);
       finish();
       await vi.waitFor(() =>
@@ -1066,26 +955,43 @@ describe("testConnectionCommand prerequisites inside the first claim", () => {
 });
 
 describe("testConnectionCommand after the coordinator", () => {
+  /** The coordinator's verified result, saying this of the record. */
+  function answering(more: Record<string, unknown>) {
+    const impl = run.impl!;
+    run.impl = async (...values: unknown[]) => ({
+      ...((await impl(...values)) as Record<string, unknown>),
+      ...more,
+    });
+  }
+
   it.each([
     ["refused", "CONNECTION_CHECK_BLOCKED"],
     ["unknown", "CONNECTION_CHECK_OUTCOME_UNKNOWN"],
   ] as const)(
-    "returns the coordinator's %s code and publishes nothing",
+    "returns the coordinator's %s code and reads no settings",
     async (state, code) => {
       const f = build();
       run.impl = async () => ({ state, operationId, code });
       expect(await f.check.testConnectionCommand(command)).toEqual(
         failure(code),
       );
-      expect(publications(f)).toBe(0);
+      expect(refreshes(f)).toBe(0);
     },
   );
 
-  it("publishes the attachment once after a first verified check, then reports it", async () => {
+  // Go records the attachment with the confirm: this process asks for no record
+  // and only shows the settings Go wrote.
+  it("shows what Go wrote before it reports a recorded attachment", async () => {
     const f = build();
+    const written = structuredClone(f.state.settings);
+    written.revision += 1;
+    f.owner.refresh.mockImplementationOnce(async () => {
+      f.state.settings = written;
+    });
     const result = await f.check.testConnectionCommand(command);
     expect(result).toMatchObject({
       ok: true,
+      snapshot: { settings: { revision: written.revision } },
       evidence: {
         kind: "connector.connection-check",
         operationId,
@@ -1093,8 +999,30 @@ describe("testConnectionCommand after the coordinator", () => {
         retained: false,
       },
     });
-    expect(f.owner.attach).toHaveBeenCalledOnce();
-    expect(publications(f)).toBe(1);
+    expect(result).not.toHaveProperty("evidence.attachmentRecorded");
+    expect(refreshes(f)).toBe(1);
+    expect(f.owner.custody).not.toHaveBeenCalled();
+  });
+
+  it("reports success without a recorded attachment where Go says unverified", async () => {
+    const f = build();
+    answering({ attachment: "unverified" });
+    expect(await f.check.testConnectionCommand(command)).toMatchObject({
+      ok: true,
+      evidence: { retained: false, attachmentRecorded: false },
+    });
+    expect(refreshes(f)).toBe(1);
+  });
+
+  it.each([
+    ["unsaved", "SETTINGS_WRITE_FAILED"],
+    ["changed", "CONNECTION_CHECK_OUTCOME_UNKNOWN"],
+  ])("reads %s as %s", async (attachment, code) => {
+    const f = build();
+    answering({ attachment });
+    expect(await f.check.testConnectionCommand(command)).toEqual(failure(code));
+    expect(refreshes(f)).toBe(1);
+    expect(f.owner.custody).not.toHaveBeenCalled();
   });
 
   it("puts what the check did at each step into its evidence", async () => {
@@ -1104,11 +1032,7 @@ describe("testConnectionCommand after the coordinator", () => {
       model: "other_model",
       personalization: "unavailable",
     } as const;
-    const impl = run.impl!;
-    run.impl = async (...values: unknown[]) => ({
-      ...((await impl(...values)) as Record<string, unknown>),
-      steps,
-    });
+    answering({ steps });
     const result = await f.check.testConnectionCommand(command);
     expect(result).toMatchObject({
       ok: true,
@@ -1120,140 +1044,7 @@ describe("testConnectionCommand after the coordinator", () => {
     });
   });
 
-  it("reports success without recording an attachment when no folder is currently verified", async () => {
-    const f = build();
-    f.settings.setup.computer.verified!.configRevision = 999;
-    const result = await f.check.testConnectionCommand(command);
-    expect(result).toMatchObject({
-      ok: true,
-      evidence: {
-        kind: "connector.connection-check",
-        operationId,
-        retained: false,
-        attachmentRecorded: false,
-      },
-    });
-    expect(f.owner.attach).not.toHaveBeenCalled();
-    expect(publications(f)).toBe(0);
-  });
-
-  it("records the attachment as before when the strict selection exists", async () => {
-    const f = build();
-    const result = await f.check.testConnectionCommand(command);
-    expect(result).toMatchObject({ ok: true });
-    expect(result).not.toHaveProperty("evidence.attachmentRecorded");
-    expect(f.owner.attach).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({
-        wanted: { workspaceId: fixtureWorkspaceId },
-      }),
-    );
-    expect(publications(f)).toBe(1);
-  });
-
-  it.each([
-    ["the folder Go chose", { workspaceId: "chosen-by-go" }, "chosen-by-go"],
-    ["no folder where Go named none", {}, undefined],
-  ])("publishes over %s", async (_name, prepared, workspaceId) => {
-    const f = build();
-    f.core.prepareConnectionCheck.mockResolvedValue(prepared);
-    expect(await f.check.testConnectionCommand(command)).toMatchObject({
-      ok: true,
-    });
-    const named = workspaceId === undefined ? {} : { workspaceId };
-    const [asked] = f.owner.attach.mock.calls[0]!;
-    expect(asked["wanted"]).toEqual(named);
-    expect(asked["scope"]).toMatchObject(named);
-    expect("workspaceId" in (asked["scope"] as object)).toBe(
-      workspaceId !== undefined,
-    );
-  });
-
-  it("answers unknown, not success, when the fallback workspace changes before publication", async () => {
-    const f = build();
-    f.settings.setup.computer.verified = null;
-    f.settings.computer.workspaces.push({
-      ...structuredClone(f.settings.computer.workspaces[0]!),
-      workspaceId: "second-workspace",
-    });
-    const dispatch = run.impl!;
-    run.impl = async (...values: unknown[]) => {
-      const verified = await dispatch(...values);
-      // The first folder is removed after Go verified it: the fallback is now
-      // another folder, so the verified workspace is no longer the owner's.
-      f.replaceSettings((next) => void next.computer.workspaces.shift());
-      return verified;
-    };
-    expect(await f.check.testConnectionCommand(command)).toEqual(
-      failure("CONNECTION_CHECK_OUTCOME_UNKNOWN"),
-    );
-    expect(f.owner.attach).not.toHaveBeenCalled();
-  });
-
-  it("records nothing when a folder is inserted before the captured fallback", async () => {
-    const f = build();
-    f.settings.setup.computer.verified = null;
-    const dispatch = run.impl!;
-    run.impl = async (...values: unknown[]) => {
-      const verified = await dispatch(...values);
-      f.replaceSettings((next) =>
-        next.computer.workspaces.unshift({
-          ...structuredClone(next.computer.workspaces[0]!),
-          workspaceId: "inserted-workspace",
-        }),
-      );
-      return verified;
-    };
-    expect(await f.check.testConnectionCommand(command)).toEqual(
-      failure("CONNECTION_CHECK_OUTCOME_UNKNOWN"),
-    );
-    expect(f.owner.attach).not.toHaveBeenCalled();
-  });
-
-  it("answers unknown when the folder verified last is another one, though none is verified now", async () => {
-    const f = build();
-    f.settings.setup.computer.verified!.configRevision = 999;
-    f.settings.computer.workspaces.push({
-      ...structuredClone(f.settings.computer.workspaces[0]!),
-      workspaceId: "second-workspace",
-    });
-    const dispatch = run.impl!;
-    run.impl = async (...values: unknown[]) => {
-      const verified = await dispatch(...values);
-      f.replaceSettings(
-        (next) =>
-          void (next.setup.computer.verified!.workspaceId = "second-workspace"),
-      );
-      return verified;
-    };
-    expect(await f.check.testConnectionCommand(command)).toEqual(
-      failure("CONNECTION_CHECK_OUTCOME_UNKNOWN"),
-    );
-    expect(f.owner.attach).not.toHaveBeenCalled();
-  });
-
-  it("records nothing when the verification is repointed to another folder before publication", async () => {
-    const f = build();
-    f.settings.setup.computer.verified!.configRevision = 999;
-    f.settings.computer.workspaces.push({
-      ...structuredClone(f.settings.computer.workspaces[0]!),
-      workspaceId: "second-workspace",
-    });
-    const dispatch = run.impl!;
-    run.impl = async (...values: unknown[]) => {
-      const verified = await dispatch(...values);
-      f.replaceSettings((next) => {
-        next.setup.computer.verified!.configRevision = next.computer.generation;
-        next.setup.computer.verified!.workspaceId = "second-workspace";
-      });
-      return verified;
-    };
-    expect(await f.check.testConnectionCommand(command)).toEqual(
-      failure("CONNECTION_CHECK_OUTCOME_UNKNOWN"),
-    );
-    expect(f.owner.attach).not.toHaveBeenCalled();
-  });
-
-  it("never publishes again for a retained result of an earlier check", async () => {
+  it("reads no settings for a retained result of an earlier check", async () => {
     const f = build();
     run.impl = async () => ({
       state: "verified",
@@ -1265,23 +1056,7 @@ describe("testConnectionCommand after the coordinator", () => {
       ok: true,
       evidence: { retained: true },
     });
-    expect(f.owner.attach).not.toHaveBeenCalled();
-    expect(publications(f)).toBe(0);
-  });
-
-  it("answers unknown, not success, when the reply was lost and nothing was captured", async () => {
-    const f = build();
-    run.impl = async () => ({
-      state: "verified",
-      operationId,
-      receiptDigest: "d".repeat(64),
-      retained: false,
-    });
-    // Neither the binding nor the workspace was ever captured.
-    expect(await f.check.testConnectionCommand(command)).toEqual(
-      failure("CONNECTION_CHECK_OUTCOME_UNKNOWN"),
-    );
-    expect(f.owner.attach).not.toHaveBeenCalled();
+    expect(refreshes(f)).toBe(0);
   });
 
   it.each([
@@ -1295,7 +1070,7 @@ describe("testConnectionCommand after the coordinator", () => {
         void (f.fixture.configuration = { snapshot: f.owner.snapshot }),
     ],
   ])(
-    "answers unknown and publishes nothing when the %s changed during the check",
+    "answers unknown when the %s changed during the check",
     async (_name, change) => {
       const f = build();
       const inner = run.impl!;
@@ -1307,38 +1082,10 @@ describe("testConnectionCommand after the coordinator", () => {
       expect(await f.check.testConnectionCommand(command)).toEqual(
         failure("CONNECTION_CHECK_OUTCOME_UNKNOWN"),
       );
-      expect(f.owner.attach).not.toHaveBeenCalled();
     },
   );
 
-  it("keeps a failed attachment write a failed write, and any other refusal unknown", async () => {
-    const f = build();
-    f.owner.attach.mockResolvedValueOnce({
-      result: {
-        ok: false,
-        error: "SETTINGS_WRITE_FAILED",
-        snapshot: f.owner.snapshot(),
-      },
-      answer: { status: "unknown" },
-    } as never);
-    expect(await f.check.testConnectionCommand(command)).toEqual(
-      failure("SETTINGS_WRITE_FAILED"),
-    );
-    const g = build();
-    g.owner.attach.mockResolvedValueOnce({
-      result: {
-        ok: false,
-        error: "CONNECTOR_ATTACHMENT_NOT_FOUND",
-        snapshot: g.owner.snapshot(),
-      },
-      answer: { status: "refused" },
-    } as never);
-    expect(await g.check.testConnectionCommand(command)).toEqual(
-      failure("CONNECTION_CHECK_OUTCOME_UNKNOWN"),
-    );
-  });
-
-  it("does not repeat the publication or the check when the same command is observed again", async () => {
+  it("does not repeat the check when the same command is observed again", async () => {
     const f = build();
     const first = await f.check.testConnectionCommand(command);
     expect(first).toMatchObject({ ok: true });
@@ -1352,7 +1099,7 @@ describe("testConnectionCommand after the coordinator", () => {
       ok: true,
       evidence: { retained: true },
     });
-    expect(f.owner.attach).toHaveBeenCalledOnce();
+    expect(refreshes(f)).toBe(1);
     expect(f.route.runReadonlyTask).not.toHaveBeenCalled();
   });
 });

@@ -206,14 +206,14 @@ func (d *bench) Closed() bool {
 func (d *bench) Facts() capability.ResumeFacts  { panic("no folder command") }
 func (d *bench) QuietForUpdate() (func(), bool) { panic("no update") }
 
-func (d *bench) Pending(context.Context) (bool, error) {
+func (d *bench) TransitionStatus(context.Context) (journal.Custody, error) {
 	if err := d.note("continuity"); err != nil {
-		return true, err
+		return journal.Custody{}, err
 	}
 	if d.plan.Continuity == "throws" {
-		return true, errSynthetic
+		return journal.Custody{}, errSynthetic
 	}
-	return d.plan.Continuity == "pending", nil
+	return journal.Custody{Restricted: d.plan.Continuity == "pending", Delivery: "not_recorded"}, nil
 }
 
 func (d *bench) HasUnconfirmedStop(context.Context) (bool, error) {
