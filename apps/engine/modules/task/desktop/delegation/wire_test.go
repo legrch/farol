@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/contracts/thread"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -159,30 +158,6 @@ func TestMethodsRefuseBadIdentityAndShapeBeforeTheFacade(t *testing.T) {
 	unavailable := delegationTestNew(t, Selected{Parent: f.parent}).Methods()
 	if out := delegationTestCall(t, unavailable, "task.resolve", "", "{}"); out.Status != "unavailable" || out.Code != "TASK_UNAVAILABLE" {
 		t.Fatal(out)
-	}
-}
-
-func TestSelectedOutcomeKeepsUncertaintyAndSanitizes(t *testing.T) {
-	for _, c := range []struct {
-		err          error
-		status, code string
-	}{
-		{task.ErrIdentity, "refused", "TASK_IDENTITY_MISMATCH"},
-		{task.ErrState, "refused", "TASK_STATE_REFUSED"},
-		{task.ErrInvalid, "refused", "TASK_INPUT_INVALID"},
-		{task.ErrUnavailable, "unavailable", "TASK_UNAVAILABLE"},
-		{task.ErrUnsupported, "unavailable", "TASK_UNAVAILABLE"},
-		{context.Canceled, "unknown", "TASK_REQUEST_CANCELLED"},
-		{context.DeadlineExceeded, "unknown", "TASK_REQUEST_CANCELLED"},
-		{task.ErrUnknown, "unknown", "TASK_OBSERVATION_UNKNOWN"},
-		{errors.New("other"), "unknown", "TASK_OBSERVATION_UNKNOWN"},
-		{&thread.Failure{Code: "private provider detail"}, "unknown", "TASK_OBSERVATION_UNKNOWN"},
-		{&thread.Failure{Code: "TASK_STATE_REFUSED"}, "refused", "TASK_STATE_REFUSED"},
-	} {
-		out, err := SelectedOutcome(c.err)
-		if err != nil || out.Status != c.status || out.Code != c.code || len(out.Data) != 0 {
-			t.Fatal("wire outcome crossed", c.err, out, err)
-		}
 	}
 }
 

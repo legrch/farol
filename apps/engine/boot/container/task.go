@@ -64,6 +64,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/infra/scratch"
 	settingsnative "github.com/legrch/farol/apps/engine/modules/task/infra/settings"
 	workflowrt "github.com/legrch/farol/apps/engine/modules/task/infra/workflow"
+	selectionrpc "github.com/legrch/farol/apps/engine/modules/task/rpc/selection"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/assembly"
 	"github.com/legrch/farol/pkg/clock"
@@ -95,28 +96,25 @@ func taskReaders() (documentpeer.Tasks, documentpeer.Models) {
 }
 
 // selectedRead is the launcher's read of one host over a published reader.
-func selectedRead(hostID string, reader thread.Reader) *delegation.HostRead {
-	return &delegation.HostRead{HostID: hostID, Reader: codexclient.SelectedPort(reader)}
+func selectedRead(hostID string, reader thread.Reader) *selection.HostRead {
+	return &selection.HostRead{HostID: hostID, Reader: codexclient.SelectedPort(reader)}
 }
 
 // codexMethods is the selected Codex read of one connector slot, sealed to the
 // current publication under the slot owner's gate; each socket operation takes
-// its own read lease of the slot. handoff is nil where no launch composed one.
-func codexMethods(lifetime context.Context, root *publication.Service, read *delegation.HostRead, handoff *handoffsvc.Run, slot *connectordesktop.Slot) (map[string]envelope.Method, *connectordomain.CodexRead, error) {
+// its own read lease of the slot. The handoff is served beside it; handoff is nil
+// where no launch composed one.
+func codexMethods(lifetime context.Context, root *publication.Service, read *selection.HostRead, handoff *handoffsvc.Run, slot *connectordesktop.Slot) (map[string]envelope.Method, *connectordomain.CodexRead, error) {
 	parts := slot.Attachment()
-	methods, selected := read.Methods(lifetime, codexclient.PublishedOwner(connectorsvc.Lent{Owner: parts.Owner}.WithPublication, func() (*codexclient.AuthoritySnapshot, controlct.Reference, error) {
+	sealed := read.Open(lifetime, selection.SlotDependencies{WithDeadline: context.WithDeadline, Lease: parts.Route.LendRead, Owner: codexclient.PublishedOwner(connectorsvc.Lent{Owner: parts.Owner}.WithPublication, func() (*codexclient.AuthoritySnapshot, controlct.Reference, error) {
 		held, err := root.Held(context.Background(), publication.HeldQuery{State: true, Known: true})
 		if err != nil {
 			held = &publication.HeldResult{}
 		}
 		return publicationpeer.Named(held.Known.Carried())
-	}), parts.Route.LendRead)
-	served, err := handoffMethods(handoff, parts)
-	if err != nil {
-		return nil, nil, err
-	}
-	joined, err := envelope.Merge(methods, served)
-	return joined, connectorinfra.SelectedRead(selected), err
+	})})
+	methods, err := invocation.Open(bind.Selection(sealed), handoffGroup(handoff, parts))
+	return methods, connectorinfra.SelectedRead(selectionrpc.Selection(sealed)), err
 }
 
 // NewTaskRuntime composes one turn's runtime over the provider its binding
@@ -380,5 +378,5 @@ func NewCodexRead(ctx context.Context, directory store.SelectedDirectory, profil
 // Only the explicitly selected, admitted connector registers the read method.
 // The ordinary host-pipe registry and real launcher do not activate this source.
 func (r *nativeRuntime) ReadSelectedCodex(ctx context.Context, request thread.Request) (*thread.Response, error) {
-	return delegation.Current(r, func(r *nativeRuntime) (bool, *selection.Service) { return r.lifetime.Closed(), r.codexRead }).Read(ctx, request)
+	return thread.New(selection.Current(r, func(r *nativeRuntime) (bool, *selection.Service) { return r.lifetime.Closed(), r.codexRead })).Read(ctx, request)
 }

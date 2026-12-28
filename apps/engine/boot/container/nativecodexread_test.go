@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	chathandoff "github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
 	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
@@ -33,14 +34,17 @@ import (
 	storeport "github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
+	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
 	sourcect "github.com/legrch/farol/apps/engine/modules/task/contracts/source"
 	"github.com/legrch/farol/apps/engine/modules/task/contracts/thread"
 	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/scratch"
+	selectionrpc "github.com/legrch/farol/apps/engine/modules/task/rpc/selection"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/invocation"
 	"github.com/legrch/farol/pkg/profile"
 )
 
@@ -305,7 +309,12 @@ func TestNativeLaunchWithoutACodexReadComposesNoHandoff(t *testing.T) {
 		t.Error("a lease was asked for")
 		return time.Time{}, nil, task.ErrUnavailable
 	}
-	methods, selected := r.ingress.codexRead.Methods(context.Background(), nil, used)
+	sealed := r.ingress.codexRead.Open(context.Background(), selection.SlotDependencies{Lease: used, WithDeadline: context.WithDeadline})
+	methods, err := invocation.Open(bind.Selection(sealed))
+	if err != nil {
+		t.Fatal(err)
+	}
+	selected := selectionrpc.Selection(sealed)
 	served := r.ingress.handoff.Over(capability.HandoffSlot{Read: used, Write: used, Published: func(context.Context) error { return nil }, Stopped: envelope.StopOf})
 	if len(methods) != 0 || selected != nil || served.Sees() || served.Controls() {
 		t.Fatal("connector", methods, selected)

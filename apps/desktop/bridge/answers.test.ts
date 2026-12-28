@@ -28,6 +28,7 @@ const goFolders = [
     (name) => `apps/engine/modules/computer/domain/${name}`,
   ),
   "apps/engine/modules/task/desktop/delegation",
+  "apps/engine/modules/task/rpc/selection",
   "apps/engine/modules/task/domain/task",
   "apps/engine/modules/task/app/services/handoff",
   "apps/engine/modules/task/app/ports/capability",
