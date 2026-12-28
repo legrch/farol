@@ -2,6 +2,7 @@ package document
 
 import (
 	"errors"
+	"os"
 	"strings"
 	"testing"
 )
@@ -23,6 +24,25 @@ func TestDefaultIsTheFirstRunDocument(t *testing.T) {
 	}
 	if first.Text("computer.computerId") != firstComputer || first.Text("setup.computer.needsAction") != "Add a read-only workspace." {
 		t.Fatal(file)
+	}
+}
+
+// The desktop's tests take their first document from this file, which only this
+// test writes: a run with FAROL_WRITE_FIXTURES=1 records it.
+func TestTheDesktopsFirstDocumentIsTheDefault(t *testing.T) {
+	const path = "../../../../../../tests/fixtures/settings-first-run.json"
+	first, err := Default(firstComputer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if os.Getenv("FAROL_WRITE_FIXTURES") == "1" {
+		if err := os.WriteFile(path, File(first), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	held, err := os.ReadFile(path)
+	if err != nil || string(held) != string(File(first)) {
+		t.Fatalf("%s is not the first document of the engine: %v", path, err)
 	}
 }
 

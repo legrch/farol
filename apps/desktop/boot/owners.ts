@@ -7,7 +7,7 @@ import { channels } from "../ipc/channels";
 import { selectChatGptHome } from "../chat/home";
 import { chatStartupProfile, readySettings } from "../chat/profile";
 import { createCoreBrowser } from "../core/browser";
-import { launchGoCore } from "../core/launch";
+import { launchGoCore, type CoreSettings } from "../core/launch";
 import { connectGoSettings, type GoSettingsPorts } from "../core/settings";
 import { startGoCore, type GoCoreStartPorts } from "../core/start";
 import { GoChatBrowserDriver } from "../browser/chat";
@@ -19,7 +19,7 @@ import type { DesktopBase } from "./base";
 import type { DesktopSteps } from "./steps";
 import type { Admission } from "./steps";
 
-// The owners startup builds over ready settings: the chat home and profile, the
+// The owners startup builds over the settings: the chat home and profile, the
 // Go core and the connector's stores.
 
 /**
@@ -30,7 +30,7 @@ export function startEngine(
   base: DesktopBase,
   done: DesktopSteps,
   admission: Admission,
-  settings: GoCoreStartPorts["settings"],
+  settings: CoreSettings,
   watch?: GoCoreStartPorts["watch"],
 ): Promise<DesktopGoCore | null> {
   const { cells, directory, declarations } = base;
@@ -60,7 +60,7 @@ export function startEngine(
     home: () => app.getPath("home"),
     reading: done.startupReading,
     desktopLifetime: base.parts.desktopLifetimePipes,
-    settings,
+    ...settings,
     reportOwnedBackendLifecycle: done.reportOwnedBackendLifecycle,
     watch,
     reportQualificationObservation: done.reportQualificationObservation,

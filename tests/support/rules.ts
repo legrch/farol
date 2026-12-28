@@ -162,7 +162,7 @@ export class RuledConfigurationService extends OwnerConfigurationService {
   override async initialize(): Promise<void> {
     await super.initialize();
     // The desktop starts no core over settings it cannot read.
-    if (this.core || this.snapshot().status !== "ready") return;
+    if (this.core || this.launch().kind === "fault") return;
     await this.startCore();
     this.attachDocuments({
       change: (kind, now, input, revision) => {

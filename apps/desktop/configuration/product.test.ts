@@ -15,6 +15,7 @@ import type {
 } from "../bridge/computer/settings";
 import type { SettingsDocumentState } from "../bridge/wire";
 import { guidedSettingsFixture } from "../../../tests/fixtures/guided-onboarding";
+import { firstSettings } from "../../../tests/support/first-run";
 import { taskPolicy } from "../../../tests/fixtures/task-policy";
 
 // The desktop's view of the settings document over a scripted core: what it
@@ -27,7 +28,6 @@ afterEach(async () => {
 });
 
 const at = "2026-12-23T10:00:00.000Z";
-const id = "00000000-0000-4000-8000-000000000001";
 const done: SettingsReply = { status: "done" };
 
 async function directory(): Promise<string> {
@@ -45,11 +45,7 @@ async function service(
   const state = root ?? (await directory());
   const view = new ProductConfigurationService(
     new ProductSettingsStore({ root: state }),
-    {
-      now: () => at,
-      id: () => id,
-      ...dependencies,
-    },
+    { now: () => at, ...dependencies },
   );
   await view.initialize();
   return { view, root: state };
@@ -128,17 +124,38 @@ describe("before the core runs", () => {
     });
     const { view } = await service({}, root);
     expect(shown(view)).toEqual(saved);
+    expect(view.launch()).toEqual({ kind: "saved", settings: saved });
     await expect(readdir(root)).resolves.toEqual(["config.json"]);
   });
 
-  it("shows a first run's defaults under the recorded computer, unsaved", async () => {
-    const recorded = "00000000-0000-4000-8000-000000000009";
-    const { view, root } = await service({ computerId: () => recorded });
-    expect(shown(view).computer.computerId).toBe(recorded);
-    await expect(readdir(root)).resolves.toEqual([]);
+  it("makes no document of a first run and shows the core's own", async () => {
+    const { view, root } = await service();
     // No state directory yet is a first run too.
     const absent = await service({}, path.join(root, "absent"));
-    expect(shown(absent.view).computer.computerId).toBe(id);
+    for (const first of [view, absent.view]) {
+      expect(first.launch()).toEqual({ kind: "absent" });
+      expect(first.snapshot()).toEqual({
+        status: "error",
+        error: "SETTINGS_NOT_FOUND",
+      });
+    }
+    await expect(readdir(root)).resolves.toEqual([]);
+    const host = core(() => done);
+    view.attachDocuments(host.link);
+    const made = firstSettings("00000000-0000-4000-8000-000000000009");
+    host.show({ document: made });
+    expect(shown(view)).toEqual(made);
+  });
+
+  it("shows the core's fault over a first document it did not make", async () => {
+    const { view } = await service();
+    const host = core(() => done);
+    view.attachDocuments(host.link);
+    host.show({ error: "SETTINGS_READ_FAILED" });
+    expect(view.snapshot()).toEqual({
+      status: "error",
+      error: "SETTINGS_READ_FAILED",
+    });
   });
 
   it("shows why a file cannot be read", async () => {
@@ -146,6 +163,7 @@ describe("before the core runs", () => {
     await writeFile(path.join(root, "config.json"), "{", { mode: 0o600 });
     const { view } = await service({}, root);
     expect(view.snapshot()).toMatchObject({ status: "error" });
+    expect(view.launch()).toEqual({ kind: "fault", code: "SETTINGS_CORRUPT" });
   });
 
   it("refuses every change and keeps what it showed", async () => {

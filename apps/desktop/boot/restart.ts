@@ -4,7 +4,7 @@ import type { ComputerConnectorRestart } from "../bridge/wire";
 import { recoverWithin, reopenedLedger } from "../chat/recover";
 import { countedRestarts } from "../connector/launch";
 import type { DesktopGoCore } from "../core/host";
-import { launchSettings } from "../core/launch";
+import { restartSettings } from "../core/launch";
 import { createReplacement, type Replacement } from "../core/replace";
 import { reconnectGoSettings } from "../core/settings";
 import type { Sequence } from "../host/sequence";
@@ -89,7 +89,7 @@ export function composeRestart(
         cells.connector.runtime.get()?.reset(old);
       },
       start: (spawning, exited) =>
-        startEngine(base, done, admission, launchSettings(configuration()), {
+        startEngine(base, done, admission, restartSettings(configuration()), {
           spawning,
           // Every command the lost engine had was answered by now.
           unanswered: done.desktopAuthority.unanswered(),

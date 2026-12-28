@@ -25,7 +25,7 @@ func window() (*computerv1.ConnectorProcessRead, *processct.ReadResponse) {
 }
 
 // Each case starts from a running window that ProcessResult accepts and
-// changes only the handle, one offset or one lifecycle fact.
+// changes only the handle, one offset or one bounded value.
 func TestProcessResultRefusesAMismatchedWindow(t *testing.T) {
 	in, out := window()
 	if result, err := ProcessResult(slotStub{}.Execution(), in, out); err != nil || result == nil || result.Handle != "h" || result.StdoutNext != 3 {
@@ -39,7 +39,12 @@ func TestProcessResultRefusesAMismatchedWindow(t *testing.T) {
 		"handle":        {out: func(o *processct.ReadResponse) *processct.ReadResponse { o.Handle = "other"; return o }},
 		"stdout-offset": {request: func(in *computerv1.ConnectorProcessRead) { in.StdoutOffset = "1" }},
 		"stderr-offset": {request: func(in *computerv1.ConnectorProcessRead) { in.StderrOffset = "1" }},
-		"waited-live":   {out: func(o *processct.ReadResponse) *processct.ReadResponse { o.RootWaited = true; return o }},
+		"exit-code": {out: func(o *processct.ReadResponse) *processct.ReadResponse {
+			code := 256
+			o.ExitCode = &code
+			return o
+		}},
+		"exit-signal": {out: func(o *processct.ReadResponse) *processct.ReadResponse { o.ExitSignal = 129; return o }},
 	} {
 		in, out := window()
 		if tc.request != nil {

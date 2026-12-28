@@ -45,3 +45,12 @@ type CheckedLifetime interface {
 	LifetimeLock
 	Check() error
 }
+
+// ClosedLifecycle is the files of a lifetime that can also be claimed whole. L is
+// the claim as the files hold it, which may offer its caller more than the check.
+type ClosedLifecycle[L CheckedLifetime] interface {
+	Lifecycle
+	// ClaimClosed takes the existing lifetime lock alone, without a wait. It
+	// creates no missing evidence of a previous lifetime.
+	ClaimClosed(ctx context.Context) (L, error)
+}

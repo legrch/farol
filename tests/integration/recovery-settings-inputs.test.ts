@@ -76,9 +76,7 @@ describe("existing-only Settings input for recovery", () => {
     const missing = new ProductSettingsStore({
       root: path.join(f.root, "absent"),
     });
-    await expect(missing.loadExisting()).rejects.toMatchObject({
-      code: "ENOENT",
-    });
+    expect(await missing.loadExisting()).toBeNull();
     expect(await fs.readdir(f.root)).toEqual([]);
   });
   it("refuses an unsafe root without changing its permissions", async () => {

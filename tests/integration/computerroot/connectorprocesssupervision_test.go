@@ -85,6 +85,14 @@ func TestConnectorSupervisedResultColdReadPreservesCleanupAndCurrentAuthority(t 
 	}
 }
 
+// factsAllowState puts one answer to the rule that the service applies before it
+// answers. The wire adapter only translates, so it no longer judges the facts.
+func factsAllowState(r processct.ReadResponse) bool {
+	return processsvc.Observation{Supervisor: processsvc.SupervisorState(r.Supervisor), Root: processsvc.RootState(r.RootState), Waited: r.RootWaited,
+		ExitCode: r.ExitCode, ExitSignal: r.ExitSignal, OutputDrained: r.OutputDrained,
+		GroupCleanup: processsvc.Cleanup(r.GroupCleanup), DescendantCleanup: processsvc.Cleanup(r.DescendantCleanup)}.Consistent(processsvc.State(r.State))
+}
+
 func TestConnectorSupervisedResultWireKeepsIndependentStates(t *testing.T) {
 	s, _, child, _ := processWireFixture(t)
 	processWireStarted(t, s)
@@ -99,6 +107,9 @@ func TestConnectorSupervisedResultWireKeepsIndependentStates(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if !factsAllowState(*read) {
+		t.Fatal("the unchanged read is refused", read)
+	}
 	for _, change := range []func(*processct.ReadResponse){
 		func(r *processct.ReadResponse) { r.Supervisor = "" },
 		func(r *processct.ReadResponse) { r.Supervisor = processct.SupervisorUnknown },
@@ -111,8 +122,8 @@ func TestConnectorSupervisedResultWireKeepsIndependentStates(t *testing.T) {
 	} {
 		bad := *read
 		change(&bad)
-		if out, err := processReadWire(connectorSlotHandle(t, s), processWireRead(t, s), &bad); out != nil || err == nil {
-			t.Fatal("contradictory completion accepted by Go wire", bad)
+		if factsAllowState(bad) {
+			t.Fatal("contradictory completion accepted", bad)
 		}
 	}
 }
@@ -128,13 +139,16 @@ func TestConnectorSupervisedProgressTraversesWire(t *testing.T) {
 	}
 }
 
-func TestConnectorSupervisedProgressWireStillRejectsContradictions(t *testing.T) {
+func TestConnectorSupervisedProgressStillRejectsContradictions(t *testing.T) {
 	s, _, child, _ := processWireFixture(t)
 	processWireStarted(t, s)
 	child.terminal, child.supervisor = true, processsvc.SupervisorRunning
 	read, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), "wire-process", processct.ReadRequest{Handle: child.Handle()})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !factsAllowState(*read) {
+		t.Fatal("the unchanged read is refused", read)
 	}
 	for _, change := range []func(*processct.ReadResponse){
 		func(r *processct.ReadResponse) { r.Supervisor = "" },
@@ -153,7 +167,7 @@ func TestConnectorSupervisedProgressWireStillRejectsContradictions(t *testing.T)
 	} {
 		bad := *read
 		change(&bad)
-		if out, err := processReadWire(connectorSlotHandle(t, s), processWireRead(t, s), &bad); out != nil || err == nil {
+		if factsAllowState(bad) {
 			t.Fatal("contradictory supervisor progress accepted", bad)
 		}
 	}
@@ -181,5 +195,45 @@ func TestConnectorSupervisedConfirmedGroupAllowsCurrentDrain(t *testing.T) {
 	if publisher.publishes != 1 || publisher.result == nil || publisher.result.Observation.DescendantCleanup != processsvc.CleanupUnverified ||
 		s.Commands().DrainProcesses(context.Background()) != nil || s.mutations().freezeForRetirement() != nil {
 		t.Fatal("confirmed group could not drain, or escaped descendants were promoted")
+	}
+}
+
+// contradictoryFacts are ends that no process has. Each is made of a sound one.
+var contradictoryFacts = map[string]func(*processsvc.Observation){
+	"exited root nobody waited for": func(o *processsvc.Observation) { o.Waited = false },
+	"exited supervisor, open output": func(o *processsvc.Observation) {
+		o.Supervisor, o.OutputDrained = processsvc.SupervisorExited, false
+	},
+	"code and signal":            func(o *processsvc.Observation) { o.ExitSignal = 1 },
+	"exited root, cleanup to do": func(o *processsvc.Observation) { o.GroupCleanup = processsvc.CleanupPending },
+	"running root with an end":   func(o *processsvc.Observation) { o.Root = processsvc.RootRunning },
+}
+
+func TestConnectorProcessReadAnswersContradictoryFactsAsUnknown(t *testing.T) {
+	for name, change := range contradictoryFacts {
+		t.Run("live/"+name, func(t *testing.T) {
+			s, _, child, _ := processWireFixture(t)
+			processWireStarted(t, s)
+			child.terminal = true
+			sound, err := child.Read(context.Background(), processsvc.Window{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			change(sound)
+			child.paged = func(processsvc.Window) (*processsvc.Observation, error) { return sound, nil }
+			out := connectorMutationInvoke(t, s, "computer.process.read", "", processWireRead(t, s))
+			if out.Status != "unknown" || len(out.Data) != 0 && string(out.Data) != "null" {
+				t.Fatal(out.Status, string(out.Data))
+			}
+		})
+		t.Run("retained/"+name, func(t *testing.T) {
+			s, store, physical, current, request := storedProcessFixture(t)
+			change(&store.value.Observation)
+			out, err := readStoredFixture(s, current, physical, request)
+			var refused *processct.Failure
+			if out != nil || !errors.As(err, &refused) || refused.Code != "PROCESS_OUTCOME_UNKNOWN" || refused.Outcome != "outcome_unknown" {
+				t.Fatal(out, err)
+			}
+		})
 	}
 }

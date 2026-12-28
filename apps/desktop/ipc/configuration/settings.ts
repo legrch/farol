@@ -118,6 +118,8 @@ export const ProductConfigurationSnapshotSchema = z.discriminatedUnion(
         "SETTINGS_CORRUPT",
         "CONFIG_RENAME_REQUIRED",
         "SETTINGS_UNSAFE",
+        // No file was there, and no engine has shown settings since.
+        "SETTINGS_NOT_FOUND",
         "SETTINGS_READ_FAILED",
       ]),
     }),

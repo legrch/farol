@@ -45,6 +45,7 @@ export type GoCoreStartPorts = Readonly<{
   /** The desktop launcher's inherited pipes, if it passed any. */
   desktopLifetime?(): readonly [number, number] | undefined;
   settings: DesktopCoreSelection["settings"];
+  computerId: DesktopCoreSelection["computerId"];
   reportOwnedBackendLifecycle: CoreReporters["reportOwnedBackendLifecycle"];
   reportQualificationObservation: CoreReporters["reportQualificationObservation"];
   browser: DesktopCoreSelection["browser"];
@@ -125,6 +126,7 @@ export function startGoCore(
     ...(ports.reading && !watch ? { onStartReading: ports.reading } : {}),
     ...(desktopLifetime ? { desktopLifetime } : {}),
     settings: ports.settings,
+    computerId: ports.computerId,
     onLifecycleObservation: watch
       ? (observation) => {
           reportOwnedBackendLifecycle(observation);
