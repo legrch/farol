@@ -16,7 +16,8 @@ import { setupStepCheck } from "../../../src/ui/renderer/setup-gate";
 import { signInPresentation } from "../../../src/ui/renderer/sign-in-presentation";
 import { AddToChatGPT } from "./connect";
 import { connectionPresentation } from "./connection-presentation";
-import { flowResumes, useFlowResumes } from "./folders";
+import { flowResumes } from "./computer/folder/flow";
+import { useFlowResumes } from "./computer/folder/resumes";
 import {
   actionFeedback,
   retainedSetupIntents,

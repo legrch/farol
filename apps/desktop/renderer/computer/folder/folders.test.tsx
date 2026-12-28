@@ -4,11 +4,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ProductSettingsSchema,
   type ProductConfigurationCommand,
-} from "../../../src/pkg/product-settings/contract";
-import { Folders, folderSetupByWindow } from "./folders";
-import { GuidedWorkspaceAccess } from "../../../src/ui/workspace";
-import type { RendererFacade } from "../../../src/ui/renderer/contract";
-import type { Actions, PageProps } from "./page";
+} from "../../../../../src/pkg/product-settings/contract";
+import { Folders } from "./folders";
+import { folderSetupByWindow } from "./flow";
+import { GuidedWorkspaceAccess } from "../../../../../src/ui/workspace";
+import type { RendererFacade } from "../../../../../src/ui/renderer/contract";
+import type { Actions, PageProps } from "../../page";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
