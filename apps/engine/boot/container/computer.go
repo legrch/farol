@@ -44,7 +44,8 @@ import (
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/workspace"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
-	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
+	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
+	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peer/publication"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/assembly"
@@ -89,7 +90,7 @@ type ComputerIngress struct {
 	// built, and the connector reads them when it calls.
 	mutations *writeOwner
 	processes computercapability.ShellSelection
-	codexRead *delegation.HostRead
+	codexRead *selection.HostRead
 	handoff   *handoffsvc.Run
 }
 
@@ -98,7 +99,7 @@ type ComputerIngress struct {
 type computerArea struct {
 	lifetime context.Context
 	buildID  string
-	launch   launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Config]
+	launch   launchcommand.Launch[*tasklaunch.Read, *shellinfra.Config]
 	peer     wire.Context
 	stores   *storageArea
 	owned    *owners
@@ -329,13 +330,13 @@ func peerOf(held rootinfra.Root) wire.Context {
 	return wire.Context{ProfileId: identity.ProfileID, BackendGeneration: identity.BackendGeneration}
 }
 
-// handoffMethods are those of the handoff for one connector slot, where the launch
+// handoffGroup is the methods of the handoff for one connector slot, where the launch
 // turned it on.
-func handoffMethods(handoff *handoffsvc.Run, parts *connectordesktop.Parts) (map[string]envelope.Method, error) {
-	return invocation.Open(bind.Handoff(handoff.Over(capability.HandoffSlot{Read: parts.Route.LendRead, Published: connectorsvc.Lent{Owner: parts.Owner, Unavailable: workspacect.StoreUnavailable}.Published, Stopped: envelope.StopOf,
+func handoffGroup(handoff *handoffsvc.Run, parts *connectordesktop.Parts) invocation.Group {
+	return bind.Handoff(handoff.Over(capability.HandoffSlot{Read: parts.Route.LendRead, Published: connectorsvc.Lent{Owner: parts.Owner, Unavailable: workspacect.StoreUnavailable}.Published, Stopped: envelope.StopOf,
 		Write: func(ctx context.Context) (time.Time, func(context.Context) error, error) {
 			return parts.Route.Lend(ctx, authority.Write)
-		}})))
+		}}))
 }
 
 // selfTest selects the current slot of connector for one self-test request of

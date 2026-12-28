@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	recoverynative "github.com/legrch/farol/apps/engine/modules/chat/infra/native/recovery"
-	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
+	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
 	"github.com/legrch/farol/tests/support/role"
 )
 
@@ -61,7 +61,7 @@ func TestNativeRuntimeStartOpensItsOwnersInCustodyOrder(t *testing.T) {
 			if name == "fresh" {
 				launch.StartupMode = "fresh"
 			} else {
-				launch.CodexRead = &delegation.ReadLaunch{HostID: "codex", TrustedTemp: filepath.Join(launch.Profile.Root, "tmp")}
+				launch.CodexRead = &tasklaunch.Read{HostID: "codex", TrustedTemp: filepath.Join(launch.Profile.Root, "tmp")}
 			}
 			probe := role.NewProbe(t, launch.Profile.Root)
 			before := role.Descriptors()

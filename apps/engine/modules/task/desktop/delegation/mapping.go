@@ -24,7 +24,6 @@ func wireRoot(r control.Root) wire.TaskRoot {
 	return wire.TaskRoot{Path: r.Path, Device: r.Device, Inode: r.Inode, GitCommonDirectory: r.GitCommonDirectory}
 }
 
-// WireBinding and WireOutcome also shape the selected Codex read.
 func WireBinding(b control.Binding) wire.TaskBinding {
 	return wire.TaskBinding{Provider: string(b.Provider), ProfileId: b.ProfileID, HostId: b.HostID, ProjectId: b.ProjectID, WorkspaceId: b.WorkspaceID, Project: wireRoot(b.Project), Writer: wireRoot(b.Writer), ModelAlias: b.ModelAlias, Model: b.Model, Effort: b.Effort, ConfigDigest: b.ConfigDigest}
 }

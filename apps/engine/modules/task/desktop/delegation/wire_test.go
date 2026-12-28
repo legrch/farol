@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/contracts/thread"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -20,7 +19,7 @@ import (
 
 func TestTaskWireFailureKeepsUncertaintyAndSanitizes(t *testing.T) {
 	for _, tc := range []struct{ code, status string }{{"TASK_REQUEST_CANCELLED", "unknown"}, {"TASK_OUTCOME_UNKNOWN", "unknown"}, {"TASK_UNAVAILABLE", "unavailable"}, {"TASK_STATE_REFUSED", "refused"}, {"private\ntext", "unknown"}} {
-		got, err := wireFailure(&Failure{tc.code})
+		got, err := wireFailure(&Failure{Code: tc.code})
 		if err != nil || got.Status != tc.status {
 			t.Fatal(got, err)
 		}
@@ -42,19 +41,19 @@ func TestTaskWireFailureClassifiesEveryAdmittedCode(t *testing.T) {
 	unknown := []string{"TASK_OUTCOME_UNKNOWN", "TASK_REQUEST_CANCELLED", "TASK_OBSERVATION_UNKNOWN", "TASK_RUNTIME_OUTCOME_UNKNOWN", "TASK_RUNTIME_RESERVATION_UNKNOWN", "TASK_NEW_CODE_9", strings.Repeat("A", 128)}
 	for status, codes := range map[string][]string{"refused": refused, "unavailable": unavailable, "unknown": unknown} {
 		for _, code := range codes {
-			got, err := wireFailure(&Failure{code})
+			got, err := wireFailure(&Failure{Code: code})
 			if err != nil || got.Status != status || got.Code != code || got.Data != nil {
 				t.Fatal(code, status, got, err)
 			}
 		}
 	}
 	for _, code := range []string{"", strings.Repeat("A", 129), "task_unavailable", "TASK-UNAVAILABLE", "TASK UNAVAILABLE"} {
-		got, err := wireFailure(&Failure{code})
+		got, err := wireFailure(&Failure{Code: code})
 		if err != nil || got.Status != "unknown" || got.Code != "TASK_OUTCOME_UNKNOWN" {
 			t.Fatal(code, got, err)
 		}
 	}
-	wrapped, err := wireFailure(fmt.Errorf("wrapped: %w", &Failure{"TASK_NOT_FOUND"}))
+	wrapped, err := wireFailure(fmt.Errorf("wrapped: %w", &Failure{Code: "TASK_NOT_FOUND"}))
 	if err != nil || wrapped.Status != "refused" || wrapped.Code != "TASK_NOT_FOUND" {
 		t.Fatal(wrapped, err)
 	}
@@ -159,30 +158,6 @@ func TestMethodsRefuseBadIdentityAndShapeBeforeTheFacade(t *testing.T) {
 	unavailable := delegationTestNew(t, Selected{Parent: f.parent}).Methods()
 	if out := delegationTestCall(t, unavailable, "task.resolve", "", "{}"); out.Status != "unavailable" || out.Code != "TASK_UNAVAILABLE" {
 		t.Fatal(out)
-	}
-}
-
-func TestSelectedOutcomeKeepsUncertaintyAndSanitizes(t *testing.T) {
-	for _, c := range []struct {
-		err          error
-		status, code string
-	}{
-		{task.ErrIdentity, "refused", "TASK_IDENTITY_MISMATCH"},
-		{task.ErrState, "refused", "TASK_STATE_REFUSED"},
-		{task.ErrInvalid, "refused", "TASK_INPUT_INVALID"},
-		{task.ErrUnavailable, "unavailable", "TASK_UNAVAILABLE"},
-		{task.ErrUnsupported, "unavailable", "TASK_UNAVAILABLE"},
-		{context.Canceled, "unknown", "TASK_REQUEST_CANCELLED"},
-		{context.DeadlineExceeded, "unknown", "TASK_REQUEST_CANCELLED"},
-		{task.ErrUnknown, "unknown", "TASK_OBSERVATION_UNKNOWN"},
-		{errors.New("other"), "unknown", "TASK_OBSERVATION_UNKNOWN"},
-		{&thread.Failure{Code: "private provider detail"}, "unknown", "TASK_OBSERVATION_UNKNOWN"},
-		{&thread.Failure{Code: "TASK_STATE_REFUSED"}, "refused", "TASK_STATE_REFUSED"},
-	} {
-		out, err := SelectedOutcome(c.err)
-		if err != nil || out.Status != c.status || out.Code != c.code || len(out.Data) != 0 {
-			t.Fatal("wire outcome crossed", c.err, out, err)
-		}
 	}
 }
 

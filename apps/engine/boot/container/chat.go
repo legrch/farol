@@ -52,7 +52,7 @@ import (
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/workspace"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/registry"
-	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
+	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/assembly"
 	systemclock "github.com/legrch/farol/pkg/clock"
@@ -64,7 +64,7 @@ import (
 // retirement, the browser, the lifecycle, the live turns and history.
 type chatArea struct {
 	lifetime context.Context
-	launch   launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Config]
+	launch   launchcommand.Launch[*tasklaunch.Read, *shellinfra.Config]
 	scope    journal.Scope
 	peer     wire.Context
 	stores   *storageArea

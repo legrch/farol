@@ -51,7 +51,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
 	tasksvc "github.com/legrch/farol/apps/engine/modules/task/app/services/task"
 	sourcect "github.com/legrch/farol/apps/engine/modules/task/contracts/source"
-	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	progress "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/id"
@@ -93,14 +92,14 @@ func TypedCalls() (workspacerpc.Typed, error) {
 // root when called.
 func (s *ComputerIngress) connector(ctx context.Context, buildID string, journal computerrepo.ConnectorJournal, clock computerport.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error), originalStop computerrepo.OriginalStopValidator, restriction computerrepo.StopRestriction) (*connectordesktop.Connector, error) {
 	return ComputerConnector(ctx, s.held, s.root, s.typed, func() connectordesktop.Writer { return s.mutations.Writer(mutationsvc.RootOf(s.root)) }, func() computercapability.ShellSelection { return s.processes },
-		func() *delegation.HostRead { return s.codexRead }, func() *handoffsvc.Run { return s.handoff }, buildID, journal, clock, start, originalStop, restriction)
+		func() *selection.HostRead { return s.codexRead }, func() *handoffsvc.Run { return s.handoff }, buildID, journal, clock, start, originalStop, restriction)
 }
 
 // ComputerConnector composes the one connector of a root. Its admission is
 // constructed here, once per backend lifetime. writer, shell, codex and handoff
 // answer with what the root has when the connector is called.
 func ComputerConnector(ctx context.Context, held rootinfra.Root, root *publication.Service, typed workspacerpc.Typed,
-	writer func() connectordesktop.Writer, shell func() computercapability.ShellSelection, codex func() *delegation.HostRead, handoff func() *handoffsvc.Run,
+	writer func() connectordesktop.Writer, shell func() computercapability.ShellSelection, codex func() *selection.HostRead, handoff func() *handoffsvc.Run,
 	buildID string, journal computerrepo.ConnectorJournal, clock computerport.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error),
 	originalStop computerrepo.OriginalStopValidator, restriction computerrepo.StopRestriction) (connector *connectordesktop.Connector, err error) {
 	if err := connectordesktop.Owned(root != nil); err != nil {
@@ -261,7 +260,7 @@ func (a *taskArea) handoff(measured func() *sourcect.Controls) *handoffsvc.Run {
 			served, err := profilesvc.NewHandoff(p.service(), turns.Build)
 			return handoffsvc.Dependencies{
 				Origin:  clientport.ProfileOrigin{ProfileID: chats.Peer().ProfileId, BackendGeneration: chats.Peer().BackendGeneration, OwnerID: chats.Owner()},
-				Journal: delegation.Held(p, func(p *TaskProfile) repo.ProfileJournal { return p.journal }), Lifetime: served, Grants: grants,
+				Journal: profilesvc.Held(p, func(p *TaskProfile) repo.ProfileJournal { return p.journal }), Lifetime: served, Grants: grants,
 				Revisions: codexclient.Revisions{}, IDs: id.Random{}, Clock: systemclock.System{}}, err
 		}})
 }

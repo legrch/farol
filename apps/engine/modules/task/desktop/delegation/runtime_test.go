@@ -2,13 +2,13 @@ package delegation
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	admissionct "github.com/legrch/farol/apps/engine/modules/task/contracts/admission"
 	controlct "github.com/legrch/farol/apps/engine/modules/task/contracts/control"
 	observationct "github.com/legrch/farol/apps/engine/modules/task/contracts/observation"
@@ -17,21 +17,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/infra/intent"
 )
 
-func TestRuntimeFailureCodesStayExact(t *testing.T) {
-	for _, c := range []struct {
-		err  error
-		code string
-	}{
-		{task.ErrInvalid, "TASK_RUNTIME_INPUT_INVALID"},
-		{task.ErrIdentity, "TASK_RUNTIME_IDENTITY_MISMATCH"},
-		{task.ErrUnknown, "TASK_RUNTIME_OUTCOME_UNKNOWN"},
-		{task.ErrUnsupported, "TASK_RUNTIME_CAPABILITY_UNAVAILABLE"},
-		{task.ErrState, "TASK_RUNTIME_UNAVAILABLE"},
-		{errors.New("private"), "TASK_RUNTIME_UNAVAILABLE"},
-		{errors.Join(errors.New("private"), task.ErrUnknown), "TASK_RUNTIME_OUTCOME_UNKNOWN"},
-	} {
-		delegationTestFailure(t, RuntimeFailure(c.err), c.code)
-	}
+func TestMissingSeesATypedNil(t *testing.T) {
 	var typedNil *delegationTestProvider
 	var nilMap map[string]int
 	var nilFunc func()
@@ -162,7 +148,7 @@ func TestHostSelectsTheReservationThenChecksThenComposes(t *testing.T) {
 	durable := &delegationTestProvider{}
 	explicit := &delegationTestProvider{}
 	composed := &delegationTestProvider{}
-	refused := Refuse("TASK_RUNTIME_RESERVATION_UNAVAILABLE")
+	refused := profilesvc.Refuse("TASK_RUNTIME_RESERVATION_UNAVAILABLE")
 	base := Host[string, client.Provider]{
 		Durable: func(journal repo.SelectedReservation) (client.Provider, error) {
 			asked, journals = append(asked, "durable"), append(journals, journal)
@@ -279,7 +265,7 @@ func TestOpenAsksTheSelectedInvocationInOrder(t *testing.T) {
 	in, composed := openTestInputs(t)
 	in.Binding.Provider, in.Codex = task.Claude, nil
 	scope := admissionScope(in.Route.Selection())
-	unknown := &Failure{"TASK_RUNTIME_OUTCOME_UNKNOWN"}
+	unknown := &Failure{Code: "TASK_RUNTIME_OUTCOME_UNKNOWN"}
 	var typed *delegationTestProvider
 	for name, c := range map[string]struct {
 		claude openTestClaude
@@ -325,10 +311,6 @@ func TestChosenKeepsAnExplicitPortAndATypedNil(t *testing.T) {
 	}
 }
 
-func TestRefuseIsTheCompositionRefusal(t *testing.T) {
-	delegationTestFailure(t, Refuse("TASK_RUNTIME_UNAVAILABLE"), "TASK_RUNTIME_UNAVAILABLE")
-}
-
 // Open refuses a binding it cannot validate first, so the switch is asked
 // directly: a provider it does not know takes no executor that happens to be
 // present.
@@ -340,22 +322,4 @@ func TestSelectedProviderRefusesAnUnknownProvider(t *testing.T) {
 		t.Fatal("unknown provider took an executor", provider)
 	}
 	delegationTestFailure(t, err, "TASK_RUNTIME_INPUT_INVALID")
-}
-
-// Every code but the unknown outcome is a plain refusal.
-func TestAFailureSaysWhetherItIsAPlainRefusal(t *testing.T) {
-	for _, c := range []struct {
-		err  error
-		want bool
-	}{
-		{RuntimeFailure(task.ErrUnavailable), true},
-		{RuntimeFailure(task.ErrIdentity), true},
-		{Refuse("TASK_RUNTIME_INPUT_INVALID"), true},
-		{RuntimeFailure(task.ErrUnknown), false},
-	} {
-		refusal, ok := c.err.(interface{ Refused() bool })
-		if !ok || refusal.Refused() != c.want {
-			t.Fatal(c.err, "told", !c.want)
-		}
-	}
 }
