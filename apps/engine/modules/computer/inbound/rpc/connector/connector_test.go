@@ -129,7 +129,7 @@ func TestConnectorReadsItsRootWhenCalled(t *testing.T) {
 		t.Fatal("own ledger", c.Edits().Ledger(), c.Edits().Composition())
 	}
 	generation, present, err := c.ApprovalGeneration(context.Background())
-	if generation != 7 || !present || err != nil || c.Edits().Identity().OwnerID != "owner" || c.Resumable() {
+	if generation != 7 || !present || err != nil || c.Edits().Identity().OwnerID != "owner" {
 		t.Fatal("root facts", generation, present, err, c.Edits().Identity())
 	}
 	if c.SettingsCurrent(context.Background(), domain.Publication{}) == nil || c.WithApproval(context.Background(), domain.Publication{}, nil) == nil {

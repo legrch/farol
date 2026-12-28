@@ -31,6 +31,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/result"
 	computerpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	continuity "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -320,6 +321,19 @@ func (s *chatComputerStore) Status(context.Context) (accessrepo.Status, error) {
 
 func (*chatComputerStore) UpdateApproval(context.Context, uint64, authority.Approval) error {
 	return errors.New("unexpected publication")
+}
+
+func (s *chatComputerStore) WithOwnerApproval(_ context.Context, inspect func(accessrepo.Status, *authority.Approval) error) error {
+	a := s.approval.Clone()
+	return inspect(accessrepo.Status{Revision: s.revision, Generation: a.Generation, ApprovalPresent: true}, &a)
+}
+
+func (*chatComputerStore) UpdateApprovalWithPublication(context.Context, uint64, authority.Approval, func(func() error) error) error {
+	return errors.New("unexpected renewal")
+}
+
+func (*chatComputerStore) TransitionEffectSnapshot(context.Context, string, continuity.Phase, continuity.Receipt) (accessrepo.Status, error) {
+	return accessrepo.Status{}, errors.New("unexpected transition")
 }
 
 func (s *chatComputerStore) Admit(ctx context.Context, revision uint64, in authority.Admission, who authority.ParticipantAdmission) (*authority.Participant, error) {

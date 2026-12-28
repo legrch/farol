@@ -500,25 +500,6 @@ func TestSelfTestWireValidatesBeforeTakingAdmission(t *testing.T) {
 	}
 }
 
-// selfTestOnlyStore is the journal with the parent self-test records but
-// without the marker or history records.
-type selfTestOnlyStore struct {
-	*chatMutationJournal
-	plan *durablePlanStore
-}
-
-func (s *selfTestOnlyStore) AdmitSelfTest(ctx context.Context, v *state.SelfTestState) (computerrepo.SelfTestAdmission, error) {
-	return s.plan.AdmitSelfTest(ctx, v)
-}
-
-func (s *selfTestOnlyStore) LoadSelfTest(ctx context.Context, b state.SelfTestBinding) (*state.SelfTestState, error) {
-	return s.plan.LoadSelfTest(ctx, b)
-}
-
-func (s *selfTestOnlyStore) SaveSelfTest(ctx context.Context, v *state.SelfTestState) error {
-	return s.plan.SaveSelfTest(ctx, v)
-}
-
 // Each self-test route's refusals, with their exact status, code and body.
 // Pinned before the routes leave boot: the move keeps every byte.
 func TestSelfTestWireRefusalCodesPerMethod(t *testing.T) {
@@ -556,10 +537,6 @@ func TestSelfTestWireRefusalCodesPerMethod(t *testing.T) {
 		{"marker.begin selection crosses the retained owner", func(t *testing.T, r *selfTestWireRig) []string {
 			return []string{call(r, "computer.selftest.marker.begin", envelope.Request{RequestID: "marker", OperationID: r.id, Body: body(t, r, "other")})}
 		}, []string{"refused COMPUTER_SELFTEST_UNAVAILABLE "}},
-		{"marker.begin without a marker journal", func(t *testing.T, r *selfTestWireRig) []string {
-			r.s.mutations().dependencies.Repository = &selfTestOnlyStore{chatMutationJournal: r.journal, plan: r.store.durablePlanStore}
-			return []string{outcome(r.handle(context.Background(), r.requests[1]))}
-		}, []string{"unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE "}},
 		{"marker.begin repeated", func(t *testing.T, r *selfTestWireRig) []string {
 			first := outcome(r.handle(context.Background(), r.requests[1]))
 			return []string{first[:3], outcome(r.handle(context.Background(), r.requests[1]))}

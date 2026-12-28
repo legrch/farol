@@ -290,16 +290,14 @@ func TestComputerRootCatalogueUsesListWithoutInventingRead(t *testing.T) {
 // open, so one operation's phases agree on a single physical tree.
 var testWitness = port.Root{Path: "/work", Device: "1", Inode: "2"}
 
-// Without a native workspace or the Store's owner read the Settings authority
-// is unavailable before the publication is judged, so it is no publication
-// refusal; a crossed receipt is one.
-func TestSettingsAuthorityNeedsOwnerApprovalsAndNative(t *testing.T) {
-	for _, missing := range []string{"owner approvals", "native", "receipt"} {
+// Without a native workspace the Settings authority is unavailable before the
+// publication is judged, so it is no publication refusal; a crossed receipt is
+// one.
+func TestSettingsAuthorityNeedsNative(t *testing.T) {
+	for _, missing := range []string{"native", "receipt"} {
 		t.Run(missing, func(t *testing.T) {
-			root, store, _, request := settingsFixture(t)
+			root, _, _, request := settingsFixture(t)
 			switch missing {
-			case "owner approvals":
-				root.store = store.chatComputerStore
 			case "native":
 				root.native = nil
 			case "receipt":

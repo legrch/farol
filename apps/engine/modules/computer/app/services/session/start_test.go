@@ -74,7 +74,6 @@ func (p *starting) WithSnapshot(_ context.Context, _ string, inspect func(port.A
 }
 func (p *starting) Claim(string) error     { return nil }
 func (p *starting) DetachRenewal(struct{}) {}
-func (p *starting) Resumable() bool        { return true }
 func (p *starting) WithdrawConnector(context.Context, string) error {
 	p.did("revoked")
 	if p.withdrawErr == nil {

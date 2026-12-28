@@ -348,7 +348,7 @@ func expiring(t *testing.T, a *around, generation uint64) (browseapp.Folders, *l
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = held.Close() })
-	store := &lossy{PublicationStore: accessrepo.NewPublication(func() accessrepo.Held { return held }, workspacect.StoreUnavailable)}
+	store := &lossy{PublicationStore: accessrepo.NewPublication(func() accessrepo.Held { return held })}
 	root, err := publicationapp.New(publicationapp.Dependencies{Effects: &sync.Mutex{}, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{},
 		State: &sync.Mutex{},
 		Claims: func(publicationapp.Gate, func() bool) (publicationapp.Claims, error) {

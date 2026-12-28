@@ -9,50 +9,32 @@ import (
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 )
 
-// Held is what every held access Store has. The owner approval read, the
-// renewal publication and the transition snapshot are optional to it: the
-// concrete Store has all three, and Publication refuses the one a Store lacks.
+// Held is the access Store a root holds. WithOwnerApproval is its protected read
+// of the owner approval, UpdateApprovalWithPublication its renewal publication
+// and TransitionEffectSnapshot the exact-original-intent read of a continuity
+// withdrawal.
 type Held interface {
 	repo.AccessRepository
 	Status(context.Context) (Status, error)
 	UpdateApproval(context.Context, uint64, authority.Approval) error
 	Admit(context.Context, uint64, authority.Admission, authority.ParticipantAdmission) (*authority.Participant, error)
-}
-
-// OwnerApprovals is the Store's protected read of the owner approval.
-type OwnerApprovals interface {
 	WithOwnerApproval(context.Context, func(Status, *authority.Approval) error) error
-}
-
-type renewals interface {
 	UpdateApprovalWithPublication(context.Context, uint64, authority.Approval, func(func() error) error) error
-}
-
-type transitions interface {
 	TransitionEffectSnapshot(context.Context, string, journal.Phase, journal.Receipt) (Status, error)
 }
 
 var (
 	_ Held                  = (*Store)(nil)
-	_ OwnerApprovals        = (*Store)(nil)
-	_ renewals              = (*Store)(nil)
-	_ transitions           = (*Store)(nil)
 	_ repo.PublicationStore = Publication{}
 	_ repo.IntentStore      = Publication{}
 )
 
 // Publication is the held access Store as the publication service uses it.
 // Each call asks held, so it follows the Store the composition holds now.
-type Publication struct {
-	held        func() Held
-	unavailable func() error
-}
+type Publication struct{ held func() Held }
 
-// NewPublication adapts the Store held returns. unavailable builds the refusal
-// of an optional read or write that Store lacks.
-func NewPublication(held func() Held, unavailable func() error) Publication {
-	return Publication{held: held, unavailable: unavailable}
-}
+// NewPublication adapts the Store held returns.
+func NewPublication(held func() Held) Publication { return Publication{held: held} }
 
 func approvalStatus(status Status) repo.ApprovalStatus {
 	return repo.ApprovalStatus{Revision: status.Revision, Generation: status.Generation, ApprovalPresent: status.ApprovalPresent}
@@ -81,38 +63,20 @@ func (p Publication) UpdateApproval(ctx context.Context, revision uint64, a auth
 
 // WithOwnerApproval inspects the owner approval under the Store gate.
 func (p Publication) WithOwnerApproval(ctx context.Context, inspect func(repo.ApprovalStatus, *authority.Approval) error) error {
-	store, ok := p.held().(OwnerApprovals)
-	if !ok {
-		return p.unavailable()
-	}
-	return store.WithOwnerApproval(ctx, func(status Status, a *authority.Approval) error { return inspect(approvalStatus(status), a) })
-}
-
-// Renewable reports whether the Store can publish an approval renewal.
-func (p Publication) Renewable() bool {
-	_, ok := p.held().(renewals)
-	return ok
+	return p.held().WithOwnerApproval(ctx, func(status Status, a *authority.Approval) error { return inspect(approvalStatus(status), a) })
 }
 
 // UpdateApprovalWithPublication publishes a renewal, running publish under the
 // Store gate.
 func (p Publication) UpdateApprovalWithPublication(ctx context.Context, revision uint64, a authority.Approval, publish func(func() error) error) error {
-	store, ok := p.held().(renewals)
-	if !ok {
-		return p.unavailable()
-	}
-	return store.UpdateApprovalWithPublication(ctx, revision, a, publish)
+	return p.held().UpdateApprovalWithPublication(ctx, revision, a, publish)
 }
 
 // TransitionEffectSnapshot is the exact-original-intent read of a continuity
 // withdrawal. Ordinary Deactivate is unusable with a pending WAL: its
 // Store.Status refuses.
 func (p Publication) TransitionEffectSnapshot(ctx context.Context, original string, phase journal.Phase, planned journal.Receipt) (repo.ApprovalStatus, error) {
-	store, ok := p.held().(transitions)
-	if !ok {
-		return repo.ApprovalStatus{}, p.unavailable()
-	}
-	status, err := store.TransitionEffectSnapshot(ctx, original, phase, planned)
+	status, err := p.held().TransitionEffectSnapshot(ctx, original, phase, planned)
 	return approvalStatus(status), err
 }
 

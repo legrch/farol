@@ -187,14 +187,8 @@ func (s *Service) publish(ctx context.Context, resume bool) error {
 	if s == nil {
 		return failure()
 	}
-	resumer, resumable := s.journal.(repo.ConnectorResumer)
 	s.gate.Lock()
 	if s.phase != pending {
-		s.gate.Unlock()
-		return failure()
-	}
-	if resume && !resumable {
-		s.phase = unavailable
 		s.gate.Unlock()
 		return failure()
 	}
@@ -213,7 +207,7 @@ func (s *Service) publish(ctx context.Context, resume bool) error {
 	var result repo.ConnectorPublication
 	var err error
 	if resume {
-		result, err = resumer.ResumeConnector(ctx, input)
+		result, err = s.journal.ResumeConnector(ctx, input)
 	} else {
 		result, err = s.journal.PublishConnector(ctx, input)
 	}
@@ -362,10 +356,6 @@ func (s *Service) WithdrawOriginalStop(ctx context.Context, cmd WithdrawOriginal
 	if s == nil || cmd.ParentID == "" {
 		return nil, failure()
 	}
-	writer, ok := s.journal.(repo.OriginalStopWithdrawer)
-	if !ok {
-		return nil, failure()
-	}
 	s.gate.Lock()
 	if s.phase == withdrawn || ctx == nil || ctx.Err() != nil {
 		s.gate.Unlock()
@@ -374,7 +364,7 @@ func (s *Service) WithdrawOriginalStop(ctx context.Context, cmd WithdrawOriginal
 	s.phase = withdrawn
 	id := s.binding.ParticipantID
 	s.gate.Unlock()
-	if err := writer.WithdrawConnectorForStop(ctx, cmd.ParentID, id); err != nil {
+	if err := s.journal.WithdrawConnectorForStop(ctx, cmd.ParentID, id); err != nil {
 		return nil, classify(err)
 	}
 	s.gate.Lock()

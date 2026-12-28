@@ -21,7 +21,7 @@ type SelfTest struct {
 	// authority of a publication.
 	Renew      func(context.Context) error
 	Authority  func(context.Context, connector.Publication) (capability.CurrentOwnerApproval, error)
-	Repository repo.MutationRepository
+	Repository repo.ScratchRepository
 	Digester   client.MutationDigester
 	// Gate gives each engine a lock of its own.
 	Gate func() Gate

@@ -11,7 +11,7 @@ import (
 
 // MutationOwners are the write owners trusted composition selected.
 type MutationOwners struct {
-	Repository repo.MutationRepository
+	Repository repo.MutationJournal
 	Native     store.MutableWorkspace
 	Digester   client.MutationDigester
 }

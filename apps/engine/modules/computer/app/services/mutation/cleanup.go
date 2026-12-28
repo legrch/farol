@@ -24,10 +24,6 @@ func (s *OwnerService) CleanupScratch(ctx context.Context, workspaceID string, n
 	if s == nil || s.engine == nil || ctx == nil || ctx.Err() != nil || native == nil || !state.Identifier(workspaceID, 120) {
 		return nil, invalid()
 	}
-	repo, ok := s.engine.repository.(repoport.ScratchCleanupRepository)
-	if !ok {
-		return nil, storeUnavailable()
-	}
 	s.engine.gate.Lock()
 	if s.engine.pending {
 		s.engine.gate.Unlock()
@@ -72,7 +68,7 @@ func (s *OwnerService) CleanupScratch(ctx context.Context, workspaceID string, n
 	if descriptor.Root != b.Scratch.Root || descriptor.ApprovedRoot.Path != b.Scratch.Root || descriptor.ApprovedRoot.Device != b.Scratch.RootIdentity.Device || descriptor.ApprovedRoot.Inode != b.Scratch.RootIdentity.Inode {
 		return finish(nil, authority.Fail("AUTHORITY_COMPUTER_MISMATCH", "computer-policy"))
 	}
-	admission, err := repo.AdmitScratchCleanup(ctx, prepared)
+	admission, err := s.scratches.AdmitScratchCleanup(ctx, prepared)
 	if err != nil || admission.Record == nil || admission.Record.Binding() != prepared.Binding() {
 		return finish(nil, unknown("operation-store"))
 	}
@@ -121,7 +117,7 @@ func (s *OwnerService) CleanupScratch(ctx context.Context, workspaceID string, n
 		terminal, _ = state.RestoreScratchCleanup(prepared.Binding(), state.OutcomeUnknown, &state.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "native-workspace"})
 	}
 	publication := "durable"
-	if terminal == nil || repo.SaveScratchCleanup(ctx, terminal) != nil {
+	if terminal == nil || s.scratches.SaveScratchCleanup(ctx, terminal) != nil {
 		publication = "memory_only"
 	}
 	if terminal == nil {

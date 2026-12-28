@@ -246,7 +246,7 @@ func ComputerPublication(held rootinfra.Root) (root *publication.Service, operat
 
 // heldStore adapts the Store the root holds when it is used.
 func heldStore(held rootinfra.Root) accessrepo.Publication {
-	return accessrepo.NewPublication(held.Store, workspacect.StoreUnavailable)
+	return accessrepo.NewPublication(held.Store)
 }
 
 // The claim set records every consumed operation ID for this backend lifetime.

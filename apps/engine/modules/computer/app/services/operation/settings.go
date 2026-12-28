@@ -9,7 +9,7 @@ import (
 // ReadSettingsEditQuery reads one Settings edit record. Read runs with the
 // Gate held, only for the readable record of the observed edit, and must only
 // copy the record's retained result.
-type ReadSettingsEditQuery[P Record] struct {
+type ReadSettingsEditQuery[P Record[P]] struct {
 	OperationID string
 	Edit        ledger.Edit
 	Read        func(P)
@@ -46,7 +46,7 @@ func (l *Ledger[P]) ReadSettingsEdit(_ context.Context, q ReadSettingsEditQuery[
 // SettleSettingsEditCommand marks the record of one observed edit settled:
 // Edit is the identity the observation read. Settle runs with the Gate held
 // and must only set that.
-type SettleSettingsEditCommand[P Record] struct {
+type SettleSettingsEditCommand[P Record[P]] struct {
 	OperationID string
 	Edit        ledger.Edit
 	Settle      func(P)

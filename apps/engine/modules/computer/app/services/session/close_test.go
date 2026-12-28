@@ -154,19 +154,21 @@ func TestFailedCloseIsMemoizedWithoutSecondIO(t *testing.T) {
 }
 
 // A participant is retained only by a clean ordinary Close of a slot that knew
-// it, on a journal that can resume it.
+// it.
 func TestOnlyACleanOrdinaryCloseRetainsTheParticipant(t *testing.T) {
 	for name, test := range map[string]struct {
 		setup  func(*harness, *CloseCommand)
 		want   string
 		retain bool
 	}{
-		"ordinary":           {func(*harness, *CloseCommand) {}, "owner release", true},
-		"with a reason":      {func(_ *harness, c *CloseCommand) { c.Ordinary = false }, "owner withdraw", false},
-		"not resumable":      {func(h *harness, _ *CloseCommand) { h.root.resumable = false }, "owner withdraw", false},
-		"release refused":    {func(h *harness, _ *CloseCommand) { h.owner.releaseErr = errors.New("unconfirmed") }, "owner withdraw", false},
-		"no participant":     {func(h *harness, _ *CloseCommand) { h.service.current.participant = nil }, "owner withdraw", false},
-		"uncertain start":    {func(h *harness, _ *CloseCommand) { h.service.current.startupUncertain = true }, "owner withdraw", false},
+		"ordinary":        {func(*harness, *CloseCommand) {}, "owner release", true},
+		"with a reason":   {func(_ *harness, c *CloseCommand) { c.Ordinary = false }, "owner withdraw", false},
+		"release refused": {func(h *harness, _ *CloseCommand) { h.owner.releaseErr = errors.New("unconfirmed") }, "owner withdraw", false},
+		"no participant":  {func(h *harness, _ *CloseCommand) { h.service.current.participant = nil }, "owner withdraw", false},
+		"uncertain start": {func(h *harness, _ *CloseCommand) { h.service.current.startupUncertain = true }, "owner withdraw", false},
+		"original stop fails": {func(h *harness, c *CloseCommand) {
+			c.OriginalStopParent, h.owner.stopErr = "parent", errors.New("store")
+		}, "owner withdraw stop parent", false},
 		"original stop":      {func(_ *harness, c *CloseCommand) { c.OriginalStopParent = "parent" }, "owner withdraw stop parent", false},
 		"endpoint unsettled": {func(h *harness, _ *CloseCommand) { h.transport.closeErr = errors.New("unsettled") }, "owner withdraw", false},
 	} {

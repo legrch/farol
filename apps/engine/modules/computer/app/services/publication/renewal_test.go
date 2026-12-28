@@ -108,7 +108,6 @@ func TestRefreshRefusesBeforeTheClaim(t *testing.T) {
 		}), want: unavailable},
 		"not renewable": {edit: func(h *harness) { h.svc.known.Renewable = false }, want: func(err error) bool { return err == nil }},
 		"fresh":         {edit: func(h *harness) { h.now = renewalNow.Add(-time.Hour) }, want: func(err error) bool { return err == nil }},
-		"store":         {edit: func(h *harness) { h.notRenewable = true }, want: unavailable},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := renewable(t)
@@ -597,7 +596,6 @@ func TestRefreshTypesOnlyARefusalThatClaimedNothing(t *testing.T) {
 		"ended context":     {ctx: dead, cause: errUnavailable, typed: true},
 		"retiring":          {edit: func(h *harness) { h.svc.retiring = true }, cause: errUnavailable, typed: true},
 		"withdrawn":         {edit: withdraw, cause: errUnavailable, typed: true},
-		"not renewable":     {edit: func(h *harness) { h.notRenewable = true }, cause: errUnavailable, typed: true},
 		"claim refused":     {edit: func(h *harness) { h.refuse = taken }, cause: taken, typed: true},
 		"unknown root":      {edit: func(h *harness) { h.svc.unknown = true }, cause: errUnavailable, unknown: true},
 		"unknown and ended": {edit: func(h *harness) { h.svc.unknown = true }, ctx: dead, cause: errUnavailable, unknown: true},

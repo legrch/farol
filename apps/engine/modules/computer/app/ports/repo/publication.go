@@ -19,19 +19,15 @@ type ApprovalStatus struct {
 // it. Every method reads the Store the root holds when it is called.
 //
 // WithOwnerApproval exposes the sole owner's protected approval under the
-// Store gate; a Store without that read refuses. Renewable reports whether
-// the Store can publish an approval renewal at all, so a refresh refuses
-// before its claim when it cannot. UpdateApprovalWithPublication runs the
-// final publication callback under the Store gate. TransitionEffectSnapshot
-// is the exact original-intent read of a continuity withdrawal; a Store
-// without it refuses. OutcomeUnknown classifies a Store error whose effect
-// may have happened.
+// Store gate. UpdateApprovalWithPublication runs the final publication
+// callback under the Store gate. TransitionEffectSnapshot is the exact
+// original-intent read of a continuity withdrawal. OutcomeUnknown classifies a
+// Store error whose effect may have happened.
 type PublicationStore interface {
 	AccessRepository
 	Status(context.Context) (ApprovalStatus, error)
 	UpdateApproval(context.Context, uint64, authority.Approval) error
 	WithOwnerApproval(context.Context, func(ApprovalStatus, *authority.Approval) error) error
-	Renewable() bool
 	UpdateApprovalWithPublication(context.Context, uint64, authority.Approval, func(func() error) error) error
 	TransitionEffectSnapshot(context.Context, string, journal.Phase, journal.Receipt) (ApprovalStatus, error)
 	OutcomeUnknown(error) bool

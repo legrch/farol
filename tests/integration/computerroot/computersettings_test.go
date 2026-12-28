@@ -553,11 +553,6 @@ func TestSettingsAuthorityIssueRefusals(t *testing.T) {
 			_, err := r.settingsAuthority(context.Background(), p)
 			return err
 		},
-		"no owner read": func(r *ComputerIngress, s *leaseStoreFixture, p wire.ComputerAuthorityPublication) error {
-			r.store = s.chatComputerStore
-			_, err := r.settingsAuthority(context.Background(), p)
-			return err
-		},
 		"no record": func(r *ComputerIngress, _ *leaseStoreFixture, p wire.ComputerAuthorityPublication) error {
 			r.setKnown(nil)
 			_, err := r.settingsAuthority(context.Background(), p)
