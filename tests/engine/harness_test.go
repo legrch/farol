@@ -586,7 +586,7 @@ func (e *engine) approve(folder, access string, excluded ...string) wire.Compute
 	device, inode := identity(e.t, folder)
 	e.push(e.fx.standIn(e.t), false)
 	root, label := folder, "Project"
-	made := e.authority("approve", wire.ComputerAuthorityChange{Command: `{"kind":"computer.add-workspace"}`,
+	made := e.authority("approve", wire.ComputerAuthorityChange{Command: `{"kind":"computer.add-workspace","access":"` + access + `"}`,
 		Add: &wire.ComputerAuthorityAdd{Access: &access, Picked: &wire.FolderPicked{Answer: "chosen", Root: &root, Label: &label,
 			Identity: &wire.FolderRootIdentity{Device: strconv.FormatUint(device, 10), Inode: strconv.FormatUint(inode, 10)}}}})
 	e.fx.folder = value(made.WorkspaceId)

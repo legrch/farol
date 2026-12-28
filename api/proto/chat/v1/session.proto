@@ -1,0 +1,35 @@
+syntax = "proto3";
+
+package farol.chat.v1;
+
+import "method/v1/name.proto";
+
+option go_package = "github.com/legrch/farol/gen/chat/v1;chatv1";
+
+// The one fresh session of a backend.
+//
+// api/desktop/v1/schema.json decides which bodies are admitted. A field here
+// has the JSON name it has there.
+service SessionService {
+  // What an earlier session left behind.
+  rpc Status(SessionStatusRequest) returns (SessionStatus) {
+    option (farol.method.v1.outer_name) = "core.fresh.status";
+  }
+  // Drains this session, once. It may wait for replies from the desktop app.
+  rpc Close(SessionCloseRequest) returns (SessionClosed) {
+    option (farol.method.v1.outer_name) = "core.fresh.close";
+  }
+}
+
+message SessionStatusRequest {}
+
+message SessionStatus {
+  // An earlier session left a command whose outcome is unknown.
+  bool interrupted_command = 1;
+}
+
+message SessionCloseRequest {}
+
+message SessionClosed {
+  bool drained = 1;
+}

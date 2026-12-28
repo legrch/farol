@@ -16,7 +16,6 @@ import (
 	authorityowner "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
-	authorityroute "github.com/legrch/farol/apps/engine/modules/computer/desktop/authority"
 	adapter "github.com/legrch/farol/apps/engine/modules/computer/desktop/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
@@ -27,6 +26,7 @@ import (
 	settingsrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/settings"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/invocation"
 )
 
 const hungFolder = "00000000-0000-4000-8000-000000000001"
@@ -52,7 +52,6 @@ func (first) Approved(context.Context) (bool, error) { return false, nil }
 // quiet is a desktop with nothing under way, no stop to keep and a connector
 // that does not run; its slot is the real one.
 type quiet struct {
-	capability.ResumeDesktop
 	capability.ExecutionConnector
 	capability.ExecutionLifecycle
 	capability.OriginalStops
@@ -118,12 +117,10 @@ func TestAFolderIsRemovedWhileItsCheckHangs(t *testing.T) {
 			return bounded, end
 		}})
 	beside := quiet{Records: records, slot: slot}
-	route := authorityroute.Calls{
-		Authority: authorityowner.New(authorityowner.Dependencies{Records: beside, Stops: beside, Lifecycle: beside,
-			Connector: beside, Desktop: beside}),
-		Folders: folders, Settings: owner.Changes{Settings: saved}, Desktop: beside, Slot: slot, Commanded: func(context.Context, bool) {},
-		Holds: authorityroute.NewHolds(), NewID: adapter.NewID, State: bind.SettingsDocument(settingsrpc.New(saved).Shown), Claim: settingsrpc.Claims(),
-	}
+	route, err := invocation.Open(bind.Authority(authorityowner.New(authorityowner.Dependencies{Records: beside, Stops: beside, Lifecycle: beside,
+		Connector: beside, Desktop: beside, Changes: owner.Changes{Settings: saved}, Folders: service.Approvals{Folders: folders},
+		Commanded: func(context.Context, bool) {}}), settingsrpc.New(saved).Shown, settingsrpc.Claims()))
+	must(t, err)
 	operations := 0
 	change := func(command map[string]any, rest map[string]any) <-chan wire.ComputerAuthorityChanged {
 		operations++
@@ -136,7 +133,7 @@ func TestAFolderIsRemovedWhileItsCheckHangs(t *testing.T) {
 		answered := make(chan wire.ComputerAuthorityChanged, 1)
 		go func() {
 			var out wire.ComputerAuthorityChanged
-			got, err := route.Methods()["computer.authority.change"].Handle(ctx, envelope.Request{OperationID: operation, Body: body})
+			got, err := route["computer.authority.change"].Handle(ctx, envelope.Request{OperationID: operation, Body: body})
 			if err != nil || got.Status != "ok" || json.Unmarshal(got.Data, &out) != nil {
 				t.Error(got, err)
 			}

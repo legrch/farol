@@ -1,0 +1,133 @@
+syntax = "proto3";
+
+package farol.computer.v1;
+
+import "computer/v1/connection.proto";
+import "method/v1/name.proto";
+
+option go_package = "github.com/legrch/farol/gen/computer/v1;computerv1";
+
+// The writes a connector slot serves on its socket. A request names the
+// execution that expects the slot; it selects no owner and no write lease. The
+// three effects are recorded under their operation ID in the writes' own
+// durable ledger, which the read asks.
+//
+// api/desktop/v1/schema.json decides which bodies are admitted. A message has
+// the name of its shape there, without "Computer", and the same JSON fields.
+//
+// Every method waits for the root and the folder.
+service MutationService {
+  // Writes a whole file.
+  rpc Write(ConnectorWrite) returns (ConnectorMutationResponse) {
+    option (farol.method.v1.outer_name) = "computer.workspace.write";
+  }
+  // Replaces texts of one file.
+  rpc Edit(ConnectorEdit) returns (ConnectorMutationResponse) {
+    option (farol.method.v1.outer_name) = "computer.workspace.edit";
+  }
+  // Removes one file.
+  rpc Remove(ConnectorRemove) returns (ConnectorMutationResponse) {
+    option (farol.method.v1.outer_name) = "computer.workspace.remove";
+  }
+  // Reads what became of one of the three, by its operation ID.
+  rpc Read(ConnectorMutationRead) returns (ConnectorMutationResponse) {
+    option (farol.method.v1.outer_name) = "computer.workspace.mutation.read";
+  }
+}
+
+// Whose turn the slot serves. The two numbers are decimals.
+message ConnectorExecution {
+  string owner_id = 1;
+  string session_id = 2;
+  string task_id = 3;
+  string task_epoch = 4;
+  string participant_id = 5;
+  string turn_id = 6;
+  string generation = 7;
+}
+
+message ConnectorWrite {
+  ConnectorExecution execution = 1;
+  string call_id = 2;
+  string workspace_id = 3;
+  string relative_path = 4;
+  string content = 5;
+  // The file that is replaced; absent for a file that is not there yet.
+  optional string expected_sha256 = 6 [json_name = "expectedSHA256"];
+}
+
+message TextEdit {
+  string old_text = 1;
+  string new_text = 2;
+}
+
+message ConnectorEdit {
+  ConnectorExecution execution = 1;
+  string call_id = 2;
+  string workspace_id = 3;
+  string relative_path = 4;
+  string expected_sha256 = 5 [json_name = "expectedSHA256"];
+  repeated TextEdit edits = 6;
+}
+
+message ConnectorRemove {
+  ConnectorExecution execution = 1;
+  string call_id = 2;
+  string workspace_id = 3;
+  string relative_path = 4;
+  string expected_sha256 = 5 [json_name = "expectedSHA256"];
+}
+
+message ConnectorMutationRead {
+  ConnectorExecution execution = 1;
+  string call_id = 2;
+  string workspace_id = 3;
+  string relative_path = 4;
+  string operation_id = 5;
+}
+
+// The call that made the change, which a later read does not rewrite.
+message ConnectorMutationOrigin {
+  ConnectorBinding binding = 1;
+  ConnectorExecution execution = 2;
+  string call_id = 3;
+  string operation = 4;
+}
+
+message MutationReceipt {
+  string operation = 1;
+  string relative_path = 2;
+  uint64 bytes = 3;
+  uint32 replacements = 4;
+  optional string before_sha256 = 5 [json_name = "beforeSHA256"];
+  string after_sha256 = 6 [json_name = "afterSHA256"];
+}
+
+message RemoveReceipt {
+  string operation = 1;
+  string relative_path = 2;
+  string before_sha256 = 3 [json_name = "beforeSHA256"];
+}
+
+message MutationFailure {
+  string code = 1;
+  string source = 2;
+  string retry = 3;
+}
+
+// The result under the execution of this call. A completed change has one of
+// the receipts, a failed or unknown one has the failure.
+message ConnectorMutationResponse {
+  ConnectorExecution execution = 1;
+  string call_id = 2;
+  string workspace_id = 3;
+  string relative_path = 4;
+  string operation_id = 5;
+  uint64 computer_generation = 6;
+  ConnectorMutationOrigin origin = 7;
+  string phase = 8;
+  string publication = 9;
+  MutationReceipt receipt = 10;
+  RemoveReceipt remove_receipt = 11;
+  MutationFailure failure = 12;
+}

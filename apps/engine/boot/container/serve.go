@@ -16,9 +16,6 @@ import (
 	chatsession "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
 	chattask "github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
 	contextct "github.com/legrch/farol/apps/engine/modules/chat/contracts/continuity"
-	conversationct "github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
-	"github.com/legrch/farol/apps/engine/modules/chat/desktop/conversation"
-	sessiondesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/session"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/exchange"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/native/fresh"
@@ -26,6 +23,7 @@ import (
 	handoffrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/handoff"
 	chatrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/result"
+	sessionrpc "github.com/legrch/farol/apps/engine/modules/chat/rpc/session"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	custodyapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/delivery"
@@ -43,10 +41,10 @@ import (
 	stageinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/stage"
 	evidencerpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/evidence"
 	folderrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/folder"
+	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/registry"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
 	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
-	handoffdesktop "github.com/legrch/farol/apps/engine/modules/task/desktop/handoff"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	desktoplifetime "github.com/legrch/farol/pkg/lifetime"
@@ -95,7 +93,7 @@ type owners struct {
 	history                  *chathandoff.HistoryReader
 	retiredArchive           *chatarchive.Service
 	codexRead                *selection.Service
-	handoff                  *handoffdesktop.Ingress
+	handoff                  *handoffsvc.Run
 	liveTasks                *registry.Service
 	operations               *chatoperation.Service
 	support                  func() evidencerpc.Publisher // the support report over the connector's log
@@ -204,7 +202,7 @@ func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*
 		if err != nil {
 			return err
 		}
-		// wire: the conversation ingress.
+		// wire: the live turns.
 		r.conversations, err = chats.conversations()
 		if err != nil {
 			return err
@@ -381,14 +379,11 @@ func (r *nativeRuntime) methods() (map[string]envelope.Method, error) {
 	// Every set is conflict-checked against every other. The owner engine is reachable
 	// only through Go delivery policy: no second public edit/ACK path avoids it.
 	merged, err := envelope.Merge(typed,
-		envelope.When(r.history != nil, func() map[string]envelope.Method { return conversation.Methods(conversationct.NewHistory(r.history)) }),
-		r.ingress.Methods(), r.handoff.OwnerMethods(),
-		envelope.When(r.connector != nil, func() map[string]envelope.Method { return r.connector.Methods() }),
-		envelope.When(r.fresh != nil, r.freshSessionMethods),
-		envelope.When(r.connection != nil, r.authority.Methods))
+		r.ingress.Methods(),
+		envelope.When(r.connector != nil, func() map[string]envelope.Method { return r.connector.Methods() }))
 	if err != nil {
 		return nil, errors.New("native_method_conflict")
 	}
-	admitted := sessiondesktop.Admitted(r.lifetime.Closed, r.fresh)
-	return envelope.GuardWhen(r.fresh != nil, merged, admitted, sessiondesktop.Unconfirmed), nil
+	admitted := sessionrpc.Admitted(r.session, r.lifetime.Closed)
+	return envelope.GuardWhen(r.fresh != nil, merged, admitted, sessionrpc.Unconfirmed), nil
 }

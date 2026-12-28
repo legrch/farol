@@ -8,9 +8,6 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
-	adapter "github.com/legrch/farol/apps/engine/modules/computer/desktop/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	settingsrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/settings"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
@@ -18,6 +15,7 @@ import (
 	domain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/invocation"
 )
 
 // The owner clears the route while an approval is under way, by the desktop's
@@ -32,7 +30,7 @@ func TestAClearEndsAnApprovalUnderWay(t *testing.T) {
 				t.Error(err)
 				return
 			}
-			answer, err := a.desktop().Methods()["computer.authority.change"].Handle(context.Background(), envelope.Request{OperationID: "clear", Body: body})
+			answer, err := a.desktop()["computer.authority.change"].Handle(context.Background(), envelope.Request{OperationID: "clear", Body: body})
 			var cleared wire.ComputerAuthorityChanged
 			if err != nil || json.Unmarshal(answer.Data, &cleared) != nil || cleared.Status != "done" {
 				t.Error("the clear: ", answer, err)
@@ -78,16 +76,10 @@ func (r reading) Facts(ctx context.Context) (peer.RouteFacts, error) {
 }
 
 // desktop is the wire's route of a change of the authority over these owners.
-func (a *approving) desktop() adapter.Calls {
-	return adapter.Calls{Authority: a.changes, Settings: owner.Changes{Settings: a.saved},
-		Desktop: idle{a.racing}, Commanded: func(context.Context, bool) {},
-		State: bind.SettingsDocument(settingsrpc.New(a.saved).Shown), Claim: settingsrpc.Claims()}
+func (a *approving) desktop() map[string]envelope.Method {
+	methods, err := invocation.Open(bind.Authority(a.changes, settingsrpc.New(a.saved).Shown, settingsrpc.Claims()))
+	if err != nil {
+		panic(err)
+	}
+	return methods
 }
-
-// idle is a desktop with nothing under way.
-type idle struct{ *racing }
-
-func (idle) Facts() capability.ResumeFacts  { return capability.ResumeFacts{} }
-func (idle) Quiet() (func(), bool)          { return func() {}, true }
-func (idle) QuietForUpdate() (func(), bool) { return func() {}, true }
-func (idle) Changed()                       {}

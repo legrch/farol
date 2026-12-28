@@ -23,7 +23,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
-	adapter "github.com/legrch/farol/apps/engine/modules/computer/desktop/authority"
 	launch "github.com/legrch/farol/apps/engine/modules/computer/desktop/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
@@ -229,7 +228,7 @@ func process(
 	ids := 0
 	stopping := marked{launchRoot(t, root), f}
 	continuity.service = service.New(service.Dependencies{
-		Records: adapter.Records{Settings: configured}, Stops: stops, Continuity: continuity, Lifecycle: stopping,
+		Records: owner.Records{Settings: configured}, Stops: stops, Continuity: continuity, Lifecycle: stopping,
 		Connector: over(continuity, stopping, stoppable{tunnel{d: continuity}, f}, closable{session{d: continuity}, f}),
 		Receipts:  removed{target, f}, Desktop: continuity, Now: clock{}.Now,
 		NewID: func() string { ids++; return id([]string{"01", "02", "03", "04"}[(ids-1)%4]) },

@@ -24,6 +24,9 @@ type Dependencies struct {
 	Claim client.SessionClaim
 	// Drain joins and freezes every owner of the lifetime in its order.
 	Drain func(context.Context) error
+	// Interrupted reports that an earlier session left a command whose outcome
+	// is unknown.
+	Interrupted func() bool
 }
 
 // Service is the one close of one session.

@@ -168,7 +168,7 @@ func (e *engine) commanded(operation string, change wire.ComputerAuthorityChange
 func (e *engine) addition(folder, access string) wire.ComputerAuthorityChange {
 	device, inode := identity(e.t, folder)
 	root, label := folder, "Project"
-	return wire.ComputerAuthorityChange{Command: `{"kind":"computer.add-workspace"}`,
+	return wire.ComputerAuthorityChange{Command: `{"kind":"computer.add-workspace","access":"` + access + `"}`,
 		Add: &wire.ComputerAuthorityAdd{Access: &access, Picked: &wire.FolderPicked{Answer: "chosen", Root: &root, Label: &label,
 			Identity: &wire.FolderRootIdentity{Device: strconv.FormatUint(device, 10), Inode: strconv.FormatUint(inode, 10)}}}}
 }

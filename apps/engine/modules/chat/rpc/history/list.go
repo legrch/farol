@@ -1,0 +1,28 @@
+package history
+
+import (
+	"context"
+
+	chatv1 "github.com/legrch/farol/gen/chat/v1"
+	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/invocation"
+)
+
+var listing = invocation.Call[wire.ChatHistoryListRequest, *chatv1.HistoryPage]{
+	Request: "ChatHistoryListRequest", Response: "ChatHistoryPage", Ended: ended[wire.ChatHistoryListRequest],
+}
+
+// List is the paged read of the retained results. The request selects only an
+// offset: no operation, profile or owner reaches the reader.
+func (s *Server) List(ctx context.Context, in *chatv1.HistoryListRequest) (*chatv1.HistoryPage, error) {
+	page, err := s.history.List(ctx, in.GetOffset())
+	if err != nil {
+		return nil, err
+	}
+	out := &chatv1.HistoryPage{Offset: page.Offset, Total: page.Total}
+	for _, entry := range page.Entries {
+		key := &chatv1.HistoryKey{BackendGeneration: entry.Key.BackendGeneration, OperationId: entry.Key.OperationID}
+		out.Entries = append(out.Entries, &chatv1.HistorySummary{Key: key, Binding: s.mapping.Binding(entry.Binding), ResultId: entry.ResultID, ConversationId: entry.ProviderConversationID})
+	}
+	return out, nil
+}

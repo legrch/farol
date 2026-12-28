@@ -5,7 +5,9 @@ import (
 	"context"
 	"maps"
 	"sync"
+	"time"
 
+	"github.com/legrch/farol/apps/engine/boot/bind"
 	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	conversation "github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
 	connectionpeer "github.com/legrch/farol/apps/engine/modules/chat/infra/peer/connection"
@@ -33,13 +35,15 @@ import (
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
-	handoffdesktop "github.com/legrch/farol/apps/engine/modules/task/desktop/handoff"
 	taskpublication "github.com/legrch/farol/apps/engine/modules/task/desktop/publication"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/assembly"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/invocation"
 )
 
 // ComputerIngress belongs to trusted root composition. It never restores live
@@ -79,7 +83,7 @@ type ComputerIngress struct {
 	mutations *settingsdesktop.Owner
 	processes computercapability.ShellSelection
 	codexRead *delegation.HostRead
-	handoff   *handoffdesktop.Ingress
+	handoff   *handoffsvc.Run
 }
 
 // computerArea wires one backend's Computer: its file policies, ingress,
@@ -320,4 +324,13 @@ func ComputerMethods(held rootinfra.Root, root *publication.Service, route *conn
 func peerOf(held rootinfra.Root) wire.Context {
 	identity := held.Identity()
 	return wire.Context{ProfileId: identity.ProfileID, BackendGeneration: identity.BackendGeneration}
+}
+
+// handoffMethods are those of the handoff for one connector slot, where the launch
+// turned it on.
+func handoffMethods(handoff *handoffsvc.Run, parts *connectordesktop.Parts) (map[string]envelope.Method, error) {
+	return invocation.Open(bind.Handoff(handoff.Over(capability.HandoffSlot{Read: parts.ReadLease, Published: parts.Published, Stopped: envelope.StopOf,
+		Write: func(ctx context.Context) (time.Time, func(context.Context) error, error) {
+			return parts.Lease(ctx, authority.Write)
+		}})))
 }

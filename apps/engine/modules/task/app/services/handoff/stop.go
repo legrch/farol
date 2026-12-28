@@ -11,6 +11,9 @@ import (
 type StopCommand struct {
 	Caller                          capability.HandoffCaller
 	OperationID, TaskID, DispatchID string
+	// DeadlineMillis is until when its caller waits, in Unix milliseconds. The run
+	// bounds the whole call by it.
+	DeadlineMillis string
 }
 
 // StopResult is three facts. Requested: the stop is in the journal, and ends the

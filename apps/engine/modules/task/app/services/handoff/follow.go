@@ -16,6 +16,9 @@ var ErrDispatch = errors.New("TASK_DISPATCH_CHANGED")
 type MessageCommand struct {
 	Caller                                   capability.HandoffCaller
 	OperationID, TaskID, DispatchID, Message string
+	// DeadlineMillis is until when its caller waits, in Unix milliseconds. The run
+	// bounds the whole call by it.
+	DeadlineMillis string
 }
 
 // MessageResult has the steered turn in DispatchID.

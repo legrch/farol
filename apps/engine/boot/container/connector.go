@@ -6,12 +6,14 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
+	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/native/fresh"
 	handoffrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/handoff"
 	computerport "github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	connectionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
 	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 	hostservice "github.com/legrch/farol/apps/engine/modules/computer/app/services/host"
@@ -21,7 +23,6 @@ import (
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	auditdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/audit"
-	authoritydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/authority"
 	connectiondesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connection"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	custodydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/custody"
@@ -47,10 +48,11 @@ import (
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
+	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	routesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/route"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
+	tasksvc "github.com/legrch/farol/apps/engine/modules/task/app/services/task"
 	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
-	handoffdesktop "github.com/legrch/farol/apps/engine/modules/task/desktop/handoff"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	progress "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/id"
@@ -92,14 +94,14 @@ func TypedCalls() (connectordesktop.Typed, error) {
 // root when called.
 func (s *ComputerIngress) connector(ctx context.Context, buildID string, journal computerrepo.ConnectorJournal, clock computerport.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error), originalStop computerrepo.OriginalStopValidator, restriction computerrepo.StopRestriction) (*connectordesktop.Connector, error) {
 	return ComputerConnector(ctx, s.held, s.root, s.typed, func() *settingsdesktop.Owner { return s.mutations }, func() computercapability.ShellSelection { return s.processes },
-		func() *delegation.HostRead { return s.codexRead }, func() *handoffdesktop.Ingress { return s.handoff }, buildID, journal, clock, start, originalStop, restriction)
+		func() *delegation.HostRead { return s.codexRead }, func() *handoffsvc.Run { return s.handoff }, buildID, journal, clock, start, originalStop, restriction)
 }
 
 // ComputerConnector composes the one connector of a root. Its admission is
 // constructed here, once per backend lifetime. mutations, shell, codex and handoff
 // answer with what the root has when the connector is called.
 func ComputerConnector(ctx context.Context, held rootinfra.Root, root *publication.Service, typed connectordesktop.Typed,
-	mutations func() *settingsdesktop.Owner, shell func() computercapability.ShellSelection, codex func() *delegation.HostRead, handoff func() *handoffdesktop.Ingress,
+	mutations func() *settingsdesktop.Owner, shell func() computercapability.ShellSelection, codex func() *delegation.HostRead, handoff func() *handoffsvc.Run,
 	buildID string, journal computerrepo.ConnectorJournal, clock computerport.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error),
 	originalStop computerrepo.OriginalStopValidator, restriction computerrepo.StopRestriction) (connector *connectordesktop.Connector, err error) {
 	if err := connectordesktop.Owned(root != nil); err != nil {
@@ -116,10 +118,10 @@ func ComputerConnector(ctx context.Context, held rootinfra.Root, root *publicati
 		Authority: connectordesktop.Approval(settingsAuthority(held, root)),
 		Writer:    func() connectordesktop.Writer { return connectordesktop.WriterOf(mutations().Writer(root)) },
 		Shell:     shell,
-		Reads: func(slot *connectordesktop.Slot) (map[string]envelope.Method, *connectordomain.CodexRead) {
+		Reads: func(slot *connectordesktop.Slot) (map[string]envelope.Method, *connectordomain.CodexRead, error) {
 			return codexMethods(connector.Lifetime, root, codex(), handoff(), slot)
 		},
-		Typed: typed, Journal: journal, Clock: clock, Dial: start, Admission: admission.New(), OriginalStop: originalStop, Restriction: restriction,
+		Typed: typed, Mutations: bind.SlotMutation, Processes: bind.SlotProcess, Journal: journal, Clock: clock, Dial: start, Admission: admission.New(), OriginalStop: originalStop, Restriction: restriction,
 		AuditFilter: processinfra.NewScalarFilter(), Observe: connectordesktop.Observer(processinfra.NewObservationWorkspace), ValidRoot: profile.ValidPath,
 	})
 	return connector, err
@@ -166,13 +168,12 @@ type connectionOwners struct {
 	// the owner of the key asks them. That one is composed first and asks when a
 	// key changes. client is the tunnel those starts run, which it asks for one
 	// that was left.
-	reserving  authoritydesktop.Reservation
+	reserving  authoritysvc.Reservation
 	starting   lateStarts
 	client     tunnelsvc.Client
 	connection *connectionsvc.Service
 	// judge is connection as the tunnel's owner asks it, nil without one.
 	judge      computercapability.TunnelJudge
-	authority  authoritydesktop.Calls
 	codexRoute *routesvc.Service
 	// log is the operations log of this backend.
 	log auditdesktop.Log
@@ -212,14 +213,13 @@ func (r *nativeRuntime) startConnection(area *authorityArea) {
 	r.connection = connectionsvc.New(connectionsvc.Dependencies{
 		Records: startdesktop.Records{Settings: area.settings}, Starts: connectiondesktop.Starts{Owner: owner},
 		Resume: area.resume, Keys: connectiondesktop.Keys{Custody: r.custody},
-		Reservation: authoritydesktop.Reservation{Authority: area.authority}, Slot: area.slot,
+		Reservation: authoritysvc.Reservation{Authority: area.authority}, Slot: area.slot,
 		Taken: func() bool { return reservation.Held(context.Background()) }, Busy: area.slot.Busy,
 		Earlier:  func() bool { host, _ := area.host(); return tunnelinfra.Held(host.Root) },
 		Receipts: r.launch.receipts, Desktop: area.facts, Timers: systemclock.System{}, BuildID: r.buildID, Now: time.Now, NewID: folderdesktop.NewID,
 		CommandsEnded: func(ctx context.Context, within time.Duration) bool { return r.connector.CommandsEnded(ctx, within) },
 	})
 	r.judge = tunnelJudge{r.connection}
-	r.authority = area.calls(r.connectionCommanded)
 	r.codexRoute = area.codexRoutes(r.connectionCommanded)
 }
 
@@ -269,27 +269,26 @@ func closeTunnel(s *tunnelsvc.Service) error {
 // them on, and the owner's own methods of the host pipe with or without that.
 // Nothing opens until the first call. measured is what the desktop proved last of
 // its Codex, which the owner's stop asks in every launch.
-func (a *taskArea) handoff(measured func() *wire.TaskSourceControls) *handoffdesktop.Ingress {
+func (a *taskArea) handoff(measured func() *wire.TaskSourceControls) *handoffsvc.Run {
 	shared, current, chats := a.sharedLifetime(), a.owned.ingress, a.owned.conversations
 	grants := publicationpeer.Grants{Publication: taskPublication(current.published), HostID: a.read.HostID, Scratch: shared.Scratch(),
 		Verifier: a.codexOf().native.Verifier, Now: a.codexOf().read.Now, See: a.read.Handoff.See, Control: a.read.Handoff.Control,
 		Retained: new(publicationpeer.Retained)}
 	deadlines := budget.New(time.Now, context.WithDeadline)
-	turns := handoffdesktop.Turns{Fingerprint: intent.Fingerprint, Progress: progress.NewProgress, Budget: deadlines}
-	over := func(p *TaskProfile) handoffsvc.Dependencies {
-		return handoffsvc.Dependencies{
-			Origin:  clientport.ProfileOrigin{ProfileID: chats.Peer().ProfileId, BackendGeneration: chats.Peer().BackendGeneration, OwnerID: chats.Owner()},
-			Journal: delegation.Held(p, func(p *TaskProfile) repo.ProfileJournal { return p.journal }), Grants: grants,
-			Revisions: codexclient.Revisions{}, IDs: id.Random{}, Clock: systemclock.System{}}
-	}
-	return handoffdesktop.New(handoffdesktop.Config{Rights: handoffdesktop.Rights(a.read.Handoff), Grants: grants, Budget: deadlines, Retire: shared.Retire,
-		Tasks: func() (handoffdesktop.Tasks, error) {
+	turns := tasksvc.Turns{Fingerprint: intent.Fingerprint, Progress: progress.NewProgress, Budget: deadlines}
+	return handoffsvc.NewRun(handoffsvc.RunDependencies{Rights: handoffsvc.Rights(a.read.Handoff), Grants: grants, Budget: deadlines, Retire: shared.Retire,
+		Clock: systemclock.System{}, WithDeadline: context.WithDeadline,
+		Ways: publicationpeer.Owners{Grants: grants, Measured: publicationpeer.Measured(measured)},
+		Open: func() (none handoffsvc.Dependencies, err error) {
 			p, err := shared.Open()
-			return handoffdesktop.Served(p.service(), err, turns, over(p))
-		},
-		Owner: func() (handoffdesktop.Owned, error) {
-			p, err := shared.Open()
-			return handoffdesktop.ServedOwner(p.service(), err, turns, over(p), publicationpeer.Owners{Grants: grants, Measured: publicationpeer.Measured(measured)})
+			if err != nil {
+				return none, err
+			}
+			served, err := profilesvc.NewHandoff(p.service(), turns.Build)
+			return handoffsvc.Dependencies{
+				Origin:  clientport.ProfileOrigin{ProfileID: chats.Peer().ProfileId, BackendGeneration: chats.Peer().BackendGeneration, OwnerID: chats.Owner()},
+				Journal: delegation.Held(p, func(p *TaskProfile) repo.ProfileJournal { return p.journal }), Lifetime: served, Grants: grants,
+				Revisions: codexclient.Revisions{}, IDs: id.Random{}, Clock: systemclock.System{}}, err
 		}})
 }
 

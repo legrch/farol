@@ -3,7 +3,6 @@ package mutation
 import (
 	"context"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
@@ -29,7 +28,7 @@ func TestFilePolicyMutationDescriptorPreservesTaskRestrictions(t *testing.T) {
 			if err := r.BeforePublish(ctx); err != nil {
 				return nil, err
 			}
-			return &store.MutationReceipt{Operation: "write", RelativePath: r.Operation.Path(), Bytes: 3, AfterSHA256: strings.Repeat("c", 64)}, nil
+			return &store.MutationReceipt{Operation: "write", RelativePath: r.Operation.Path(), Bytes: 3, AfterSHA256: writtenHash}, nil
 		}
 		if out, err := f.service.Execute(context.Background(), ExecuteCommand(f.request)); err != nil || out.Phase != "completed" {
 			t.Fatalf("%+v %v", out, err)

@@ -1,0 +1,64 @@
+syntax = "proto3";
+
+package farol.chat.v1;
+
+import "chat/v1/turn.proto";
+import "method/v1/name.proto";
+
+option go_package = "github.com/legrch/farol/gen/chat/v1;chatv1";
+
+// The two reads of the retained history: the completed replies of earlier
+// backends. Nothing here sends, follows, resumes or acknowledges a turn.
+//
+// api/desktop/v1/schema.json decides which bodies are admitted. A field here
+// has the JSON name it has there.
+service HistoryService {
+  // One page of the retained replies.
+  rpc List(HistoryListRequest) returns (HistoryPage) {
+    option (farol.method.v1.outer_name) = "chat.history.list";
+  }
+  // The one retained reply of a key.
+  rpc Result(HistoryKey) returns (HistoryResult) {
+    option (farol.method.v1.outer_name) = "chat.history.result";
+  }
+}
+
+message HistoryListRequest {
+  uint32 offset = 1;
+}
+
+// The backend that admitted a reply and the operation it was admitted by.
+message HistoryKey {
+  string backend_generation = 1;
+  string operation_id = 2;
+}
+
+message HistoryPage {
+  uint32 offset = 1;
+  uint32 total = 2;
+  repeated HistorySummary entries = 3;
+}
+
+message HistorySummary {
+  HistoryKey key = 1;
+  TurnBinding binding = 2;
+  string result_id = 3;
+  string conversation_id = 4;
+}
+
+message HistoryResult {
+  // The key that was asked with.
+  HistoryKey key = 1;
+  TurnBinding binding = 2;
+  string conversation_id = 3;
+  string user_turn_id = 4;
+  string reply_id = 5;
+  string result_id = 6;
+  TurnEvidence evidence = 7;
+  string phase = 8;
+  string outcome = 9;
+  string code = 10;
+  string text = 11;
+  bool complete = 12;
+  bool acknowledged = 13;
+}

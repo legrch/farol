@@ -130,7 +130,7 @@ func (n *testNative) Mutate(ctx context.Context, r storeport.MutationRequest) (*
 	if err := r.BeforePublish(ctx); err != nil {
 		return nil, err
 	}
-	return &storeport.MutationReceipt{Operation: "write", RelativePath: r.Operation.Path(), Bytes: 3, AfterSHA256: strings.Repeat("c", 64)}, nil
+	return &storeport.MutationReceipt{Operation: "write", RelativePath: r.Operation.Path(), Bytes: 3, AfterSHA256: writtenHash}, nil
 }
 
 type executionFixture struct {
@@ -175,7 +175,7 @@ func TestMutationExecutionExactlyOnceAndOwnedValues(t *testing.T) {
 	f.request.CallID = "next-call"
 	f.request.Generation = 91
 	second, err := f.service.Execute(context.Background(), ExecuteCommand(f.request))
-	if err != nil || second.CallID != "next-call" || second.Generation != 91 || second.Receipt.AfterSHA256 != strings.Repeat("c", 64) || f.native.calls != 1 || f.store.saves != 1 {
+	if err != nil || second.CallID != "next-call" || second.Generation != 91 || second.Receipt.AfterSHA256 != writtenHash || f.native.calls != 1 || f.store.saves != 1 {
 		t.Fatalf("%#v %v", second, err)
 	}
 	f.request.Operation = Write{RelativePath: "note.md", Content: "different"}
@@ -221,7 +221,7 @@ func TestMutationExecutionGuardBeforeEffectAndDisclosure(t *testing.T) {
 			return nil, err
 		}
 		f.lease.a.Generation++
-		return &storeport.MutationReceipt{Operation: "write", RelativePath: "note.md", Bytes: 3, AfterSHA256: strings.Repeat("c", 64)}, nil
+		return &storeport.MutationReceipt{Operation: "write", RelativePath: "note.md", Bytes: 3, AfterSHA256: writtenHash}, nil
 	}
 	out, err = f.service.Execute(context.Background(), ExecuteCommand(f.request))
 	if out != nil || err == nil || f.store.record.Phase() != state.Completed || f.native.calls != 1 {
@@ -264,8 +264,12 @@ func TestMutationExecutionMemoryOnlyAndRestartPrepared(t *testing.T) {
 		t.Fatalf("replayed prepared or tombstoned peer %#v %v", out, err)
 	}
 }
+
+// writtenHash is that of the text "new", which these tests write.
+const writtenHash = "11507a0e2f5e69d5dfa40a62a1bd7b6ee57e6bcd85c67c9b8431b36fff21c437"
+
 func TestMutationExecutionUnknownMalformedReceiptAndRefusalNoReplay(t *testing.T) {
-	for _, name := range []string{"unknown", "malformed", "refused", "hash"} {
+	for _, name := range []string{"unknown", "malformed", "refused", "hash", "another text", "another size"} {
 		t.Run(name, func(t *testing.T) {
 			f := newExecutionFixture(t)
 			f.native.run = func(context.Context, storeport.MutationRequest) (*storeport.MutationReceipt, error) {
@@ -277,6 +281,10 @@ func TestMutationExecutionUnknownMalformedReceiptAndRefusalNoReplay(t *testing.T
 				case "hash":
 					hash := strings.Repeat("d", 64)
 					return &storeport.MutationReceipt{Operation: "write", RelativePath: "note.md", BeforeSHA256: &hash, AfterSHA256: hash}, nil
+				case "another text":
+					return &storeport.MutationReceipt{Operation: "write", RelativePath: "note.md", Bytes: 3, AfterSHA256: strings.Repeat("d", 64)}, nil
+				case "another size":
+					return &storeport.MutationReceipt{Operation: "write", RelativePath: "note.md", Bytes: 4, AfterSHA256: writtenHash}, nil
 				default:
 					return &storeport.MutationReceipt{Operation: "edit", RelativePath: "other.md", AfterSHA256: "invalid"}, nil
 				}
@@ -294,7 +302,22 @@ func TestMutationExecutionUnknownMalformedReceiptAndRefusalNoReplay(t *testing.T
 			if f.native.calls != 1 || f.store.saves != 1 {
 				t.Fatal("replayed")
 			}
+			// A later read has the record alone: it may not tell of a file as written.
+			if held := f.store.record; (held.Receipt() != nil) || held.Phase() == state.Completed {
+				t.Fatal("a receipt of another file was kept", held.Phase())
+			}
 		})
+	}
+}
+
+// An edit is known by the number of texts it replaced.
+func TestAReceiptOfAnotherEditIsNoResult(t *testing.T) {
+	before := strings.Repeat("a", 64)
+	edit := state.Edit{RelativePath: "note.md", ExpectedSHA256: before, Edits: []state.TextEdit{{OldText: "one", NewText: "1"}, {OldText: "two", NewText: "2"}}}
+	for count, want := range map[uint32]bool{1: false, 2: true, 3: false} {
+		if got := resultMatches(edit, state.Receipt{Operation: state.EditKind, Replacements: count, BeforeSHA256: &before, AfterSHA256: before}); got != want {
+			t.Error(count, got)
+		}
 	}
 }
 func TestMutationExecutionPendingAndCrossServicePrepared(t *testing.T) {
@@ -310,7 +333,7 @@ func TestMutationExecutionPendingAndCrossServicePrepared(t *testing.T) {
 		if err != nil || out.Phase != "outcome_unknown" || f.store.saves != 0 || f.store.record.Phase() != state.Prepared {
 			t.Fatalf("peer tampered active prepared %#v %v", out, err)
 		}
-		return &storeport.MutationReceipt{Operation: "write", RelativePath: "note.md", Bytes: 3, AfterSHA256: strings.Repeat("c", 64)}, nil
+		return &storeport.MutationReceipt{Operation: "write", RelativePath: "note.md", Bytes: 3, AfterSHA256: writtenHash}, nil
 	}
 	out, err := f.service.Execute(context.Background(), ExecuteCommand(f.request))
 	if err != nil || out.Phase != "completed" || f.native.calls != 1 {

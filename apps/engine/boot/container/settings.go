@@ -338,12 +338,14 @@ func (r *nativeRuntime) typed() (map[string]envelope.Method, error) {
 	claim, state := r.settingsClaim, settingsrpc.New(r.settings).Shown
 	return invocation.Open(
 		bind.Chat(bind.ChatServices{
-			Archive: r.retiredArchive, Operations: r.operations, Saved: r.savedChat, Checks: r.checks,
+			Archive: r.retiredArchive, History: r.history, Operations: r.operations, Saved: r.savedChat, Checks: r.checks,
 			Sender: r.conversations.Sender, Tasks: r.prepared, Retirement: r.retirement,
-			Turns: r.conversations.Turns, Reads: r.reads, Browser: r.browser,
+			Turns: r.conversations.Service, Reads: r.reads, Browser: r.browser,
 		}),
+		bind.Session(r.fresh != nil, r.session),
 		bind.Route(r.codexRoute, claim),
 		bind.Registry(r.liveTasks),
+		bind.HandoffOwner(r.handoff.Owner()),
 		bind.Launch(r.launch.lifetime, r.launch.fence, r.launch.kept),
 		bind.Check(r.ingress.checkOwner),
 		bind.Host(r.desktopFacts),
@@ -351,6 +353,7 @@ func (r *nativeRuntime) typed() (map[string]envelope.Method, error) {
 		// A launch without a settings document has no owner of the key either.
 		bind.Custody(r.custody, state, claim),
 		bind.Folders(r.folders, state, r.folderAdmissions, claim),
+		bind.Authority(r.reserving.Authority, state, claim),
 		bind.Connection(r.connection, state, r.handedOff(), claim),
 		bind.Delivery(r.delivery),
 		bind.SelfTest(r.connector != nil, SelfTestSelection(func() selftestdesktop.Join[*connectordesktop.Slot, connectordesktop.SlotPort] {

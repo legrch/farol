@@ -1,0 +1,88 @@
+package handoff
+
+import (
+	"context"
+	"maps"
+	"slices"
+	"testing"
+	"time"
+
+	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
+	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/gen/task/v1/taskv1connect"
+	"github.com/legrch/farol/pkg/envelope"
+)
+
+// ownerScript answers the owner's operations with what the test put there.
+type ownerScript struct {
+	rows    []handoffsvc.OwnedRow
+	stopped handoffsvc.StopResult
+	err     error
+	stops   []handoffsvc.OwnerStop
+	called  int
+}
+
+func (o *ownerScript) List(context.Context) ([]handoffsvc.OwnedRow, error) {
+	o.called++
+	return o.rows, o.err
+}
+
+func (o *ownerScript) Stop(_ context.Context, c handoffsvc.OwnerStop) (*handoffsvc.StopResult, error) {
+	o.called++
+	o.stops = append(o.stops, c)
+	if o.err != nil {
+		return nil, o.err
+	}
+	return &o.stopped, nil
+}
+
+// ownerMethods opens the owner's server as boot does.
+func ownerMethods(owned Owned) map[string]envelope.Method {
+	return served(NewOwner(owned).Register, OwnerMethods, taskv1connect.OwnerServiceListProcedure, taskv1connect.OwnerServiceStopProcedure)
+}
+
+func owner(t *testing.T, owned Owned, name, operation string, body any) *envelope.Outcome {
+	t.Helper()
+	return call(t, ownerMethods(owned), name, operation, body, nil)
+}
+
+func press() wire.TaskHandoffStop {
+	return wire.TaskHandoffStop{TaskId: "t-000000000000000000000001", DispatchId: "dispatch-1", DeadlineMillis: deadline()}
+}
+
+func millis(at string) uint64 {
+	parsed, err := time.Parse(time.RFC3339, at)
+	if err != nil {
+		panic(err)
+	}
+	return uint64(parsed.UnixMilli())
+}
+
+// The connector gets nothing of the owner's.
+func TestOwnerMethodsAreOfTheHostPipeAlone(t *testing.T) {
+	owned := ownerMethods(&ownerScript{})
+	if names := slices.Sorted(maps.Keys(owned)); !slices.Equal(names, []string{"task.owner.list", "task.owner.stop"}) {
+		t.Fatal(names)
+	}
+	for method := range methods(&scripted{}) {
+		if _, both := owned[method]; both {
+			t.Fatal("the connector has", method)
+		}
+	}
+	if !owned["task.owner.list"].Shared || !owned["task.owner.stop"].Concurrent {
+		t.Fatal("an owner's call holds the pipe")
+	}
+}
+
+func TestOwnerCallsThatDoNotReadReachNothing(t *testing.T) {
+	owned := &ownerScript{}
+	for name, out := range map[string]*envelope.Outcome{
+		"a list with an operation": owner(t, owned, "task.owner.list", "operation", struct{}{}),
+		"a stop without one":       owner(t, owned, "task.owner.stop", "", press()),
+		"a stop of nothing":        owner(t, owned, "task.owner.stop", "press", struct{}{}),
+	} {
+		if out.Status != "refused" || out.Code != "invalid_ingress_request" || len(owned.stops) != 0 {
+			t.Fatal(name, out.Status, out.Code)
+		}
+	}
+}

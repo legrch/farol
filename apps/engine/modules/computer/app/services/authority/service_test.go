@@ -18,6 +18,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 )
 
 var errPort = errors.New("PORT_FAILURE")
@@ -70,8 +71,16 @@ type world struct {
 	// checking: a check that lasts between its calls has the slot.
 	checking   bool
 	generation string
-	missed     int
-	stopped    journal.StopRequest
+	// editing: a workspace change is reserved. working is what an update waits for,
+	// executing a command of the connector that runs on, and quiets counts what the
+	// updates that were let in still hold off.
+	editing, working, executing bool
+	quiets                      int
+	// commanded is what the owner of the connection was told.
+	commanded []bool
+	wishes
+	missed  int
+	stopped journal.StopRequest
 }
 
 func (w *world) reached(point string) error {
@@ -217,6 +226,76 @@ func (w *world) Closed() bool {
 	return w.closed
 }
 func (w *world) AgentActive() bool { return w.agent }
+func (w *world) Facts() capability.ResumeFacts {
+	return capability.ResumeFacts{Closed: w.closed, Agent: w.agent, Editing: w.editing}
+}
+func (w *world) QuietForUpdate() (func(), bool) {
+	if w.working {
+		return nil, false
+	}
+	w.quiets++
+	return func() { w.quiets-- }, true
+}
+
+// wishes are the owners of the settings and of the folders, which note what they
+// were asked.
+type wishes struct {
+	changes   []capability.AuthorityChange
+	announced []string
+	unchanged bool
+	facts     []capability.AuthorityFacts
+	added     []capability.AuthorityAddition
+	verified  []capability.AuthorityVerification
+	// marked are the calls that carried the owner's mark.
+	marked []string
+	// fails is what every change of these owners fails with.
+	fails error
+}
+
+type markKey struct{}
+
+func (w *wishes) ByOwner(ctx context.Context) context.Context {
+	return context.WithValue(ctx, markKey{}, true)
+}
+
+func (w *wishes) note(ctx context.Context, call string) {
+	if ctx.Value(markKey{}) != nil {
+		w.marked = append(w.marked, call)
+	}
+}
+
+func (w *wishes) Applied(change capability.AuthorityChange) (func(context.Context) (capability.Recorded, error), error) {
+	w.changes = append(w.changes, change)
+	if strings.Contains(string(change.Input), "none") {
+		return nil, errPort
+	}
+	return func(ctx context.Context) (capability.Recorded, error) {
+		w.note(ctx, "apply "+change.Kind)
+		return capability.Recorded{Status: capability.RecordUnknown, Code: "LOST"}, w.fails
+	}, nil
+}
+
+func (w *wishes) Announced(change capability.AuthorityChange) func(context.Context) func(bool) string {
+	return func(ctx context.Context) func(bool) string {
+		w.note(ctx, "announce "+change.Kind)
+		w.announced = append(w.announced, change.Kind)
+		return func(bool) string { w.announced = append(w.announced, "retracted"); return "" }
+	}
+}
+
+func (w *wishes) Unchanged(context.Context, capability.AuthorityChange) bool { return w.unchanged }
+
+func (w *wishes) Add(ctx context.Context, facts capability.AuthorityFacts, asked capability.AuthorityAddition) (capability.AuthorityAdded, error) {
+	w.note(ctx, "add")
+	w.facts, w.added = append(w.facts, facts), append(w.added, asked)
+	return capability.AuthorityAdded{Recorded: capability.Recorded{Status: capability.RecordDone}, WorkspaceID: "folder"}, w.fails
+}
+
+func (w *wishes) Verify(ctx context.Context, facts capability.AuthorityFacts, asked capability.AuthorityVerification) (capability.AuthorityVerified, error) {
+	w.note(ctx, "verify")
+	w.facts, w.verified = append(w.facts, facts), append(w.verified, asked)
+	return capability.AuthorityVerified{Recorded: capability.Recorded{Status: capability.RecordDone}, WritableByOthers: true, Drift: "same"}, w.fails
+}
 
 func (w *world) Remove(_ context.Context, parentID, effectID string) (journal.Removal, error) {
 	return journal.Removal{ParentOperationID: parentID, EffectID: effectID}, w.reached("remove")
@@ -228,8 +307,11 @@ func open(t *testing.T) (*Service, *world) {
 	ids := 0
 	return New(Dependencies{
 		Records: w, Stops: w, Continuity: w, Lifecycle: w, Connector: w, Receipts: w, Desktop: w,
-		Now:   func() time.Time { return time.Unix(0, 0) },
-		NewID: func() string { ids++; return fmt.Sprintf("id-%d", ids) },
+		Changes: w, Folders: w, Slot: new(admission.Slot), AfterFunc: context.AfterFunc,
+		Executing: func() bool { return w.executing },
+		Commanded: func(_ context.Context, answered bool) { w.commanded = append(w.commanded, answered) },
+		Now:       func() time.Time { return time.Unix(0, 0) },
+		NewID:     func() string { ids++; return fmt.Sprintf("id-%d", ids) },
 	}), w
 }
 

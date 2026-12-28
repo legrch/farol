@@ -10,6 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
@@ -48,9 +49,15 @@ type Dependencies struct {
 	// Reads adds the socket methods of one slot another module owns, with the
 	// selection the Open reports. It runs under the connector owner's current
 	// publication and nil adds nothing.
-	Reads func(*Slot) (map[string]envelope.Method, *domain.CodexRead)
+	Reads func(*Slot) (map[string]envelope.Method, *domain.CodexRead, error)
 	// Typed are the calls of a slot's socket that the typed contract serves.
 	Typed Typed
+	// Mutations serves the writes of one slot over the typed contract, over the
+	// operations, the slot and its check; nil offers none.
+	Mutations func(func() *mutationsvc.Connector, capability.Slot, func(context.Context, domain.Execution) error) (map[string]envelope.Method, error)
+	// Processes serves the commands of one slot the same way, over the selected
+	// shell; nil offers none.
+	Processes func(func() *processsvc.Connector, capability.Slot, func(context.Context, domain.Execution) error, capability.ShellSelection) (map[string]envelope.Method, error)
 	// Log is the root's operations log, nil where this connector offers none.
 	Log OperationLog
 

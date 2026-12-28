@@ -19,6 +19,9 @@ const maxMessage = 8192
 type CreateCommand struct {
 	Caller                                            capability.HandoffCaller
 	OperationID, ProjectID, ExpectedRevision, Message string
+	// DeadlineMillis is until when its caller waits, in Unix milliseconds. The run
+	// bounds the whole call by it.
+	DeadlineMillis string
 }
 
 // CreateResult names a dispatch only when Codex answered with its turn.

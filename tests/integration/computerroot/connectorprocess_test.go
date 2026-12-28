@@ -2,6 +2,7 @@ package computerroot_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -22,8 +23,11 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	processrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/process"
+	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
+	"google.golang.org/protobuf/encoding/protojson"
 )
 
 // The process family's former boot methods, rebuilt over the app operations
@@ -106,7 +110,23 @@ func processReadWire(slot *connectordesktop.Slot, in wire.ComputerConnectorProce
 	if slot == nil {
 		return nil, connectorProcessUnknown()
 	}
-	return connectordesktop.ProcessResult(slot.Execution(), in, out)
+	var request computerv1.ConnectorProcessRead
+	data, err := json.Marshal(in)
+	if err == nil {
+		err = protojson.Unmarshal(data, &request)
+	}
+	if err != nil {
+		return nil, err
+	}
+	result, err := processrpc.ProcessResult(slot.Execution(), &request, out)
+	if err != nil {
+		return nil, err
+	}
+	var spelled wire.ComputerConnectorProcessResult
+	if data, err = (protojson.MarshalOptions{EmitDefaultValues: true}).Marshal(result); err == nil {
+		err = json.Unmarshal(data, &spelled)
+	}
+	return &spelled, err
 }
 
 // Real connector/host guard/execution issuer/process owners. Persistence,
