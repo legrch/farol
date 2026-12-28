@@ -34,26 +34,12 @@ const oldDesktop = "src/apps/desktop";
 // sources spell words of their own, so only the words added here are compared.
 export const stores = {
   "computer-journal": {
-    release: [
-      `${was.computer}/infra/repos/mutation`,
-      `${was.computer}/domain/mutation`,
-      // The process records were declared by their service.
-      `${was.computer}/app/services/process/port.go`,
-    ],
-    current: [
-      `${now.computer}/infra/repos/mutation`,
-      `${now.computer}/domain/mutation`,
-    ],
+    release: [`${was.computer}/infra/repos/mutation`],
+    current: [`${now.computer}/infra/repos/mutation`],
   },
   "computer-access": {
-    release: [
-      `${was.computer}/infra/repos/access`,
-      `${was.computer}/domain/authority`,
-    ],
-    current: [
-      `${now.computer}/infra/repos/access`,
-      `${now.computer}/domain/authority`,
-    ],
+    release: [`${was.computer}/infra/repos/access`],
+    current: [`${now.computer}/infra/repos/access`],
   },
   "computer-fence": {
     rewritten: true,
@@ -119,27 +105,12 @@ export const stores = {
     ],
   },
   "chat-lifecycle": {
-    release: [
-      `${was.chat}/infra/repos/lifecycle`,
-      `${was.chat}/domain/recovery`,
-      ...["lifecycle", "turn", "result", "handoff"].map(
-        (name) => `${was.chat}/app/port/${name}.go`,
-      ),
-    ],
-    current: [
-      `${now.chat}/infra/repos/lifecycle`,
-      `${now.chat}/domain/recovery`,
-    ],
+    release: [`${was.chat}/infra/repos/lifecycle`],
+    current: [`${now.chat}/infra/repos/lifecycle`],
   },
   "chat-handoff": {
-    release: [
-      `${was.chat}/infra/repos/handoff`,
-      `${was.chat}/domain/handoff`,
-      ...["lifecycle", "turn", "result", "handoff"].map(
-        (name) => `${was.chat}/app/port/${name}.go`,
-      ),
-    ],
-    current: [`${now.chat}/infra/repos/handoff`, `${now.chat}/domain/handoff`],
+    release: [`${was.chat}/infra/repos/handoff`],
+    current: [`${now.chat}/infra/repos/handoff`],
   },
   "chat-sessions": {
     rewritten: true,
@@ -150,8 +121,8 @@ export const stores = {
     current: [`${now.chat}/infra/repos/session`],
   },
   "task-journal": {
-    release: [`${was.task}/infra/repos/task`, `${was.task}/domain/task`],
-    current: [`${now.task}/infra/repos/task`, `${now.task}/domain/task`],
+    release: [`${was.task}/infra/repos/task`],
+    current: [`${now.task}/infra/repos/task`],
   },
   "release-journal": {
     release: ["records", "journal", "rejection"].map(
@@ -267,35 +238,122 @@ export function fileNames(text) {
 // identity contract and is kept out of harness files.
 const identity = /(^|\.)farol$/iu;
 
-// The domain packages a Go source takes types from. A codec stores the types of
-// the domain it imports and of what that domain imports, so a package is read
-// because it is imported, not because the table above names it. A port is an
-// interface: a port file that declares a stored type is named in the table.
+// The packages a Go source takes types from. A codec stores the types of the
+// domain it imports and of what that domain imports, so a type is read because
+// it is reached, not because the table above names it. The types of ports and
+// services count too, since the last release declared some of its records there;
+// their functions do not, for they judge a call and shape no stored value.
 const imported =
-  /"github\.com\/legrch\/farol\/((?:apps\/engine\/)?(?:modules\/\w+\/domain|(?:pkg\/)?kernel\/domain)[\w/]*)"/gu;
+  /^\s*(?:import\s+)?(?:(\w+)\s+)?"github\.com\/legrch\/farol\/((?:apps\/engine\/)?(?:modules\/\w+\/(?:domain|app)|(?:pkg\/)?kernel\/domain)[\w/]*)"/gmu;
 // The settings document is its own store, read from the files that validate it.
 const settings = [was, now].map(
   ({ computer }) => `${computer}/domain/document`,
 );
 
-// The files one store is read from: the listed ones and every package they reach.
+const comments = /^\s*(\/\/|\/\*|\*).*$/gmu;
+
+// The top-level declarations of one file as gofmt lays them out: each begins at
+// the first column and lasts until the next one. A group declares all its names.
+function declarations(text) {
+  const code = text.replace(comments, "");
+  const starts = [...code.matchAll(/^(func|type|var|const)\b/gmu)];
+  return starts.flatMap((start, at) => {
+    const body = code.slice(start.index, starts[at + 1]?.index);
+    // An interface holds no value, so what its methods name is not stored.
+    if (/^type \w+(\[.*\])? interface\b/u.test(body)) return [];
+    const receiver = /^func \((?:\w+ )?\*?(\w+)[^)]*\)/u.exec(body)?.[1];
+    const names = /^\w+ \($/mu.test(body.split("\n", 1)[0])
+      ? [...body.matchAll(/^\t(\w+(?:, \w+)*)/gmu)].flatMap((name) =>
+          name[1].split(", "),
+        )
+      : [/^\w+ (\w+)/u.exec(body)?.[1]];
+    return [{ kind: start[1], body, names: receiver ? [receiver] : names }];
+  });
+}
+
+// What one text takes from those packages: a directory and a name in it.
+function taken(imports, text) {
+  const packages = new Map(
+    [...imports.matchAll(imported)].map(([, alias, directory]) => [
+      alias ?? path.posix.basename(directory),
+      directory,
+    ]),
+  );
+  return [...text.matchAll(/(?<![\w.])(\w+)\.([A-Z]\w*)/gu)].flatMap(
+    ([, alias, name]) =>
+      packages.has(alias) && !settings.includes(packages.get(alias))
+        ? [[packages.get(alias), name]]
+        : [],
+  );
+}
+
+// The texts one store is read from: the listed files whole, and of every other
+// package the declarations they reach. A reached type brings its methods, the
+// constants and variables that mention it and the functions that build it, since
+// those say which values it can hold.
 function sources(store, side, list, read) {
-  const files = new Set();
-  const queue = store[side].flatMap(list);
-  while (queue.length) {
-    const file = queue.shift();
-    if (files.has(file) || !source.test(file) || test.test(file)) continue;
-    files.add(file);
-    if (store.names || !file.endsWith(".go")) continue;
-    for (const [, directory] of read(file).matchAll(imported))
-      if (!settings.includes(directory))
-        queue.push(
-          ...list(directory).filter(
-            (found) => path.posix.dirname(found) === directory,
-          ),
-        );
+  const texts = [];
+  const whole = new Set();
+  const queue = [];
+  for (const file of store[side].flatMap(list)) {
+    if (whole.has(file) || !source.test(file) || test.test(file)) continue;
+    whole.add(file);
+    const text = read(file);
+    texts.push([file, text]);
+    if (!store.names && file.endsWith(".go"))
+      queue.push(...taken(text, text.replace(comments, "")));
   }
-  return files;
+  const packages = new Map();
+  const declared = (directory) => {
+    if (!packages.has(directory))
+      packages.set(
+        directory,
+        list(directory)
+          .filter(
+            (file) =>
+              path.posix.dirname(file) === directory &&
+              file.endsWith(".go") &&
+              !test.test(file) &&
+              !whole.has(file),
+          )
+          .flatMap((file) => {
+            const text = read(file);
+            return declarations(text)
+              .filter((one) => one.kind !== "func" || /\/domain\b/u.test(file))
+              .map((one) => ({ ...one, file, text }));
+          }),
+      );
+    return packages.get(directory);
+  };
+  const reached = new Set();
+  const used = new Set();
+  while (queue.length) {
+    const [directory, name] = queue.shift();
+    if (reached.has(`${directory} ${name}`)) continue;
+    reached.add(`${directory} ${name}`);
+    const all = declared(directory);
+    const isType = all.some(
+      (one) => one.kind === "type" && one.names.includes(name),
+    );
+    const mention = new RegExp(`\\b${name}\\b`, "u");
+    const built = new RegExp(`\\b${name}\\{`, "u");
+    for (const one of all) {
+      const takes =
+        one.names.includes(name) ||
+        (isType &&
+          (one.kind === "func"
+            ? built.test(one.body)
+            : one.kind !== "type" && mention.test(one.body)));
+      if (!takes || used.has(one)) continue;
+      used.add(one);
+      texts.push([one.file, one.body]);
+      queue.push(...taken(one.text, one.body));
+      const own = new Set(all.flatMap((other) => other.names));
+      for (const [word] of one.body.matchAll(/(?<![\w.])[A-Za-z_]\w*/gu))
+        if (own.has(word)) queue.push([directory, word]);
+    }
+  }
+  return texts;
 }
 
 /** Each store's words on one side, sorted, from a reader of that side. */
@@ -303,8 +361,7 @@ export function vocabulary(side, list, read) {
   const found = {};
   for (const [name, store] of Object.entries(stores)) {
     const all = new Set();
-    for (const file of sources(store, side, list, read)) {
-      const text = read(file);
+    for (const [file, text] of sources(store, side, list, read)) {
       for (const word of store.names ? fileNames(text) : words(file, text))
         all.add(word.replace(identity, "$1<product>"));
     }

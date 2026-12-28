@@ -112,6 +112,17 @@ it("reports a new word, and a lost one where both sides are compared", () => {
   });
 });
 
+// A codec's package is not its store: a word beside the stored types is not read.
+it("reads only the declarations a codec reaches", () => {
+  const file = "apps/engine/modules/computer/domain/process/observation.go";
+  const changed = currentVocabulary((found, text) =>
+    found === file
+      ? `${text}\ntype unreached struct{ ANewMember string }\n`
+      : text,
+  );
+  expect(changed["computer-journal"]).toEqual(current["computer-journal"]);
+});
+
 it("reads the exported fields no JSON tag names", () => {
   const go = [
     "type a struct {",
