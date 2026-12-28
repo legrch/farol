@@ -142,7 +142,9 @@ pkg/
 
 - Kernel admits only those three shapes (`GO_KERNEL_LAYOUT`). A rule the kernel
   owns is written once: a Go file outside it that spells the expression of
-  `digest.Valid` or `uuid.V4` again is `GO_KERNEL_COPY`.
+  `digest.Valid` or `uuid.V4` again is `GO_KERNEL_COPY`. A package of the
+  kernel's values that fewer than two owners import (a module, `boot`, a kit or
+  another such package) is `GO_KERNEL_USERS`: it moves into its one user.
 - Published contracts import kernel domain only (`GO_CONTRACT_LEAK`). A shared
   peer port belongs to its consumers' `app` and the shared adapter, never to the
   owner's contract surface.

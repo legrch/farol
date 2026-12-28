@@ -187,7 +187,9 @@ describe("the executable root Go architecture boundary", () => {
       "apps/engine/modules/task/app/services/task/create.go": source(
         prefix + "apps/engine/modules/task/domain/task",
       ),
-      "apps/engine/modules/task/domain/task/task.go": source("errors"),
+      "apps/engine/modules/task/domain/task/task.go": source(
+        prefix + "apps/engine/kernel/domain/id",
+      ),
       "apps/engine/modules/task/infra/peers/computer/client.go": source(
         prefix + "apps/engine/modules/computer/inbound/peers/workspace",
       ),
@@ -2502,6 +2504,42 @@ const service = "apps/engine/modules/chat/app/services/turn";
 const behavior = 'package turn\nfunc Valid(s string) bool { return s != "" }\n';
 
 describe("ADR-0002 migration rules", () => {
+  it("GO_KERNEL_USERS asks two owners of a kernel package", () => {
+    const shared = "apps/engine/kernel/domain/id";
+    const imports = `package turn\nimport _ "${prefix}${shared}"\n`;
+    const users = (files: Record<string, string>) =>
+      check({
+        "apps/engine/cmd/farol/main.go": "package main\n",
+        [`${shared}/id.go`]: "package id\n",
+        [`${turn}/turn.go`]: imports,
+        ...files,
+      }).report.violations.filter(({ code }) => code === "GO_KERNEL_USERS");
+    // One module, twice and from a test of another, is one owner.
+    expect(
+      users({
+        [`${service}/turn.go`]: imports,
+        "apps/engine/modules/task/domain/turn/turn_test.go": imports,
+      }),
+    ).toEqual([
+      {
+        code: "GO_KERNEL_USERS",
+        file: shared,
+        detail:
+          "Fewer than two owners import this kernel package: move it into its one user",
+      },
+    ]);
+    expect(
+      users({ "apps/engine/modules/task/domain/turn/turn.go": imports }),
+    ).toEqual([]);
+    // Another kernel package is an owner, and needs its own two.
+    const fence = "apps/engine/kernel/domain/fence";
+    expect(
+      users({ [`${fence}/fence.go`]: imports.replace("turn", "fence") }).map(
+        ({ file }) => file,
+      ),
+    ).toEqual([fence]);
+  });
+
   it("GO_KERNEL_COPY refuses an expression that the kernel replaces", () => {
     const literal = (hex: string) => ({
       digest: `^[${hex}]{64}$`,

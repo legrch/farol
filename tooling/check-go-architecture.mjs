@@ -512,6 +512,37 @@ function unreachedReports(packages, clauses, edges, add) {
       );
 }
 
+// ADR-0002: a kernel package is shared, so two owners import it: a module, boot,
+// a kit or another package of the kernel's values. Test imports are no edges.
+function kernelUserReports(packages, clauses, edges, add) {
+  // As with reach, only a whole program says who uses a package.
+  if (!clauses.get(engineCommand)?.has("main")) return;
+  const values = `${kernelRoot}/domain`;
+  const ownerOf = (directory) => {
+    const own = inEngine(directory).split("/");
+    if (own[0] === "modules") return own[1];
+    if (own[0] === "boot") return "boot";
+    if (inside(directory, "pkg")) return directory.split("/", 2).join("/");
+    return inside(directory, values) ? directory : null;
+  };
+  const users = new Map(
+    [...packages]
+      .filter((directory) => path.posix.dirname(directory) === values)
+      .map((directory) => [directory, new Set()]),
+  );
+  for (const { directory, locals } of edges) {
+    const owner = ownerOf(directory);
+    if (owner) for (const local of locals) users.get(local)?.add(owner);
+  }
+  for (const [directory, owners] of users)
+    if (owners.size < 2)
+      add(
+        "GO_KERNEL_USERS",
+        directory,
+        "Fewer than two owners import this kernel package: move it into its one user",
+      );
+}
+
 function nameReports(file, zone, tokens, report) {
   const directory = path.posix.dirname(file);
   const leaf = path.posix.basename(directory);
@@ -2689,6 +2720,7 @@ export function checkGoArchitecture(root, options = {}) {
   }
   for (const node of graph.keys()) visit(node);
   unreachedReports(packages, clauses, edges, add);
+  kernelUserReports(packages, clauses, edges, add);
   structureReports(files, bootTestdata, behavior, clauses, report);
   contractReports(sources, report);
   roleReports(sources, report);
