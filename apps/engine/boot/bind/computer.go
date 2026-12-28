@@ -103,6 +103,7 @@ func Custody(custody *custodyapp.Service, state func(context.Context) (*computer
 			computerv1connect.CustodyServiceClaimProcedure,
 			computerv1connect.CustodyServiceClearProcedure,
 			computerv1connect.CustodyServiceAttachProcedure,
+			computerv1connect.CustodyServiceConfirmProcedure,
 			computerv1connect.CustodyServiceSettleProcedure,
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {

@@ -52,6 +52,7 @@
     "computer.custody.claim": "effect",
     "computer.custody.clear": "effect",
     "computer.custody.attach": "effect",
+    "computer.custody.confirm": "effect",
     "computer.custody.settle": "effect",
     "computer.folder.discard": "effect",
     "computer.folder.pick": "effect",
@@ -3998,6 +3999,12 @@
       "fields": {
         "wanted": { "type": "ComputerCustodyWanted", "optional": true },
         "scope": { "type": "ComputerCustodyScope", "optional": true }
+      }
+    },
+    "ComputerCustodyConfirm": {
+      "type": "object",
+      "fields": {
+        "scope": { "type": "ComputerCustodyScope" }
       }
     },
     "ComputerCustodyEvidence": {

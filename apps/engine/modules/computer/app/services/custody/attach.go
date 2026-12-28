@@ -99,7 +99,7 @@ func (s *Service) attach(ctx context.Context, command AttachCommand) (Outcome, *
 		WorkspaceID: proof.WorkspaceID, RuntimeGeneration: runtime.RuntimeGeneration,
 		ComputerGeneration: runtime.ComputerGeneration, BuildID: runtime.BuildID,
 		ChallengeSHA256: proof.ChallengeSHA256, ReceiptSHA256: proof.ReceiptSHA256,
-	}, s.deps.Now())
+	}, command.Scope, s.deps.Now())
 	if attached.Status != Done {
 		return s.passed(ctx, attached), nil
 	}

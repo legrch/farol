@@ -10,6 +10,7 @@ import (
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	fakes "github.com/legrch/farol/pkg/fake"
 )
 
 const (
@@ -73,6 +74,8 @@ type fake struct {
 	proof               *capability.VerificationProof
 	proofErr            error
 	onProof             func()
+	reading             func(context.Context) error
+	scoped              *connector.AppScope
 	refusal             string
 	reserved            int
 }
@@ -124,7 +127,8 @@ func (f *fake) MarkPending(_ context.Context, scope connector.AppScope, separate
 func (f *fake) ClearPending(_ context.Context, expected connector.PendingExpectation) capability.Recorded {
 	return f.change("clear", func(s connector.Settings) (connector.Delta, error) { return connector.ClearPending(s, expected) })
 }
-func (f *fake) Attach(_ context.Context, proof connector.AttachmentProof, _ time.Time) capability.Recorded {
+func (f *fake) Attach(_ context.Context, proof connector.AttachmentProof, scope *connector.AppScope, _ time.Time) capability.Recorded {
+	f.scoped = scope
 	return f.change("attach", func(s connector.Settings) (connector.Delta, error) { return connector.Attach(s, proof, "now") })
 }
 
@@ -175,10 +179,15 @@ func (f *fake) Absent(context.Context) bool {
 	return !f.running && !f.unresolved && !f.left
 }
 
-func (f *fake) Proof(context.Context) (*capability.VerificationProof, error) {
+func (f *fake) Proof(ctx context.Context) (*capability.VerificationProof, error) {
 	f.calls = append(f.calls, "proof")
 	if f.onProof != nil {
 		f.onProof()
+	}
+	if f.reading != nil {
+		if err := f.reading(ctx); err != nil {
+			return nil, err
+		}
 	}
 	return f.proof, f.proofErr
 }
@@ -190,7 +199,7 @@ func service(t *testing.T) (*Service, *fake) {
 
 // serve is the owner of one process over what the fake holds.
 func serve(f *fake) *Service {
-	return New(Dependencies{Authority: f, Records: f, Keys: f, Claims: f, Process: f, Proofs: f, BuildID: build,
+	return New(Dependencies{Authority: f, Records: f, Keys: f, Claims: f, Process: f, Proofs: f, BuildID: build, Timers: &fakes.Timers{},
 		Now:   func() time.Time { return time.Date(2026, 10, 4, 9, 0, 0, 0, time.UTC) },
 		NewID: func() string { return "00000000-0000-4000-8000-0000000000aa" }})
 }

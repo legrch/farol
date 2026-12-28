@@ -53,7 +53,7 @@ func TestEveryChangeIsOneOfTheSettingsOwners(t *testing.T) {
 	for label, recorded := range map[string]capability.Recorded{
 		"pending": out.MarkPending(ctx, connector.AppScope{}, nil),
 		"clear":   out.ClearPending(ctx, connector.PendingExpectation{}),
-		"attach":  out.Attach(ctx, connector.AttachmentProof{}, time.Unix(0, 0)),
+		"attach":  out.Attach(ctx, connector.AttachmentProof{}, nil, time.Unix(0, 0)),
 	} {
 		if recorded.Status != capability.RecordRefused || recorded.Code != "SETTINGS_INPUT_INVALID" {
 			t.Fatal(label, recorded.Status, recorded.Code)
@@ -119,12 +119,46 @@ func TestAnAttachmentIsRecordedOnlyForTheSelectedFolder(t *testing.T) {
 		}
 		proof.WorkspaceID = &folder
 		before := file.saved
-		recorded := app.Credentials{Settings: owner}.Attach(ctx, proof, time.Unix(0, 0))
+		recorded := app.Credentials{Settings: owner}.Attach(ctx, proof, nil, time.Unix(0, 0))
 		if recorded.Status != want {
 			t.Fatal(folder, recorded.Status, recorded.Code)
 		}
 		if want == capability.RecordRefused && file.saved != before {
 			t.Fatal("a proof of an unselected folder was written")
+		}
+	}
+}
+
+// What a check was asked over may move after its owner looked last: the writer
+// asks for the whole of it in its own turn.
+func TestAnAttachmentIsRecordedOnlyOverTheScopeOfItsCheck(t *testing.T) {
+	ctx := context.Background()
+	folder := "00000000-0000-4000-8000-000000000001"
+	proof := connector.AttachmentProof{WorkspaceID: &folder, RuntimeGeneration: strings.Repeat("b", 64), ComputerGeneration: 1,
+		BuildID: strings.Repeat("a", 64), ChallengeSHA256: strings.Repeat("c", 64), ReceiptSHA256: strings.Repeat("d", 64)}
+	scope := connector.AppScope{TunnelID: "tunnel_ui_fixture", ConnectorGeneration: 1, ComputerGeneration: 1,
+		RuntimeGeneration: proof.RuntimeGeneration, ChallengeSHA256: proof.ChallengeSHA256, BuildID: proof.BuildID,
+		WorkspaceID: &folder, AppName: "Fixture app"}
+	for name, want := range map[string]capability.RecordStatus{"Another app": capability.RecordRefused, "Fixture app": capability.RecordDone} {
+		file := &memory{saved: challenged(t)}
+		owner := owned(file)
+		if _, err := owner.Initialize(ctx, app.InitializeCommand{}); err != nil {
+			t.Fatal(err)
+		}
+		// Only the scope says that the app moved: the folder and the proof hold.
+		moved, err := owner.Change(ctx, app.ChangeCommand{Edit: func(before *document.Object) (*document.Object, error) {
+			return before.With("connectors.secureMcp.chatgptApp.name", name), nil
+		}})
+		if err != nil || moved.Status != app.Done {
+			t.Fatal(moved, err)
+		}
+		before := file.saved
+		recorded := app.Credentials{Settings: owner}.Attach(ctx, proof, &scope, time.Unix(0, 0))
+		if recorded.Status != want {
+			t.Fatal(name, recorded.Status, recorded.Code)
+		}
+		if want == capability.RecordRefused && file.saved != before {
+			t.Fatal("a proof was written over another scope")
 		}
 	}
 }
