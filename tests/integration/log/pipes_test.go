@@ -48,7 +48,7 @@ func TestTheOperationsLogTellsTheDesktopFromAnAttachedProcess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	desktop, attached := pipes.Host(), pipes.Socket(envelope.Method{})
+	desktop, attached := pipes.Host(), pipes.Socket(nil)
 	names := func(methods map[string]envelope.Method) string {
 		return strings.Join(slices.Sorted(maps.Keys(methods)), " ")
 	}

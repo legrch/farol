@@ -209,7 +209,7 @@ func (settled) Lookup(context.Context, service.LookupQuery) (*service.LookupResu
 
 func TestEveryAnswerIsSpelledAsTheWireSpellsIt(t *testing.T) {
 	methods := Methods(bound(t, New(settled{}, true), computerv1connect.AuditServiceAppendProcedure, computerv1connect.AuditServiceLabelProcedure,
-		computerv1connect.AuditServiceNoticeProcedure, computerv1connect.AuditServiceFlushProcedure, computerv1connect.AuditServiceLookupProcedure), envelope.Method{})
+		computerv1connect.AuditServiceNoticeProcedure, computerv1connect.AuditServiceFlushProcedure, computerv1connect.AuditServiceLookupProcedure), nil)
 	stage, reason := "stage", "reason"
 	for _, tc := range []struct {
 		method, body string

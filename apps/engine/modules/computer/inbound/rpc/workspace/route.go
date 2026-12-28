@@ -78,16 +78,6 @@ func operationBinding(owner, session, task string, epoch uint64, participant, tu
 	return peerport.TaskBinding{Identity: authority.Identity{OwnerID: owner, SessionID: session, TaskID: task, TaskEpoch: epoch}, ParticipantID: participant, TurnID: turn}
 }
 
-// ReadAuthorization checks the route's current authority over one read and opens
-// nothing. It is no method of a connection: the operations log answers a
-// diagnostic lookup under it, and finds none where composition gave none.
-func (r Route) ReadAuthorization(typed Typed) envelope.Method {
-	if typed.ReadAuthorization == nil {
-		return envelope.Method{}
-	}
-	return typed.ReadAuthorization(r.readContract)
-}
-
 // readContract takes the lease of one read.
 func (r Route) readContract(ctx context.Context, in workspacect.ReadRequest) (*workspacect.Contract, error) {
 	return r.Contract(ctx, operationBinding(in.OwnerID, in.SessionID, in.TaskID, in.TaskEpoch, in.ParticipantID, in.TurnID), authority.Read)
@@ -121,8 +111,6 @@ type Typed struct {
 	Search    func(workspacect.Factory[workspacect.SearchRequest], wire.Context) envelope.Method
 	Catalogue func(workspacect.Factory[workspacect.CatalogueRequest], wire.Context) envelope.Method
 	Bootstrap func(workspacect.Factory[workspacect.BootstrapRequest], wire.Context) envelope.Method
-	// ReadAuthorization is the check beside the read, which no connection offers.
-	ReadAuthorization func(workspacect.Factory[workspacect.ReadRequest]) envelope.Method
 }
 
 // Methods is explicit registration for a previously selected live route. Missing
@@ -155,10 +143,10 @@ func (r Route) Methods(peer wire.Context, typed Typed) map[string]envelope.Metho
 
 // Slot serves the workspace of the route of one connector slot: the methods of
 // its socket, and the check of one read that the operations log asks for.
-func Slot(typed Typed) func(*execution.Route, wire.Context) (map[string]envelope.Method, envelope.Method) {
-	return func(route *execution.Route, peer wire.Context) (map[string]envelope.Method, envelope.Method) {
+func Slot(typed Typed) func(*execution.Route, wire.Context) (map[string]envelope.Method, func(context.Context, workspacect.ReadRequest) string) {
+	return func(route *execution.Route, peer wire.Context) (map[string]envelope.Method, func(context.Context, workspacect.ReadRequest) string) {
 		served := RouteOf(route)
-		return served.Methods(peer, typed), served.ReadAuthorization(typed)
+		return served.Methods(peer, typed), served.Authorize
 	}
 }
 

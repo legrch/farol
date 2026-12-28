@@ -29,7 +29,7 @@ func TestOnlyTheHostsClosingFlushBeginsTheCoresStop(t *testing.T) {
 		}
 		return phases
 	}
-	call(t, log.Socket(envelope.Method{}), "operation.log.flush", request+`,"closing":true}`)
+	call(t, log.Socket(nil), "operation.log.flush", request+`,"closing":true}`)
 	call(t, log.Host(), "operation.log.flush", request+`}`)
 	log.Stopped(true)
 	if got := entries(); got != nil {
@@ -77,7 +77,7 @@ func TestAnEndIsObservedAfterThePublisherFlushedAndBeforeTheStop(t *testing.T) {
 	ended := over{asked: make(chan struct{}, 8)}
 	served := service.New(service.Dependencies{Repository: store, Ends: ended, Clock: clock{}, Limits: audit.Kept, Generation: "generation", Gate: &sync.Mutex{}})
 	log := openedWith(t, served)
-	host, socket := log.Host(), log.Socket(envelope.Method{})
+	host, socket := log.Host(), log.Socket(nil)
 	request := `{"writer":"` + writer + `"`
 	ok := func(methods map[string]envelope.Method, method, body string) {
 		t.Helper()

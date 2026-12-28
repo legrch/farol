@@ -84,8 +84,7 @@ func TypedCalls() (workspacerpc.Typed, error) {
 		return workspacerpc.Typed{}, err
 	}
 	return workspacerpc.Typed{Read: workspacerpc.Read(opened), List: workspacerpc.List(opened), Search: workspacerpc.Search(opened),
-		Catalogue: workspacerpc.Catalogue(opened), Bootstrap: workspacerpc.Bootstrap(opened),
-		ReadAuthorization: workspacerpc.ReadAuthorization}, nil
+		Catalogue: workspacerpc.Catalogue(opened), Bootstrap: workspacerpc.Bootstrap(opened)}, nil
 }
 
 // connector is the one connector of this root. The late parts are read from the

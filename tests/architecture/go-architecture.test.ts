@@ -1017,6 +1017,47 @@ describe("the executable root Go architecture boundary", () => {
         `${directory}/server.go`,
       );
   });
+  it("lets an inbound adapter pass a request on and never make one", () => {
+    const from = "apps/engine/modules/computer/inbound/rpc/audit";
+    const file = `${from}/lookup.go`;
+    const asked = (body: string, alias = "") =>
+      check({
+        [file]: `package audit\nimport ${alias} "${prefix}pkg/envelope"\n${body}\n`,
+        "pkg/envelope/envelope.go": "package envelope\n",
+      });
+    for (const [body, alias] of [
+      ["func f(m envelope.Method) { m.Handle(nil, envelope.Request{}) }"],
+      ["func f(m kit.Method) { m.Handle(nil, kit.Request{Body: nil}) }", "kit"],
+      ["var all = []envelope.Request{{}}"],
+      ["func f() { r := new(envelope.Request); _ = r }"],
+      ["func f() { var r envelope.Request; _ = r }"],
+      ["func f() { var a, b envelope.Request; _, _ = a, b }"],
+      [
+        "func f(m envelope.Method) { var (\n n int\n r envelope.Request\n)\n r.Body = nil; m.Handle(nil, r) }",
+      ],
+      ["func f(n int) { if (n > 0) { g(&envelope.Request{}) } }"],
+      ["func f(m Method) { m.Handle(nil, Request{}) }", "."],
+    ] as const)
+      denied(asked(body, alias), "GO_INBOUND_CALL", file);
+    for (const passes of [
+      "func f(m envelope.Method) envelope.Method { return envelope.Method{Handle: func(c any, r envelope.Request) error { return m.Handle(c, r) }} }",
+      "func f(r envelope.Request) envelope.Request { return r }",
+      "func f(r *envelope.Request) *envelope.Request { return r }",
+      "func f(r []envelope.Request) []envelope.Request { return r }",
+      "var (\n f func(r envelope.Request) error\n n int\n)",
+    ])
+      expect(asked(passes).status, passes).toBe(0);
+    // A test calls the method as its peer does, and the server makes the request.
+    const made = `package fixture\nimport "${prefix}pkg/envelope"\nvar r = envelope.Request{}\n`;
+    for (const name of [`${from}/lookup_test.go`, "pkg/server/server.go"])
+      expect(
+        check({
+          [name]: made,
+          "pkg/envelope/envelope.go": "package envelope\n",
+        }).status,
+        name,
+      ).toBe(0);
+  });
   it("holds the command kit to its directions", () => {
     for (const from of [
       "apps/engine/boot",
