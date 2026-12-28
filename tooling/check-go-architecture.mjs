@@ -513,7 +513,8 @@ function unreachedReports(packages, clauses, edges, add) {
 }
 
 // ADR-0002: a kernel package is shared, so two owners import it: a module, boot,
-// a kit or another package of the kernel's values. Test imports are no edges.
+// a kit or another package of the kernel's values. Test imports are no edges, and
+// a file that no supported target builds uses nothing.
 function kernelUserReports(packages, clauses, edges, add) {
   // As with reach, only a whole program says who uses a package.
   if (!clauses.get(engineCommand)?.has("main")) return;
@@ -530,8 +531,8 @@ function kernelUserReports(packages, clauses, edges, add) {
       .filter((directory) => path.posix.dirname(directory) === values)
       .map((directory) => [directory, new Set()]),
   );
-  for (const { directory, locals } of edges) {
-    const owner = ownerOf(directory);
+  for (const { directory, targets, locals } of edges) {
+    const owner = targets.length ? ownerOf(directory) : null;
     if (owner) for (const local of locals) users.get(local)?.add(owner);
   }
   for (const [directory, owners] of users)

@@ -185,6 +185,8 @@ func TestUnverifiedSaysWhyAKeptPackageIsNotOffered(t *testing.T) {
 	}{
 		"no error":               {nil, delivery.StagingUnknown},
 		"not a delivery failure": {errors.New("private"), delivery.StagingUnknown},
+		"nil failure":            {(*delivery.Failure)(nil), delivery.StagingUnknown},
+		"wrapped nil failure":    {fmt.Errorf("check: %w", (*delivery.Failure)(nil)), delivery.StagingUnknown},
 		"unknown":                {failure(download.ReasonCapacity, true), delivery.StagingUnknown},
 		"capacity":               {failure(download.ReasonCapacity, false), VerificationBlocked},
 		"disk":                   {failure(download.ReasonDisk, false), delivery.NoRoom},

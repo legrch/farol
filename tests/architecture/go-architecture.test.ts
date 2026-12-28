@@ -2531,6 +2531,12 @@ describe("ADR-0002 migration rules", () => {
     expect(
       users({ "apps/engine/modules/task/domain/turn/turn.go": imports }),
     ).toEqual([]);
+    // A file that nothing builds is no user.
+    expect(
+      users({
+        "apps/engine/modules/task/domain/turn/turn.go": `//go:build ignore\n\n${imports}`,
+      }),
+    ).toHaveLength(1);
     // Another kernel package is an owner, and needs its own two.
     const fence = "apps/engine/kernel/domain/fence";
     expect(

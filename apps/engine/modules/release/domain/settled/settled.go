@@ -154,7 +154,7 @@ func Unverified(err error) error {
 	code := PackageInvalid
 	var failure *delivery.Failure
 	switch {
-	case !errors.As(err, &failure) || failure.Unknown:
+	case !errors.As(err, &failure) || failure == nil || failure.Unknown:
 		code = delivery.StagingUnknown
 	case failure.Reason == string(download.ReasonCapacity):
 		code = VerificationBlocked
