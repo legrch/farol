@@ -40,6 +40,9 @@ func TestAProofIsRecordedOnceAndAnsweredAgain(t *testing.T) {
 	if !slices.Equal(f.calls, []string{"proof", "attach"}) {
 		t.Fatal(f.calls)
 	}
+	if f.scoped == nil || !f.scoped.Same(scope) {
+		t.Fatal("the writer was not given the scope", f.scoped)
+	}
 }
 
 func TestADocumentThatMovedWhileTheProofWasReadRecordsNothing(t *testing.T) {

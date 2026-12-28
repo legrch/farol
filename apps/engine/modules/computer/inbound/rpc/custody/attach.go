@@ -22,6 +22,11 @@ func (s *Server) Attach(ctx context.Context, in *computerv1.CustodyAttach) (*com
 	if err != nil {
 		return nil, err
 	}
+	return s.attached(ctx, *result)
+}
+
+// attached is the answer about one record, with the evidence where it is done.
+func (s *Server) attached(ctx context.Context, result service.AttachResult) (*computerv1.CustodyAnswer, error) {
 	out, err := s.answered(ctx, result.Outcome)
 	if err != nil {
 		return nil, err

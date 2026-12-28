@@ -12,7 +12,8 @@
 // read), then mu, then the settings owner's own snapshot lock. Neither the
 // settings owner nor the connector session calls into this service, under
 // their turn or anywhere else; whoever wires them must keep it so. Recovery
-// takes mu alone, so it answers while a change is under way.
+// takes mu alone, so it answers while a change is under way. The wait for the
+// proof of a check holds none of these.
 package custody
 
 import (
@@ -20,6 +21,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
@@ -64,6 +66,20 @@ type gate chan struct{}
 func (g gate) lock()   { g <- struct{}{} }
 func (g gate) unlock() { <-g }
 
+// enter takes the lock unless ctx ends first, and says whether it did.
+func (g gate) enter(ctx context.Context) bool {
+	select {
+	case <-ctx.Done():
+		return false
+	case g <- struct{}{}:
+	}
+	if ctx.Err() != nil {
+		g.unlock()
+		return false
+	}
+	return true
+}
+
 // Outcome is the answer to one command, with the document as it then stands.
 type Outcome struct {
 	Status   Status
@@ -86,6 +102,8 @@ type Dependencies struct {
 	// BuildID is the build this process is.
 	BuildID string
 	Now     func() time.Time
+	// Timers bound and pace the wait for the proof of a check.
+	Timers client.Timers
 	// NewID names a separately authorized attempt.
 	NewID func() string
 }

@@ -24,6 +24,7 @@ import (
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
+	fakes "github.com/legrch/farol/pkg/fake"
 	"github.com/legrch/farol/pkg/invocation"
 	"github.com/legrch/netgex/rpc"
 )
@@ -125,7 +126,7 @@ func over(t *testing.T, records app.Credentials, proofs capability.VerificationP
 		Process: start.Process{Tunnel: func() client.TunnelState { return *tunnel }, Starts: starts{},
 			Left: func(context.Context) error { return nil }},
 		Proofs: proofs, BuildID: strings.Repeat("a", 64),
-		Now: time.Now, NewID: func() string { return "00000000-0000-4000-8000-000000000002" },
+		Now: time.Now, Timers: &fakes.Timers{}, NewID: func() string { return "00000000-0000-4000-8000-000000000002" },
 	})
 	server := connect.NewServer()
 	typed := New(custody, func(context.Context) (*computerv1.SettingsState, error) {
@@ -136,7 +137,7 @@ func over(t *testing.T, records app.Credentials, proofs capability.VerificationP
 	opened, err := rpc.Bind(server, invocation.Name, computerv1connect.CustodyServiceConfigureProcedure,
 		computerv1connect.CustodyServiceBeginProcedure, computerv1connect.CustodyServiceClaimProcedure,
 		computerv1connect.CustodyServiceClearProcedure, computerv1connect.CustodyServiceAttachProcedure,
-		computerv1connect.CustodyServiceSettleProcedure)
+		computerv1connect.CustodyServiceConfirmProcedure, computerv1connect.CustodyServiceSettleProcedure)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -345,7 +346,7 @@ func TestAnInvalidBodyIsRefusedWithoutItsText(t *testing.T) {
 }
 
 var effects = []string{"computer.custody.configure", "computer.custody.claim", "computer.custody.clear",
-	"computer.custody.attach", "computer.custody.settle"}
+	"computer.custody.attach", "computer.custody.confirm", "computer.custody.settle"}
 
 // bodies is one admitted body of every method.
 func bodies() map[string]any {
@@ -356,6 +357,7 @@ func bodies() map[string]any {
 		"computer.custody.claim":     wire.ComputerCustodyClaim{Scope: waitingScope()},
 		"computer.custody.clear":     wire.ComputerCustodyClear{Scope: waitingScope()},
 		"computer.custody.attach":    wire.ComputerCustodyAttach{},
+		"computer.custody.confirm":   wire.ComputerCustodyConfirm{Scope: waitingScope()},
 		"computer.custody.settle":    struct{}{},
 	}
 }

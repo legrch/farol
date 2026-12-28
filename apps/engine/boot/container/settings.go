@@ -163,7 +163,7 @@ func (r *nativeRuntime) startCustody(area *settingsArea, directory string) error
 		Authority: &r.reserving, Records: settingssvc.Credentials{Settings: area.writer}, Keys: keys, Claims: claims,
 		Process: startsvc.Process{Tunnel: r.tunnelState, Starts: &r.starting,
 			Left: func(ctx context.Context) error { return r.client.Left(ctx) }},
-		Proofs: sessionsvc.Proofs{Sessions: r.connector.Sessions(), WithTimeout: context.WithTimeout}, BuildID: r.buildID, Now: time.Now, Slot: r.slot,
+		Proofs: sessionsvc.Proofs{Sessions: r.connector.Sessions(), WithTimeout: context.WithTimeout}, BuildID: r.buildID, Now: time.Now, Timers: systemclock.System{}, Slot: r.slot,
 		NewID: func() string { id, _ := (taskid.Random{}).New(); return id }})
 	return nil
 }

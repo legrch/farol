@@ -320,7 +320,7 @@ describe("what Go answers", () => {
     expect(h.link.change).toHaveBeenCalledOnce();
   });
 
-  it.each<[CustodyReply, keyof CustodyCalls, string]>([
+  it.each<[CustodyReply, Exclude<keyof CustodyCalls, "confirm">, string]>([
     [
       { status: "refused", code: "CONNECTOR_STOP_REQUIRED" },
       "configure",
@@ -369,6 +369,67 @@ describe("what Go answers", () => {
       expect(h.link.custody).toHaveBeenCalledOnce();
     },
   );
+
+  // A check that is confirmed was sent, so nothing about it is a refusal.
+  it.each<[CustodyReply, string]>([
+    [
+      {
+        status: "unknown",
+        code: "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN",
+      },
+      "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN",
+    ],
+    [
+      { status: "unknown", code: "SETTINGS_WRITE_FAILED" },
+      "SETTINGS_WRITE_FAILED",
+    ],
+    [{ status: "unknown" }, "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN"],
+    [
+      { status: "refused", code: "SETTINGS_UNAVAILABLE" },
+      "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN",
+    ],
+    [{ status: "refused" }, "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN"],
+  ])(
+    "reads %j to the end of a check as %s, asked once",
+    async (reply, error) => {
+      const h = await attached();
+      h.link.custody.mockResolvedValueOnce(reply);
+      await expect(h.view.confirm({} as never)).resolves.toEqual({
+        result: { ok: false, error, snapshot: h.view.snapshot() },
+        answer: reply,
+      });
+      expect(h.link.custody).toHaveBeenCalledOnce();
+    },
+  );
+
+  it("says no refusal of a check where no core is there to end it", async () => {
+    const { view } = await service();
+    await expect(view.confirm({} as never)).resolves.toMatchObject({
+      result: {
+        ok: false,
+        error: "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN",
+      },
+    });
+  });
+
+  it("saves a change while the end of a check is waited for", async () => {
+    const h = await attached();
+    let end = (_reply: CustodyReply) => {};
+    h.link.custody.mockImplementationOnce(
+      () => new Promise((resolve) => (end = resolve)),
+    );
+    let ended = false;
+    const waiting = h.view.confirm({} as never).finally(() => (ended = true));
+    await expect(h.view.captureLiveAttachment()).resolves.toMatchObject({
+      ok: true,
+    });
+    await expect(h.view.custody("settle", {})).resolves.toMatchObject({
+      result: { ok: true },
+    });
+    expect(ended).toBe(false);
+    end(done);
+    await expect(waiting).resolves.toMatchObject({ result: { ok: true } });
+  });
 
   it("is asked one change at a time, in the callers' order", async () => {
     const waiting: ((reply: SettingsReply) => void)[] = [];
