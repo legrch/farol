@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 )
 
@@ -47,7 +48,7 @@ func (p *commandsDouble) Read(_ context.Context, handle string) (*selftest.Shell
 	if p.readErr != nil {
 		return nil, p.readErr
 	}
-	return &selftest.ShellRead{Handle: handle, State: selftest.ProcessExited}, nil
+	return &selftest.ShellRead{Handle: handle, State: process.Exited}, nil
 }
 
 func (p *commandsDouble) Cancel(_ context.Context, handle string) (*selftest.ShellCancelled, error) {
@@ -57,7 +58,7 @@ func (p *commandsDouble) Cancel(_ context.Context, handle string) (*selftest.She
 	if p.cancelEr != nil {
 		return nil, p.cancelEr
 	}
-	return &selftest.ShellCancelled{Status: selftest.CancelRequested}, nil
+	return &selftest.ShellCancelled{Status: process.CancelStatusRequested}, nil
 }
 
 func (p *commandsDouble) inside() {
