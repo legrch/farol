@@ -1,10 +1,12 @@
 package authority
 
 import (
+	"cmp"
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
@@ -96,12 +98,12 @@ func (s *Service) read(asked ApplyCommand, result *ApplyResult) (ChangeCommand, 
 	case given != 1:
 		return none, false
 	case asked.Add != nil:
-		if kind != admission.AddFolder || !same(command, "access", string(asked.Add.Access)) {
+		if kind != admission.AddFolder || !approves(command, *asked.Add) {
 			return none, false
 		}
 		out.Apply = s.add(*asked.Add, result)
 	case asked.Verify != nil:
-		if kind != admission.VerifyFolder || command.Text("workspaceId") != asked.Verify.WorkspaceID {
+		if kind != admission.VerifyFolder || !verifies(command, *asked.Verify) {
 			return none, false
 		}
 		out.Apply = s.verify(*asked.Verify, result)
@@ -118,10 +120,32 @@ func (s *Service) read(asked ApplyCommand, result *ApplyResult) (ChangeCommand, 
 	return out, true
 }
 
-// same reports a member the command does not carry, or carries with that value.
-func same(command *document.Object, member, value string) bool {
-	_, carried := command.Get(member).(string)
-	return !carried || command.Text(member) == value
+// approves reports an approval of the folder and the right that the command names:
+// its pending pick or, where it names none, what was picked just now.
+func approves(command *document.Object, asked capability.AuthorityAddition) bool {
+	_, pending := command.Member("selectionId")
+	if pending != (asked.SelectionID != "") || pending == (asked.Picked != nil) {
+		return false
+	}
+	return command.Text("selectionId") == asked.SelectionID && right(command.Text("access")) == right(string(asked.Access))
+}
+
+// right is the access an approval gives: reading, where none is named.
+func right(access string) string { return cmp.Or(access, string(authority.ReadAccess)) }
+
+// verifies reports a verification of the folder that the command names, over the
+// revision it names and no other. A command that confirms a saved mark is none:
+// that check is the resume's own.
+func verifies(command *document.Object, asked capability.AuthorityVerification) bool {
+	_, confirms := command.Member("confirms")
+	_, narrowed := command.Member("expectedRevision")
+	if confirms || narrowed != (asked.Revision != nil) {
+		return false
+	}
+	if narrowed && (*asked.Revision == 0 || command.Count("expectedRevision") != *asked.Revision) {
+		return false
+	}
+	return command.Text("workspaceId") == asked.WorkspaceID && command.Text("checkId") == asked.CheckID
 }
 
 // agrees reports a change that gives what the command names: the folder and the

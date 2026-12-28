@@ -218,21 +218,52 @@ func (still) Running() bool                  { return false }
 func (still) Starting() bool                 { return false }
 func (still) QuietForUpdate() (func(), bool) { return func() {}, true }
 
+// holds is the owner of the authority over slot, beside a desktop at rest.
+func holds(slot *admission.Slot) *service.Service {
+	ids := 0
+	return service.New(service.Dependencies{Desktop: still{}, Connector: still{}, Stops: still{}, Slot: slot,
+		Executing: func() bool { return false }, AfterFunc: context.AfterFunc,
+		NewID: func() string { ids++; return "hold-" + strconv.Itoa(ids) }})
+}
+
+func reserved(t *testing.T, owner *service.Service) bool {
+	t.Helper()
+	got, err := owner.Taken(t.Context(), service.TakenQuery{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return got.Taken
+}
+
+// A hold whose answer is lost is known by nobody: it is given back at once, over a
+// connection that stays, and what became of the call is not known by it.
+func TestAHoldWhoseAnswerIsLostIsGivenBack(t *testing.T) {
+	slot, lost := new(admission.Slot), errors.New("lost")
+	owner := holds(slot)
+	taken := 0
+	methods := opened(t, owner, func(context.Context) (*computerv1.SettingsState, error) {
+		if reserved(t, owner) || slot.Busy() {
+			taken++
+		}
+		return nil, lost
+	})
+	for i, kind := range []string{"update", "check"} {
+		out, err := methods[holdName].Handle(t.Context(), envelope.Request{OperationID: kind, Body: json.RawMessage(`{"kind":"` + kind + `"}`)})
+		if out != nil || !errors.Is(err, lost) || taken != i+1 || reserved(t, owner) || slot.Busy() {
+			t.Fatal(kind, out, err, taken, reserved(t, owner), slot.Busy())
+		}
+		if again := call(t, t.Context(), methods, holdName, kind, `{"kind":"`+kind+`"}`); again.Status != "unknown" || again.Code != codeRepeated {
+			t.Fatal(kind, again)
+		}
+	}
+}
+
 // A hold outlives its call and is its connection's: another one ends it no more than
 // a stranger's name does, and is not told, and it ends with its own.
 func TestAHoldIsOfTheConnectionItWasTakenOver(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		slot, ids := new(admission.Slot), 0
-		owner := service.New(service.Dependencies{Desktop: still{}, Connector: still{}, Stops: still{}, Slot: slot,
-			Executing: func() bool { return false }, AfterFunc: context.AfterFunc,
-			NewID: func() string { ids++; return "hold-" + strconv.Itoa(ids) }})
-		taken := func() bool {
-			got, err := owner.Taken(t.Context(), service.TakenQuery{})
-			if err != nil {
-				t.Fatal(err)
-			}
-			return got.Taken
-		}
+		slot := new(admission.Slot)
+		owner := holds(slot)
 		methods := opened(t, owner, new(recorder).state)
 		connection, end := context.WithCancel(t.Context())
 		other, leave := context.WithCancel(t.Context())
@@ -241,8 +272,8 @@ func TestAHoldIsOfTheConnectionItWasTakenOver(t *testing.T) {
 		answers(t, call(t, connection, methods, holdName, "two", `{"kind":"check"}`), `{"status":"done","id":"hold-2",`+shownState+`}`)
 		held := func(update, check bool) {
 			t.Helper()
-			if synctest.Wait(); taken() != update || slot.Busy() != check {
-				t.Fatal(taken(), slot.Busy())
+			if synctest.Wait(); reserved(t, owner) != update || slot.Busy() != check {
+				t.Fatal(reserved(t, owner), slot.Busy())
 			}
 		}
 		held(true, true)

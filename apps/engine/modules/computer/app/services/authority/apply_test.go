@@ -23,12 +23,12 @@ func renaming() ApplyCommand {
 }
 
 func adding() ApplyCommand {
-	return ApplyCommand{Command: `{"kind":"computer.add-workspace","access":"read"}`, Add: &capability.AuthorityAddition{SelectionID: "s", Access: "read"}}
+	return ApplyCommand{Command: `{"kind":"computer.add-workspace","selectionId":"s","access":"read"}`, Add: &capability.AuthorityAddition{SelectionID: "s", Access: "read"}}
 }
 
 func verifying() ApplyCommand {
 	revision := uint64(7)
-	return ApplyCommand{Command: `{"kind":"computer.verify-workspace","workspaceId":"w"}`,
+	return ApplyCommand{Command: `{"kind":"computer.verify-workspace","workspaceId":"w","expectedRevision":7}`,
 		Verify: &capability.AuthorityVerification{WorkspaceID: "w", Revision: &revision}}
 }
 
@@ -159,6 +159,59 @@ func TestAFailedCheckThatChangesNothingAsksForNoAdmission(t *testing.T) {
 		got := asks(t, s, codex(row.command, row.kind))
 		if got.Status != row.status || (len(w.commanded) == 2) != row.asked || (len(w.asked) > 0) != row.asked {
 			t.Errorf("%s: %+v, asked %v", name, got, w.asked)
+		}
+	}
+}
+
+// A folder command and what is asked beside it name the same folder, right and
+// revision, and each says what the other leaves out.
+func TestAFolderCommandIsMadeAsItsCommandNamesIt(t *testing.T) {
+	picked, seven, eight, none := &capability.AuthorityPicked{Answer: "picked"}, uint64(7), uint64(8), uint64(0)
+	add := func(members string, add capability.AuthorityAddition) ApplyCommand {
+		return ApplyCommand{Command: `{"kind":"computer.add-workspace"` + members + `}`, Add: &add}
+	}
+	verify := func(members string, verify capability.AuthorityVerification) ApplyCommand {
+		verify.WorkspaceID = "w"
+		return ApplyCommand{Command: `{"kind":"computer.verify-workspace","workspaceId":"w"` + members + `}`, Verify: &verify}
+	}
+	s, w := open(t)
+	for _, row := range []struct {
+		command ApplyCommand
+		made    bool
+	}{
+		{add(`,"selectionId":"s"`, capability.AuthorityAddition{SelectionID: "s"}), true},
+		{add(`,"access":"write"`, capability.AuthorityAddition{Picked: picked, Access: "write"}), true},
+		// Reading is what an approval gives where it names no right.
+		{add(``, capability.AuthorityAddition{Picked: picked, Access: "read"}), true},
+		{add(`,"access":"read"`, capability.AuthorityAddition{Picked: picked}), true},
+		{add(`,"selectionId":"s"`, capability.AuthorityAddition{SelectionID: "other"}), false},
+		{add(`,"selectionId":"s"`, capability.AuthorityAddition{Picked: picked}), false},
+		{add(`,"selectionId":"s"`, capability.AuthorityAddition{SelectionID: "s", Picked: picked}), false},
+		{add(``, capability.AuthorityAddition{SelectionID: "s"}), false},
+		{add(``, capability.AuthorityAddition{}), false},
+		{add(``, capability.AuthorityAddition{Picked: picked, Access: "write"}), false},
+		{add(`,"access":"write"`, capability.AuthorityAddition{Picked: picked}), false},
+		{verify(``, capability.AuthorityVerification{Runtime: "r"}), true},
+		{verify(`,"checkId":"c","expectedRevision":7`, capability.AuthorityVerification{CheckID: "c", Revision: &seven}), true},
+		{verify(`,"checkId":"c"`, capability.AuthorityVerification{}), false},
+		{verify(`,"checkId":"c"`, capability.AuthorityVerification{CheckID: "d"}), false},
+		{verify(``, capability.AuthorityVerification{CheckID: "c"}), false},
+		{verify(`,"expectedRevision":7`, capability.AuthorityVerification{}), false},
+		{verify(`,"expectedRevision":7`, capability.AuthorityVerification{Revision: &eight}), false},
+		{verify(`,"expectedRevision":"7"`, capability.AuthorityVerification{Revision: &none}), false},
+		{verify(``, capability.AuthorityVerification{Revision: &seven}), false},
+		{verify(`,"confirms":{}`, capability.AuthorityVerification{}), false},
+	} {
+		w.commanded, w.added, w.verified = nil, nil, nil
+		got := asks(t, s, row.command)
+		if row.made {
+			if got.Status != Done || len(w.added)+len(w.verified) != 1 {
+				t.Error(row.command.Command, got.Status, got.Code)
+			}
+			continue
+		}
+		if got.Status != Refused || got.Code != codeInput || w.commanded != nil || w.added != nil || w.verified != nil {
+			t.Error(row.command.Command, got.Status, got.Code)
 		}
 	}
 }
