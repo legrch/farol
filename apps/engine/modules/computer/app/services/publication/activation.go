@@ -142,23 +142,12 @@ func (s *Service) Commit(_ context.Context, cmd CommitCommand) (*CommitResult, e
 	return &CommitResult{}, nil
 }
 
-// AdmissionQuery binds one current admission to one fence revision.
-type AdmissionQuery struct {
-	Fence   uint64
-	Current peer.CurrentTaskAdmission
-}
-
-// AdmissionResult is the bound admission.
-type AdmissionResult struct {
-	Admission peer.CurrentTaskAdmission
-}
-
-// Admission returns an admission that is current only while its exact
+// admission returns an admission that is current only while its exact
 // fence revision is active. It captures that revision, not a mutable flag:
 // a later reactivation never revives an older admitted operation or its
 // disclosure. A nil current is refused when the admission is used.
-func (s *Service) Admission(_ context.Context, q AdmissionQuery) (*AdmissionResult, error) {
-	return &AdmissionResult{Admission: &activated{s: s, fence: q.Fence, current: q.Current}}, nil
+func (s *Service) admission(fence uint64, current peer.CurrentTaskAdmission) peer.CurrentTaskAdmission {
+	return &activated{s: s, fence: fence, current: current}
 }
 
 type activated struct {
@@ -176,7 +165,7 @@ type activated struct {
 // IO stays outside. Inspect never reenters or mutates the root.
 func (a *activated) WithCurrent(ctx context.Context, inspect func(*authority.Binding) error) error {
 	if a == nil || a.s == nil {
-		// Unreachable through Admission, which never returns a nil admission.
+		// Unreachable through admission, which never returns a nil admission.
 		return ErrDependencies
 	}
 	if a.current == nil || ctx == nil || inspect == nil {

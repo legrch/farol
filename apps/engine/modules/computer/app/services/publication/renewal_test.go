@@ -280,7 +280,7 @@ func TestAttachAndDetachKeepOneRenewal(t *testing.T) {
 		}
 	}
 	detach := func(record *Renewal) {
-		if _, err := h.svc.DetachRenewal(context.Background(), DetachRenewalCommand{Attached: func() *Renewal { return record }}); err != nil {
+		if err := h.svc.detachRenewal(func() *Renewal { return record }); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -297,8 +297,8 @@ func TestAttachAndDetachKeepOneRenewal(t *testing.T) {
 	if h.svc.renewal != nil {
 		t.Fatal("detach")
 	}
-	if out, err := h.svc.DetachRenewal(context.Background(), DetachRenewalCommand{}); out != nil || !errors.Is(err, errUnavailable) {
-		t.Fatal(out, err)
+	if err := h.svc.detachRenewal(nil); !errors.Is(err, errUnavailable) {
+		t.Fatal(err)
 	}
 }
 

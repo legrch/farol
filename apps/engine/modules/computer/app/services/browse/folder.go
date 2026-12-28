@@ -20,10 +20,10 @@ const (
 
 // reader is what one folder command reads with.
 type reader interface {
-	Inspect(context.Context, InspectQuery) (*InspectResult, error)
+	inspect(ctx context.Context, workspaceID, relativePath string) (*ListResult, error)
 	List(context.Context, ListQuery) (*ListResult, error)
-	Search(context.Context, SearchQuery) (*SearchResult, error)
-	Snapshot(context.Context, SnapshotQuery) (*SnapshotResult, error)
+	search(ctx context.Context, workspaceID, relativePath, pattern string) (*hits, error)
+	snapshot(ctx context.Context, workspaceID, relativePath string) (*content, error)
 }
 
 // Folders reads folders for the folder commands, under the approval published at
@@ -99,7 +99,7 @@ func (f Folders) Inspect(ctx context.Context, scope capability.FolderScope) (*ca
 	if err != nil {
 		return nil, err
 	}
-	found, err := reads.Inspect(ctx, InspectQuery{WorkspaceID: scope.WorkspaceID, RelativePath: scope.RelativePath})
+	found, err := reads.inspect(ctx, scope.WorkspaceID, scope.RelativePath)
 	if err != nil || found == nil {
 		return nil, unread(err)
 	}
@@ -135,16 +135,16 @@ func (f Folders) Search(ctx context.Context, scope capability.FolderScope) (*cap
 	if err != nil {
 		return nil, err
 	}
-	found, err := reads.Search(ctx, SearchQuery{WorkspaceID: scope.WorkspaceID, RelativePath: scope.RelativePath, Pattern: scope.Pattern})
+	found, err := reads.search(ctx, scope.WorkspaceID, scope.RelativePath, scope.Pattern)
 	if err != nil || found == nil {
 		return nil, unread(err)
 	}
-	if !asked(scope, found.WorkspaceID, found.RelativePath) || found.Pattern != scope.Pattern || len(found.Matches) > searchMatches {
+	if !asked(scope, found.workspaceID, found.relativePath) || found.pattern != scope.Pattern || len(found.matches) > searchMatches {
 		return nil, crossed
 	}
-	matches := &capability.FolderMatches{Root: root(found.Root), ResultLimited: found.ResultLimited, ScanLimited: found.ScanLimited,
-		Matches: make([]rules.Match, len(found.Matches))}
-	for i, match := range found.Matches {
+	matches := &capability.FolderMatches{Root: root(found.root), ResultLimited: found.resultLimited, ScanLimited: found.scanLimited,
+		Matches: make([]rules.Match, len(found.matches))}
+	for i, match := range found.matches {
 		matches.Matches[i] = rules.Match{Path: match.Path, Line: match.Line, Text: match.Text, Truncated: match.Truncated}
 	}
 	return matches, nil
@@ -156,13 +156,13 @@ func (f Folders) Snapshot(ctx context.Context, scope capability.FolderScope) (*c
 	if err != nil {
 		return nil, err
 	}
-	found, err := reads.Snapshot(ctx, SnapshotQuery{WorkspaceID: scope.WorkspaceID, RelativePath: scope.RelativePath})
+	found, err := reads.snapshot(ctx, scope.WorkspaceID, scope.RelativePath)
 	if err != nil || found == nil {
 		return nil, unread(err)
 	}
-	if !asked(scope, found.WorkspaceID, found.RelativePath) || found.Bytes > snapshotBytes {
+	if !asked(scope, found.workspaceID, found.relativePath) || found.bytes > snapshotBytes {
 		return nil, crossed
 	}
-	return &capability.FolderContent{Root: root(found.Root), WorkspaceID: found.WorkspaceID, RelativePath: found.RelativePath,
-		Bytes: found.Bytes, SHA256: found.SHA256}, nil
+	return &capability.FolderContent{Root: root(found.root), WorkspaceID: found.workspaceID, RelativePath: found.relativePath,
+		Bytes: found.bytes, SHA256: found.sha256}, nil
 }

@@ -39,10 +39,14 @@ func ownerSearchOutput(_ context.Context, r store.SearchRequest) (*store.SearchR
 	}
 	return &store.SearchResponse{Binding: &store.DirectoryBinding{Root: r.Workspace.Root, RelativePath: r.RelativePath, ApprovedRoot: r.Workspace.ApprovedRoot}, Matches: []store.SearchMatch{{Path: path, Line: 2, Text: "known 🌊\ttext", Truncated: true}}, ResultLimited: true}, nil
 }
-func ownerSearchRequest() SearchQuery {
-	return SearchQuery{WorkspaceID: "work", RelativePath: ".", Pattern: "known"}
+
+// ownerSearch is what one search is asked with.
+type ownerSearch struct{ WorkspaceID, RelativePath, Pattern string }
+
+func ownerSearchRequest() ownerSearch {
+	return ownerSearch{WorkspaceID: "work", RelativePath: ".", Pattern: "known"}
 }
-func ownerSearchFailure(t *testing.T, out *SearchResult, err error, code string) {
+func ownerSearchFailure(t *testing.T, out *hits, err error, code string) {
 	t.Helper()
 	var f *authority.Failure
 	if out != nil || !errors.As(err, &f) || f.Code != code {
@@ -75,14 +79,14 @@ func TestOwnerSearchBindingAndIndependentValues(t *testing.T) {
 				}
 				return err
 			}
-			out, err := f.service.Search(ctx, ownerSearchRequest())
-			if err != nil || out == nil || out.WorkspaceID != "work" || out.RelativePath != "." || out.Pattern != "known" || out.Root != (port.Root{Path: "/work", Device: "12", Inode: "34"}) || len(out.Matches) != 1 || out.Matches[0] != (SearchMatch{Path: "nested/note.md", Line: 2, Text: "known 🌊\ttext", Truncated: true}) || !out.ResultLimited || out.ScanLimited {
+			out, err := f.service.search(ctx, "work", ".", "known")
+			if err != nil || out == nil || out.workspaceID != "work" || out.relativePath != "." || out.pattern != "known" || out.root != (port.Root{Path: "/work", Device: "12", Inode: "34"}) || len(out.matches) != 1 || out.matches[0] != (SearchMatch{Path: "nested/note.md", Line: 2, Text: "known 🌊\ttext", Truncated: true}) || !out.resultLimited || out.scanLimited {
 				t.Fatalf("%+v %v", out, err)
 			}
 			if n.calls != 1 || f.native.calls != 0 || f.currentCalls != 2 || f.approval.ExcludedPaths[0].Path != "/work/private" {
 				t.Fatal("wrong dispatch or shared approval")
 			}
-			out.Matches[0].Text = "caller"
+			out.matches[0].Text = "caller"
 			if raw.Matches[0].Text != "later" {
 				t.Fatal("output aliases native")
 			}
@@ -93,30 +97,30 @@ func TestOwnerSearchBindingAndIndependentValues(t *testing.T) {
 func TestOwnerSearchAdmissionRefusals(t *testing.T) {
 	for _, tc := range []struct {
 		name, code string
-		change     func(*fixture, *SearchQuery)
+		change     func(*fixture, *ownerSearch)
 	}{
-		{"read only", "AUTHORITY_CAPABILITY_DENIED", func(f *fixture, _ *SearchQuery) { f.approval.Capabilities = []authority.Capability{authority.Read} }},
-		{"list only", "AUTHORITY_CAPABILITY_DENIED", func(f *fixture, _ *SearchQuery) { f.approval.Capabilities = []authority.Capability{authority.List} }},
-		{"expired", "AUTHORITY_EXPIRED", func(f *fixture, _ *SearchQuery) { f.approval.ExpiresAt = f.clock.now }},
-		{"excluded scope", "AUTHORITY_PATH_DENIED", func(f *fixture, r *SearchQuery) {
+		{"read only", "AUTHORITY_CAPABILITY_DENIED", func(f *fixture, _ *ownerSearch) { f.approval.Capabilities = []authority.Capability{authority.Read} }},
+		{"list only", "AUTHORITY_CAPABILITY_DENIED", func(f *fixture, _ *ownerSearch) { f.approval.Capabilities = []authority.Capability{authority.List} }},
+		{"expired", "AUTHORITY_EXPIRED", func(f *fixture, _ *ownerSearch) { f.approval.ExpiresAt = f.clock.now }},
+		{"excluded scope", "AUTHORITY_PATH_DENIED", func(f *fixture, r *ownerSearch) {
 			f.approval.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/work/Café"}}
 			r.RelativePath = "CAFE/child"
 		}},
-		{"unknown workspace", "AUTHORITY_PATH_DENIED", func(_ *fixture, r *SearchQuery) { r.WorkspaceID = "other" }},
-		{"invalid workspace", "COMPUTER_INVALID_REQUEST", func(_ *fixture, r *SearchQuery) { r.WorkspaceID = "" }},
-		{"traversal", "COMPUTER_INVALID_REQUEST", func(_ *fixture, r *SearchQuery) { r.RelativePath = "../escape" }},
-		{"empty pattern", "WORKSPACE_INVALID_REQUEST", func(_ *fixture, r *SearchQuery) { r.Pattern = "" }},
-		{"invalid UTF8", "WORKSPACE_INVALID_REQUEST", func(_ *fixture, r *SearchQuery) { r.Pattern = "\xff" }},
-		{"pattern byte limit", "WORKSPACE_INVALID_REQUEST", func(_ *fixture, r *SearchQuery) { r.Pattern = strings.Repeat("🌊", 1025) }},
-		{"control pattern", "WORKSPACE_INVALID_REQUEST", func(_ *fixture, r *SearchQuery) { r.Pattern = "bad\npattern" }},
-		{"DEL pattern", "WORKSPACE_INVALID_REQUEST", func(_ *fixture, r *SearchQuery) { r.Pattern = "bad\x7fpattern" }},
-		{"invalid root identity", "COMPUTER_APPROVAL_INVALID", func(f *fixture, _ *SearchQuery) { f.approval.Workspaces[0].RootIdentity.Inode = "" }},
+		{"unknown workspace", "AUTHORITY_PATH_DENIED", func(_ *fixture, r *ownerSearch) { r.WorkspaceID = "other" }},
+		{"invalid workspace", "COMPUTER_INVALID_REQUEST", func(_ *fixture, r *ownerSearch) { r.WorkspaceID = "" }},
+		{"traversal", "COMPUTER_INVALID_REQUEST", func(_ *fixture, r *ownerSearch) { r.RelativePath = "../escape" }},
+		{"empty pattern", "WORKSPACE_INVALID_REQUEST", func(_ *fixture, r *ownerSearch) { r.Pattern = "" }},
+		{"invalid UTF8", "WORKSPACE_INVALID_REQUEST", func(_ *fixture, r *ownerSearch) { r.Pattern = "\xff" }},
+		{"pattern byte limit", "WORKSPACE_INVALID_REQUEST", func(_ *fixture, r *ownerSearch) { r.Pattern = strings.Repeat("🌊", 1025) }},
+		{"control pattern", "WORKSPACE_INVALID_REQUEST", func(_ *fixture, r *ownerSearch) { r.Pattern = "bad\npattern" }},
+		{"DEL pattern", "WORKSPACE_INVALID_REQUEST", func(_ *fixture, r *ownerSearch) { r.Pattern = "bad\x7fpattern" }},
+		{"invalid root identity", "COMPUTER_APPROVAL_INVALID", func(f *fixture, _ *ownerSearch) { f.approval.Workspaces[0].RootIdentity.Inode = "" }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f, n := ownerSearchFixture()
 			r := ownerSearchRequest()
 			tc.change(f, &r)
-			out, err := f.service.Search(context.Background(), r)
+			out, err := f.service.search(context.Background(), r.WorkspaceID, r.RelativePath, r.Pattern)
 			ownerSearchFailure(t, out, err, tc.code)
 			if n.calls != 0 || f.native.calls != 0 {
 				t.Fatal("refused operation reached native")
@@ -149,7 +153,7 @@ func TestOwnerSearchFinalAuthorityChanges(t *testing.T) {
 				tc.change(f)
 				return out, err
 			}
-			out, err := f.service.Search(context.Background(), ownerSearchRequest())
+			out, err := f.service.search(context.Background(), "work", ".", "known")
 			ownerSearchFailure(t, out, err, "AUTHORITY_COMPUTER_MISMATCH")
 			if n.calls != 1 {
 				t.Fatal("retried")
@@ -168,7 +172,7 @@ func TestOwnerSearchFinalAuthorityChanges(t *testing.T) {
 				a := f.approval.Clone()
 				return cb(&a)
 			})
-			out, err := f.service.Search(context.Background(), ownerSearchRequest())
+			out, err := f.service.search(context.Background(), "work", ".", "known")
 			ownerSearchFailure(t, out, err, "COMPUTER_APPROVAL_NOT_FOUND")
 			if n.calls != phase-1 {
 				t.Fatal("wrong dispatch count")
@@ -199,7 +203,7 @@ func TestOwnerSearchFixedDeadline(t *testing.T) {
 				f.approval.ExpiresAt = start.Add(tc.finalExpiry)
 				return out, err
 			}
-			out, err := f.service.Search(context.Background(), ownerSearchRequest())
+			out, err := f.service.search(context.Background(), "work", ".", "known")
 			if tc.ok {
 				if out == nil || err != nil {
 					t.Fatalf("%+v %v", out, err)
@@ -217,7 +221,7 @@ func TestOwnerSearchFixedDeadline(t *testing.T) {
 			}
 			return err
 		}
-		out, err := f.service.Search(context.Background(), ownerSearchRequest())
+		out, err := f.service.search(context.Background(), "work", ".", "known")
 		ownerSearchFailure(t, out, err, "AUTHORITY_EXPIRED")
 		if n.calls != phase-1 {
 			t.Fatal("late dispatch or retry")
@@ -231,7 +235,7 @@ func TestOwnerSearchFixedDeadline(t *testing.T) {
 		f.clock.now = deadline
 		return out, err
 	}
-	out, err := f.service.Search(ctx, ownerSearchRequest())
+	out, err := f.service.search(ctx, "work", ".", "known")
 	ownerSearchFailure(t, out, err, "AUTHORITY_EXPIRED")
 }
 
@@ -269,7 +273,7 @@ func TestOwnerSearchMalformedOutputAndScope(t *testing.T) {
 				tc.change(out)
 				return out, err
 			}
-			out, err := f.service.Search(context.Background(), r)
+			out, err := f.service.search(context.Background(), r.WorkspaceID, r.RelativePath, r.Pattern)
 			ownerSearchFailure(t, out, err, tc.code)
 		})
 	}
@@ -279,7 +283,7 @@ func TestOwnerSearchMalformedOutputAndScope(t *testing.T) {
 			out, _ := ownerSearchOutput(ctx, r)
 			return out, authority.Fail(code, "native-workspace")
 		}
-		out, err := f.service.Search(context.Background(), ownerSearchRequest())
+		out, err := f.service.search(context.Background(), "work", ".", "known")
 		ownerSearchFailure(t, out, err, code)
 		if n.calls != 1 {
 			t.Fatal("native refusal retried")
@@ -288,7 +292,7 @@ func TestOwnerSearchMalformedOutputAndScope(t *testing.T) {
 	for _, nativeErr := range []error{nil, errors.New("private native diagnostic"), authority.Fail("PRIVATE", "private")} {
 		f, n := ownerSearchFixture()
 		n.search = func(context.Context, store.SearchRequest) (*store.SearchResponse, error) { return nil, nativeErr }
-		out, err := f.service.Search(context.Background(), ownerSearchRequest())
+		out, err := f.service.search(context.Background(), "work", ".", "known")
 		ownerSearchFailure(t, out, err, "WORKSPACE_HELPER_FAILED")
 	}
 }
@@ -308,8 +312,8 @@ func TestOwnerSearchPartialBounds(t *testing.T) {
 			}
 			r := ownerSearchRequest()
 			r.Pattern = strings.Repeat("🌊", 1024)
-			out, err := f.service.Search(context.Background(), r)
-			if err != nil || out == nil || out.Matches == nil || len(out.Matches) != size || out.ResultLimited != flags[0] || out.ScanLimited != flags[1] {
+			out, err := f.service.search(context.Background(), r.WorkspaceID, r.RelativePath, r.Pattern)
+			if err != nil || out == nil || out.matches == nil || len(out.matches) != size || out.resultLimited != flags[0] || out.scanLimited != flags[1] {
 				t.Fatalf("%+v %v", out, err)
 			}
 		}
@@ -329,8 +333,8 @@ func TestOwnerSearchSelectedFileAndSubtree(t *testing.T) {
 			out.Matches[0].Path = tc.path
 			return out, err
 		}
-		out, err := f.service.Search(context.Background(), r)
-		if err != nil || out == nil || out.RelativePath != tc.scope || out.Matches[0].Path != tc.path || n.calls != 1 {
+		out, err := f.service.search(context.Background(), r.WorkspaceID, r.RelativePath, r.Pattern)
+		if err != nil || out == nil || out.relativePath != tc.scope || out.matches[0].Path != tc.path || n.calls != 1 {
 			t.Fatalf("%+v %v", out, err)
 		}
 	}
@@ -367,7 +371,7 @@ func TestOwnerSearchCallbackProtocol(t *testing.T) {
 						return nil
 					}
 				})
-				out, err := f.service.Search(context.Background(), ownerSearchRequest())
+				out, err := f.service.search(context.Background(), "work", ".", "known")
 				code := "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"
 				if kind == "swallowed" {
 					code = "COMPUTER_APPROVAL_NOT_FOUND"
@@ -382,7 +386,7 @@ func TestOwnerSearchCallbackProtocol(t *testing.T) {
 	f, n := ownerSearchFixture()
 	var late func(*authority.Approval) error
 	f.service.current = currentFunc(func(_ context.Context, cb func(*authority.Approval) error) error { late = cb; return nil })
-	out, err := f.service.Search(context.Background(), ownerSearchRequest())
+	out, err := f.service.search(context.Background(), "work", ".", "known")
 	ownerSearchFailure(t, out, err, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE")
 	a := f.approval.Clone()
 	if late(&a) == nil || n.calls != 0 {
@@ -410,7 +414,7 @@ func TestOwnerSearchCancellationAndDependencies(t *testing.T) {
 				return err
 			}
 		}
-		out, err := f.service.Search(ctx, ownerSearchRequest())
+		out, err := f.service.search(ctx, "work", ".", "known")
 		ownerSearchFailure(t, out, err, "WORKSPACE_REQUEST_CANCELLED")
 		if phase == 0 && n.calls != 0 {
 			t.Fatal("cancelled dispatch")
@@ -418,13 +422,13 @@ func TestOwnerSearchCancellationAndDependencies(t *testing.T) {
 		cancel()
 	}
 	f, n := ownerSearchFixture()
-	out, err := f.service.Search(nil, ownerSearchRequest())
+	out, err := f.service.search(nil, "work", ".", "known")
 	ownerSearchFailure(t, out, err, "WORKSPACE_REQUEST_CANCELLED")
 	if n.calls != 0 {
 		t.Fatal("nil context dispatch")
 	}
 	for _, s := range []*Service{nil, New(nil, n, f.clock), New(f.service.current, nil, f.clock), New(f.service.current, n, nil)} {
-		out, err := s.Search(context.Background(), ownerSearchRequest())
+		out, err := s.search(context.Background(), "work", ".", "known")
 		ownerSearchFailure(t, out, err, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE")
 	}
 }

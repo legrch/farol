@@ -22,7 +22,7 @@ func TestSessionInspectsOverTheRouteOfTheSlot(t *testing.T) {
 	refused := errors.New("boundary")
 	session := Session[store.Workspace]{Route: func(w store.Workspace) (store.Workspace, port.Clock) { return w, s.clock },
 		Refusal: func(error) error { return refused }}
-	in := verifyQuery(r, "work").VerificationInspection
+	in := verifyQuery(r, "work")
 	out, err := session.InspectVerification(context.Background(), native, boundLease{s.access.(capability.ExecutionAccessRepository)}, in)
 	if err != nil || out.WorkspaceID != "work" || out.CallID != r.CallID {
 		t.Fatal("inspection", out, err)

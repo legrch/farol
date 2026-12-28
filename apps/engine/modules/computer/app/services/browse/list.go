@@ -35,16 +35,10 @@ func (s *Service) List(ctx context.Context, query ListQuery) (*ListResult, error
 	return s.directory(ctx, query, false)
 }
 
-// InspectQuery checks one approved directory; it changes no state.
-type InspectQuery ListQuery
-
-// InspectResult is the checked directory; it carries no entries.
-type InspectResult ListResult
-
-// Inspect returns physical directory access, without collecting child entries.
-func (s *Service) Inspect(ctx context.Context, query InspectQuery) (*InspectResult, error) {
-	result, err := s.directory(ctx, ListQuery(query), true)
-	return (*InspectResult)(result), err
+// inspect checks one approved directory and returns its physical access,
+// without collecting child entries; it changes no state.
+func (s *Service) inspect(ctx context.Context, workspaceID, relativePath string) (*ListResult, error) {
+	return s.directory(ctx, ListQuery{WorkspaceID: workspaceID, RelativePath: relativePath}, true)
 }
 
 func (s *Service) directory(ctx context.Context, query ListQuery, inspectOnly bool) (*ListResult, error) {

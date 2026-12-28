@@ -26,9 +26,9 @@ func (s Session[A]) InspectVerification(ctx context.Context, attachment A, lease
 	if err != nil {
 		return nil, err
 	}
-	out, err := service.Verify(ctx, VerifyQuery{VerificationInspection: in})
+	out, err := service.verify(ctx, in)
 	if err != nil {
 		return nil, s.Refusal(err)
 	}
-	return &out.VerificationInspected, nil
+	return out, nil
 }

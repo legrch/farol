@@ -31,18 +31,18 @@ func (b browser) id(asked string) string {
 	return asked
 }
 
-func (b browser) Inspect(_ context.Context, q InspectQuery) (*InspectResult, error) {
-	return &InspectResult{WorkspaceID: b.id(q.WorkspaceID), RelativePath: q.RelativePath, Root: at, WritableByOthers: true}, b.err
+func (b browser) inspect(_ context.Context, workspaceID, relativePath string) (*ListResult, error) {
+	return &ListResult{WorkspaceID: b.id(workspaceID), RelativePath: relativePath, Root: at, WritableByOthers: true}, b.err
 }
 func (b browser) List(_ context.Context, q ListQuery) (*ListResult, error) {
 	return &ListResult{WorkspaceID: b.id(q.WorkspaceID), RelativePath: q.RelativePath, Root: at, Entries: []string{"a"}}, b.err
 }
-func (b browser) Search(_ context.Context, q SearchQuery) (*SearchResult, error) {
-	return &SearchResult{WorkspaceID: b.id(q.WorkspaceID), RelativePath: q.RelativePath, Pattern: q.Pattern, Root: at,
-		Matches: make([]SearchMatch, b.matches)}, b.err
+func (b browser) search(_ context.Context, workspaceID, relativePath, pattern string) (*hits, error) {
+	return &hits{workspaceID: b.id(workspaceID), relativePath: relativePath, pattern: pattern, root: at,
+		matches: make([]SearchMatch, b.matches)}, b.err
 }
-func (b browser) Snapshot(_ context.Context, q SnapshotQuery) (*SnapshotResult, error) {
-	return &SnapshotResult{WorkspaceID: b.id(q.WorkspaceID), RelativePath: q.RelativePath, Root: at, Bytes: b.bytes}, b.err
+func (b browser) snapshot(_ context.Context, workspaceID, relativePath string) (*content, error) {
+	return &content{workspaceID: b.id(workspaceID), relativePath: relativePath, root: at, bytes: b.bytes}, b.err
 }
 
 // published is a publication that answers every look, renewal and lease, or

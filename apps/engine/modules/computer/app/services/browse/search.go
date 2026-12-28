@@ -13,35 +13,36 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
-// SearchQuery searches one approved scope; it changes no state.
-type SearchQuery struct{ WorkspaceID, RelativePath, Pattern string }
 type SearchMatch struct {
 	Path      string
 	Line      uint64
 	Text      string
 	Truncated bool
 }
-type SearchResult struct {
-	WorkspaceID, RelativePath, Pattern string
-	Root                               port.Root
-	Matches                            []SearchMatch
-	ResultLimited, ScanLimited         bool
+
+// hits are the bounded matches of one search.
+type hits struct {
+	workspaceID, relativePath, pattern string
+	root                               port.Root
+	matches                            []SearchMatch
+	resultLimited, scanLimited         bool
 }
 
-// Search uses the same current owner publication and fixed Settings lease as
-// List. It grants no Task/Turn authority and invokes only the selected native
-// Search, with no interpreter or alternate producer fallback.
-func (s *Service) Search(ctx context.Context, query SearchQuery) (*SearchResult, error) {
+// search searches one approved scope; it changes no state. It uses the same
+// current owner publication and fixed Settings lease as List. It grants no
+// Task/Turn authority and invokes only the selected native Search, with no
+// interpreter or alternate producer fallback.
+func (s *Service) search(ctx context.Context, workspaceID, relativePath, pattern string) (*hits, error) {
 	if s == nil || s.current == nil || s.native == nil || s.clock == nil {
 		return nil, unavailable()
 	}
 	if err := active(ctx, s.clock.Now()); err != nil {
 		return nil, err
 	}
-	if !identifier(query.WorkspaceID) || !relative(query.RelativePath) {
+	if !identifier(workspaceID) || !relative(relativePath) {
 		return nil, authority.Fail("COMPUTER_INVALID_REQUEST", "contract")
 	}
-	if !searchPattern(query.Pattern) {
+	if !searchPattern(pattern) {
 		return nil, authority.Fail("WORKSPACE_INVALID_REQUEST", "contract")
 	}
 	var initial authority.Approval
@@ -53,12 +54,12 @@ func (s *Service) Search(ctx context.Context, query SearchQuery) (*SearchResult,
 		if err := active(ctx, now); err != nil {
 			return err
 		}
-		w, found := authority.FindApproved(a, query.WorkspaceID)
+		w, found := authority.FindApproved(a, workspaceID)
 		if !found {
 			return authority.Fail("AUTHORITY_PATH_DENIED", "computer-approval")
 		}
-		target = join(w.Root, query.RelativePath)
-		if err := authority.AuthorizeOwnerSearch(a, query.WorkspaceID, target, now); err != nil {
+		target = join(w.Root, relativePath)
+		if err := authority.AuthorizeOwnerSearch(a, workspaceID, target, now); err != nil {
 			return err
 		}
 		initial = a.Clone()
@@ -84,7 +85,7 @@ func (s *Service) Search(ctx context.Context, query SearchQuery) (*SearchResult,
 	if err := liveLease(ctx, s.clock.Now(), deadline); err != nil {
 		return nil, err
 	}
-	nativeRequest := store.SearchRequest{Workspace: descriptor, RelativePath: query.RelativePath, Pattern: query.Pattern}
+	nativeRequest := store.SearchRequest{Workspace: descriptor, RelativePath: relativePath, Pattern: pattern}
 	nativeRequest.Workspace.DeniedPaths = slices.Clone(descriptor.DeniedPaths)
 	checked, err := s.native.Search(ctx, nativeRequest)
 	if err != nil {
@@ -98,18 +99,18 @@ func (s *Service) Search(ctx context.Context, query SearchQuery) (*SearchResult,
 	binding := *checked.Binding
 	matches := append([]store.SearchMatch{}, checked.Matches...)
 	resultLimited, scanLimited := checked.ResultLimited, checked.ScanLimited
-	if binding.RelativePath != query.RelativePath || binding.Root != descriptor.Root || binding.ApprovedRoot != descriptor.ApprovedRoot {
+	if binding.RelativePath != relativePath || binding.Root != descriptor.Root || binding.ApprovedRoot != descriptor.ApprovedRoot {
 		return nil, authority.Fail("WORKSPACE_ROOT_CHANGED", "native-workspace")
 	}
 	for _, match := range matches {
-		if !searchMatch(match, query.RelativePath) {
+		if !searchMatch(match, relativePath) {
 			return nil, malformed()
 		}
-		if err := authority.AuthorizeOwnerSearch(initial, query.WorkspaceID, join(descriptor.Root, match.Path), s.clock.Now()); err != nil {
+		if err := authority.AuthorizeOwnerSearch(initial, workspaceID, join(descriptor.Root, match.Path), s.clock.Now()); err != nil {
 			return nil, err
 		}
 	}
-	var result *SearchResult
+	var result *hits
 	err = s.withCurrent(ctx, func(current authority.Approval) error {
 		now := s.clock.Now()
 		if err := liveLease(ctx, now, deadline); err != nil {
@@ -118,15 +119,15 @@ func (s *Service) Search(ctx context.Context, query SearchQuery) (*SearchResult,
 		if !authority.SameApprovalPolicy(initial, current) {
 			return authority.Fail("AUTHORITY_COMPUTER_MISMATCH", "computer-approval")
 		}
-		if err := authority.AuthorizeOwnerSearch(current, query.WorkspaceID, target, now); err != nil {
+		if err := authority.AuthorizeOwnerSearch(current, workspaceID, target, now); err != nil {
 			return err
 		}
 		out := make([]SearchMatch, len(matches))
 		for i, match := range matches {
 			out[i] = SearchMatch{Path: match.Path, Line: match.Line, Text: match.Text, Truncated: match.Truncated}
 		}
-		result = &SearchResult{WorkspaceID: query.WorkspaceID, RelativePath: query.RelativePath, Pattern: query.Pattern,
-			Root: witnessedRoot(binding), Matches: out, ResultLimited: resultLimited, ScanLimited: scanLimited}
+		result = &hits{workspaceID: workspaceID, relativePath: relativePath, pattern: pattern,
+			root: witnessedRoot(binding), matches: out, resultLimited: resultLimited, scanLimited: scanLimited}
 		return nil
 	})
 	if err != nil {

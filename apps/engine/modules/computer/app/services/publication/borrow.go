@@ -71,13 +71,9 @@ func (b Borrowed) Withdrawing() bool {
 	return err != nil || out.Withdrawing
 }
 
-// Admission is Service.Admission.
+// Admission is Service.admission.
 func (b Borrowed) Admission(fence uint64, current peer.CurrentTaskAdmission) peer.CurrentTaskAdmission {
-	out, err := b.s.Admission(context.Background(), AdmissionQuery{Fence: fence, Current: current})
-	if err != nil {
-		return nil
-	}
-	return out.Admission
+	return b.s.admission(fence, current)
 }
 
 // Commit is Service.Commit.

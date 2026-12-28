@@ -11,27 +11,27 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
-func verifyQuery(r CatalogueQuery, workspaceID string) VerifyQuery {
-	return VerifyQuery{capability.VerificationInspection{Execution: connector.Execution{OwnerID: r.OwnerID, SessionID: r.SessionID, TaskID: r.TaskID,
+func verifyQuery(r CatalogueQuery, workspaceID string) capability.VerificationInspection {
+	return capability.VerificationInspection{Execution: connector.Execution{OwnerID: r.OwnerID, SessionID: r.SessionID, TaskID: r.TaskID,
 		TaskEpoch: strconv.FormatUint(r.TaskEpoch, 10), ParticipantID: r.ParticipantID, TurnID: r.TurnID, Generation: strconv.FormatUint(r.Generation, 10)}, WorkspaceID: workspaceID, CallID: r.CallID,
-		Catalogue: workspaceID == ""}}
+		Catalogue: workspaceID == ""}
 }
 
 // A workspace verification inspects that workspace's root once and lists
 // nothing else; a catalogue verification needs an explicitly empty catalogue.
 func TestVerifyInspectsTheWorkspaceOrTheEmptyCatalogue(t *testing.T) {
 	s, p, _, n, _, r := discoveryFixture(t)
-	out, err := s.Verify(context.Background(), verifyQuery(r, "work"))
+	out, err := s.verify(context.Background(), verifyQuery(r, "work"))
 	if err != nil || out == nil || out.WorkspaceID != "work" || out.CallID != r.CallID || len(n.lists) != 1 || n.lists[0] != "work:." || len(n.reads) != 0 {
 		t.Fatal("workspace verification", out, err, n.lists)
 	}
-	out, err = s.Verify(context.Background(), verifyQuery(r, ""))
+	out, err = s.verify(context.Background(), verifyQuery(r, ""))
 	if out != nil || err == nil {
 		t.Fatal("a catalogue with a workspace proved emptiness", out, err)
 	}
 	expectFailure(t, err, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store")
 	p.p.Grant.Workspaces, n.lists = nil, nil
-	out, err = s.Verify(context.Background(), verifyQuery(r, ""))
+	out, err = s.verify(context.Background(), verifyQuery(r, ""))
 	if err != nil || out == nil || out.WorkspaceID != "" || out.CallID != r.CallID || len(n.lists) != 0 {
 		t.Fatal("empty catalogue verification", out, err, n.lists)
 	}
@@ -44,7 +44,7 @@ func TestVerifyKeepsTheInspectionFailure(t *testing.T) {
 	n.list = func(store.ListRequest) (*store.ListResponse, error) {
 		return nil, authority.Fail("WORKSPACE_RACE_DETECTED", "native-workspace")
 	}
-	out, err := s.Verify(context.Background(), verifyQuery(r, "work"))
+	out, err := s.verify(context.Background(), verifyQuery(r, "work"))
 	if out != nil {
 		t.Fatal("failed inspection proved", out)
 	}
@@ -59,7 +59,7 @@ func TestVerifyKeepsTheInspectionFailure(t *testing.T) {
 		for _, workspaceID := range []string{"work", ""} {
 			query := verifyQuery(r, workspaceID)
 			crossed(&query.Execution)
-			out, err = s.Verify(context.Background(), query)
+			out, err = s.verify(context.Background(), query)
 			if out != nil || len(n.lists) != 0 {
 				t.Fatal(name, "passed", out, n.lists)
 			}

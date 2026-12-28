@@ -765,22 +765,7 @@
     {
       "code": "GO_PORT_VALUE",
       "file": "apps/engine/modules/computer/app/services/browse/list.go",
-      "detail": "InspectResult publishes port.Root: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/browse/list.go",
       "detail": "ListResult publishes port.Root: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/browse/search.go",
-      "detail": "SearchResult publishes port.Root: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/browse/snapshot.go",
-      "detail": "SnapshotResult publishes port.Root: keep facts in domain and live objects in the constructor"
     },
     {
       "code": "GO_PORT_VALUE",
@@ -949,23 +934,8 @@
     },
     {
       "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/publication/activation.go",
-      "detail": "AdmissionQuery publishes peer.CurrentTaskAdmission: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/publication/activation.go",
-      "detail": "AdmissionResult publishes peer.CurrentTaskAdmission: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
       "file": "apps/engine/modules/computer/app/services/publication/renewal.go",
       "detail": "AttachRenewalCommand publishes peer.CurrentTaskAdmission: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/publication/renewal.go",
-      "detail": "DetachRenewalCommand publishes peer.CurrentTaskAdmission: keep facts in domain and live objects in the constructor"
     },
     {
       "code": "GO_PORT_VALUE",
@@ -1326,11 +1296,6 @@
       "code": "GO_PORT_VALUE",
       "file": "apps/engine/modules/computer/app/services/tunnel/service.go",
       "detail": "JudgedCommand publishes capability.TunnelJudge: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/workspace/verify.go",
-      "detail": "VerifyQuery publishes capability.VerificationInspection: keep facts in domain and live objects in the constructor"
     },
     {
       "code": "GO_PORT_VALUE",

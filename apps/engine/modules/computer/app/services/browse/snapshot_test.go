@@ -59,8 +59,12 @@ func newSnapshotFixture() *snapshotFixture {
 	})
 	return f
 }
-func snapshotRequest() SnapshotQuery {
-	return SnapshotQuery{WorkspaceID: "work", RelativePath: "selected/file.txt"}
+
+// snapshotAsk is what one snapshot is asked with.
+type snapshotAsk struct{ WorkspaceID, RelativePath string }
+
+func snapshotRequest() snapshotAsk {
+	return snapshotAsk{WorkspaceID: "work", RelativePath: "selected/file.txt"}
 }
 func snapshotOutput(text string, bom bool) *store.ReadResponse {
 	raw := text
@@ -70,7 +74,7 @@ func snapshotOutput(text string, bom bool) *store.ReadResponse {
 	digest := sha256.Sum256([]byte(raw))
 	return &store.ReadResponse{Text: text, Bytes: uint64(len(raw)), SHA256: hex.EncodeToString(digest[:])}
 }
-func snapshotFailure(t *testing.T, out *SnapshotResult, err error, code string) {
+func snapshotFailure(t *testing.T, out *content, err error, code string) {
 	t.Helper()
 	var f *authority.Failure
 	if out != nil || !errors.As(err, &f) || f == nil || f.Code != code || f.Retry != "never" {
@@ -104,8 +108,8 @@ func TestSnapshotFullReadMetadata(t *testing.T) {
 					}
 					return err
 				}
-				out, err := f.service.Snapshot(context.Background(), snapshotRequest())
-				if err != nil || out == nil || out.WorkspaceID != "work" || out.RelativePath != snapshotRequest().RelativePath || out.Root != (port.Root{Path: "/work", Device: "12", Inode: "34"}) || out.Bytes != wantBytes || out.SHA256 != wantHash {
+				out, err := f.service.snapshot(context.Background(), snapshotRequest().WorkspaceID, snapshotRequest().RelativePath)
+				if err != nil || out == nil || out.workspaceID != "work" || out.relativePath != snapshotRequest().RelativePath || out.root != (port.Root{Path: "/work", Device: "12", Inode: "34"}) || out.bytes != wantBytes || out.sha256 != wantHash {
 					t.Fatalf("%+v %v", out, err)
 				}
 				if f.reader.calls != 1 || f.currentCalls != 2 || !reflect.DeepEqual(f.approval, before) {
@@ -125,8 +129,8 @@ func TestSnapshotPreservesNativeDigest(t *testing.T) {
 	// An opaque digest fixture proves delegation, not physical hash validity.
 	output.SHA256 = strings.Repeat("ab", 32)
 	f.reader.read = func(context.Context, store.ReadRequest) (*store.ReadResponse, error) { return output, nil }
-	out, err := f.service.Snapshot(context.Background(), snapshotRequest())
-	if err != nil || out == nil || out.SHA256 != output.SHA256 {
+	out, err := f.service.snapshot(context.Background(), snapshotRequest().WorkspaceID, snapshotRequest().RelativePath)
+	if err != nil || out == nil || out.sha256 != output.SHA256 {
 		t.Fatalf("native digest replaced: %+v %v", out, err)
 	}
 }
@@ -135,7 +139,7 @@ func TestSnapshotAdmissionRefusals(t *testing.T) {
 	cases := []struct {
 		name, code string
 		change     func(*snapshotFixture)
-		req        SnapshotQuery
+		req        snapshotAsk
 	}{
 		{"list only", "AUTHORITY_CAPABILITY_DENIED", func(f *snapshotFixture) { f.approval.Capabilities = []authority.Capability{authority.List} }, snapshotRequest()},
 		{"no caps", "AUTHORITY_CAPABILITY_DENIED", func(f *snapshotFixture) { f.approval.Capabilities = nil }, snapshotRequest()},
@@ -148,13 +152,13 @@ func TestSnapshotAdmissionRefusals(t *testing.T) {
 		{"root excluded", "AUTHORITY_PATH_DENIED", func(f *snapshotFixture) {
 			f.approval.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/work"}}
 		}, snapshotRequest()},
-		{"unknown workspace", "AUTHORITY_PATH_DENIED", nil, SnapshotQuery{WorkspaceID: "other", RelativePath: "file.txt"}},
-		{"directory root", "COMPUTER_INVALID_REQUEST", nil, SnapshotQuery{WorkspaceID: "work", RelativePath: "."}},
-		{"empty", "COMPUTER_INVALID_REQUEST", nil, SnapshotQuery{WorkspaceID: "work"}},
-		{"absolute", "COMPUTER_INVALID_REQUEST", nil, SnapshotQuery{WorkspaceID: "work", RelativePath: "/work/file"}},
-		{"traversal", "COMPUTER_INVALID_REQUEST", nil, SnapshotQuery{WorkspaceID: "work", RelativePath: "../secret"}},
-		{"invalid utf8", "COMPUTER_INVALID_REQUEST", nil, SnapshotQuery{WorkspaceID: "work", RelativePath: "\xff"}},
-		{"long component", "COMPUTER_INVALID_REQUEST", nil, SnapshotQuery{WorkspaceID: "work", RelativePath: strings.Repeat("x", 256)}},
+		{"unknown workspace", "AUTHORITY_PATH_DENIED", nil, snapshotAsk{WorkspaceID: "other", RelativePath: "file.txt"}},
+		{"directory root", "COMPUTER_INVALID_REQUEST", nil, snapshotAsk{WorkspaceID: "work", RelativePath: "."}},
+		{"empty", "COMPUTER_INVALID_REQUEST", nil, snapshotAsk{WorkspaceID: "work"}},
+		{"absolute", "COMPUTER_INVALID_REQUEST", nil, snapshotAsk{WorkspaceID: "work", RelativePath: "/work/file"}},
+		{"traversal", "COMPUTER_INVALID_REQUEST", nil, snapshotAsk{WorkspaceID: "work", RelativePath: "../secret"}},
+		{"invalid utf8", "COMPUTER_INVALID_REQUEST", nil, snapshotAsk{WorkspaceID: "work", RelativePath: "\xff"}},
+		{"long component", "COMPUTER_INVALID_REQUEST", nil, snapshotAsk{WorkspaceID: "work", RelativePath: strings.Repeat("x", 256)}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -162,7 +166,7 @@ func TestSnapshotAdmissionRefusals(t *testing.T) {
 			if tc.change != nil {
 				tc.change(f)
 			}
-			out, err := f.service.Snapshot(context.Background(), tc.req)
+			out, err := f.service.snapshot(context.Background(), tc.req.WorkspaceID, tc.req.RelativePath)
 			snapshotFailure(t, out, err, tc.code)
 			if f.reader.calls != 0 {
 				t.Fatal("read after refusal")
@@ -199,7 +203,7 @@ func TestSnapshotFinalPolicyChanges(t *testing.T) {
 				tc.change(f)
 				return out, err
 			}
-			out, err := f.service.Snapshot(context.Background(), snapshotRequest())
+			out, err := f.service.snapshot(context.Background(), snapshotRequest().WorkspaceID, snapshotRequest().RelativePath)
 			snapshotFailure(t, out, err, "AUTHORITY_COMPUTER_MISMATCH")
 			if f.reader.calls != 1 || f.currentCalls != 2 {
 				t.Fatal("wrong calls")
@@ -218,7 +222,7 @@ func TestSnapshotFinalPolicyChanges(t *testing.T) {
 				a := f.approval.Clone()
 				return cb(&a)
 			})
-			out, err := f.service.Snapshot(context.Background(), snapshotRequest())
+			out, err := f.service.snapshot(context.Background(), snapshotRequest().WorkspaceID, snapshotRequest().RelativePath)
 			snapshotFailure(t, out, err, "COMPUTER_APPROVAL_NOT_FOUND")
 			if f.reader.calls != phase-1 {
 				t.Fatal("unexpected reads")
@@ -274,7 +278,7 @@ func TestSnapshotFixedLease(t *testing.T) {
 					return out, err
 				}
 			}
-			out, err := f.service.Snapshot(ctx, snapshotRequest())
+			out, err := f.service.snapshot(ctx, snapshotRequest().WorkspaceID, snapshotRequest().RelativePath)
 			snapshotFailure(t, out, err, "AUTHORITY_EXPIRED")
 			want := 1
 			if phase == "before read" {
@@ -294,7 +298,7 @@ func TestSnapshotFixedLease(t *testing.T) {
 			f.approval.ExpiresAt = f.approval.ExpiresAt.Add(time.Hour)
 			return out, err
 		}
-		out, err := f.service.Snapshot(context.Background(), snapshotRequest())
+		out, err := f.service.snapshot(context.Background(), snapshotRequest().WorkspaceID, snapshotRequest().RelativePath)
 		if err != nil || out == nil {
 			t.Fatalf("%+v %v", out, err)
 		}
@@ -326,7 +330,7 @@ func TestSnapshotMalformedOutput(t *testing.T) {
 			r := snapshotOutput("hello", false)
 			tc.change(r)
 			f.reader.read = func(context.Context, store.ReadRequest) (*store.ReadResponse, error) { return r, nil }
-			out, err := f.service.Snapshot(context.Background(), snapshotRequest())
+			out, err := f.service.snapshot(context.Background(), snapshotRequest().WorkspaceID, snapshotRequest().RelativePath)
 			snapshotFailure(t, out, err, "WORKSPACE_HELPER_FAILED")
 			if f.reader.calls != 1 || f.currentCalls != 1 {
 				t.Fatal("retry or disclosure of malformed read")
@@ -336,7 +340,7 @@ func TestSnapshotMalformedOutput(t *testing.T) {
 	t.Run("nil", func(t *testing.T) {
 		f := newSnapshotFixture()
 		f.reader.read = func(context.Context, store.ReadRequest) (*store.ReadResponse, error) { return nil, nil }
-		out, err := f.service.Snapshot(context.Background(), snapshotRequest())
+		out, err := f.service.snapshot(context.Background(), snapshotRequest().WorkspaceID, snapshotRequest().RelativePath)
 		snapshotFailure(t, out, err, "WORKSPACE_HELPER_FAILED")
 	})
 }
@@ -381,7 +385,7 @@ func TestSnapshotCallbackProtocol(t *testing.T) {
 						return nil
 					}
 				})
-				out, err := f.service.Snapshot(context.Background(), snapshotRequest())
+				out, err := f.service.snapshot(context.Background(), snapshotRequest().WorkspaceID, snapshotRequest().RelativePath)
 				code := "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"
 				if kind == "swallowed error" {
 					code = "COMPUTER_APPROVAL_NOT_FOUND"
@@ -405,7 +409,7 @@ func TestSnapshotCallbackProtocol(t *testing.T) {
 		f := newSnapshotFixture()
 		f.approval.Capabilities = nil
 		f.afterCurrent = func(int, *authority.Approval, error) error { return nil }
-		out, err := f.service.Snapshot(context.Background(), snapshotRequest())
+		out, err := f.service.snapshot(context.Background(), snapshotRequest().WorkspaceID, snapshotRequest().RelativePath)
 		snapshotFailure(t, out, err, "AUTHORITY_CAPABILITY_DENIED")
 		if f.reader.calls != 0 {
 			t.Fatal("refusal read")
@@ -434,7 +438,7 @@ func TestSnapshotNativeErrorsSanitized(t *testing.T) {
 			f.reader.read = func(context.Context, store.ReadRequest) (*store.ReadResponse, error) {
 				return snapshotOutput("private", false), tc.err
 			}
-			out, err := f.service.Snapshot(context.Background(), snapshotRequest())
+			out, err := f.service.snapshot(context.Background(), snapshotRequest().WorkspaceID, snapshotRequest().RelativePath)
 			snapshotFailure(t, out, err, tc.code)
 			var classified *authority.Failure
 			_ = errors.As(err, &classified)
@@ -467,7 +471,7 @@ func TestSnapshotCancellationAndDependencies(t *testing.T) {
 					return err
 				}
 			}
-			out, err := f.service.Snapshot(ctx, snapshotRequest())
+			out, err := f.service.snapshot(ctx, snapshotRequest().WorkspaceID, snapshotRequest().RelativePath)
 			snapshotFailure(t, out, err, "WORKSPACE_REQUEST_CANCELLED")
 			want := 1
 			if phase == "before" {
@@ -479,7 +483,7 @@ func TestSnapshotCancellationAndDependencies(t *testing.T) {
 		})
 	}
 	f := newSnapshotFixture()
-	out, err := f.service.Snapshot(nil, snapshotRequest())
+	out, err := f.service.snapshot(nil, snapshotRequest().WorkspaceID, snapshotRequest().RelativePath)
 	snapshotFailure(t, out, err, "WORKSPACE_REQUEST_CANCELLED")
 	if f.reader.calls != 0 {
 		t.Fatal("nil context dispatch")
@@ -497,7 +501,7 @@ func TestSnapshotCancellationAndDependencies(t *testing.T) {
 			case "clock":
 				f.service.clock = nil
 			}
-			out, err := f.service.Snapshot(context.Background(), snapshotRequest())
+			out, err := f.service.snapshot(context.Background(), snapshotRequest().WorkspaceID, snapshotRequest().RelativePath)
 			snapshotFailure(t, out, err, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE")
 			if f.reader.calls != 0 {
 				t.Fatal("missing dependency dispatch")

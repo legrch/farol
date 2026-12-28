@@ -70,7 +70,7 @@ func (s Session[A]) DetachRenewal(attachment A) {
 	var none A
 	if attachment != none {
 		held := s.Slot(attachment)
-		_, _ = s.Publications.DetachRenewal(context.Background(), DetachRenewalCommand{Attached: func() *Renewal { return held.Renewal }})
+		_ = s.Publications.detachRenewal(func() *Renewal { return held.Renewal })
 	}
 }
 
