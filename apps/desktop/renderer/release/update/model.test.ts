@@ -11,6 +11,8 @@ import {
   panelTitle,
   recoveryDismiss,
   recoverySentence,
+  checkResultSentence,
+  preferenceNotice,
 } from "./model";
 
 const offered = { version: "1.0.0", deferred: false, offer: "owner.1" };
@@ -147,5 +149,40 @@ describe("the model", () => {
       );
       expect(recoveryDismiss(view)).toBe("Done");
     }
+  });
+});
+
+describe("the words of the General page", () => {
+  const snapshot = (status: string, intent?: string) =>
+    ({
+      update: { phase: "idle", automaticUpdatePreference: { status } },
+      intents: intent
+        ? { "update-automatic-downloads": { state: intent } }
+        : {},
+    }) as unknown as Parameters<typeof preferenceNotice>[0];
+  it.each([
+    ["confirmed", undefined, null],
+    ["unknown", undefined, [true, "could not be confirmed"]],
+    ["confirmed", "unknown", [true, "could not be confirmed"]],
+    ["unavailable", undefined, [false, "is unavailable in this session"]],
+    ["confirmed", "refused", [true, "could not be saved"]],
+  ] as const)(
+    "tells a %s preference with a %s write",
+    (status, intent, expected) => {
+      const notice = preferenceNotice(snapshot(status, intent));
+      if (!expected) return expect(notice).toBeNull();
+      expect(notice?.status).toBe(expected[0]);
+      expect(notice?.text).toContain(expected[1]);
+    },
+  );
+  it("says what became of a check", () => {
+    const idle = { phase: "idle" } as Parameters<typeof checkResultSentence>[1];
+    expect(checkResultSentence("applied", idle)).toBe(
+      "Update check completed.",
+    );
+    expect(checkResultSentence("unknown", idle)).toContain("Do not repeat it.");
+    expect(checkResultSentence("refused", idle)).toBe(
+      "The update check could not be completed.",
+    );
   });
 });

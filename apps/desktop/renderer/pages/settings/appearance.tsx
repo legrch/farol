@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { Group, type PageProps } from "./page";
+import { Group, type PageProps } from "../../page";
 
 export function AppearancePage({ snapshot, facade }: PageProps) {
   const appearance = snapshot.appearance;

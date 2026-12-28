@@ -1,14 +1,15 @@
 import { useState } from "react";
-import { setupChecklist } from "./pages/setup/checklist";
+import { setupChecklist } from "../setup/checklist";
 import {
   automaticUpdateAvailable,
   automaticUpdateEnabled,
+  checkResultSentence,
+  preferenceNotice,
   updateCheckAllowed,
   updateCommandState,
-} from "./release/update/model";
-import { updateResultMessage } from "../../../src/ui/update-block-message";
-import type { WindowSnapshot } from "../../../src/ui/renderer/contract";
-import { Group, Command, type Actions, type PageProps } from "./page";
+} from "../../release/update/model";
+import { Group, Command, type Actions, type PageProps } from "../../page";
+import { codexNotice } from "./codex";
 
 // Also shown where the settings were never read and no page can stand.
 export function SupportGroup({ actions }: { actions: Actions }) {
@@ -25,49 +26,12 @@ export function SupportGroup({ actions }: { actions: Actions }) {
   );
 }
 
-// A handoff inspector that could not prove the schema of a version. Its other
-// codes are of one check that did not finish and say nothing of the version.
-const unproven = new Set([
-  "CODEX_HOST_HANDOFF_UNAVAILABLE",
-  "CODEX_HOST_SCHEMA_UNSAFE",
-  "CODEX_HOST_SCHEMA_INVALID",
-]);
-
-/** What the owner is told about the selected Codex, when there is something. */
-function codexNotice({ nativeHosts, setup }: PageProps["settings"]) {
-  const host = nativeHosts.codex;
-  const handoff = host?.taskSource?.evidence.handoff;
-  return host && handoff?.status === "unavailable" && unproven.has(handoff.code)
-    ? `This Codex version (${host.version}) is not supported yet.`
-    : setup.hosts.unavailable;
-}
-
-// The reason the check gave, as the update sheet says it.
-function refusedCheck(update: WindowSnapshot["update"]) {
-  return update.phase === "failed"
-    ? updateResultMessage(
-        "failed",
-        update.recoveryRequired,
-        update.code,
-        update.retryAt,
-      )
-    : update.phase === "unavailable"
-      ? updateResultMessage("unavailable", false, update.code)
-      : "The update check could not be completed.";
-}
-
 export function General({ snapshot, settings, facade, actions }: PageProps) {
   const codex = codexNotice(settings);
   const [checking, setChecking] = useState(false);
   const [updateMessage, setUpdateMessage] = useState("");
   const checklist = setupChecklist(snapshot);
-  const preference = snapshot.update.automaticUpdatePreference;
-  const updateIntent = snapshot.intents["update-automatic-downloads"];
-  const quitIntent = snapshot.intents["update-install-on-quit"];
-  const preferenceUnknown =
-    preference?.status === "unknown" ||
-    updateIntent?.state === "unknown" ||
-    quitIntent?.state === "unknown";
+  const notice = preferenceNotice(snapshot);
   return (
     <>
       <h2>General</h2>
@@ -112,20 +76,14 @@ export function General({ snapshot, settings, facade, actions }: PageProps) {
               }}
             />
           </label>
-          {preferenceUnknown ? (
-            <p className="description" role="status">
-              The update preference could not be confirmed. Wait for its saved
-              result before changing it again.
+          {notice && (
+            <p
+              className="description"
+              role={notice.status ? "status" : undefined}
+            >
+              {notice.text}
             </p>
-          ) : preference?.status !== "confirmed" ? (
-            <p className="description">
-              The update preference is unavailable in this session.
-            </p>
-          ) : updateIntent?.state === "refused" ? (
-            <p className="description" role="status">
-              The update preference could not be saved.
-            </p>
-          ) : null}
+          )}
           <div className="setting-row">
             <span>Version</span>
             <span>
@@ -151,11 +109,10 @@ export function General({ snapshot, settings, facade, actions }: PageProps) {
                 try {
                   const result = await facade.update("check");
                   setUpdateMessage(
-                    result.state === "applied"
-                      ? "Update check completed."
-                      : result.state === "unknown"
-                        ? "The update check could not be confirmed. Do not repeat it."
-                        : refusedCheck(facade.getSnapshot().update),
+                    checkResultSentence(
+                      result.state,
+                      facade.getSnapshot().update,
+                    ),
                   );
                 } finally {
                   setChecking(false);

@@ -632,7 +632,7 @@ async function attest(selected) {
       "apps/desktop/configuration/folder.ts",
       "apps/desktop/configuration/product.ts",
       "src/apps/desktop/settings/rules.ts",
-      "src/ui/renderer/settings.tsx",
+      "apps/desktop/renderer/command/run.ts",
       "src/ui/renderer/controller.ts",
       "src/ui/renderer/connection/clock.ts",
       "src/ui/renderer/shell.tsx",
