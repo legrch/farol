@@ -76,6 +76,7 @@ type Call[Body any, Out proto.Message] struct {
 	Result func(Out) (any, error)
 	// Status names the outcome of an answer that is not a plain success: the
 	// answer goes with it. It is left out, or answers "", where the outcome is ok.
+	// Only a served call has an outcome: Ask returns the answer without it.
 	Status func(Out) (status, code string)
 }
 
@@ -94,7 +95,9 @@ func (c Call[Body, Out]) Admit(request envelope.Request) (*Body, error) {
 
 // Ask calls method once with an admitted body and returns its answer in the
 // shape of the wire. No error starts a second call. An error of the method comes
-// back as it is. A body may carry a secret: never log it or its bytes.
+// back as it is. It does not tell what Status names: whoever asks a call that has
+// one reads the outcome from the answer. A body may carry a secret: never log it
+// or its bytes.
 func (c Call[Body, Out]) Ask(ctx context.Context, method rpc.Method, body *Body) (json.RawMessage, error) {
 	_, data, err := c.ask(ctx, method, "", body)
 	return data, err
