@@ -180,6 +180,7 @@ export function list(
       const changed = journal.read(reply);
       if (changed) publish(changed);
     } catch {
+      if (closed()) return;
       const failed = journal.fail();
       if (failed) publish(failed);
     } finally {

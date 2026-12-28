@@ -218,6 +218,22 @@ it("reads one at a time, and nothing once the window is closed", async () => {
   expect(publish).not.toHaveBeenCalled();
 });
 
+it("says nothing of a read that fails once the window is closed", async () => {
+  let closed = false;
+  let fail = (_: Error) => {};
+  const publish = vi.fn();
+  const read = list(
+    { operations: () => new Promise((_, reject) => (fail = reject)) },
+    () => closed,
+    publish,
+  );
+  const pending = read();
+  closed = true;
+  fail(new Error("gone"));
+  await pending;
+  expect(publish).not.toHaveBeenCalled();
+});
+
 it("says once that reads fail, and nothing where there is no log", async () => {
   const publish = vi.fn();
   const read = list(
