@@ -4,8 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   RendererFacade,
   WindowSnapshot,
-} from "../../../src/ui/renderer/contract";
-import { Update } from "./update";
+} from "../../../../../src/ui/renderer/contract";
+import { Update } from "./sheet";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 

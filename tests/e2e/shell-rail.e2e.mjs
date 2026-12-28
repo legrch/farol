@@ -212,6 +212,7 @@ try {
           "apps/desktop/renderer/computer/folder/folder.css",
           "apps/desktop/renderer/computer/connection/connection.css",
           "apps/desktop/renderer/computer/check/check.css",
+          "apps/desktop/renderer/release/update/update.css",
         ].map((p) => fs.readFile(p, "utf8")),
       )
     ).join("\n"),

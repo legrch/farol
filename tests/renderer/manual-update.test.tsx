@@ -1,13 +1,13 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
-import { updateCheckAllowed } from "../../src/ui/renderer/update-eligibility";
+import { updateCheckAllowed } from "../../apps/desktop/renderer/release/update/model";
 import { WindowController } from "../../src/ui/renderer/controller";
-import { AutomaticUpdateChoice } from "../../src/ui/renderer/choice";
+import { AutomaticUpdateChoice } from "../../apps/desktop/renderer/release/update/choice";
 import {
   confirmedRestartAllowed,
   updateVersionLabel,
-} from "../../src/ui/renderer/update-eligibility";
+} from "../../apps/desktop/renderer/release/update/model";
 import type { InstalledUpdateView } from "../../src/modules/release/contract/installed";
 import type { Intent, WindowSnapshot } from "../../src/ui/renderer/contract";
 import { fixture } from "./fixture";

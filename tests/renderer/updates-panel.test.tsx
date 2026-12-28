@@ -3,10 +3,10 @@ import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import { WindowController } from "../../src/ui/renderer/controller";
 import {
-  projectUpdates,
   attachUpdatesOwner,
-  UpdatesWindow,
-} from "../../apps/desktop/renderer/updates/entry";
+  projectUpdates,
+} from "../../apps/desktop/renderer/release/update/owner";
+import { UpdatesWindow } from "../../apps/desktop/renderer/release/update/panel";
 import {
   isUpdatesDocument,
   type UpdatesAPI,

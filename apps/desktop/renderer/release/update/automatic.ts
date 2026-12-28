@@ -1,7 +1,7 @@
 // The choice to download and install updates by itself.
 import { InstalledUpdateViewSchema } from "../../../../../src/modules/release/contract/installed";
 import type { Intent } from "../../../../../src/ui/renderer/contract";
-import { automaticUpdateAvailable } from "../../../../../src/ui/renderer/update-eligibility";
+import { automaticUpdateAvailable } from "./model";
 import {
   dispatchUpdate,
   invokeTrackedUpdate,

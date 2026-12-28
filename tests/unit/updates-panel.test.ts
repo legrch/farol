@@ -620,7 +620,10 @@ describe("Updates panel native fixture (no Electron process or installed updater
 
 describe("updates panel layout", () => {
   const css = fs.readFileSync(
-    new URL("../../src/ui/renderer/shell.css", import.meta.url),
+    new URL(
+      "../../apps/desktop/renderer/release/update/update.css",
+      import.meta.url,
+    ),
     "utf8",
   );
   it("is compact, close to the About panel", () => {

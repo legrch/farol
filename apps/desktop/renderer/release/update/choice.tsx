@@ -1,9 +1,9 @@
 import { useId } from "react";
-import type { RendererFacade, WindowSnapshot } from "./contract";
-import {
-  automaticUpdateEnabled,
-  automaticUpdateAvailable,
-} from "./update-eligibility";
+import type {
+  RendererFacade,
+  WindowSnapshot,
+} from "../../../../../src/ui/renderer/contract";
+import { automaticUpdateEnabled, automaticUpdateAvailable } from "./model";
 
 export function AutomaticUpdateChoice({
   snapshot,

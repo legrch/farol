@@ -1,39 +1,25 @@
+// The update sheet inside the shell, and the read-only view of an unfinished
+// installation.
 import { useEffect, useLayoutEffect, useRef } from "react";
 import type {
   RendererFacade,
   WindowSnapshot,
-} from "../../../src/ui/renderer/contract";
-import { AutomaticUpdateChoice } from "../../../src/ui/renderer/choice";
-import { acknowledgeUpdateNotice } from "../../../src/ui/renderer/notice";
+} from "../../../../../src/ui/renderer/contract";
+import { unresolvedActions } from "../../actions";
+import { retainedSetupIntents } from "../../feedback";
+import { Overlay } from "../../overlay";
+import { AutomaticUpdateChoice } from "./choice";
 import {
-  confirmedRestartAllowed,
   installClearsHold,
-  isConfirmedBrowserBlock,
+  sheetButtons,
+  sheetIssue,
+  sheetSentence,
+  sheetTitle,
   updateVersionLabel,
-} from "../../../src/ui/renderer/update-eligibility";
-import {
-  UpdateDownloadProgress,
-  updateDownloadMessage,
-} from "../../../src/ui/renderer/download";
-import {
-  updateHoldMessage,
-  updateResultMessage,
-} from "../../../src/ui/update-block-message";
-import { updateOutcomeUnresolved } from "../../../src/modules/release/contract/installed";
-import { retainedSetupIntents } from "./feedback";
-import { unresolvedActions } from "./actions";
-import { Overlay } from "./overlay";
+} from "./model";
+import { acknowledgeUpdateNotice } from "./notice";
+import { UpdateDownloadProgress } from "./progress";
 
-const updateSheetTitles: Record<WindowSnapshot["update"]["phase"], string> = {
-  available: "Update available",
-  ready: "Ready to install",
-  failed: "The update did not finish",
-  checking: "Checking for updates",
-  downloading: "Downloading update",
-  applying: "Restarting to update",
-  unavailable: "Updates unavailable",
-  idle: "Update status",
-};
 export function Update({
   snapshot,
   facade,
@@ -51,55 +37,13 @@ export function Update({
   useEffect(() => {
     if (!recoveryMode && noticeKey) acknowledgeUpdateNotice(facade);
   }, [facade, noticeKey, recoveryMode]);
-  const disabled =
-    snapshot.status !== "current" ||
-    intent?.state === "pending" ||
-    intent?.state === "unknown";
   const recovery = update.phase === "failed" && update.recoveryRequired;
-  const release =
-    !recoveryMode && (update.phase === "available" || update.phase === "ready");
   const blockedBy =
     !recoveryMode && update.phase === "ready" ? update.blockedBy : undefined;
-  const localDismiss = !release || disabled || update.deferred;
-  const stateCopy =
-    !recoveryMode && snapshot.status !== "current"
-      ? "Update status could not be confirmed."
-      : recoveryMode && !recovery
-        ? "No interrupted update needs recovery."
-        : update.phase === "ready"
-          ? `Version ${updateVersionLabel(update.version)} is ready to install.${
-              update.installsByItself && !update.blockedBy
-                ? " Farol installs it by itself when idle."
-                : ""
-            }`
-          : update.phase === "available"
-            ? `Version ${updateVersionLabel(update.version)} is available to download.`
-            : update.phase === "failed"
-              ? update.code === "UPDATE_ROLLED_BACK" &&
-                !update.recoveryRequired &&
-                snapshot.installedVersion
-                ? `The update didn't finish. Farol ${snapshot.installedVersion.version} is still installed and works.`
-                : updateResultMessage(
-                    "failed",
-                    update.recoveryRequired,
-                    update.code,
-                    update.retryAt,
-                  )
-              : update.phase === "unavailable"
-                ? updateResultMessage("unavailable", false, update.code)
-                : update.phase === "applying"
-                  ? `Applying version ${update.version}…`
-                  : update.phase === "checking"
-                    ? "Checking for updates…"
-                    : update.phase === "downloading"
-                      ? updateDownloadMessage(update)
-                      : intent?.state === "unknown"
-                        ? "Update status could not be confirmed."
-                        : intent?.state === "pending"
-                          ? "Checking update status…"
-                          : update.checkedAt === null
-                            ? "Update availability has not been checked."
-                            : null;
+  const buttons = sheetButtons(snapshot, recoveryMode);
+  const { localDismiss } = buttons;
+  const stateCopy = sheetSentence(snapshot, recoveryMode);
+  const issue = sheetIssue(snapshot, recoveryMode);
   // The safe answer takes over from a button the sheet removed or dimmed.
   useLayoutEffect(() => {
     const active = document.activeElement;
@@ -115,28 +59,7 @@ export function Update({
   }, [localDismiss, update.phase]);
   return (
     <Overlay
-      title={
-        recoveryMode
-          ? "Update recovery"
-          : update.phase === "downloading" &&
-              update.progress?.stage === "verifying"
-            ? "Checking update"
-            : intent?.state === "unknown"
-              ? "Update status unconfirmed"
-              : intent?.state === "pending" && update.phase === "idle"
-                ? "Checking for updates"
-                : snapshot.status !== "current"
-                  ? "Update status unconfirmed"
-                  : update.phase === "idle" && update.checkedAt !== null
-                    ? "You’re up to date"
-                    : update.phase === "failed" &&
-                        updateOutcomeUnresolved(update.code)
-                      ? "Update result not confirmed"
-                      : update.phase === "failed" &&
-                          update.code === "UPDATE_NETWORK_FAILURE"
-                        ? "Update network request failed"
-                        : updateSheetTitles[update.phase]
-      }
+      title={sheetTitle(snapshot, recoveryMode)}
       onClose={() => facade.overlay("none")}
       dismissible={update.phase !== "applying" || snapshot.engine === "stopped"}
       className="update-sheet"
@@ -203,50 +126,24 @@ export function Update({
           Download the update, then confirm installation and restart.
         </p>
       ) : null}
-      {blockedBy && !installClearsHold(update) && (
-        <div
-          className="update-issue"
-          role={confirmedRestartAllowed(update) ? "status" : "alert"}
-        >
-          <strong>
-            {confirmedRestartAllowed(update)
-              ? "Restart postponed"
-              : "Update needs attention"}
-          </strong>
-          <p>
-            {confirmedRestartAllowed(update) &&
-            !isConfirmedBrowserBlock(blockedBy)
-              ? `The last restart did not begin. ${updateHoldMessage(
-                  blockedBy,
-                  update.phase === "ready" && update.installsByItself,
-                )} You can try again.`
-              : updateHoldMessage(
-                  blockedBy,
-                  update.phase === "ready" && update.installsByItself,
-                )}
-          </p>
+      {issue && (
+        <div className="update-issue" role={issue.alert ? "alert" : "status"}>
+          <strong>{issue.title}</strong>
+          <p>{issue.text}</p>
         </div>
       )}
       <div
         className={`update-actions${update.phase === "available" ? "" : " two"}`}
       >
-        {localDismiss && update.phase !== "applying" && (
+        {buttons.dismiss && (
           <button ref={safeAction} onClick={() => facade.overlay("none")}>
-            {recoveryMode
-              ? recovery
-                ? "Cancel"
-                : "Done"
-              : update.phase === "idle"
-                ? "Done"
-                : update.phase === "failed" || update.phase === "unavailable"
-                  ? "Dismiss"
-                  : "Continue working"}
+            {buttons.dismiss.label}
           </button>
         )}
         {!recoveryMode && update.phase === "available" && (
           <>
             <button
-              disabled={disabled || !update.offer}
+              disabled={buttons.skip!.disabled}
               onClick={() => {
                 const latest = facade.getSnapshot();
                 if (
@@ -262,7 +159,7 @@ export function Update({
             </button>
             <button
               ref={!localDismiss ? safeAction : undefined}
-              disabled={disabled || update.deferred || !update.offer}
+              disabled={buttons.later!.disabled}
               onClick={() => {
                 void facade.update("later", update.offer).then((result) => {
                   const current = facade.getSnapshot().update;
@@ -281,7 +178,7 @@ export function Update({
             </button>
             <button
               className="primary"
-              disabled={disabled || !update.offer}
+              disabled={buttons.download!.disabled}
               onClick={() => {
                 const latest = facade.getSnapshot();
                 if (
@@ -301,7 +198,7 @@ export function Update({
           <>
             <button
               ref={!localDismiss ? safeAction : undefined}
-              disabled={disabled || !update.offer}
+              disabled={buttons.later!.disabled}
               onClick={() => {
                 void facade.update("later", update.offer).then((result) => {
                   const current = facade.getSnapshot().update;
@@ -320,7 +217,7 @@ export function Update({
             </button>
             <button
               className="primary"
-              disabled={disabled || !confirmedRestartAllowed(update)}
+              disabled={buttons.restart!.disabled}
               onClick={() =>
                 void facade.update("restart-confirmed", update.version)
               }

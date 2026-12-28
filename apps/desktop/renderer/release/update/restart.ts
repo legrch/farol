@@ -1,6 +1,6 @@
 // The restart into a downloaded version.
 import type { Intent } from "../../../../../src/ui/renderer/contract";
-import { confirmedRestartAllowed } from "../../../../../src/ui/renderer/update-eligibility";
+import { confirmedRestartAllowed } from "./model";
 import { sendUpdate, type UpdateIntentPorts } from "./send";
 
 const notReady: Intent = {

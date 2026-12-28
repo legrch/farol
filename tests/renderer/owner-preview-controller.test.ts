@@ -3,7 +3,7 @@ import {
   WindowController,
   canSetInstallOnQuitPreference,
 } from "../../src/ui/renderer/controller";
-import { automaticUpdateAvailable } from "../../src/ui/renderer/update-eligibility";
+import { automaticUpdateAvailable } from "../../apps/desktop/renderer/release/update/model";
 import { bootstrap, fixture } from "./fixture";
 
 // Renderer projection only; no installed updater, browser or account proof.

@@ -317,11 +317,6 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "src/ui/renderer/update-eligibility.ts",
-      "detail": "File name is not one lowercase word: update-eligibility"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "src/ui/setup-completion.ts",
       "detail": "File name is not one lowercase word: setup-completion"
     },
@@ -632,11 +627,6 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/renderer/updates/entry.tsx",
-      "detail": "File with behavior has no co-located test: entry.test.tsx"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "apps/desktop/tunnel-client-contract.ts",
       "detail": "File with behavior has no co-located test: tunnel-client-contract.test.ts"
     },
@@ -779,11 +769,6 @@
       "code": "TS_TEST_MISSING",
       "file": "src/ui/renderer/sign-in-presentation.ts",
       "detail": "File with behavior has no co-located test: sign-in-presentation.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/ui/renderer/update-eligibility.ts",
-      "detail": "File with behavior has no co-located test: update-eligibility.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",

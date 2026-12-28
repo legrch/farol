@@ -1,7 +1,7 @@
 // The check, and the check an opening Updates surface asks for.
 import { updateOutcomeUnresolved } from "../../../../../src/modules/release/contract/installed";
 import type { Intent } from "../../../../../src/ui/renderer/contract";
-import { updateCheckAllowed } from "../../../../../src/ui/renderer/update-eligibility";
+import { updateCheckAllowed } from "./model";
 import { sendUpdate, type UpdateIntentPorts } from "./send";
 
 export function check(ports: UpdateIntentPorts): Promise<Intent> {

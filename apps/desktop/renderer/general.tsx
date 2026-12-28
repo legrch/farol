@@ -4,7 +4,7 @@ import {
   automaticUpdateAvailable,
   automaticUpdateEnabled,
   updateCheckAllowed,
-} from "../../../src/ui/renderer/update-eligibility";
+} from "./release/update/model";
 import { updateResultMessage } from "../../../src/ui/update-block-message";
 import type { WindowSnapshot } from "../../../src/ui/renderer/contract";
 import { Group, Command, type Actions, type PageProps } from "./page";
