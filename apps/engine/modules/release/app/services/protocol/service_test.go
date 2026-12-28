@@ -76,7 +76,7 @@ func TestBindReusesInputOwnerAndKeepsOriginalSnapshot(t *testing.T) {
 	if err != nil || string(input) != "original request" {
 		t.Fatal("binding retained parser input alias", err)
 	}
-	original := copyRequest(r)
+	original := r.Clone()
 	r.Predecessor.Kind = "mutated parser"
 	r.LeaseIdentity.Inode = "999"
 	*r.InstallLocation = "legacy"

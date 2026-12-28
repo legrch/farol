@@ -7,6 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	hexdigest "github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -96,17 +97,7 @@ func RelativePath(v string) bool {
 	}
 	return true
 }
-func SHA256(v string) bool {
-	if len(v) != 64 {
-		return false
-	}
-	for _, r := range v {
-		if !(r >= '0' && r <= '9' || r >= 'a' && r <= 'f') {
-			return false
-		}
-	}
-	return true
-}
+func SHA256(v string) bool { return hexdigest.Valid(v) }
 func inputText(v string) bool {
 	if !utf8.ValidString(v) || strings.ContainsRune(v, 0) {
 		return false

@@ -3,6 +3,7 @@ package digest
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -43,6 +44,10 @@ func TestValid(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			if got := Valid(c.in); got != c.want {
 				t.Fatalf("Valid(%q) = %v, want %v", c.in, got, c.want)
+			}
+			// The published spelling says the same.
+			if got := regexp.MustCompile(Pattern).MatchString(c.in); got != c.want {
+				t.Fatalf("Pattern on %q = %v, want %v", c.in, got, c.want)
 			}
 		})
 	}

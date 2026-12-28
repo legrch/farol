@@ -6,6 +6,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/uuid"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
@@ -14,8 +15,6 @@ import (
 var Unsupported = errors.New("settings document has no delivery slot")
 
 const goOwner = "go-owner-v2"
-
-var profile = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
 
 // The delivery wire (api/desktop/v1) bounds a journal entry more tightly than
 // the file does. These are its limits; the file's reader keeps its own.
@@ -75,7 +74,7 @@ func Project(d *document.Object, scope Scope) (Slot, error) {
 	if d.Text("setup.computer.reachable") == "reachable" && !d.Flag("setup.computer.outcomeUnknown") {
 		slot.Checked = d.Text("setup.computer.verified.workspaceId")
 	}
-	if !profile.MatchString(scope.ProfileID) || !wireID.MatchString(scope.OwnerID) {
+	if !uuid.V4(scope.ProfileID) || !wireID.MatchString(scope.OwnerID) {
 		return Slot{}, Unsupported
 	}
 	if held := d.At("computer.pendingEdit"); held != nil {

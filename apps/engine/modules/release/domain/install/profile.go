@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"strconv"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/check"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/signature"
 )
@@ -91,7 +92,7 @@ type Journal struct {
 }
 
 func validBuild(value Build) bool {
-	return digest(value.Digest) && digest(value.BuildID) && StableVersion(value.Version)
+	return digest.Valid(value.Digest) && digest.Valid(value.BuildID) && StableVersion(value.Version)
 }
 
 // ParseSaved admits a completed stable update receipt in the exact shape the

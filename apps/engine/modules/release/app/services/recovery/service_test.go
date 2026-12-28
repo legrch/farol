@@ -806,7 +806,7 @@ func TestBindingCopiesInputAndEveryOptionalRequestValue(t *testing.T) {
 	if err != nil || string(input) != "captured" || len(f.trace) != 0 {
 		t.Fatal("bind effects/alias", err, f.trace)
 	}
-	original := copyRequest(r)
+	original := r.Clone()
 	*r.RelaunchPresentation = "changed"
 	*r.InstallLocation = "legacy"
 	r.Predecessor.Kind = "changed"

@@ -1,12 +1,9 @@
 package download
 
 import (
-	"regexp"
-
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
 )
-
-var digestForm = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 // Archive is what a release manifest says an archive is.
 type Archive struct {
@@ -16,7 +13,7 @@ type Archive struct {
 
 // Valid is whether an archive can be that at all.
 func (a Archive) Valid() bool {
-	return a.Size > 0 && a.Size <= selection.MaxArchiveBytes && digestForm.MatchString(a.SHA256)
+	return a.Size > 0 && a.Size <= selection.MaxArchiveBytes && digest.Valid(a.SHA256)
 }
 
 // Mismatch is why the bytes got are not the archive; nil says that they are.

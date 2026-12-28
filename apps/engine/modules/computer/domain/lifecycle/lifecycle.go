@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strings"
 
+	hexdigest "github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 )
 
@@ -93,7 +94,6 @@ func Doubtful(err error) error {
 }
 
 var (
-	digest   = regexp.MustCompile(`^[a-f0-9]{64}$`)
 	prepared = regexp.MustCompile(`^prepared-([a-f0-9]{64})$`)
 	instance = regexp.MustCompile(`^active-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$`)
 )
@@ -125,7 +125,7 @@ func Stands(name, content string) bool {
 func Revocable(content string) bool { return strings.HasPrefix(Content, content) }
 
 // Digest reports whether s names one launch contract.
-func Digest(s string) bool { return digest.MatchString(s) }
+func Digest(s string) bool { return hexdigest.Valid(s) }
 
 // Prepared is the marker that admits members of one launch contract.
 func Prepared(digest string) string { return "prepared-" + digest }

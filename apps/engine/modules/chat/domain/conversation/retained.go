@@ -8,6 +8,7 @@ import (
 	"unicode/utf16"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/host"
+	"github.com/legrch/farol/apps/engine/kernel/domain/uuid"
 )
 
 // RecordKind says what the one saved conversation of a profile is: an address
@@ -30,8 +31,7 @@ const (
 )
 
 var (
-	operationShape = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
-	schemeShape    = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9+.\-]*:`)
+	schemeShape = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9+.\-]*:`)
 )
 
 // Record is the saved conversation. It holds no prompt, answer or credential.
@@ -63,7 +63,7 @@ func NewRecord(operationID string, address *string, at time.Time) (Record, bool)
 
 // Valid reports whether the record is one that the file may hold as it stands.
 func (r Record) Valid() bool {
-	if !operationShape.MatchString(r.OperationID) {
+	if !uuid.V4(r.OperationID) {
 		return false
 	}
 	if at, err := time.ParseInLocation(stamp, r.UpdatedAt, time.UTC); err != nil || at.Format(stamp) != r.UpdatedAt {

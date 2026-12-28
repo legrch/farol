@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"unicode/utf8"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -75,17 +76,6 @@ func filesystemHash(bytes []byte) string {
 	digest := sha256.Sum256(bytes)
 	return hex.EncodeToString(digest[:])
 }
-func filesystemDigest(s string) bool {
-	if len(s) != 64 {
-		return false
-	}
-	for _, c := range s {
-		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
-			return false
-		}
-	}
-	return true
-}
 func filesystemEncode(image *filesystemImage) ([]byte, error) {
 	if !filesystemImageValid(image) {
 		return nil, task.ErrInvalid
@@ -111,7 +101,7 @@ func filesystemDecode(data []byte) (*filesystemImage, error) {
 	var envelope filesystemEnvelope
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
-	if decoder.Decode(&envelope) != nil || !filesystemDigest(envelope.SHA256) {
+	if decoder.Decode(&envelope) != nil || !digest.Valid(envelope.SHA256) {
 		return nil, task.ErrUnknown
 	}
 	canonical, err := filesystemEncode(&envelope.Image)
@@ -130,7 +120,7 @@ func filesystemAdmission(a task.ExecutionAdmission, id string) bool {
 	return a.Binding.Valid() && a.Binding.TaskID == id && a.State.Valid()
 }
 func filesystemIntent(i task.Intent) bool {
-	if !task.ID(i.OperationID) || !task.ID(i.TaskID) || !filesystemDigest(i.Digest) || !i.Binding.Valid() || !i.Parent.Valid() {
+	if !task.ID(i.OperationID) || !task.ID(i.TaskID) || !digest.Valid(i.Digest) || !i.Binding.Valid() || !i.Parent.Valid() {
 		return false
 	}
 	if i.Admission != (task.AdmissionBinding{}) && (!i.Admission.Valid() || i.Admission.TaskID != i.TaskID) {

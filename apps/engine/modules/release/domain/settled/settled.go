@@ -5,12 +5,14 @@
 package settled
 
 import (
+	"errors"
 	"regexp"
 	"slices"
 	"strings"
 
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/download"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
 )
 
@@ -144,6 +146,22 @@ func (m Marker) Copy(root string) (id string, ok bool) {
 	}
 	id, inside = strings.CutPrefix(m.OperationRoot, root+"/")
 	return id, inside && operationForm.MatchString(id)
+}
+
+// Unverified is why a kept package is not offered. A disk without room and a
+// check that is in the way say nothing against the package.
+func Unverified(err error) error {
+	code := PackageInvalid
+	var failure *delivery.Failure
+	switch {
+	case !errors.As(err, &failure) || failure == nil || failure.Unknown:
+		code = delivery.StagingUnknown
+	case failure.Reason == string(download.ReasonCapacity):
+		code = VerificationBlocked
+	case failure.Reason == string(download.ReasonDisk):
+		code = delivery.NoRoom
+	}
+	return delivery.Uncertain(code)
 }
 
 // Runs is whether the build that runs is that one.

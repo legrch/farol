@@ -13,8 +13,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
@@ -54,7 +54,7 @@ func healthString(value string) *string { return &value }
 
 // healthSnapshot is the adapter's snapshot conversion, exercised directly
 // without the closed wire schema.
-func healthSnapshot(input *wire.ComputerConnectorHealthSnapshot) (*domain.ConnectionHealthSnapshot, error) {
+func healthSnapshot(input *wire.ComputerConnectorHealthSnapshot) (*connection.Sample, error) {
 	raw, err := json.Marshal(input)
 	if err != nil {
 		return nil, err

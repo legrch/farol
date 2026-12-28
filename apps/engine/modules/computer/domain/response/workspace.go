@@ -1,10 +1,10 @@
 package response
 
 import (
-	"regexp"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/outcome"
@@ -177,14 +177,12 @@ func echoes(body, answer *document.Object, whole bool) bool {
 	return !whole || len(body.Keys()) == len(answer.Keys())
 }
 
-var digest = regexp.MustCompile("^[a-f0-9]{64}$")
-
 // diagnosed says that a refused read tells all of why, or nothing.
 func diagnosed(refusal *document.Object) bool {
 	if !has(refusal, "stage") && !has(refusal, "reason") && !has(refusal, "diagnosticBinding") {
 		return true
 	}
-	return digest.MatchString(refusal.Text("diagnosticBinding")) && refusal.Text("code") == "WORKSPACE_PATH_REFUSED" &&
+	return digest.Valid(refusal.Text("diagnosticBinding")) && refusal.Text("code") == "WORKSPACE_PATH_REFUSED" &&
 		refusal.Text("source") == "native-workspace" && Diagnostic(refusal.Text("stage"), refusal.Text("reason"))
 }
 

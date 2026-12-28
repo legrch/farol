@@ -225,7 +225,7 @@ const words = new Set(
   preserve proof protection receipt reconcile reconnect recorder recover
   refresher reverify runner send shared signature storage summarize summarizer
   trace transport validator vault window wire
-    assembly lazy once tunnel folder envelope socket work`
+    assembly lazy once tunnel folder envelope socket work uuid`
     .trim()
     .split(/\s+/u),
 );
@@ -287,6 +287,8 @@ const migrationCodes = [
   "GO_TRANSPORT_ROOT",
   // ADR-0004: one role file with the public type and New per package.
   "GO_ROLE_FILE",
+  // ADR-0002: a rule of the kernel is written once.
+  "GO_KERNEL_COPY",
 ];
 const scopes = [
   "boot",
@@ -507,6 +509,38 @@ function unreachedReports(packages, clauses, edges, add) {
         "GO_UNREACHED_EXCEPTION",
         directory,
         "A command imports this package: remove its exception",
+      );
+}
+
+// ADR-0002: a kernel package is shared, so two owners import it: a module, boot,
+// a kit or another package of the kernel's values. Test imports are no edges, and
+// a file that no supported target builds uses nothing.
+function kernelUserReports(packages, clauses, edges, add) {
+  // As with reach, only a whole program says who uses a package.
+  if (!clauses.get(engineCommand)?.has("main")) return;
+  const values = `${kernelRoot}/domain`;
+  const ownerOf = (directory) => {
+    const own = inEngine(directory).split("/");
+    if (own[0] === "modules") return own[1];
+    if (own[0] === "boot") return "boot";
+    if (inside(directory, "pkg")) return directory.split("/", 2).join("/");
+    return inside(directory, values) ? directory : null;
+  };
+  const users = new Map(
+    [...packages]
+      .filter((directory) => path.posix.dirname(directory) === values)
+      .map((directory) => [directory, new Set()]),
+  );
+  for (const { directory, targets, locals } of edges) {
+    const owner = targets.length ? ownerOf(directory) : null;
+    if (owner) for (const local of locals) users.get(local)?.add(owner);
+  }
+  for (const [directory, owners] of users)
+    if (owners.size < 2)
+      add(
+        "GO_KERNEL_USERS",
+        directory,
+        "Fewer than two owners import this kernel package: move it into its one user",
       );
 }
 
@@ -1418,6 +1452,30 @@ function pure(zone) {
   return (
     ["domain", "app", "peers"].includes(zone.layer) || zone.kind === "generated"
   );
+}
+
+// ADR-0002: the expressions that the kernel's predicates replace, in both
+// spellings of hexadecimal, each with the function that owns the rule.
+const kernelShapes = new Map(
+  ["a-f0-9", "0-9a-f"].flatMap((hex) => {
+    const run = (length) => `[${hex}]{${length}}`;
+    return [
+      [`^${run(64)}$`, "digest.Valid"],
+      [
+        `^${run(8)}-${run(4)}-4${run(3)}-[89ab]${run(3)}-${run(12)}$`,
+        "uuid.V4",
+      ],
+    ];
+  }),
+);
+
+function kernelCopyReports(file, tokens, report) {
+  const row = numbered("GO_KERNEL_COPY", file, report);
+  for (const { kind, value } of tokens) {
+    const owner = kind === "string" && kernelShapes.get(unquote(value));
+    if (owner)
+      row(`Copy of a kernel rule: use ${owner} of ${kernelRoot}/domain`);
+  }
 }
 
 // Lex Go comments and literals before inspecting imports. This scans every build
@@ -2478,6 +2536,7 @@ export function checkGoArchitecture(root, options = {}) {
           parsed.tokens[clause + 1].value,
         ]),
       );
+    if (zone.kind !== "kernel") kernelCopyReports(file, parsed.tokens, report);
     if (!["generated", "contract"].includes(zone.kind)) {
       nameReports(file, zone, parsed.tokens, report);
       aliasReports(file, parsed.tokens, dependencies, report);
@@ -2662,6 +2721,7 @@ export function checkGoArchitecture(root, options = {}) {
   }
   for (const node of graph.keys()) visit(node);
   unreachedReports(packages, clauses, edges, add);
+  kernelUserReports(packages, clauses, edges, add);
   structureReports(files, bootTestdata, behavior, clauses, report);
   contractReports(sources, report);
   roleReports(sources, report);

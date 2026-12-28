@@ -3,6 +3,7 @@
 package model
 
 import (
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
@@ -98,7 +99,7 @@ func browserSnapshot(capture client.ModelSelectionCapture, source BrowserSource,
 		a.Revision == 0 || a.ApprovalID == "" || a.Scope.ProfileID == "" ||
 		a.Scope.BackendGeneration == "" || a.Scope.OwnerID == "" || a.Scope.SessionID == "" ||
 		a.PrincipalKey != s.AccountID || o.PrincipalKey != a.PrincipalKey ||
-		o.State != "observed" || o.Source != "provider-session-v1" || !principal(o.PrincipalKey) {
+		o.State != "observed" || o.Source != "provider-session-v1" || !digest.Valid(o.PrincipalKey) {
 		return selection.Snapshot{}, Invalid
 	}
 	// Use the same conservative observation bounds as the original account owner.
@@ -128,16 +129,4 @@ func browserSnapshot(capture client.ModelSelectionCapture, source BrowserSource,
 		return selection.Snapshot{}, Invalid
 	}
 	return snapshot, nil
-}
-
-func principal(value string) bool {
-	if len(value) != 64 {
-		return false
-	}
-	for _, c := range value {
-		if !(c >= 'a' && c <= 'f' || c >= '0' && c <= '9') {
-			return false
-		}
-	}
-	return true
 }

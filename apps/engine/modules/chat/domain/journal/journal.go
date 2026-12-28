@@ -3,7 +3,7 @@
 package journal
 
 import (
-	"github.com/legrch/farol/apps/engine/kernel/domain/root"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/root"
 )
 
 // Scope is pinned by trusted boot, never a request-body incarnation.

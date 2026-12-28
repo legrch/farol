@@ -1,10 +1,11 @@
 package journal
 
 import (
-	"regexp"
 	"time"
 	"unicode/utf8"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
+	"github.com/legrch/farol/apps/engine/kernel/domain/uuid"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
@@ -100,12 +101,10 @@ func target(from client.JournalTarget) *document.Object {
 	return document.New(pairs...)
 }
 
-var digest = regexp.MustCompile(`^[a-f0-9]{64}$`)
-
 // diagnosed is what the log keeps to explain a read that a path refused.
 func diagnosed(refusal *document.Object) []document.Pair {
 	stage, reason, binding := refusal.Text("stage"), refusal.Text("reason"), refusal.Text("diagnosticBinding")
-	if !response.Diagnostic(stage, reason) || !digest.MatchString(binding) {
+	if !response.Diagnostic(stage, reason) || !digest.Valid(binding) {
 		return nil
 	}
 	return []document.Pair{pair("readDiagnostic", document.New(pair("stage", stage), pair("reason", reason))), pair("diagnosticBinding", binding)}
@@ -204,10 +203,8 @@ func flag(value any) (any, bool) {
 
 func operation(value any) (any, bool) {
 	text, ok := value.(string)
-	return value, ok && uuid.MatchString(text)
+	return value, ok && uuid.V4(text)
 }
-
-var uuid = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
 
 // failed is an error, whose presence counts whatever it holds.
 func failed(value any) (any, bool) {

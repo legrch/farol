@@ -4,6 +4,8 @@ import (
 	"regexp"
 	"slices"
 	"time"
+
+	"github.com/legrch/farol/apps/engine/kernel/domain/uuid"
 )
 
 // The codes of the approval of a Task route, as the desktop has always spelled
@@ -69,23 +71,22 @@ func ControlSocket(home string) string {
 type Choice struct{ WorkspaceID, ProjectID, ThreadID, TurnID, Sandbox string }
 
 var (
-	identifier = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
-	threadID   = regexp.MustCompile(`^(?:(?i:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$`)
-	turnID     = regexp.MustCompile(`^[A-Za-z0-9_-]{1,120}$`)
+	threadID = regexp.MustCompile(`^(?:(?i:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$`)
+	turnID   = regexp.MustCompile(`^[A-Za-z0-9_-]{1,120}$`)
 )
 
 // Valid reports a choice that names a folder, a project or a thread, and a
 // sandbox there is.
 func (c Choice) Valid() bool {
-	return identifier.MatchString(c.WorkspaceID) && (c.ProjectID != "" || c.ThreadID != "") &&
-		(c.ProjectID == "" || identifier.MatchString(c.ProjectID)) &&
+	return uuid.V4(c.WorkspaceID) && (c.ProjectID != "" || c.ThreadID != "") &&
+		(c.ProjectID == "" || uuid.V4(c.ProjectID)) &&
 		(c.ThreadID == "" || threadID.MatchString(c.ThreadID)) &&
 		(c.TurnID == "" || c.ThreadID != "" && turnID.MatchString(c.TurnID)) &&
 		(c.Sandbox == ReadOnly || c.Sandbox == WorkspaceWrite)
 }
 
 // SavedProject reports a project identifier that a saved route may carry.
-func SavedProject(id string) bool { return identifier.MatchString(id) }
+func SavedProject(id string) bool { return uuid.V4(id) }
 
 // Project is one project as Codex lists it.
 type Project struct {

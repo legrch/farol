@@ -217,7 +217,7 @@ func withLive(ctx context.Context, until time.Time, fn func(helper) error, deps 
 			if err = check(); err != nil {
 				return err
 			}
-			preflight := deps.state(state{files: borrow, request: requestCopy(request), original: effective, until: until, admission: admission})
+			preflight := deps.state(state{files: borrow, request: request.Clone(), original: effective, until: until, admission: admission})
 			var readiness capability.UpdaterReadiness
 			err = call(func() (e error) {
 				if deps.ready == nil {
@@ -285,7 +285,7 @@ func withLive(ctx context.Context, until time.Time, fn func(helper) error, deps 
 					return err
 				}
 				logTo(borrow, "predecessor_exited", "")
-				callback := deps.state(state{files: borrow, request: requestCopy(request), original: effective, until: until, admission: admission, quitNote: admission.QuitNote(), milestone: milestone, readiness: readiness, execution: deps.execute, relaunch: launch, updateHeld: true})
+				callback := deps.state(state{files: borrow, request: request.Clone(), original: effective, until: until, admission: admission, quitNote: admission.QuitNote(), milestone: milestone, readiness: readiness, execution: deps.execute, relaunch: launch, updateHeld: true})
 				scoped = callback
 				return settleCallback(callback, fn, check)
 			}()

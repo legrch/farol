@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/pkg/limit"
 	"golang.org/x/sys/unix"
@@ -157,7 +158,7 @@ func scanPreservation(ctx context.Context, a *archiveDisk, scope journal.Scope, 
 			continue
 		}
 		key, kind, ok := strings.Cut(name, ".")
-		if !ok || !validResultKey(key) || kind != "attempt" && kind != "commit" {
+		if !ok || !digest.Valid(key) || kind != "attempt" && kind != "commit" {
 			return fail()
 		}
 		bit := uint8(1)

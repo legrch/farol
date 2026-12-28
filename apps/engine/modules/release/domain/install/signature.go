@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"unicode/utf8"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/check"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/signature"
 )
@@ -146,7 +147,7 @@ func signedValues(raw []byte, pin signature.Pin, at SignedPlace) (map[string]str
 	}
 	return fields, fields["schema"] == signedBaseline && here(fields, at) && check.Fits(fields["adoptedAt"], 0, 64) &&
 		StableVersion(fields["version"]) && BuildVersion(fields["buildVersion"]) && HexString(fields["sourceCommit"], 40) &&
-		digest(fields["buildId"]) && digest(fields["sourceTreeDigest"]) && digest(fields["artifactSha256"])
+		digest.Valid(fields["buildId"]) && digest.Valid(fields["sourceTreeDigest"]) && digest.Valid(fields["artifactSha256"])
 }
 
 func here(fields map[string]string, at SignedPlace) bool {

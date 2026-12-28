@@ -28,7 +28,7 @@ func InspectInstallation(ctx context.Context, request release.HelperRequest, obs
 	if ctx == nil || observation == nil {
 		return nil, &Failure{Code: "internal", Phase: "refused", Internal: true}
 	}
-	r := captureRequest(request)
+	r := request.Clone()
 	var policy capability.HelperRecoveryPolicies
 	if len(policies) > 1 {
 		return nil, &Failure{Code: "internal", Phase: "refused", Internal: true}
@@ -96,7 +96,7 @@ func InspectInstallation(ctx context.Context, request release.HelperRequest, obs
 			if policy == nil {
 				return nil, &Failure{Code: "recovery_policy_required", Phase: "refused", Internal: true}
 			}
-			recovery, err := policy.Observe(ctx, captureRequest(r), observation)
+			recovery, err := policy.Observe(ctx, r.Clone(), observation)
 			if err != nil {
 				return nil, err
 			}
@@ -145,20 +145,4 @@ func sameJournalValue(a, b *release.Journal) bool {
 		return a == nil && b == nil
 	}
 	return *a == *b
-}
-func sameHelperRequest(a, b release.HelperRequest) bool {
-	if (a.RelaunchPresentation == nil) != (b.RelaunchPresentation == nil) || a.RelaunchPresentation != nil && *a.RelaunchPresentation != *b.RelaunchPresentation {
-		return false
-	}
-	a.RelaunchPresentation, b.RelaunchPresentation = nil, nil
-	if (a.InstallLocation == nil) != (b.InstallLocation == nil) || (a.Predecessor == nil) != (b.Predecessor == nil) || (a.LeaseIdentity == nil) != (b.LeaseIdentity == nil) {
-		return false
-	}
-	if a.InstallLocation != nil && *a.InstallLocation != *b.InstallLocation || a.Predecessor != nil && *a.Predecessor != *b.Predecessor || a.LeaseIdentity != nil && *a.LeaseIdentity != *b.LeaseIdentity {
-		return false
-	}
-	a.InstallLocation, b.InstallLocation = nil, nil
-	a.Predecessor, b.Predecessor = nil, nil
-	a.LeaseIdentity, b.LeaseIdentity = nil, nil
-	return a == b
 }

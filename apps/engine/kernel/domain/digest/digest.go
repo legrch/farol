@@ -4,6 +4,9 @@ package digest
 // size is the encoded length of a SHA-256 digest.
 const size = 64
 
+// Pattern is the rule of Valid as a published schema spells it.
+const Pattern = "^[a-f0-9]{64}$"
+
 // Valid reports whether s is exactly 64 lowercase hexadecimal ASCII bytes.
 // The empty string, uppercase hex, any other byte and any other length are
 // invalid.

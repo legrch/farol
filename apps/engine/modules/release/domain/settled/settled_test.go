@@ -1,11 +1,14 @@
 package settled
 
 import (
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/download"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
 )
 
@@ -168,6 +171,32 @@ func TestOnlyAPlainOfferIsReplaced(t *testing.T) {
 	} {
 		if Replaces(intent("two"), offer(change), "/root") {
 			t.Error(name)
+		}
+	}
+}
+
+func TestUnverifiedSaysWhyAKeptPackageIsNotOffered(t *testing.T) {
+	failure := func(reason download.Reason, unknown bool) error {
+		return &delivery.Failure{Code: delivery.PackageRefused, Reason: string(reason), Unknown: unknown}
+	}
+	for name, c := range map[string]struct {
+		err  error
+		want delivery.Code
+	}{
+		"no error":               {nil, delivery.StagingUnknown},
+		"not a delivery failure": {errors.New("private"), delivery.StagingUnknown},
+		"nil failure":            {(*delivery.Failure)(nil), delivery.StagingUnknown},
+		"wrapped nil failure":    {fmt.Errorf("check: %w", (*delivery.Failure)(nil)), delivery.StagingUnknown},
+		"unknown":                {failure(download.ReasonCapacity, true), delivery.StagingUnknown},
+		"capacity":               {failure(download.ReasonCapacity, false), VerificationBlocked},
+		"disk":                   {failure(download.ReasonDisk, false), delivery.NoRoom},
+		"wrapped":                {fmt.Errorf("check: %w", failure(download.ReasonDisk, false)), delivery.NoRoom},
+		"any other":              {failure("mismatch", false), PackageInvalid},
+		"no reason":              {failure("", false), PackageInvalid},
+	} {
+		var got *delivery.Failure
+		if !errors.As(Unverified(c.err), &got) || *got != *delivery.Uncertain(c.want) {
+			t.Errorf("%s: got %+v want %s", name, got, c.want)
 		}
 	}
 }

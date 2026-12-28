@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/signature"
 )
@@ -30,7 +31,7 @@ type identityPayload struct {
 // build and the complete tree. Preview has no installed release feed.
 func ReadIdentity(object map[string]any, artifact string) (Running, bool) {
 	if !document.Exactly(object, []string{"schema", "product", "version", "bundleId", "updateChannel", "buildVersion", "builtAt", "sourceCommit", "sourceTreeDigest", "sourceDirty", "buildId"}) ||
-		object["sourceDirty"] != false || !digestForm.MatchString(artifact) {
+		object["sourceDirty"] != false || !digest.Valid(artifact) {
 		return Running{}, false
 	}
 	text := func(key string) string { s, _ := object[key].(string); return s }
@@ -53,7 +54,7 @@ func ReadIdentity(object map[string]any, artifact string) (Running, bool) {
 	at, err := time.ParseInLocation(layout, payload.BuiltAt, time.UTC)
 	if !ok || schema != 1 || payload.Product != "Farol" || payload.BundleID != "io.github.legrch.farol" ||
 		!channel.Holds(payload.Version) || len(payload.BuildVersion) > 9 || !buildForm.MatchString(payload.BuildVersion) ||
-		!commitForm.MatchString(payload.SourceCommit) || !digestForm.MatchString(payload.SourceTreeDigest) ||
+		!commitForm.MatchString(payload.SourceCommit) || !digest.Valid(payload.SourceTreeDigest) ||
 		err != nil || at.Format(layout) != payload.BuiltAt {
 		return Running{}, false
 	}

@@ -20,7 +20,7 @@ func TestSlotBindingCapturesOperationAndExplicitLocation(t *testing.T) {
 		r := requestFixture()
 		r.InstallLocation = &location
 		s := bindFixture(t, r, codecFixture{})
-		original := copyRequest(r)
+		original := r.Clone()
 		*r.InstallLocation = "changed"
 		r.Source.Version = "changed"
 		data := []byte("independent encoded record")

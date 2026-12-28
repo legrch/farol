@@ -3,7 +3,6 @@ package settings
 import (
 	"context"
 	"errors"
-	"slices"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
@@ -287,47 +286,6 @@ func (s *Service) unpublish(ctx context.Context) error {
 	return err
 }
 
-// takes reports a candidate that only takes access away. The computer's name
-// and the chosen Codex are published too and no comparison of approvals weighs
-// them: the name stays, and the Codex stays or is forgotten, which takes a route
-// to the owner's files and account whether or not a Task route stood on it.
-// What the document itself shows as taken counts where the approvals cannot say
-// it: a folder saved without its identity, commands with no folder left, more
-// exclusions than one narrowing holds.
-func takes(before, candidate *document.Object) bool {
-	if candidate.Text("computer.name") != before.Text("computer.name") || !sameChoice(before, candidate) {
-		return false
-	}
-	if settings.Narrows(before, candidate) {
-		return true
-	}
-	return settings.Covers(before, candidate) && takesAway(before, candidate)
-}
-
-// takesAway reports a candidate that takes something away, whatever else it
-// gives: of the approval, of the commands the owner chose, or the chosen Codex.
-// The same document takes nothing, also where its exclusions are more than one
-// narrowing holds, so that no comparison of approvals says so.
-func takesAway(before, candidate *document.Object) bool {
-	if document.Same(before, candidate) {
-		return false
-	}
-	forgets := before.At("nativeHosts.codex") != nil && candidate.At("nativeHosts.codex") == nil
-	return forgets || settings.FewerCommands(before, candidate) || !settings.Covers(candidate, before)
-}
-
-// sameChoice reports that after chooses no other Codex than before: each member
-// it holds of one is what before held, or dropped with what it proved.
-func sameChoice(before, after *document.Object) bool {
-	held, now := before.At("nativeHosts.codex"), after.At("nativeHosts.codex")
-	if now == nil {
-		return true
-	}
-	return held != nil && !slices.ContainsFunc(now.Keys(), func(name string) bool {
-		return now.Get(name) != nil && !document.Same(held.Get(name), now.Get(name))
-	})
-}
-
 // commit is the one order of a write: the change, every invalidation, the
 // refusal that protects an unknown connector outcome, the withdrawal of a
 // moved approval, the replacement, its readback and the publication.
@@ -381,7 +339,7 @@ func (s *Service) store(ctx context.Context, w writing) Outcome {
 	}
 	if byOwner(ctx) {
 		s.announced = nil
-		if takesByHim(before, candidate) {
+		if settings.TakenByChoice(before, candidate) {
 			s.announced = &settings.Reduction{Before: before, Lowered: candidate}
 		}
 	}
@@ -477,7 +435,7 @@ func (s *Service) store(ctx context.Context, w writing) Outcome {
 					return err
 				}
 				publisher = nil
-			case takes(before, candidate):
+			case settings.OnlyTakes(before, candidate):
 				// What only takes away is saved whatever the withdrawal came
 				// to, unpublished, and nothing is published before the owner
 				// writes again.

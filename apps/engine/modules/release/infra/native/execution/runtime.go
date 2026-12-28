@@ -11,6 +11,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/store"
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/updater"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/move"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/native/route"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/repos/codec"
@@ -71,26 +72,6 @@ type runtime struct {
 var _ client.HelperRecoveryRuntime = (*runtime)(nil)
 var _ client.HelperInstallationRuntime = (*runtime)(nil)
 
-func copyRequest(r release.HelperRequest) release.HelperRequest {
-	if r.RelaunchPresentation != nil {
-		v := *r.RelaunchPresentation
-		r.RelaunchPresentation = &v
-	}
-	if r.InstallLocation != nil {
-		v := *r.InstallLocation
-		r.InstallLocation = &v
-	}
-	if r.Predecessor != nil {
-		v := *r.Predecessor
-		r.Predecessor = &v
-	}
-	if r.LeaseIdentity != nil {
-		v := *r.LeaseIdentity
-		r.LeaseIdentity = &v
-	}
-	return r
-}
-
 func operation(r release.HelperRequest) release.Operation {
 	build := func(v release.HelperBuild) release.Build {
 		return release.Build{Digest: v.Digest, Version: v.Version, BuildID: v.BuildID}
@@ -129,7 +110,7 @@ func withReader(ctx context.Context, config Config, reader store.HelperJournalOb
 	}, Phase: "prepared"}); err != nil {
 		return fail("input", false, false, err)
 	}
-	config.Request = copyRequest(config.Request)
+	config.Request = config.Request.Clone()
 	until := config.Until
 	if earlier, ok := ctx.Deadline(); ok && earlier.Before(until) {
 		until = earlier
@@ -299,7 +280,7 @@ func (r *runtime) classify(err error, effected bool) error {
 		return nil
 	}
 	if f, ok := err.(*release.HelperRecoveryFailure); ok && f != nil {
-		if !boundedCode(f.Code) || f.Phase != "refused" {
+		if !updater.Code(f.Code) || f.Phase != "refused" {
 			return fail("internal", true, effected || f.Uncertain, err)
 		}
 		copy := *f
@@ -310,7 +291,7 @@ func (r *runtime) classify(err error, effected bool) error {
 		return fail("canceled", false, effected, err)
 	}
 	if f, ok := err.(*move.Failure); ok && f != nil {
-		if !boundedCode(f.Code) {
+		if !updater.Code(f.Code) {
 			return fail("internal", true, effected || f.Uncertain, err)
 		}
 		return fail(f.Code, f.Internal, f.Uncertain, err)
@@ -336,18 +317,6 @@ func (r *runtime) classify(err error, effected bool) error {
 	return fail("internal", true, effected, err)
 }
 
-func boundedCode(code string) bool {
-	if len(code) == 0 || len(code) > 80 || code[0] < 'a' || code[0] > 'z' {
-		return false
-	}
-	for _, c := range code[1:] {
-		if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '_') {
-			return false
-		}
-	}
-	return true
-}
-
 func (r *runtime) fence(ctx context.Context) error {
 	if r.unknown != nil {
 		return fail("recovery_attempt_unknown", false, true, r.unknown)
@@ -358,7 +327,7 @@ func (r *runtime) fence(ctx context.Context) error {
 	if err := r.routes(ctx); err != nil {
 		return err
 	}
-	if err := r.config.Reverify(ctx, copyRequest(r.config.Request)); err != nil {
+	if err := r.config.Reverify(ctx, r.config.Request.Clone()); err != nil {
 		return err
 	}
 	if err := r.routes(ctx); err != nil {

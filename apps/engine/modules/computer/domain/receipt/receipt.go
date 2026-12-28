@@ -11,7 +11,9 @@ import (
 	"time"
 	"unicode/utf16"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/kernel/domain/uuid"
 )
 
 const (
@@ -72,8 +74,6 @@ type Receipt struct {
 	RecordedAt      string `json:"recordedAt"`
 }
 
-var sha = regexp.MustCompile(`^[a-f0-9]{64}$`)
-
 // Timestamp is the one spelling a receipt records time in.
 const Timestamp = "2006-01-02T15:04:05.000Z"
 
@@ -87,7 +87,7 @@ func (r Receipt) Valid() bool {
 	at, err := time.ParseInLocation(Timestamp, r.RecordedAt, time.UTC)
 	return err == nil && at.Format(Timestamp) == r.RecordedAt &&
 		r.Schema == 1 && r.TaskEpoch >= 0 && r.Generation >= 0 &&
-		sha.MatchString(r.ChallengeSHA256) && sha.MatchString(r.CallIDSHA256) &&
+		digest.Valid(r.ChallengeSHA256) && digest.Valid(r.CallIDSHA256) &&
 		r.Operation == Operation && r.EntryCount >= 0 && r.EntryCount <= 500
 }
 
@@ -116,13 +116,11 @@ type Expectation struct {
 	Workspace string
 }
 
-var runtime = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
-
 // current holds that the binding names the one participant this product creates
 // for a verification, at this generation.
 func (r Receipt) current(generation int64) bool {
 	id, ok := strings.CutPrefix(r.ParticipantID, "secure-mcp-main-")
-	return ok && runtime.MatchString(id) &&
+	return ok && uuid.V4(id) &&
 		r.OwnerID == "owner-desktop" &&
 		r.SessionID == "secure-mcp-session-"+id &&
 		r.TaskID == "secure-mcp-task-"+id &&

@@ -5,6 +5,8 @@ import (
 	"strings"
 	"unicode/utf16"
 
+	hexdigest "github.com/legrch/farol/apps/engine/kernel/domain/digest"
+	"github.com/legrch/farol/apps/engine/kernel/domain/uuid"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -12,9 +14,7 @@ import (
 const space = "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
 
 var (
-	number     = regexp.MustCompile(`^[0-9]{1,20}$`)
-	identifier = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
-	digest     = regexp.MustCompile(`^[a-f0-9]{64}$`)
+	number = regexp.MustCompile(`^[0-9]{1,20}$`)
 )
 
 // Label is a folder's name as it is saved: trimmed, and from 1 to 120 of the
@@ -31,10 +31,10 @@ func Measured(identity authority.RootIdentity) bool {
 }
 
 // Identifier reports a version 4 UUID in its lower case form.
-func Identifier(id string) bool { return identifier.MatchString(id) }
+func Identifier(id string) bool { return uuid.V4(id) }
 
 // Digest reports a SHA-256 written as hex.
-func Digest(text string) bool { return digest.MatchString(text) }
+func Digest(text string) bool { return hexdigest.Valid(text) }
 
 // Relative is the path of a chosen file inside its folder. The folder itself
 // and anything outside it are no choice. Both paths are canonical, as the

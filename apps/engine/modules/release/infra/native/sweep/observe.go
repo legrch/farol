@@ -14,6 +14,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	hexdigest "github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/sweep"
 	"github.com/legrch/farol/apps/engine/modules/release/infra/repos/codec"
@@ -31,7 +32,6 @@ const (
 
 var (
 	operationName = regexp.MustCompile(`^[a-f0-9]{32}$`)
-	captureName   = regexp.MustCompile(`^[a-f0-9]{64}$`)
 	recordName    = regexp.MustCompile(`^\.spent-[a-f0-9]{32}\.json$`)
 
 	errJournal  = errors.New("its journal cannot be read")
@@ -120,7 +120,7 @@ func (r *root) folderOf(found *client.SweepFound, name string) error {
 // named is whether the image has the name of one.
 func named(image sweep.Image) bool {
 	if image.Folder == sweep.Captures {
-		return captureName.MatchString(image.Name)
+		return hexdigest.Valid(image.Name)
 	}
 	return slices.Contains(sweep.Bundles(), image.Name)
 }

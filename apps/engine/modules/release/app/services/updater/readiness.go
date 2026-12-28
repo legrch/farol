@@ -84,7 +84,7 @@ func (s *Service) ready(ctx context.Context, milestone capability.UpdaterMilesto
 	if !ok {
 		return nil, fail(false)
 	}
-	request := requestCopy(o.request)
+	request := o.request.Clone()
 	operation, directory := operationOf(request)
 	admission := &journalObservation{helper: h, gate: s.dependencies.Gates.Gate(), operation: operation, binding: binding}
 	// The observation scopes re-wrap every callback error as an internal,

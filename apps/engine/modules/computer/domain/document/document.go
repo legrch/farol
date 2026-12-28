@@ -6,6 +6,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	hexdigest "github.com/legrch/farol/apps/engine/kernel/domain/digest"
+	"github.com/legrch/farol/apps/engine/kernel/domain/uuid"
 )
 
 // Parse checks a value against the schema of config.json and answers it in the
@@ -74,11 +77,9 @@ func Default(computerID string) (*Object, error) {
 	))
 }
 
-const uuidFour = `^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`
-
 var (
-	identifier = matching(uuidFour)
-	digest     = matching(`^[a-f0-9]{64}$`)
+	identifier = text(uuid.V4)
+	digest     = text(hexdigest.Valid)
 	version    = matching(`^[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?$`)
 	decimal    = matching(`^[0-9]{1,20}$`)
 	absolute   = text(canonicalPath)

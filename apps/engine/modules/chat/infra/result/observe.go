@@ -16,6 +16,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
@@ -264,7 +265,7 @@ func (a *Archive) observeArchive(ctx context.Context, selection store.ArchiveLis
 				continue
 			}
 			key, kind, ok := strings.Cut(name, ".")
-			if !ok || !validResultKey(key) || kind != "commit" && kind != "attempt" {
+			if !ok || !digest.Valid(key) || kind != "commit" && kind != "attempt" {
 				page.Unresolved = true
 				continue
 			}

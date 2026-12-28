@@ -115,27 +115,7 @@ func NewCaptured(ctx context.Context, r release.HelperRequest, runtime client.He
 	if r.Action != "apply" {
 		return nil, &Failure{Code: "input", Phase: "refused"}
 	}
-	return &Service{request: captureRequest(r), runtime: runtime, attempt: make(chan struct{}, 1)}, nil
-}
-
-func captureRequest(r release.HelperRequest) release.HelperRequest {
-	if r.RelaunchPresentation != nil {
-		v := *r.RelaunchPresentation
-		r.RelaunchPresentation = &v
-	}
-	if r.InstallLocation != nil {
-		v := *r.InstallLocation
-		r.InstallLocation = &v
-	}
-	if r.Predecessor != nil {
-		v := *r.Predecessor
-		r.Predecessor = &v
-	}
-	if r.LeaseIdentity != nil {
-		v := *r.LeaseIdentity
-		r.LeaseIdentity = &v
-	}
-	return r
+	return &Service{request: r.Clone(), runtime: runtime, attempt: make(chan struct{}, 1)}, nil
 }
 
 type operation struct {
@@ -175,17 +155,7 @@ func (o *operation) check() error {
 	}
 	return nil
 }
-func boundedCode(s string) bool {
-	if len(s) < 1 || len(s) > 80 || s[0] < 'a' || s[0] > 'z' {
-		return false
-	}
-	for _, c := range s[1:] {
-		if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '_') {
-			return false
-		}
-	}
-	return true
-}
+
 func uncertainCause(err error) bool {
 	queue := []error{err}
 	for nodes := 0; len(queue) > 0; nodes++ {
@@ -223,7 +193,7 @@ func (o *operation) call(effect bool, fn func() error) error {
 	late := o.ctx.Err()
 	if err != nil {
 		f := &Failure{Code: "internal", Phase: o.phase, Internal: true, Uncertain: o.effected || effect || uncertainCause(err), Cause: errors.Join(err, late)}
-		if known, ok := err.(*release.HelperRecoveryFailure); ok && known != nil && boundedCode(known.Code) && known.Phase == "refused" {
+		if known, ok := err.(*release.HelperRecoveryFailure); ok && known != nil && updaterdomain.Code(known.Code) && known.Phase == "refused" {
 			f.Code, f.Internal = known.Code, known.Internal
 			f.Uncertain = o.effected || known.Uncertain || uncertainCause(known.Cause)
 		}

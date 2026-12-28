@@ -3,17 +3,15 @@ package settings
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"regexp"
 	"strconv"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 )
 
 // The one-shot stopped publication of the original durable stop operation.
-
-var hexDigest = regexp.MustCompile(`^[a-f0-9]{64}$`)
 
 // Selection names the exact document a stop was authorized over.
 type Selection struct {
@@ -41,7 +39,7 @@ func ConsentDigest(d *document.Object) string {
 
 // Selects reports that the selection still names these settings exactly.
 func (s Selection) Selects(d *document.Object) bool {
-	return hexDigest.MatchString(s.ExpectedDigest) && hexDigest.MatchString(s.ConsentDigest) &&
+	return digest.Valid(s.ExpectedDigest) && digest.Valid(s.ConsentDigest) &&
 		d.Count("revision") == s.ExpectedRevision &&
 		d.Count("computer.generation") == s.ComputerGeneration &&
 		d.Count("connectors.secureMcp.generation") == s.ConnectorGeneration &&

@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/legrch/farol/apps/engine/kernel/domain/uuid"
 )
 
 // How an operation ended.
@@ -229,7 +231,7 @@ func observed(kind string, v object) verdict {
 	data, evidence := child(v, "data"), child(v, "evidence")
 	operation, named := text(evidence["operationId"])
 	if (kind == "chatgpt.run-deep-test" || kind == "chatgpt.run-connection-test") && string(v["ok"]) == "true" &&
-		textIs(evidence["kind"], "chatgpt.deep-test-result") && named && deepTestID.MatchString(operation) {
+		textIs(evidence["kind"], "chatgpt.deep-test-result") && named && uuid.V4(operation) {
 		return deepTest(evidence)
 	}
 	if textIs(v["status"], "ok") && kind == "computer_shell_read" && textIs(data["state"], "running") {

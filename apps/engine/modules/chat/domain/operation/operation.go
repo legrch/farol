@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/kernel/domain/uuid"
 )
 
 // The refusals of the rules. Each is decided before anything is written.
@@ -144,33 +145,7 @@ func (r Record) Valid() bool {
 
 // Identifier reports that id names an operation: a UUID of version 4 in lower
 // case.
-func Identifier(id string) bool {
-	if len(id) != 36 {
-		return false
-	}
-	for i := range len(id) {
-		c := id[i]
-		switch i {
-		case 8, 13, 18, 23:
-			if c != '-' {
-				return false
-			}
-		case 14:
-			if c != '4' {
-				return false
-			}
-		case 19:
-			if strings.IndexByte("89ab", c) < 0 {
-				return false
-			}
-		default:
-			if strings.IndexByte("0123456789abcdef", c) < 0 {
-				return false
-			}
-		}
-	}
-	return true
-}
+func Identifier(id string) bool { return uuid.V4(id) }
 
 // Journal names one file of the ledger: the shared one, which holds the current
 // operation of the chat window, or that of one deep-test attempt.

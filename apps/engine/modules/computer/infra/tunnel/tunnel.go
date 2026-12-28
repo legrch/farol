@@ -15,7 +15,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 )
 
 var errOptions = failure.New(failure.Refused, "CONNECTOR_RUNTIME_OPTIONS_INVALID")
@@ -43,7 +43,7 @@ type system struct {
 	now    func() time.Time
 	after  func(time.Duration) <-chan time.Time
 	ready  func(ctx context.Context, url string) bool
-	health func(ctx context.Context, base string) *domain.ConnectionHealthSnapshot
+	health func(ctx context.Context, base string) *connection.Sample
 	// run is a one-shot command of the client.
 	run func(context.Context, command) (launched bool, err error)
 }

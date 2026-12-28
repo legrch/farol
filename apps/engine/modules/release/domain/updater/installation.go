@@ -1,8 +1,7 @@
 package updater
 
 import (
-	"regexp"
-
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
 )
@@ -37,8 +36,6 @@ const (
 	Installing Stage = "installing"
 )
 
-var installationDigest = regexp.MustCompile("^[0-9a-f]{64}$")
-
 // Advances checks the external baseline before any access to the profile.
 // The physical owner still measures the installed release and compares its
 // build number, channel, identity and tree against the complete selection.
@@ -48,7 +45,7 @@ func (i Installation) Advances(buildID string) bool {
 		return false
 	}
 	for _, value := range []string{s.Digest, s.BuildID, t.Digest, t.BuildID} {
-		if !installationDigest.MatchString(value) {
+		if !digest.Valid(value) {
 			return false
 		}
 	}

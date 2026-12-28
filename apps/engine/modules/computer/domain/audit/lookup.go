@@ -1,6 +1,10 @@
 package audit
 
-import "regexp"
+import (
+	"regexp"
+
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
+)
 
 var requestPattern = regexp.MustCompile(`(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
 
@@ -9,7 +13,7 @@ func RequestID(id string) bool { return requestPattern.MatchString(id) }
 
 // Binding reports that value is the digest an authorization grants. Anything
 // else grants nothing.
-func Binding(value string) bool { return hexPattern.MatchString(value) }
+func Binding(value string) bool { return digest.Valid(value) }
 
 // Workspace is the identity and the path a lookup searches for, when the
 // owner's index names the workspace once and the path is stored as asked.

@@ -4,14 +4,14 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 )
 
 // ObserveHealthQuery carries detached observations, never authority or trusted
 // owner-stop, recovery or reconnecting state. Nil is an unobserved snapshot.
 type ObserveHealthQuery struct {
 	ExpectedInstanceID string
-	Snapshot           *domain.ConnectionHealthSnapshot
+	Snapshot           *connection.Sample
 }
 
 // ObserveHealthResult is a detached presentation value. Recent transport does
@@ -39,7 +39,7 @@ func (s *Service) ObserveHealth(ctx context.Context, query ObserveHealthQuery) (
 		if ctx.Err() != nil || now <= 0 || uint64(now) > 1<<53-1 {
 			return failure()
 		}
-		observed := domain.ObserveConnection(domain.ConnectionContext{
+		observed := connection.Observe(connection.Facts{
 			NowMillis: uint64(now), Current: true, ExpectedInstanceID: query.ExpectedInstanceID,
 		}, query.Snapshot)
 		result = &ObserveHealthResult{
@@ -110,8 +110,8 @@ func (s *Service) ObserveOwnerStoppedHealth(ctx context.Context, query ObserveOw
 	if ctx.Err() != nil || now <= 0 {
 		return nil, failure()
 	}
-	observed := domain.ObserveOwnerStoppedConnection(uint64(now))
-	if observed.State != domain.ConnectionStateStopped {
+	observed := connection.ObserveOwnerStopped(uint64(now))
+	if observed.State != connection.StateStopped {
 		return nil, failure()
 	}
 	return &ObserveOwnerStoppedHealthResult{

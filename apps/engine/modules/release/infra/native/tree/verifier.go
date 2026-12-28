@@ -10,6 +10,8 @@ import (
 	"os"
 	"time"
 	"unicode/utf8"
+
+	hexdigest "github.com/legrch/farol/apps/engine/kernel/domain/digest"
 )
 
 // Code is a stable refusal classification. Errors never disclose paths or bytes.
@@ -88,7 +90,7 @@ type Verifier struct {
 }
 
 func New(parent, app *os.File, leaf string, expected Expected, identity IdentityVerifier) (*Verifier, error) {
-	if parent == nil || app == nil || identity == nil || !component(leaf) || !hex64(expected.TreeSHA256) || !hex64(expected.BuildID) || !utf8.ValidString(expected.Version) || utf8.RuneCountInString(expected.Version) == 0 || utf8.RuneCountInString(expected.Version) > 128 {
+	if parent == nil || app == nil || identity == nil || !component(leaf) || !hexdigest.Valid(expected.TreeSHA256) || !hexdigest.Valid(expected.BuildID) || !utf8.ValidString(expected.Version) || utf8.RuneCountInString(expected.Version) == 0 || utf8.RuneCountInString(expected.Version) > 128 {
 		return nil, refuse(CodeInput)
 	}
 	// Control rejects closed handles without taking ownership or calling Fd
@@ -114,17 +116,6 @@ func component(s string) bool {
 	}
 	for _, c := range s {
 		if c == '/' || c == 0 {
-			return false
-		}
-	}
-	return true
-}
-func hex64(s string) bool {
-	if len(s) != 64 {
-		return false
-	}
-	for _, c := range s {
-		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
 			return false
 		}
 	}

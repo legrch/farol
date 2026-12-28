@@ -7,6 +7,8 @@ import (
 	"strings"
 	"unicode/utf16"
 	"unicode/utf8"
+
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 )
 
 const (
@@ -124,17 +126,13 @@ func (a AgentSummary) valid() bool {
 	if a.Presence != Reported {
 		return a.Presence <= Cleared && a == AgentSummary{Presence: a.Presence}
 	}
-	return (a.Binding == "" || digest(a.Binding)) &&
+	return (a.Binding == "" || digest.Valid(a.Binding)) &&
 		(a.Phase == AgentRunning || a.Phase == AgentCompleted || a.Phase == AgentCancelled ||
 			a.Phase == AgentFailed || a.Phase == AgentUnknown) &&
 		bounded(a.WorkspaceID, identifierLimit) &&
 		(a.Delivery == DeliveryNone || a.Delivery == DeliveryPending || a.Delivery == DeliveryAcknowledged) &&
 		(a.Enforcement == EnforcementNone || a.Enforcement == EnforcementVerified) &&
 		(a.Observation == "" || a.Observation == ObservationCurrent || a.Observation == ObservationUnavailable)
-}
-
-func digest(s string) bool {
-	return len(s) == 64 && strings.Trim(s, "0123456789abcdef") == ""
 }
 
 // ContextStage is where a task's context continuity stands, as the file's

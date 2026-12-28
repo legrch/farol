@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"golang.org/x/sys/unix"
@@ -123,7 +124,7 @@ func (a *RetiredArchive) readSelected(ctx context.Context, owner string, selecti
 }
 
 func (a *RetiredArchive) ListStoredReplies(ctx context.Context, selection store.ArchiveListSelection) (*store.ArchivePage, error) {
-	if !a.valid(ctx, selection.ProfileID, selection.OwnerID) || selection.After != "" && !validResultKey(selection.After) {
+	if !a.valid(ctx, selection.ProfileID, selection.OwnerID) || selection.After != "" && !digest.Valid(selection.After) {
 		return nil, Invalid
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
@@ -170,7 +171,7 @@ func (a *RetiredArchive) ListStoredReplies(ctx context.Context, selection store.
 }
 
 func (a *RetiredArchive) ReadStoredReply(ctx context.Context, selection store.ArchiveReadSelection) (*store.ArchivedReply, error) {
-	if !a.valid(ctx, selection.ProfileID, selection.OwnerID) || !validResultKey(selection.Key) || selection.Digest == ([32]byte{}) {
+	if !a.valid(ctx, selection.ProfileID, selection.OwnerID) || !digest.Valid(selection.Key) || selection.Digest == ([32]byte{}) {
 		return nil, Invalid
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)

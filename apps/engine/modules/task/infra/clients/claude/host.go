@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	hexdigest "github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -214,7 +215,7 @@ func (h *Host) dispatch(ctx context.Context, d client.Dispatch, progress func(ta
 		}
 		return h.unknown()
 	}
-	if prepared.OperationID != q.OperationID || prepared.RuntimeID != q.RuntimeID || prepared.SessionID != q.SessionID || prepared.ModelID != q.ModelID || prepared.AdmissionID != q.AdmissionID || !hostDigest(prepared.Digest) {
+	if prepared.OperationID != q.OperationID || prepared.RuntimeID != q.RuntimeID || prepared.SessionID != q.SessionID || prepared.ModelID != q.ModelID || prepared.AdmissionID != q.AdmissionID || !hexdigest.Valid(prepared.Digest) {
 		return h.unknown()
 	}
 	// Recheck after preparation, directly before the ONE selected start. The
@@ -279,16 +280,4 @@ func hostStartupPause(ctx context.Context) error {
 	case <-timer.C:
 		return ctx.Err()
 	}
-}
-
-func hostDigest(s string) bool {
-	if len(s) != 64 {
-		return false
-	}
-	for _, r := range s {
-		if !(r >= '0' && r <= '9' || r >= 'a' && r <= 'f') {
-			return false
-		}
-	}
-	return true
 }

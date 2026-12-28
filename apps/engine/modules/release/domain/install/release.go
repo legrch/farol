@@ -1,11 +1,10 @@
 package install
 
 import (
-	"encoding/hex"
 	"encoding/json"
 	"strconv"
-	"strings"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/signature"
 )
@@ -35,13 +34,8 @@ func ParseManifest(data []byte, pin signature.Pin) (Manifest, error) {
 		BuildID        string `json:"buildId"`
 		TeamID         string `json:"teamId"`
 	}
-	if json.Unmarshal(data, &raw) != nil || !pin.Takes(raw.TeamID) || raw.Schema != formatOf(raw.TeamID) || raw.Repository != "legrch/farol" || raw.Platform != "darwin" || raw.Arch != "arm64" || raw.Channel != "stable" || len(raw.ArtifactSha256) != 64 || len(raw.BuildID) != 64 || !StableVersion(raw.Version) || !BuildVersion(raw.BuildVersion) {
+	if json.Unmarshal(data, &raw) != nil || !pin.Takes(raw.TeamID) || raw.Schema != formatOf(raw.TeamID) || raw.Repository != "legrch/farol" || raw.Platform != "darwin" || raw.Arch != "arm64" || raw.Channel != "stable" || !digest.Valid(raw.ArtifactSha256) || !digest.Valid(raw.BuildID) || !StableVersion(raw.Version) || !BuildVersion(raw.BuildVersion) {
 		return m, New(ManifestInvalid)
-	}
-	for _, h := range []string{raw.ArtifactSha256, raw.BuildID} {
-		if _, e := hex.DecodeString(h); e != nil || h != strings.ToLower(h) {
-			return m, New(ManifestInvalid)
-		}
 	}
 	m = Manifest{raw.Schema, raw.Repository, raw.Version, raw.BuildVersion, raw.Platform, raw.Arch, raw.ArtifactSha256, raw.BuildID, raw.TeamID, append(json.RawMessage(nil), data...)}
 	return m, nil
@@ -135,13 +129,4 @@ func CompareVersion(a, b string) (int, bool) {
 		return 0, false
 	}
 	return selection.Compare(a, b)
-}
-
-// digest reports 64 lower-case hex digits.
-func digest(value string) bool {
-	if len(value) != 64 || value != strings.ToLower(value) {
-		return false
-	}
-	_, err := hex.DecodeString(value)
-	return err == nil
 }

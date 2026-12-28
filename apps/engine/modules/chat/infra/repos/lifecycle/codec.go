@@ -4,9 +4,9 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
-	"strings"
 	"unicode/utf8"
 
+	hexdigest "github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
@@ -164,7 +164,7 @@ func validate(value record, limits Limits) error {
 			return Invalid
 		}
 		if e.Kind == "promote-conversation" {
-			if promoted[i.OperationID] || before.Phase != turn.Admitted || before.Reserved || before.Bound || before.SendIntent || before.HasResult || before.OutstandingCallID != "" || e.After.Phase != turn.Pending || !validIntentDigest(e.IntentDigest) {
+			if promoted[i.OperationID] || before.Phase != turn.Admitted || before.Reserved || before.Bound || before.SendIntent || before.HasResult || before.OutstandingCallID != "" || e.After.Phase != turn.Pending || !hexdigest.Valid(e.IntentDigest) {
 				return Invalid
 			}
 			promoted[i.OperationID] = true
@@ -296,10 +296,6 @@ func transition(q *turn.Queue, e repo.JournalEntry, before turn.Snapshot, pendin
 		return q.Snapshot(i)
 	}
 	return turn.Snapshot{}, Invalid
-}
-
-func validIntentDigest(digest string) bool {
-	return len(digest) == 64 && strings.IndexFunc(digest, func(c rune) bool { return !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) }) == -1
 }
 
 func identity(b turn.TurnBinding) turn.Identity {

@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	hexdigest "github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -20,7 +21,6 @@ const (
 
 var (
 	namePattern     = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$`)
-	digestPattern   = regexp.MustCompile(`^[a-f0-9]{64}$`)
 	identityPattern = regexp.MustCompile(`^[0-9]{1,20}$`)
 	decimalPattern  = regexp.MustCompile(`^(0|[1-9][0-9]{0,19})$`)
 	// instantPattern spells an instant in UTC alone, never with an offset.
@@ -37,7 +37,7 @@ func verifySource(in peer.TaskPublicationSource) bool {
 		}
 	}
 	for _, digest := range []string{in.ConfigDigest, in.ExecutableSHA256, in.BaseSchemaSHA256, in.HandoffSchemaSHA256} {
-		if !digestPattern.MatchString(digest) {
+		if !hexdigest.Valid(digest) {
 			return false
 		}
 	}
@@ -78,9 +78,9 @@ func verifyControls(in *peer.TaskPublicationControls) bool {
 			return false
 		}
 	}
-	return digestPattern.MatchString(in.ExecutableSHA256)
+	return hexdigest.Valid(in.ExecutableSHA256)
 }
 
 func verifyWitness(spoken, base, schema string) bool {
-	return spoken == protocol && digestPattern.MatchString(base) && digestPattern.MatchString(schema)
+	return spoken == protocol && hexdigest.Valid(base) && hexdigest.Valid(schema)
 }

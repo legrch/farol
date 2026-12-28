@@ -247,9 +247,29 @@
       "release",
       "task",
       "transport"
+    ],
+    "GO_KERNEL_COPY": [
+      "boot",
+      "chat",
+      "cmd",
+      "command",
+      "computer",
+      "gen",
+      "pkg",
+      "release",
+      "task",
+      "transport"
     ]
   },
-  "exceptions": [],
+  "exceptions": [
+    {
+      "code": "GO_KERNEL_COPY",
+      "file": "apps/engine/modules/computer/infra/process/message.go",
+      "detail": "Copy of a kernel rule: use digest.Valid of apps/engine/kernel/domain",
+      "reason": "The process package is pinned by content, so its bytes cannot change with this rule.",
+      "removal": "Call digest.Valid when the process package is next re-pinned."
+    }
+  ],
   "baseline": [
     {
       "code": "GO_BOOT_TEST",

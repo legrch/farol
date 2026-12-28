@@ -18,12 +18,14 @@ type HeldAccess struct {
 
 // Reduction is one change that takes something away: the document it was asked
 // over, and that document as he lowered it. What it takes is the difference, and
-// nothing else of either document counts.
+// nothing else of either document counts. It has no Lowered where nobody knows
+// what was taken, and no Before where the loss is not what the owner chose, such
+// as a check that a rename ends: then the whole of Lowered is compared.
 type Reduction struct{ Before, Lowered *document.Object }
 
 // Over is next without what the reduction takes away.
 func (r Reduction) Over(next *document.Object) (*document.Object, error) {
-	return document.Parse(Lowered(r.Before, r.Lowered, next))
+	return document.Parse(lowered(r.Before, r.Lowered, next))
 }
 
 // None reports that nothing is held.
@@ -32,17 +34,17 @@ func (h HeldAccess) None() bool { return !h.Unknown && len(h.Reductions) == 0 }
 // commandChoices are the choices of the commands from the least to the most.
 var commandChoices = []string{"none", "verification", "workspace"}
 
-// FewerCommands reports that the owner's choice of the commands in after is less
+// fewerCommands reports that the owner's choice of the commands in after is less
 // than the one in before, whatever the folder checks make of either.
-func FewerCommands(before, after *document.Object) bool {
+func fewerCommands(before, after *document.Object) bool {
 	return slices.Index(commandChoices, after.Text("computer.commands")) < slices.Index(commandChoices, before.Text("computer.commands"))
 }
 
-// Lowered is next without what lowered takes away from before: a folder, the
+// lowered is next without what lowered takes away from before: a folder, the
 // writing in one, its Git history, a path of one, the commands, the file policy,
 // the chosen Codex and the Task route. What next has that before had not stays.
 // So a reduction that is not saved is still told apart after another change was.
-func Lowered(before, lowered, next *document.Object) *document.Object {
+func lowered(before, lowered, next *document.Object) *document.Object {
 	folders := []any{}
 	for _, member := range next.List("computer.workspaces") {
 		folder, _ := member.(*document.Object)
@@ -57,7 +59,7 @@ func Lowered(before, lowered, next *document.Object) *document.Object {
 		folders = append(folders, folder)
 	}
 	out := next.With("computer.workspaces", folders)
-	if FewerCommands(before, lowered) && FewerCommands(next, lowered) {
+	if fewerCommands(before, lowered) && fewerCommands(next, lowered) {
 		out = out.With("computer.commands", lowered.Text("computer.commands"))
 	}
 	// Only the policy of the approved roots gives more than another one.

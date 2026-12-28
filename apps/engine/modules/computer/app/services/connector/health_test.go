@@ -9,25 +9,25 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 )
 
 // These owner-policy fixtures use detached values and injected guards/journals.
 // They establish no HTTP, native-host, filesystem or attachment acceptance.
 func healthQuery(now uint64) connector.ObserveHealthQuery {
-	return connector.ObserveHealthQuery{ExpectedInstanceID: "instance-health", Snapshot: &domain.ConnectionHealthSnapshot{
+	return connector.ObserveHealthQuery{ExpectedInstanceID: "instance-health", Snapshot: &connection.Sample{
 		SnapshotAtMillis: now, RuntimeInstanceID: "instance-health", RuntimeStartedAtMillis: now - 200_000,
 		RuntimeLifecycle: "running", Live: true, Ready: true,
-		ControlPlane: &domain.ControlPlaneHealth{
+		ControlPlane: &connection.ControlPlane{
 			Status: "ok", State: "idle", ObservedAtMillis: healthMillis(now - 100_000),
-			Details: &domain.ControlPlaneHealthDetails{
+			Details: &connection.ControlPlaneDetails{
 				LastAttemptMillis: healthMillis(now - 1000), LastSuccessMillis: healthMillis(now - 1000),
 				ConfiguredWaitSeconds: 30, EffectiveWaitSeconds: 30, DeadlineSeconds: 60,
 			},
 		},
-		ResponseDelivery: &domain.ResponseDeliveryHealth{
+		ResponseDelivery: &connection.Delivery{
 			Status: "ok", State: "accepted", ObservedAtMillis: healthMillis(now - 100_000),
-			Details: &domain.ResponseDeliveryHealthDetails{
+			Details: &connection.DeliveryDetails{
 				Attempts: 1, Accepted: 1, LastAcceptedMillis: healthMillis(now - 120_000), Disposition: "accepted",
 			},
 		},

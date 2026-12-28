@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/signature"
 )
@@ -49,7 +50,6 @@ var (
 	manifestKeys = []string{"schema", "repository", "channel", "product", "bundleId", "version", "buildVersion", "sourceCommit", "sourceTreeDigest", "buildId", "artifactSha256", "archiveSha256", "archiveName", "archiveSize", "platform", "arch", "signing", "notarized", "sourceDirty"}
 	signedKeys   = append(slices.Clone(manifestKeys), "teamId")
 	commitForm   = regexp.MustCompile(`^[a-f0-9]{40}$`)
-	digestForm   = regexp.MustCompile(`^[a-f0-9]{64}$`)
 	schemaForm   = regexp.MustCompile(`^farol\.github-release/([1-9][0-9]{0,3})$`)
 )
 
@@ -107,8 +107,8 @@ func manifestOf(value any, pin signature.Pin) (Manifest, bool) {
 		!slices.Contains([]string{repository, retiredRepository}, m.Repository) ||
 		!m.Channel.Holds(m.Version) || m.Product != "Farol" || m.BundleID != "io.github.legrch.farol" ||
 		!buildForm.MatchString(m.BuildVersion) || !commitForm.MatchString(m.SourceCommit) ||
-		!digestForm.MatchString(m.SourceTreeDigest) || !digestForm.MatchString(m.BuildID) ||
-		!digestForm.MatchString(m.ArtifactSha256) || !digestForm.MatchString(m.ArchiveSha256) ||
+		!digest.Valid(m.SourceTreeDigest) || !digest.Valid(m.BuildID) ||
+		!digest.Valid(m.ArtifactSha256) || !digest.Valid(m.ArchiveSha256) ||
 		m.ArchiveName != "Farol-"+m.Version+"-darwin-arm64.zip" || !assetName(m.ArchiveName) ||
 		!sized || size < 1 || size > maxArchiveBytes ||
 		m.Platform != "darwin" || m.Arch != "arm64" ||

@@ -37,7 +37,7 @@ func NewMilestone(ctx context.Context, r release.HelperRequest, recovery ...capa
 	if len(recovery) > 1 {
 		return nil, &Failure{Code: "internal", Phase: "refused", Internal: true}
 	}
-	s := &Milestone{request: captureRequest(r), attempt: make(chan struct{}, 1)}
+	s := &Milestone{request: r.Clone(), attempt: make(chan struct{}, 1)}
 	if len(recovery) == 1 {
 		s.recovery = recovery[0]
 	}
@@ -73,7 +73,7 @@ func (s *Milestone) Execute(ctx context.Context, native AdmittedRuntime, ready *
 		return nil, err
 	}
 	if s.request.Action != "recover" || s.request.Relaunch {
-		if ready == nil || !sameHelperRequest(ready.request, s.request) {
+		if ready == nil || !ready.request.Same(s.request) {
 			return nil, o.refuse("readiness_required")
 		}
 		if err := ready.Recheck(ctx, native); err != nil {
@@ -102,7 +102,7 @@ func (s *Milestone) Execute(ctx context.Context, native AdmittedRuntime, ready *
 		if s.recovery == nil {
 			return nil, &Failure{Code: "recovery_policy_required", Phase: "refused", Internal: true}
 		}
-		service, err := s.recovery.Bind(ctx, captureRequest(s.request), native)
+		service, err := s.recovery.Bind(ctx, s.request.Clone(), native)
 		if err != nil {
 			return nil, err
 		}

@@ -18,64 +18,17 @@ import (
 // reduction is a change that was to take something away and is not known as
 // saved.
 type reduction struct {
-	// Reduction has no Lowered where nobody knows what was taken, and no Before
-	// where the loss is not what the owner chose, such as a check that a rename
-	// ends: then the whole of Lowered is compared.
 	settings.Reduction
 	// owner says that the owner made it, and not a record of Farol: the mark
 	// holds it past this engine.
 	owner bool
 }
 
-// over is what the reduction leaves of saved, nil where that cannot be said.
-func over(taken settings.Reduction, saved *document.Object) *document.Object {
-	if taken.Before == nil {
-		return taken.Lowered
-	}
-	left, err := taken.Over(saved)
-	if err != nil {
-		return nil
-	}
-	return left
-}
-
-// from reports that the reduction still takes something away from saved.
-func (r reduction) from(saved *document.Object) bool {
-	left := over(r.Reduction, saved)
-	return left == nil || takesAway(saved, left)
-}
-
-// alike reports two reductions that take the same away, from what either was
-// asked over.
-func alike(a, b settings.Reduction) bool {
-	if a.Lowered == nil || b.Lowered == nil {
-		return a.Lowered == b.Lowered
-	}
-	if (a.Before == nil) != (b.Before == nil) {
-		return false
-	}
-	return !slices.ContainsFunc([]*document.Object{a.Before, b.Before}, func(base *document.Object) bool {
-		one, other := over(a, base), over(b, base)
-		return one == nil || other == nil || takesAway(one, other) || takesAway(other, one)
-	})
-}
-
-// takesByHim reports that the owner's change of before takes something away by
-// what he chose. A check that no longer stands for the changed document is none
-// of that: it is lost with a rename too.
-func takesByHim(before, candidate *document.Object) bool {
-	if !takesAway(before, candidate) {
-		return false
-	}
-	left := over(settings.Reduction{Before: before, Lowered: candidate}, before)
-	return left == nil || takesAway(before, left)
-}
-
 // reduce adds what candidate takes away from before, which the caller knows to
 // be something. The caller holds the turn, as for all below.
 func (s *Service) reduce(ctx context.Context, before, candidate *document.Object) {
 	taken := settings.Reduction{Lowered: candidate}
-	if takesByHim(before, candidate) {
+	if settings.TakenByChoice(before, candidate) {
 		taken.Before = before
 	}
 	s.ask(taken, byOwner(ctx) && taken.Before != nil)
@@ -84,7 +37,7 @@ func (s *Service) reduce(ctx context.Context, before, candidate *document.Object
 // ask adds a reduction, once.
 func (s *Service) ask(taken settings.Reduction, owner bool) {
 	for i, asked := range s.asked {
-		if alike(asked.Reduction, taken) {
+		if asked.Same(taken) {
 			s.asked[i].owner = asked.owner || owner
 			return
 		}
@@ -94,13 +47,13 @@ func (s *Service) ask(taken settings.Reduction, owner bool) {
 
 // named reports that the mark is to hold this reduction of the owner.
 func (s *Service) named(taken settings.Reduction) bool {
-	return slices.ContainsFunc(s.asked, func(asked reduction) bool { return asked.owner && alike(asked.Reduction, taken) })
+	return slices.ContainsFunc(s.asked, func(asked reduction) bool { return asked.owner && asked.Same(taken) })
 }
 
 // drop ends every reduction that saved shows as made: it no longer grants what
 // was to be taken away. One that is not known never ends so.
 func (s *Service) drop(saved *document.Object) {
-	s.asked = slices.DeleteFunc(slices.Clone(s.asked), func(asked reduction) bool { return !asked.from(saved) })
+	s.asked = slices.DeleteFunc(slices.Clone(s.asked), func(asked reduction) bool { return !asked.Takes(saved) })
 }
 
 // rebased are the reductions over next, which the owner's change makes of before.
@@ -132,7 +85,7 @@ func (s *Service) kept(asked []reduction) settings.HeldAccess {
 			held.Reductions = append(held.Reductions, one.Reduction)
 		}
 	}
-	if s.announced != nil && !slices.ContainsFunc(held.Reductions, func(one settings.Reduction) bool { return alike(one, *s.announced) }) {
+	if s.announced != nil && !slices.ContainsFunc(held.Reductions, func(one settings.Reduction) bool { return one.Same(*s.announced) }) {
 		held.Reductions = append(held.Reductions, *s.announced)
 	}
 	return held
@@ -141,7 +94,7 @@ func (s *Service) kept(asked []reduction) settings.HeldAccess {
 func sameHeld(a, b settings.HeldAccess) bool {
 	within := func(all, some []settings.Reduction) bool {
 		return !slices.ContainsFunc(some, func(one settings.Reduction) bool {
-			return !slices.ContainsFunc(all, func(other settings.Reduction) bool { return alike(other, one) })
+			return !slices.ContainsFunc(all, func(other settings.Reduction) bool { return other.Same(one) })
 		})
 	}
 	return a.Unknown == b.Unknown && within(a.Reductions, b.Reductions) && within(b.Reductions, a.Reductions)
@@ -263,7 +216,7 @@ func (s *Service) lowers(change settings.Change) *settings.Reduction {
 	// Whether the connector stops is not known yet, and is no part of what the
 	// change takes away.
 	candidate, err := settings.Publication(before, change, settings.Write{Floor: floor, Unstopped: true})
-	if err != nil || !takesByHim(before, candidate) {
+	if err != nil || !settings.TakenByChoice(before, candidate) {
 		return nil
 	}
 	return &settings.Reduction{Before: before, Lowered: candidate}

@@ -1224,12 +1224,7 @@
     },
     {
       "why": "Text of the implementation: a path segment, a set of characters, a layout or an operation name. No file holds it as a value.",
-      "added": [
-        "0123456789abcdef",
-        "89ab",
-        "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_",
-        "null"
-      ]
+      "added": ["ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_", "null"]
     },
     {
       "why": "The release wrote this store in TypeScript and its codec spells the file's member names itself. These are identifiers and values of the Go domain it converts from.",
@@ -1260,7 +1255,6 @@
       "added": [
         "01234567",
         "0123456789",
-        "0123456789abcdef",
         "0123456789abcdefABCDEF",
         "0X",
         "0x",

@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 )
 
 // The tunnel port: the one tunnel-client process of a backend, as a later
@@ -71,7 +71,7 @@ type TunnelDoctor struct {
 // first read of this tunnel named. It is never authority.
 type TunnelHealth struct {
 	RuntimeGeneration, ExpectedInstanceID string
-	Snapshot                              *domain.ConnectionHealthSnapshot
+	Snapshot                              *connection.Sample
 }
 
 // TunnelOutcome is what one start is known to have come to.

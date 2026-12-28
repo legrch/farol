@@ -9,6 +9,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/pkg/pipe"
 	"github.com/legrch/netgex/command"
 )
@@ -23,7 +24,7 @@ type Placement struct {
 // An unconfirmed effect is never retried, including after a lost final reply.
 func NewPlacement(d Placement) command.Command {
 	return command.Command{Name: "place-verified-update", Run: func(args []string, _ io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
-		if len(args) != 4 || args[0] != "--build-id" || args[1] != d.BuildID || !identity(d.BuildID) || args[2] != "--ready-sha256" || !identity(args[3]) || d.Place == nil {
+		if len(args) != 4 || args[0] != "--build-id" || args[1] != d.BuildID || !digest.Valid(d.BuildID) || args[2] != "--ready-sha256" || !digest.Valid(args[3]) || d.Place == nil {
 			_, _ = io.WriteString(diagnostics, "UPDATE_PLACEMENT_INPUT_INVALID\n")
 			return 2
 		}
@@ -41,7 +42,7 @@ type Cleanup struct {
 // NewCleanup accepts only a pinned directory and its original owner's lease.
 func NewCleanup(d Cleanup) command.Command {
 	return command.Command{Name: "discard-verified-extraction", Run: func(args []string, _ io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
-		if len(args) != 2 || args[0] != "--build-id" || args[1] != d.BuildID || !identity(d.BuildID) || d.Clean == nil {
+		if len(args) != 2 || args[0] != "--build-id" || args[1] != d.BuildID || !digest.Valid(d.BuildID) || d.Clean == nil {
 			_, _ = io.WriteString(diagnostics, "UPDATE_EXTRACTION_INPUT_INVALID\n")
 			return 2
 		}
@@ -60,7 +61,7 @@ type Retirement struct {
 // NewRetirement removes only the local download identified by the inherited input.
 func NewRetirement(d Retirement) command.Command {
 	return command.Command{Name: "retire-local-download", Run: func(args []string, _ io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
-		if len(args) != 2 || args[0] != "--build-id" || args[1] != d.BuildID || !identity(d.BuildID) || d.Retire == nil {
+		if len(args) != 2 || args[0] != "--build-id" || args[1] != d.BuildID || !digest.Valid(d.BuildID) || d.Retire == nil {
 			_, _ = io.WriteString(diagnostics, "LOCAL_DOWNLOAD_INPUT_INVALID\n")
 			return 2
 		}
@@ -83,7 +84,7 @@ type Settlement struct {
 // NewSettlement confirms a download only after checking its published ready record.
 func NewSettlement(d Settlement) command.Command {
 	return command.Command{Name: "settle-local-download", Run: func(args []string, _ io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
-		if len(args) != 4 || args[0] != "--build-id" || args[1] != d.BuildID || !identity(d.BuildID) || args[2] != "--ready-sha256" || !identity(args[3]) || d.Settle == nil {
+		if len(args) != 4 || args[0] != "--build-id" || args[1] != d.BuildID || !digest.Valid(d.BuildID) || args[2] != "--ready-sha256" || !digest.Valid(args[3]) || d.Settle == nil {
 			_, _ = io.WriteString(diagnostics, "LOCAL_DOWNLOAD_SETTLEMENT_INPUT_INVALID\n")
 			return 2
 		}
@@ -106,7 +107,7 @@ type LocalPublication struct {
 // NewLocalPublication accepts a pinned parent and the expected record identities.
 func NewLocalPublication(d LocalPublication) command.Command {
 	return command.Command{Name: "publish-local-record", Run: func(args []string, _ io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
-		if len(args) != 2 || args[0] != "--build-id" || args[1] != d.BuildID || !identity(d.BuildID) || d.Publish == nil {
+		if len(args) != 2 || args[0] != "--build-id" || args[1] != d.BuildID || !digest.Valid(d.BuildID) || d.Publish == nil {
 			_, _ = io.WriteString(diagnostics, "LOCAL_RECORD_INPUT_INVALID\n")
 			return 2
 		}
@@ -117,9 +118,9 @@ func NewLocalPublication(d LocalPublication) command.Command {
 			if pendingRecord {
 				prefix = "download-pending.json."
 			}
-			if (!ready && !pendingRecord) || len(name) != len(prefix)+24 || !lowerHex(name[len(prefix):]) || len(parts) != 3 || !identity(parts[0]) ||
-				(parts[1] != "-" && !identity(parts[1])) || (parts[2] != "-" && !identity(parts[2])) ||
-				(pendingRecord && (parts[1] != "-" || parts[2] != "-")) || (ready && !identity(parts[1])) {
+			if (!ready && !pendingRecord) || len(name) != len(prefix)+24 || !lowerHex(name[len(prefix):]) || len(parts) != 3 || !digest.Valid(parts[0]) ||
+				(parts[1] != "-" && !digest.Valid(parts[1])) || (parts[2] != "-" && !digest.Valid(parts[2])) ||
+				(pendingRecord && (parts[1] != "-" || parts[2] != "-")) || (ready && !digest.Valid(parts[1])) {
 				return io.ErrUnexpectedEOF
 			}
 			return d.Publish(ctx, parent, name, parts[0], parts[1], parts[2])
@@ -136,12 +137,12 @@ type InterruptedRetirement struct {
 // NewInterruptedRetirement accepts exactly the pending and receipt digests on fd3.
 func NewInterruptedRetirement(d InterruptedRetirement) command.Command {
 	return command.Command{Name: "retire-interrupted-download", Run: func(args []string, _ io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
-		if len(args) != 2 || args[0] != "--build-id" || args[1] != d.BuildID || !identity(d.BuildID) || d.Retire == nil {
+		if len(args) != 2 || args[0] != "--build-id" || args[1] != d.BuildID || !digest.Valid(d.BuildID) || d.Retire == nil {
 			_, _ = io.WriteString(diagnostics, "INTERRUPTED_DOWNLOAD_INPUT_INVALID\n")
 			return 2
 		}
 		return perform(out, "INTERRUPTED_DOWNLOAD_RETIRED\n", func(ctx context.Context, parent *os.File, pending string, payload []byte) error {
-			if !identity(pending) || !identity(string(payload)) {
+			if !digest.Valid(pending) || !digest.Valid(string(payload)) {
 				return io.ErrUnexpectedEOF
 			}
 			return d.Retire(ctx, parent, pending, string(payload))
@@ -150,7 +151,7 @@ func NewInterruptedRetirement(d InterruptedRetirement) command.Command {
 }
 
 func localDownload(name string, payload []byte) (string, bool) {
-	if !strings.HasPrefix(name, "download-") || len(name) != len("download-")+32 || !lowerHex(name[len("download-"):]) || !identity(string(payload)) {
+	if !strings.HasPrefix(name, "download-") || len(name) != len("download-")+32 || !lowerHex(name[len("download-"):]) || !digest.Valid(string(payload)) {
 		return "", false
 	}
 	return string(payload), true

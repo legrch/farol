@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 
+	hexdigest "github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	"golang.org/x/sys/unix"
 )
@@ -24,7 +25,7 @@ func (Measurer) Measure(ctx context.Context, path, treeSHA256 string) (failure e
 	if err := canceled(ctx); err != nil {
 		return err
 	}
-	if !filepath.IsAbs(path) || filepath.Clean(path) != path || !component(filepath.Base(path)) || !hex64(treeSHA256) {
+	if !filepath.IsAbs(path) || filepath.Clean(path) != path || !component(filepath.Base(path)) || !hexdigest.Valid(treeSHA256) {
 		return refuse(CodeInput)
 	}
 	parent, err := os.OpenFile(filepath.Dir(path), dirFlags, 0)
@@ -50,7 +51,7 @@ type Seen func(folder int, path string, inode uint64) error
 // Held measures, as Measure does, the tree that app holds open and that has the name
 // in parent. It tells seen of every entry, and the first error of seen ends it.
 func Held(ctx context.Context, parent, app *os.File, name, treeSHA256 string, seen Seen) error {
-	if parent == nil || app == nil || seen == nil || !component(name) || !hex64(treeSHA256) {
+	if parent == nil || app == nil || seen == nil || !component(name) || !hexdigest.Valid(treeSHA256) {
 		return refuse(CodeInput)
 	}
 	v := &Verifier{parent: parent, app: app, leaf: name, expected: Expected{TreeSHA256: treeSHA256}, measured: true, seen: seen}

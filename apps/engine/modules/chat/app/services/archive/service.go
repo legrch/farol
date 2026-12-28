@@ -6,6 +6,7 @@ import (
 	"context"
 	"unicode/utf8"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
@@ -41,18 +42,6 @@ func New(scope journal.Scope, deps Dependencies) (*Service, error) {
 		return nil, Invalid
 	}
 	return &Service{scope: scope, deps: deps}, nil
-}
-
-func key(s string) bool {
-	if len(s) != 64 {
-		return false
-	}
-	for _, r := range s {
-		if !(r >= '0' && r <= '9' || r >= 'a' && r <= 'f') {
-			return false
-		}
-	}
-	return true
 }
 
 func current(ctx context.Context, lease capability.HistoryReadLease) (capability.HistoryReadScope, error) {
@@ -99,7 +88,7 @@ func recheck(ctx context.Context, lease capability.HistoryReadLease, scope capab
 }
 
 func validSummary(v store.ArchiveSummary) bool {
-	if !key(v.Key) || v.Digest == ([32]byte{}) || !opaque.Valid(v.ProfileID) || !opaque.Valid(v.OwnerID) || !opaque.Valid(v.BackendGeneration) || !opaque.Valid(v.OperationID) || !opaque.Valid(v.ResultID) || v.Bytes < 0 || v.Bytes > store.ArchiveTextBytes || len(v.ConversationID) > 256 || !utf8.ValidString(v.ConversationID) {
+	if !digest.Valid(v.Key) || v.Digest == ([32]byte{}) || !opaque.Valid(v.ProfileID) || !opaque.Valid(v.OwnerID) || !opaque.Valid(v.BackendGeneration) || !opaque.Valid(v.OperationID) || !opaque.Valid(v.ResultID) || v.Bytes < 0 || v.Bytes > store.ArchiveTextBytes || len(v.ConversationID) > 256 || !utf8.ValidString(v.ConversationID) {
 		return false
 	}
 	for _, r := range v.ConversationID {

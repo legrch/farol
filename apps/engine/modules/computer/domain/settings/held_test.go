@@ -55,12 +55,12 @@ func TestLoweredTakesAwayWhatWasAskedAndNoMore(t *testing.T) {
 		"a checked route":       {checked, d, d},
 		"nothing":               {d.With("computer.name", "Desk"), d, d},
 	} {
-		got := Lowered(d, row.lowered, row.next)
+		got := lowered(d, row.lowered, row.next)
 		// What a check proved of the approval is judged by unbound alone.
 		if want := unbound(row.want); !document.Same(got, want) {
 			t.Errorf("%s\n%s\n%s", name, document.Compact(got), document.Compact(want))
 		}
-		if again := Lowered(row.next, got, got); !document.Same(again, got) {
+		if again := lowered(row.next, got, got); !document.Same(again, got) {
 			t.Error(name, "is not the same over itself")
 		}
 	}
@@ -71,10 +71,10 @@ func TestLoweredTakesAwayWhatWasAskedAndNoMore(t *testing.T) {
 func TestAWiderFilePolicyTakesNothingAway(t *testing.T) {
 	wide := rich(t).With("computer.filePolicy", "approved-roots-v1")
 	narrow := wide.With("computer.filePolicy", "")
-	if got := Lowered(narrow, wide, narrow); !document.Same(got, unbound(narrow)) {
+	if got := lowered(narrow, wide, narrow); !document.Same(got, unbound(narrow)) {
 		t.Errorf("wider\n%s", document.Compact(got))
 	}
-	if got := Lowered(wide, narrow, wide); got.Text("computer.filePolicy") != "" {
+	if got := lowered(wide, narrow, wide); got.Text("computer.filePolicy") != "" {
 		t.Errorf("narrower\n%s", document.Compact(got))
 	}
 }
@@ -88,7 +88,7 @@ func TestFewerCommandsReadsTheChoice(t *testing.T) {
 		"none for all": {"workspace", "none", true}, "some for all": {"workspace", "verification", true},
 		"the same": {"none", "none", false}, "more": {"none", "verification", false},
 	} {
-		if FewerCommands(d.With("computer.commands", row.before), d.With("computer.commands", row.after)) != row.fewer {
+		if fewerCommands(d.With("computer.commands", row.before), d.With("computer.commands", row.after)) != row.fewer {
 			t.Error(name)
 		}
 	}
