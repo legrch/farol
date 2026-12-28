@@ -81,9 +81,48 @@ const changed = (rest: object = {}) => ({
   ...rest,
 });
 
+const evidence = {
+  version: "0.153.4",
+  protocol: "codex-app-server/v2",
+  executableSha256: "a".repeat(64),
+  schemaSha256: "b".repeat(64),
+  capabilities: {
+    dynamicTools: true,
+    correlatedToolCalls: true,
+    descendantObservation: true,
+    collabObservation: true,
+    compaction: true,
+  },
+};
+
 afterEach(() => vi.useRealTimers());
 
 describe("a change of the authority on the pipe", () => {
+  it("is unknown where a finished check of a Codex says nothing", async () => {
+    for (const [codex, status] of [
+      [undefined, "unknown"],
+      [{}, "unknown"],
+      [{ code: "CODEX_HOST_PROBE_FAILED", evidence }, "unknown"],
+      [{ code: "CODEX_HOST_PROBE_FAILED" }, "done"],
+      [{ evidence }, "done"],
+    ] as const) {
+      const h = harness(answers(changed(codex ? { codex } : {})));
+      const reply = await changeAuthority(h.link, {
+        command: '{"kind":"host.verify-codex"}',
+        codex: {},
+      });
+      expect(reply.status).toBe(status);
+      expect(h.calls).toHaveLength(1);
+    }
+    const h = harness(answers(changed({ status: "refused", code: "X" })));
+    await expect(
+      changeAuthority(h.link, {
+        command: '{"kind":"host.verify-codex"}',
+        codex: {},
+      }),
+    ).resolves.toMatchObject({ status: "refused", code: "X" });
+  });
+
   it("is asked once and shows the document it answers", async () => {
     const h = harness(answers(changed()));
     const reply = await changeAuthority(h.link, body);
@@ -118,7 +157,11 @@ describe("a change of the authority on the pipe", () => {
               capabilities: [],
               maxFrameBytes: 1048576,
             }
-          : changed();
+          : changed(
+              method && "codex" in (params.body as object)
+                ? { codex: { evidence } }
+                : {},
+            );
         const result = { status: "ok", requestId: id, context: peer, data };
         const answered = { ...result, ...(operationId ? { operationId } : {}) };
         const say = () =>

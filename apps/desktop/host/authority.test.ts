@@ -164,6 +164,10 @@ describe("an owner's change that may not be saved", () => {
   });
   const LOST = { status: "unknown" };
   const DONE = { status: "done", answer: { state: {} } };
+  const FOUND = {
+    status: "done",
+    answer: { state: {}, codex: { evidence: {} } },
+  };
   const answered = (status: string, withheld?: true) => ({
     status,
     code: "SETTINGS_WRITE_FAILED",
@@ -178,6 +182,7 @@ describe("an owner's change that may not be saved", () => {
     },
   });
   const choices = ["host.select-codex", "host.select-discovered-codex"];
+  const checks = [...choices, "host.verify-codex"];
   const as = (kind: string) =>
     ({ kind }) as unknown as ProductConfigurationCommand;
   function setup() {
@@ -223,7 +228,6 @@ describe("an owner's change that may not be saved", () => {
     await h.makes(change("exclude"), { status: "refused", unrun: true });
     await h.makes({ verify: { workspaceId: "w" } }, LOST);
     await h.makes({ add: { access: "read" } }, LOST);
-    await h.makes({ codex: {} }, LOST);
     expect(h.kinds()).toEqual([]);
     // What it withholds may be in its memory alone.
     await h.makes(change("remove"), answered("refused", true));
@@ -247,8 +251,9 @@ describe("an owner's change that may not be saved", () => {
   });
 
   // Before its answer nobody here knows what a choice of a Codex changed, so the
-  // next engine is told of the one thing it may take away, and runs nothing.
-  it.each(choices)(
+  // next engine is told of the one thing it may take away. The saved file may have
+  // become another one too.
+  it.each(checks)(
     "names a lost %s as an end of the Task route",
     async (kind) => {
       for (const reply of [
@@ -262,23 +267,25 @@ describe("an owner's change that may not be saved", () => {
           { kind: "clearCodexRoute", now: expect.any(String), input: "{}" },
         ]);
         // The next choice that is made settles it, whatever is withheld besides.
-        const withheld = { ...DONE, answer: { state: { withheld: true } } };
+        const withheld = {
+          ...FOUND,
+          answer: { ...FOUND.answer, state: { withheld: true } },
+        };
         await h.makes({ codex: { path: "/d" } }, withheld, as(kind));
         expect(h.kinds()).toEqual([]);
       }
     },
   );
 
-  it("names no choice that was answered, that found no Codex or that chose none", async () => {
+  it("names no choice that was answered, or that found no Codex", async () => {
     const h = setup();
     const chosen = as(choices[0]!);
     const codex = { codex: { path: "/c" } };
-    await h.makes(codex, DONE, chosen);
+    await h.makes(codex, FOUND, chosen);
     await h.makes(codex, answered("refused"), chosen);
     await h.makes(codex, { status: "refused", unrun: true }, chosen);
     await h.makes(codex, probeFailed("unknown", true), chosen);
     await h.makes(codex, probeFailed("refused", true), chosen);
-    await h.makes({ codex: {} }, LOST, as("host.verify-codex"));
     expect(h.kinds()).toEqual([]);
   });
 
@@ -287,7 +294,7 @@ describe("an owner's change that may not be saved", () => {
     await h.makes(change("remove"), LOST);
     await h.makes({ codex: {} }, probeFailed("done"), as("host.verify-codex"));
     expect(h.kinds()).toEqual(["remove"]);
-    await h.makes({ codex: {} }, DONE, as("host.verify-codex"));
+    await h.makes({ codex: {} }, FOUND, as("host.verify-codex"));
     expect(h.kinds()).toEqual([]);
   });
 

@@ -176,6 +176,8 @@ func (s *Service) inherit(ctx context.Context, before *document.Object, change s
 		// The folder is not in the document: there is nothing to take from it.
 	case errors.Is(err, settings.HostIncompatible):
 		// The rule refuses it over this document, so the saved Codex stays chosen.
+	case errors.Is(err, settings.AuthorityMoved):
+		// It was decided over a Codex that is not the saved one any more.
 	case err != nil:
 		s.withhold(true)
 	case takesAway(before, candidate):

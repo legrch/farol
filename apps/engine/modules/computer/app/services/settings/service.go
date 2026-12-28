@@ -178,8 +178,6 @@ type Service struct {
 	measured measurement
 	// probing is the check that measures it without being asked.
 	probing probing
-	// picks orders the checks that commands of the owner asked for.
-	picks picking
 	// leases are the holds of admitted edits. A hold ends without a turn.
 	leases map[string]peer.DocumentLease
 	// owed says a write withdrew the approval and published none. It is not

@@ -111,10 +111,12 @@ func (c *Control) over(kind string, checked Checked) bool {
 		c.BaseSchemaSHA256 == checked.Handoff.SchemaSHA256 && c.SchemaSHA256 != ""
 }
 
-// SavedCodex names the saved Codex by its path and the generation of the hosts.
+// SavedCodex names the saved Codex as one check began: its path, the generation of
+// the hosts and when it was saved, which moves also where the same one is chosen
+// again.
 type SavedCodex struct {
-	Path       string
-	Generation uint64
+	Path, VerifiedAt string
+	Generation       uint64
 }
 
 // SavedCodexOf is that of d; its Path is empty where none is saved.
@@ -122,16 +124,31 @@ func SavedCodexOf(d *document.Object) SavedCodex {
 	if d == nil {
 		return SavedCodex{}
 	}
-	return SavedCodex{Path: d.Text("nativeHosts.codex.executablePath"), Generation: d.Count("nativeHosts.generation")}
+	return SavedCodex{Path: d.Text("nativeHosts.codex.executablePath"), VerifiedAt: d.Text("nativeHosts.codex.verifiedAt"),
+		Generation: d.Count("nativeHosts.generation")}
 }
 
-// StillOf makes change only over a document that has saved: a check of the saved
-// Codex says nothing about what was saved while it ran.
-func StillOf(saved SavedCodex, change Change) Change {
+// StillOf makes change only over a document that has saved, and refuses it with
+// AuthorityMoved over any other: what the owner chose, checked or removed while a
+// check ran stands. A nil saved is not known and refuses nothing.
+func StillOf(saved *SavedCodex, change Change) Change {
 	return func(d *document.Object) (*document.Object, error) {
-		if SavedCodexOf(d) != saved {
+		if saved != nil && SavedCodexOf(d) != *saved {
 			return nil, AuthorityMoved
 		}
 		return change(d)
+	}
+}
+
+// WhileOf is StillOf for a change that says nothing about another saved Codex: over
+// that it changes nothing.
+func WhileOf(saved *SavedCodex, change Change) Change {
+	still := StillOf(saved, change)
+	return func(d *document.Object) (*document.Object, error) {
+		next, err := still(d)
+		if errors.Is(err, AuthorityMoved) {
+			return d, nil
+		}
+		return next, err
 	}
 }

@@ -103,7 +103,7 @@ func TestAPickedCodexIsSavedWithWhatItProves(t *testing.T) {
 		t.Fatal("the controls are not held", held)
 	}
 	// A volume that hangs may not hold a proven one back.
-	if len(at.asked) != 0 {
+	if pick(t, s, "/y/codex"); len(at.asked) != 0 {
 		t.Fatal("looked", at.asked)
 	}
 	expected := &settings.Codex{ExecutablePath: "/x/codex", ExecutableSHA256: chosenDigest}
@@ -185,52 +185,84 @@ func TestACheckEndsWithItsCaller(t *testing.T) {
 	})
 }
 
-// The owner's last pick stands, whichever program ends first.
-func TestALaterPickIsNotOvertakenByAnEarlierOne(t *testing.T) {
-	for name, fails := range map[string]error{"found": nil, "failed": &settings.CodexFailure{Code: settings.CodexIncompatible}} {
-		t.Run(name, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				s, _, _, _ := choosing(t, verified(t))
-				slow := &program{answer: handing("/x/codex", chosenDigest), fails: fails, let: make(chan struct{})}
-				s.deps.Codex = slow
-				over := make(chan capability.CodexChecked)
-				go func() { over <- pick(t, s, "/x/codex") }()
-				synctest.Wait()
-				fast := &program{answer: handing("/y/codex", otherDigest), let: make(chan struct{})}
-				close(fast.let)
-				s.deps.Codex = fast
-				saved := saves(t, pick(t, s, "/y/codex"))
-				close(slow.let)
-				late := <-over
-				if fails != nil {
-					if !late.Unchanged(t.Context()) {
-						t.Fatal("the failure of an earlier pick says something")
-					}
-					return
+// What the owner chose, chose again or removed while a program ran stands, in
+// whatever order the picks reached the engine: the late one is refused and he sees it.
+func TestAPickIsRefusedOverALaterChoice(t *testing.T) {
+	remove := func(t *testing.T, s *Service) {
+		outcome(t, change(t, s, ChangeCommand{Rule: settings.ClearHost, Host: true}), Done, "")
+	}
+	choose := func(path string) func(*testing.T, *Service) {
+		return func(t *testing.T, s *Service) {
+			s.deps.Now = func() time.Time { return time.Date(2031, 1, 1, 0, 0, 0, 0, time.UTC) }
+			s.deps.Codex = &program{answer: handing(path, chosenDigest), let: closed()}
+			saves(t, pick(t, s, path))
+		}
+	}
+	for name, row := range map[string]struct {
+		saved func(*testing.T) *document.Object
+		later func(*testing.T, *Service)
+	}{
+		"another one":           {verified, choose("/y/codex")},
+		"the saved one again":   {proving, choose("/x/codex")},
+		"a removal":             {proving, remove},
+		"another one over none": {proving, func(t *testing.T, s *Service) { remove(t, s); choose("/y/codex")(t, s) }},
+	} {
+		for _, fails := range []error{nil, &settings.CodexFailure{Code: settings.CodexIncompatible}} {
+			s, _, p, _ := choosing(t, row.saved(t))
+			p.answer, p.fails = handing("/z/codex", otherDigest), fails
+			late := pick(t, s, "/z/codex")
+			row.later(t, s)
+			saved := s.held
+			if fails != nil {
+				if !late.Unchanged(t.Context()) {
+					t.Error(name, "the failure of an earlier pick says something")
 				}
-				if got := applies(t, late); got.Status != capability.RecordRefused || got.Code != "AUTHORITY_CHANGE_IN_PROGRESS" || s.held != saved {
-					t.Fatal(got.Status, got.Code)
-				}
-				// The next one is later again.
-				s.deps.Codex = slow
-				if next := saves(t, pick(t, s, "/x/codex")); next.Text("nativeHosts.codex.executablePath") != "/x/codex" {
-					t.Fatal("a later pick was refused")
-				}
-			})
-		})
+				continue
+			}
+			if got := applies(t, late); got.Status != capability.RecordRefused || got.Code != "AUTHORITY_CHANGE_IN_PROGRESS" || s.held != saved {
+				t.Error(name, got.Status, got.Code)
+			}
+		}
 	}
 }
 
-// An earlier pick that ends first is saved, and then the later one over it.
-func TestPicksThatEndInOrderAreBothSaved(t *testing.T) {
-	s, _, p, _ := choosing(t, verified(t))
-	p.answer = handing("/x/codex", chosenDigest)
-	first := pick(t, s, "/x/codex")
-	p.answer = handing("/y/codex", otherDigest)
-	second := pick(t, s, "/y/codex")
-	saves(t, first)
-	if next := saves(t, second); next.Text("nativeHosts.codex.executablePath") != "/y/codex" {
-		t.Fatal("not the later one")
+// A check that came too late took nothing away, also where the writer was lost
+// meanwhile: the next engine holds nothing for it.
+func TestALateCheckOverALostWriterHoldsNothing(t *testing.T) {
+	for name, path := range map[string]string{"a pick": "/z/codex", "of the saved one": ""} {
+		s, w, p, _ := choosing(t, routed(t))
+		p.answer = handing("/z/codex", otherDigest)
+		late := pick(t, s, path)
+		outcome(t, change(t, s, ChangeCommand{Rule: settings.ClearHost, Host: true}), Done, "")
+		s.lose()
+		if got, err := late.Apply(ByOwner(t.Context())); err != nil || got.Status == capability.RecordDone {
+			t.Fatal(name, got.Status, err)
+		}
+		next, _ := started(t, w)
+		if _, err := next.Publish(t.Context(), PublishCommand{}); err != nil {
+			t.Fatal(err)
+		}
+		if shown, err := next.Snapshot(t.Context(), SnapshotQuery{}); err != nil || shown.Withheld {
+			t.Error(name, "is held", err)
+		}
+	}
+}
+
+// What is shown after a write that was not read back may be a Codex the owner has
+// replaced. The file is read once more, and without it nothing runs.
+func TestNoCodexRunsOverAnUnreadFile(t *testing.T) {
+	for _, path := range []string{"", "/x/codex"} {
+		s, w, p, _ := choosing(t, chosenCodex(t))
+		p.answer = handing("/y/codex", chosenDigest)
+		w.file = w.file.With("nativeHosts.codex.executablePath", "/y/codex")
+		s.unread, w.loads = true, 1
+		if checked := pick(t, s, path); checked.Refused != codeReadFailed || checked.Apply != nil || p.runs.Load() != 0 {
+			t.Fatalf("%q %+v", path, checked)
+		}
+		w.loads = 0
+		if checked := pick(t, s, path); checked.Refused != "" || path == "" && p.asked.Path != "/y/codex" {
+			t.Fatalf("%q %+v, asked %+v", path, checked, p.asked)
+		}
 	}
 }
 
@@ -276,7 +308,7 @@ func TestACheckOfTheSavedCodexIsRefusedOverAnother(t *testing.T) {
 
 func TestWithoutASavedCodexNoneIsChecked(t *testing.T) {
 	s, _, p, _ := choosing(t, verified(t))
-	if checked := pick(t, s, ""); !checked.Unconfigured || checked.Apply != nil || p.runs.Load() != 0 {
+	if checked := pick(t, s, ""); checked.Refused != codeUnconfigured || checked.Apply != nil || p.runs.Load() != 0 {
 		t.Fatalf("%+v", checked)
 	}
 	s.deps.Codex = nil
@@ -336,6 +368,14 @@ func TestACodexThatProvesLessReplacesOnlyOneThatIsGone(t *testing.T) {
 			t.Error(name, got.Status, got.Code)
 		}
 	}
+	// A host change that was not saved hides the proof in memory; the file still has it.
+	hidden, _, less, _ := choosing(t, proving(t))
+	hidden.held = hidden.held.With("nativeHosts.codex.taskSource", nil)
+	hidden.mark()
+	less.answer = lacking("/y/codex", otherDigest)
+	if got := applies(t, pick(t, hidden, "/y/codex")); got.Status != capability.RecordRefused || got.Code != string(settings.CodexIncompatible) {
+		t.Error("the file was not asked", got.Status, got.Code)
+	}
 	// What was gone as it was looked at is no other file.
 	s, _, p, at := choosing(t, proving(t))
 	p.answer, at.gone = lacking("/y/codex", otherDigest), []string{"/x/codex"}
@@ -365,22 +405,20 @@ func TestAFailedCheckIsRecordedOnlyOfTheSavedCodex(t *testing.T) {
 	revision := func(d *document.Object) uint64 { return d.Count("revision") }
 	for name, row := range map[string]struct {
 		saved     *document.Object
-		unread    bool
 		path      string
 		canonical string
 		unchanged bool
 	}{
-		"another file":             {handedOver(t), false, "/y/codex", "/y/codex", true},
-		"a file nobody can follow": {handedOver(t), false, "/y/codex", "", true},
-		"the saved file":           {handedOver(t), false, "/x/codex", "/x/codex", false},
-		"a link to the saved file": {handedOver(t), false, "/y/link", "/x/codex", false},
-		"no saved Codex":           {handedOver(t).With("nativeHosts.codex", nil), false, "/y/codex", "/y/codex", false},
-		"a file not read back":     {handedOver(t), true, "/y/codex", "/y/codex", false},
-		"no document":              {nil, false, "/y/codex", "/y/codex", false},
+		"another file":             {handedOver(t), "/y/codex", "/y/codex", true},
+		"a file nobody can follow": {handedOver(t), "/y/codex", "", true},
+		"the saved file":           {handedOver(t), "/x/codex", "/x/codex", false},
+		"a link to the saved file": {handedOver(t), "/y/link", "/x/codex", false},
+		"no saved Codex":           {handedOver(t).With("nativeHosts.codex", nil), "/y/codex", "/y/codex", false},
+		"no document":              {nil, "/y/codex", "/y/codex", false},
 	} {
 		s := New(Dependencies{WithTimeout: context.WithTimeout, Now: time.Now, CodexFiles: &places{links: map[string]string{row.path: row.canonical}},
 			Codex: &program{fails: &settings.CodexFailure{Code: settings.CodexIncompatible, Version: "1.2.3"}, let: closed()}})
-		s.held, s.unread = row.saved, row.unread
+		s.held = row.saved
 		s.mark()
 		if got := pick(t, s, row.path).Unchanged(t.Context()); got != row.unchanged {
 			t.Error(name, got)

@@ -44,15 +44,12 @@ const owners = (effect: AuthorityEffect, reply: AuthorityReply): boolean =>
  * The owner's change of the settings as the next engine can compare it with what
  * is saved. What a choice of a Codex saves only Go knows, and its program is
  * never run again for that: another Codex ends the Task route, so the choice is
- * compared as an end of it. A check of the saved Codex chooses nothing.
+ * compared as an end of it. So is a check of the saved one, whose file may have
+ * become another.
  */
-function changeOf(
-  command: ProductConfigurationCommand,
-  effect: AuthorityEffect,
-): SettingsDocumentChange | undefined {
+function changeOf(effect: AuthorityEffect): SettingsDocumentChange | undefined {
   if ("change" in effect) return effect.change;
-  return command.kind === "host.select-codex" ||
-    command.kind === "host.select-discovered-codex"
+  return "codex" in effect
     ? { kind: "clearCodexRoute", now: new Date().toISOString(), input: "{}" }
     : undefined;
 }
@@ -115,7 +112,7 @@ export function createDesktopAuthority(ports: DesktopAuthorityPorts) {
       });
       if (reply.answer) refused(command.kind, reply.answer);
       if (!owners(effect, reply)) return reply;
-      const made = changeOf(command, effect);
+      const made = changeOf(effect);
       if (reply.status === "done") {
         const withheld = reply.answer?.state.withheld === true;
         for (const earlier of before)

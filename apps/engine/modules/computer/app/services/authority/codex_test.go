@@ -30,7 +30,7 @@ func (p *program) Check(_ context.Context, choice capability.CodexChoice) (capab
 	if p.during != nil {
 		p.during()
 	}
-	if p.fails != nil || p.answer.Unconfigured {
+	if p.fails != nil || p.answer.Refused != "" {
 		return p.answer, p.fails
 	}
 	out := p.answer
@@ -135,7 +135,7 @@ func TestAProgramRunsOnlyForACommandThatMayBeMade(t *testing.T) {
 		t.Fatalf("%+v %v", got, p.calls)
 	}
 	s, _, p = running(t)
-	p.answer = capability.CodexChecked{Unconfigured: true}
+	p.answer = capability.CodexChecked{Refused: "CODEX_HOST_NOT_CONFIGURED"}
 	if got := asks(t, s, checking()); got.Status != Refused || got.Code != "CODEX_HOST_NOT_CONFIGURED" || got.Failed != "" {
 		t.Fatalf("%+v", got)
 	}

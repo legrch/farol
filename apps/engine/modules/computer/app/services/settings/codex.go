@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -20,6 +19,9 @@ const (
 	lookLimit = 2 * time.Second
 )
 
+// codeUnconfigured answers a check of the saved Codex where none is saved.
+const codeUnconfigured = "CODEX_HOST_NOT_CONFIGURED"
+
 // Codexes is the check of a Codex as the owner of the authority has it made, and
 // what the settings then make of it.
 type Codexes struct{ Settings *Service }
@@ -31,28 +33,15 @@ var _ capability.AuthorityCodex = Codexes{}
 func (c Codexes) Check(ctx context.Context, choice capability.CodexChoice) (capability.CodexChecked, error) {
 	s := c.Settings
 	pick := settings.CodexPick{Path: choice.Path, Expected: choice.Expected}
-	var saved settings.SavedCodex
-	var number uint64
+	saved, read := s.chosen(ctx)
+	if !read {
+		return capability.CodexChecked{Refused: codeReadFailed}, nil
+	}
 	if pick.Path == "" {
-		if saved = settings.SavedCodexOf(presented(ctx, s)); saved.Path == "" {
-			return capability.CodexChecked{Unconfigured: true}, nil
+		if saved == nil || saved.Path == "" {
+			return capability.CodexChecked{Refused: codeUnconfigured}, nil
 		}
 		pick.Path = saved.Path
-	} else {
-		number = s.chooses()
-	}
-	// said makes the change of a check that says something: of a pick unless a later
-	// one took its place, and of the saved Codex only while it is the saved one.
-	said := func(change settings.Change, late func(*document.Object) (*document.Object, error)) settings.Change {
-		if number == 0 {
-			return settings.StillOf(saved, change)
-		}
-		return func(d *document.Object) (*document.Object, error) {
-			if s.overtaken(number) {
-				return late(d)
-			}
-			return change(d)
-		}
 	}
 	begun := s.deps.Now()
 	found, refused, err := s.examine(ctx, pick)
@@ -81,9 +70,13 @@ func (c Codexes) Check(ctx context.Context, choice capability.CodexChoice) (capa
 			canonical = s.deps.CodexFiles.Canonical(look, pick.Path)
 			done()
 		}
-		// An overtaken failure says nothing about what was chosen after it.
-		rule := said(settings.OfSavedHost(pick.Path, canonical, failed.Recorded()),
-			func(d *document.Object) (*document.Object, error) { return d, nil })
+		rule := settings.OfSavedHost(pick.Path, canonical, failed.Recorded())
+		if choice.Path == "" {
+			rule = settings.StillOf(saved, rule)
+		} else {
+			// A pick that failed says nothing about what was chosen after it.
+			rule = settings.WhileOf(saved, rule)
+		}
 		out.Unchanged = func(ctx context.Context) bool { return s.leaves(ctx, rule) }
 		out.Apply, out.Announce = s.applying(ChangeCommand{Rule: rule, SkipUnchanged: true, Host: true}), s.announcing(rule)
 		return out, ctx.Err()
@@ -95,16 +88,8 @@ func (c Codexes) Check(ctx context.Context, choice capability.CodexChoice) (capa
 	if !found.Handoff.Supported() {
 		host.MissingPath = s.missing(ctx)
 	}
-	rule := said(settings.RecordHost(host, stamp(s.deps.Now())),
-		func(*document.Object) (*document.Object, error) { return nil, settings.AuthorityMoved })
-	apply := s.applying(ChangeCommand{Rule: rule, Saved: host.Replaces, Host: true, Beside: s.beside(&found.Controls)})
-	out.Apply = func(ctx context.Context) (capability.Recorded, error) {
-		recorded, err := apply(ctx)
-		if err == nil && recorded.Status != capability.RecordRefused {
-			s.chose(number)
-		}
-		return recorded, err
-	}
+	rule := settings.StillOf(saved, settings.RecordHost(host, stamp(s.deps.Now())))
+	out.Apply = s.applying(ChangeCommand{Rule: rule, Saved: host.Replaces, Host: true, Beside: s.beside(&found.Controls)})
 	out.Announce = s.announcing(rule)
 	return out, ctx.Err()
 }
@@ -155,28 +140,32 @@ func (s *Service) missing(ctx context.Context) string {
 	return saved
 }
 
-// picking orders the picks of the owner, read and written under mu: the last one
-// that began and the last one that was saved.
-type picking struct{ begun, saved uint64 }
-
-// chooses numbers a pick that begins.
-func (s *Service) chooses() uint64 {
-	s.mu.lock()
-	defer s.mu.unlock()
-	s.picks.begun++
-	return s.picks.begun
-}
-
-// chose counts a pick that may be saved. A check of the saved Codex is none.
-func (s *Service) chose(number uint64) {
-	s.mu.lock()
-	defer s.mu.unlock()
-	s.picks.saved = max(s.picks.saved, number)
-}
-
-// overtaken reports that the owner picked another one later, which was saved first.
-func (s *Service) overtaken(number uint64) bool {
-	s.mu.lock()
-	defer s.mu.unlock()
-	return number < s.picks.saved
+// chosen is the saved Codex as a check begins, nil where no document is known. It is
+// false where a write was never read back and the file still cannot be read: what is
+// shown then may be a Codex that the owner replaced or removed.
+func (s *Service) chosen(ctx context.Context) (*settings.SavedCodex, bool) {
+	shown, err := s.Snapshot(ctx, SnapshotQuery{})
+	if err != nil {
+		return nil, false
+	}
+	if shown.Unread {
+		select {
+		case s.turn <- struct{}{}:
+		case <-ctx.Done():
+			return nil, false
+		}
+		read := s.readable()
+		s.turn.unlock()
+		if !read {
+			return nil, false
+		}
+		if shown, err = s.Snapshot(ctx, SnapshotQuery{}); err != nil {
+			return nil, false
+		}
+	}
+	if shown.Document == nil {
+		return nil, true
+	}
+	saved := settings.SavedCodexOf(shown.Document)
+	return &saved, true
 }

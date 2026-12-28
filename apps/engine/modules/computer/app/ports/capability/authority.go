@@ -70,8 +70,8 @@ type CodexChoice struct {
 
 // CodexChecked is what a check found, and the one change it asks for.
 type CodexChecked struct {
-	// Unconfigured: the saved Codex was to be checked and there is none.
-	Unconfigured bool
+	// Refused is why nothing ran: no Codex is saved, or the settings cannot be read.
+	Refused string
 	// Found is what was proven. Without it Failed says why nothing was.
 	Found  *settings.Checked
 	Failed settings.CodexCode

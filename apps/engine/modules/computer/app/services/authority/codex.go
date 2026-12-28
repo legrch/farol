@@ -7,9 +7,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
-// codeUnconfigured answers a check of the saved Codex where none is saved.
-const codeUnconfigured = "CODEX_HOST_NOT_CONFIGURED"
-
 // choose has the Codex of one command checked and saves what was found under
 // Change. The program runs before anything is held, so that no other change waits
 // for it. What the command may do is therefore looked at twice: before the program
@@ -37,8 +34,8 @@ func (s *Service) choose(ctx context.Context, command ApplyCommand, result *Appl
 	if err != nil {
 		return err
 	}
-	if checked.Unconfigured {
-		return refuse(codeUnconfigured)
+	if checked.Refused != "" {
+		return refuse(checked.Refused)
 	}
 	// Farol may have begun to quit meanwhile: then nothing is told or saved.
 	if s.deps.Desktop.Closed() {

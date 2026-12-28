@@ -117,13 +117,17 @@ func TestACheckOfTheSavedCodexIsNoneOfAnother(t *testing.T) {
 	if saved != (SavedCodex{Path: "/c", Generation: 2}) || SavedCodexOf(nil) != (SavedCodex{}) {
 		t.Fatal(saved)
 	}
-	keep := StillOf(saved, func(d *document.Object) (*document.Object, error) { return d, nil })
-	if next, err := keep(d); err != nil || next != d {
-		t.Fatal(err)
+	same := func(d *document.Object) (*document.Object, error) { return d, nil }
+	keep := StillOf(&saved, same)
+	for _, other := range []Change{keep, StillOf(nil, same), WhileOf(&saved, same)} {
+		if next, err := other(d); err != nil || next != d {
+			t.Fatal(err)
+		}
 	}
 	for name, other := range map[string]*document.Object{
 		"another path": d.With("nativeHosts.codex.executablePath", "/d"), "a later choice": d.With("nativeHosts.generation", 3.0),
-		"none": d.With("nativeHosts.codex", nil),
+		"the same one again": d.With("nativeHosts.codex.verifiedAt", "2030-01-01T00:00:00.000Z"),
+		"none":               d.With("nativeHosts.codex", nil),
 	} {
 		if _, err := keep(other); !errors.Is(err, AuthorityMoved) {
 			t.Error(name, err)

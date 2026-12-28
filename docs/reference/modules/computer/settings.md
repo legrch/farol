@@ -173,18 +173,25 @@ makes the check, over the check that Task publishes:
    The check, files included, is bounded at 30 seconds. It ends with the call and
    the program with it, and then nothing is saved.
 3. The change is admitted as every other one, so a Quit, an update or a connector
-   that began during the check refuses it. A check of the saved Codex whose path or
-   host generation changed meanwhile, and a choice that finishes after a later one
-   was saved, are refused with `AUTHORITY_CHANGE_IN_PROGRESS`.
+   that began during the check refuses it. What was found is saved only while the
+   saved Codex is the one with which the check began. Where the owner chose,
+   checked or removed one meanwhile it is refused with
+   `AUTHORITY_CHANGE_IN_PROGRESS`, and a pick that failed changes nothing.
+
+Where the last write was never read back the file is read once more before the
+program runs. If that fails nothing runs (`SETTINGS_READ_FAILED`).
 
 What was found is a typed rule on the document, with no kind on the wire. The
 answer carries it as `codex`: the evidence, or the closed code of a failed check.
 What became of the settings is said before it. A candidate that is no longer what
 the search read saves nothing.
 
-The desktop waits 75 seconds for such a change and 30 for every other. A choice
-whose answer was lost is told to the next engine as a clear of the Task route, the
-one thing it may have taken away. The program is never run again for it.
+The desktop waits 75 seconds for such a change and 30 for every other. A check
+whose answer was lost, or says neither what was proven nor why nothing was, is told
+to the next engine as a clear of the Task route, the one thing it may have taken
+away. The route then waits for the owner's next choice or check, also where the same
+Codex was saved. The command is never repeated for it; the one check that an engine
+makes by itself of the saved file, described below, is made as after any start.
 
 ## A Codex version that is not proven
 
