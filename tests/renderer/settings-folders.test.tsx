@@ -998,7 +998,7 @@ describe("Setup Folders page", () => {
     // It is an alert when it happens, and a status when the owner comes back.
     const role = () =>
       [...h.host.querySelectorAll(".setup-result")]
-        .find((e) => e.textContent?.startsWith("Not changed: an agent task"))
+        .find((e) => e.textContent?.startsWith("Not changed: another change"))
         ?.getAttribute("role");
     expect(role()).toBe("alert");
     expect(
