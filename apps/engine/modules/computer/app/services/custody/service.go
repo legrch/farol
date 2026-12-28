@@ -66,6 +66,20 @@ type gate chan struct{}
 func (g gate) lock()   { g <- struct{}{} }
 func (g gate) unlock() { <-g }
 
+// enter takes the lock unless ctx ends first, and says whether it did.
+func (g gate) enter(ctx context.Context) bool {
+	select {
+	case <-ctx.Done():
+		return false
+	case g <- struct{}{}:
+	}
+	if ctx.Err() != nil {
+		g.unlock()
+		return false
+	}
+	return true
+}
+
 // Outcome is the answer to one command, with the document as it then stands.
 type Outcome struct {
 	Status   Status

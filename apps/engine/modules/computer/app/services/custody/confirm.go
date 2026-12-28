@@ -28,17 +28,28 @@ type ConfirmResult AttachResult
 // the record began it is finished.
 func (s *Service) Confirm(ctx context.Context, command ConfirmCommand) (*ConfirmResult, error) {
 	scope := command.Scope
-	if !s.awaited(ctx, scope) {
-		return &ConfirmResult{Outcome: s.unknown(ctx, codeUnsettled)}, nil
+	// A scope that names no app would let the check of another one through.
+	if scope.AppName == "" || !s.awaited(ctx, scope) {
+		return s.unconfirmed(ctx), nil
 	}
-	judged, err := s.Attach(ctx, AttachCommand{Wanted: &connector.Wanted{WorkspaceID: scope.WorkspaceID}, Scope: &scope})
-	if err != nil {
-		return nil, err
+	release, free := s.checking(false)
+	if !free {
+		return s.unconfirmed(ctx), nil
 	}
-	if judged.Status == Refused {
-		judged.Status, judged.Code = Unknown, codeUnsettled
+	defer release()
+	if !s.turn.enter(ctx) {
+		return s.unconfirmed(ctx), nil
 	}
-	return (*ConfirmResult)(judged), nil
+	defer s.turn.unlock()
+	outcome, evidence := s.attach(context.WithoutCancel(ctx), AttachCommand{Wanted: &connector.Wanted{WorkspaceID: scope.WorkspaceID}, Scope: &scope})
+	if outcome.Status == Refused {
+		outcome.Status, outcome.Code = Unknown, codeUnsettled
+	}
+	return &ConfirmResult{Outcome: outcome, Evidence: evidence}, nil
+}
+
+func (s *Service) unconfirmed(ctx context.Context) *ConfirmResult {
+	return &ConfirmResult{Outcome: s.unknown(ctx, codeUnsettled)}
 }
 
 // awaited waits for the proof of scope and reports whether a record is to be

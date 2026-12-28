@@ -40,8 +40,9 @@ import type { connectorSupervisor } from "./supervisor";
 // routes before its first await, asks Go whether it may begin and after each
 // long wait whether it may go on, claims Go's one Send of the challenge before
 // it sends, and sends at most one ChatGPT message, with Go's text. A refusal
-// before that claim sends nothing. After it Go waits for the receipt and records
-// it, asked once; nothing is sent a second time.
+// before that claim sends nothing. The page is followed until its answer stands
+// or the receipt is there; then Go waits for the receipt and records it, asked
+// once. Nothing is sent a second time.
 
 type Supervisor = ReturnType<typeof connectorSupervisor>;
 type Check = ReturnType<typeof createConnectorCheck>;

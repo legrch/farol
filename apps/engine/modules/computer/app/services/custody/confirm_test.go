@@ -325,6 +325,52 @@ func TestACallerThatLeavesTheWaitRecordsNothing(t *testing.T) {
 	}
 }
 
+// Another command has the turn when the proof comes, and the caller leaves before
+// the record gets it.
+func TestACallerThatLeavesTheQueueForTheRecordRecordsNothing(t *testing.T) {
+	s, f := service(t)
+	proven(f)
+	slot := &toldSlot{asked: make(chan struct{})}
+	s.deps.Slot = slot
+	s.turn.lock()
+	c := confirming(t, s, timed(s), asked())
+	// The wait is over: only the turn is still missing.
+	<-slot.asked
+	c.cancel()
+	c.ends(t, Unknown, unconfirmed)
+	s.turn.unlock()
+	if f.wrote() != 0 || slot.held != 0 {
+		t.Fatal(f.calls, slot.held)
+	}
+
+	// Both at once: the caller that left is seen though the turn is free.
+	left, cancel := context.WithCancel(t.Context())
+	cancel()
+	for range 50 {
+		if s.turn.enter(left) {
+			t.Fatal("entered for a caller that left")
+		}
+	}
+	if !s.turn.enter(t.Context()) {
+		t.Fatal("the turn was kept")
+	}
+}
+
+func TestAScopeWithoutItsAppConfirmsNothing(t *testing.T) {
+	s, f := service(t)
+	proven(f)
+	scope := asked()
+	scope.AppName = ""
+	out, err := s.Confirm(t.Context(), ConfirmCommand{Scope: scope})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want(t, out.Outcome, Unknown, unconfirmed)
+	if len(f.calls) != 0 {
+		t.Fatal(f.calls)
+	}
+}
+
 func TestARecordThatBeganIsFinishedForACallerThatLeft(t *testing.T) {
 	s, f := service(t)
 	proven(f)
@@ -362,6 +408,18 @@ func (s *oneSlot) Check() (func(), bool) {
 }
 func (*oneSlot) Send() (func(), bool)       { panic("confirm grants no Send") }
 func (*oneSlot) Hold(func()) (func(), bool) { panic("confirm grants no Send") }
+
+// toldSlot tells its first claim.
+type toldSlot struct {
+	oneSlot
+	asked chan struct{}
+}
+
+func (s *toldSlot) Check() (func(), bool) {
+	release, free := s.oneSlot.Check()
+	close(s.asked)
+	return release, free
+}
 
 func TestTheSlotIsClaimedAloneForTheRecord(t *testing.T) {
 	for _, taken := range []bool{false, true} {

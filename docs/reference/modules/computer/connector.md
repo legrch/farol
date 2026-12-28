@@ -372,7 +372,9 @@ difference: do not align Go with the desktop there.
 `app/services/custody` is the only owner of the control plane key and of the
 single Send of an app verification. The desktop keeps the window's input, the
 native consent, the ChatGPT page and its admissions; it holds no key file, claim
-file or rule of either, and does not look for the receipt after the Send.
+file or rule of either. While it still follows the answer on the page it asks Go
+whether the receipt is there, only to stop following early; what that means is
+judged by `Confirm` alone, after the page.
 
 - `Configure` is one key change: the reservation, the checks in their order, for
   a new key the proof that no tunnel client is left (the lock each one holds,
@@ -428,7 +430,8 @@ file or rule of either, and does not look for the receipt after the Send.
   looks for the proof at once and then every second, for at most 45 seconds, and
   at the settings before each look. The wait ends early with the proof of its
   scope, with settings that moved, with a proof that cannot be read and with a
-  caller that is gone. Settings that moved and a caller that left record nothing.
+  caller that is gone. Settings that moved, a caller that left, also while the
+  record waits for its turn, and a scope that names no app record nothing.
   A wait that ran out, or whose proof could not be read, is still judged once, so
   a proof that came at the end, or an attachment that already stands, counts. A
   message may have been sent, so nothing is a refusal: what `Attach` refuses is
