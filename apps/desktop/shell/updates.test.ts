@@ -1,25 +1,38 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { pathToFileURL } from "node:url";
+import type {
+  BrowserWindowConstructorOptions,
+  HandlerDetails,
+  WebContents,
+  WebFrameMain,
+} from "electron";
 import {
   updatesChannels,
   type UpdatesProjection,
 } from "../ipc/release/updates";
 
+type Action = (...args: unknown[]) => void;
+/** A window as this file fakes it: what the panel asks of one, and its options. */
+type FakeWindow = BrowserWindow & {
+  options: BrowserWindowConstructorOptions;
+  destroyed: boolean;
+};
+
 const harness = vi.hoisted(() => ({
-  windows: [] as any[],
+  windows: [] as unknown[],
   loadError: false,
   sendError: false,
 }));
 vi.mock("electron", () => {
   class Events {
-    listeners = new Map<string, ((...args: any[]) => void)[]>();
-    on(name: string, action: (...args: any[]) => void) {
+    listeners = new Map<string, Action[]>();
+    on(name: string, action: Action) {
       this.listeners.set(name, [...(this.listeners.get(name) ?? []), action]);
     }
-    once(name: string, action: (...args: any[]) => void) {
+    once(name: string, action: Action) {
       this.on(name, action);
     }
-    emit(name: string, ...args: any[]) {
+    emit(name: string, ...args: unknown[]) {
       for (const action of this.listeners.get(name) ?? []) action(...args);
     }
   }
@@ -46,7 +59,7 @@ vi.mock("electron", () => {
       show = vi.fn();
       showInactive = vi.fn();
       hide = vi.fn();
-      constructor(public options: any) {
+      constructor(public options: BrowserWindowConstructorOptions) {
         super();
         harness.windows.push(this);
       }
@@ -90,9 +103,13 @@ const projection: UpdatesProjection = {
     recovery: true,
   },
 };
-const event = (window: any) => ({
-  sender: window.webContents,
-  senderFrame: window.webContents.mainFrame,
+const drawn = (index: number) => harness.windows[index] as FakeWindow;
+/** Moves a window to another address, as a navigation would. */
+const goTo = (window: BrowserWindow, url: string) =>
+  Object.assign(window.webContents.mainFrame, { url });
+const event = (window: BrowserWindow) => ({
+  sender: window.webContents as WebContents,
+  senderFrame: window.webContents.mainFrame as WebFrameMain,
 });
 beforeEach(() => {
   harness.windows = [];
@@ -118,10 +135,10 @@ async function fixture(
   };
   await panel.open(options);
   return {
-    owner: owner as any,
+    owner,
     panel,
     options,
-    window: harness.windows[1],
+    window: drawn(1),
     admission: (value: boolean) => {
       admitted = value;
     },
@@ -159,8 +176,11 @@ describe("Updates panel native fixture (no Electron process or installed updater
       const forged = event(f.window);
       if (fault === "sender") forged.sender = f.owner.webContents;
       if (fault === "subframe")
-        forged.senderFrame = { url: f.window.webContents.getURL() };
-      if (fault === "url") f.window.webContents.mainFrame.url += "-other";
+        forged.senderFrame = {
+          url: f.window.webContents.getURL(),
+        } as WebFrameMain;
+      if (fault === "url")
+        goTo(f.window, `${f.window.webContents.mainFrame.url}-other`);
       expect(f.panel.isPanel(forged)).toBe(false);
       f.panel.relay(forged, { kind: "check" });
       f.panel.publish(forged, { ...projection, outcome: "unknown" });
@@ -187,13 +207,15 @@ describe("Updates panel native fixture (no Electron process or installed updater
       const forged = event(f.owner);
       if (fault === "sender") forged.sender = f.window.webContents;
       if (fault === "subframe")
-        forged.senderFrame = { url: f.owner.webContents.getURL() };
-      if (fault === "url") f.owner.webContents.mainFrame.url += "-other";
+        forged.senderFrame = {
+          url: f.owner.webContents.getURL(),
+        } as WebFrameMain;
+      if (fault === "url")
+        goTo(f.owner, `${f.owner.webContents.mainFrame.url}-other`);
       expect(f.panel.isOwner(forged)).toBe(false);
       f.panel.publish(forged, { ...projection, outcome: "unknown" });
       f.panel.settle(forged, { sequence: 1 });
-      if (fault === "url")
-        f.owner.webContents.mainFrame.url = "file:///app/shell.html";
+      if (fault === "url") goTo(f.owner, "file:///app/shell.html");
       expect(f.panel.state()).toMatchObject({
         pending: true,
         projection: { outcome: null },
@@ -205,7 +227,7 @@ describe("Updates panel native fixture (no Electron process or installed updater
     f.panel.relay(event(f.window), { kind: "check" });
     f.window.close();
     await f.panel.open(f.options);
-    const reopened = harness.windows[2];
+    const reopened = drawn(2);
     f.panel.publish(event(f.owner), projection);
     f.panel.relay(event(reopened), { kind: "check" });
     expect(f.owner.webContents.send).toHaveBeenCalledExactlyOnceWith(
@@ -222,7 +244,7 @@ describe("Updates panel native fixture (no Electron process or installed updater
     f.panel.relay(event(f.window), { kind: "check" });
     f.window.close();
     await f.panel.open(f.options);
-    f.panel.relay(event(harness.windows[2]), { kind: "check" });
+    f.panel.relay(event(drawn(2)), { kind: "check" });
     expect(f.panel.state()).toMatchObject({ pending: true });
     expect(f.owner.webContents.send).toHaveBeenCalledTimes(1);
   });
@@ -236,7 +258,7 @@ describe("Updates panel native fixture (no Electron process or installed updater
     f.panel.publish(event(replacement), projection);
     await f.panel.open({ ...f.options, owner: replacement });
     expect(f.panel.state()).toMatchObject({ status: "ready", pending: false });
-    expect(harness.windows[3].options.parent).toBe(replacement);
+    expect(drawn(3).options.parent).toBe(replacement);
     // Late destruction events from the old window cannot fence its successor.
     f.owner.webContents.emit("destroyed");
     expect(f.panel.state()).toMatchObject({ status: "ready" });
@@ -392,7 +414,7 @@ describe("Updates panel native fixture (no Electron process or installed updater
       f.panel.bindOwner(replacement, "/app");
       f.panel.publish(event(replacement), projection);
       expect(f.panel.state()).toEqual({ status: "unavailable" });
-      expect((replacement as any).webContents.send).not.toHaveBeenCalled();
+      expect(replacement.webContents.send).not.toHaveBeenCalled();
     },
   );
   it("does not settle concurrent direct calls until all have returned and the owner classifies them", async () => {
@@ -473,7 +495,7 @@ describe("Updates panel native fixture (no Electron process or installed updater
       expect(f.panel.state()).toEqual({ status: "unavailable" });
       expect(harness.windows).toHaveLength(3);
       expect(f.owner.webContents.send).toHaveBeenCalledTimes(1);
-      expect((replacement as any).webContents.send).not.toHaveBeenCalled();
+      expect(replacement.webContents.send).not.toHaveBeenCalled();
     },
   );
   it("rejects invalid and reused direct identifiers before a new effect", async () => {
@@ -513,7 +535,7 @@ describe("Updates panel native fixture (no Electron process or installed updater
       f.panel.relay(event(f.window), { kind: "check" });
       expect(f.panel.state()).toEqual({ status: "unavailable" });
       expect(f.owner.webContents.send).not.toHaveBeenCalled();
-      expect((replacement as any).webContents.send).not.toHaveBeenCalled();
+      expect(replacement.webContents.send).not.toHaveBeenCalled();
     },
   );
   it("retains UNKNOWN through a later ready projection and panel reopening", async () => {
@@ -531,7 +553,7 @@ describe("Updates panel native fixture (no Electron process or installed updater
     });
     f.window.close();
     await f.panel.open(f.options);
-    f.panel.relay(event(harness.windows[2]), { kind: "check" });
+    f.panel.relay(event(drawn(2)), { kind: "check" });
     expect(f.panel.state()).toMatchObject({
       projection: { outcome: "unknown" },
     });
@@ -548,7 +570,7 @@ describe("Updates panel native fixture (no Electron process or installed updater
   });
   it("rejects an intent after the exact owner URL changes, even before navigation notification", async () => {
     const f = await fixture();
-    f.owner.webContents.mainFrame.url = "file:///app/shell.html#other";
+    goTo(f.owner, "file:///app/shell.html#other");
     f.panel.relay(event(f.window), { kind: "check" });
     expect(f.owner.webContents.send).not.toHaveBeenCalled();
     expect(f.panel.state()).toEqual({ status: "unavailable" });
@@ -609,7 +631,11 @@ describe("Updates panel native fixture (no Electron process or installed updater
       expect(preventDefault).toHaveBeenCalledOnce();
     }
     expect(
-      f.window.webContents.setWindowOpenHandler.mock.calls[0][0](),
+      vi
+        .mocked(f.window.webContents.setWindowOpenHandler)
+        .mock.calls[0]?.[0]({
+          url: "https://example.invalid/",
+        } as HandlerDetails),
     ).toEqual({ action: "deny" });
     const preventDefault = vi.fn();
     f.window.webContents.emit(
@@ -634,7 +660,7 @@ describe("Updates panel native fixture (no Electron process or installed updater
     f.window.close();
     harness.loadError = true;
     await expect(f.panel.open(f.options)).rejects.toThrow("load failure");
-    expect(harness.windows[2].destroyed).toBe(true);
+    expect(drawn(2).destroyed).toBe(true);
     expect(f.panel.state()).toMatchObject({ pending: true });
   });
 });
