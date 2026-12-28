@@ -802,7 +802,7 @@ func TestNativeRetirementFailedStepAtEachPositionEndsTheSequence(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			memory, err := result.NewMemory(context.Background(), scope, result.TextLimits())
+			memory, err := result.NewMemory(context.Background(), chatRoot, scope, result.TextLimits())
 			if err != nil {
 				t.Fatal(err)
 			}

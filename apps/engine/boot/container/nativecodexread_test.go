@@ -475,6 +475,19 @@ type nativeReadHandoffStore struct {
 	publishes int
 }
 
+// No case here reads history through the memory store.
+func (*nativeReadHandoffStore) HistoryPage(context.Context, repo.HistoryAnchor, string, uint32) (*repo.HistoryPage, error) {
+	return nil, chathandoff.Refused
+}
+
+func (*nativeReadHandoffStore) HistoryFind(context.Context, repo.HistoryAnchor, string, repo.HistoryKey) (*repo.HistoryMatch, error) {
+	return nil, chathandoff.Refused
+}
+
+func (*nativeReadHandoffStore) HistoryTail(context.Context, repo.HistoryAnchor, string, string) (*repo.HistoryMatch, error) {
+	return nil, chathandoff.Refused
+}
+
 func (s *nativeReadHandoffStore) Guard() owner.Gate { return &s.guard }
 
 func (s *nativeReadHandoffStore) Fence(context.Context) error { return nil }
@@ -529,7 +542,7 @@ func nativeReadEmptyRetirement(t *testing.T, f *nativeCodexReadFixture) (*native
 	if err != nil {
 		t.Fatal(err)
 	}
-	retained, err := result.NewMemory(ctx, scope, result.TextLimits())
+	retained, err := result.NewMemory(ctx, root, scope, result.TextLimits())
 	if err != nil {
 		t.Fatal(err)
 	}

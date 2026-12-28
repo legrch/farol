@@ -33,6 +33,17 @@ type memoryStore struct {
 	inside    *bool
 }
 
+// Only historyStore answers history.
+func (*memoryStore) HistoryPage(context.Context, repo.HistoryAnchor, string, uint32) (*repo.HistoryPage, error) {
+	return nil, Refused
+}
+func (*memoryStore) HistoryFind(context.Context, repo.HistoryAnchor, string, repo.HistoryKey) (*repo.HistoryMatch, error) {
+	return nil, Refused
+}
+func (*memoryStore) HistoryTail(context.Context, repo.HistoryAnchor, string, string) (*repo.HistoryMatch, error) {
+	return nil, Refused
+}
+
 func (m *memoryStore) Load(context.Context) (*repo.HandoffHead, error) {
 	if m.inside != nil && *m.inside {
 		panic("IO inside origin callback")

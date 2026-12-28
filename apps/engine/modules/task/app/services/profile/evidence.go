@@ -52,9 +52,5 @@ func (h *Handoff) Evidence(ctx context.Context, in capability.HandoffScope, at t
 	// One that does not close stays registered for Close to report. What it read
 	// is no less read.
 	defer func() { free = s.release(lasting, client) == nil }()
-	reader, ok := client.(clientport.EvidenceReader)
-	if !ok {
-		return clientport.TurnEvidence{}, task.ErrUnsupported
-	}
-	return reader.Evidence(ctx, grant.Selection.Binding(), at)
+	return client.Evidence(ctx, grant.Selection.Binding(), at)
 }

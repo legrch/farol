@@ -35,29 +35,24 @@ type CurrentTaskAdmission interface {
 // retry or positive admission. No method may acquire Computer or call providers.
 type AdmissionJournal interface {
 	Journal
+	ReservationJournal
 	Invalidate(context.Context, Snapshot) error
 	// Fenced and Unreadable answer from memory, without waiting for a writer or
 	// doing IO, and never turn false again. Fenced means nothing more can be
 	// published; Unreadable means a read of the retained state has failed.
 	Fenced() bool
 	Unreadable() bool
-}
-
-// StopJournal admits a stop in the place of a message or an earlier stop whose
-// outcome is unknown. One update settles that one as never known and stores the
-// stop as Admit does, or changes nothing. That the turn was seen to run is the
-// caller's to know.
-type StopJournal interface {
-	AdmitStop(ctx context.Context, stop task.Intent, revision uint64, prepared task.Task, replaced string) (*Admission, error)
+	// List names every retained task and changes nothing.
+	List(context.Context) ([]ProfileTask, error)
 }
 
 // SelectedJournal is one immutable trusted route on the task's owning journal.
 // Production NewOwned uses this SAME object for Task state and current admission;
 // boot must not substitute a cache, request-selected owner or another journal.
 type SelectedJournal interface {
-	Journal
+	TurnJournal
 	CurrentTaskAdmission
-	Selection() task.CurrentBinding
+	SelectedReservation
 	// Fence closes this route in memory synchronously, without IO, after an
 	// unknown effect or persistence result. It cannot reopen through reads.
 	Fence()

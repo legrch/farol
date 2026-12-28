@@ -205,9 +205,7 @@ func nativeConfig(in execution, repository repo.HelperJournalRepository, rejecte
 	}
 	config.PhaseLog = func(phase, code string) { logTo(in.files, phase, code) }
 	if in.helper.state != nil {
-		if live, ok := in.helper.state.admission.(interface{ QuitNote() string }); ok {
-			config.QuitNote = live.QuitNote()
-		}
+		config.QuitNote = in.helper.state.quitNote
 	}
 	if in.relaunch != nil {
 		config.RelaunchArguments, config.MeasureSelf = in.relaunch.arguments, in.relaunch.measure

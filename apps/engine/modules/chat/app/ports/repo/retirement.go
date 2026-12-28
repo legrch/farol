@@ -6,13 +6,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 )
 
-// RetirementJournal publishes one atomic known retirement after exact clean
-// evidence validation, then closes its owned native descriptors. Failure leaves
-// the retained claim fenced. Retirement is one-shot, never a recovery API.
-type RetirementJournal interface {
-	Retire(context.Context, journal.RetirementWrite) (*journal.RetirementReceipt, error)
-}
-
 // CleanRetirement is an origin-qualified proof supplied by the actual retiring
 // live owner, or trusted boot's retained known-clean receipt after that owner and
 // its exact backend child terminated. It is NOT implemented by decoding disk

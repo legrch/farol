@@ -18,7 +18,7 @@ type ReservationReceipt struct {
 	Intent task.NativeReservation
 }
 
-// ReservationJournal is an optional capability of the SAME AdmissionJournal.
+// ReservationJournal is the part of the SAME AdmissionJournal that Computer uses.
 // ReserveNative atomically attaches an immutable native intent to an existing
 // pending active launch operation. Only a fresh known publication is Reserved;
 // Existing is retained observation and never another spawn permit. Failure may

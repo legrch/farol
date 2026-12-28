@@ -130,14 +130,13 @@ func (s *Milestone) Execute(ctx context.Context, native AdmittedRuntime, ready *
 		result.Phase = o.phase
 	}
 	if s.request.Relaunch && result.Phase == "rolled_back" {
-		previous, ok := launch.(client.HelperRollbackRelaunchEffects)
-		if !ok {
+		if launch == nil {
 			return nil, o.refuse("launch_unavailable")
 		}
 		if err := o.write("rollback_launch_requested"); err != nil {
 			return nil, err
 		}
-		if err := o.call(true, func() error { return previous.LaunchPrevious(o.ctx) }); err != nil {
+		if err := o.call(true, func() error { return launch.LaunchPrevious(o.ctx) }); err != nil {
 			return nil, err
 		}
 		if err := o.write("rollback_completed"); err != nil {

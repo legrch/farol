@@ -377,7 +377,7 @@ func TestRuntimeCloseFreezesChatAfterTheCollectorsAndBeforeResults(t *testing.T)
 			t.Fatal(err)
 		}
 		admissions := &closeProbeGate{}
-		memory, err := result.NewMemory(context.Background(), scope, result.TextLimits())
+		memory, err := result.NewMemory(context.Background(), chatRoot, scope, result.TextLimits())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -417,20 +417,19 @@ func TestRuntimeCloseFreezesChatAfterTheCollectorsAndBeforeResults(t *testing.T)
 	})
 }
 
-// The freeze closes Chat admissions before it asks for Chat's retirement. A
-// journal that cannot retire answers that retirement without freezing anything,
-// so only the step before it leaves admissions closed.
-func TestRetirementFreezesChatAdmissionsBeforeItsRetirement(t *testing.T) {
+// A retirement that is refused because the journal has no physical root still
+// leaves Chat admissions closed.
+func TestRefusedRetirementLeavesChatAdmissionsFrozen(t *testing.T) {
 	connector, _, _, _, _ := connectorMutationFixture(t)
 	ctx := context.Background()
 	scope := domainjournal.Scope{ProfileID: "profile", BackendGeneration: "backend"}
-	chat, err := chatlifecycle.New(ctx, scope, chatlifecycle.Dependencies{Gate: gate.New(), Journal: struct{ repo.Journal }{&chatComputerJournal{}}})
+	chat, err := chatlifecycle.New(ctx, scope, chatlifecycle.Dependencies{Gate: gate.New(), Journal: &nativeReadRetirementJournal{}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	rt := &nativeRuntime{owners: owners{ingress: connector.root, connector: connector.Connector, chat: chat}}
 	if _, err := rt.freezeForRetirement(ctx); err != chatlifecycle.Unavailable {
-		t.Fatal("retirement of a journal that cannot retire", err)
+		t.Fatal("retirement of a journal without a root", err)
 	}
 	binding := turn.TurnBinding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn", OperationID: "after-freeze", TurnGeneration: 1}
 	if _, err := chat.Admit(ctx, chatlifecycle.AdmitCommand{Binding: binding, Digest: strings.Repeat("a", 64)}); err != chatlifecycle.Frozen {
@@ -473,7 +472,7 @@ func TestRuntimeCloseRunsEveryStepAndJoinsTheFailuresInCloseOrder(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	memory, err := result.NewMemory(context.Background(), scope, result.TextLimits())
+	memory, err := result.NewMemory(context.Background(), chatRoot, scope, result.TextLimits())
 	if err != nil {
 		t.Fatal(err)
 	}

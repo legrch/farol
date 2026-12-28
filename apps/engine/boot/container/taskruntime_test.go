@@ -24,6 +24,7 @@ type (
 
 // Private one-task in-memory backing port, not a shipping persistence engine.
 type taskRuntimeTestMemory struct {
+	repo.AdmissionJournal   // what no test here reaches
 	mu                      sync.Mutex
 	snapshot                *repo.Snapshot
 	ops                     map[string]repo.Operation

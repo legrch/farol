@@ -59,7 +59,6 @@ type Route struct {
 }
 
 var _ repo.SelectedJournal = (*Route)(nil)
-var _ repo.StopJournal = (*Route)(nil)
 
 func New(store repo.AdmissionJournal, taskID string) (*Owner, error) {
 	if store == nil {

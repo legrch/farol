@@ -346,4 +346,4 @@ const maxOperations = 8192
 const maxResultBytes = 65536
 const callBudget = 20 * time.Second
 
-var _ client.Provider = (*Client)(nil)
+var _ client.ProfileClient = (*Client)(nil)

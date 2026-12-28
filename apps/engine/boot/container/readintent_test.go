@@ -176,7 +176,7 @@ func TestReadIntentPromotionLetsTheBrowserReplyThatFreesChatBeRead(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	retained, err := result.NewMemory(ctx, scope, result.TextLimits())
+	retained, err := result.NewMemory(ctx, chatRoot, scope, result.TextLimits())
 	if err != nil {
 		t.Fatal(err)
 	}

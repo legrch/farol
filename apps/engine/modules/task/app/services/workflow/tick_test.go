@@ -66,7 +66,7 @@ func (*controlledProvider) Supports(_ context.Context, b task.Binding) (task.Cap
 	return task.Capabilities{Create: true, Continue: b.Provider == task.Codex, Resume: b.Provider == task.Claude, Message: true, Cancel: true}, nil
 }
 
-func (p *controlledProvider) Dispatch(_ context.Context, d client.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
+func (p *controlledProvider) DispatchObserved(_ context.Context, d client.Dispatch, progress func(task.Reference) error, _ func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
 	p.dispatches = append(p.dispatches, d)
 	ref := task.Reference{ThreadID: "provider-" + d.Intent.TaskID, TurnID: d.Intent.OperationID}
 	if d.Intent.Binding.Provider == task.Claude {
@@ -909,10 +909,10 @@ func (p *auditSynchronizedProvider) Supports(ctx context.Context, b task.Binding
 	return p.provider.Supports(ctx, b)
 }
 
-func (p *auditSynchronizedProvider) Dispatch(ctx context.Context, d client.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
+func (p *auditSynchronizedProvider) DispatchObserved(ctx context.Context, d client.Dispatch, progress func(task.Reference) error, event func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return p.provider.Dispatch(ctx, d, progress)
+	return p.provider.DispatchObserved(ctx, d, progress, event)
 }
 
 func (p *auditSynchronizedProvider) Observe(ctx context.Context, b task.Binding, ref task.Reference) (client.Observation, error) {
@@ -1138,8 +1138,8 @@ type traceReplyGate struct {
 	release chan struct{}
 }
 
-func (p *traceReplyGate) Dispatch(ctx context.Context, d client.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
-	r, err := p.Provider.Dispatch(ctx, d, progress)
+func (p *traceReplyGate) DispatchObserved(ctx context.Context, d client.Dispatch, progress func(task.Reference) error, event func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
+	r, err := p.Provider.DispatchObserved(ctx, d, progress, event)
 	close(p.entered)
 	select {
 	case <-p.release:
@@ -1336,7 +1336,7 @@ type traceProbeProvider struct {
 	probe   *traceEffectProbe
 }
 
-func (p *traceProbeProvider) Dispatch(ctx context.Context, d client.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
+func (p *traceProbeProvider) DispatchObserved(ctx context.Context, d client.Dispatch, progress func(task.Reference) error, event func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
 	if d.Intent.OperationID == "create-c" {
 		var originals []repoport.Operation
 		for _, id := range []string{"create-a", "create-b"} {
@@ -1349,7 +1349,7 @@ func (p *traceProbeProvider) Dispatch(ctx context.Context, d client.Dispatch, pr
 		p.probe.requests = append(p.probe.requests, originals)
 		p.probe.mu.Unlock()
 	}
-	return p.Provider.Dispatch(ctx, d, progress)
+	return p.Provider.DispatchObserved(ctx, d, progress, event)
 }
 
 func (p *traceEffectProbe) validRequests() (int, bool) {

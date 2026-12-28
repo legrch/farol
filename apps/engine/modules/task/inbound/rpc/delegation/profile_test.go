@@ -23,7 +23,10 @@ type profileTestSelection struct{ binding task.Binding }
 func (s profileTestSelection) Binding() task.Binding { return s.binding }
 func (profileTestSelection) Follows() bool           { return false }
 
-type profileTestClient struct{ closes int }
+type profileTestClient struct {
+	clientport.ProfileClient
+	closes int
+}
 
 func (c *profileTestClient) Close(context.Context) error { c.closes++; return nil }
 

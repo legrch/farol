@@ -85,6 +85,7 @@ type codexClient struct {
 	severed atomic.Bool
 }
 
+func (c *codexClient) Ended() task.Reference       { return task.Reference{} }
 func (c *codexClient) Close(context.Context) error { c.closed.Store(true); return nil }
 func (c *codexClient) Supports(context.Context, task.Binding) (task.Capabilities, error) {
 	if c.blocked.Load() || c.closed.Load() {

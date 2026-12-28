@@ -38,7 +38,7 @@ type targetState struct {
 	selected, refused atomic.Bool
 }
 
-var _ client.ImportImage = (*Target)(nil)
+var _ client.LocalImage = (*Target)(nil)
 
 const (
 	extractorEntry = verification.Resources + "/update-archive.py"

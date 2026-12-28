@@ -308,32 +308,20 @@ func TestClosedHelperFinalCheckFailureAfterExecuteIsUnknown(t *testing.T) {
 	})
 }
 
-// quitNoteAdmission is a symbolic live admission that carries a Quit note (the
-// native live admission's QuitNote; the closed one has none).
-type quitNoteAdmission struct {
-	closedHelperFixtureAdmission
-	note string
-}
-
-func (a quitNoteAdmission) QuitNote() string { return a.note }
-
-// The runtime receives the live admission's Quit note and nothing from the
-// closed one, and every custody capability of the scope.
+// The runtime receives the note the scope holds and every custody capability of
+// it.
 func TestClosedHelperNativeConfigCarriesTheLiveQuitNoteOnly(t *testing.T) {
 	request := release.HelperRequest{OperationID: closedHelperExecID}
 	until := time.Now().Add(time.Minute)
 	for _, tc := range []struct {
-		name      string
-		admission client.UpdaterAdmission
-		note      string
+		name string
+		note string
 	}{
-		{"live", quitNoteAdmission{note: "predecessor_drain_unconfirmed"}, "predecessor_drain_unconfirmed"},
-		{"live-without-note", quitNoteAdmission{}, ""},
-		{"closed", closedHelperFixtureAdmission{}, ""},
-		{"none", nil, ""},
+		{"live", "predecessor_drain_unconfirmed"},
+		{"live without a note, or closed", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			helper := helper{&state{admission: tc.admission}}
+			helper := helper{&state{admission: closedHelperFixtureAdmission{}, quitNote: tc.note}}
 			config := nativeConfig(execution{request: request, until: until, helper: helper}, nil, nil)
 			if config.QuitNote != tc.note {
 				t.Fatalf("quit note %q, want %q", config.QuitNote, tc.note)

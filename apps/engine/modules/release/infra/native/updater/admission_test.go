@@ -169,18 +169,6 @@ func certain(t *testing.T, err error) {
 	}
 }
 
-// Only the live admission carries a Quit note for the runtime; the closed one
-// has none to give.
-func TestOnlyTheLiveAdmissionCarriesAQuitNote(t *testing.T) {
-	type noted interface{ QuitNote() string }
-	if note, ok := any(&liveAdmission{quitNote: "predecessor_drain_unconfirmed"}).(noted); !ok || note.QuitNote() != "predecessor_drain_unconfirmed" {
-		t.Fatal("the live admission lost its Quit note")
-	}
-	if _, ok := any(&closedAdmission{}).(noted); ok {
-		t.Fatal("the closed admission carries a Quit note")
-	}
-}
-
 // Each live step runs once, in order: the marker is captured once, identity,
 // wait and Quit need the captured marker, and a second update or promotion
 // owner is refused. Refusals touch no native owner.

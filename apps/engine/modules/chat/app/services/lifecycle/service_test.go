@@ -91,6 +91,11 @@ func (j *journalFixture) Commit(_ context.Context, w repo.JournalWrite) (*repo.J
 }
 func (j *journalFixture) count() int { j.mu.Lock(); defer j.mu.Unlock(); return len(j.writes) }
 
+// Retire is unreached here: retirementJournal scripts it.
+func (*journalFixture) Retire(context.Context, journal.RetirementWrite) (*journal.RetirementReceipt, error) {
+	panic("unused fixture capability")
+}
+
 type browserFixture struct {
 	mu                      sync.Mutex
 	prepares, sends         int
@@ -124,6 +129,9 @@ func (b *browserFixture) Prepare(r client.PrepareRequest) (*client.PrepareRespon
 		reply.Readiness = "invalid"
 	}
 	return reply, nil
+}
+func (*browserFixture) VerifySend(browser.VerifySendRequest) (*browser.SendVerification, error) {
+	panic("unused fixture capability")
 }
 func (b *browserFixture) Send(r client.SendRequest) (*client.SendResponse, error) {
 	b.mu.Lock()
@@ -169,15 +177,20 @@ type resultFixture struct {
 	hook    func(store.RetainRequest)
 	fault   string
 	payload []byte
+	stored  map[string]store.RetainRequest
 }
 
 func (r *resultFixture) Retain(_ context.Context, request store.RetainRequest) (*store.RetainReceipt, error) {
 	r.calls++
 	r.payload = append([]byte(nil), request.Payload...)
+	if r.stored == nil {
+		r.stored = map[string]store.RetainRequest{}
+	}
+	r.stored[request.Binding.OperationID] = request
 	if r.hook != nil {
 		r.hook(request)
 	}
-	reply := &store.RetainReceipt{Binding: request.Binding, Result: request.Result, Bytes: len(request.Payload), Conversation: request.Conversation}
+	reply := &store.RetainReceipt{Binding: request.Binding, Result: request.Result, Bytes: len(request.Payload), Conversation: request.Conversation, Publication: publicationFixture()}
 	switch r.fault {
 	case "error":
 		return nil, errors.New("private retention failure")
@@ -196,6 +209,16 @@ func (r *resultFixture) Retain(_ context.Context, request store.RetainRequest) (
 	}
 	return reply, nil
 }
+
+// Read answers what was retained; durableResultFixture scripts its faults.
+func (r *resultFixture) Read(_ context.Context, q store.ResultRead) (*store.RetainRequest, error) {
+	held, found := r.stored[q.Binding.OperationID]
+	if !found || held.Binding != q.Binding || held.Result != q.Result || q.Publication != publicationFixture() {
+		return nil, errors.New("fixture crossed reference")
+	}
+	return &held, nil
+}
+func (*resultFixture) Fence(context.Context) error { return nil }
 
 const intentDigest = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 

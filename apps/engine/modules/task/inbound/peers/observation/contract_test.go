@@ -14,7 +14,7 @@ import (
 )
 
 // Scripted storage port: only Read is reachable before the contract refuses.
-type emptyJournal struct{ repo.Journal }
+type emptyJournal struct{ repo.TurnJournal }
 
 func (emptyJournal) Read(context.Context, string) (*repo.Snapshot, error) { return nil, nil }
 

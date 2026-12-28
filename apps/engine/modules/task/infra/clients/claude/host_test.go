@@ -464,10 +464,11 @@ func TestHostPublicationFailuresAndFreshRevocationAreBinding(t *testing.T) {
 // Private memory backing port reused by the actual Task Owner and Service.
 // It is not an OS-process crash/persistence or production journal witness.
 type hostTestJournal struct {
-	mu         sync.Mutex
-	snapshot   *repo.Snapshot
-	ops        map[string]repo.Operation
-	failFinish bool
+	repo.AdmissionJournal // what no test here reaches
+	mu                    sync.Mutex
+	snapshot              *repo.Snapshot
+	ops                   map[string]repo.Operation
+	failFinish            bool
 }
 
 func (j *hostTestJournal) Lookup(_ context.Context, id string) (*repo.Operation, error) {

@@ -17,8 +17,8 @@ import (
 // without error. A quit receipt alone does not establish quiescence.
 type Offline struct {
 	Service *Service
-	Owner   client.OfflineOwner
-	Backup  client.OfflinePreservation
+	Owner   client.LocalUpdateOwner
+	Backup  client.LocalBackup
 	Work    func(ctx context.Context, root string) (expiresMS *int64, err error)
 }
 

@@ -299,7 +299,8 @@ func driveParity(t *testing.T, row parityRow) parityFacts {
 		s := h.machine.service()
 		s.Folders, s.Processes, s.Packages = applyFolders{h}, h, applyPackages{h, base}
 		s.Updates, s.Slot = kept, slot
-		s.Image = applyImage{&localImage{h.machine, manifest}}
+		approved := applyImage{&localImage{h.machine, manifest}}
+		s = NewLocal(s.Dependencies, approved)
 		fresh := parityFresh{applyFresh: applyFresh{localImportHost: localImportHost{h.machine}, records: base}, manifest: []byte(text)}
 		s.Local, s.Fresh = parityArchives{folder: staged, host: h.machine}, fresh
 		offline := o

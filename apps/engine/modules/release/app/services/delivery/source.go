@@ -3,7 +3,6 @@ package delivery
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/release/app/ports/client"
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/download"
@@ -35,8 +34,8 @@ func (s *Service) importChecked(ctx context.Context, command ImportCommand, vaca
 	}
 	chosen := *start.Source
 	start.Source = &chosen
-	target, known := s.Image.(client.ImportImage)
-	if !known || !target.Approves(ctx, chosen.Image, m) {
+	target := s.approved
+	if target == nil || !target.Approves(ctx, chosen.Image, m) {
 		return nil, delivery.Refuse(delivery.PackageRefused)
 	}
 	leave, err := s.enter(ctx, start.Root)

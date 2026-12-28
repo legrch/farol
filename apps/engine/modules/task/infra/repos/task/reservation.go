@@ -7,9 +7,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-var _ repo.ReservationJournal = (*Filesystem)(nil)
-var _ repo.SelectedReservation = (*Route)(nil)
-
 // ReserveNative uses the existing atomic image/lease. All publication must go
 // through the SAME Owner; this storage method never supplies live admission.
 func (j *Filesystem) ReserveNative(ctx context.Context, in task.NativeReservation) (*repo.ReservationReceipt, error) {
@@ -94,10 +91,6 @@ func (r *Route) ReserveNative(ctx context.Context, in task.NativeReservation) (*
 	if op.Settled {
 		return nil, task.ErrState
 	}
-	journal, ok := o.store.(repo.ReservationJournal)
-	if !ok {
-		return nil, task.ErrUnsupported
-	}
 	version, err := r.begin(false, false, true)
 	if err != nil {
 		// An unavailable original route retains its unknown boundary. Absence
@@ -110,7 +103,7 @@ func (r *Route) ReserveNative(ctx context.Context, in task.NativeReservation) (*
 		}
 		return nil, err
 	}
-	out, err := journal.ReserveNative(ctx, in)
+	out, err := o.store.ReserveNative(ctx, in)
 	if err != nil {
 		r.Fence()
 		return nil, err

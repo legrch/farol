@@ -16,8 +16,6 @@ import (
 	providerevents "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 )
 
-var _ clientport.EvidenceReader = (*Client)(nil)
-
 const (
 	maxCommands  = 64
 	maxPaths     = 64

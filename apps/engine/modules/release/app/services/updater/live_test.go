@@ -47,6 +47,7 @@ type liveHelperFixture struct {
 
 	captureErr, confirmErr, waitErr, quitErr, acquireErr, emitErr error
 	goneErr                                                       error
+	left                                                          bool
 	waitPanic                                                     any
 	failCheck, checks, acquired                                   int
 	checkErr                                                      error
@@ -136,8 +137,17 @@ func (a liveHelperFixtureAdmission) Wait(_ context.Context, until time.Time) err
 	}
 	return a.f.waitErr
 }
+
+// QuitNote is known once Quit has ended.
+func (a liveHelperFixtureAdmission) QuitNote() string {
+	if !a.f.left {
+		return ""
+	}
+	return "predecessor_drain_unconfirmed"
+}
 func (a liveHelperFixtureAdmission) Quit(context.Context) error {
 	a.f.event("quit")
+	a.f.left = true
 	return a.f.quitErr
 }
 func (a liveHelperFixtureAdmission) Gone(_ context.Context, until time.Time) error {
@@ -234,7 +244,10 @@ const liveHelperUnknownLine = `{"phase": "unknown", "error": "internal", "operat
 // the exit: the desktop quits on the frame and its marker is meant to vanish.
 func TestLiveHelperDeterministicOrder(t *testing.T) {
 	f := newLiveHelperFixture(t)
-	f.execFn = func(context.Context, execution) (*capability.UpdaterResult, error) {
+	f.execFn = func(_ context.Context, in execution) (*capability.UpdaterResult, error) {
+		if note := nativeConfig(in, nil, nil).QuitNote; note != "predecessor_drain_unconfirmed" {
+			t.Errorf("the execution lost what Quit observed: %q", note)
+		}
 		return &capability.UpdaterResult{Phase: "verified"}, nil
 	}
 	line, exit := f.entry()

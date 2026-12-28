@@ -56,14 +56,13 @@ func (u LocalUpdate) applyInspected(ctx context.Context, cmd ApplyCommand) (*App
 	unknown := delivery.Uncertain(settled.PreparationUnknown)
 	o := u.Offline
 	s := o.Service
-	owner, ok := o.Owner.(client.LocalUpdateOwner)
-	backup, held := o.Backup.(client.LocalBackup)
-	if !ok || !held || !updater.ID(cmd.RecoveryID) || s == nil || s.ID == nil || ctx == nil || ctx.Err() != nil || u.Encode == nil || u.Parser == nil || u.Transfer == nil || cmd.Path == "" || cmd.Source.Digest == "" {
+	owner, backup := o.Owner, o.Backup
+	if owner == nil || backup == nil || !updater.ID(cmd.RecoveryID) || s == nil || s.ID == nil || ctx == nil || ctx.Err() != nil || u.Encode == nil || u.Parser == nil || u.Transfer == nil || cmd.Path == "" || cmd.Source.Digest == "" {
 		return nil, delivery.Refuse(delivery.PackageRefused)
 	}
-	target, ok := s.Image.(client.LocalImage)
+	target := s.approved
 	manifest, valid := selection.ReadPublished(cmd.Manifest, s.Pin)
-	if !ok || !valid {
+	if target == nil || !valid {
 		return nil, delivery.Refuse(delivery.PackageRefused)
 	}
 	raw := append([]byte(nil), cmd.Manifest...)

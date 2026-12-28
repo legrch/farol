@@ -20,7 +20,6 @@ type AdmittedInstallation interface {
 	client.HelperInstallationRuntime
 	client.HelperInstallationObservation
 	client.HelperRelaunchEffects
-	client.HelperRollbackRelaunchEffects
 }
 
 var _ AdmittedInstallation = (*runtime)(nil)
@@ -35,24 +34,8 @@ func WithAdmittedInstallation(ctx context.Context, config Config, fn func(Admitt
 	return withAdmittedInstallation(ctx, config, config.Files.Reverify, fn)
 }
 
-func withAdmittedInstallation(ctx context.Context, config Config, routes func(context.Context) error, fn func(AdmittedInstallation) error) error {
-	if fn == nil {
-		return fail("internal", true, false, nil)
-	}
-	return withInstallation(ctx, config, routes, func(native client.HelperInstallationRuntime) error {
-		// withInstallation hands out only this package's concrete runtime, which
-		// also implements the read-only projection. A failed assertion is an
-		// internal defect, never a weaker substitute.
-		admitted, ok := native.(AdmittedInstallation)
-		if !ok {
-			return fail("internal", true, false, nil)
-		}
-		return fn(admitted)
-	})
-}
-
 // The route seam remains private and grants no production alternate root.
-func withInstallation(ctx context.Context, config Config, routes func(context.Context) error, fn func(client.HelperInstallationRuntime) error) error {
+func withAdmittedInstallation(ctx context.Context, config Config, routes func(context.Context) error, fn func(AdmittedInstallation) error) error {
 	if config.Rejection == nil || fn == nil {
 		return fail("internal", true, false, nil)
 	}

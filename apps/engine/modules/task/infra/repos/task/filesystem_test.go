@@ -426,7 +426,7 @@ type filesystemProvider struct{ ref task.Reference }
 func (filesystemProvider) Supports(context.Context, task.Binding) (task.Capabilities, error) {
 	return task.Capabilities{Create: true}, nil
 }
-func (p filesystemProvider) Dispatch(_ context.Context, _ client.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
+func (p filesystemProvider) DispatchObserved(_ context.Context, _ client.Dispatch, progress func(task.Reference) error, _ func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
 	if err := progress(p.ref); err != nil {
 		return task.Receipt{}, err
 	}
