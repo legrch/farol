@@ -1286,7 +1286,9 @@ core, and it closes itself. The next core finds its marker and no lock.
 
 ### The desktop calls
 
-`computer.launch.{observe,drain,release}` are all the desktop asks. The launch is
+`computer.launch.{observe,drain,release}` are all the desktop asks, and
+`rpc/launch` serves them one after another. `Kept` of `app/services/fence` holds the
+one drain it took. The launch is
 prepared, stopped and confirmed inside the core, by a start and by the drains;
 a second preparation revokes the first. `drain` holds the execution fence for an installed update
 until `release`, or until the desktop connection ends. Under the fence it reads the
