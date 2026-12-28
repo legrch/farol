@@ -2,12 +2,7 @@ import { describe, expect, it } from "vitest";
 import { initial } from "../../../apps/desktop/renderer/snapshot";
 import type { ChatHistoryContext } from "../../pkg/ipc/history";
 import type { WindowSnapshot } from "./contract";
-import {
-  chatHistoryCrossed,
-  readSuperseded,
-  readUnavailable,
-  sameOrBothAbsent,
-} from "./fence";
+import { readSuperseded, readUnavailable, sameOrBothAbsent } from "./fence";
 
 const context: ChatHistoryContext = {
   profileId: "profile",
@@ -54,57 +49,6 @@ describe("readSuperseded", () => {
     ["lost context", { now: snap({ chatHistoryContext: null }) }],
   ])("is superseded by %s", (_name, patch) => {
     expect(readSuperseded({ ...base, ...patch })).toBe(true);
-  });
-});
-
-describe("chatHistoryCrossed", () => {
-  const key = { backendGeneration: "gen-1", operationId: "op-1" };
-  const page = (offset: number) =>
-    ({ context, value: { kind: "page", offset, entries: [] } }) as never;
-  const result = (operationId: string, backendGeneration: string) =>
-    ({
-      context,
-      value: {
-        kind: "result",
-        entry: { key: { operationId, backendGeneration } },
-      },
-    }) as never;
-  it("accepts a reply that answers the query", () => {
-    expect(
-      chatHistoryCrossed(page(5), context, { kind: "list", offset: 5 }),
-    ).toBe(false);
-    expect(
-      chatHistoryCrossed(result("op-1", "gen-1"), context, {
-        kind: "result",
-        offset: 0,
-        key,
-      }),
-    ).toBe(false);
-  });
-  it("rejects another context, kind, offset or key", () => {
-    expect(
-      chatHistoryCrossed(page(5), other, { kind: "list", offset: 5 }),
-    ).toBe(true);
-    expect(
-      chatHistoryCrossed(page(5), context, { kind: "list", offset: 6 }),
-    ).toBe(true);
-    expect(
-      chatHistoryCrossed(page(0), context, { kind: "result", offset: 0, key }),
-    ).toBe(true);
-    expect(
-      chatHistoryCrossed(result("op-2", "gen-1"), context, {
-        kind: "result",
-        offset: 0,
-        key,
-      }),
-    ).toBe(true);
-    expect(
-      chatHistoryCrossed(result("op-1", "gen-2"), context, {
-        kind: "result",
-        offset: 0,
-        key,
-      }),
-    ).toBe(true);
   });
 });
 

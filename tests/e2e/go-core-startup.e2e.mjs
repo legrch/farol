@@ -686,7 +686,11 @@ async function attest(selected) {
         : []),
       ...(selected.chatHistoryReopen
         ? [
-            "src/ui/renderer/history.tsx",
+            "apps/desktop/renderer/chat/history/saved.tsx",
+            "apps/desktop/renderer/chat/history/history.tsx",
+            "apps/desktop/renderer/chat/history/model.ts",
+            "apps/desktop/renderer/chat/history/list.ts",
+            "apps/desktop/renderer/chat/history/read.ts",
             "src/pkg/ipc/history.ts",
             "apps/desktop/chat/history.ts",
             "apps/desktop/bridge/history.ts",

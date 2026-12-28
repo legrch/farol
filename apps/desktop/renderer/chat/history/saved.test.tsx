@@ -1,9 +1,13 @@
 import { StrictMode, act, useSyncExternalStore } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ChatHistory } from "./history";
-import { WindowController } from "./controller";
-import { bootstrap, fixture, deferred } from "../../../tests/renderer/fixture";
+import { WindowController } from "../../../../../src/ui/renderer/controller";
+import {
+  bootstrap,
+  fixture,
+  deferred,
+} from "../../../../../tests/renderer/fixture";
+import { SavedAnswers } from "./saved";
 // Component/controller only; no native window, app restart or provider evidence.
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -46,7 +50,7 @@ async function mount() {
   roots.push(root);
   function View() {
     const snapshot = useSyncExternalStore(c.subscribe, c.getSnapshot);
-    return <ChatHistory snapshot={snapshot} facade={c} />;
+    return <SavedAnswers snapshot={snapshot} facade={c} />;
   }
   const render = async (key = "initial") =>
     act(async () =>

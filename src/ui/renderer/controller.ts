@@ -16,25 +16,15 @@ import type { WorkspaceReadbackBinding } from "../workspace";
 import { workspaceEditToAcknowledge } from "../delivery";
 import { ConversationDraftStore } from "./conversation-draft";
 import { z } from "zod";
-import {
-  ChatHistoryQuerySchema,
-  ChatHistoryReplySchema,
-  type ChatHistoryQuery,
-  type ChatHistoryReply,
-  type ChatHistoryContext,
-} from "../../pkg/ipc/history";
+import { type ChatHistoryContext } from "../../pkg/ipc/history";
 import { adoptReadConversation } from "./read-conversation-state";
 import { appendActivity, eventEntry } from "./activity";
 import { journalReader } from "./journal";
 import { setupCompletionKey, setupCompletionProof } from "./completion";
-import {
-  chatHistoryCrossed,
-  readSuperseded,
-  readUnavailable,
-  sameOrBothAbsent,
-} from "./fence";
+import { readSuperseded, readUnavailable, sameOrBothAbsent } from "./fence";
 import { immutable } from "./freeze";
 import { reads as archiveReads } from "../../../apps/desktop/renderer/chat/archive/reads";
+import { reads as historyReads } from "../../../apps/desktop/renderer/chat/history/reads";
 import type { ReadSession } from "../../../apps/desktop/renderer/kit/session";
 import {
   deepTestUnconfirmedPatch,
@@ -213,7 +203,7 @@ export class WindowController implements RendererFacade {
   private readonly automaticSetupCompletions = new Set<string>();
   private readonly refusedAutomaticSetupProofs = new Map<string, string>();
   private authWindowGeneration = -1;
-  private history = initialHistory;
+  private visits = initialHistory;
   private navigationRevision = 0;
   private taskSelectionRevision = 0;
   private readonly seenActions = new Set<string>();
@@ -319,7 +309,7 @@ export class WindowController implements RendererFacade {
     const taskId = value.tasks ? selectionAfter(this.state, value.tasks) : null;
     if (taskId !== null) {
       const destination = { ...this.state.destination, taskId };
-      this.history = reduceHistory(this.history, {
+      this.visits = reduceHistory(this.visits, {
         kind: "replace",
         destination,
       });
@@ -508,11 +498,11 @@ export class WindowController implements RendererFacade {
         ) {
           // Before any explicit task choice, blank history cursors are startup
           // placeholders. Restore them in place without adding navigation.
-          this.history = reduceHistory(this.history, {
+          this.visits = reduceHistory(this.visits, {
             kind: "adopt-task",
             taskId: data.selectedTaskId,
           });
-          const destination = currentDestination(this.history);
+          const destination = currentDestination(this.visits);
           this.patch({ destination });
         }
         const ids = new Set(
@@ -543,7 +533,7 @@ export class WindowController implements RendererFacade {
             // Incomplete setup always starts at Welcome. Replace the startup
             // placeholder so Back cannot reveal Home as a previous destination.
             const destination = welcomeDestination(this.state.destination);
-            this.history = reduceHistory(this.history, {
+            this.visits = reduceHistory(this.visits, {
               kind: "replace",
               destination,
             });
@@ -722,31 +712,16 @@ export class WindowController implements RendererFacade {
   ): Intent | null {
     return this.readback.reconcileWorkspace(receipt, intention, pending);
   }
-  async readChatHistory(query: ChatHistoryQuery): Promise<ChatHistoryReply> {
-    const before = this.state;
-    const context = before.chatHistoryContext;
-    const captured = this.readRevisions();
-    const request = ChatHistoryQuerySchema.parse(query);
-    if (
-      readUnavailable(this.disposed, before, Boolean(this.api.chatHistory)) ||
-      !context ||
-      !this.api.chatHistory
-    )
-      throw new Error("CHAT_HISTORY_UNAVAILABLE");
-    const raw = await this.api.chatHistory({ context, query: request });
-    if (this.readSuperseded(before, context, captured))
-      throw new Error("CHAT_HISTORY_STALE");
-    const reply = ChatHistoryReplySchema.parse(raw);
-    if (chatHistoryCrossed(reply, context, request))
-      throw new Error("CHAT_HISTORY_CROSSED");
-    return immutable(reply);
-  }
   async selfTest(command: unknown): Promise<unknown> {
     if (this.disposed || !this.api.selfTest)
       return { ok: false, code: "SELF_TEST_UNAVAILABLE" };
     return this.api.selfTest(command);
   }
   // Only a session that found the bridge method present lets a send happen.
+  readonly history = historyReads(
+    this.readSession(() => this.api.chatHistory),
+    (request) => this.api.chatHistory!(request),
+  );
   readonly archive = archiveReads(
     this.readSession(() => this.api.retiredReplies),
     (request) => this.api.retiredReplies!(request),
@@ -1293,12 +1268,12 @@ export class WindowController implements RendererFacade {
       this.presentBrowserOnNavigation();
       return;
     }
-    this.history = reduceHistory(this.history, {
+    this.visits = reduceHistory(this.visits, {
       kind: "push",
       destination: next,
     });
     this.navigationRevision++;
-    this.patch(navigatePatch(this.state, next, this.history));
+    this.patch(navigatePatch(this.state, next, this.visits));
     this.presentation();
     this.presentBrowserOnNavigation();
     this.signin.reobserveAfterNavigation(wasSignIn);
@@ -1337,8 +1312,8 @@ export class WindowController implements RendererFacade {
   private travelSection(direction: -1 | 1): void {
     if (this.disposed || this.state.update.phase === "applying") return;
     const wasSignIn = this.signin.onEntry();
-    let traveled = reduceHistory(this.history, { kind: "travel", direction });
-    if (traveled === this.history) return;
+    let traveled = reduceHistory(this.visits, { kind: "travel", direction });
+    if (traveled === this.visits) return;
     // An earlier entry may name a chat that is gone since.
     if (this.readback.tasksInitialized())
       traveled = withoutGoneTask(traveled, this.state.tasks);
@@ -1346,7 +1321,7 @@ export class WindowController implements RendererFacade {
     const destination = currentDestination(traveled);
     if (destination.taskId !== this.state.destination.taskId)
       this.taskSelectionRevision++;
-    this.history = traveled;
+    this.visits = traveled;
     this.navigationRevision++;
     this.patch(travelPatch(this.state, traveled));
     this.presentation();

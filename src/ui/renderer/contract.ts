@@ -1,4 +1,5 @@
 import type { ArchiveReads } from "../../../apps/desktop/renderer/chat/archive/reads";
+import type { HistoryReads } from "../../../apps/desktop/renderer/chat/history/reads";
 import type { PageNotice, PageNoticeRequest } from "../../pkg/ipc/runtime";
 import type { UpdatesProjection } from "../../../apps/desktop/renderer/updates/contract";
 import type { OperationEntry } from "../../../apps/desktop/renderer/operations-contract";
@@ -25,11 +26,7 @@ import type {
 } from "../../modules/release/contract/installed";
 import type { WindowState } from "../../pkg/ipc/shell";
 import type { EngineAction, EngineState } from "../../pkg/ipc/runtime";
-import type {
-  ChatHistoryContext,
-  ChatHistoryQuery,
-  ChatHistoryReply,
-} from "../../pkg/ipc/history";
+import type { ChatHistoryContext } from "../../pkg/ipc/history";
 
 /** F0 is a window-local presentation facade, not the Desktop/Core wire API. */
 export type PreloadApi = Readonly<{
@@ -397,7 +394,7 @@ export interface RendererFacade {
     intention: string,
     pending: import("../workspace").WorkspaceReadbackBinding,
   ): Intent | null;
-  readChatHistory(query: ChatHistoryQuery): Promise<ChatHistoryReply>;
+  readonly history: HistoryReads;
   readonly archive: ArchiveReads;
   navigate(destination: Partial<Destination>): void;
   travel(direction: -1 | 1): void;
