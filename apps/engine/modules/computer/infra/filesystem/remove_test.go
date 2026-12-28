@@ -79,6 +79,13 @@ func (f *fakeMutationFS) root() (int, error)    { return f.handle(f.rootNode), n
 func (f *fakeMutationFS) uid() uint32           { return 42 }
 func (f *fakeMutationFS) name() (string, error) { return ".farol-mutation-0123456789abcdef", nil }
 func (f *fakeMutationFS) close(fd int)          { delete(f.handles, fd) }
+func (f *fakeMutationFS) closeChecked(fd int) error {
+	f.close(fd)
+	return nil
+}
+func (*fakeMutationFS) holdScratchFile(int, fileVersion) (store.ScratchFileCustody, error) {
+	return nil, authority.Fail("WORKSPACE_HELPER_FAILED", "native-workspace")
+}
 func (f *fakeMutationFS) stat(fd int) (fileVersion, error) {
 	if n := f.handles[fd]; n != nil {
 		return n.v, nil

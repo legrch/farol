@@ -135,10 +135,10 @@ func (s *Service) withCurrent(ctx context.Context, disclose func() error) error 
 			return inspected
 		}
 		s.gate.Lock()
-		preparedPolicy, hasPreparedPolicy := s.prepared.(PolicyBound)
-		preparerPolicy, hasPreparerPolicy := s.preparer.(PolicyBound)
+		prepared, preparer := s.prepared, s.preparer
 		s.gate.Unlock()
-		if (hasPreparedPolicy && !preparedPolicy.MatchesPolicy(snapshot)) || (hasPreparerPolicy && !preparerPolicy.MatchesPolicy(snapshot)) {
+		// Either is absent before its step; one that is here is always asked.
+		if prepared != nil && !prepared.MatchesPolicy(snapshot) || preparer != nil && !preparer.MatchesPolicy(snapshot) {
 			inspected = authority.Fail("AUTHORITY_COMPUTER_MISMATCH", "computer-policy")
 			return inspected
 		}

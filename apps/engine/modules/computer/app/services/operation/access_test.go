@@ -36,6 +36,9 @@ type viewHarness struct {
 	refuse error
 }
 
+// Rest: this double stays in memory.
+func (c *carrier) Rest() (*carrier, bool) { return nil, false }
+
 func newViewHarness(t *testing.T) *viewHarness {
 	t.Helper()
 	h := &viewHarness{harness: newHarness(t)}

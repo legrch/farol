@@ -103,11 +103,7 @@ func (s *Service) directory(ctx context.Context, query ListQuery, inspectOnly bo
 	nativeRequest.Workspace.DeniedPaths = slices.Clone(descriptor.DeniedPaths)
 	var checked *store.ListResponse
 	if inspectOnly {
-		inspector, ok := s.native.(store.DirectoryInspector)
-		if !ok {
-			return nil, unavailable()
-		}
-		binding, failure := inspector.Inspect(ctx, nativeRequest)
+		binding, failure := s.native.Inspect(ctx, nativeRequest)
 		err = failure
 		checked = &store.ListResponse{Binding: binding}
 	} else {
@@ -189,11 +185,7 @@ func (s *Service) stillAdmitted(ctx context.Context, initial authority.Approval,
 // followed grants nothing and the folder still passes. A path that no longer
 // names the inspected folder publishes nothing.
 func (s *Service) discover(ctx context.Context, root port.Root, historyApproved bool) (*store.GitMetadata, error) {
-	discoverer, ok := s.native.(store.GitDiscoverer)
-	if !ok {
-		return nil, unavailable()
-	}
-	found, err := discoverer.GitMetadata(ctx, root, historyApproved)
+	found, err := s.native.GitMetadata(ctx, root, historyApproved)
 	var refused *authority.Failure
 	if errors.As(err, &refused) && refused.Code != "WORKSPACE_ROOT_CHANGED" && ctx.Err() == nil {
 		return nil, nil

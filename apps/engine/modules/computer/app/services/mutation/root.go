@@ -57,7 +57,7 @@ func (r *Root) Complete(valid func(string) bool) error {
 // Ready reports every write owner. The ledger reads this with its lock held, so
 // it takes no lock of the root.
 func (r *Root) Ready() bool {
-	return r.Writes.Repository != nil && r.Writes.Native != nil && r.Writes.Digester != nil
+	return r.Writes.Repository != nil && r.Writes.Native != nil && r.Writes.Scratch != nil && r.Writes.Digester != nil
 }
 
 // Serves reports that this is exactly the root id names.

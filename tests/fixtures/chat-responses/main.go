@@ -72,8 +72,12 @@ func (s *state) snapshot() receipt {
 	}
 	return r
 }
+
+// chatRoot is the scripted physical root that the journal and the results share.
+var chatRoot = journal.Root{Device: 1, Inode: 3, OwnerUID: 501}
+
 func (s *state) OpenFresh(_ context.Context, scope journal.Scope) (*repo.JournalHead, error) {
-	return &repo.JournalHead{Scope: scope}, nil
+	return &repo.JournalHead{Scope: scope, Root: chatRoot}, nil
 }
 func (s *state) Commit(ctx context.Context, w repo.JournalWrite) (*repo.JournalReceipt, error) {
 	if ctx.Err() != nil {
@@ -87,6 +91,11 @@ func (s *state) Commit(ctx context.Context, w repo.JournalWrite) (*repo.JournalR
 	s.revision = w.Revision
 	s.receipt.Commits[w.Entry.Kind]++
 	return &repo.JournalReceipt{Write: w}, nil
+}
+
+// The scenarios end with the process, so none retires.
+func (s *state) Retire(context.Context, journal.RetirementWrite) (*journal.RetirementReceipt, error) {
+	return nil, errors.New("fixture_retirement_unsupported")
 }
 
 type clock struct{}
@@ -167,7 +176,7 @@ func compose(ctx context.Context, scenario string) (*desktopserver.Server, *stat
 	if err != nil {
 		return nil, nil, err
 	}
-	retained, err := result.NewMemory(ctx, scope, result.TextLimits())
+	retained, err := result.NewMemory(ctx, chatRoot, scope, result.TextLimits())
 	if err != nil {
 		return nil, nil, err
 	}

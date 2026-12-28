@@ -262,9 +262,6 @@ func (s *Service[A]) closeSlot(ctx context.Context, originalStopParent string, r
 		failures = append(failures, slot.transport.Close(ctx))
 	}
 	released := false
-	if !s.root.Resumable() {
-		retain = false
-	}
 	if slot.owner != nil {
 		switch {
 		case originalStopParent != "":

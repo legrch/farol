@@ -27,7 +27,7 @@ type ConnectorLaunch struct {
 }
 
 // ConnectorPublication contains known readback of a NEW original participant
-// publication, or of a live participant resumed by ConnectorResumer. Neither
+// publication, or of a live participant resumed by ResumeConnector. Neither
 // restores positive liveness by itself: a fresh owner still has to pass its own
 // host guard. An error or incomplete result is unavailable even if bytes may
 // have committed.
@@ -41,25 +41,20 @@ type ConnectorPublication struct {
 // ConnectorJournal adapts the existing sole access Store. It owns no registry,
 // journal or retry engine. Publish is one-shot CAS with exact original readback.
 // Withdraw uses known revision/readback; all calls run OUTSIDE the connector gate.
+//
+// ResumeConnector serves a later owner in the SAME backend lifetime and
+// connector generation. It writes nothing: it reads back the exact live,
+// unrevoked participant that an earlier owner published, under unchanged approval
+// policy. A revoked, missing or differently sealed participant is refused, never
+// re-admitted or restored.
+//
+// WithdrawConnectorForStop consumes a participant for a single matching C7
+// parent in the SAME runtime. It cannot replace WithdrawConnector or allow
+// generic Status while original-stop custody is pending.
 type ConnectorJournal interface {
 	AccessRepository
 	PublishConnector(context.Context, ConnectorLaunch) (ConnectorPublication, error)
-	WithdrawConnector(context.Context, string) error
-}
-
-// ConnectorResumer is an optional consumer-owned capability selected by trusted
-// root for a later owner in the SAME backend lifetime and connector generation.
-// It writes nothing: it reads back the exact live, unrevoked participant that an
-// earlier owner published, under unchanged approval policy. A revoked, missing
-// or differently sealed participant is refused, never re-admitted or restored.
-type ConnectorResumer interface {
 	ResumeConnector(context.Context, ConnectorLaunch) (ConnectorPublication, error)
-}
-
-// OriginalStopWithdrawer is an optional consumer-owned capability selected by
-// trusted Go composition for a single matching C7 parent in the SAME runtime.
-// It cannot replace ordinary ConnectorJournal.WithdrawConnector or allow
-// generic Status while original-stop custody is pending.
-type OriginalStopWithdrawer interface {
-	WithdrawConnectorForStop(context.Context, string, string) error
+	WithdrawConnector(context.Context, string) error
+	WithdrawConnectorForStop(ctx context.Context, parentID, participantID string) error
 }

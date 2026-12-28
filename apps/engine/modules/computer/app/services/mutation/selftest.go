@@ -21,7 +21,7 @@ type SelfTest struct {
 	// authority of a publication.
 	Renew      func(context.Context) error
 	Authority  func(context.Context, connector.Publication) (capability.CurrentOwnerApproval, error)
-	Repository repo.MutationRepository
+	Repository repo.ScratchRepository
 	Digester   client.MutationDigester
 	// Gate gives each engine a lock of its own.
 	Gate func() Gate
@@ -70,8 +70,8 @@ func (o SelfTest) Observe(ctx context.Context, operation string, generation uint
 // scratchEngine is the owner engine of one scratch operation.
 type scratchEngine struct{ service *OwnerService }
 
-func (e scratchEngine) Create(ctx context.Context, workspace string) (*client.SelfTestScratch, error) {
-	return scratchAnswer(e.service.CreateScratch(ctx, workspace))
+func (e scratchEngine) Create(ctx context.Context, workspace string, stage store.StagedMutableWorkspace) (*client.SelfTestScratch, error) {
+	return scratchAnswer(e.service.CreateScratch(ctx, workspace, stage))
 }
 
 func (e scratchEngine) Observe(ctx context.Context, workspace, path string) (*client.SelfTestScratch, error) {

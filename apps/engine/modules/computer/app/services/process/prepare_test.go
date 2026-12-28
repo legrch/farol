@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -28,7 +29,12 @@ type preparerDouble struct {
 	before   func()
 	err      error
 	captured Invocation
+	// changed says that the policy is no longer the one this preparer was made for.
+	changed bool
 }
+
+// MatchesPolicy finds the policy of a snapshot unchanged until it is changed.
+func (p *preparerDouble) MatchesPolicy(port.AccessSnapshot) bool { return !p.changed }
 
 func (p *preparerDouble) Scope() Scope { return p.scope }
 func (p *preparerDouble) Prepare(_ context.Context, v Invocation) (Selected, error) {
@@ -287,5 +293,14 @@ func TestPrepareObserverDriftLatchesUnknownBeforeAnyStart(t *testing.T) {
 	unknown(t, err)
 	if p.selected.calls != 0 || r.calls != 0 || p.calls != 1 {
 		t.Fatal("unknown preparation became execution")
+	}
+}
+
+func TestAChangedPolicyRefusesBeforeThePreparation(t *testing.T) {
+	s, builder, _, _, reservations, request := prepareSetup(t)
+	builder.changed = true
+	var refused *authority.Failure
+	if _, err := s.Prepare(context.Background(), request); !errors.As(err, &refused) || refused.Code != "AUTHORITY_COMPUTER_MISMATCH" || builder.calls != 0 || reservations.calls != 0 {
+		t.Fatal(err, builder.calls, reservations.calls)
 	}
 }

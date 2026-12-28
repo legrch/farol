@@ -13,40 +13,15 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/infra/intent"
 )
 
-// seeing is a client that can do all a turn asks of it.
-type seeing struct {
-	client.ProfileClient
-	client.Provider
-	client.TurnFinder
-}
-
-func (seeing) Observe(context.Context, task.Binding, task.Reference) (client.Observation, error) {
-	return client.Observation{}, nil
-}
-
-// blind cannot look for the turn of a lost start.
-type blind struct {
-	client.ProfileClient
-	client.Provider
-}
-
-func (blind) Observe(context.Context, task.Binding, task.Reference) (client.Observation, error) {
-	return client.Observation{}, nil
-}
-
 func TestBuildNeedsTheOriginalClientAndResumesNothing(t *testing.T) {
+	original := &struct{ client.ProfileClient }{}
 	turns := Turns{Fingerprint: intent.Fingerprint, Progress: providerclient.NewProgress, Budget: budget.New(time.Now, context.WithDeadline)}
 	for name, build := range map[string]func() (capability.HandoffTurn, error){
-		"a client that cannot read a turn": func() (capability.HandoffTurn, error) {
-			return turns.Build(nil, &struct{ client.ProfileClient }{}, nil, false)
-		},
-		"a client that cannot find a lost turn": func() (capability.HandoffTurn, error) {
-			return turns.Build(nil, blind{}, nil, false)
-		},
+		"no client": func() (capability.HandoffTurn, error) { return turns.Build(nil, nil, nil, false) },
 		"no budget": func() (capability.HandoffTurn, error) {
-			return Turns{}.Build(nil, seeing{}, nil, false)
+			return Turns{}.Build(nil, original, nil, false)
 		},
-		"no route": func() (capability.HandoffTurn, error) { return turns.Build(nil, seeing{}, nil, true) },
+		"no route": func() (capability.HandoffTurn, error) { return turns.Build(nil, original, nil, true) },
 	} {
 		if built, err := build(); built != nil || err == nil {
 			t.Fatal(name, built, err)

@@ -12,19 +12,10 @@ type provider struct {
 	budget *Capability
 }
 
-type observedProvider struct {
-	*provider
-	observed client.ObservedProvider
-}
-
 // Provider runs the selected provider's qualification and dispatch inside the
-// execution deadline, without adding or dropping observed dispatch support.
+// execution deadline.
 func (b *Capability) Provider(selected client.Provider) client.Provider {
-	bounded := &provider{selected, b}
-	if observed, ok := selected.(client.ObservedProvider); ok {
-		return &observedProvider{bounded, observed}
-	}
-	return bounded
+	return &provider{selected, b}
 }
 
 func (p *provider) Supports(ctx context.Context, binding task.Binding) (task.Capabilities, error) {

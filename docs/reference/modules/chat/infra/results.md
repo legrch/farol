@@ -1,7 +1,8 @@
 # Lifetime result retention
 
-`NewMemory(lifetime, journal.Scope, TextLimits())` implements the existing
-Chat-owned `store.ResultRetention`. Inject the same profile/backend scope and
+`NewMemory(lifetime, journal.Root, journal.Scope, TextLimits())` implements the
+Chat-owned `store.DurableResults` without a disk. Its receipts name a publication
+under the given root, which must be the journal's, and only tests compose it. Inject the same profile/backend scope and
 lifetime used by the real lifecycle owner. Root owns composition; this package
 adds no transport, endpoint, journal or browser behavior.
 
@@ -19,7 +20,8 @@ booleans cannot ACK or purge this store. This first slice conservatively retains
 all results, including acknowledged results, until backend lifetime closure. The
 existing queue also bounds admitted turns over that lifetime. No individual purge
 or new ACK receipt is added. Existing Conversation.Result/Events/Resume supply
-client delivery; the store has no lookup or new authority API for request IDs.
+client delivery. `Read` answers only the exact publication of a receipt, and there
+is no lookup by request ID. `Fence` refuses every later call as unknown.
 
 Root stops the owner and ends its exact lifetime before calling Close. Close refuses
 an active lifetime, then drops only owned RAM references. It is not secure erasure,

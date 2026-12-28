@@ -26,7 +26,7 @@ type Root struct {
 		RUnlock()
 	}
 	Store    func() access.Held
-	Native   func() store.Workspace
+	Native   func() store.Files
 	Clock    func() port.Clock
 	Identity func() repo.PublicationIdentity
 	Claim    func(operation string) error

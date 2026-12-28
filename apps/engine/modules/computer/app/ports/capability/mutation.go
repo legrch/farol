@@ -11,9 +11,11 @@ import (
 
 // MutationOwners are the write owners trusted composition selected.
 type MutationOwners struct {
-	Repository repo.MutationRepository
+	Repository repo.MutationJournal
 	Native     store.MutableWorkspace
-	Digester   client.MutationDigester
+	// Scratch is the self-test's, over the same files as Native.
+	Scratch  store.ScratchWorkspace
+	Digester client.MutationDigester
 }
 
 // CurrentMutationObservation authorizes metadata disclosure under the current

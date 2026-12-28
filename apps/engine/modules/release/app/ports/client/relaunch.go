@@ -15,11 +15,8 @@ import (
 type HelperRelaunchEffects interface {
 	SelfIdentity(context.Context) (release.HelperSelfIdentity, error)
 	LaunchTarget(context.Context, release.HelperSelfIdentity) error
-}
-
-// HelperRollbackRelaunchEffects launches the verified source restored into the
-// absolute installation slot. It belongs to the same admitted native owner.
-type HelperRollbackRelaunchEffects interface {
+	// LaunchPrevious launches the verified source restored into the absolute
+	// installation slot.
 	LaunchPrevious(context.Context) error
 }
 

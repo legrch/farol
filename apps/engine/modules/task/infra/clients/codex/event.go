@@ -20,9 +20,6 @@ type eventRoute struct {
 	queued               []task.ExecutionEvent
 }
 
-var _ client.ObservedProvider = (*Client)(nil)
-var _ client.EndWitness = (*Client)(nil)
-
 // DispatchObserved uses the same producer and RPC effects as Dispatch. The
 // pending turn's compact facts are released only AFTER durable exact lineage.
 func (c *Client) DispatchObserved(ctx context.Context, d client.Dispatch, progress func(task.Reference) error, record func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {

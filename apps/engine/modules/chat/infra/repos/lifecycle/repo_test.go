@@ -320,6 +320,9 @@ type exactBrowser struct{}
 func (exactBrowser) Prepare(r client.PrepareRequest) (*client.PrepareResponse, error) {
 	return &client.PrepareResponse{Readiness: client.Ready, Binding: browser.Binding{Lease: r.Lease, ViewID: "view", ViewGeneration: 1, DocumentGeneration: 1, ConversationID: "conversation"}}, nil
 }
+func (exactBrowser) VerifySend(browser.VerifySendRequest) (*browser.SendVerification, error) {
+	panic("unused fixture")
+}
 func (exactBrowser) Send(r client.SendRequest) (*client.SendResponse, error) {
 	return &client.SendResponse{Binding: r.Binding, Status: client.Submitted}, nil
 }
@@ -333,10 +336,27 @@ func (exactBrowser) Dispose(client.DisposeRequest) (*client.DisposeResponse, err
 	panic("unused fixture")
 }
 
-type exactResults struct{}
+type exactResults struct {
+	held map[string]store.RetainRequest
+}
 
-func (exactResults) Retain(_ context.Context, r store.RetainRequest) (*store.RetainReceipt, error) {
-	return &store.RetainReceipt{Binding: r.Binding, Result: r.Result, Bytes: len(r.Payload), Conversation: r.Conversation}, nil
+func (e *exactResults) Retain(_ context.Context, r store.RetainRequest) (*store.RetainReceipt, error) {
+	if e.held == nil {
+		e.held = map[string]store.RetainRequest{}
+	}
+	e.held[r.Binding.OperationID] = r
+	return &store.RetainReceipt{Binding: r.Binding, Result: r.Result, Bytes: len(r.Payload), Conversation: r.Conversation, Publication: exactPublication()}, nil
+}
+func (e *exactResults) Read(_ context.Context, r store.ResultRead) (*store.RetainRequest, error) {
+	held := e.held[r.Binding.OperationID]
+	return &held, nil
+}
+func (*exactResults) Fence(context.Context) error { panic("unused fixture") }
+
+func exactPublication() journal.ResultPublication {
+	storage := fixtureRoot
+	storage.Inode++
+	return journal.ResultPublication{Version: 1, Root: fixtureRoot, StorageRoot: storage, Digest: [32]byte{1}, EncodedBytes: 1024}
 }
 
 func TestActualLifecycleTransactionsValidateThroughSlotRelease(t *testing.T) {
@@ -345,7 +365,7 @@ func TestActualLifecycleTransactionsValidateThroughSlotRelease(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := app.New(context.Background(), scope, app.Dependencies{Gate: gate.New(), Journal: r, Browser: exactBrowser{}, Results: exactResults{}, ResultBytesLimit: 1024, Codec: codec.Lifecycle{}})
+	s, err := app.New(context.Background(), scope, app.Dependencies{Gate: gate.New(), Journal: r, Browser: exactBrowser{}, Results: &exactResults{}, ResultBytesLimit: 1024, Codec: codec.Lifecycle{}})
 	if err != nil {
 		t.Fatal(err)
 	}

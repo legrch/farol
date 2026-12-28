@@ -241,7 +241,7 @@ func (a *releaseArea) updates() *updatesvc.Lifetime {
 func (a *releaseArea) delivery() *deliverysvc.Service {
 	return a.bringing.Get(func() *deliverysvc.Service {
 		image := verificationnative.NewImage(treenative.Measurer{}, signature.Pinned())
-		service := composeDelivery(image, hostclient.New())
+		service := deliverysvc.New(composeDelivery(image, hostclient.New()))
 		service.Live = deliverysvc.Live{
 			Process:   func() client.LiveProcess { return updaternative.NewLiveProcess(image) },
 			Protocols: protocol.Binder{Parser: input.NewRequests(inputnative.JSONDecoder{}), Codec: protocolnative.JSONCodec{}},
@@ -256,7 +256,7 @@ func (a *releaseArea) delivery() *deliverysvc.Service {
 func ReleaseOffline(target *verificationnative.Target, backup *updaternative.Backup) deliverysvc.Offline {
 	owners := backup.Owners()
 	return deliverysvc.Offline{
-		Service: composeDelivery(target, hostclient.Offline{}),
+		Service: deliverysvc.NewLocal(composeDelivery(target, hostclient.Offline{}), target),
 		Owner:   owners, Work: owners.SavedWork, Backup: backup,
 	}
 }
@@ -314,16 +314,16 @@ func composeDelivery(image interface {
 }, source interface {
 	client.ReleaseReader
 	client.ArchiveSource
-}) *deliverysvc.Service {
+}) deliverysvc.Dependencies {
 	archives, disk := stagenative.New(), deliveryrepo.New()
 	packages := verificationnative.New(archives, image.Tools)
-	return deliverysvc.New(deliverysvc.Dependencies{
+	return deliverysvc.Dependencies{
 		Search:   search.Searches{Service: search.New(source, signature.Pinned())},
 		Archives: download.Archives{Service: download.New(source, archives)},
 		Local:    download.NewLocal(archives), Fresh: disk,
 		Packages: verify.Packages{Service: verify.New(packages)},
 		Records:  disk, Updates: disk, Folders: disk, Processes: packages, Image: image, Slot: slotnative.Installed{}, Clock: updaternative.Clock{}, ID: disk.ID, Pin: signature.Pinned(),
-	})
+	}
 }
 
 // installedUpdates is what serve keeps of updates: the updater, and what runs the

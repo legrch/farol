@@ -26,6 +26,7 @@ import (
 	taskct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/admission"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/tests/support/files"
 )
 
 // ComputerRoute names the selected route as these tests hold it.
@@ -75,6 +76,7 @@ func (c *computerCurrentFixture) WithCurrent(ctx context.Context, inspect func(*
 }
 
 type computerWorkspaceFixture struct {
+	files.Unasked
 	calls int
 	after func()
 }
@@ -290,16 +292,14 @@ func TestComputerRootCatalogueUsesListWithoutInventingRead(t *testing.T) {
 // open, so one operation's phases agree on a single physical tree.
 var testWitness = port.Root{Path: "/work", Device: "1", Inode: "2"}
 
-// Without a native workspace or the Store's owner read the Settings authority
-// is unavailable before the publication is judged, so it is no publication
-// refusal; a crossed receipt is one.
-func TestSettingsAuthorityNeedsOwnerApprovalsAndNative(t *testing.T) {
-	for _, missing := range []string{"owner approvals", "native", "receipt"} {
+// Without a native workspace the Settings authority is unavailable before the
+// publication is judged, so it is no publication refusal; a crossed receipt is
+// one.
+func TestSettingsAuthorityNeedsNative(t *testing.T) {
+	for _, missing := range []string{"native", "receipt"} {
 		t.Run(missing, func(t *testing.T) {
-			root, store, _, request := settingsFixture(t)
+			root, _, _, request := settingsFixture(t)
 			switch missing {
-			case "owner approvals":
-				root.store = store.chatComputerStore
 			case "native":
 				root.native = nil
 			case "receipt":

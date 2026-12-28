@@ -16,6 +16,7 @@ import (
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	"github.com/legrch/farol/tests/support/files"
 )
 
 // A trusted task-owner projection is modeled here, not implemented as a second
@@ -328,6 +329,7 @@ func TestSnapshotsAndCeilingInputsCannotMutateLease(t *testing.T) {
 }
 
 type native struct {
+	files.Unasked
 	hook  func()
 	reads int
 }

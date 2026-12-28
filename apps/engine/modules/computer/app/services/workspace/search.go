@@ -55,11 +55,7 @@ func (s *Service) Search(ctx context.Context, request SearchQuery) (*SearchResul
 	if err != nil {
 		return nil, err
 	}
-	search, ok := s.workspace.(store.Search)
-	if !ok {
-		return nil, authority.Fail("WORKSPACE_HELPER_FAILED", "native-workspace")
-	}
-	result, err := search.Search(ctx, store.SearchRequest{Workspace: cloneDescriptor(admitted.descriptor), RelativePath: request.RelativePath, Pattern: request.Pattern})
+	result, err := s.workspace.Search(ctx, store.SearchRequest{Workspace: cloneDescriptor(admitted.descriptor), RelativePath: request.RelativePath, Pattern: request.Pattern})
 	if err != nil {
 		return nil, nativeFailure(err)
 	}

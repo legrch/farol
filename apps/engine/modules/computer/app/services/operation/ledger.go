@@ -8,17 +8,16 @@ import (
 
 // Record is one ledger record. The ledger reads it and ends a pending attempt
 // only with its Gate held. Its payload stays with the record's owner.
-type Record interface {
+type Record[P any] interface {
 	comparable
 	// Entry is the record as the ledger's rules read it.
 	Entry() ledger.Entry
 	// Finish ends the attempt with its outcome.
 	Finish(ledger.Outcome)
+	// Rest is what stays of the record once it leaves memory, without its
+	// attempt, and whether it may go at all.
+	Rest() (P, bool)
 }
-
-// rester is a record that can leave memory: Rest returns what stays of it,
-// without its attempt, and whether it may go at all.
-type rester[P any] interface{ Rest() (P, bool) }
 
 // Staging is the self-test state the ledger's rules read, guarded by the
 // ledger Gate: each function is called only with that Gate held and must not
@@ -50,7 +49,7 @@ type LedgerDependencies struct {
 // question to the journal. The rules that walk every record skip rested ones,
 // which are settled and owe nothing, except that the first one a self-test
 // may not stage beside stays in sight as withheld.
-type Ledger[P Record] struct {
+type Ledger[P Record[P]] struct {
 	gate     Gate
 	claims   *Service
 	staging  Staging
@@ -68,7 +67,7 @@ type withheld struct {
 }
 
 // NewLedger returns an empty ledger over its ports.
-func NewLedger[P Record](d LedgerDependencies) (*Ledger[P], error) {
+func NewLedger[P Record[P]](d LedgerDependencies) (*Ledger[P], error) {
 	if d.Gate == nil || d.Claims == nil || d.Staging.Ready == nil || d.Staging.Pending == nil || d.Staging.Parent == nil || d.Staging.Retire == nil {
 		return nil, ErrDependencies
 	}
@@ -112,11 +111,11 @@ func (l *Ledger[P]) room() {
 		return
 	}
 	for n, id := range l.order {
-		record, ok := any(l.records[id]).(rester[P])
-		if !ok {
+		record := l.records[id]
+		was := entry(record)
+		if was.Missing {
 			continue
 		}
-		was := entry(l.records[id])
 		kept, ok := record.Rest()
 		if !ok {
 			continue
@@ -132,7 +131,7 @@ func (l *Ledger[P]) room() {
 }
 
 // entry reads one record; a key without a record is Missing.
-func entry[P Record](record P) ledger.Entry {
+func entry[P Record[P]](record P) ledger.Entry {
 	var missing P
 	if record == missing {
 		return ledger.Entry{Missing: true}

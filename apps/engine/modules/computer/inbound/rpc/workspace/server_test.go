@@ -25,6 +25,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/fake"
+	"github.com/legrch/farol/tests/support/files"
 	"github.com/legrch/netgex/rpc"
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
@@ -195,6 +196,7 @@ func TestTheContractHasTheNamesOfTheWire(t *testing.T) {
 // The read over the module's own service, with a workspace and an authority
 // that are doubles.
 type readWorkspace struct {
+	files.Unasked
 	result  store.ReadResponse
 	err     error
 	calls   int
@@ -219,7 +221,7 @@ func (w *readWorkspace) BindReadDiagnostic(_ store.ReadRequest, value store.Read
 
 // The service finds the policy at run time; a fixture that stops implementing it
 // must stop compiling.
-var _ store.ReadDiagnosticPolicy = (*readWorkspace)(nil)
+var _ store.Workspace = (*readWorkspace)(nil)
 
 func (w *readWorkspace) List(context.Context, store.ListRequest) (*store.ListResponse, error) {
 	panic("not used")

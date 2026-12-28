@@ -15,9 +15,8 @@ import (
 
 const selfTestRun = "00000000-0000-4000-8000-000000000001"
 
-// fixtureNative is a workspace whose scratch calls record their requests.
+// fixtureNative is the fixture reader whose scratch calls record their requests.
 type fixtureNative struct {
-	store.Workspace
 	calls []string
 }
 
@@ -40,7 +39,7 @@ func TestFixtureAdaptersRefuseOtherPathsBeforeTheNative(t *testing.T) {
 	leaf := mutation.ScratchPath(selfTestRun)
 	ctx := context.Background()
 	in := func(string) store.Descriptor { return store.Descriptor{WorkspaceID: "work"} }
-	search := &fixtureScan{list: native, search: native, workspace: "work", binding: binding}
+	search := &fixtureScan{native: native, workspace: "work", binding: binding}
 	read := &fixtureRead{native: native, workspace: "work", binding: binding}
 	refused := []error{}
 	_, err := search.Search(ctx, store.SearchRequest{Workspace: in("."), RelativePath: "."})
@@ -57,6 +56,13 @@ func TestFixtureAdaptersRefuseOtherPathsBeforeTheNative(t *testing.T) {
 	refused = append(refused, err)
 	_, err = read.List(ctx, store.ListRequest{Workspace: in(leaf), RelativePath: leaf})
 	refused = append(refused, err)
+	// Neither adapter measures a directory or discloses a read diagnostic.
+	for _, workspace := range []store.Workspace{search, read} {
+		_, err = workspace.Inspect(ctx, store.ListRequest{Workspace: in(leaf), RelativePath: leaf})
+		refused = append(refused, err, workspace.AuthorizeReadDiagnostic(ctx, store.ReadRequest{Workspace: in(leaf), RelativePath: leaf}))
+		_, err = workspace.BindReadDiagnostic(store.ReadRequest{Workspace: in(leaf), RelativePath: leaf}, store.ReadDiagnosticSnapshot{})
+		refused = append(refused, err)
+	}
 	for i, err := range refused {
 		// No authority refusal: the contract shows it as WORKSPACE_HELPER_FAILED.
 		var f *authority.Failure
@@ -99,7 +105,7 @@ func TestSelfTestRefusesBeforeItsCall(t *testing.T) {
 	selected := 0
 	refuse := &mutation.SelfTestFailure{}
 	var calls []capability.SelfTestCall
-	w := SelfTest{Execution: func() connector.Execution { return execution }, Native: struct{ store.Workspace }{},
+	w := SelfTest{Execution: func() connector.Execution { return execution }, Native: &struct{ store.Workspace }{},
 		Call: func(_ context.Context, call capability.SelfTestCall) (*client.SelfTestCheck, error) {
 			selected++
 			calls = append(calls, call)
@@ -119,7 +125,7 @@ func TestSelfTestRefusesBeforeItsCall(t *testing.T) {
 	if selected != 0 {
 		t.Fatal("selected without a bound workspace")
 	}
-	w.Native = &fixtureNative{}
+	w.Scratch = &fixtureNative{}
 	for _, kind := range []client.SelfTestCheckKind{client.SelfTestRead, client.SelfTestList, client.SelfTestSearch, client.SelfTestBootstrap, client.SelfTestCatalogue} {
 		if !w.Bound(kind) {
 			t.Fatal("bound workspace unbound", kind)

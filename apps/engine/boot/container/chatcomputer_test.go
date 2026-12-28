@@ -25,11 +25,15 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/intent"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/result"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	continuity "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	desktopserver "github.com/legrch/farol/pkg/server"
 )
+
+// chatRoot is the scripted physical root that the journal and the results share.
+var chatRoot = journal.Root{Device: 1, Inode: 3, OwnerUID: 501}
 
 type chatComputerJournal struct {
 	revision uint64
@@ -40,7 +44,7 @@ type chatComputerJournal struct {
 }
 
 func (j *chatComputerJournal) OpenFresh(_ context.Context, s journal.Scope) (*repo.JournalHead, error) {
-	return &repo.JournalHead{Scope: s}, nil
+	return &repo.JournalHead{Scope: s, Root: chatRoot}, nil
 }
 
 func (j *chatComputerJournal) Commit(_ context.Context, w repo.JournalWrite) (*repo.JournalReceipt, error) {
@@ -57,6 +61,11 @@ func (j *chatComputerJournal) Commit(_ context.Context, w repo.JournalWrite) (*r
 		return nil, errors.New("controlled publication ACK lost")
 	}
 	return &repo.JournalReceipt{Write: w}, nil
+}
+
+// No case here retires through the scripted journal.
+func (*chatComputerJournal) Retire(context.Context, journal.RetirementWrite) (*journal.RetirementReceipt, error) {
+	return nil, errors.New("controlled journal retires nothing")
 }
 
 type chatComputerClock struct{}
@@ -145,7 +154,7 @@ func newChatComputerFixture(t *testing.T) *chatComputerFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	retained, err := result.NewMemory(ctx, scope, result.TextLimits())
+	retained, err := result.NewMemory(ctx, chatRoot, scope, result.TextLimits())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -294,6 +303,19 @@ func (s *chatComputerStore) Status(context.Context) (accessrepo.Status, error) {
 
 func (*chatComputerStore) UpdateApproval(context.Context, uint64, authority.Approval) error {
 	return errors.New("unexpected publication")
+}
+
+func (s *chatComputerStore) WithOwnerApproval(_ context.Context, inspect func(accessrepo.Status, *authority.Approval) error) error {
+	a := s.approval.Clone()
+	return inspect(accessrepo.Status{Revision: s.revision, Generation: a.Generation, ApprovalPresent: true}, &a)
+}
+
+func (*chatComputerStore) UpdateApprovalWithPublication(context.Context, uint64, authority.Approval, func(func() error) error) error {
+	return errors.New("unexpected renewal")
+}
+
+func (*chatComputerStore) TransitionEffectSnapshot(context.Context, string, continuity.Phase, continuity.Receipt) (accessrepo.Status, error) {
+	return accessrepo.Status{}, errors.New("unexpected transition")
 }
 
 func (s *chatComputerStore) Admit(ctx context.Context, revision uint64, in authority.Admission, who authority.ParticipantAdmission) (*authority.Participant, error) {

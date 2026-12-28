@@ -99,8 +99,7 @@ type Host[S, R any] struct {
 // Provider selects the reservation, refuses an incomplete host and composes the
 // deferred provider, in that order.
 func (h Host[S, R]) Provider(selected S, operation string, route repo.SelectedJournal) (client.Provider, error) {
-	journal, _ := route.(repo.SelectedReservation)
-	reservations, err := Chosen(h.Reservations, func() (R, error) { return h.Durable(journal) })
+	reservations, err := Chosen(h.Reservations, func() (R, error) { return h.Durable(route) })
 	if err != nil {
 		return nil, err
 	}
@@ -124,14 +123,8 @@ type Inputs struct {
 	Binding   task.Binding
 	Authority peer.Authority
 	Delivery  peer.Delivery
-	Codex     Codex
+	Codex     client.Provider
 	Claude    Claude
-}
-
-// Codex records execution events: a provider that hides them is not accepted.
-type Codex interface {
-	client.Provider
-	client.ObservedProvider
 }
 
 // Claude is one selected invocation and what composition holds to run it. A
@@ -169,8 +162,7 @@ func selectedProvider(in Inputs) (client.Provider, error) {
 		if Missing(in.Codex) {
 			return nil, &Failure{Code: "TASK_RUNTIME_CODEX_ADAPTER_UNAVAILABLE"}
 		}
-		// The concrete Client keeps its ObservedProvider implementation and
-		// owning lifetime. Root closes it; this per-turn facade does not.
+		// The concrete Client keeps its owning lifetime. Root closes it; this per-turn facade does not.
 		return in.Codex, nil
 	case task.Claude:
 		return claudeProvider(in)

@@ -291,7 +291,8 @@ func TestFailureClassifiesForTheUpdater(t *testing.T) {
 // binderCodec records which codec each bound method used.
 type binderCodec struct {
 	codecFixture
-	used []string
+	client.HelperSenderCodec // what only the starting process asks
+	used                     []string
 }
 
 func (c *binderCodec) Handoff(f client.HelperHandoffFrame) ([]byte, error) {
@@ -553,7 +554,7 @@ func (r declinedRefusal) UpdaterRefusal() (phase, code string, ok bool) {
 }
 
 type senderCodec struct {
-	codecFixture
+	client.HelperSenderCodec
 	encode func(client.HelperContinueFrame) ([]byte, error)
 }
 
@@ -566,7 +567,7 @@ func TestConfirmClosedRequiresTheExactOriginalAck(t *testing.T) {
 	ack := "closed:" + r.OperationID + "\n"
 	continuation := []byte("continue\n")
 	calls := 0
-	codec := senderCodec{codecFixture: codecFixture{
+	codec := codecFixture{
 		handoff: func(f client.HelperHandoffFrame) ([]byte, error) {
 			if f.Phase != ClosedPredecessorReady || f.Schema != HandoffSchema || f.Error != nil {
 				t.Fatal("wrong expected ACK")
@@ -579,14 +580,24 @@ func TestConfirmClosedRequiresTheExactOriginalAck(t *testing.T) {
 			}
 			return client.HelperContinueFrame{Schema: ContinueSchema, Correlation: correlation(r)}, nil
 		},
-	}, encode: func(f client.HelperContinueFrame) ([]byte, error) {
+	}
+	sender := senderCodec{encode: func(f client.HelperContinueFrame) ([]byte, error) {
 		calls++
 		if f.Schema != ContinueSchema || !sameCorrelation(f.Correlation, correlation(r)) {
 			t.Fatal("unbound continuation")
 		}
 		return continuation, nil
 	}}
-	s := bindFixture(t, r, codec)
+	bare := bindFixture(t, r, codec)
+	if result, err := bare.ConfirmClosed(ctx, ConfirmClosedQuery{Frame: []byte(ack)}); result != nil {
+		t.Fatal("continued without a sender codec")
+	} else {
+		requireFailure(t, err, "internal", true)
+	}
+	s, err := Bind(ctx, []byte("captured input"), parserFunc(func(context.Context, []byte) (release.HelperRequest, error) { return r, nil }), Codecs{Protocol: codec, Sender: sender})
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, other := range []string{"", ack + "\n", ack + ack, strings.TrimSpace(ack), "closed:" + strings.Repeat("b", 32) + "\n", "refused\n", strings.Repeat("x", 4097)} {
 		if result, err := s.ConfirmClosed(ctx, ConfirmClosedQuery{Frame: []byte(other)}); err == nil || result != nil {
 			t.Fatal("accepted other ACK")
@@ -682,18 +693,6 @@ func TestConfirmLiveRequiresTheWholeFrame(t *testing.T) {
 			t.Error("bound a request that is not live")
 		}
 	}
-	if s, err := bind(r, frame); err == nil || s != nil {
-		t.Error("bound without the frames of a refusal")
-	}
-}
-
-type closedRefusal struct{ refusingCodec }
-
-func (closedRefusal) EncodeContinue(client.HelperContinueFrame) ([]byte, error) {
-	return nil, errors.New("unused")
-}
-func (closedRefusal) ClosedTerminal(string, []byte) (updaterdomain.Outcome, error) {
-	return updaterdomain.Outcome{}, errors.New("unused")
 }
 
 // A closed request takes a refusal by the same whole frame, never its own
@@ -701,12 +700,12 @@ func (closedRefusal) ClosedTerminal(string, []byte) (updaterdomain.Outcome, erro
 func TestClosedRefusalRequiresTheWholeFrame(t *testing.T) {
 	r := requestFixture()
 	r.Relaunch = false
-	codec := closedRefusal{refusingCodec{&binderCodec{codecFixture: codecFixture{handoff: func(f client.HelperHandoffFrame) ([]byte, error) {
+	codec := refusingCodec{&binderCodec{codecFixture: codecFixture{handoff: func(f client.HelperHandoffFrame) ([]byte, error) {
 		if f.Correlation.Predecessor == nil || f.Correlation.LeaseIdentity == nil || f.Error == nil {
 			t.Fatal("the refusal lost its closed correlation")
 		}
 		return []byte(f.Phase + ":" + f.Correlation.OperationID + ":" + *f.Error + "\n"), nil
-	}}}, "process_identity"}}
+	}}}, "process_identity"}
 	s, err := Binder{Parser: parserFunc(func(context.Context, []byte) (release.HelperRequest, error) { return r, nil }), Codec: codec}.BindClosed(t.Context(), []byte("input"))
 	if err != nil {
 		t.Fatal(err)

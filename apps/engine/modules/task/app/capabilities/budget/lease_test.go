@@ -32,7 +32,7 @@ func TestALeaseOnlyShortensTheExecution(t *testing.T) {
 	}
 	// Stored when the lease is nearly over: nothing is sent, and that is known.
 	late := b.Until(total, now.Add(time.Second))
-	receipt, err := b.Provider(&taskBudgetProviderTest{}).Dispatch(late, client.Dispatch{}, nil)
+	receipt, err := b.Provider(&taskBudgetProviderTest{}).DispatchObserved(late, client.Dispatch{}, nil, nil)
 	if err != nil || receipt.State != task.Rejected || receipt.Code != "TASK_REQUEST_DEADLINE_EXPIRED" {
 		t.Fatal(receipt, err)
 	}

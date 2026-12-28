@@ -128,6 +128,7 @@ type localImage struct {
 	expected selection.Manifest
 }
 
+func (h *localImage) Image() delivery.Image { return delivery.Image{Slot: userSlot} }
 func (h *localImage) Approves(ctx context.Context, image delivery.Image, m selection.Manifest) bool {
 	return ctx.Err() == nil && image == (delivery.Image{Slot: userSlot}) && m == h.expected
 }
@@ -163,10 +164,10 @@ func TestImportRequiresTheExactApprovedArchive(t *testing.T) {
 	for _, change := range []string{"desktop", "archive", "image", "during"} {
 		t.Run(change, func(t *testing.T) {
 			m, s, start := localImportMachine()
-			target := s.Image.(*localImage)
+			target := s.approved.(*localImage)
 			switch change {
 			case "desktop":
-				s.Image = m
+				s.approved = nil
 			case "archive":
 				target.expected.ArchiveSha256 = strings.Repeat("b", 64)
 			case "image":
@@ -182,6 +183,21 @@ func TestImportRequiresTheExactApprovedArchive(t *testing.T) {
 	}
 }
 
+// The package that is approved is the one whose tools are selected, whatever
+// image the composition named beside it.
+func TestALocalServiceSelectsTheImageItWasApprovedWith(t *testing.T) {
+	m, s, _ := localImportMachine()
+	other := s.Dependencies
+	other.Image = m
+	local := NewLocal(other, s.approved)
+	if local.Image != client.DeliveryImage(s.approved) || local.approved != s.approved {
+		t.Fatal("another image", local.Image, local.approved)
+	}
+	if New(other).approved != nil {
+		t.Fatal("a service without a local update approves a package")
+	}
+}
+
 func localImportMachine() (*machine, *Service, SettleCommand) {
 	m := newMachine()
 	m.update.slot = before
@@ -189,7 +205,8 @@ func localImportMachine() (*machine, *Service, SettleCommand) {
 	h := localImportHost{m}
 	s.Local, s.Fresh = h, h
 	manifest, _ := selection.ReadPublished([]byte(readyManifest), s.Pin)
-	s.Image = &localImage{m, manifest}
+	approved := &localImage{m, manifest}
+	s = NewLocal(s.Dependencies, approved)
 	return m, s, starting(before, &Source{Digest: before.Digest, Image: delivery.Image{Slot: userSlot}})
 }
 

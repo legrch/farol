@@ -20,6 +20,7 @@ import (
 	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/tests/support/files"
 )
 
 func connectorMutationFixture(t *testing.T) (*computerConnector, *connectorJournalFixture, *chatMutationJournal, *chatMutationNative, wire.ComputerConnectorOpen) {
@@ -56,6 +57,8 @@ func (s *computerConnector) mutate(ctx context.Context, slot *connectorrpc.Slot,
 type computerMutationDependencies = computercapability.MutationOwners
 
 type chatMutationJournal struct {
+	// The self-test's records are no part of this double.
+	computerrepo.MutationJournal
 	records               map[mutation.Identity]mutation.State
 	admits, saves, loads  int
 	admitFault, saveFault string
@@ -119,6 +122,7 @@ func (j *chatMutationJournal) Load(_ context.Context, key mutation.Identity) (*m
 }
 
 type chatMutationNative struct {
+	files.Unasked
 	calls int
 	after func()
 	seen  computerstore.MutationRequest
@@ -168,7 +172,7 @@ func (n *chatMutationNative) Mutate(ctx context.Context, input computerstore.Mut
 func chatMutationDependencies() (computerMutationDependencies, *chatMutationJournal, *chatMutationNative) {
 	journal := &chatMutationJournal{records: map[mutation.Identity]mutation.State{}}
 	native := &chatMutationNative{}
-	return computerMutationDependencies{Repository: journal, Native: native, Digester: filesystem.Digester{}}, journal, native
+	return computerMutationDependencies{Repository: journal, Native: native, Scratch: native, Digester: filesystem.Digester{}}, journal, native
 }
 
 // Drop the receipt only after the fake workspace has checked its lease and

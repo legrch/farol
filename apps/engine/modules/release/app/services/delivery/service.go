@@ -48,6 +48,9 @@ type Dependencies struct {
 // Service brings updates in.
 type Service struct {
 	Dependencies
+	// approved is Image where that is the separately approved package of a local
+	// update. Without it, as on serve, nothing local is imported.
+	approved client.LocalImage
 	// candidate is the release the last search found.
 	candidate *selection.Candidate
 	// opened is the package that is unpacked now.
@@ -76,6 +79,14 @@ type opened struct {
 
 // New composes the service.
 func New(dependencies Dependencies) *Service { return &Service{Dependencies: dependencies} }
+
+// NewLocal composes the service of a local update. The approved package is also
+// the image whose tools the service selects, so the two are never different
+// owners.
+func NewLocal(dependencies Dependencies, approved client.LocalImage) *Service {
+	dependencies.Image = approved
+	return &Service{Dependencies: dependencies, approved: approved}
+}
 
 // FindQuery names the installed build and the channel it follows.
 type FindQuery struct {

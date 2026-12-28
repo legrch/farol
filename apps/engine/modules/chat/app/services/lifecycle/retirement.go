@@ -55,10 +55,6 @@ func (s *Service) Retire(ctx context.Context, _ RetireCommand) (*RetireResult, e
 	if s == nil || ctx == nil {
 		return nil, Invalid
 	}
-	journal, ok := s.deps.Journal.(repo.RetirementJournal)
-	if !ok {
-		return nil, Unavailable
-	}
 	if err := s.settleNeverStarted(ctx); err != nil {
 		return nil, err
 	}
@@ -114,7 +110,7 @@ func (s *Service) Retire(ctx context.Context, _ RetireCommand) (*RetireResult, e
 	}
 
 	// The journal receives its own copy; a port cannot mutate the owner's proof.
-	receipt, err := journal.Retire(ctx, domainjournal.CopyRetirement(write))
+	receipt, err := s.deps.Journal.Retire(ctx, domainjournal.CopyRetirement(write))
 	s.deps.Gate.Lock()
 	defer s.deps.Gate.Unlock()
 	if ctx.Err() != nil || s.unknown || !s.retiring || s.pending != nil || s.fence != fence || s.revision != write.PreviousRevision || err != nil || receipt == nil || !domainjournal.SameRetirement(receipt.Write, write) || receipt.PublicationDigest == ([32]byte{}) {
@@ -211,16 +207,12 @@ func (s *Service) verifyRetirementResults(ctx context.Context, retained []retire
 	if len(retained) == 0 {
 		return nil
 	}
-	store, ok := s.deps.Results.(storeport.DurableResults)
-	if !ok {
-		return Unavailable
-	}
 	for _, item := range retained {
 		expected := item.receipt
 		if !expected.Publication.Valid() || expected.Publication.Root != s.root {
 			return Mismatch
 		}
-		read, err := store.Read(ctx, storeport.ResultRead{Binding: expected.Binding, Result: expected.Result, Publication: expected.Publication})
+		read, err := s.deps.Results.Read(ctx, storeport.ResultRead{Binding: expected.Binding, Result: expected.Result, Publication: expected.Publication})
 		if err != nil || ctx.Err() != nil || read == nil || read.Binding != expected.Binding || read.Result != expected.Result || read.Conversation != expected.Conversation || len(read.Payload) != expected.Bytes || !read.Conversation.Valid(read.Result, read.Payload) {
 			return Unsettled
 		}

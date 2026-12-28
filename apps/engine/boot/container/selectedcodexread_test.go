@@ -57,6 +57,12 @@ func (j readConnectorJournal) PublishConnector(ctx context.Context, in computerr
 	}
 	return computerrepo.ConnectorPublication{Revision: j.revision, OriginalPublished: true, Participant: p.Clone(), Approval: j.approval.Clone()}, nil
 }
+func (readConnectorJournal) ResumeConnector(context.Context, computerrepo.ConnectorLaunch) (computerrepo.ConnectorPublication, error) {
+	return computerrepo.ConnectorPublication{}, errors.New("unexpected resume")
+}
+func (readConnectorJournal) WithdrawConnectorForStop(context.Context, string, string) error {
+	return errors.New("unexpected original stop")
+}
 func (j readConnectorJournal) WithdrawConnector(_ context.Context, id string) error {
 	j.RevokeParticipant(id)
 	return nil

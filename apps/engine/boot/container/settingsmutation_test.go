@@ -221,7 +221,7 @@ type ownerClock struct{ at time.Time }
 func (c ownerClock) Now() time.Time { return c.at }
 
 func ownerWrites() computercapability.MutationOwners {
-	return computercapability.MutationOwners{Repository: struct{ repo.MutationRepository }{}, Native: struct{ store.MutableWorkspace }{}, Digester: struct{ client.MutationDigester }{}}
+	return computercapability.MutationOwners{Repository: struct{ repo.MutationJournal }{}, Native: struct{ store.MutableWorkspace }{}, Scratch: struct{ store.ScratchWorkspace }{}, Digester: struct{ client.MutationDigester }{}}
 }
 
 // ownerInputs is one complete root, its claim set and the write owners.
@@ -281,6 +281,7 @@ func TestOwnerNeedsAnIdentifiedRootAndCompleteWriteOwners(t *testing.T) {
 		},
 		"repository": func(d *ownerInputs) { d.Writes.Repository = nil },
 		"native":     func(d *ownerInputs) { d.Writes.Native = nil },
+		"scratch":    func(d *ownerInputs) { d.Writes.Scratch = nil },
 		"digester":   func(d *ownerInputs) { d.Writes.Digester = nil },
 		"claim set":  func(d *ownerInputs) { d.Claims = nil },
 		"claim":      func(d *ownerInputs) { d.Claim = nil },
@@ -367,7 +368,7 @@ func TestOwnerReadsItsRootWhenCalled(t *testing.T) {
 	}
 	if scratch.Service != owner.SelfTest || scratch.Identity.OwnerID != "later" || scratch.Identity.ProfileID != "profile" ||
 		scratch.Identity.ComputerID != "computer" || engines.Clock != clock || engines.Fallback != d.Fallback || engines.Renew == nil ||
-		scratch.Repository != d.Writes.Repository || scratch.Native != d.Writes.Native || engines.Digester != d.Writes.Digester {
+		scratch.Repository != d.Writes.Repository || scratch.Native != d.Writes.Scratch || engines.Digester != d.Writes.Digester {
 		t.Fatal("scratch", scratch)
 	}
 	want := connectordomain.Publication{Fence: "1", StoreRevision: "2", SettingsRevision: "3", Generation: "4", ApprovalDigest: "5", PublishOperationID: "6"}

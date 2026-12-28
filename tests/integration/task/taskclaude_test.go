@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computerport "github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	execution "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
@@ -635,3 +636,6 @@ func TestTaskClaudeOpensOverTheAdmittedLease(t *testing.T) {
 		t.Fatal("admissions of one operation", f.access.calls)
 	}
 }
+
+// MatchesPolicy finds the policy of every snapshot unchanged.
+func (*taskClaudeNative) MatchesPolicy(port.AccessSnapshot) bool { return true }

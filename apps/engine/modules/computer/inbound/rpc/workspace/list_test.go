@@ -20,6 +20,7 @@ import (
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/fake"
 	"github.com/legrch/farol/pkg/ipc"
+	"github.com/legrch/farol/tests/support/files"
 )
 
 var listBody = naming(`"workspaceId":"workspace","relativePath":"a <b>/🌊"`)
@@ -118,6 +119,7 @@ func TestListAsksTheUseCaseForTheWholeRequest(t *testing.T) {
 
 // CPU-only real policy and contract, with an injected filesystem boundary.
 type listNativeFixture struct {
+	files.Unasked
 	result store.ListResponse
 	calls  int
 	after  func()

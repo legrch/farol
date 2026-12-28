@@ -44,7 +44,7 @@ func connectorDependencies(t *testing.T) Dependencies {
 	t.Helper()
 	return Dependencies{Publications: connectorRoot(t), Claims: func(string) error { return nil },
 		Identify: func() client.ConnectorIdentity { return client.ConnectorIdentity{OwnerID: "owner"} },
-		Native:   func() store.Workspace { return nil },
+		Native:   func() store.Files { return nil },
 		Status:   func(context.Context) (uint64, bool, error) { return 7, true, nil },
 		Authority: func(context.Context, domain.Publication) (capability.CurrentOwnerApproval, error) {
 			return nil, errors.New("foreign publication")
@@ -129,7 +129,7 @@ func TestConnectorReadsItsRootWhenCalled(t *testing.T) {
 		t.Fatal("own ledger", c.Edits().Ledger(), c.Edits().Composition())
 	}
 	generation, present, err := c.ApprovalGeneration(context.Background())
-	if generation != 7 || !present || err != nil || c.Edits().Identity().OwnerID != "owner" || c.Resumable() {
+	if generation != 7 || !present || err != nil || c.Edits().Identity().OwnerID != "owner" {
 		t.Fatal("root facts", generation, present, err, c.Edits().Identity())
 	}
 	if c.SettingsCurrent(context.Background(), domain.Publication{}) == nil || c.WithApproval(context.Background(), domain.Publication{}, nil) == nil {

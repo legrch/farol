@@ -53,7 +53,7 @@ func (s fixtureSelection) Binding() task.Binding { return s.binding }
 func (s fixtureSelection) Follows() bool         { return s.follows }
 
 type fixtureRoute struct {
-	repo.Journal
+	repo.SelectedJournal
 	f       *fixture
 	scope   task.CurrentBinding
 	op      *repo.Operation
@@ -115,6 +115,7 @@ func (o *fixtureOwner) Select(b task.CurrentBinding) (repo.SelectedJournal, erro
 }
 
 type fixtureClient struct {
+	clientport.ProfileClient
 	f   *fixture
 	err error
 	// closes counts the calls; abandoned records one whose context was over.

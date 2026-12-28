@@ -93,6 +93,9 @@ type prepared struct {
 	deadline time.Time
 }
 
+// MatchesPolicy finds the policy of every snapshot unchanged.
+func (*prepared) MatchesPolicy(port.AccessSnapshot) bool { return true }
+
 func (p *prepared) Seal() Seal { return p.seal }
 func (p *prepared) Spawn(ctx context.Context, r SpawnRequest) (Child, error) {
 	if p.e.inCallback {

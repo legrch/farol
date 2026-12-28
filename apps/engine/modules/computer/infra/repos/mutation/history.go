@@ -14,8 +14,6 @@ const maxSelfTestInventory = 4096
 const maxSelfTestHistory = 256
 const maxSelfTestInventoryBytes = 32 * 1024 * 1024
 
-type historyKeys interface{ keys() ([]string, error) }
-
 // ListSelfTests observes a complete, twice-checked journal snapshot under the
 // retained writer owner. It never changes a phase, creates a permit or returns
 // the contents of other operations. Unreadable inventory fails closed.
@@ -52,11 +50,7 @@ func (r *Repository) listSelfTestInventoryLocked(ctx context.Context, owner, pro
 	if err := r.ready(ctx); err != nil {
 		return nil, err
 	}
-	listing, ok := r.disk.(historyKeys)
-	if !ok {
-		return nil, unavailable()
-	}
-	names, err := listing.keys()
+	names, err := r.disk.keys()
 	if err != nil || len(names) > maxSelfTestInventory || !slices.IsSorted(names) {
 		return nil, unavailable()
 	}
@@ -117,7 +111,7 @@ func (r *Repository) listSelfTestInventoryLocked(ctx context.Context, owner, pro
 	if _, err := qualifyProcessHistoryBounded(records, SettledSelection{OwnerID: owner, ProfileID: profile, ComputerID: computer}, maxSelfTestInventory); err != nil {
 		return nil, unavailable()
 	}
-	again, err := listing.keys()
+	again, err := r.disk.keys()
 	if err != nil || !slices.Equal(names, again) {
 		return nil, unavailable()
 	}

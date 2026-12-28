@@ -31,6 +31,25 @@ type MutationRepository interface {
 	Save(context.Context, *mutation.State) error
 }
 
+// ScratchRepository is the mutation journal as the owner of a self-test's
+// scratch folder uses it: the creation and each of its cleanups are records of
+// this one journal, which binds a cleanup to its durable creation.
+type ScratchRepository interface {
+	MutationRepository
+	ScratchCleanupRepository
+	ScratchFileCleanupRepository
+}
+
+// MutationJournal is the one journal of a root's writes and of its self-tests.
+// Trusted composition selects it whole; each owner takes the part it uses.
+type MutationJournal interface {
+	ScratchRepository
+	SelfTestRepository
+	SelfTestHistoryRepository
+	SelfTestMarkerRepository
+	SelfTestMarkerHistoryRepository
+}
+
 // RetiredMutations are the mutation records an earlier release left under the
 // launch root. Nothing writes them any more.
 type RetiredMutations interface {

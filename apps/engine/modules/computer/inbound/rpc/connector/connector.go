@@ -58,7 +58,7 @@ type Dependencies struct {
 	Publications *publication.Service
 	Claims       func(string) error
 	Identify     func() client.ConnectorIdentity
-	Native       func() store.Workspace
+	Native       func() store.Files
 	// Status is the Access Store's current approval generation.
 	Status func(context.Context) (uint64, bool, error)
 	// Authority takes the Settings authority of one publication.
@@ -155,12 +155,6 @@ func Compose(ctx context.Context, d Dependencies) (*Connector, error) {
 
 // Claim consumes one ingress operation ID for this backend lifetime.
 func (c *Connector) Claim(operation string) error { return c.Claims(operation) }
-
-// Resumable reports whether the journal can resume a released participant.
-func (c *Connector) Resumable() bool {
-	_, resumable := c.Journal.(repo.ConnectorResumer)
-	return resumable
-}
 
 // WithdrawConnector revokes one durable participant.
 func (c *Connector) WithdrawConnector(ctx context.Context, participantID string) error {

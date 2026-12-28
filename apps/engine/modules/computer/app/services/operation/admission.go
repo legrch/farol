@@ -26,13 +26,13 @@ func (l *Ledger[P]) CheckSettingsEdit(_ context.Context, _ CheckSettingsEditQuer
 
 // AdmitSettingsEditCommand is one Settings edit attempt and its pending
 // record.
-type AdmitSettingsEditCommand[P Record] struct {
+type AdmitSettingsEditCommand[P Record[P]] struct {
 	OperationID string
 	Record      P
 }
 
 // AdmitSettingsEditResult is a refusal, or the admission of the attempt.
-type AdmitSettingsEditResult[P Record] struct {
+type AdmitSettingsEditResult[P Record[P]] struct {
 	Refusal   ledger.Refusal
 	Admission *Admission[P]
 }
@@ -71,7 +71,7 @@ func (l *Ledger[P]) AdmitSettingsEdit(ctx context.Context, cmd AdmitSettingsEdit
 }
 
 // Admission is one admitted, pending attempt.
-type Admission[P Record] struct {
+type Admission[P Record[P]] struct {
 	gate     Gate
 	record   P
 	finished bool
@@ -79,7 +79,7 @@ type Admission[P Record] struct {
 
 // FinishCommand ends the attempt. Retain, when set, keeps the attempt's
 // owner on the record in the same critical section, before the outcome.
-type FinishCommand[P Record] struct {
+type FinishCommand[P Record[P]] struct {
 	Outcome ledger.Outcome
 	Retain  func(P)
 }

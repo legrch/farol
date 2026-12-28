@@ -19,7 +19,7 @@ import (
 	"golang.org/x/text/cases"
 )
 
-var _ store.Search = (*Workspace)(nil)
+var _ store.Files = (*Workspace)(nil)
 
 // Search is descriptor-bound, with the active helper's file/scan/result bounds.
 // It searches LF-delimited UTF-8 lines and returns workspace-relative paths.

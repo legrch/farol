@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
@@ -779,3 +780,6 @@ func (s *computerConnector) cancelProcess(ctx context.Context, slot *connectorrp
 
 // connectorShellRequest is the shell input the composed tests select with.
 type connectorShellRequest = computerclient.ShellInput
+
+// MatchesPolicy finds the policy of every snapshot unchanged.
+func (*connectorProcessNativeDouble) MatchesPolicy(port.AccessSnapshot) bool { return true }

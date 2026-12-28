@@ -63,7 +63,7 @@ func TestWriterOfKeepsEveryOwner(t *testing.T) {
 		t.Fatal("an absent owner's records", got)
 	}
 	records := &struct{ Records }{}
-	writes := capability.MutationOwners{Repository: struct{ repo.MutationRepository }{}, Native: struct{ store.MutableWorkspace }{}, Digester: struct{ client.MutationDigester }{}}
+	writes := capability.MutationOwners{Repository: struct{ repo.MutationJournal }{}, Native: struct{ store.MutableWorkspace }{}, Scratch: struct{ store.ScratchWorkspace }{}, Digester: struct{ client.MutationDigester }{}}
 	got := WriterOf(records, true, writes)
 	if got.Records != Records(records) || !got.Joined || got.Repository != writes.Repository || got.Native != writes.Native || got.Digester != writes.Digester {
 		t.Fatal("writer", got)

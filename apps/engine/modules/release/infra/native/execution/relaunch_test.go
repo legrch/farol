@@ -49,8 +49,8 @@ func TestRelaunchSelfMeasurementUsesCapturedPortAndOriginalBound(t *testing.T) {
 				f.config.MeasureSelf = nil
 			}
 			var kept client.HelperRelaunchEffects
-			err := withInstallation(context.Background(), f.config, func(context.Context) error { return nil }, func(native client.HelperInstallationRuntime) error {
-				kept = native.(client.HelperRelaunchEffects)
+			err := withAdmittedInstallation(context.Background(), f.config, func(context.Context) error { return nil }, func(native AdmittedInstallation) error {
+				kept = native
 				self, err := kept.SelfIdentity(context.Background())
 				if fault == "none" {
 					if err != nil || self.PID != int64(os.Getpid()) || self.ProcessStart != "declared fixture birth" {

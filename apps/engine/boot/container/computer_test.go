@@ -31,6 +31,7 @@ import (
 	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/profile"
+	"github.com/legrch/farol/tests/support/files"
 )
 
 // ComputerForChat takes the actual admitted handle's published facade and the
@@ -67,6 +68,7 @@ type computerClockFixture struct{ now time.Time }
 func (c *computerClockFixture) Now() time.Time { return c.now }
 
 type computerWorkspaceFixture struct {
+	files.Unasked
 	calls int
 	after func()
 }
@@ -145,7 +147,7 @@ func TestComputerCompositionRefusesMissingOwnersExactly(t *testing.T) {
 	for name, compose := range map[string]struct {
 		store         *accessrepo.Store
 		chat          *chatlifecycle.Service
-		native        computerstore.Workspace
+		native        computerstore.Files
 		owner, device string
 		peer          wire.Context
 	}{

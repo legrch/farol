@@ -3,6 +3,7 @@ package process
 import (
 	"bytes"
 	"context"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"strconv"
 	"sync"
 	"testing"
@@ -58,6 +59,9 @@ type terminalLaunchDouble struct {
 	child *terminalChildDouble
 	calls int
 }
+
+// MatchesPolicy finds the policy of every snapshot unchanged.
+func (*terminalLaunchDouble) MatchesPolicy(port.AccessSnapshot) bool { return true }
 
 func (p *terminalLaunchDouble) Seal() Seal { return p.seal }
 func (p *terminalLaunchDouble) Spawn(ctx context.Context, r SpawnRequest) (Child, error) {

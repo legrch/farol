@@ -153,20 +153,59 @@ func TestFailedCloseIsMemoizedWithoutSecondIO(t *testing.T) {
 	requireCalls(t, h.calls.take())
 }
 
+// A failed withdrawal of an original Stop is the answer of that Close: nothing
+// is acknowledged, the slot stays, and no later Close or Shutdown withdraws again
+// or turns it into a success.
+func TestAFailedOriginalStopIsNeverAcknowledged(t *testing.T) {
+	h := newHarness(t)
+	slot := h.open("first")
+	lost := errors.New("store")
+	h.owner.stopErr = lost
+	h.calls.take()
+	out, err := h.close("close", func(c *CloseCommand) { c.OriginalStopParent = "parent" })
+	if out != nil || !errors.Is(err, lost) {
+		t.Fatal(out, err)
+	}
+	requireCalls(t, h.calls.take(), "validate stop parent build backend runtime 7", "claim close", "guard close", "detach first",
+		"renewal joined", "transport close", "owner withdraw stop parent")
+	kept := func(step string) {
+		t.Helper()
+		if h.service.current != slot || !slot.Closing() || h.service.closed != nil || h.service.closedDigest != "" || h.service.retained != nil {
+			t.Fatal(step, h.service.current, h.service.closed, h.service.closedDigest, h.service.retained)
+		}
+	}
+	kept("close")
+	h.owner.stopErr = nil
+	if out, err := h.close("again", func(c *CloseCommand) { c.OriginalStopParent = "parent" }); out != nil || err == nil {
+		t.Fatal("the second Close settled", out, err)
+	}
+	if _, err := h.service.Shutdown(context.Background(), ShutdownCommand{}); err == nil {
+		t.Fatal("shutdown settled a failed original Stop")
+	}
+	for _, call := range h.calls.take() {
+		if strings.HasPrefix(call, "owner ") || strings.HasPrefix(call, "acknowledge") || strings.HasPrefix(call, "withdraw retained") {
+			t.Fatal("asked again", call)
+		}
+	}
+	kept("later")
+}
+
 // A participant is retained only by a clean ordinary Close of a slot that knew
-// it, on a journal that can resume it.
+// it.
 func TestOnlyACleanOrdinaryCloseRetainsTheParticipant(t *testing.T) {
 	for name, test := range map[string]struct {
 		setup  func(*harness, *CloseCommand)
 		want   string
 		retain bool
 	}{
-		"ordinary":           {func(*harness, *CloseCommand) {}, "owner release", true},
-		"with a reason":      {func(_ *harness, c *CloseCommand) { c.Ordinary = false }, "owner withdraw", false},
-		"not resumable":      {func(h *harness, _ *CloseCommand) { h.root.resumable = false }, "owner withdraw", false},
-		"release refused":    {func(h *harness, _ *CloseCommand) { h.owner.releaseErr = errors.New("unconfirmed") }, "owner withdraw", false},
-		"no participant":     {func(h *harness, _ *CloseCommand) { h.service.current.participant = nil }, "owner withdraw", false},
-		"uncertain start":    {func(h *harness, _ *CloseCommand) { h.service.current.startupUncertain = true }, "owner withdraw", false},
+		"ordinary":        {func(*harness, *CloseCommand) {}, "owner release", true},
+		"with a reason":   {func(_ *harness, c *CloseCommand) { c.Ordinary = false }, "owner withdraw", false},
+		"release refused": {func(h *harness, _ *CloseCommand) { h.owner.releaseErr = errors.New("unconfirmed") }, "owner withdraw", false},
+		"no participant":  {func(h *harness, _ *CloseCommand) { h.service.current.participant = nil }, "owner withdraw", false},
+		"uncertain start": {func(h *harness, _ *CloseCommand) { h.service.current.startupUncertain = true }, "owner withdraw", false},
+		"original stop fails": {func(h *harness, c *CloseCommand) {
+			c.OriginalStopParent, h.owner.stopErr = "parent", errors.New("store")
+		}, "owner withdraw stop parent", false},
 		"original stop":      {func(_ *harness, c *CloseCommand) { c.OriginalStopParent = "parent" }, "owner withdraw stop parent", false},
 		"endpoint unsettled": {func(h *harness, _ *CloseCommand) { h.transport.closeErr = errors.New("unsettled") }, "owner withdraw", false},
 	} {

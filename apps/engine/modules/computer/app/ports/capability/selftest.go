@@ -53,11 +53,11 @@ type SelfTestParent interface {
 }
 
 // SelfTestEngine is the ordinary owner engine of one scratch operation: its one
-// creation, the observation of its own record, and the one removal of the
-// empty scratch or of the scratch with its one file. An answer can stand beside
-// an error.
+// creation through a stage, the observation of its own record, and the one
+// removal of the empty scratch or of the scratch with its one file. An answer can
+// stand beside an error.
 type SelfTestEngine interface {
-	Create(ctx context.Context, workspace string) (*client.SelfTestScratch, error)
+	Create(ctx context.Context, workspace string, stage store.StagedMutableWorkspace) (*client.SelfTestScratch, error)
 	Observe(ctx context.Context, workspace, path string) (*client.SelfTestScratch, error)
 	Remove(ctx context.Context, workspace string, worker store.ScratchCleanupWorkspace) (*client.SelfTestRemoval, error)
 	RemoveFile(ctx context.Context, workspace string, inventory mutation.ScratchFileInventory, directory store.ScratchDirectoryCustody, file store.ScratchFileCustody, worker store.ScratchFileCleanupWorkspace) (*client.SelfTestRemoval, error)

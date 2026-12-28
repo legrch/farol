@@ -65,8 +65,7 @@ func TestProfileReportsTheJournalItCannotRead(t *testing.T) {
 	}
 }
 
-// Another journal than the filesystem one lists nothing, and says so.
-func TestProfileListsOnlyAJournalThatCan(t *testing.T) {
+func TestProfileListsAndReadsItsJournal(t *testing.T) {
 	j, _ := filesystemFixture(t)
 	filesystemLaunch(t, j, task.Codex)
 	var profile repo.ProfileJournal = &Profile{Journal: j}
@@ -78,9 +77,5 @@ func TestProfileListsOnlyAJournalThatCan(t *testing.T) {
 	}
 	if v, err := profile.Read(filesystemCtx, "task"); err != nil || v == nil || v.Task.ID != "task" {
 		t.Fatal(v, err)
-	}
-	bare := &Profile{Journal: struct{ repo.AdmissionJournal }{j}}
-	if rows, err := bare.List(filesystemCtx); rows != nil || !errors.Is(err, task.ErrUnavailable) {
-		t.Fatal(rows, err)
 	}
 }

@@ -37,14 +37,9 @@ func (m *Mutable) RemoveScratchFile(ctx context.Context, in store.ScratchFileCle
 	if err != nil {
 		return err
 	}
-	closer, ok := walk.fs.(interface{ closeChecked(int) error })
-	if !ok {
-		walk.close()
-		return refusal("WORKSPACE_PATH_REFUSED")
-	}
 	defer func() {
 		for n := len(walk.pins) - 1; n >= 0; n-- {
-			err = errors.Join(err, closer.closeChecked(walk.pins[n].fd))
+			err = errors.Join(err, walk.fs.closeChecked(walk.pins[n].fd))
 		}
 	}()
 	if err = checkMutation(ctx, request, walk); err != nil {

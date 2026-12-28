@@ -13,6 +13,7 @@ import (
 
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	auditsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
 	browsesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
 	custodysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
@@ -82,7 +83,7 @@ func (a *settingsArea) readBaseline(ctx context.Context) bool {
 // mutations is the mutation owner over the journal and the native writer.
 func (a *settingsArea) mutations() (*writeOwner, error) {
 	return a.owners.Get(func() (*writeOwner, error) {
-		return SettingsMutations(a.owned.ingress.held, a.owned.ingress.root, a.owned.ingress.operations, computercapability.MutationOwners{Repository: a.owned.mutationStore, Native: a.computers.files, Digester: filesystem.Digester{}})
+		return SettingsMutations(a.owned.ingress.held, a.owned.ingress.root, a.owned.ingress.operations, computercapability.MutationOwners{Repository: a.owned.mutationStore, Native: a.computers.files, Scratch: a.computers.files, Digester: filesystem.Digester{}})
 	})
 }
 
@@ -193,8 +194,7 @@ func (a *settingsArea) readShell() computercapability.ShellSelection {
 
 // SettingsSource is the Settings authority over the parts a root holds now.
 func SettingsSource(held rootinfra.Root, root *publication.Service) publication.Source {
-	_, approvals := held.Store().(accessrepo.OwnerApprovals)
-	return publication.Source{Root: root, Approvals: approvals, Native: held.Native()}
+	return publication.Source{Root: root, Native: held.Native()}
 }
 
 // settingsAuthority reads those parts at every call.
@@ -207,7 +207,7 @@ func settingsAuthority(held rootinfra.Root, root *publication.Service) func(cont
 // SettingsReads is the owner Settings listing over the parts a root holds when a
 // call reads them.
 func SettingsReads(held rootinfra.Root, root *publication.Service) *browsesvc.Settings {
-	return browsesvc.NewSettings(browsesvc.SettingsDependencies{Native: held.Native, Renew: renewal(root), Clock: held.Clock,
+	return browsesvc.NewSettings(browsesvc.SettingsDependencies{Native: func() computerstore.Folders { return held.Native() }, Renew: renewal(root), Clock: held.Clock,
 		Lease: settingsAuthority(held, root)})
 }
 

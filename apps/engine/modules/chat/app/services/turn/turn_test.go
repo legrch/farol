@@ -239,6 +239,9 @@ func accountSnapshot() bridge.AccountObservation {
 	return bridge.AccountObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: strings.Repeat("c", 64), ObservedAtMillis: 1, ExpiresAtMillis: 100}
 }
 
+// chatRoot is the scripted physical root that the journal and the results share.
+var chatRoot = journal.Root{Device: 1, Inode: 3, OwnerUID: 501}
+
 type chatJournal struct {
 	revision uint64
 	entries  []repo.JournalEntry
@@ -247,7 +250,7 @@ type chatJournal struct {
 }
 
 func (j *chatJournal) OpenFresh(_ context.Context, s journal.Scope) (*repo.JournalHead, error) {
-	return &repo.JournalHead{Scope: s}, nil
+	return &repo.JournalHead{Scope: s, Root: chatRoot}, nil
 }
 
 func (j *chatJournal) Commit(_ context.Context, w repo.JournalWrite) (*repo.JournalReceipt, error) {
@@ -265,6 +268,11 @@ func (j *chatJournal) Commit(_ context.Context, w repo.JournalWrite) (*repo.Jour
 		return nil, errors.New("controlled publication ACK lost")
 	}
 	return &repo.JournalReceipt{Write: w}, nil
+}
+
+// No case here retires through the scripted journal.
+func (*chatJournal) Retire(context.Context, journal.RetirementWrite) (*journal.RetirementReceipt, error) {
+	return nil, errors.New("controlled journal retires nothing")
 }
 
 type chatClock struct{}
@@ -360,7 +368,7 @@ func newChatFixtureGate(t *testing.T, ctx context.Context, owner domainowner.Gat
 	if err != nil {
 		t.Fatal(err)
 	}
-	retained, err := result.NewMemory(ctx, scope, result.TextLimits())
+	retained, err := result.NewMemory(ctx, chatRoot, scope, result.TextLimits())
 	if err != nil {
 		t.Fatal(err)
 	}

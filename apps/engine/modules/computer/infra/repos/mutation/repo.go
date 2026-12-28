@@ -32,6 +32,7 @@ var errExists = errors.New("mutation target already exists")
 // adapter, retained descriptors and exclusive writer lock. Reads never repair.
 type storage interface {
 	check() error
+	keys() ([]string, error)              // every record's key, sorted
 	read(string) ([]byte, error)          // nil means a qualified ENOENT, never an IO error
 	create(string, []byte) error          // durable create-only; errExists cannot authorize execution
 	replace(string, []byte, []byte) error // exact previous bytes; durable terminal publication
@@ -49,7 +50,7 @@ type Repository struct {
 	unsettled map[string]time.Time
 }
 
-var _ repo.MutationRepository = (*Repository)(nil)
+var _ repo.MutationJournal = (*Repository)(nil)
 
 func newRepository(d storage) *Repository { return &Repository{disk: d} }
 func (r *Repository) ready(ctx context.Context) error {

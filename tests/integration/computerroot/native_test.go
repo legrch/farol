@@ -86,7 +86,7 @@ func openNativeComputer(t *testing.T, binding profile.Binding, mode, generation 
 	files, err := filesystem.NewPolicies(binding.Root, filesystem.ProtectedRoot(computer.Path, computer.Device, computer.Inode))
 	check(err)
 	c.ingress = withClaims(&ComputerIngress{store: store, native: files, peer: wire.Context{ProfileId: binding.ProfileID, BackendGeneration: generation}, ownerID: nativeOwner, computerID: nativeComputerID})
-	c.mutations, err = settingsMutations(c.ingress, computerMutationDependencies{Repository: journal, Native: files, Digester: filesystem.Digester{}})
+	c.mutations, err = settingsMutations(c.ingress, computerMutationDependencies{Repository: journal, Native: files, Scratch: files, Digester: filesystem.Digester{}})
 	check(err)
 	c.ingress.mutations = c.mutations
 	stage, err := stageinfra.New(qualified)

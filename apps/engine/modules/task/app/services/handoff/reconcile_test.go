@@ -368,7 +368,7 @@ func TestNoReaderTakesANeverKnownEffectForARefusal(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		tasks, err := tasksvc.New(e.store, chatless{grant.Authority}, nil, nil, intent.Fingerprint, providerclient.NewProgress)
+		tasks, err := tasksvc.New(route, chatless{grant.Authority}, nil, nil, intent.Fingerprint, providerclient.NewProgress)
 		if err != nil {
 			t.Fatal(err)
 		}

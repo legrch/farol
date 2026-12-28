@@ -50,7 +50,7 @@ func NewMutableWithFilePolicy(trustedHome string, selected authority.FilePolicy,
 	return &Mutable{home: trustedHome, filePolicy: selected, fs: nativeMutationFS(), protected: protected}, nil
 }
 
-var _ store.MutableWorkspace = (*Mutable)(nil)
+var _ store.ScratchWorkspace = (*Mutable)(nil)
 
 type fileVersion struct {
 	dev, ino           uint64
@@ -71,6 +71,10 @@ type mutationFS interface {
 	root() (int, error)
 	open(int, string, int, uint32) (int, error)
 	close(int)
+	// closeChecked closes a descriptor whose lost close is no success.
+	closeChecked(int) error
+	// holdScratchFile keeps the original published inode of a scratch file.
+	holdScratchFile(int, fileVersion) (store.ScratchFileCustody, error)
 	stat(int) (fileVersion, error)
 	lstat(int, string) (fileVersion, error)
 	read(int, int) ([]byte, error)

@@ -4,6 +4,7 @@ import (
 	"errors"
 
 	release "github.com/legrch/farol/apps/engine/modules/release/domain"
+	"github.com/legrch/farol/apps/engine/modules/release/domain/updater"
 )
 
 // The closed failures of the helper codecs. A consumer matches the returned
@@ -47,4 +48,15 @@ type HelperContinueFrame struct {
 type HelperProtocolCodec interface {
 	Handoff(HelperHandoffFrame) ([]byte, error)
 	Continue([]byte) (HelperContinueFrame, error)
+}
+
+// HelperSenderCodec is the side of the process that starts the helper: the
+// continuation it sends and what it accepts back. Each reader takes only the
+// exact frame or line of the named operation.
+type HelperSenderCodec interface {
+	EncodeContinue(HelperContinueFrame) ([]byte, error)
+	ClosedTerminal(operationID string, data []byte) (updater.Outcome, error)
+	// HandoffError is the code that a frame of a refusal carries.
+	HandoffError([]byte) (string, error)
+	RefusedTerminal(operationID, code string, data []byte) (updater.Outcome, error)
 }

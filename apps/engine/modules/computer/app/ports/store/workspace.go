@@ -93,18 +93,50 @@ type ListResponse struct {
 	Unshown   Unshown
 }
 
-type Workspace interface {
+// Reader is the bounded reads of one approved root that a task and the owner's
+// browsing share. Inspect checks a selected physical directory without listing
+// its contents: it proves access and binding, not a stable directory snapshot.
+type Reader interface {
 	Read(context.Context, ReadRequest) (*ReadResponse, error)
 	List(context.Context, ListRequest) (*ListResponse, error)
+	Inspect(context.Context, ListRequest) (*DirectoryBinding, error)
+	Search(context.Context, SearchRequest) (*SearchResponse, error)
 }
 
-// ReadDiagnosticPolicy checks descriptor/path policy only. It must not open or
-// inspect the target and never establishes Computer authority by itself.
+// Workspace is what the reads of a task ask of a workspace.
+//
+// AuthorizeReadDiagnostic checks descriptor/path policy only. It must not open
+// or inspect the target and never establishes Computer authority by itself.
 // BindReadDiagnostic hashes the application-owned authority snapshot without
 // accessing the target; it must not retain it.
-type ReadDiagnosticPolicy interface {
+type Workspace interface {
+	Reader
 	AuthorizeReadDiagnostic(context.Context, ReadRequest) error
 	BindReadDiagnostic(ReadRequest, ReadDiagnosticSnapshot) (string, error)
+}
+
+// Folders is what the owner's browsing asks of a workspace. GitMetadata reads
+// where Git keeps the repository of a measured workspace root; no result means
+// that there is nothing to approve.
+type Folders interface {
+	Reader
+	GitMetadata(ctx context.Context, measured port.Root, historyApproved bool) (*GitMetadata, error)
+}
+
+// ScratchReader is what the self-test asks of a workspace: reads bound to the
+// original handles of one run's fixture.
+type ScratchReader interface {
+	ReadScratch(context.Context, ReadRequest, ScratchReadBinding) (*ReadResponse, error)
+	ListScratch(context.Context, ListRequest, ScratchReadBinding) (*ListResponse, error)
+	SearchScratch(context.Context, SearchRequest, ScratchReadBinding) (*SearchResponse, error)
+}
+
+// Files is every read of one root. Only what composes a root holds it, and gives
+// each consumer the part it asks for.
+type Files interface {
+	Workspace
+	Folders
+	ScratchReader
 }
 
 // ReadDiagnosticSnapshot is the authority a read diagnostic is bound to: the
@@ -127,31 +159,7 @@ type ScratchReadBinding struct {
 	FileHold        ScratchFileCustody
 }
 
-type ScratchBoundWorkspace interface {
-	ReadScratch(context.Context, ReadRequest, ScratchReadBinding) (*ReadResponse, error)
-}
-
-type ScratchBoundList interface {
-	ListScratch(context.Context, ListRequest, ScratchReadBinding) (*ListResponse, error)
-}
-
-type ScratchBoundSearch interface {
-	SearchScratch(context.Context, SearchRequest, ScratchReadBinding) (*SearchResponse, error)
-}
-
-// DirectoryInspector checks a selected physical directory without listing its
-// contents. It proves access and binding, not a stable directory snapshot.
-type DirectoryInspector interface {
-	Inspect(context.Context, ListRequest) (*DirectoryBinding, error)
-}
-
 // GitMetadata is where Git keeps the repository of a workspace, as the grant the
 // owner approves with it. Both paths equal the root's `.git` for a primary
 // checkout; a linked worktree keeps them outside the root.
 type GitMetadata struct{ GitDirectory, CommonDirectory string }
-
-// GitDiscoverer reads where Git keeps the repository of a measured workspace
-// root. No result means that there is nothing to approve.
-type GitDiscoverer interface {
-	GitMetadata(ctx context.Context, measured port.Root, historyApproved bool) (*GitMetadata, error)
-}

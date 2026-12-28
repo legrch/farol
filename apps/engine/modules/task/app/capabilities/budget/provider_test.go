@@ -23,12 +23,9 @@ func (p *taskBudgetReadTest) Observe(ctx context.Context, _ task.Binding, ref ta
 	return client.Observation{Reference: ref, Lifecycle: task.Running}, nil
 }
 
-func TestTaskRequestBudgetPreservesOptionalObservationAndActualReceipt(t *testing.T) {
+func TestTaskRequestBudgetPreservesObservationAndActualReceipt(t *testing.T) {
 	readCtx := context.Background()
 	plain := &taskBudgetReadTest{want: readCtx, t: t}
-	if _, ok := taskBudgetTest().Provider(plain).(client.ObservedProvider); ok {
-		t.Fatal("wrapper invented observed dispatch support")
-	}
 	ref := task.Reference{ThreadID: "thread-exact", TurnID: "turn-1"}
 	executionDeadline := time.Now().Add(30 * time.Millisecond)
 	total, cancel := context.WithDeadline(context.Background(), executionDeadline.Add(2*time.Second))
@@ -54,11 +51,7 @@ func TestTaskRequestBudgetPreservesOptionalObservationAndActualReceipt(t *testin
 		return actual, providerErr
 	}}
 	wrapped := taskBudgetTest().Provider(selected)
-	observed, ok := wrapped.(client.ObservedProvider)
-	if !ok {
-		t.Fatal("original observed dispatch support lost")
-	}
-	receipt, err := observed.DispatchObserved(ctx, client.Dispatch{Intent: task.Intent{OperationID: "create-1"}}, func(got task.Reference) error {
+	receipt, err := wrapped.DispatchObserved(ctx, client.Dispatch{Intent: task.Intent{OperationID: "create-1"}}, func(got task.Reference) error {
 		progressCalls++
 		if got != ref {
 			t.Fatal("original lineage changed")

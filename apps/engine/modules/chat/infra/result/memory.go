@@ -44,25 +44,35 @@ type retained struct {
 // Memory belongs to one backend lifetime. The operation key is only an index;
 // every retained value and known duplicate must match the full TurnBinding.
 // It never evicts, acknowledges, persists or reconstructs admission authority.
+// Its receipts name a publication under the root it was given, in the bytes a
+// disk store would write, but nothing is on a disk: only tests compose it.
 type Memory struct {
 	mu        sync.Mutex
 	lifetime  context.Context
+	root      journal.Root
 	scope     journal.Scope
 	limits    Limits
 	entries   map[string]retained
 	usedBytes int
+	fenced    bool
 	closed    bool
 }
 
-var _ store.ResultRetention = (*Memory)(nil)
+var _ store.DurableResults = (*Memory)(nil)
 
-func NewMemory(lifetime context.Context, scope journal.Scope, limits Limits) (*Memory, error) {
-	if nilContext(lifetime) || lifetime.Err() != nil || !opaque.Valid(scope.ProfileID) || !opaque.Valid(scope.BackendGeneration) ||
+func NewMemory(lifetime context.Context, root journal.Root, scope journal.Scope, limits Limits) (*Memory, error) {
+	if nilContext(lifetime) || lifetime.Err() != nil || !validRoots(root, memoryRoot(root)) || !opaque.Valid(scope.ProfileID) || !opaque.Valid(scope.BackendGeneration) ||
 		limits.Results < 1 || limits.Results > MaxResults || limits.ResultBytes < 1 || limits.ResultBytes > MaxResultBytes ||
 		limits.TotalBytes < limits.ResultBytes || limits.TotalBytes > MaxTotalBytes {
 		return nil, Invalid
 	}
-	return &Memory{lifetime: lifetime, scope: scope, limits: limits, entries: make(map[string]retained)}, nil
+	return &Memory{lifetime: lifetime, root: root, scope: scope, limits: limits, entries: make(map[string]retained)}, nil
+}
+
+// memoryRoot stands for the directory a disk store would own below its root.
+func memoryRoot(root journal.Root) journal.Root {
+	root.Inode ^= 1 << 63
+	return root
 }
 
 // Retain copies real bytes before attesting them. An exact known duplicate reads
@@ -74,8 +84,8 @@ func (m *Memory) Retain(ctx context.Context, request store.RetainRequest) (*stor
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.lifetime == nil || m.closed || m.lifetime.Err() != nil || ctx.Err() != nil {
-		return nil, Unavailable
+	if err := m.available(ctx); err != nil {
+		return nil, err
 	}
 	if len(request.Payload) > m.limits.ResultBytes || !validBinding(request.Binding) || !validResult(request.Result) || !request.Conversation.Valid(request.Result, request.Payload) {
 		return nil, Invalid
@@ -97,10 +107,55 @@ func (m *Memory) Retain(ctx context.Context, request store.RetainRequest) (*stor
 	if ctx.Err() != nil || m.lifetime.Err() != nil {
 		return nil, Unavailable
 	}
-	receipt := store.RetainReceipt{Binding: request.Binding, Result: request.Result, Bytes: len(payload), Conversation: request.Conversation}
+	request.Payload = payload
+	record := resultRecord{Version: 1, Root: m.root, StorageRoot: memoryRoot(m.root), Request: request}
+	raw, err := encodeResult(record)
+	if err != nil {
+		return nil, err
+	}
+	receipt := *resultReceipt(record, resultPublication(record, raw))
 	m.entries[request.Binding.OperationID] = retained{receipt: receipt, payload: payload}
 	m.usedBytes += len(payload)
 	return &receipt, nil
+}
+
+// Read answers one exact original publication with independent bytes.
+func (m *Memory) Read(ctx context.Context, q store.ResultRead) (*store.RetainRequest, error) {
+	if m == nil || nilContext(ctx) {
+		return nil, Invalid
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := m.available(ctx); err != nil {
+		return nil, err
+	}
+	held, found := m.entries[q.Binding.OperationID]
+	if !found || held.receipt.Binding != q.Binding || held.receipt.Result != q.Result || held.receipt.Publication != q.Publication {
+		return nil, Mismatch
+	}
+	return &store.RetainRequest{Binding: q.Binding, Result: q.Result, Payload: append([]byte(nil), held.payload...), Conversation: held.receipt.Conversation}, nil
+}
+
+// Fence makes every later call refuse with the unknown outcome.
+func (m *Memory) Fence(ctx context.Context) error {
+	if m == nil || nilContext(ctx) {
+		return Invalid
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.fenced = true
+	return nil
+}
+
+// The caller holds the store's mutex.
+func (m *Memory) available(ctx context.Context) error {
+	if m.fenced {
+		return resultFailure(Unknown, true)
+	}
+	if m.lifetime == nil || m.closed || m.lifetime.Err() != nil || ctx.Err() != nil {
+		return Unavailable
+	}
+	return nil
 }
 
 // Close drops only this store's RAM references after its lifetime has ended.

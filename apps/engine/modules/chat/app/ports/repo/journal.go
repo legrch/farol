@@ -77,4 +77,8 @@ type JournalReceipt struct {
 type Journal interface {
 	OpenFresh(context.Context, journal.Scope) (*JournalHead, error)
 	Commit(context.Context, JournalWrite) (*JournalReceipt, error)
+	// Retire publishes one atomic known retirement after exact clean evidence
+	// validation, then closes its owned native descriptors. Failure leaves the
+	// retained claim fenced. Retirement is one-shot, never a recovery API.
+	Retire(context.Context, journal.RetirementWrite) (*journal.RetirementReceipt, error)
 }

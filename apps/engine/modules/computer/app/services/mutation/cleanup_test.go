@@ -85,6 +85,13 @@ func cleanupFixture(t *testing.T) (ownerFixture, *cleanupStore, *cleanupNative) 
 	return f, store, &cleanupNative{}
 }
 
+func TestAnOwnerExecutionNeedsItsJournal(t *testing.T) {
+	f, _, _ := cleanupFixture(t)
+	if out, err := NewForOwnerExecution(context.Background(), f.selected, f.source, nil, f.native, ownerDigest{}, &sync.Mutex{}, f.clock); out != nil || err == nil {
+		t.Fatal("constructed without a journal", err)
+	}
+}
+
 func TestScratchCleanupOneAttemptAndStoredObservation(t *testing.T) {
 	for _, mode := range []string{"completed", "refused", "unknown", "save lost", "admission lost", "existing prepared"} {
 		t.Run(mode, func(t *testing.T) {

@@ -44,7 +44,6 @@ type parts struct{ name string }
 type rootDouble struct {
 	calls       *calls
 	claimErr    error
-	resumable   bool
 	withdrawErr error
 	// onWithdraw is what a revocation does to the journal.
 	onWithdraw func()
@@ -57,7 +56,6 @@ func (r *rootDouble) Claim(operation string) error {
 	return r.claimErr
 }
 func (r *rootDouble) DetachRenewal(a parts) { r.calls.add("detach %s", a.name) }
-func (r *rootDouble) Resumable() bool       { return r.resumable }
 func (r *rootDouble) WithdrawConnector(ctx context.Context, id string) error {
 	r.calls.add("withdraw retained %s", id)
 	if r.hangs {
@@ -101,12 +99,13 @@ type ownerDouble struct {
 	calls      *calls
 	releaseErr error
 	confirmErr error
+	stopErr    error
 }
 
 func (o *ownerDouble) Withdraw(context.Context) error { o.calls.add("owner withdraw"); return nil }
 func (o *ownerDouble) WithdrawOriginalStop(_ context.Context, parent string) error {
 	o.calls.add("owner withdraw stop %s", parent)
-	return nil
+	return o.stopErr
 }
 func (o *ownerDouble) Release(context.Context) error {
 	o.calls.add("owner release")
@@ -158,7 +157,7 @@ func newHarness(t *testing.T) *harness {
 	t.Helper()
 	c := &calls{}
 	h := &harness{t: t, calls: c, admission: fake.NewAdmission(), clock: &clockDouble{now: time.UnixMilli(1900000000000)},
-		root: &rootDouble{calls: c, resumable: true}, stop: &stopDouble{calls: c},
+		root: &rootDouble{calls: c}, stop: &stopDouble{calls: c},
 		owner:   &ownerDouble{calls: c},
 		binding: connector.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "7"}}
 	h.transport = &transportDouble{calls: c, endpoint: connector.Endpoint{Binding: h.binding, SocketPath: "/fixture.sock", Token: "token"}}

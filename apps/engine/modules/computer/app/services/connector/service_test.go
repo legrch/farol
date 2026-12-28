@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -18,6 +19,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/tests/support/files"
 )
 
 // Offline policy fixtures only. No native filesystem, host, process, transport,
@@ -53,13 +55,17 @@ func (g *guard) WithConnectorCurrent(c context.Context, host repo.ConnectorHost,
 func (g *guard) change(fn func(*guard)) { g.gate.Lock(); defer g.gate.Unlock(); fn(g) }
 
 type journal struct {
-	gate                      sync.Mutex
-	clock                     *clock
-	approval                  authority.Approval
-	p                         *authority.Participant
-	revoked                   bool
-	revision                  uint64
-	publishes, withdrawals    atomic.Int64
+	gate                   sync.Mutex
+	clock                  *clock
+	approval               authority.Approval
+	p                      *authority.Participant
+	revoked                bool
+	revision               uint64
+	publishes, withdrawals atomic.Int64
+	resumes                atomic.Int64
+	// stops are the parents an original Stop withdrew under; stopErr fails one.
+	stops                     []string
+	stopErr                   error
 	publishHook, withdrawHook func()
 	publishErr, withdrawErr   error
 	preCommitErr              error
@@ -125,6 +131,30 @@ func (j *journal) WithdrawConnector(_ context.Context, _ string) error {
 	j.revision++
 	return nil
 }
+func (j *journal) ResumeConnector(_ context.Context, v repo.ConnectorLaunch) (repo.ConnectorPublication, error) {
+	j.resumes.Add(1)
+	j.gate.Lock()
+	defer j.gate.Unlock()
+	if j.p == nil || j.revoked || j.p.ParticipantID != v.Participant.ParticipantID {
+		return repo.ConnectorPublication{}, errors.New("fixture participant not live")
+	}
+	result := repo.ConnectorPublication{Revision: j.revision, Participant: j.p.Clone(), Approval: j.approval.Clone()}
+	if j.changeResult != nil {
+		j.changeResult(&result)
+	}
+	return result, nil
+}
+func (j *journal) WithdrawConnectorForStop(_ context.Context, parentID, id string) error {
+	j.gate.Lock()
+	defer j.gate.Unlock()
+	j.stops = append(j.stops, parentID+" "+id)
+	if j.stopErr != nil {
+		return j.stopErr
+	}
+	j.revoked = true
+	j.revision++
+	return nil
+}
 func (j *journal) change(fn func(*journal)) { j.gate.Lock(); defer j.gate.Unlock(); fn(j) }
 
 type fixture struct {
@@ -155,6 +185,14 @@ func newFixture(t *testing.T) fixture {
 	}
 	return fixture{root: &rootFixture{owner: s, journal: j, clock: c}, owner: s, journal: j, guard: g, clock: c, launch: l}
 }
+
+func TestAConnectorNeedsItsJournal(t *testing.T) {
+	f := newFixture(t)
+	if out, err := connector.New(&sync.Mutex{}, nil, f.guard, f.clock, f.launch); out != nil || err == nil {
+		t.Fatal("constructed without a journal", err)
+	}
+}
+
 func refused(t *testing.T, err error) {
 	t.Helper()
 	var f *authority.Failure
@@ -394,7 +432,7 @@ func TestPublicationFailureAfterAcknowledgementAndResumeClassification(t *testin
 
 	lost := errors.New("lost resume reply")
 	g := newFixture(t)
-	r := &lostResumeJournal{resumingJournal: &resumingJournal{journal: g.journal}, err: lost}
+	r := &lostResumeJournal{journal: g.journal, err: lost}
 	owner, err := connector.New(&sync.Mutex{}, r, g.guard, g.clock, g.launch)
 	if err != nil {
 		t.Fatal(err)
@@ -405,7 +443,7 @@ func TestPublicationFailureAfterAcknowledgementAndResumeClassification(t *testin
 	}
 	own := kernel.New(kernel.Unknown, "FIXTURE_OWN_UNKNOWN")
 	k := newFixture(t)
-	r = &lostResumeJournal{resumingJournal: &resumingJournal{journal: k.journal}, err: own}
+	r = &lostResumeJournal{journal: k.journal, err: own}
 	if owner, err = connector.New(&sync.Mutex{}, r, k.guard, k.clock, k.launch); err != nil {
 		t.Fatal(err)
 	}
@@ -415,7 +453,7 @@ func TestPublicationFailureAfterAcknowledgementAndResumeClassification(t *testin
 
 	h := newFixture(t)
 	publish(t, h)
-	r = &lostResumeJournal{resumingJournal: &resumingJournal{journal: h.journal}}
+	r = &lostResumeJournal{journal: h.journal}
 	h.journal.changeResult = func(v *repo.ConnectorPublication) { v.OriginalPublished = true }
 	owner, err = connector.New(&sync.Mutex{}, r, h.guard, h.clock, h.launch)
 	if err != nil {
@@ -427,7 +465,7 @@ func TestPublicationFailureAfterAcknowledgementAndResumeClassification(t *testin
 }
 
 type lostResumeJournal struct {
-	*resumingJournal
+	*journal
 	err error
 }
 
@@ -435,7 +473,7 @@ func (j *lostResumeJournal) ResumeConnector(c context.Context, v repo.ConnectorL
 	if j.err != nil {
 		return repo.ConnectorPublication{}, j.err
 	}
-	return j.resumingJournal.ResumeConnector(c, v)
+	return j.journal.ResumeConnector(c, v)
 }
 
 func TestReconstructedOwnerDoesNotRestorePersistedLiveness(t *testing.T) {
@@ -578,6 +616,7 @@ func TestImmutableSealAndTimeOnlyRenewalUseExistingLease(t *testing.T) {
 }
 
 type reader struct {
+	files.Unasked
 	hook  func()
 	reads int
 }
@@ -889,33 +928,13 @@ func TestInjectedGateProtectsInspectionAndReleasesBeforeJournalCalls(t *testing.
 	}
 }
 
-// resumingJournal adds the optional read-only resume capability to the fixture.
-type resumingJournal struct {
-	*journal
-	resumes atomic.Int64
-}
-
-func (j *resumingJournal) ResumeConnector(_ context.Context, v repo.ConnectorLaunch) (repo.ConnectorPublication, error) {
-	j.resumes.Add(1)
-	j.gate.Lock()
-	defer j.gate.Unlock()
-	if j.p == nil || j.revoked || j.p.ParticipantID != v.Participant.ParticipantID {
-		return repo.ConnectorPublication{}, errors.New("fixture participant not live")
-	}
-	result := repo.ConnectorPublication{Revision: j.revision, Participant: j.p.Clone(), Approval: j.approval.Clone()}
-	if j.changeResult != nil {
-		j.changeResult(&result)
-	}
-	return result, nil
-}
-
 // Release ends liveness without a journal write, only after a known publication.
 // A later owner with the same launch Resumes the same live participant read-only;
 // time alone may differ. A revoked participant or a fresh publication readback
 // presented as a resume leaves the new owner unavailable.
 func TestConnectorReleaseThenResumeKeepsOneParticipant(t *testing.T) {
 	f := newFixture(t)
-	r := &resumingJournal{journal: f.journal}
+	r := f.journal
 	if err := connector.Borrow(f.owner).Release(ctx); err == nil {
 		t.Fatal("released before a known publication")
 	}
@@ -969,19 +988,40 @@ func TestConnectorReleaseThenResumeKeepsOneParticipant(t *testing.T) {
 		t.Fatal(err)
 	}
 	g.journal.changeResult = func(v *repo.ConnectorPublication) { v.OriginalPublished = true }
-	crossed, err := connector.New(&sync.Mutex{}, &resumingJournal{journal: g.journal}, g.guard, g.clock, g.launch)
+	crossed, err := connector.New(&sync.Mutex{}, g.journal, g.guard, g.clock, g.launch)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err = connector.Borrow(crossed).Resume(ctx); err == nil {
 		t.Fatal("original publication readback accepted as a resume")
 	}
-	plain, err := connector.New(&sync.Mutex{}, g.journal, g.guard, g.clock, g.launch)
-	if err != nil {
-		t.Fatal(err)
+	// A failed resume is one attempt: this owner neither resumes again nor
+	// publishes the participant anew.
+	resumes := g.journal.resumes.Load()
+	if connector.Borrow(crossed).Resume(ctx) == nil || connector.Borrow(crossed).Publish(ctx) == nil ||
+		g.journal.resumes.Load() != resumes || g.journal.publishes.Load() != 1 {
+		t.Fatal("a failed resume was repeated", g.journal.resumes.Load(), g.journal.publishes.Load())
 	}
-	if err = connector.Borrow(plain).Resume(ctx); err == nil {
-		t.Fatal("resume without the journal capability")
+}
+
+// A failed original Stop withdrawal is the owner's only one: neither a second
+// Stop nor the ordinary withdrawal reaches the journal after it.
+func TestAFailedOriginalStopWithdrawalNeverFallsBackToTheOrdinaryOne(t *testing.T) {
+	for name, failure := range map[string]error{"failed": authority.Fail("COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store"), "succeeded": nil} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			publish(t, f)
+			f.journal.stopErr = failure
+			if err := connector.Borrow(f.owner).WithdrawOriginalStop(ctx, "parent"); !errors.Is(err, failure) {
+				t.Fatal(err)
+			}
+			refused(t, connector.Borrow(f.owner).WithdrawOriginalStop(ctx, "parent"))
+			refused(t, connector.Borrow(f.owner).Withdraw(ctx))
+			refused(t, connector.Borrow(f.owner).Release(ctx))
+			if want := []string{"parent " + f.launch.Participant.ParticipantID}; !slices.Equal(f.journal.stops, want) || f.journal.withdrawals.Load() != 0 {
+				t.Fatal("withdrawals", f.journal.stops, f.journal.withdrawals.Load())
+			}
+		})
 	}
 }
 

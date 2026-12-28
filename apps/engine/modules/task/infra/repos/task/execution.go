@@ -7,10 +7,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-var _ repo.EventJournal = (*Filesystem)(nil)
-var _ repo.EventJournal = (*Route)(nil)
-var _ repo.RetainedLookup = (*Route)(nil)
-
 func (j *Filesystem) RecordEvent(ctx context.Context, e task.ExecutionEvent) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
@@ -56,10 +52,6 @@ func (r *Route) RecordEvent(ctx context.Context, e task.ExecutionEvent) error {
 	if op == nil || e.RunID != o.taskID {
 		return task.ErrIdentity
 	}
-	journal, ok := o.store.(repo.EventJournal)
-	if !ok {
-		return task.ErrUnsupported
-	}
 	// Read the current publication token without changing admission. Fence can
 	// invalidate it during IO; metadata never republishes a positive projection.
 	o.gate.Lock()
@@ -69,7 +61,7 @@ func (r *Route) RecordEvent(ctx context.Context, e task.ExecutionEvent) error {
 	if !available {
 		return task.ErrUnavailable
 	}
-	if err := journal.RecordEvent(ctx, e); err != nil {
+	if err := o.store.RecordEvent(ctx, e); err != nil {
 		if err == task.ErrUnknown {
 			r.Fence()
 		}

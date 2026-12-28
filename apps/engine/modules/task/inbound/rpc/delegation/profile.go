@@ -40,17 +40,17 @@ func Select(ctx context.Context, present bool, lifetime *profilesvc.Service, tur
 // is never sent stays unknown for good, so none is advertised. Whoever stops
 // tasks of its own composes its service over the client itself. An absent
 // provider stays absent.
-func ChatCodex(provider Codex) Codex {
+func ChatCodex(provider clientport.Provider) clientport.Provider {
 	if Missing(provider) {
 		return provider
 	}
 	return chatCodex{provider}
 }
 
-type chatCodex struct{ Codex }
+type chatCodex struct{ clientport.Provider }
 
 func (c chatCodex) Supports(ctx context.Context, binding task.Binding) (task.Capabilities, error) {
-	out, err := c.Codex.Supports(ctx, binding)
+	out, err := c.Provider.Supports(ctx, binding)
 	out.Cancel = false
 	return out, err
 }

@@ -253,17 +253,13 @@ func (f *Factory) Select(ctx context.Context, lease capability.Execution, reques
 	if selected == nil {
 		return refuse(nil)
 	}
-	bound, ok := selected.(client.PolicyBound)
-	if !ok {
-		return refuse(nil)
-	}
 	// Revalidate the original lease after all native yields. Start performs its
 	// own later check and owns the only reservation and child lifetime.
 	if err := lease.WithSnapshot(preparation, lease.Binding().ParticipantID, func(current port.AccessSnapshot) error {
 		if err := timingFailure(preparation); err != nil {
 			return err
 		}
-		if !bound.MatchesPolicy(current) {
+		if !selected.MatchesPolicy(current) {
 			return authority.Fail("PROCESS_PREPARATION_AUTHORIZATION_CHANGED", "computer-policy")
 		}
 		return nil

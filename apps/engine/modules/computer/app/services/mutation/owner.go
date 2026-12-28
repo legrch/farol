@@ -35,8 +35,10 @@ type OwnerResult struct {
 }
 
 type OwnerService struct {
-	selected         OwnerSelection
-	engine           *Service
+	selected OwnerSelection
+	engine   *Service
+	// scratches is the engine's journal with the cleanups of a scratch folder.
+	scratches        repo.ScratchRepository
 	cleanupStarted   bool
 	cleanupWorkspace string
 	cleanupInventory *state.ScratchFileInventory
@@ -55,7 +57,7 @@ func (s OwnerSelection) valid() bool {
 
 // NewForOwnerExecution captures one current owner approval and a fixed ordinary
 // lease. No Task/participant, durable admission or native effect is synthesized.
-func NewForOwnerExecution(ctx context.Context, selected OwnerSelection, current capability.CurrentOwnerApproval, repository repo.MutationRepository, native store.MutableWorkspace, digester client.MutationDigester, gate Gate, clock port.Clock) (*OwnerService, error) {
+func NewForOwnerExecution(ctx context.Context, selected OwnerSelection, current capability.CurrentOwnerApproval, repository repo.ScratchRepository, native store.MutableWorkspace, digester client.MutationDigester, gate Gate, clock port.Clock) (*OwnerService, error) {
 	if !selected.valid() || current == nil || repository == nil || native == nil || digester == nil || gate == nil || clock == nil {
 		return nil, invalid()
 	}
@@ -84,7 +86,7 @@ func NewForOwnerExecution(ctx context.Context, selected OwnerSelection, current 
 	if err := owner.live(ctx); err != nil {
 		return nil, err
 	}
-	return &OwnerService{selected: selected, engine: &Service{owner: owner, operationID: selected.OperationID,
+	return &OwnerService{selected: selected, scratches: repository, engine: &Service{owner: owner, operationID: selected.OperationID,
 		repository: repository, native: native, digester: digester, gate: gate, clock: clock, deadline: owner.deadline}}, nil
 }
 
@@ -102,7 +104,7 @@ func (s *OwnerService) Execute(ctx context.Context, r OwnerCommand) (*OwnerResul
 	}
 	binding := state.Binding{Identity: s.selected.identity(), WorkspaceID: r.WorkspaceID,
 		ComputerGeneration: s.selected.ComputerGeneration, RelativePath: op.Path(), RequestDigest: digest}
-	out, err := s.engine.executeBound(ctx, binding, op)
+	out, err := s.engine.executeBound(ctx, binding, op, nil)
 	if err != nil {
 		return nil, err
 	}

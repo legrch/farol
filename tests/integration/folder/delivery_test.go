@@ -110,7 +110,7 @@ func TestTheComposedEditIsDeliveredOverTheRealOwners(t *testing.T) {
 		Claims: func(publicationsvc.Gate, func() bool) (publicationsvc.Claims, error) {
 			return publicationsvc.ClaimFunc(claim), nil
 		},
-		Store: accessrepo.NewPublication(func() accessrepo.Held { return held }, workspacect.StoreUnavailable), Codec: connectorinfra.Digest{},
+		Store: accessrepo.NewPublication(func() accessrepo.Held { return held }), Codec: connectorinfra.Digest{},
 		Identity: identity, Clock: func() port.Clock { return accessrepo.Clock{} }, Timers: systemclock.System{}, NewID: envelope.NewID,
 		Unavailable: workspacect.StoreUnavailable, PublicationUnknown: publicationsvc.PublicationUnknown})
 	must(t, err)
@@ -121,14 +121,14 @@ func TestTheComposedEditIsDeliveredOverTheRealOwners(t *testing.T) {
 	must(t, err)
 	t.Cleanup(func() { _ = records.Close() })
 	native, writer := filesystem.New(house), filesystem.NewMutable(house)
-	source := publicationsvc.Source{Root: root, Approvals: true, Native: native}
+	source := publicationsvc.Source{Root: root, Native: native}
 	mutations, err := container.WriteOwner(mutationsvc.Root{ID: mutationsvc.RootOf(&struct{ int }{}), Identity: identity,
 		Renew: func(ctx context.Context) error {
 			_, err := root.Refresh(ctx, publicationsvc.RefreshCommand{Attached: true})
 			return err
 		},
 		Authority: source.Approval, Clock: func() port.Clock { return nil }, Fallback: accessrepo.Clock{},
-		Writes: capability.MutationOwners{Repository: records, Native: writer, Digester: filesystem.Digester{}}}, claim, claims)
+		Writes: capability.MutationOwners{Repository: records, Native: writer, Scratch: writer, Digester: filesystem.Digester{}}}, claim, claims)
 	must(t, err)
 
 	withdrawn, err := root.Deactivate(ctx, publicationsvc.DeactivateCommand{OperationID: "withdraw"})

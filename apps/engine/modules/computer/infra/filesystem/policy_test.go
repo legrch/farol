@@ -17,6 +17,7 @@ import (
 	storeport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/tests/support/files"
 	"golang.org/x/sys/unix"
 )
 
@@ -60,21 +61,17 @@ func TestPoliciesSearchPreservesSelectedProducer(t *testing.T) {
 	}
 }
 
-func TestPoliciesSearchRefusesMissingCapabilityAndUnknownPolicy(t *testing.T) {
+func TestPoliciesSearchRefusesUnknownPolicy(t *testing.T) {
 	unused := &searchFileOwnerDouble{}
-	owners := &Policies{LegacyRead: &fileOwnerDouble{}, RootRead: unused}
-	for _, policy := range []authority.FilePolicy{authority.LegacyProtectedFiles, "unknown"} {
-		if _, err := owners.Search(context.Background(), storeport.SearchRequest{Workspace: storeport.Descriptor{FilePolicy: policy}}); err == nil {
-			t.Fatal("missing capability or invalid policy accepted")
-		}
-	}
-	if unused.calls != 0 {
-		t.Fatal("refused search fell back")
+	owners := &Policies{LegacyRead: unused, RootRead: unused}
+	if _, err := owners.Search(context.Background(), storeport.SearchRequest{Workspace: storeport.Descriptor{FilePolicy: "unknown"}}); err == nil || unused.calls != 0 {
+		t.Fatal("unknown policy accepted", err, unused.calls)
 	}
 }
 
 // Adapter routing doubles only; native descriptor/CAS evidence is separate.
 type fileOwnerDouble struct {
+	files.Unasked
 	reads, lists, mutations int
 	descriptor              storeport.Descriptor
 	mutation                storeport.MutationRequest
@@ -137,11 +134,6 @@ func TestScratchFileOwnerRequiresSelectedBoundProducer(t *testing.T) {
 		if chosen.boundCalls != 1 || chosen.binding != binding || other.boundCalls != 0 || chosen.mutations != 0 {
 			t.Fatal("wrong scratch producer")
 		}
-	}
-	ordinary := &fileOwnerDouble{}
-	owners := &Policies{LegacyMutation: ordinary}
-	if _, err := owners.MutateScratch(context.Background(), storeport.MutationRequest{Workspace: storeport.MutationDescriptor{FilePolicy: authority.LegacyProtectedFiles}}, mutation.ScratchCleanupBinding{}); err == nil || ordinary.mutations != 0 {
-		t.Fatal("fell back to generic mutation")
 	}
 }
 
@@ -207,7 +199,7 @@ func TestPoliciesUnknownPolicyNeverTouchesAProducer(t *testing.T) {
 	}
 }
 
-// routedOwner has every optional file capability and records which ran.
+// routedOwner records which capability ran.
 type routedOwner struct {
 	fileOwnerDouble
 	ran []string
@@ -258,9 +250,8 @@ func (d *routedOwner) RemoveScratchFile(context.Context, storeport.ScratchFileCl
 	return nil
 }
 
-// Every optional capability runs on the producer of the request's
-// file policy. An unknown policy and a missing capability fail with that
-// capability's own code and never reach the other policy's producer.
+// Every capability runs on the producer of the request's file policy. An unknown
+// policy and an absent producer are refused and never reach the other producer.
 func TestPoliciesRouteEveryCapabilityByPolicy(t *testing.T) {
 	ctx := context.Background()
 	read := func(p authority.FilePolicy) storeport.ReadRequest {
@@ -275,54 +266,51 @@ func TestPoliciesRouteEveryCapabilityByPolicy(t *testing.T) {
 	write := func(p authority.FilePolicy) storeport.MutationRequest {
 		return storeport.MutationRequest{Workspace: storeport.MutationDescriptor{FilePolicy: p}}
 	}
-	const helper, request = "WORKSPACE_HELPER_FAILED (native-workspace)", "WORKSPACE_INVALID_REQUEST (file-policy)"
-	calls := map[string]struct {
-		missing string
-		call    func(*Policies, authority.FilePolicy) error
-	}{
-		"inspect": {helper, func(o *Policies, p authority.FilePolicy) error {
+	const request = "WORKSPACE_INVALID_REQUEST (file-policy)"
+	calls := map[string]func(*Policies, authority.FilePolicy) error{
+		"inspect": func(o *Policies, p authority.FilePolicy) error {
 			_, err := o.Inspect(ctx, list(p))
 			return err
-		}},
-		"search": {helper, func(o *Policies, p authority.FilePolicy) error {
+		},
+		"search": func(o *Policies, p authority.FilePolicy) error {
 			_, err := o.Search(ctx, search(p))
 			return err
-		}},
-		"authorize": {helper, func(o *Policies, p authority.FilePolicy) error {
+		},
+		"authorize": func(o *Policies, p authority.FilePolicy) error {
 			return o.AuthorizeReadDiagnostic(ctx, read(p))
-		}},
-		"bind": {helper, func(o *Policies, p authority.FilePolicy) error {
+		},
+		"bind": func(o *Policies, p authority.FilePolicy) error {
 			_, err := o.BindReadDiagnostic(read(p), storeport.ReadDiagnosticSnapshot{})
 			return err
-		}},
-		"readscratch": {helper, func(o *Policies, p authority.FilePolicy) error {
+		},
+		"readscratch": func(o *Policies, p authority.FilePolicy) error {
 			_, err := o.ReadScratch(ctx, read(p), storeport.ScratchReadBinding{})
 			return err
-		}},
-		"listscratch": {helper, func(o *Policies, p authority.FilePolicy) error {
+		},
+		"listscratch": func(o *Policies, p authority.FilePolicy) error {
 			_, err := o.ListScratch(ctx, list(p), storeport.ScratchReadBinding{})
 			return err
-		}},
-		"searchscratch": {helper, func(o *Policies, p authority.FilePolicy) error {
+		},
+		"searchscratch": func(o *Policies, p authority.FilePolicy) error {
 			_, err := o.SearchScratch(ctx, search(p), storeport.ScratchReadBinding{})
 			return err
-		}},
-		"mutatescratch": {request, func(o *Policies, p authority.FilePolicy) error {
+		},
+		"mutatescratch": func(o *Policies, p authority.FilePolicy) error {
 			_, err := o.MutateScratch(ctx, write(p), mutation.ScratchCleanupBinding{})
 			return err
-		}},
-		"createstaged": {request, func(o *Policies, p authority.FilePolicy) error {
+		},
+		"createstaged": func(o *Policies, p authority.FilePolicy) error {
 			_, err := o.CreateStagedScratch(ctx, write(p), 1, port.Root{})
 			return err
-		}},
-		"removeempty": {request, func(o *Policies, p authority.FilePolicy) error {
+		},
+		"removeempty": func(o *Policies, p authority.FilePolicy) error {
 			return o.RemoveEmptyScratch(ctx, storeport.ScratchCleanupRequest{Workspace: write(p).Workspace})
-		}},
-		"removefile": {request, func(o *Policies, p authority.FilePolicy) error {
+		},
+		"removefile": func(o *Policies, p authority.FilePolicy) error {
 			return o.RemoveScratchFile(ctx, storeport.ScratchFileCleanupRequest{Workspace: write(p).Workspace})
-		}},
+		},
 	}
-	for name, c := range calls {
+	for name, call := range calls {
 		for _, policy := range []authority.FilePolicy{authority.LegacyProtectedFiles, authority.RootScopedFiles} {
 			legacy, root := &routedOwner{}, &routedOwner{}
 			chosen, other := legacy, root
@@ -330,24 +318,15 @@ func TestPoliciesRouteEveryCapabilityByPolicy(t *testing.T) {
 				chosen, other = root, legacy
 			}
 			owners := &Policies{LegacyRead: legacy, RootRead: root, LegacyMutation: legacy, RootMutation: root}
-			if err := c.call(owners, policy); err != nil || len(chosen.ran) != 1 || chosen.ran[0] != name || len(other.ran) != 0 {
+			if err := call(owners, policy); err != nil || len(chosen.ran) != 1 || chosen.ran[0] != name || len(other.ran) != 0 {
 				t.Fatal(name, policy, err, chosen.ran, other.ran)
 			}
-			if err := c.call(owners, "unknown"); err == nil || err.Error() != request || len(chosen.ran) != 1 || len(other.ran) != 0 {
+			if err := call(owners, "unknown"); err == nil || err.Error() != request || len(chosen.ran) != 1 || len(other.ran) != 0 {
 				t.Fatal(name, "unknown policy", err)
-			}
-			// The selected producer lacks the capability; the other has it.
-			plain := &fileOwnerDouble{}
-			owners = &Policies{LegacyRead: plain, RootRead: other, LegacyMutation: plain, RootMutation: other}
-			if policy == authority.RootScopedFiles {
-				owners = &Policies{LegacyRead: other, RootRead: plain, LegacyMutation: other, RootMutation: plain}
-			}
-			if err := c.call(owners, policy); err == nil || err.Error() != c.missing || len(other.ran) != 0 || plain.reads+plain.lists+plain.mutations != 0 {
-				t.Fatal(name, policy, "missing capability", err, other.ran)
 			}
 		}
 		for _, owners := range []*Policies{nil, {}} {
-			if err := c.call(owners, authority.LegacyProtectedFiles); err == nil {
+			if err := call(owners, authority.LegacyProtectedFiles); err == nil || err.Error() != request {
 				t.Fatal(name, "absent producer accepted")
 			}
 		}

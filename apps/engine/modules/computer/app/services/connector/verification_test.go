@@ -17,6 +17,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/tests/support/files"
 )
 
 // Pure owner policy fixtures only. No native suites, filesystem, host, transport,
@@ -128,6 +129,7 @@ func verificationRefused(t *testing.T, s *connector.Service, c context.Context) 
 }
 
 type verificationLister struct {
+	files.Unasked
 	calls int
 	err   error
 }

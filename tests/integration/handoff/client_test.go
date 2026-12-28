@@ -14,6 +14,7 @@ import (
 
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 )
 
 // An ordinary connector lease lasts this long. The check of one create against
@@ -29,7 +30,7 @@ func observe(t *testing.T, client clientport.Provider, f *fixture, ref task.Refe
 	return observed
 }
 
-func create(t *testing.T, client clientport.Provider, f *fixture) task.Reference {
+func create(t *testing.T, client *codex.Client, f *fixture) task.Reference {
 	t.Helper()
 	receipt, err := client.Dispatch(context.Background(), f.dispatch(task.Create, "create-1", "goal", task.Reference{}), keep)
 	if err != nil || receipt.State != task.Known || receipt.Lifecycle != task.Running || !receipt.Reference.Complete(task.Codex) {

@@ -110,7 +110,6 @@ func TestOwnerSearchAdmissionRefusals(t *testing.T) {
 		{"pattern byte limit", "WORKSPACE_INVALID_REQUEST", func(_ *fixture, r *SearchQuery) { r.Pattern = strings.Repeat("🌊", 1025) }},
 		{"control pattern", "WORKSPACE_INVALID_REQUEST", func(_ *fixture, r *SearchQuery) { r.Pattern = "bad\npattern" }},
 		{"DEL pattern", "WORKSPACE_INVALID_REQUEST", func(_ *fixture, r *SearchQuery) { r.Pattern = "bad\x7fpattern" }},
-		{"missing search port", "WORKSPACE_HELPER_FAILED", func(f *fixture, _ *SearchQuery) { f.service.native = f.native }},
 		{"invalid root identity", "COMPUTER_APPROVAL_INVALID", func(f *fixture, _ *SearchQuery) { f.approval.Workspaces[0].RootIdentity.Inode = "" }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

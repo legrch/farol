@@ -38,9 +38,9 @@ type runtimeTestObserved struct {
 	observed int
 }
 
-func (p *runtimeTestObserved) DispatchObserved(ctx context.Context, d client.Dispatch, progress func(task.Reference) error, _ func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
+func (p *runtimeTestObserved) DispatchObserved(ctx context.Context, d client.Dispatch, progress func(task.Reference) error, event func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
 	p.observed++
-	return p.Dispatch(ctx, d, progress)
+	return p.delegationTestProvider.DispatchObserved(ctx, d, progress, event)
 }
 
 func runtimeTestComposition(t *testing.T) (*delegationTestFixture, Composition) {
@@ -126,17 +126,6 @@ func TestCheckSelectionAndHostRefuseBeforeConstruction(t *testing.T) {
 	delegationTestFailure(t, CheckHost(1, typed), "TASK_RUNTIME_CLAUDE_HOST_UNAVAILABLE")
 }
 
-// hostTestRoute is a turn's route that also publishes launch reservations.
-type hostTestRoute struct {
-	repo.SelectedJournal
-	repo.SelectedReservation
-}
-
-func (r hostTestRoute) Selection() task.CurrentBinding { return r.SelectedJournal.Selection() }
-
-// hostTestJournal is a route without that publication.
-type hostTestJournal struct{ repo.SelectedJournal }
-
 func TestHostSelectsTheReservationThenChecksThenComposes(t *testing.T) {
 	_, in := runtimeTestComposition(t)
 	var (
@@ -144,7 +133,7 @@ func TestHostSelectsTheReservationThenChecksThenComposes(t *testing.T) {
 		journals []repo.SelectedReservation
 		held     client.Provider
 	)
-	route := &hostTestRoute{SelectedJournal: in.Route}
+	route := in.Route
 	durable := &delegationTestProvider{}
 	explicit := &delegationTestProvider{}
 	composed := &delegationTestProvider{}
@@ -167,10 +156,6 @@ func TestHostSelectsTheReservationThenChecksThenComposes(t *testing.T) {
 	got, err := ask(base, route)
 	if err != nil || got != client.Provider(composed) || held != client.Provider(durable) || journals[0] != repo.SelectedReservation(route) || !slices.Equal(asked, []string{"durable", "compose selected operation"}) {
 		t.Fatal(got, err, asked, journals)
-	}
-	// A route without reservations hands the default nothing to open.
-	if _, err := ask(base, hostTestJournal{in.Route}); err != nil || len(journals) != 1 || journals[0] != nil {
-		t.Fatal(err, journals)
 	}
 	chosen := base
 	chosen.Reservations = explicit

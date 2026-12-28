@@ -5,4 +5,5 @@ type UpdaterCodec interface {
 	HelperProtocolCodec
 	HelperSlotBindingCodec
 	HelperRelaunchCodec
+	HelperSenderCodec
 }

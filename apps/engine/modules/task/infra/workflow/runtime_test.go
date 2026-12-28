@@ -64,7 +64,7 @@ type runtimeProvider struct {
 func (p *runtimeProvider) Supports(context.Context, task.Binding) (task.Capabilities, error) {
 	return task.Capabilities{Create: true, Continue: true, Cancel: p.cancelControlled}, nil
 }
-func (p *runtimeProvider) Dispatch(_ context.Context, d client.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
+func (p *runtimeProvider) DispatchObserved(_ context.Context, d client.Dispatch, progress func(task.Reference) error, _ func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.effects++

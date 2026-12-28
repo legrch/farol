@@ -74,11 +74,7 @@ func (s *Service) directoryContext(ctx context.Context, request ContextQuery, op
 	query := store.ListRequest{Workspace: cloneDescriptor(admitted.descriptor), RelativePath: request.RelativePath}
 	var checked *store.ListResponse
 	if opts.inspectOnly {
-		inspector, ok := s.workspace.(store.DirectoryInspector)
-		if !ok {
-			return nil, authority.Fail("WORKSPACE_HELPER_FAILED", "native-workspace")
-		}
-		binding, failure := inspector.Inspect(ctx, query)
+		binding, failure := s.workspace.Inspect(ctx, query)
 		err = failure
 		checked = &store.ListResponse{Binding: binding}
 	} else {

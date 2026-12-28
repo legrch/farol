@@ -16,6 +16,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
+	"github.com/legrch/farol/tests/support/files"
 )
 
 // Real root/application/contract with controlled authority and native ports.
@@ -35,6 +36,7 @@ func (s *settingsStoreFixture) WithOwnerApproval(ctx context.Context, inspect fu
 }
 
 type settingsNativeFixture struct {
+	files.Unasked
 	calls    int
 	writable bool
 	after    func()
@@ -553,11 +555,6 @@ func TestSettingsAuthorityIssueRefusals(t *testing.T) {
 			_, err := r.settingsAuthority(context.Background(), p)
 			return err
 		},
-		"no owner read": func(r *ComputerIngress, s *leaseStoreFixture, p wire.ComputerAuthorityPublication) error {
-			r.store = s.chatComputerStore
-			_, err := r.settingsAuthority(context.Background(), p)
-			return err
-		},
 		"no record": func(r *ComputerIngress, _ *leaseStoreFixture, p wire.ComputerAuthorityPublication) error {
 			r.setKnown(nil)
 			_, err := r.settingsAuthority(context.Background(), p)
@@ -600,7 +597,7 @@ func settingsRefused(out *envelope.Outcome, err error) bool {
 
 // settingsReadCall builds a fixture and calls the Settings listing through its
 // registered method.
-func settingsReadCall(t *testing.T, native computerstore.Workspace) (*ComputerIngress, *leaseStoreFixture, func(context.Context) (*envelope.Outcome, error)) {
+func settingsReadCall(t *testing.T, native computerstore.Files) (*ComputerIngress, *leaseStoreFixture, func(context.Context) (*envelope.Outcome, error)) {
 	t.Helper()
 	root, store, request := leaseFixture(t)
 	root.native = native

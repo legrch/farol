@@ -53,6 +53,16 @@ func closeRecoveryFixtureFor(t *testing.T, s *computerConnector, in wire.Compute
 	return in, *closed.Recovery
 }
 
+// closeForgottenFixture is closeRecoveryFixture whose released participant is no
+// longer live, so that the recovery Open publishes a new one.
+func closeForgottenFixture(t *testing.T, s *computerConnector, access *connectorJournalFixture, in wire.ComputerConnectorOpen) wire.ComputerConnectorOpen {
+	t.Helper()
+	participant := connectorEndpointOf(t, s).current(t).Execution.ParticipantId
+	in, _ = closeRecoveryFixture(t, s, in)
+	access.RevokeParticipant(participant)
+	return in
+}
+
 func TestConnectorRecoverySettledExactReopenRetainsOriginal(t *testing.T) {
 	s, access, journal, native, in := connectorMutationFixture(t)
 	original := connectorEndpointOf(t, s).current(t).Endpoint.Binding
@@ -70,7 +80,7 @@ func TestConnectorRecoverySettledExactReopenRetainsOriginal(t *testing.T) {
 	}
 	out := connectorOpen(t, s, "recovery-open", in)
 	if out.Endpoint.Binding.RuntimeId != in.RuntimeId || out.Endpoint.Binding.ConnectorGeneration != original.ConnectorGeneration ||
-		access.publications != 2 || s.mutations().fixture().State().Reserved {
+		access.publications != 1 || s.mutations().fixture().State().Reserved {
 		t.Fatal("exact settled recovery failed", out)
 	}
 	observed, err := s.observeMutation(context.Background(), connectorSlotHandle(t, s), "original", mutationsvc.ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"})
@@ -84,7 +94,7 @@ func TestConnectorRecoverySettledExactReopenRetainsOriginal(t *testing.T) {
 	// TestOpenRecoveryConsumesTheOriginBeforeAnyRefusal pins the refusal of
 	// a consumed origin that is still the closed one.
 	connectorClose(t, s)
-	if _, err := s.Open(context.Background(), "recovery-replay", in); err == nil || access.publications != 2 ||
+	if _, err := s.Open(context.Background(), "recovery-replay", in); err == nil || access.publications != 1 ||
 		s.mutations().fixture().Records()["original"] != record || journal.admits != 1 || native.calls != 1 {
 		t.Fatal("same origin replayed")
 	}
@@ -364,7 +374,7 @@ func TestConnectorRecoveryRevokeRaceNeverDisclosesEndpoint(t *testing.T) {
 	for _, stage := range []string{"before-endpoint", "during-endpoint"} {
 		t.Run(stage, func(t *testing.T) {
 			s, access, _, _, in := connectorMutationFixture(t)
-			in, _ = closeRecoveryFixture(t, s, in)
+			in = closeForgottenFixture(t, s, access, in)
 			starts := 0
 			start := s.Dial
 			s.Dial = func(ctx context.Context, binding wire.ComputerConnectorBinding, methods map[string]envelope.Method) (connectorEndpoint, error) {
@@ -402,7 +412,7 @@ func TestConnectorRecoveryMissingLedgerKeepsManualReadRejoin(t *testing.T) {
 	}
 	in.RecoveryFrom = nil
 	out, err := s.Open(context.Background(), "manual", in)
-	if err != nil || out == nil || connectorListFixture(t, endpoint.methods, out).Status != "ok" || access.publications != 2 {
+	if err != nil || out == nil || connectorListFixture(t, endpoint.methods, out).Status != "ok" || access.publications != 1 {
 		t.Fatal("missing ledger blocked ordinary manual read rejoin", out, err)
 	}
 }

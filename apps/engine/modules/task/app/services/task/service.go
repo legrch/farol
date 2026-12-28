@@ -11,7 +11,7 @@ import (
 )
 
 type Service struct {
-	journal     repo.Journal
+	journal     repo.TurnJournal
 	authority   peer.Authority
 	providers   map[task.Provider]client.Provider
 	delivery    peer.Delivery
@@ -21,7 +21,7 @@ type Service struct {
 	selected    task.AdmissionBinding
 }
 
-func New(j repo.Journal, a peer.Authority, providers map[task.Provider]client.Provider, d peer.Delivery, fingerprint client.Fingerprint, progress client.ProgressFactory) (*Service, error) {
+func New(j repo.TurnJournal, a peer.Authority, providers map[task.Provider]client.Provider, d peer.Delivery, fingerprint client.Fingerprint, progress client.ProgressFactory) (*Service, error) {
 	if j == nil || a == nil || fingerprint == nil || progress == nil {
 		return nil, task.ErrUnavailable
 	}
@@ -213,7 +213,7 @@ func (s *Service) executeWithDispatch(ctx context.Context, req mutationCommand, 
 	}
 	recordLineage := func(ref task.Reference) error { return progress.Record(ctx, ref) }
 	// Durable admission and progress construction do not preserve parent
-	// authority. Check immediately before Dispatch, including observed dispatch.
+	// authority. Check immediately before the dispatch.
 	// A withdrawal after publication retains the pending intent as unknown;
 	// never settle it as rejection, issue another admission or call the provider.
 	// A task without a parent has no such caller, and is told that nothing was sent.
@@ -226,17 +226,7 @@ func (s *Service) executeWithDispatch(ctx context.Context, req mutationCommand, 
 		}
 		return unknown, nil
 	}
-	var receipt task.Receipt
-	var dispatchErr error
-	if observed, ok := provider.(client.ObservedProvider); ok {
-		if _, enabled := s.journal.(repo.EventJournal); enabled {
-			receipt, dispatchErr = observed.DispatchObserved(ctx, client.Dispatch{Intent: intent, Message: req.Message}, recordLineage, s.recordExecution)
-		} else {
-			receipt, dispatchErr = provider.Dispatch(ctx, client.Dispatch{Intent: intent, Message: req.Message}, recordLineage)
-		}
-	} else {
-		receipt, dispatchErr = provider.Dispatch(ctx, client.Dispatch{Intent: intent, Message: req.Message}, recordLineage)
-	}
+	receipt, dispatchErr := provider.DispatchObserved(ctx, client.Dispatch{Intent: intent, Message: req.Message}, recordLineage, s.recordExecution)
 	// Join in-flight callbacks and seal the operation before reading lineage.
 	// A callback failure remains binding even if the provider ignores it.
 	progressErr := progress.Close(func() error {
@@ -295,11 +285,7 @@ func (s *Service) admit(ctx context.Context, intent task.Intent, before repo.Sna
 	if before.Pending == "" {
 		return s.journal.Admit(ctx, intent, before.Revision, prepared)
 	}
-	journal, ok := s.journal.(repo.StopJournal)
-	if !ok {
-		return nil, task.ErrUnsupported
-	}
-	return journal.AdmitStop(ctx, intent, before.Revision, prepared, before.Pending)
+	return s.journal.AdmitStop(ctx, intent, before.Revision, prepared, before.Pending)
 }
 
 // withheld answers a caller that lost authority after its operation, or the same

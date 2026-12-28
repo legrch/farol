@@ -46,11 +46,13 @@ func failure(code string) error { return &Failure{Code: code} }
 func internal() error           { return &Failure{Code: "internal", Internal: true} }
 
 // Codecs are the native encoders of one bound request. Protocol is required;
-// an absent slot or relaunch encoder refuses only the operation that needs it.
+// an absent slot, relaunch or sender codec refuses only the operation that needs
+// it.
 type Codecs struct {
 	Protocol client.HelperProtocolCodec
 	Slot     client.HelperSlotBindingCodec
 	Relaunch client.HelperRelaunchCodec
+	Sender   client.HelperSenderCodec
 }
 
 type Service struct {
@@ -58,6 +60,7 @@ type Service struct {
 	codec    client.HelperProtocolCodec
 	slot     client.HelperSlotBindingCodec
 	relaunch client.HelperRelaunchCodec
+	sender   client.HelperSenderCodec
 }
 
 // Bind parses one captured request through the existing input owner. It retains
@@ -95,7 +98,7 @@ func Bind(ctx context.Context, input []byte, parser capability.HelperRequestPars
 			return nil, internal()
 		}
 	}
-	bound := &Service{request: copyRequest(request), codec: codecs.Protocol, slot: codecs.Slot, relaunch: codecs.Relaunch}
+	bound := &Service{request: copyRequest(request), codec: codecs.Protocol, slot: codecs.Slot, relaunch: codecs.Relaunch, sender: codecs.Sender}
 	if ctx.Err() != nil {
 		return nil, failure("canceled")
 	}
@@ -344,11 +347,6 @@ func (b bound) BuildRelaunchArguments(ctx context.Context, completion string, se
 	return result.Arguments, nil
 }
 
-// ContinueEncoder is the sender side of the existing helper protocol.
-type ContinueEncoder interface {
-	EncodeContinue(client.HelperContinueFrame) ([]byte, error)
-}
-
 type ConfirmClosedQuery struct{ Frame []byte }
 type ConfirmClosedResult struct{ Continuation []byte }
 
@@ -371,11 +369,10 @@ func (s *Service) ConfirmClosed(ctx context.Context, query ConfirmClosedQuery) (
 	if !bytes.Equal(expected.Frame, query.Frame) {
 		return nil, failure("continue_identity")
 	}
-	encoder, ok := s.codec.(ContinueEncoder)
-	if !ok {
+	if s.sender == nil {
 		return nil, internal()
 	}
-	data, err := encoder.EncodeContinue(client.HelperContinueFrame{Schema: ContinueSchema, Correlation: correlation(r)})
+	data, err := s.sender.EncodeContinue(client.HelperContinueFrame{Schema: ContinueSchema, Correlation: correlation(r)})
 	if err != nil {
 		return nil, internal()
 	}
@@ -385,17 +382,9 @@ func (s *Service) ConfirmClosed(ctx context.Context, query ConfirmClosedQuery) (
 	return &ConfirmClosedResult{Continuation: append([]byte(nil), data...)}, nil
 }
 
-type closedCodec interface {
-	ContinueEncoder
-	ClosedTerminal(string, []byte) (updaterdomain.Outcome, error)
-}
-
-// BindClosed requires both continuation and terminal framing before launch.
+// BindClosed binds a request together with its continuation and terminal framing.
 func (b Binder) BindClosed(ctx context.Context, input []byte) (capability.ClosedProtocol, error) {
-	if _, ok := b.Codec.(closedCodec); !ok {
-		return nil, internal()
-	}
-	s, err := Bind(ctx, input, b.Parser, Codecs{Protocol: b.Codec})
+	s, err := Bind(ctx, input, b.Parser, Codecs{Protocol: b.Codec, Sender: b.Codec})
 	if err != nil || s == nil {
 		return nil, err
 	}
@@ -414,35 +403,25 @@ func (b bound) Refused(ctx context.Context, ack []byte) (string, error) {
 	if err := b.service.ready(ctx); err != nil {
 		return "", err
 	}
-	codec, ok := b.service.codec.(liveCodec)
-	if !ok || len(ack) == 0 || len(ack) > 4096 {
+	if b.service.sender == nil || len(ack) == 0 || len(ack) > 4096 {
 		return "", internal()
 	}
-	return b.service.refusal(ctx, codec, ack)
+	return b.service.refusal(ctx, ack)
 }
 
 func (b bound) Terminal(ctx context.Context, data []byte) (updaterdomain.Outcome, error) {
 	if err := b.service.ready(ctx); err != nil {
 		return updaterdomain.Outcome{}, err
 	}
-	codec, ok := b.service.codec.(closedCodec)
-	if !ok || len(data) == 0 || len(data) > 4096 {
+	if b.service.sender == nil || len(data) == 0 || len(data) > 4096 {
 		return updaterdomain.Outcome{}, internal()
 	}
-	return codec.ClosedTerminal(b.service.request.OperationID, append([]byte(nil), data...))
+	return b.service.sender.ClosedTerminal(b.service.request.OperationID, append([]byte(nil), data...))
 }
 
-type liveCodec interface {
-	HandoffError([]byte) (string, error)
-	RefusedTerminal(operationID, code string, data []byte) (updaterdomain.Outcome, error)
-}
-
-// BindLive requires a request of a running desktop and the frames of a refusal.
+// BindLive requires a request of a running desktop.
 func (b Binder) BindLive(ctx context.Context, input []byte) (capability.LiveProtocol, error) {
-	if _, ok := b.Codec.(liveCodec); !ok {
-		return nil, internal()
-	}
-	s, err := Bind(ctx, input, b.Parser, Codecs{Protocol: b.Codec})
+	s, err := Bind(ctx, input, b.Parser, Codecs{Protocol: b.Codec, Sender: b.Codec})
 	if err != nil || s == nil {
 		return nil, err
 	}
@@ -464,8 +443,7 @@ func (s *Service) ConfirmLive(ctx context.Context, query ConfirmLiveQuery) (*Con
 	if err := s.ready(ctx); err != nil {
 		return nil, err
 	}
-	codec, ok := s.codec.(liveCodec)
-	if !ok {
+	if s.sender == nil {
 		return nil, internal()
 	}
 	if len(query.Frame) == 0 || len(query.Frame) > 4096 {
@@ -478,7 +456,7 @@ func (s *Service) ConfirmLive(ctx context.Context, query ConfirmLiveQuery) (*Con
 	if bytes.Equal(waiting.Frame, query.Frame) {
 		return &ConfirmLiveResult{}, nil
 	}
-	code, err := s.refusal(ctx, codec, query.Frame)
+	code, err := s.refusal(ctx, query.Frame)
 	if err != nil {
 		return nil, err
 	}
@@ -486,8 +464,8 @@ func (s *Service) ConfirmLive(ctx context.Context, query ConfirmLiveQuery) (*Con
 }
 
 // refusal is the code of a frame that refuses exactly this request.
-func (s *Service) refusal(ctx context.Context, codec liveCodec, frame []byte) (string, error) {
-	code, err := codec.HandoffError(append([]byte(nil), frame...))
+func (s *Service) refusal(ctx context.Context, frame []byte) (string, error) {
+	code, err := s.sender.HandoffError(append([]byte(nil), frame...))
 	if err != nil || !validCode(code) {
 		return "", failure("handoff_identity")
 	}
@@ -513,9 +491,8 @@ func (b bound) Refusal(ctx context.Context, code string, data []byte) (updaterdo
 	if err := b.service.ready(ctx); err != nil {
 		return updaterdomain.Outcome{}, err
 	}
-	codec, ok := b.service.codec.(liveCodec)
-	if !ok || !validCode(code) || len(data) == 0 || len(data) > 4096 {
+	if b.service.sender == nil || !validCode(code) || len(data) == 0 || len(data) > 4096 {
 		return updaterdomain.Outcome{}, internal()
 	}
-	return codec.RefusedTerminal(b.service.request.OperationID, code, append([]byte(nil), data...))
+	return b.service.sender.RefusedTerminal(b.service.request.OperationID, code, append([]byte(nil), data...))
 }

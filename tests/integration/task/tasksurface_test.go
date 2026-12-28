@@ -377,7 +377,7 @@ func (p *taskDeadlineProviderTest) Supports(ctx context.Context, b task.Binding)
 	return p.Provider.Supports(ctx, b)
 }
 
-func (p *taskDeadlineProviderTest) Dispatch(ctx context.Context, d client.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
+func (p *taskDeadlineProviderTest) DispatchObserved(ctx context.Context, d client.Dispatch, progress func(task.Reference) error, _ func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
 	return p.dispatch(ctx, d, progress)
 }
 
