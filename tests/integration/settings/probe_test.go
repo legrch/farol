@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"syscall"
 	"testing"
@@ -25,61 +24,10 @@ import (
 	probesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/probe"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	probect "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/probe"
-	proberpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/probe"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/probe"
-	taskv1 "github.com/legrch/farol/gen/task/v1"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
-	"google.golang.org/protobuf/encoding/protojson"
 )
-
-// said answers every check with what was probed.
-type said struct{ probed codex.Probed }
-
-func (s said) Check(context.Context, probesvc.CheckQuery) (*probesvc.CheckResult, error) {
-	return &probesvc.CheckResult{Probed: s.probed}, nil
-}
-
-// The engine's own check and the owner's come to the same measurement: the second
-// goes to the desktop and comes back as the input of his command.
-func TestBothWaysOfACheckAreTheSameMeasurement(t *testing.T) {
-	proof := func(base, schema string) codex.Witness {
-		return codex.Witness{BaseSchemaSHA256: strings.Repeat(base, 64), SchemaSHA256: strings.Repeat(schema, 64)}
-	}
-	for name, change := range map[string]func(*codex.Probed){
-		"both proven":                 func(*codex.Probed) {},
-		"a message it lacks":          func(p *codex.Probed) { p.Message = codex.Witness{Code: codex.MessageLacking} },
-		"a message nobody could read": func(p *codex.Probed) { p.Message = codex.Witness{Code: codex.SchemaUnsafe} },
-		"no interrupt":                func(p *codex.Probed) { p.Interrupt = codex.Witness{Code: codex.InterruptLacking} },
-		"no handoff": func(p *codex.Probed) {
-			p.Handoff, p.Followup = codex.Witness{Code: codex.HandoffLacking}, codex.Witness{Code: codex.HandoffLacking}
-			*p = p.Joined()
-		},
-	} {
-		probed := codex.Probed{Path: "/x/codex", SHA256: strings.Repeat("a", 64), Version: "1.2.3", Protocol: codex.Protocol, SchemaSHA256: strings.Repeat("b", 64),
-			Handoff: proof("b", "c"), Followup: proof("c", "d"), Message: proof("c", "e"), Interrupt: proof("c", "f")}
-		change(&probed)
-		own, _, err := probepeer.Codex{Task: probect.New(said{probed})}.Check(t.Context(), settings.Codex{ExecutablePath: probed.Path, ExecutableSHA256: probed.SHA256})
-		must(t, err)
-
-		answer, err := proberpc.New(said{probed}).Probe(t.Context(), &taskv1.CodexProbe{ExecutablePath: probed.Path})
-		must(t, err)
-		raw, err := protojson.Marshal(answer.Host)
-		must(t, err)
-		input, err := document.Decode(raw)
-		must(t, err)
-		host, _ := input.(*document.Object)
-		stated, err := settings.ControlsOf(host)
-		must(t, err)
-		if stated == nil || !own.Controls.Same(stated) {
-			t.Errorf("%s: by itself %+v, by the owner %+v", name, own.Controls, stated)
-		}
-		if own.ExecutablePath != host.Text("executablePath") || own.ExecutableSHA256 != host.Text("executableSha256") || own.Version != host.Text("version") ||
-			own.Protocol != host.Text("protocol") || own.SchemaSHA256 != host.Text("schemaSha256") {
-			t.Errorf("%s: %+v", name, own)
-		}
-	}
-}
 
 // carrying is the owner of the tasks as a publication asks it: it keeps what the
 // last one said was measured.

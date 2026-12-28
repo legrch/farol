@@ -1,21 +1,16 @@
-import { realpath } from "node:fs/promises";
 import path from "node:path";
 import type { BrowserWindow, OpenDialogOptions } from "electron";
-import type { CodexHostCheck } from "../bridge/task/probe";
-import type { AuthorityCommands } from "../configuration/authority";
-import type { CodexHostCommand } from "../configuration/host";
 import type { ProductConfigurationService } from "../configuration/product";
 import type { SecureMcpConnectorRuntime } from "../connector/remote";
-import { codexRefusal } from "../operations/codex";
 import {
   ProductConfigurationResultSchema,
   type ProductConfigurationResult,
 } from "../ipc/configuration/contract";
 import { TUNNEL_CLIENT } from "../connector/client";
 
-// Which Codex and which tunnel-client binary Farol will trust and run: the
-// guarded E2E overrides, the owner's file choice, and the verification that
-// records a binary only after its probe passes. Main keeps every owner; each
+// Which Codex and which tunnel client the owner names: the guarded E2E overrides
+// and the owner's file choice. Go checks a Codex that is named here and saves it;
+// the tunnel client is probed and recorded below. Main keeps every owner; each
 // `let` there is a late getter here, so a value is read at the moment it is
 // needed, never at the moment this is built. An E2E override counts only while
 // FAROL_E2E is exactly "1", and only as an absolute path with no NUL byte. The
@@ -26,20 +21,17 @@ import { TUNNEL_CLIENT } from "../connector/client";
 export type ExecutableHostPorts = Readonly<{
   configuration: () => Pick<
     ProductConfigurationService,
-    "recordSecureMcpTunnelClient" | "snapshot"
+    "recordSecureMcpTunnelClient"
   > | null;
-  authorityCommands: () => AuthorityCommands;
   window: () => BrowserWindow | null;
   showOpenDialog: (
     window: BrowserWindow,
     options: OpenDialogOptions,
   ) => Promise<Readonly<{ canceled: boolean; filePaths: string[] }>>;
-  buildIdentity: Readonly<{ buildId: string }>;
   directory: string;
   configurationFailure: (
     error: Extract<ProductConfigurationResult, { ok: false }>["error"],
   ) => ProductConfigurationResult;
-  probeCodexHost: CodexHostCheck;
   probeTunnelClient: SecureMcpConnectorRuntime["probe"];
   env: Readonly<Record<string, string | undefined>>;
 }>;
@@ -59,13 +51,10 @@ const clientRefusals = [
 export function createExecutableHost(ports: ExecutableHostPorts) {
   const {
     configuration,
-    authorityCommands,
     window,
     showOpenDialog,
-    buildIdentity,
     directory,
     configurationFailure,
-    probeCodexHost,
     probeTunnelClient,
     env,
   } = ports;
@@ -97,99 +86,6 @@ export function createExecutableHost(ports: ExecutableHostPorts) {
     return selected && path.isAbsolute(selected) && !selected.includes("\0")
       ? selected
       : "invalid";
-  }
-
-  // The saved Codex where no file is at its path any more. Any other failure to
-  // look at it says nothing, and Go is told nothing.
-  async function missingCodex(): Promise<string | undefined> {
-    const current = configuration()?.snapshot();
-    const saved =
-      current?.status === "ready"
-        ? current.settings.nativeHosts.codex?.executablePath
-        : undefined;
-    if (saved === undefined) return undefined;
-    try {
-      await realpath(saved);
-      return undefined;
-    } catch (error) {
-      const code = (error as NodeJS.ErrnoException).code;
-      return code === "ENOENT" || code === "ENOTDIR" ? saved : undefined;
-    }
-  }
-
-  // What was just measured is the change of the owner's command: Go refuses it
-  // where that command would change the authority under other work, or where this
-  // Codex may not take the place of the saved one, and it says which check says
-  // something about the saved one.
-  async function verifyCodexExecutable(
-    command: CodexHostCommand,
-    executablePath: string,
-    expectedDiscovery?: Readonly<{ canonicalPath: string; sha256: string }>,
-  ): Promise<ProductConfigurationResult> {
-    if (!configuration()) return configurationFailure("SETTINGS_UNAVAILABLE");
-    try {
-      const probe = await probeCodexHost({
-        executablePath,
-        ...(expectedDiscovery ? { expectedDiscovery } : {}),
-      });
-      // Looked at only for a Codex without a proven handoff: a volume that hangs
-      // may not hold a proven one back.
-      const missing =
-        probe.taskSource.handoff.status === "supported"
-          ? undefined
-          : await missingCodex();
-      const recorded = await authorityCommands().change(command, "codexHost", {
-        executablePath: probe.executablePath,
-        executableSha256: probe.executableSha256,
-        version: probe.version,
-        protocol: probe.protocol,
-        schemaSha256: probe.schemaSha256,
-        taskSource: probe.taskSource,
-        taskControls: probe.taskControls,
-        buildId: buildIdentity.buildId,
-        selectedPath: executablePath,
-        ...(missing === undefined ? {} : { missingPath: missing }),
-      });
-      if (!recorded.ok) return recorded;
-      return ProductConfigurationResultSchema.parse({
-        ...recorded,
-        evidence: {
-          kind: "host.codex-probe",
-          version: probe.version,
-          protocol: probe.protocol,
-          executableSha256: probe.executableSha256,
-          schemaSha256: probe.schemaSha256,
-          capabilities: probe.capabilities,
-        },
-      });
-    } catch (error) {
-      const code = error instanceof Error ? error.message : "";
-      if (code === "CODEX_HOST_DISCOVERY_CANDIDATE_STALE") {
-        return configurationFailure("CODEX_HOST_DISCOVERY_CANDIDATE_STALE");
-      }
-      const unsupported = code === "CODEX_HOST_INCOMPATIBLE";
-      const version = codexRefusal(error)?.version;
-      const canonical = await realpath(executablePath).catch(() => undefined);
-      const recorded = await authorityCommands().change(
-        command,
-        "codexHostFailure",
-        {
-          failure: unsupported ? "unsupported" : "unreachable",
-          ...(version ? { version } : {}),
-          selectedPath: executablePath,
-          ...(canonical === undefined ? {} : { canonicalPath: canonical }),
-        },
-      );
-      if (!recorded.ok) return recorded;
-      if (code === "CODEX_HOST_SELECTION_INVALID") {
-        return configurationFailure("CODEX_HOST_SELECTION_INVALID");
-      }
-      if (code === "CODEX_HOST_EXECUTABLE_UNSAFE") {
-        return configurationFailure("CODEX_HOST_EXECUTABLE_UNSAFE");
-      }
-      if (unsupported) return configurationFailure("CODEX_HOST_INCOMPATIBLE");
-      return configurationFailure("CODEX_HOST_PROBE_FAILED");
-    }
   }
 
   function e2eTunnelClientExecutable(): string | "invalid" | undefined {
@@ -244,7 +140,6 @@ export function createExecutableHost(ports: ExecutableHostPorts) {
   return {
     e2eCodexExecutable,
     selectedCodexExecutable,
-    verifyCodexExecutable,
     e2eTunnelClientExecutable,
     verifyTunnelClientExecutable,
   };

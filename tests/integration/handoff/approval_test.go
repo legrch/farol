@@ -3,8 +3,6 @@
 package handoff_test
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"maps"
 	"os"
@@ -12,13 +10,10 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"syscall"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/probe"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
@@ -101,28 +96,8 @@ const (
 	codexSchema  = "../../../apps/engine/modules/task/infra/clients/probe/testdata/schema.json"
 )
 
-// generated is what the check proves of that schema, the same for each machine.
-var generated struct {
-	once   sync.Once
-	proven codex.Probed
-	err    error
-}
-
-// proven checks this machine's Codex for the first of them, and leaves it without
-// answers.
-func (m *machine) proven() codex.Probed {
-	m.t.Helper()
-	generated.once.Do(func() {
-		m.answers()()
-		generated.proven, generated.err = probe.New(filepath.Join(m.stand, "scratch")).Probe(m.t.Context(), codex.Selected{Path: m.executable, SHA256: m.sha256})
-	})
-	must(m.t, generated.err)
-	must(m.t, os.RemoveAll(filepath.Join(m.stand, "answers")))
-	return generated.proven
-}
-
-// placeCodex is the executable the owner selects: a script that says its version,
-// copies the schema that answers laid out and is else the stand-in proxy. Without
+// placeCodex is the executable the owner selects: a script that says the version and
+// copies the schema that were laid out for it and is else the stand-in proxy. Without
 // answers its check fails, as that of a Codex that does not start. A file held
 // beside it keeps the check waiting.
 func (m *machine) placeCodex(directory, proxy string) {
@@ -132,7 +107,7 @@ func (m *machine) placeCodex(directory, proxy string) {
 	script := `#!/bin/sh
 cd '` + directory + `' || exit 70
 case "$*" in
---version) echo checked >> checked; [ -d answers ] || exit 64; echo 'codex-cli ` + codexVersion + `' ;;
+--version) echo checked >> checked; [ -d answers ] || exit 64; cat version ;;
 "app-server generate-json-schema --experimental --out "*) while [ -e held ]; do sleep 0.02; done; cp -R answers "$5" ;;
 *) exec '` + proxy + `' "$@" ;;
 esac
@@ -143,26 +118,62 @@ esac
 	err := os.WriteFile(m.executable, []byte(script), 0700)
 	syscall.ForkLock.RUnlock()
 	must(m.t, err)
-	sum := sha256.Sum256([]byte(script))
-	m.sha256 = hex.EncodeToString(sum[:])
-	m.codexProven = m.proven()
+	m.version = codexVersion
+}
+
+// lay has the Codex in that folder answer a check with the schema of that version,
+// each file of it as edit leaves it, and without those that edit empties. It is
+// there at once and whole.
+func (m *machine) lay(directory, version string, edit func(name, text string) string) {
+	m.t.Helper()
+	raw, err := os.ReadFile(codexSchema)
+	must(m.t, err)
+	var schema map[string]json.RawMessage
+	must(m.t, json.Unmarshal(raw, &schema))
+	must(m.t, os.WriteFile(filepath.Join(directory, "version"), []byte("codex-cli "+version+"\n"), 0600))
+	made, err := os.MkdirTemp(directory, "laid-")
+	must(m.t, err)
+	for name, text := range schema {
+		if edited := edit(name, string(text)); edited != "" {
+			path := filepath.Join(made, name)
+			must(m.t, os.MkdirAll(filepath.Dir(path), 0700))
+			must(m.t, os.WriteFile(path, []byte(edited), 0600))
+		}
+	}
+	m.unlay(directory)
+	must(m.t, os.Rename(made, filepath.Join(directory, "answers")))
+}
+
+// unlay takes the answers away at once, so that a check that reads them fails.
+func (m *machine) unlay(directory string) {
+	m.t.Helper()
+	gone, err := os.MkdirTemp(directory, "gone-")
+	must(m.t, err)
+	if err := os.Rename(filepath.Join(directory, "answers"), filepath.Join(gone, "answers")); !os.IsNotExist(err) {
+		must(m.t, err)
+	}
+}
+
+// emptied is the schema with that file saying nothing.
+func emptied(file string) func(string, string) string {
+	return func(name, text string) string {
+		if name == file {
+			return "{}"
+		}
+		return text
+	}
 }
 
 // answers has the next check of Codex succeed over the whole schema but without
 // the named files, once it is let go.
 func (m *machine) answers(without ...string) (let func()) {
 	m.t.Helper()
-	raw, err := os.ReadFile(codexSchema)
-	must(m.t, err)
-	var schema map[string]json.RawMessage
-	must(m.t, json.Unmarshal(raw, &schema))
-	for name, text := range schema {
-		path := filepath.Join(m.stand, "answers", name)
-		must(m.t, os.MkdirAll(filepath.Dir(path), 0700))
-		if !slices.Contains(without, name) {
-			must(m.t, os.WriteFile(path, text, 0600))
+	m.lay(m.stand, m.version, func(name, text string) string {
+		if slices.Contains(without, name) {
+			return ""
 		}
-	}
+		return text
+	})
 	held := filepath.Join(m.stand, "held")
 	must(m.t, os.WriteFile(held, nil, 0600))
 	return func() { must(m.t, os.Remove(held)) }
@@ -178,37 +189,34 @@ func (m *machine) checks() int {
 	return strings.Count(string(raw), "\n")
 }
 
-// selectCodex records the Codex of that version, which the owner chose, with what
-// its schema proves: the handoff and follow-up it saves, and the further controls
-// it only publishes.
+// pick has the owner choose the Codex at path, which the engine then checks.
+func (m *machine) pick(path string) wire.ComputerAuthorityChanged {
+	m.t.Helper()
+	return ok[wire.ComputerAuthorityChanged](m.engine.line, "computer.authority.change", "ComputerAuthorityChanged",
+		wire.ComputerAuthorityChange{Command: `{"kind":"host.select-codex"}`, Codex: &wire.ComputerAuthorityCodex{Path: &path}}, m.next("codex"))
+}
+
+// selectCodex has the owner choose the Codex of that version, whose schema proves the
+// further controls of the machine. After it any other check fails. What a message
+// needs is part of the handoff's schema, so a Codex without it is another one, which
+// needs another approval.
 func (m *machine) selectCodex(version string) {
 	m.t.Helper()
 	m.version = version
-	m.decide("host.select-codex", "codexHost", m.checked())
-}
-
-// checked is what the desktop states of a check of the Codex of m.version.
-func (m *machine) checked() map[string]any {
-	version := m.version
-	const protocol = "codex-app-server/v2"
-	proven := m.codexProven
-	baseSchema, handoffSchema, followupSchema := proven.SchemaSHA256, proven.Handoff.SchemaSHA256, proven.Followup.SchemaSHA256
-	witness := func(contract map[string]any) map[string]any {
-		return map[string]any{"executablePath": m.executable, "executableSha256": m.sha256, "baseSchemaSha256": baseSchema, "status": "supported", "contract": contract}
+	m.lay(m.stand, version, func(name, text string) string {
+		switch {
+		case name == "v2/TurnInterruptParams.json" && !slices.Contains(m.controls, "interrupt"):
+			return "{}"
+		case name == "v2/ThreadItemsListResponse.json" && !slices.Contains(m.controls, "message"):
+			return strings.ReplaceAll(text, `"clientId"`, `"otherId"`)
+		}
+		return text
+	})
+	chosen := m.pick(m.executable)
+	if chosen.Status != "done" || chosen.Codex == nil || chosen.Codex.Evidence == nil || chosen.Codex.Evidence.Version != version {
+		m.t.Fatalf("the choice of Codex %s %s %+v", chosen.Status, text(chosen.Code), chosen.Codex)
 	}
-	controls := map[string]any{}
-	for _, kind := range m.controls {
-		controls[kind] = map[string]any{"kind": "codex-" + kind + "-schema/v1", "protocol": protocol, "baseSchemaSha256": handoffSchema,
-			"schemaSha256": map[string]string{"message": proven.Message.SchemaSHA256, "interrupt": proven.Interrupt.SchemaSHA256}[kind]}
-	}
-	// As the desktop states it: a schema it read and found no message proof in.
-	if !slices.Contains(m.controls, "message") && !m.unreadSchema {
-		controls["messageLacking"] = true
-	}
-	return map[string]any{"executablePath": m.executable, "executableSha256": m.sha256,
-		"version": version, "protocol": protocol, "schemaSha256": baseSchema, "buildId": buildID, "taskControls": controls, "taskSource": map[string]any{
-			"handoff":  witness(map[string]any{"version": version, "protocol": protocol, "schemaSha256": handoffSchema, "projectBoundCreateStatus": true}),
-			"followup": witness(map[string]any{"kind": "codex-followup-schema/v1", "protocol": protocol, "baseSchemaSha256": handoffSchema, "schemaSha256": followupSchema})}}
+	m.unlay(m.stand)
 }
 
 // verify checks the folder as it is approved now.
@@ -222,9 +230,16 @@ func (m *machine) verify() {
 	}
 }
 
-// route approves the folder's Git history, which takes a checked folder and asks
-// for another check, and then saves the route to Codex for that long.
+// route is approved over an engine that retires.
 func (m *machine) route(lifetime time.Duration) {
+	m.t.Helper()
+	m.routed("retired", lifetime)
+}
+
+// routed approves the folder's Git history, which takes a checked folder and asks
+// for another check, and then saves the route to Codex for that long. how ends the
+// engine: one with a change of a task that nobody knows the end of does not retire.
+func (m *machine) routed(how string, lifetime time.Duration) {
 	m.t.Helper()
 	m.verify()
 	m.decide("computer.update-git-history", "history", map[string]any{"workspaceId": m.folder, "approved": true})
@@ -233,7 +248,7 @@ func (m *machine) route(lifetime time.Duration) {
 	device, inode := identity(m)
 	rooted := map[string]any{"device": device, "inode": inode}
 	approved := time.Now().UTC()
-	m.seed(map[string]any{"transport": "codex-shared-proxy/v1", "socketPath": m.socket, "expectedCodexHome": m.codex.home,
+	m.seed(how, map[string]any{"transport": "codex-shared-proxy/v1", "socketPath": m.socket, "expectedCodexHome": m.codex.home,
 		"workspaceId": m.folder, "projectId": m.projectID, "projectRoot": m.project, "projectIdentity": rooted, "writerIdentity": rooted,
 		"gitCommonDirectory": m.project + "/.git", "execution": map[string]any{"sandbox": "workspace-write", "approvalPolicy": "on-request"}, "harness": "codex",
 		"computerGeneration": held.Computer.Generation, "hostGeneration": held.NativeHosts.Generation,
@@ -243,9 +258,9 @@ func (m *machine) route(lifetime time.Duration) {
 // seed saves an approved route as its one writer would, which proves it against
 // a Codex that this harness is not: into the document under its next revision,
 // while no engine runs. The next engine is started on it.
-func (m *machine) seed(route map[string]any) {
+func (m *machine) seed(how string, route map[string]any) {
 	m.t.Helper()
-	m.engine.retire()
+	m.end(how)
 	decoded := func(raw []byte) *document.Object {
 		m.t.Helper()
 		value, err := document.Decode(raw)

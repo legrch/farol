@@ -375,8 +375,8 @@ describe("what Go answers", () => {
     const h = await attached(
       () => new Promise<SettingsReply>((resolve) => waiting.push(resolve)),
     );
-    const first = h.view.recordCodexHostFailure("a");
-    const second = h.view.recordCodexHostFailure("b");
+    const first = h.view.markSetupVisited("a");
+    const second = h.view.markSetupVisited("b");
     await vi.waitFor(() => expect(waiting).toHaveLength(1));
     expect(h.link.change).toHaveBeenCalledOnce();
     waiting[0]!(done);
@@ -385,8 +385,8 @@ describe("what Go answers", () => {
     waiting[1]!(done);
     await second;
     expect(h.asked().map((call) => call.input)).toEqual([
-      { failure: "a" },
-      { failure: "b" },
+      { step: "a" },
+      { step: "b" },
     ]);
   });
 });
@@ -452,17 +452,6 @@ describe("the requests", () => {
       "observeChatGpt",
       (s) => s.recordChatGptObservation({ state: "signed_out" }),
       { observation: { state: "signed_out" }, preserve: false },
-    ],
-    ["codexHost", (s) => s.recordCodexHost({ a: 1 }), { a: 1 }],
-    [
-      "codexHostFailure",
-      (s) => s.recordCodexHostFailure("f"),
-      { failure: "f" },
-    ],
-    [
-      "codexHostFailure",
-      (s) => s.recordCodexHostFailure("unsupported", "0.177.4"),
-      { failure: "unsupported", version: "0.177.4" },
     ],
     ["visitStep", (s) => s.markSetupVisited("verify"), { step: "verify" }],
   ])("asks Go for %s", async (kind, ask, input) => {

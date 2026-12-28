@@ -43,6 +43,9 @@ export type NotHeld = Readonly<{
 
 // A change lasts as long as a stop.
 const changeMillis = 30_000;
+// Before a change with a Codex Go checks that for up to 30 s, waits for the end
+// of the program and looks at where its path leads.
+const checkMillis = 75_000;
 const holdMillis = 15_000;
 // A release that never reached the core is asked again after this long.
 const resendMillis = 100;
@@ -54,16 +57,31 @@ const noCore: AuthorityReply = {
   gone: true,
 };
 
+// Go did not say what became of a check that it calls done.
+const unsaid: AuthorityReply = { status: "unknown" };
+
 export async function changeAuthority(
   link: AuthorityLink | null,
   body: ComputerAuthorityChange,
 ): Promise<AuthorityReply> {
   if (!link) return noCore;
-  return link.ask<ComputerAuthorityChanged>(
+  const reply = await link.ask<ComputerAuthorityChanged>(
     "computer.authority.change",
     body as unknown as Json,
     { body: "ComputerAuthorityChange", answer: "ComputerAuthorityChanged" },
-    { effect: true, timeoutMs: changeMillis },
+    {
+      effect: true,
+      timeoutMs: body.codex === undefined ? changeMillis : checkMillis,
+    },
+  );
+  return body.codex === undefined || saysOfCodex(reply) ? reply : unsaid;
+}
+
+/** A finished check says either what it proved or why it proved nothing. */
+function saysOfCodex(reply: AuthorityReply): boolean {
+  const { code, evidence } = reply.answer?.codex ?? {};
+  return (
+    reply.status !== "done" || (code === undefined) !== (evidence === undefined)
   );
 }
 

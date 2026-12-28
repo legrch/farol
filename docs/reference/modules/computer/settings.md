@@ -52,8 +52,8 @@ stopped document of an original stop has no method: the [drain](authority.md)
 publishes it in Go.
 
 `change` reads only what the desktop records itself: the general settings, the
-setup's progress, the ChatGPT observation, the choice of the client and the app
-and what a Codex check found. Every other kind is refused with
+setup's progress, the ChatGPT observation and the choice of the client and the
+app. Every other kind is refused with
 `SETTINGS_INPUT_INVALID` and reaches the rule through its owner in Go: a change
 of the authority through `computer.authority.change`, the key and the check
 record through [custody](connector.md), a runtime and the challenge of its start
@@ -135,8 +135,9 @@ record.
 
 ## What the caller still owns
 
-- Measuring: folder identity and Git metadata, executable digests, the Codex
-  route, and the dialogs that choose them.
+- Measuring: folder identity and Git metadata, the digest of the tunnel client,
+  the Codex route, and the dialogs that choose them. A Codex the desktop only
+  names: the engine [checks it](#how-a-codex-is-chosen).
 - Admission, and the sign-in that only a first Setup Finish needs. The change
   `journey` carries `signIn`: the ChatGPT page as it is at that moment and the
   check the owner made in setup, or null where the page moved on or other work is
@@ -154,6 +155,44 @@ and writes. The one exception is the stop of a connector runtime whose unknown
 outcome [became known](connector.md#when-an-unknown-start-becomes-known), which
 `app/services/settings` alone writes.
 
+## How a Codex is chosen
+
+The desktop names a file and the engine does the rest, in the effect `codex` of
+`computer.authority.change`. `host.select-codex` sends the path of the picker,
+`host.select-discovered-codex` the path that the command names with the file and
+digest its search read, and `host.verify-codex` nothing: the engine takes the
+saved path, and answers `CODEX_HOST_NOT_CONFIGURED` where none is saved. Any other
+combination is refused before anything runs.
+
+`app/services/authority` keeps the order and `Codexes` of `app/services/settings`
+makes the check, over the check that Task publishes:
+
+1. A desktop that quits or is updated refuses, and so does a running connector,
+   before a program runs.
+2. The program runs with no reservation, no lock and no turn of the settings held.
+   The check, files included, is bounded at 30 seconds. It ends with the call and
+   the program with it, and then nothing is saved.
+3. The change is admitted as every other one, so a Quit, an update or a connector
+   that began during the check refuses it. What was found is saved only while the
+   saved Codex is the one with which the check began. Where the owner chose,
+   checked or removed one meanwhile it is refused with
+   `AUTHORITY_CHANGE_IN_PROGRESS`, and a pick that failed changes nothing.
+
+Where the last write was never read back the file is read once more before the
+program runs. If that fails nothing runs (`SETTINGS_READ_FAILED`).
+
+What was found is a typed rule on the document, with no kind on the wire. The
+answer carries it as `codex`: the evidence, or the closed code of a failed check.
+What became of the settings is said before it. A candidate that is no longer what
+the search read saves nothing.
+
+The desktop waits 75 seconds for such a change and 30 for every other. A check
+whose answer was lost, or says neither what was proven nor why nothing was, is told
+to the next engine as a clear of the Task route, the one thing it may have taken
+away. The route then waits for the owner's next choice or check, also where the same
+Codex was saved. The command is never repeated for it; the one check that an engine
+makes by itself of the saved file, described below, is made as after any start.
+
 ## A Codex version that is not proven
 
 A failed check is recorded only against the file that is saved: a check of
@@ -162,14 +201,12 @@ changes nothing. So does another file whose handoff schema is not proven, where
 the saved one is proven and still there; where nothing proven is saved, or the
 saved file is gone, it takes its place.
 
-`domain/settings` decides both. The desktop states, beside what the check found,
-the path that was checked (`selectedPath`), the file it leads to and, where no
-file is at the saved path any more, that path (`missingPath`). The change
-`codexHost` is then refused with `CODEX_HOST_INCOMPATIBLE`, and
-`codexHostFailure` of another file writes nothing: it is answered before the
-change is admitted, so a running connector or an unfinished Stop neither refuses
-it nor is stopped for it, and the owner reads why the check failed. A saved file that could not be
-looked at is not stated as gone, so it stays.
+`domain/settings` decides both. A Codex that may not take the place of the saved
+one is refused with `CODEX_HOST_INCOMPATIBLE`, and a failed check of another file
+writes nothing and answers why it failed. Whether the saved file is gone is looked
+at only where the handoff is not proven, behind the port `CodexFiles` and for two
+seconds at most. Only a path with no file counts: a saved file that could not be
+looked at is not gone, so it stays.
 
 The saved Codex is judged as the file has it: a host change that was not saved
 hides its Task source in memory only, and the file still has it as proven. Where
@@ -192,7 +229,7 @@ A check that is saved is the owner's command, also where the Codex binary change
 The General page of Settings then names the version. By itself the engine checks only
 the very file that is saved, once in its life and for the proofs that no settings
 keep: see [what the grant offers](../task/handoff.md#what-the-grant-offers). After
-either check the support log holds one row where a schema proof refused, with the
+either check, saved or not, the support log holds one row where a schema proof refused, with the
 check that refused: `host.codex-base-schema`, `host.codex-handoff-schema`,
 `host.codex-followup-schema`, `host.codex-message-schema` or
 `host.codex-interrupt-schema`.

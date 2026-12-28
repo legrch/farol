@@ -5,6 +5,7 @@ import {
   changesComputerAuthority,
   createAuthorityCommands,
   type AuthorityCommand,
+  type CodexCommand,
 } from "./authority";
 
 const failure = (error: string) => ({ ok: false, error }) as never;
@@ -157,4 +158,76 @@ describe("the owner's commands over the authority", () => {
       },
     });
   });
+
+  const snapshot = { status: "error", error: "SETTINGS_CORRUPT" } as const;
+  const checking = (reply: AuthorityReply) => {
+    const change = vi.fn(async () => reply);
+    const commands = createAuthorityCommands({
+      configuration: () => ({ snapshot: () => snapshot }) as never,
+      configurationFailure: failure,
+      authority: { change },
+    });
+    return { change, commands };
+  };
+  const command = {
+    kind: "host.select-codex",
+  } as unknown as CodexCommand;
+  const evidence = {
+    version: "0.153.4",
+    protocol: "codex-app-server/v2",
+    executableSha256: "a".repeat(64),
+    schemaSha256: "b".repeat(64),
+    capabilities: {
+      dynamicTools: true,
+      correlatedToolCalls: true,
+      descendantObservation: true,
+      collabObservation: true,
+      compaction: true,
+    },
+  } as const;
+  const answer = (codex: object) =>
+    ({ codex }) as NonNullable<AuthorityReply["answer"]>;
+
+  it("name a Codex to Go and show what it measured", async () => {
+    const h = checking({
+      status: "done",
+      code: "SETTINGS_SAVED_ACCESS_HELD",
+      answer: answer({ evidence }),
+    });
+    const named = { path: "/fixture/codex" };
+    await expect(h.commands.codex(command, named)).resolves.toEqual({
+      ok: true,
+      snapshot,
+      caveat: "SETTINGS_SAVED_ACCESS_HELD",
+      evidence: { kind: "host.codex-probe", ...evidence },
+    });
+    expect(h.change).toHaveBeenCalledExactlyOnceWith(command, { codex: named });
+  });
+
+  it("show the failure of a check that was recorded", async () => {
+    const code = "CODEX_HOST_INCOMPATIBLE";
+    const h = checking({ status: "done", answer: answer({ code }) });
+    await expect(h.commands.codex(command, {})).resolves.toEqual({
+      ok: false,
+      error: code,
+    });
+  });
+
+  // What became of the settings is said first: the owner has to act on it.
+  it.each([
+    ["unknown", "SETTINGS_WRITE_FAILED", "SETTINGS_WRITE_FAILED"],
+    ["refused", "SETTINGS_WRITE_FAILED", "SETTINGS_CHANGE_NOT_SAVED"],
+    ["refused", "CONNECTOR_STOP_REQUIRED", "CONNECTOR_STOP_REQUIRED"],
+  ] as const)(
+    "show a %s %s before what the check found",
+    async (status, code, shown) => {
+      for (const found of [{ code: "CODEX_HOST_PROBE_FAILED" }, { evidence }]) {
+        const h = checking({ status, code, answer: answer(found) });
+        await expect(h.commands.codex(command, {})).resolves.toEqual({
+          ok: false,
+          error: shown,
+        });
+      }
+    },
+  );
 });

@@ -261,12 +261,6 @@ describe("content-free support export", () => {
       schemaSha256: "e".repeat(64),
       buildId: "c".repeat(64),
     };
-    await configuration.recordCodexHost({
-      ...host,
-      executablePath: "/Users/private/CODEX-CANARY",
-      version: "0.153.4",
-      protocol: "codex-app-server/v2",
-    });
     // The proofs an earlier version stored: nothing writes one any more.
     const checked = configuration.snapshot();
     if (checked.status !== "ready") throw new Error("settings missing");
@@ -275,7 +269,16 @@ describe("content-free support export", () => {
       nativeHosts: {
         ...checked.settings.nativeHosts,
         codex: {
-          ...checked.settings.nativeHosts.codex!,
+          executablePath: "/Users/private/CODEX-CANARY",
+          executableSha256: host.executableSha256,
+          version: "0.153.4",
+          protocol: "codex-app-server/v2",
+          schemaSha256: host.schemaSha256,
+          verifiedAt: "2026-09-16T10:00:00.000Z",
+          localVerification: {
+            ...host,
+            verifiedAt: "2026-09-16T10:00:00.000Z",
+          },
           liveVerification: storedLiveVerification(host),
           agentVerification: storedAgentVerification({
             ...host,

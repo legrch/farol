@@ -1,7 +1,5 @@
 import { app, dialog, ipcMain, nativeImage, shell } from "electron";
 import os from "node:os";
-import { recordedCodexProbe } from "../operations/codex";
-import { engineCodexCheck } from "../bridge/task/probe";
 import {
   WORKSPACE_EDIT_ACK_HOLD_ENV,
   WORKSPACE_EDIT_ACK_HOLD_INVALID,
@@ -175,14 +173,6 @@ export function composeStatus(
     return executableHost().selectedCodexExecutable();
   }
 
-  function verifyCodexExecutable(
-    ...args: Parameters<
-      ReturnType<typeof createExecutableHost>["verifyCodexExecutable"]
-    >
-  ): Promise<ProductConfigurationResult> {
-    return executableHost().verifyCodexExecutable(...args);
-  }
-
   function e2eTunnelClientExecutable(): string | "invalid" | undefined {
     return executableHost().e2eTunnelClientExecutable();
   }
@@ -216,16 +206,10 @@ export function composeStatus(
   function executableHost() {
     return (executableHostCache ??= createExecutableHost({
       configuration: cells.desk.configuration.get,
-      authorityCommands: () => done.authorityCommands,
       window: cells.view.window.get,
       showOpenDialog: (owner, options) => dialog.showOpenDialog(owner, options),
-      buildIdentity,
       directory,
       configurationFailure: base.configurationFailure,
-      probeCodexHost: recordedCodexProbe(
-        done.operationsStore,
-        engineCodexCheck(cells.desk.goCore.get),
-      ),
       probeTunnelClient,
       env: process.env,
     }));
@@ -324,7 +308,6 @@ export function composeStatus(
     codexHostProcessHomePath,
     e2eCodexExecutable,
     selectedCodexExecutable,
-    verifyCodexExecutable,
     e2eTunnelClientExecutable,
     verifyTunnelClientExecutable,
     reportQualificationObservation,

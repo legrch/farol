@@ -242,7 +242,6 @@ func (w *world) QuietForUpdate() (func(), bool) {
 type wishes struct {
 	changes   []capability.AuthorityChange
 	announced []string
-	unchanged bool
 	facts     []capability.AuthorityFacts
 	added     []capability.AuthorityAddition
 	verified  []capability.AuthorityVerification
@@ -283,8 +282,6 @@ func (w *wishes) Announced(change capability.AuthorityChange) func(context.Conte
 	}
 }
 
-func (w *wishes) Unchanged(context.Context, capability.AuthorityChange) bool { return w.unchanged }
-
 func (w *wishes) Add(ctx context.Context, facts capability.AuthorityFacts, asked capability.AuthorityAddition) (capability.AuthorityAdded, error) {
 	w.note(ctx, "add")
 	w.facts, w.added = append(w.facts, facts), append(w.added, asked)
@@ -311,7 +308,7 @@ func open(t *testing.T) (*Service, *world) {
 	ids := 0
 	return New(Dependencies{
 		Records: w, Stops: w, Continuity: w, Lifecycle: w, Connector: w, Receipts: w, Desktop: w,
-		Changes: w, Folders: w, Slot: new(admission.Slot), AfterFunc: context.AfterFunc,
+		Changes: w, Folders: w, Codex: &program{w: w}, Slot: new(admission.Slot), AfterFunc: context.AfterFunc,
 		Executing: func() bool { return w.executing },
 		Commanded: func(_ context.Context, answered bool) { w.commanded = append(w.commanded, answered) },
 		Now:       func() time.Time { return time.Unix(0, 0) },

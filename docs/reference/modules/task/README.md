@@ -575,19 +575,19 @@ not have to use the file picker. Go owns the whole read: `domain/codex` the
 rules, `app/services/discover` the order, `infra/clients/filesystem` the places
 and file identity, `infra/clients/signature` the signature port,
 `inbound/rpc/codex` the wire. The request carries nothing; the answer names
-candidates and grants nothing. Nothing is executed: `task.codex.probe` stays the
+candidates and grants nothing. Nothing is executed: the check below stays the
 only authority on whether a chosen binary runs, and the desktop's owner
 confirmation (`apps/desktop/update/reverify.ts`) stays.
 
-`task.codex.probe` checks one executable that the desktop names, the owner's pick
-or his check of the saved one, with the digest a search read where one did:
-`app/services/probe` owns the call, `infra/clients/probe` runs the program twice,
-in folders below `codex-host-probe` of the state directory, and reads what that
-proves, and `inbound/rpc/probe` spells the answer. Nothing is saved: the desktop hands
-what was measured to the settings owner. The same check of the saved file is
-published in process as `inbound/peers/probe`, for the
-[check the engine makes by itself](handoff.md#what-the-grant-offers). It is offered by a launch with a state
-directory.
+One check of an executable has one owner here: `app/services/probe` owns the call
+and `infra/clients/probe` runs the program twice, in folders below
+`codex-host-probe` of the state directory, and reads what that proves. No method of
+the wire asks for it and Task saves nothing. It is published in process as
+`inbound/peers/probe`, by a launch with a state directory, and the settings owner
+of `computer` asks for it: for
+[the Codex that the owner chooses](../computer/settings.md#how-a-codex-is-chosen),
+with the path and digest a search read where one did, and for the
+[check the engine makes by itself](handoff.md#what-the-grant-offers).
 
 - Places: `ChatGPT.app` and `Codex.app` resources, the two Homebrew `bin` paths,
   and one level of `~/.nvm/versions/node` with the vendored binary of this

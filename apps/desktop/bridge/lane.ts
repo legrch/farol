@@ -96,13 +96,25 @@ const waitForFence: ReadonlySet<string> = new Set([
 ]);
 export const fenceAnswerMillis = 75_000;
 
+// A change that has a Codex checked runs its program first, for up to 30 s, and
+// is then a change like any other.
+const checksCodex = (method: string | undefined, body: Json | undefined) =>
+  method === "computer.authority.change" &&
+  typeof body === "object" &&
+  body !== null &&
+  "codex" in body;
+
 // Trusted host budget only; never sent as transport or provider authority.
 export function validCallDeadline(
   timeoutMs: number,
   deadlineAtMillis: number | undefined,
   method?: string,
+  body?: Json,
 ): boolean {
-  const longest = waitForFence.has(method ?? "") ? fenceAnswerMillis : 30_000;
+  const longest =
+    waitForFence.has(method ?? "") || checksCodex(method, body)
+      ? fenceAnswerMillis
+      : 30_000;
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0 || timeoutMs > longest)
     return false;
   return (

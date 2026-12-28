@@ -118,24 +118,20 @@ func Of(command Command) (Rule, bool) {
 }
 
 // applied is, for each command that changes the authority through one change of
-// the settings, the kinds of change that may be it. The desktop measures a Codex
-// host itself, so what it measured is either its record or its failure. The Task
-// route is none of them: its one writer proves it first and is admitted by the
-// rule of its command.
+// the settings, the kinds of change that may be it. A check of a Codex is none of
+// them: the settings' owner makes its change from what was found. Nor is the Task
+// route: its one writer proves it first and is admitted by the rule of its command.
 var applied = map[Command][]string{
-	"host.select-codex":            {"codexHost", "codexHostFailure"},
-	"host.select-discovered-codex": {"codexHost", "codexHostFailure"},
-	"host.verify-codex":            {"codexHost", "codexHostFailure"},
-	"host.clear-codex-tasks":       {"clearCodexRoute"},
-	"host.remove-codex":            {"clearCodexHost"},
-	"computer.rename":              {"rename"},
-	"computer.remove-workspace":    {"remove"},
-	"computer.update-exclusions":   {"exclude"},
-	"computer.update-access":       {"access"},
-	"computer.update-git-history":  {"history"},
-	"computer.update-commands":     {"commands"},
-	"computer.update-file-policy":  {"policy"},
-	"computer.keep-settings":       {"keep"},
+	"host.clear-codex-tasks":      {"clearCodexRoute"},
+	"host.remove-codex":           {"clearCodexHost"},
+	"computer.rename":             {"rename"},
+	"computer.remove-workspace":   {"remove"},
+	"computer.update-exclusions":  {"exclude"},
+	"computer.update-access":      {"access"},
+	"computer.update-git-history": {"history"},
+	"computer.update-commands":    {"commands"},
+	"computer.update-file-policy": {"policy"},
+	"computer.keep-settings":      {"keep"},
 }
 
 // The commands whose change is made by the owner of the folders. VerifyFolder
@@ -143,6 +139,14 @@ var applied = map[Command][]string{
 const (
 	AddFolder    Command = "computer.add-workspace"
 	VerifyFolder Command = "computer.verify-workspace"
+)
+
+// The commands that have a Codex checked: what the owner picked, what a search
+// offered him and the saved one.
+const (
+	SelectCodex   Command = "host.select-codex"
+	SelectOffered Command = "host.select-discovered-codex"
+	VerifyCodex   Command = "host.verify-codex"
 )
 
 // Applies reports a change of the settings of that kind as the change of the

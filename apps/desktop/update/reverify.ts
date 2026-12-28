@@ -7,9 +7,9 @@ import type {
 /**
  * A renderer-chosen discovery candidate is never trusted at face value: the
  * main process re-runs discovery itself and only accepts a path that is
- * still a current, non-refused candidate before handing it to the existing
- * execution probes (`verifyCodexExecutable` / `verifyTunnelClientExecutable`,
- * which remain the sole authority on whether a path may actually run). This
+ * still a current, non-refused candidate before handing it on: a Codex to Go's
+ * check, a tunnel client to `verifyTunnelClientExecutable`. These remain the
+ * sole authority on whether a path may actually run. This
  * closes the gap between "the owner clicked a card that was true a moment
  * ago" and "this exact path is still what discovery would offer right now".
  *

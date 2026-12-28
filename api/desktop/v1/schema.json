@@ -36,7 +36,6 @@
     "task.observation.read": "read",
     "task.codex.selected.read": "read",
     "task.codex.discover": "read",
-    "task.codex.probe": "read",
     "task.codex.route.approve": "effect",
     "task.codex.route.revoke": "effect",
     "task.resume": "effect",
@@ -1616,126 +1615,6 @@
           "type": "boolean",
           "optional": true
         }
-      }
-    },
-    "TaskCodexExpected": {
-      "type": "object",
-      "fields": {
-        "canonicalPath": { "type": "string", "maxBytes": 4096 },
-        "sha256": { "type": "string", "maxBytes": 64 }
-      }
-    },
-    "TaskCodexProbe": {
-      "type": "object",
-      "fields": {
-        "executablePath": { "type": "string", "maxBytes": 4096 },
-        "expected": { "type": "TaskCodexExpected", "optional": true }
-      }
-    },
-    "TaskCodexCapabilities": {
-      "type": "object",
-      "fields": {
-        "dynamicTools": { "type": "boolean" },
-        "correlatedToolCalls": { "type": "boolean" },
-        "descendantObservation": { "type": "boolean" },
-        "collabObservation": { "type": "boolean" },
-        "compaction": { "type": "boolean" }
-      }
-    },
-    "TaskCodexHandoffContract": {
-      "type": "object",
-      "fields": {
-        "version": { "type": "string" },
-        "protocol": { "type": "string" },
-        "schemaSha256": { "type": "string" },
-        "projectBoundCreateStatus": { "type": "boolean" }
-      }
-    },
-    "TaskCodexSchemaWitness": {
-      "type": "object",
-      "fields": {
-        "kind": { "type": "string" },
-        "protocol": { "type": "string" },
-        "baseSchemaSha256": { "type": "string" },
-        "schemaSha256": { "type": "string" }
-      }
-    },
-    "TaskCodexHandoffSource": {
-      "type": "object",
-      "fields": {
-        "executablePath": { "type": "string", "maxBytes": 4096 },
-        "executableSha256": { "type": "string" },
-        "baseSchemaSha256": { "type": "string" },
-        "status": { "type": "text", "values": ["supported", "unavailable"] },
-        "contract": { "type": "TaskCodexHandoffContract", "optional": true },
-        "code": { "type": "string", "optional": true }
-      }
-    },
-    "TaskCodexFollowupSource": {
-      "type": "object",
-      "fields": {
-        "executablePath": { "type": "string", "maxBytes": 4096 },
-        "executableSha256": { "type": "string" },
-        "baseSchemaSha256": { "type": "string" },
-        "status": { "type": "text", "values": ["supported", "unavailable"] },
-        "contract": { "type": "TaskCodexSchemaWitness", "optional": true },
-        "code": { "type": "string", "optional": true }
-      }
-    },
-    "TaskCodexTaskSource": {
-      "type": "object",
-      "fields": {
-        "handoff": { "type": "TaskCodexHandoffSource" },
-        "followup": { "type": "TaskCodexFollowupSource" }
-      }
-    },
-    "TaskCodexTaskControls": {
-      "type": "object",
-      "fields": {
-        "messageLacking": { "type": "boolean", "optional": true },
-        "message": { "type": "TaskCodexSchemaWitness", "optional": true },
-        "interrupt": { "type": "TaskCodexSchemaWitness", "optional": true }
-      }
-    },
-    "TaskCodexTaskControlsRefused": {
-      "type": "object",
-      "fields": {
-        "message": { "type": "string", "optional": true },
-        "interrupt": { "type": "string", "optional": true }
-      }
-    },
-    "TaskCodexHost": {
-      "type": "object",
-      "fields": {
-        "executablePath": { "type": "string", "maxBytes": 4096 },
-        "executableSha256": { "type": "string" },
-        "version": { "type": "string" },
-        "protocol": { "type": "string" },
-        "schemaSha256": { "type": "string" },
-        "capabilities": { "type": "TaskCodexCapabilities" },
-        "taskSource": { "type": "TaskCodexTaskSource" },
-        "taskControls": { "type": "TaskCodexTaskControls" },
-        "taskControlsRefused": { "type": "TaskCodexTaskControlsRefused" }
-      }
-    },
-    "TaskCodexProbeResponse": {
-      "type": "object",
-      "fields": {
-        "status": { "type": "text", "values": ["completed", "refused"] },
-        "host": { "type": "TaskCodexHost", "optional": true },
-        "code": {
-          "type": "text",
-          "optional": true,
-          "values": [
-            "CODEX_HOST_SELECTION_INVALID",
-            "CODEX_HOST_EXECUTABLE_UNSAFE",
-            "CODEX_HOST_DISCOVERY_CANDIDATE_STALE",
-            "CODEX_HOST_PROBE_FAILED",
-            "CODEX_HOST_INCOMPATIBLE"
-          ]
-        },
-        "check": { "type": "string", "optional": true },
-        "version": { "type": "string", "optional": true }
       }
     },
     "TaskCodexRouteApprove": {
@@ -8343,6 +8222,71 @@
         "runtime": { "type": "string", "maxBytes": 160, "optional": true }
       }
     },
+    "ComputerAuthorityCodexExpected": {
+      "type": "object",
+      "fields": {
+        "canonicalPath": { "type": "string", "maxBytes": 4096 },
+        "sha256": { "type": "string", "maxBytes": 64 }
+      }
+    },
+    "ComputerAuthorityCodex": {
+      "type": "object",
+      "description": "Has a Codex checked and saves what was found. Without a path that is the saved one.",
+      "fields": {
+        "path": {
+          "type": "string",
+          "minBytes": 1,
+          "maxBytes": 4096,
+          "optional": true
+        },
+        "expected": {
+          "type": "ComputerAuthorityCodexExpected",
+          "description": "What a search read there; anything else is stale and does not run.",
+          "optional": true
+        }
+      }
+    },
+    "ComputerAuthorityCodexCapabilities": {
+      "type": "object",
+      "fields": {
+        "dynamicTools": { "type": "boolean" },
+        "correlatedToolCalls": { "type": "boolean" },
+        "descendantObservation": { "type": "boolean" },
+        "collabObservation": { "type": "boolean" },
+        "compaction": { "type": "boolean" }
+      }
+    },
+    "ComputerAuthorityCodexEvidence": {
+      "type": "object",
+      "fields": {
+        "version": { "type": "string" },
+        "protocol": { "type": "string" },
+        "executableSha256": { "type": "string" },
+        "schemaSha256": { "type": "string" },
+        "capabilities": { "type": "ComputerAuthorityCodexCapabilities" }
+      }
+    },
+    "ComputerAuthorityCodexChecked": {
+      "type": "object",
+      "description": "Either what was proven, once it is saved, or the closed code of why nothing was.",
+      "fields": {
+        "code": {
+          "type": "text",
+          "optional": true,
+          "values": [
+            "CODEX_HOST_SELECTION_INVALID",
+            "CODEX_HOST_EXECUTABLE_UNSAFE",
+            "CODEX_HOST_DISCOVERY_CANDIDATE_STALE",
+            "CODEX_HOST_PROBE_FAILED",
+            "CODEX_HOST_INCOMPATIBLE"
+          ]
+        },
+        "evidence": {
+          "type": "ComputerAuthorityCodexEvidence",
+          "optional": true
+        }
+      }
+    },
     "ComputerAuthorityChange": {
       "type": "object",
       "fields": {
@@ -8354,7 +8298,8 @@
         },
         "change": { "type": "SettingsDocumentChange", "optional": true },
         "add": { "type": "ComputerAuthorityAdd", "optional": true },
-        "verify": { "type": "ComputerAuthorityVerify", "optional": true }
+        "verify": { "type": "ComputerAuthorityVerify", "optional": true },
+        "codex": { "type": "ComputerAuthorityCodex", "optional": true }
       }
     },
     "ComputerAuthorityChanged": {
@@ -8391,6 +8336,11 @@
             "different-object",
             "unmeasured"
           ],
+          "optional": true
+        },
+        "codex": {
+          "type": "ComputerAuthorityCodexChecked",
+          "description": "Only of a Codex that was checked.",
           "optional": true
         }
       }

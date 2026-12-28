@@ -22,7 +22,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/ipc"
 )
@@ -325,13 +324,11 @@ type machine struct {
 	project string
 	// What the owner selects: the proxy, where its server listens, the project of
 	// the route and the tunnel client.
-	executable, sha256, socket string
-	// stand is where that executable stands, with what its check answers, and
-	// codexProven what that proves of the whole schema.
-	stand       string
-	codexProven codex.Probed
-	projectID   string
-	tunnel      wire.ComputerTunnelExecutable
+	executable, socket string
+	// stand is where that executable stands, with what its check answers.
+	stand     string
+	projectID string
+	tunnel    wire.ComputerTunnelExecutable
 
 	// folder is the name the engine gave the project's folder.
 	folder string
@@ -345,8 +342,6 @@ type machine struct {
 	// schema proves.
 	version  string
 	controls []string
-	// unreadSchema has that check fail to read the message schema.
-	unreadSchema bool
 	// served are the methods the connector offered its MCP process.
 	served []string
 }
@@ -621,14 +616,19 @@ func (m *machine) reconnect() {
 // restart ends the engine as how says and starts the next one.
 func (m *machine) restart(how string) {
 	m.t.Helper()
+	m.end(how)
+	m.start()
+	m.engine.push()
+	m.publish()
+}
+
+func (m *machine) end(how string) {
+	m.t.Helper()
 	if how == "retired" {
 		m.engine.retire()
 	} else {
 		m.engine.kill()
 	}
-	m.start()
-	m.engine.push()
-	m.publish()
 }
 
 // replace is a restart after which the owner checks Codex again, as a change of

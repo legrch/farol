@@ -93,7 +93,6 @@ export type ConfigurationAssemblyPorts = Readonly<
       Host,
       | "selectedCodexExecutable"
       | "e2eCodexExecutable"
-      | "verifyCodexExecutable"
       | "reverifyDiscoveredCandidate"
     > &
     Pick<
@@ -281,7 +280,6 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
       configurationFailure,
       selectedCodexExecutable: ports.selectedCodexExecutable,
       e2eCodexExecutable: ports.e2eCodexExecutable,
-      verifyCodexExecutable: ports.verifyCodexExecutable,
       reverifyDiscoveredCandidate: ports.reverifyDiscoveredCandidate,
       discoverExecutables,
     }));

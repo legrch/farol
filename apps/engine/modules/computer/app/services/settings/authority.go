@@ -17,35 +17,44 @@ type Changes struct{ Settings *Service }
 
 var _ capability.AuthorityChanges = Changes{}
 
-// Applied reads one change, with what it says of the host.
+// Applied reads one change.
 func (c Changes) Applied(change capability.AuthorityChange) (func(context.Context) (capability.Recorded, error), error) {
 	asked := Asked(change)
 	command, err := asked.Command(c.Settings.deps.BuildID)
 	if err != nil || !admission.Applied(asked.Kind) {
 		return nil, errInput
 	}
-	command.Beside = c.Settings.stated(asked)
+	return c.Settings.applying(command), nil
+}
+
+// applying makes one change and answers it as its owner is told.
+func (s *Service) applying(command ChangeCommand) func(context.Context) (capability.Recorded, error) {
 	return func(ctx context.Context) (capability.Recorded, error) {
-		result, err := c.Settings.Change(ctx, command)
+		result, err := s.Change(ctx, command)
 		if err != nil {
 			return capability.Recorded{}, err
 		}
 		return capability.Recorded{Status: recorded[result.Status], Code: result.Code, Document: result.Document,
 			SourceChanged: result.SourceChanged}, nil
-	}, nil
+	}
 }
 
 // Announced announces one change and takes it back.
 func (c Changes) Announced(change capability.AuthorityChange) func(context.Context) (unmade func(refused bool) (code string)) {
+	decided, err := Asked(change).Decided()
+	if err != nil {
+		return func(context.Context) func(bool) string { return func(bool) string { return "" } }
+	}
+	return c.Settings.announcing(decided)
+}
+
+// announcing announces what was decided and takes it back.
+func (s *Service) announcing(decided settings.Change) func(context.Context) (unmade func(refused bool) (code string)) {
 	return func(ctx context.Context) func(bool) string {
-		decided, err := Asked(change).Decided()
-		if err != nil {
-			return func(bool) string { return "" }
-		}
 		// What cannot be marked is said by the change, or by what takes it back.
-		_, _ = c.Settings.Announce(ctx, AnnounceCommand{Change: decided})
+		_, _ = s.Announce(ctx, AnnounceCommand{Change: decided})
 		return func(refused bool) string {
-			result, err := c.Settings.Retract(ctx, RetractCommand{Unknown: !refused})
+			result, err := s.Retract(ctx, RetractCommand{Unknown: !refused})
 			if err != nil {
 				return ""
 			}
@@ -57,14 +66,10 @@ func (c Changes) Announced(change capability.AuthorityChange) func(context.Conte
 // ByOwner is the mark of the owner's write.
 func (Changes) ByOwner(ctx context.Context) context.Context { return ByOwner(ctx) }
 
-// Unchanged compares over the shown document. Where the file may hold another one,
-// or the change was decided over a revision, nobody can say so.
-func (c Changes) Unchanged(ctx context.Context, change capability.AuthorityChange) bool {
-	decided, err := Asked(change).Decided()
-	if err != nil || change.Revision != nil {
-		return false
-	}
-	shown, err := c.Settings.Snapshot(ctx, SnapshotQuery{})
+// leaves reports a change that leaves the shown document as it is. Where the file
+// may hold another one nobody can say so.
+func (s *Service) leaves(ctx context.Context, decided settings.Change) bool {
+	shown, err := s.Snapshot(ctx, SnapshotQuery{})
 	if err != nil || shown.Document == nil || shown.Unread {
 		return false
 	}

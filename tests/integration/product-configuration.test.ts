@@ -42,6 +42,23 @@ import { GuidedWorkspaceAccess } from "../../apps/desktop/renderer/computer/fold
 import { onboardingFacts } from "../../apps/desktop/ipc/computer/onboarding";
 const roots: string[] = [];
 
+/** A Codex as Go saves the one it checked; tests/integration/settings holds that. */
+const storedCodex = () => ({
+  executablePath: "/Users/example/bin/codex",
+  executableSha256: "a".repeat(64),
+  version: "0.153.4",
+  protocol: "codex-app-server/v2" as const,
+  schemaSha256: "b".repeat(64),
+  verifiedAt: "2026-09-16T10:00:00.000Z",
+  localVerification: {
+    executableSha256: "a".repeat(64),
+    schemaSha256: "b".repeat(64),
+    buildId: "c".repeat(64),
+    verifiedAt: "2026-09-16T10:00:00.000Z",
+  },
+  liveVerification: null,
+});
+
 describe("workspace stopped publication revision", () => {
   async function connected() {
     const root = await stateRoot();
@@ -3056,108 +3073,6 @@ describe("Farol product configuration", () => {
     });
   });
 
-  it("persists a verified Codex host contract across restart", async () => {
-    const root = await stateRoot();
-    const service = new ProductConfigurationService(
-      new ProductSettingsStore({ root }),
-      dependencies(),
-    );
-    await service.initialize();
-
-    const recorded = await service.recordCodexHost({
-      executablePath: "/Users/example/bin/codex",
-      executableSha256: "a".repeat(64),
-      version: "0.153.4",
-      protocol: "codex-app-server/v2",
-      schemaSha256: "b".repeat(64),
-      buildId: "c".repeat(64),
-    });
-
-    expect(recorded).toMatchObject({
-      ok: true,
-      snapshot: {
-        status: "ready",
-        settings: {
-          nativeHosts: {
-            generation: 2,
-            codex: {
-              executablePath: "/Users/example/bin/codex",
-              executableSha256: "a".repeat(64),
-              version: "0.153.4",
-              protocol: "codex-app-server/v2",
-              schemaSha256: "b".repeat(64),
-              verifiedAt: "2026-09-16T10:00:00.000Z",
-              localVerification: {
-                executableSha256: "a".repeat(64),
-                schemaSha256: "b".repeat(64),
-                buildId: "c".repeat(64),
-                verifiedAt: "2026-09-16T10:00:00.000Z",
-              },
-              liveVerification: null,
-            },
-          },
-          setup: {
-            hosts: {
-              configured: true,
-              reachable: "reachable",
-              needsAction: "Run the live Codex host check.",
-              unavailable: null,
-              outcomeUnknown: false,
-              verified: null,
-            },
-          },
-        },
-      },
-    });
-
-    const restarted = new ProductConfigurationService(
-      new ProductSettingsStore({ root }),
-      dependencies(),
-    );
-    await restarted.initialize();
-    expect(restarted.snapshot()).toEqual(recorded.snapshot);
-  });
-
-  it("invalidates local Codex contract evidence after a failed recheck without forgetting the selected path", async () => {
-    const root = await stateRoot();
-    const service = new ProductConfigurationService(
-      new ProductSettingsStore({ root }),
-      dependencies(),
-    );
-    await service.initialize();
-    await service.recordCodexHost({
-      executablePath: "/Users/example/bin/codex",
-      executableSha256: "a".repeat(64),
-      version: "0.153.4",
-      protocol: "codex-app-server/v2",
-      schemaSha256: "b".repeat(64),
-      buildId: "c".repeat(64),
-    });
-
-    const failed = await service.recordCodexHostFailure("unreachable");
-
-    expect(failed).toMatchObject({
-      ok: true,
-      snapshot: {
-        status: "ready",
-        settings: {
-          nativeHosts: {
-            codex: {
-              executablePath: "/Users/example/bin/codex",
-              localVerification: null,
-            },
-          },
-          setup: {
-            hosts: {
-              reachable: "unreachable",
-              verified: null,
-            },
-          },
-        },
-      },
-    });
-  });
-
   // No code writes a live or a native Agent proof any more. A file an earlier
   // version wrote still opens, and the proof of the Agent still goes when the folders it names change.
   it("opens an earlier version's native Agent proof and drops it on a folder change", async () => {
@@ -3186,14 +3101,6 @@ describe("Farol product configuration", () => {
       { rootIdentity: SYNTHETIC_ROOT_IDENTITY },
     );
     expect(computerVerified.ok).toBe(true);
-    await writer.recordCodexHost({
-      executablePath: "/Users/example/bin/codex",
-      executableSha256: "a".repeat(64),
-      version: "0.153.4",
-      protocol: "codex-app-server/v2",
-      schemaSha256: "b".repeat(64),
-      buildId: "c".repeat(64),
-    });
     const checked = writer.snapshot();
     if (checked.status !== "ready") throw new Error("settings missing");
     const held = checked.settings;
@@ -3202,7 +3109,7 @@ describe("Farol product configuration", () => {
       nativeHosts: {
         ...held.nativeHosts,
         codex: {
-          ...held.nativeHosts.codex!,
+          ...storedCodex(),
           liveVerification: storedLiveVerification({
             executableSha256: "a".repeat(64),
             schemaSha256: "b".repeat(64),
@@ -3268,13 +3175,11 @@ describe("Farol product configuration", () => {
       dependencies(),
     );
     await service.initialize();
-    await service.recordCodexHost({
-      executablePath: "/Users/example/bin/codex",
-      executableSha256: "a".repeat(64),
-      version: "0.153.4",
-      protocol: "codex-app-server/v2",
-      schemaSha256: "b".repeat(64),
-      buildId: "c".repeat(64),
+    const fresh = service.snapshot();
+    if (fresh.status !== "ready") throw new Error("settings missing");
+    await service.seed({
+      ...fresh.settings,
+      nativeHosts: { generation: 2, codex: storedCodex() },
     });
 
     const cleared = await service.clearCodexHost();

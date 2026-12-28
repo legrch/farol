@@ -113,7 +113,6 @@ export function composeConfiguration(
     farolModelCodexConfigPath: done.modelHost.farolModelCodexConfigPath,
     selectedCodexExecutable: done.selectedCodexExecutable,
     e2eCodexExecutable: done.e2eCodexExecutable,
-    verifyCodexExecutable: done.verifyCodexExecutable,
     e2eTunnelClientExecutable: done.e2eTunnelClientExecutable,
     verifyTunnelClientExecutable: done.verifyTunnelClientExecutable,
     chatGptConversationContinuity: done.chatGptConversationContinuity,

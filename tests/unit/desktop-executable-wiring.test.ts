@@ -39,17 +39,11 @@ describe("executable host wiring in main", () => {
   it("shares the const owners and the function ports by reference", async () => {
     const { source, body } = await read();
     expect(body).toContain(
-      " buildIdentity, directory, configurationFailure: base.configurationFailure, probeCodexHost: recordedCodexProbe( done.operationsStore, engineCodexCheck(cells.desk.goCore.get), ), probeTunnelClient,",
+      " directory, configurationFailure: base.configurationFailure, probeTunnelClient,",
     );
     expect(source).toMatch(/\nconst \{ cells, directory \} = base;/);
-    expect(source).toMatch(
-      /\n {2}buildIdentity,\n[^}]*\} = base\.environment;/,
-    );
     expect(composition("base")).toContain(
       "...configurationFailures(cells.desk.configuration.get),",
-    );
-    expect(source).toContain(
-      'import { engineCodexCheck } from "../bridge/task/probe";',
     );
   });
 
@@ -75,9 +69,6 @@ describe("executable host wiring in main", () => {
     );
     expect(flat).toContain(
       'function selectedCodexExecutable(): Promise< string | "cancelled" | "invalid" > { return executableHost().selectedCodexExecutable(); }',
-    );
-    expect(flat).toContain(
-      "return executableHost().verifyCodexExecutable(...args); }",
     );
     expect(flat).toContain(
       'function e2eTunnelClientExecutable(): string | "invalid" | undefined { return executableHost().e2eTunnelClientExecutable(); }',
@@ -117,7 +108,6 @@ describe("executable host wiring in main", () => {
       "verifyTunnelClientExecutable",
       "selectedCodexExecutable",
       "e2eCodexExecutable",
-      "verifyCodexExecutable",
     ])
       expect(configuration).toContain(` ${name}: done.${name},`);
   });

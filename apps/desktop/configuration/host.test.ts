@@ -112,20 +112,9 @@ function scene() {
     snapshot: vi.fn(() => state.snapshot),
     clearCodexTaskRoute: vi.fn(async () => okResult()),
     clearCodexHost: vi.fn(async () => okResult()),
-    recordCodexHostFailure: vi.fn(async (..._arguments: unknown[]) => {
-      events.push("recordCodexHostFailure");
-      return okResult();
-    }),
-    recordCodexHost: vi.fn(async (..._arguments: unknown[]) => {
-      events.push("recordCodexHost");
-      return okResult();
-    }),
   };
   const selectedCodexExecutable = vi.fn(async () => "/fixture/picked");
-  const verifyCodexExecutable = vi.fn(async (..._arguments: unknown[]) => {
-    events.push("verify");
-    return okResult();
-  });
+  const codex = vi.fn(async (..._arguments: unknown[]) => okResult());
   const desktopAdmission = admissionFixture({}).desktopAdmission;
   const boundary = {
     configuration: () => configuration,
@@ -137,12 +126,12 @@ function scene() {
         kind === "clearCodexRoute"
           ? configuration.clearCodexTaskRoute()
           : configuration.clearCodexHost(),
+      codex,
     },
     connectorRunning: () => state.connectorRunning,
     configurationFailure: failure,
     selectedCodexExecutable,
     e2eCodexExecutable: vi.fn((): string | undefined => undefined),
-    verifyCodexExecutable,
     reverifyDiscoveredCandidate: vi.fn(async (..._arguments: unknown[]) => ({
       path: "/fixture/candidate",
       sha256: sha("c"),
@@ -166,7 +155,7 @@ function scene() {
     configuration,
     desktopAdmission,
     selectedCodexExecutable,
-    verifyCodexExecutable,
+    codex,
     okResult,
   };
 }
@@ -190,17 +179,17 @@ describe("host.select-codex", () => {
         ok: false,
         error: code,
       });
-      expect(s.verifyCodexExecutable).not.toHaveBeenCalled();
+      expect(s.codex).not.toHaveBeenCalled();
     },
   );
 
-  it("verifies exactly the selected executable and returns its result", async () => {
+  it("names exactly the selected executable to Go and returns its result", async () => {
     const s = scene();
     const result = await s.run({ kind: "host.select-codex" });
     expect(result).toMatchObject({ ok: true });
-    expect(s.verifyCodexExecutable).toHaveBeenCalledExactlyOnceWith(
+    expect(s.codex).toHaveBeenCalledExactlyOnceWith(
       { kind: "host.select-codex" },
-      "/fixture/picked",
+      { path: "/fixture/picked" },
     );
   });
 });
@@ -240,7 +229,7 @@ describe("host.discover-codex", () => {
       "codex",
       s.boundary.desktopGoCore(),
     );
-    expect(s.verifyCodexExecutable).not.toHaveBeenCalled();
+    expect(s.codex).not.toHaveBeenCalled();
   });
 
   it("says in the evidence that a search was not finished", async () => {
@@ -276,7 +265,7 @@ describe("host.select-discovered-codex", () => {
       ok: false,
       error: "CODEX_HOST_DISCOVERY_FAILED",
     });
-    expect(s.verifyCodexExecutable).not.toHaveBeenCalled();
+    expect(s.codex).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -286,7 +275,7 @@ describe("host.select-discovered-codex", () => {
     const s = scene();
     s.boundary.reverifyDiscoveredCandidate.mockResolvedValue(outcome as never);
     expect(await s.run(select)).toMatchObject({ ok: false, error: code });
-    expect(s.verifyCodexExecutable).not.toHaveBeenCalled();
+    expect(s.codex).not.toHaveBeenCalled();
   });
 
   it("treats a candidate without a digest as stale", async () => {
@@ -297,46 +286,37 @@ describe("host.select-discovered-codex", () => {
     expect(await s.run(select)).toMatchObject({
       error: "CODEX_HOST_DISCOVERY_CANDIDATE_STALE",
     });
-    expect(s.verifyCodexExecutable).not.toHaveBeenCalled();
+    expect(s.codex).not.toHaveBeenCalled();
   });
 
-  it("verifies the re-verified candidate bound to its digest", async () => {
+  it("names the re-verified candidate bound to its digest", async () => {
     const s = scene();
     expect(await s.run(select)).toMatchObject({ ok: true });
     expect(s.boundary.reverifyDiscoveredCandidate).toHaveBeenCalledWith(
       "codex",
       "/fixture/x",
     );
-    expect(s.verifyCodexExecutable).toHaveBeenCalledExactlyOnceWith(
-      select,
-      "/fixture/candidate",
-      { canonicalPath: "/fixture/candidate", sha256: sha("c") },
-    );
+    expect(s.codex).toHaveBeenCalledExactlyOnceWith(select, {
+      path: "/fixture/x",
+      expected: { canonicalPath: "/fixture/candidate", sha256: sha("c") },
+    });
   });
 });
 
 describe("host.verify-codex", () => {
-  it.each([
-    ["unreadable settings", unavailableSnapshot],
-    ["no selected host", ready({ codex: null })],
-  ] as const)("refuses %s as not configured", async (_name, snapshot) => {
-    const s = scene();
-    s.state.snapshot = snapshot;
-    expect(await s.run({ kind: "host.verify-codex" })).toMatchObject({
-      error: "CODEX_HOST_NOT_CONFIGURED",
-    });
-    expect(s.verifyCodexExecutable).not.toHaveBeenCalled();
-  });
-
-  it("re-verifies the saved executable path", async () => {
-    const s = scene();
-    expect(await s.run({ kind: "host.verify-codex" })).toMatchObject({
-      ok: true,
-    });
-    expect(s.verifyCodexExecutable).toHaveBeenCalledExactlyOnceWith(
-      { kind: "host.verify-codex" },
-      "/fixture/codex",
-    );
+  // Which one that is, and whether there is one, Go says.
+  it("names no file, whatever the window shows", async () => {
+    for (const snapshot of [unavailableSnapshot, ready({ codex: null })]) {
+      const s = scene();
+      s.state.snapshot = snapshot;
+      const refused = { ok: false, error: "CODEX_HOST_NOT_CONFIGURED" };
+      s.codex.mockResolvedValue(refused as never);
+      expect(await s.run({ kind: "host.verify-codex" })).toBe(refused);
+      expect(s.codex).toHaveBeenCalledExactlyOnceWith(
+        { kind: "host.verify-codex" },
+        {},
+      );
+    }
   });
 
   it.each(["host.select-codex", "host.verify-codex", "host.remove-codex"])(
@@ -348,7 +328,7 @@ describe("host.verify-codex", () => {
         error: "CONNECTOR_STOP_REQUIRED",
       });
       expect(s.selectedCodexExecutable).not.toHaveBeenCalled();
-      expect(s.verifyCodexExecutable).not.toHaveBeenCalled();
+      expect(s.codex).not.toHaveBeenCalled();
       expect(s.configuration.clearCodexHost).not.toHaveBeenCalled();
     },
   );

@@ -17,17 +17,6 @@ export type HostConfigurationCommand = Extract<
   { kind: `host.${string}` }
 >;
 
-/** The commands that record a Codex host as it was just measured. */
-export type CodexHostCommand = Extract<
-  HostConfigurationCommand,
-  {
-    kind:
-      | "host.select-codex"
-      | "host.select-discovered-codex"
-      | "host.verify-codex";
-  }
->;
-
 // Main owns the mutable state and the helper definitions. Everything here is a
 // late getter or callback, bound to its real receiver at call time; the module
 // copies no state and constructs no owner of its own.
@@ -42,11 +31,6 @@ export type ConfigurationHostPorts = Readonly<{
   ) => ProductConfigurationResult;
   selectedCodexExecutable: () => Promise<string | "cancelled" | "invalid">;
   e2eCodexExecutable: () => string | "invalid" | undefined;
-  verifyCodexExecutable: (
-    command: CodexHostCommand,
-    executablePath: string,
-    expectedDiscovery?: Readonly<{ canonicalPath: string; sha256: string }>,
-  ) => Promise<ProductConfigurationResult>;
   reverifyDiscoveredCandidate: (
     kind: "codex" | "tunnel-client",
     requestedPath: string,
@@ -64,14 +48,13 @@ export function createConfigurationHost(ports: ConfigurationHostPorts) {
     configurationFailure,
     selectedCodexExecutable,
     e2eCodexExecutable,
-    verifyCodexExecutable,
     reverifyDiscoveredCandidate,
     discoverExecutables,
   } = ports;
 
   // Go refuses a host that would change under a running connector,
-  // as it is written. Asked here first, so that no picker or probe is opened for
-  // a command that would be refused.
+  // as it is written. Asked here first, so that no picker is opened for a command
+  // that would be refused.
   function hostRefusal(): ProductConfigurationResult | null {
     return connectorRunning()
       ? configurationFailure("CONNECTOR_STOP_REQUIRED")
@@ -93,7 +76,7 @@ export function createConfigurationHost(ports: ConfigurationHostPorts) {
         if (selected === "invalid") {
           return configurationFailure("CODEX_HOST_SELECTION_INVALID");
         }
-        return verifyCodexExecutable(command, selected);
+        return authorityCommands.codex(command, { path: selected });
       }
       case "host.discover-codex": {
         try {
@@ -142,25 +125,18 @@ export function createConfigurationHost(ports: ConfigurationHostPorts) {
         if (!candidate.sha256) {
           return configurationFailure("CODEX_HOST_DISCOVERY_CANDIDATE_STALE");
         }
-        return verifyCodexExecutable(command, candidate.path, {
-          canonicalPath: candidate.path,
-          sha256: candidate.sha256,
+        return authorityCommands.codex(command, {
+          path: command.path,
+          expected: {
+            canonicalPath: candidate.path,
+            sha256: candidate.sha256,
+          },
         });
       }
       case "host.verify-codex": {
         const refused = hostRefusal();
         if (refused) return refused;
-        const snapshot = configuration()!.snapshot();
-        if (
-          snapshot.status !== "ready" ||
-          !snapshot.settings.nativeHosts.codex
-        ) {
-          return configurationFailure("CODEX_HOST_NOT_CONFIGURED");
-        }
-        return verifyCodexExecutable(
-          command,
-          snapshot.settings.nativeHosts.codex.executablePath,
-        );
+        return authorityCommands.codex(command, {});
       }
       case "host.clear-codex-tasks":
         if (desktopAdmission.occupied("codex-host-task")) {

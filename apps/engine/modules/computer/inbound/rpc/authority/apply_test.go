@@ -5,6 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
 func TestAChangeAnswersWhatItsOwnerSaid(t *testing.T) {
@@ -22,6 +23,12 @@ func TestAChangeAnswersWhatItsOwnerSaid(t *testing.T) {
 		"stopped": {service.ApplyResult{Status: service.Refused, Code: "SETTINGS_INPUT_INVALID", ConnectorStopped: true,
 			Verified: &capability.AuthorityVerified{WritableByOthers: true}},
 			`{"status":"refused","code":"SETTINGS_INPUT_INVALID","stopped":true,"recorded":false,` + shownState + `,"writableByOthers":true}`},
+		"checked": {service.ApplyResult{Status: service.Done, Found: &settings.Checked{Codex: settings.Codex{ExecutablePath: "/secret", ExecutableSHA256: "x"},
+			Version: "1.2.3", Protocol: "p", SchemaSHA256: "s", Capabilities: settings.Capabilities{DynamicTools: true, Compaction: true}}},
+			`{"status":"done","stopped":false,"recorded":false,` + shownState + `,"codex":{"evidence":{"version":"1.2.3","protocol":"p","executableSha256":"x",` +
+				`"schemaSha256":"s","capabilities":{"dynamicTools":true,"correlatedToolCalls":false,"descendantObservation":false,"collabObservation":false,"compaction":true}}}}`},
+		"failed": {service.ApplyResult{Status: service.Done, Failed: settings.CodexUnsafe},
+			`{"status":"done","stopped":false,"recorded":false,` + shownState + `,"codex":{"code":"CODEX_HOST_EXECUTABLE_UNSAFE"}}`},
 	} {
 		r.change = row.result
 		answers(t, call(t, t.Context(), methods, changeName, operation, renaming), row.want)

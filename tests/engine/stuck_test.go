@@ -219,7 +219,7 @@ func TestAFailedCheckOfAnotherCodexPassesAnUnfinishedStop(t *testing.T) {
 	client := fx.standIn(t)
 	e := fx.start(t)
 	e.approve(fx.workspace, "write")
-	e.authority("codex", codexChoice())
+	e.authority("codex", fx.codexChoice(t))
 	e.push(client, false)
 	e.choose(client)
 	e.connects("connect")
@@ -230,15 +230,16 @@ func TestAFailedCheckOfAnotherCodexPassesAnUnfinishedStop(t *testing.T) {
 	if made.Status != "unknown" || left == "" {
 		t.Fatalf("the change that left the Stop: %s %s", made.Status, value(made.Code))
 	}
-	failed := func(operation, path string) wire.ComputerAuthorityChanged {
-		return e.changed(e.ok("computer.authority.change", command("host.select-codex", "codexHostFailure",
-			map[string]any{"failure": "unsupported", "selectedPath": path, "canonicalPath": path}), operation))
+	failed := func(operation, name string) wire.ComputerAuthorityChanged {
+		fx.breaksCodex(t, name)
+		return e.changed(e.ok("computer.authority.change", fx.codexAt(t, name), operation))
 	}
 	before := fx.saved(t)
-	if other := failed("other", "/usr/bin/false"); other.Status != "done" || other.Code != nil || other.Stopped || other.Recorded {
+	if other := failed("other", "another"); other.Status != "done" || other.Code != nil || other.Codex == nil || value(other.Codex.Code) != "CODEX_HOST_PROBE_FAILED" ||
+		other.Stopped || other.Recorded {
 		t.Errorf("a check of another file: %+v", other)
 	}
-	if chosen := failed("chosen", "/usr/bin/true"); chosen.Status == "done" || value(chosen.Code) == "" {
+	if chosen := failed("chosen", "chosen"); chosen.Status == "done" || value(chosen.Code) == "" {
 		t.Errorf("a check of the saved file: %s %s", chosen.Status, value(chosen.Code))
 	}
 	if !bytes.Equal(before, fx.saved(t)) || fx.unfinished(t) != left {
