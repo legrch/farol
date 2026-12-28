@@ -52,9 +52,9 @@ func selection(prepared Prepared, workspace ObservationWorkspace, err error) Sel
 func TestStartAdmitsOnceAndFinishesBeforeStartFailures(t *testing.T) {
 	ctx := context.Background()
 	h := newConnectorHarness(t)
-	cmd := StartCommand{Slot: h.slot, OperationID: "operation", CallID: "call", Select: selection(nil, nil, &Failure{Code: "PROCESS_PREPARATION_WORKSPACE_STALE"})}
+	cmd := StartCommand{OperationID: "operation", CallID: "call", Select: selection(nil, nil, &Failure{Code: "PROCESS_PREPARATION_WORKSPACE_STALE"})}
 	h.d.Journal = &journalDouble{reservation: h.owned.r}
-	c := NewConnector(h.d)
+	c := For(NewConnector(h.d), h.slot, nil)
 	if _, err := c.Start(ctx, cmd); failureOf(t, err).Code != "PROCESS_PREPARATION_WORKSPACE_STALE" {
 		t.Fatal("refused preparation lost its code")
 	}
@@ -95,8 +95,7 @@ func TestStartAdmissionOrder(t *testing.T) {
 		h.d.Journal = &journalDouble{reservation: h.owned.r}
 		cmd := StartCommand{OperationID: "operation", CallID: "call", Select: selection(nil, nil, nil)}
 		tc.edit(h, &cmd)
-		cmd.Slot = h.slot
-		_, err := NewConnector(h.d).Start(ctx, cmd)
+		_, err := For(NewConnector(h.d), h.slot, nil).Start(ctx, cmd)
 		if tc.code != "" && failureOf(t, err).Code != tc.code || err == nil || (len(h.l.claims) == 1) != tc.claimed {
 			t.Fatal(name, err, h.l.claims)
 		}
@@ -110,7 +109,7 @@ func TestStartRefusesWhenTheLedgerFreezesDuringSelection(t *testing.T) {
 		h.l.With(func(held repo.LedgerHeld[*Attempt]) { held.State().Reserved = true })
 		return h.owned.launch, workspaceFixture(h.owned.s, h.owned.lease.execution), nil
 	}
-	_, err := NewConnector(h.d).Start(context.Background(), StartCommand{Slot: h.slot, OperationID: "operation", CallID: "call", Select: frozen})
+	_, err := For(NewConnector(h.d), h.slot, nil).Start(context.Background(), StartCommand{OperationID: "operation", CallID: "call", Select: frozen})
 	if failureOf(t, err).Code != "PROCESS_UNAVAILABLE" || h.l.records["operation"].attempt.service == nil || !h.l.records["operation"].settled {
 		t.Fatal("start entered after a visible freeze", err)
 	}
@@ -122,20 +121,20 @@ func TestStartRefusesWhenTheLedgerFreezesDuringSelection(t *testing.T) {
 func TestShellChecksItsInputBeforeTheSlot(t *testing.T) {
 	h := newConnectorHarness(t)
 	confirmed := 0
-	cmd := ShellCommand{Slot: h.slot, OperationID: "operation", CallID: "call", Input: process.ShellInput{WorkspaceID: "code", RelativeCwd: "../x"},
-		Select: func(context.Context, Execution, process.ShellInput) (Prepared, ObservationWorkspace, error) {
-			return nil, nil, nil
-		},
+	cmd := ShellCommand{OperationID: "operation", CallID: "call", Input: process.ShellInput{WorkspaceID: "code", RelativeCwd: "../x"},
 		Confirm: func(context.Context) error { confirmed++; return nil }}
-	if _, err := h.c.Shell(context.Background(), cmd); failureOf(t, err).Code != "PROCESS_INPUT_INVALID" || confirmed != 0 {
+	on := For(h.c, h.slot, func(context.Context, Execution, process.ShellInput) (Prepared, ObservationWorkspace, error) {
+		return nil, nil, nil
+	})
+	if _, err := on.Shell(context.Background(), cmd); failureOf(t, err).Code != "PROCESS_INPUT_INVALID" || confirmed != 0 {
 		t.Fatal("escaping cwd")
 	}
 	cmd.Input.RelativeCwd, cmd.Run = ".", &Run{Workspace: "other"}
-	if _, err := h.c.Shell(context.Background(), cmd); failureOf(t, err).Code != "PROCESS_INPUT_INVALID" || confirmed != 0 {
+	if _, err := on.Shell(context.Background(), cmd); failureOf(t, err).Code != "PROCESS_INPUT_INVALID" || confirmed != 0 {
 		t.Fatal("run outside its workspace")
 	}
 	cmd.Run, cmd.Confirm = nil, func(context.Context) error { return errors.New("crossed") }
-	if _, err := h.c.Shell(context.Background(), cmd); err == nil || err.Error() != "crossed" {
+	if _, err := on.Shell(context.Background(), cmd); err == nil || err.Error() != "crossed" {
 		t.Fatal("slot confirmation error was not kept", err)
 	}
 }
@@ -143,12 +142,21 @@ func TestShellChecksItsInputBeforeTheSlot(t *testing.T) {
 func TestShellRefusesASealOutsideItsInput(t *testing.T) {
 	h := newConnectorHarness(t)
 	h.d.Journal = &journalDouble{reservation: h.owned.r}
-	cmd := ShellCommand{Slot: h.slot, OperationID: "operation", CallID: "call", Input: process.ShellInput{WorkspaceID: "code", RelativeCwd: "sub"},
-		Select: func(context.Context, Execution, process.ShellInput) (Prepared, ObservationWorkspace, error) {
-			return h.owned.launch, workspaceFixture(h.owned.s, h.owned.lease.execution), nil
-		},
+	cmd := ShellCommand{OperationID: "operation", CallID: "call", Input: process.ShellInput{WorkspaceID: "code", RelativeCwd: "sub"},
 		Confirm: func(context.Context) error { return nil }}
-	if _, err := NewConnector(h.d).Shell(context.Background(), cmd); failureOf(t, err).Code != "PROCESS_PREPARATION_SCOPE_REFUSED" {
+	on := For(NewConnector(h.d), h.slot, func(context.Context, Execution, process.ShellInput) (Prepared, ObservationWorkspace, error) {
+		return h.owned.launch, workspaceFixture(h.owned.s, h.owned.lease.execution), nil
+	})
+	if _, err := on.Shell(context.Background(), cmd); failureOf(t, err).Code != "PROCESS_PREPARATION_SCOPE_REFUSED" {
 		t.Fatal("a seal outside the requested cwd was accepted", err)
+	}
+}
+
+func TestShellWithoutASelectionReachesNothing(t *testing.T) {
+	h := newConnectorHarness(t)
+	cmd := ShellCommand{OperationID: "operation", CallID: "call", Input: process.ShellInput{WorkspaceID: "code", RelativeCwd: "."},
+		Confirm: func(context.Context) error { t.Fatal("the slot was asked"); return nil }}
+	if _, err := For(h.c, h.slot, nil).Shell(context.Background(), cmd); failureOf(t, err).Code != "PROCESS_INPUT_INVALID" || len(h.l.claims) != 0 {
+		t.Fatal("a shell ran without a selection", err)
 	}
 }

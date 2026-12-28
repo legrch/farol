@@ -133,7 +133,7 @@ func newMutationHarness(t *testing.T) *mutationHarness {
 }
 
 func (h *mutationHarness) command(id string) MutateCommand {
-	return MutateCommand{Slot: h.slot, OperationID: id, CallID: "call", Request: ConnectorCommand{WorkspaceID: "work", Operation: Write{RelativePath: "note.md", Content: "new"}}}
+	return MutateCommand{OperationID: id, CallID: "call", Request: ConnectorCommand{WorkspaceID: "work", Operation: Write{RelativePath: "note.md", Content: "new"}}}
 }
 
 func boundaryCode(t *testing.T, err error, code string) {
@@ -147,7 +147,7 @@ func boundaryCode(t *testing.T, err error, code string) {
 
 func TestMutateRunsOnceAndKeepsItsEngine(t *testing.T) {
 	h := newMutationHarness(t)
-	out, err := h.c.Mutate(context.Background(), h.command("op"))
+	out, err := For(h.c, h.slot).Mutate(context.Background(), h.command("op"))
 	if err != nil || out.Response == nil || out.Response.OperationID != "op" || len(h.l.claims) != 1 {
 		t.Fatal("mutation", out, err)
 	}
@@ -155,7 +155,7 @@ func TestMutateRunsOnceAndKeepsItsEngine(t *testing.T) {
 	if r.pending || r.attempt.Service() == nil || r.attempt.Workspace() != "work" || r.attempt.Path() != "note.md" || r.attempt.Generation() != 7 || r.settled != settled(out.Response, nil) {
 		t.Fatal("finished attempt lost its engine or target")
 	}
-	if _, err := h.c.Mutate(context.Background(), h.command("op")); len(h.l.claims) != 1 {
+	if _, err := For(h.c, h.slot).Mutate(context.Background(), h.command("op")); len(h.l.claims) != 1 {
 		t.Fatal("a consumed operation was admitted again", err)
 	} else {
 		boundaryCode(t, err, "WORKSPACE_MUTATION_OUTCOME_UNKNOWN")
@@ -166,21 +166,21 @@ func TestMutateRefusalsBeforeTheEngine(t *testing.T) {
 	ctx := context.Background()
 	h := newMutationHarness(t)
 	bad := h.command("bad id")
-	_, err := h.c.Mutate(ctx, bad)
+	_, err := For(h.c, h.slot).Mutate(ctx, bad)
 	boundaryCode(t, err, "COMPUTER_INVALID_REQUEST")
 	run := h.command("run")
 	run.Run = &Run{Workspace: "work", OperationID: "run"}
-	_, err = h.c.Mutate(ctx, run)
+	_, err = For(h.c, h.slot).Mutate(ctx, run)
 	boundaryCode(t, err, "COMPUTER_INVALID_REQUEST")
 	h.l.scratch = true
-	_, err = h.c.Mutate(ctx, h.command("staged"))
+	_, err = For(h.c, h.slot).Mutate(ctx, h.command("staged"))
 	boundaryCode(t, err, "COMPUTER_MUTATION_IN_PROGRESS")
 	h.l.scratch, h.l.state.Draining = false, true
-	if _, err := h.c.Mutate(ctx, h.command("draining")); err != nil {
+	if _, err := For(h.c, h.slot).Mutate(ctx, h.command("draining")); err != nil {
 		t.Fatal("a draining ledger refused a connector mutation", err)
 	}
 	h.l.state.Frozen = true
-	_, err = h.c.Mutate(ctx, h.command("frozen"))
+	_, err = For(h.c, h.slot).Mutate(ctx, h.command("frozen"))
 	boundaryCode(t, err, "WORKSPACE_MUTATION_OUTCOME_UNKNOWN")
 	if len(h.l.claims) != 1 {
 		t.Fatal("a refusal claimed", h.l.claims)
@@ -191,7 +191,7 @@ func TestMutateFinishesSettledBeforeTheEngine(t *testing.T) {
 	h := newMutationHarness(t)
 	denied := authority.Fail("AUTHORITY_EXPIRED", "task-grant")
 	h.slot.denied = denied
-	if _, err := h.c.Mutate(context.Background(), h.command("op")); err != denied {
+	if _, err := For(h.c, h.slot).Mutate(context.Background(), h.command("op")); err != denied {
 		t.Fatal("admission error was not kept", err)
 	}
 	if r := h.l.records["op"]; r.pending || !r.settled || r.failure != denied || r.attempt.Service() != nil {
@@ -199,7 +199,7 @@ func TestMutateFinishesSettledBeforeTheEngine(t *testing.T) {
 	}
 	h.l.claim = errors.New("claimed")
 	h.slot.denied = nil
-	if _, err := h.c.Mutate(context.Background(), h.command("claimed")); err != h.l.claim || !h.l.records["claimed"].settled {
+	if _, err := For(h.c, h.slot).Mutate(context.Background(), h.command("claimed")); err != h.l.claim || !h.l.records["claimed"].settled {
 		t.Fatal("claim refusal", err)
 	}
 }
@@ -242,7 +242,7 @@ func TestMutateRequestLimit(t *testing.T) {
 		c := NewConnector(h.d)
 		// The route denies after admission, so no engine runs.
 		h.slot.denied = errors.New("route")
-		_, err := c.Mutate(context.Background(), h.command(tc.name))
+		_, err := For(c, h.slot).Mutate(context.Background(), h.command(tc.name))
 		if tc.refused {
 			boundaryCode(t, err, "COMPUTER_INVALID_REQUEST")
 			if len(h.l.claims) != 0 {

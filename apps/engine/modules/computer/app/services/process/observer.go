@@ -5,7 +5,6 @@ import (
 	"strconv"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
@@ -26,32 +25,32 @@ func (l *ReadLease) ConnectorScope() ConnectorReadScope { return l.scope }
 
 var _ ConnectorObservationAuthority = (*ReadLease)(nil)
 
-// LeaseQuery admits one READ lease on the live slot.
-type LeaseQuery struct{ Slot capability.Slot }
+// LeaseQuery admits one READ lease on the slot.
+type LeaseQuery struct{}
 
 // LeaseResult is the admitted READ lease.
 type LeaseResult struct{ Lease *ReadLease }
 
 // Lease admits one READ lease on the slot's route.
-func (c *Connector) Lease(ctx context.Context, query LeaseQuery) (*LeaseResult, error) {
-	if !c.slot(query.Slot) || ctx == nil || ctx.Err() != nil {
+func (on Slotted) Lease(ctx context.Context, _ LeaseQuery) (*LeaseResult, error) {
+	c := on.c
+	if !c.slot(on.slot) || ctx == nil || ctx.Err() != nil {
 		return nil, refuse("PROCESS_UNAVAILABLE")
 	}
-	generation, err := strconv.ParseUint(query.Slot.Publication().Generation, 10, 64)
+	generation, err := strconv.ParseUint(on.slot.Publication().Generation, 10, 64)
 	if err != nil || generation > 9007199254740991 {
 		return nil, refuse("PROCESS_INPUT_INVALID")
 	}
-	lease, err := query.Slot.Admit(ctx, authority.Read)
+	lease, err := on.slot.Admit(ctx, authority.Read)
 	if err != nil {
 		return nil, err
 	}
 	return &LeaseResult{Lease: &ReadLease{Execution: lease, scope: ConnectorReadScope{
-		Host: query.Slot.Host(), OwnerID: c.d.OwnerID, ComputerID: c.d.ComputerID, ComputerGeneration: generation}}}, nil
+		Host: on.slot.Host(), OwnerID: c.d.OwnerID, ComputerID: c.d.ComputerID, ComputerGeneration: generation}}}, nil
 }
 
 // ReadQuery reads one connector process's output window.
 type ReadQuery struct {
-	Slot        capability.Slot
 	OperationID string
 	Request     OutputCommand
 }
@@ -69,11 +68,12 @@ func (r *ReadResult) Window() *OutputResult {
 
 // Read observes the original attempt through a fresh READ lease, or the
 // stored original result when this root holds no record of the operation.
-func (c *Connector) Read(ctx context.Context, query ReadQuery) (*ReadResult, error) {
+func (on Slotted) Read(ctx context.Context, query ReadQuery) (*ReadResult, error) {
+	c := on.c
 	if !c.valid(query.OperationID) {
 		return nil, refuse("PROCESS_INPUT_INVALID")
 	}
-	leased, err := c.Lease(ctx, LeaseQuery{Slot: query.Slot})
+	leased, err := on.Lease(ctx, LeaseQuery{})
 	if err != nil {
 		return nil, err
 	}

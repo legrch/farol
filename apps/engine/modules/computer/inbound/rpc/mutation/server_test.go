@@ -179,3 +179,17 @@ func TestAStaleSlotRunsNothingAndAnUnownedRootRefuses(t *testing.T) {
 		}
 	}
 }
+
+// Nothing is bound while the socket is made: each request takes the owner the
+// root has then.
+func TestEveryRequestBindsTheCurrentOwner(t *testing.T) {
+	r, name := route(t), "computer.workspace.mutation.read"
+	if r.built != 0 {
+		t.Fatal("an owner was bound before a request")
+	}
+	for request := 1; request <= 2; request++ {
+		if _, err := r.call(t, t.Context(), name, operationOf(name), encoded(t, bodies()[name])); err != nil || r.built != request {
+			t.Fatal(request, r.built, err)
+		}
+	}
+}

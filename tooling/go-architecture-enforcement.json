@@ -805,47 +805,12 @@
     {
       "code": "GO_PORT_VALUE",
       "file": "apps/engine/modules/computer/app/services/mutation/mutate.go",
-      "detail": "MutateCommand publishes capability.Slot: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/mutation/mutate.go",
       "detail": "MutateCommand publishes store.MutableWorkspace: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/mutation/observation.go",
-      "detail": "ObservationQuery publishes capability.Slot: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/mutation/observe.go",
-      "detail": "ObserveQuery publishes capability.Slot: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/process/control.go",
-      "detail": "CancelCommand publishes capability.Slot: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/process/launch.go",
-      "detail": "ShellCommand publishes capability.ShellSelection: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/process/launch.go",
-      "detail": "ShellCommand publishes capability.Slot: keep facts in domain and live objects in the constructor"
     },
     {
       "code": "GO_PORT_VALUE",
       "file": "apps/engine/modules/computer/app/services/process/launch.go",
       "detail": "StartCommand publishes capability.Execution: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/process/launch.go",
-      "detail": "StartCommand publishes capability.Slot: keep facts in domain and live objects in the constructor"
     },
     {
       "code": "GO_PORT_VALUE",
@@ -875,11 +840,6 @@
     {
       "code": "GO_PORT_VALUE",
       "file": "apps/engine/modules/computer/app/services/process/observer.go",
-      "detail": "LeaseQuery publishes capability.Slot: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/process/observer.go",
       "detail": "LeaseResult publishes capability.Execution: keep facts in domain and live objects in the constructor"
     },
     {
@@ -891,11 +851,6 @@
       "code": "GO_PORT_VALUE",
       "file": "apps/engine/modules/computer/app/services/process/observer.go",
       "detail": "ObserverQuery publishes repo.AccessRepository: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/process/observer.go",
-      "detail": "ReadQuery publishes capability.Slot: keep facts in domain and live objects in the constructor"
     },
     {
       "code": "GO_PORT_VALUE",

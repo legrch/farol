@@ -63,7 +63,7 @@ func (s *computerConnector) startProcessWithAudit(ctx context.Context, slot *con
 			return prepared, workspace, processct.ServiceFailure(err)
 		}
 	}
-	return processct.ConnectorStart(s.Commands().Connector().Start(ctx, processsvc.StartCommand{Slot: s.SlotPort(slot), OperationID: operation, CallID: call, Select: selected, Audit: command}))
+	return processct.ConnectorStart(processsvc.For(s.Commands().Connector(), s.SlotPort(slot), nil).Start(ctx, processsvc.StartCommand{OperationID: operation, CallID: call, Select: selected, Audit: command}))
 }
 
 func (s *computerConnector) auditCommandProjection(ctx context.Context, value string) processsvc.AuditCommand {
@@ -82,7 +82,7 @@ func (s *computerConnector) processTerminalAuditDetails(ctx context.Context, ope
 }
 
 func (s *computerConnector) processObservation(ctx context.Context, slot *connectorrpc.Slot) (*connectorProcessObservation, error) {
-	out, err := s.Commands().Connector().Lease(ctx, processsvc.LeaseQuery{Slot: s.SlotPort(slot)})
+	out, err := processsvc.For(s.Commands().Connector(), s.SlotPort(slot), nil).Lease(ctx, processsvc.LeaseQuery{})
 	if err != nil {
 		return nil, processct.ConnectorFailure(err)
 	}
@@ -781,11 +781,11 @@ func TestConnectorFamilyClaimsOnceOutsideTheLedgerGate(t *testing.T) {
 // operation through the process service, as the self-test shell check
 // wires them.
 func (s *computerConnector) observeProcess(ctx context.Context, slot *connectorrpc.Slot, operation string, request processct.ReadRequest) (*processct.ReadResponse, error) {
-	return processct.ConnectorRead(s.Commands().Connector().Read(ctx, processsvc.ReadQuery{Slot: s.SlotPort(slot), OperationID: operation, Request: processsvc.OutputCommand(request)}))
+	return processct.ConnectorRead(processsvc.For(s.Commands().Connector(), s.SlotPort(slot), nil).Read(ctx, processsvc.ReadQuery{OperationID: operation, Request: processsvc.OutputCommand(request)}))
 }
 
 func (s *computerConnector) cancelProcess(ctx context.Context, slot *connectorrpc.Slot, cancelOperation, operation, handle string) (*processct.CancelResponse, error) {
-	return processct.ConnectorCancel(s.Commands().Connector().Cancel(ctx, processsvc.CancelCommand{Slot: s.SlotPort(slot), CancelOperationID: cancelOperation, OperationID: operation, Handle: handle}))
+	return processct.ConnectorCancel(processsvc.For(s.Commands().Connector(), s.SlotPort(slot), nil).Cancel(ctx, processsvc.CancelCommand{CancelOperationID: cancelOperation, OperationID: operation, Handle: handle}))
 }
 
 // connectorShellRequest is the shell input the composed tests select with.

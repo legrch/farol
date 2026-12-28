@@ -3,15 +3,13 @@ package mutation
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
-// ObserveQuery reads one connector mutation's result through the live slot.
+// ObserveQuery reads one connector mutation's result.
 type ObserveQuery struct {
-	Slot        capability.Slot
 	OperationID string
 	Request     ConnectorObservation
 }
@@ -33,12 +31,13 @@ func (r *ObserveResult) Answer() (result *ConnectorResult, present bool) {
 // outside all gates, so it is reconciled under that authority before
 // disclosure. At most one cold read and one retained observation occur; no
 // lease is renewed.
-func (c *Connector) Observe(ctx context.Context, query ObserveQuery) (*ObserveResult, error) {
+func (on Slotted) Observe(ctx context.Context, query ObserveQuery) (*ObserveResult, error) {
+	c := on.c
 	request, operation := query.Request, query.OperationID
 	if !c.ready() || ctx == nil || ctx.Err() != nil || !c.d.Valid(operation) || !c.d.Valid(request.WorkspaceID) || !state.RelativePath(request.RelativePath) {
 		return nil, invalidRequest()
 	}
-	observed, err := c.Observation(ctx, ObservationQuery{Slot: query.Slot})
+	observed, err := on.Observation(ctx, ObservationQuery{})
 	if err != nil {
 		return nil, err
 	}

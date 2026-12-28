@@ -130,7 +130,7 @@ var _ capability.SelfTestFiles = SelfTestSlot{}
 // Mutate makes one write or edit: a write carries no expected digest, an edit
 // exactly one text edit.
 func (s SelfTestSlot) Mutate(ctx context.Context, operation, call string, r selftest.FileInput, run capability.SelfTestRun) (*selftest.Outcome, error) {
-	return fileAnswer(s.Connector().Mutate(ctx, MutateCommand{Slot: s.Slot, OperationID: operation, CallID: call,
+	return fileAnswer(For(s.Connector(), s.Slot).Mutate(ctx, MutateCommand{OperationID: operation, CallID: call,
 		Request: ConnectorCommand{WorkspaceID: r.WorkspaceID, Operation: fileOperation(r)},
 		Run:     &Run{Workspace: run.Workspace, OperationID: run.OperationID, Owner: run.Owner, Native: run.Native, Generation: run.Generation, Bound: run.Bound, Owns: run.Owns}}))
 }
@@ -144,13 +144,13 @@ func fileOperation(r selftest.FileInput) Operation {
 
 // Observe reads operation's durable outcome for path.
 func (s SelfTestSlot) Observe(ctx context.Context, operation, workspace, path string) (*selftest.Outcome, error) {
-	return fileAnswer(s.Connector().Observe(ctx, ObserveQuery{Slot: s.Slot, OperationID: operation,
+	return fileAnswer(For(s.Connector(), s.Slot).Observe(ctx, ObserveQuery{OperationID: operation,
 		Request: ConnectorObservation{WorkspaceID: workspace, RelativePath: path}}))
 }
 
 // Disclosure admits one read lease on the slot.
 func (s SelfTestSlot) Disclosure(ctx context.Context) (capability.CurrentMutationObservation, error) {
-	out, err := s.Connector().Observation(ctx, ObservationQuery{Slot: s.Slot})
+	out, err := For(s.Connector(), s.Slot).Observation(ctx, ObservationQuery{})
 	if err != nil {
 		return nil, err
 	}

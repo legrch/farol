@@ -16,8 +16,8 @@ import (
 
 // The connector mutation operations: Mutate and Observe of the workspace
 // write, edit and remove a live connector runs. Connector is their root
-// type; the per-attempt engine is ConnectorService, which every attempt
-// owns one of once it was constructed. Connector holds no state of its own:
+// type, and the operations run on a Slotted of it. The per-attempt engine is
+// ConnectorService, which every attempt owns one of once it was constructed. Connector holds no state of its own:
 // every attempt lives on the shared operation ledger, reached through
 // repo.Ledger, and composition may build a Connector per call.
 
@@ -122,10 +122,19 @@ func bounded(code, source string) error { return &Boundary{Err: authority.Fail(c
 func invalidRequest() error             { return bounded("COMPUTER_INVALID_REQUEST", "contract") }
 func outcomeUnknown() error             { return bounded("WORKSPACE_MUTATION_OUTCOME_UNKNOWN", "operation-store") }
 
-// MutateCommand runs one connector mutation on the live slot. Requests
-// cannot inject a lease, owner, journal or native workspace.
+// Slotted is the operations on one live slot. It is made for one request and
+// never stored: the slot is what composition serves, never what a caller names.
+type Slotted struct {
+	c    *Connector
+	slot capability.Slot
+}
+
+// For binds the slot the operations of one request run on.
+func For(c *Connector, slot capability.Slot) Slotted { return Slotted{c: c, slot: slot} }
+
+// MutateCommand runs one connector mutation. Requests cannot inject a slot,
+// lease, owner, journal or native workspace.
 type MutateCommand struct {
-	Slot                capability.Slot
 	OperationID, CallID string
 	Request             ConnectorCommand
 	Run                 *Run
@@ -146,8 +155,9 @@ func (r *MutateResult) Answer() (result *ConnectorResult, present bool) {
 // operation ledger and the mutation engine for ONE attempt. The ledger
 // admits it and the root's claim set claims its ID; any later error keeps
 // that attempt consumed.
-func (c *Connector) Mutate(ctx context.Context, cmd MutateCommand) (*MutateResult, error) {
-	if !c.ready() || cmd.Slot == nil || !cmd.Slot.Ready() || ctx == nil || ctx.Err() != nil || !c.d.Valid(cmd.OperationID) || !c.d.Valid(cmd.CallID) {
+func (on Slotted) Mutate(ctx context.Context, cmd MutateCommand) (*MutateResult, error) {
+	c := on.c
+	if !c.ready() || on.slot == nil || !on.slot.Ready() || ctx == nil || ctx.Err() != nil || !c.d.Valid(cmd.OperationID) || !c.d.Valid(cmd.CallID) {
 		return nil, invalidRequest()
 	}
 	request := cmd.Request
@@ -170,11 +180,11 @@ func (c *Connector) Mutate(ctx context.Context, cmd MutateCommand) (*MutateResul
 		}
 		native = run.Native
 	}
-	generation, err := strconv.ParseUint(cmd.Slot.Publication().Generation, 10, 64)
+	generation, err := strconv.ParseUint(on.slot.Publication().Generation, 10, 64)
 	if err != nil || generation > state.MaxSafeInteger {
 		return nil, invalidRequest()
 	}
-	callGeneration, err := strconv.ParseUint(cmd.Slot.Execution().Generation, 10, 64)
+	callGeneration, err := strconv.ParseUint(on.slot.Execution().Generation, 10, 64)
 	if err != nil || callGeneration > state.MaxSafeInteger {
 		return nil, invalidRequest()
 	}
@@ -209,12 +219,12 @@ func (c *Connector) Mutate(ctx context.Context, cmd MutateCommand) (*MutateResul
 		finish(nil, err, true)
 		return nil, err
 	}
-	lease, err := cmd.Slot.Admit(ctx, authority.Write)
+	lease, err := on.slot.Admit(ctx, authority.Write)
 	if err != nil {
 		finish(nil, err, true)
 		return nil, err
 	}
-	b, h := lease.Binding(), cmd.Slot.Host()
+	b, h := lease.Binding(), on.slot.Host()
 	selected := ConnectorSelection{ConnectorOwner: ConnectorOwner{OperationID: operation, OwnerID: c.d.OwnerID, ProfileID: c.d.ProfileID, ComputerID: c.d.ComputerID},
 		ComputerGeneration: generation, Origin: state.ConnectorOrigin{BuildID: h.BuildID, BackendGeneration: h.BackendGeneration, RuntimeID: h.RuntimeID, ConnectorGeneration: h.ConnectorGeneration,
 			SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, CallID: cmd.CallID, Generation: callGeneration, Operation: kind}}

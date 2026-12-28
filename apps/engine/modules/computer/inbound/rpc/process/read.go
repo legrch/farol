@@ -24,7 +24,7 @@ func (s *Server) Read(ctx context.Context, in *computerv1.ConnectorProcessRead) 
 	if err := s.check(ctx, execution(in.GetExecution())); err != nil {
 		return nil, err
 	}
-	out, err := processct.ConnectorRead(s.connector().Read(ctx, service.ReadQuery{Slot: s.slot, OperationID: in.GetOperationId(),
+	out, err := processct.ConnectorRead(s.commands().Read(ctx, service.ReadQuery{OperationID: in.GetOperationId(),
 		Request: service.OutputCommand{Handle: in.GetHandle(), StdoutOffset: stdout, StderrOffset: stderr}}))
 	if err != nil {
 		return nil, err

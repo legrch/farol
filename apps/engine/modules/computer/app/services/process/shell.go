@@ -15,7 +15,8 @@ import (
 
 // The connector process operations: Start, Read, Cancel, Audit and Drain of
 // the shell commands a live connector runs. Connector is their root type;
-// the per-operation engine is Service, which every attempt owns one of.
+// the per-operation engine is Service, which every attempt owns one of. The
+// operations on a live slot run on a Slotted of the Connector.
 // Connector holds no state of its own: every attempt lives on the shared
 // operation ledger, reached through repo.Ledger, and composition may build
 // a Connector per call.
@@ -68,6 +69,21 @@ type Connector struct{ d ConnectorDependencies }
 
 // NewConnector returns the operations over d.
 func NewConnector(d ConnectorDependencies) *Connector { return &Connector{d: d} }
+
+// Slotted is the operations on one live slot. It is made for one request and
+// never stored: the slot and the shell are what composition serves, never what a
+// caller names.
+type Slotted struct {
+	c    *Connector
+	slot capability.Slot
+	// selected is the qualified shell producer of Shell, nil for none.
+	selected capability.ShellSelection
+}
+
+// For binds the slot and the shell the operations of one request run on.
+func For(c *Connector, slot capability.Slot, selected capability.ShellSelection) Slotted {
+	return Slotted{c: c, slot: slot, selected: selected}
+}
 
 // Run is the self-test run an operation belongs to; temporary until P10.
 // It never weakens ordinary connector admission or grants process authority.
