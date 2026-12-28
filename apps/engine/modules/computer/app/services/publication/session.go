@@ -50,18 +50,18 @@ func (s Session[A]) WithApproval(ctx context.Context, publication connector.Publ
 // RefreshApproval renews through the attached renewal, or through the owner's
 // own publication when none is attached.
 func (s Session[A]) RefreshApproval(ctx context.Context) error {
-	return s.refresh(ctx, RefreshCommand{Attached: true})
+	return s.refresh(ctx, nil, RefreshCommand{Attached: true})
 }
 
 // RefreshSlotApproval renews through the slot's own renewal.
 func (s Session[A]) RefreshSlotApproval(ctx context.Context, attachment A) error {
-	return s.refresh(ctx, RefreshCommand{Renewal: s.Slot(attachment).Renewal})
+	return s.refresh(ctx, s.Slot(attachment).Renewal, RefreshCommand{})
 }
 
 // AttachRenewal makes the started slot's renewal the root's current one.
 func (s Session[A]) AttachRenewal(attachment A) {
 	held := s.Slot(attachment)
-	_, _ = s.Publications.AttachRenewal(context.Background(), AttachRenewalCommand{Renewal: held.Built, Attached: func() { held.Renewal = held.Built }})
+	_, _ = For(s.Publications, held.Built).AttachRenewal(context.Background(), AttachRenewalCommand{Attached: func() { held.Renewal = held.Built }})
 }
 
 // DetachRenewal forgets the root renewal scope when it is the closing slot's
@@ -76,10 +76,10 @@ func (s Session[A]) DetachRenewal(attachment A) {
 
 // Renew is one proactive renewal attempt, bounded to five seconds.
 func (s Session[A]) Renew(ctx context.Context, attachment A) error {
-	return s.refresh(ctx, RefreshCommand{Renewal: s.Slot(attachment).Renewal, Bound: 5 * time.Second})
+	return s.refresh(ctx, s.Slot(attachment).Renewal, RefreshCommand{Bound: 5 * time.Second})
 }
 
-func (s Session[A]) refresh(ctx context.Context, cmd RefreshCommand) error {
-	_, err := s.Publications.Refresh(ctx, cmd)
+func (s Session[A]) refresh(ctx context.Context, renewal *Renewal, cmd RefreshCommand) error {
+	_, err := For(s.Publications, renewal).Refresh(ctx, cmd)
 	return err
 }
