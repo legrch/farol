@@ -759,6 +759,7 @@ React or remote pages by this checkpoint.
 | `task.create`                | Effect    | Create within the captured owner using the envelope operation ID.                                                  |
 | `task.continue`              | Effect    | Continue the exact completed Codex dispatch supplied in the body; the existing journal CAS binds that parent.      |
 | `task.resume`                | Effect    | Resume the exact terminal Claude dispatch in the same selected provider session, with a newly admitted invocation. |
+| `task.message`               | Effect    | Steer the exact active dispatch supplied in the body, where the selected provider can take a message.              |
 | `task.observe`               | Read      | Explicitly observe the current selected provider invocation and retain its state.                                  |
 | `task.status`, `task.result` | Read      | Read one exact retained dispatch, including historical results; never poll or dispatch a provider.                 |
 | `task.operation.status`      | Read      | Inspect an exact module-owned operation receipt, including retained uncertainty.                                   |
@@ -777,8 +778,9 @@ Service, Owner and concrete Codex client against an in-memory storage boundary
 and strict RPC peer. `tests/unit/task-wire.test.ts` covers the generated
 TypeScript boundary. They qualify source composition only. Native
 process/socket/storage behavior, installed provider support, normal app
-selection and owner journeys still need separate evidence. Active steering,
-cancellation and generic execution are not advertised by this facade.
+selection and owner journeys still need separate evidence. `task.resolve` tells
+whether the selected provider can be steered. Cancellation and generic execution
+have no method here, and no launch serves any of the ten.
 
 The selected Claude Root composition defers its Computer execution lease, process
 Service, published contract, concrete peer and Host until the Task Owner has
