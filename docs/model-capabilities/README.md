@@ -1,5 +1,10 @@
 # Account-scoped model capabilities
 
+> Historical. The catalogue adapter, with its availability projection, estimates and budgets, was imported by no command when it was removed on
+> 2026-12-28; it remains in Git history. The text below describes it as it was.
+> `domain/selection` stays: the Browser model capture resolves and rechecks
+> through it.
+
 Implementation base: `99aca15ffe16b435e59b19c20ff48e06bd56960d`.
 Published code checkpoint: `7212f92adf5fe851438458ed629fbb19fe06b7d8`.
 Equivalent local checkpoint: `245270f6857ea34471521a08fc9968da574f49d5`.

@@ -35,9 +35,9 @@ function focusedEvents(packages = focusedPolicy.packages) {
   ]);
 }
 
-test("focused Go policy matches all twelve audited source files and 74 authored top-level tests", () => {
+test("focused Go policy matches all audited source files and 26 authored top-level tests", () => {
   const root = path.resolve(import.meta.dirname, "../..");
-  assert.equal(focusedPolicy.packages.length, 3);
+  assert.equal(focusedPolicy.packages.length, 2);
   for (const row of focusedPolicy.packages) {
     const declarations = row.files
       .flatMap((file) => {
@@ -50,10 +50,10 @@ test("focused Go policy matches all twelve audited source files and 74 authored 
       .sort();
     assert.deepEqual(declarations, row.topLevelTests);
   }
-  assert.equal(focusedPolicy.packages.flatMap((row) => row.files).length, 12);
+  assert.equal(focusedPolicy.packages.flatMap((row) => row.files).length, 6);
   assert.equal(
     focusedPolicy.packages.flatMap((row) => row.topLevelTests).length,
-    74,
+    26,
   );
 });
 
@@ -61,11 +61,11 @@ test("focused Go accounting requires exact audited package and top-level members
   const names = focusedPolicy.packages.map((row) => row.path);
   const rows = focusedEvents();
   const counts = focusedGoCounts(eventStream(rows), names);
-  assert.equal(counts.total, 74);
-  assert.equal(counts.topLevelTests, 74);
-  assert.equal(counts.packages, 3);
+  assert.equal(counts.total, 26);
+  assert.equal(counts.topLevelTests, 26);
+  assert.equal(counts.packages, 2);
   assert.equal(counts.reportedSuccess, true);
-  assert.equal(counts.caseMembership.length, 74);
+  assert.equal(counts.caseMembership.length, 26);
   for (const required of [[], names.concat(names[0]), ["unqualified/package"]])
     assert.throws(
       () => focusedGoCounts(eventStream(rows), required),
@@ -125,9 +125,9 @@ test("focused Go accounting retains every nested subtest and fails on skips or f
 
 test("focused Go accounting accepts slash-containing labels without inventing intermediate run events", () => {
   const owned = focusedPolicy.packages.find((row) =>
-    row.dir.endsWith("/app/services/inference"),
+    row.dir.endsWith("/domain/selection"),
   );
-  const parent = "TestWithdrawalAroundEachIOPreventsSendOrDisclosure";
+  const parent = "TestRecheckDoesNotRetargetRunningBinding";
   const rows = focusedEvents([owned]);
   const index = rows.findIndex(
     (row) => row.Test === parent && row.Action === "run",

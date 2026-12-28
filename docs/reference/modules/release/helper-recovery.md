@@ -69,8 +69,7 @@ one-shot consumption, cancellation and internal/unknown provenance. A separate
 composition uses the actual Go input decoder and application owner, including
 refused inputs that cannot reach a runtime. These fixtures do not verify native
 trees, mutate an installation or establish Darwin, packaged, clean-Mac or OTA
-acceptance. The existing `domain/recovery.go` startup assessment remains a
-separate observational subset; it is unchanged by this preparation.
+acceptance.
 
 ## Admitted installation policy
 

@@ -70,15 +70,13 @@ type Snapshot struct {
 type ErrorCode string
 
 const (
-	Invalid        ErrorCode = "invalid-catalogue"
-	WrongScope     ErrorCode = "account-or-route-changed"
-	Stale          ErrorCode = "catalogue-expired"
-	Partial        ErrorCode = "catalogue-incomplete"
-	Unavailable    ErrorCode = "model-unavailable"
-	Unsupported    ErrorCode = "requirements-unsupported"
-	Changed        ErrorCode = "binding-changed"
-	BudgetUnknown  ErrorCode = "budget-unknown"
-	BudgetExceeded ErrorCode = "budget-exceeded"
+	Invalid     ErrorCode = "invalid-catalogue"
+	WrongScope  ErrorCode = "account-or-route-changed"
+	Stale       ErrorCode = "catalogue-expired"
+	Partial     ErrorCode = "catalogue-incomplete"
+	Unavailable ErrorCode = "model-unavailable"
+	Unsupported ErrorCode = "requirements-unsupported"
+	Changed     ErrorCode = "binding-changed"
 )
 
 type PolicyError struct {
@@ -160,15 +158,6 @@ func ValidateSnapshot(s Snapshot) error {
 		}
 	}
 	return nil
-}
-
-// CloneSnapshot prevents caller-owned effort slices from sharing mutable state.
-func CloneSnapshot(s Snapshot) Snapshot {
-	s.Entries = append([]Entry(nil), s.Entries...)
-	for i := range s.Entries {
-		s.Entries[i].Efforts = append([]string(nil), s.Entries[i].Efforts...)
-	}
-	return s
 }
 
 func describeRequirements(r Requirements) string {

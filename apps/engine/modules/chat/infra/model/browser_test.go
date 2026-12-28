@@ -258,39 +258,6 @@ func TestModelsCaptureNeverReplacesPrivateAccountGrant(t *testing.T) {
 	}
 }
 
-func TestBrowserModelPinKeepsActualEstimateProvenanceAndUnknownDimensions(t *testing.T) {
-	f := existingOwners(t)
-	captured := prepare(t, f)
-	digest := strings.Repeat("c", 64)
-	estimate := selection.Estimate{Source: "controlled-estimator", Version: "v1", InputTokens: selection.Quantity{Known: true, Value: 3}}
-	e, err := selection.CaptureEstimate(captured.Resolved(), digest, selection.EstimateObservation{Qualified: true, ObservedAtMillis: 100, ExpiresAtMillis: 200}, estimate)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx := selection.EstimateContext{Selection: captured.Resolved(), InputDigest: digest, Source: estimate.Source, Version: estimate.Version, NowMillis: 101}
-	if err := selection.CheckCurrentBudget(e, ctx, selection.Budget{MaxInputTokens: selection.Quantity{Known: true, Value: 3}}); err != nil {
-		t.Fatal(err)
-	}
-	if e.Snapshot().Selection != captured.Resolved().Pin() || e.Snapshot().Estimate.OutputTokens.Known || e.Snapshot().Estimate.CostMicrounits.Known {
-		t.Fatal("estimate lost selection or invented missing dimensions")
-	}
-	for _, edit := range []func(*selection.EstimateContext){
-		func(c *selection.EstimateContext) { c.InputDigest = strings.Repeat("d", 64) },
-		func(c *selection.EstimateContext) { c.Source = "different-estimator" },
-		func(c *selection.EstimateContext) { c.Version = "v2" },
-		func(c *selection.EstimateContext) { c.NowMillis = 200 },
-	} {
-		current := ctx
-		edit(&current)
-		if selection.CheckCurrentBudget(e, current, selection.Budget{}) == nil {
-			t.Fatal("foreign/stale estimate accepted without an explicit numeric limit")
-		}
-	}
-	if selection.CheckCurrentBudget(e, ctx, selection.Budget{MaxOutputTokens: selection.Quantity{Known: true, Value: 0}}) == nil {
-		t.Fatal("unknown output estimate manufactured zero")
-	}
-}
-
 func TestDetachedCopiesAndParallelRechecksDoNotRetargetCapture(t *testing.T) {
 	f := existingOwners(t)
 	captured := prepare(t, f)

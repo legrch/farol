@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	stop "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
@@ -343,12 +342,8 @@ func TestStopFullLedgerKeepsTheNamedParentAndGivesUpTheNext(t *testing.T) {
 	ctx := context.Background()
 	child := linkedChildRequest(f)
 	parent := completeLinkedStopFixture(t, f, child)
-	if _, _, err := f.store.BeginLinkedTransition(ctx, child, parent.OperationID, "legacy-confirm"); err != nil {
-		t.Fatal(err)
-	}
-	if err := f.store.CertifyTransition(ctx, child.OperationID, stop.Refused, transitionProof); err != nil {
-		t.Fatal(err)
-	}
+	linkTransition(t, f.store, child, parent.OperationID)
+	certifyTransition(t, f.store, child.OperationID, stop.Refused)
 	for n := 2; n <= stop.MaxStopEntries; n++ {
 		if err := f.store.RefuseStopBeforeDispatch(ctx, admittedStop(t, f, n).OperationID); err != nil {
 			t.Fatal(n, err)
@@ -512,11 +507,7 @@ func completeLinkedStopFixture(t *testing.T, f stateFixture, child stop.Request)
 	r.CommandKind = "computer.confirm-workspace"
 	r.ChildOperationID = child.OperationID
 	r.ChildMode = "legacy-confirm"
-	stable, err := stableChildIntentDigest(child, r.ChildMode)
-	if err != nil {
-		t.Fatal(err)
-	}
-	r.ChildIntentDigest = stable
+	r.ChildIntentDigest = strings.Repeat("f", 64)
 	r.ConsentDigest = child.ConsentDigest
 	ctx := context.Background()
 	original, admitted, err := f.store.BeginStop(ctx, r)
@@ -573,37 +564,40 @@ func completeLinkedStopFixture(t *testing.T, f stateFixture, child stop.Request)
 	return r
 }
 
-func TestOriginalCertificateConsumedByOneSchemaTwoC4Publication(t *testing.T) {
+// A linked child an earlier version recorded keeps its parent and its fences.
+func TestLinkedTransitionIsReadBackWithItsParentAndStillRestricts(t *testing.T) {
 	f := fixtureState(t)
 	ctx := context.Background()
 	child := linkedChildRequest(f)
 	parent := completeLinkedStopFixture(t, f, child)
 	before := f.store.stopLedgerDigest
-	admitted, first, err := f.store.BeginLinkedTransition(ctx, child, parent.OperationID, "legacy-confirm")
-	if err != nil || !first || admitted.Parent == nil ||
-		admitted.Parent.ParentOperationID != parent.OperationID ||
-		admitted.Parent.Mode != "legacy-confirm" ||
-		admitted.Parent.ChildIntentDigest != parent.ChildIntentDigest ||
-		admitted.Parent.FullRequestDigest != child.RequestDigest {
-		t.Fatal("single C4 publication lost exact parent/certificate identity", err)
-	}
-	if f.store.stopLedgerDigest != before {
-		t.Fatal("child admission wrote a competing parent-consumed flag")
-	}
+	link := linkTransition(t, f.store, child, parent.OperationID)
 	raw, err := f.store.disk.readJournal()
 	if err != nil || !bytes.Contains(raw, []byte(`"schema":2`)) {
-		t.Fatal("linked C4 was not written with the strict schema-2 reader", err)
+		t.Fatal("linked C4 is not of the strict schema 2", err)
 	}
 	reopened := restored(t, f)
-	prior, again, err := reopened.BeginLinkedTransition(ctx, child, parent.OperationID, "legacy-confirm")
-	if err != nil || again || prior.Parent == nil || *prior.Parent != *admitted.Parent {
-		t.Fatal("restart redispatched admitted child or lost parent linkage", err)
+	state, err := reopened.TransitionStatus(ctx)
+	if err != nil || !state.Present || !state.Restricted || len(state.Journal.Entries) != 1 {
+		t.Fatal("reopen lost the original C4 child", err)
+	}
+	if kept := state.Journal.Entries[0]; kept.Request != child || kept.Parent == nil || *kept.Parent != link {
+		t.Fatal("restart lost the exact parent/certificate identity")
 	}
 	if reopened.stopLedgerDigest != before {
 		t.Fatal("restart changed immutable parent receipt")
 	}
 	if _, err := reopened.Status(ctx); err == nil {
 		t.Fatal("pending linked C4 child reactivated old approval")
+	}
+	if _, first, err := reopened.BeginStop(ctx, stopStoreRequest(f, 2)); err == nil || first {
+		t.Fatal("new Stop admitted while original C4 child pending")
+	}
+	other := child
+	other.OperationID = "99999999-9999-4999-8999-999999999999"
+	other.RequestDigest = strings.Repeat("1", 64)
+	if _, admitted, err := reopened.BeginTransition(ctx, other); err == nil || admitted {
+		t.Fatal("legacy unlinked C4 path bypassed the consumed parent")
 	}
 }
 
@@ -615,120 +609,10 @@ func TestStopNamedByATransitionIsKept(t *testing.T) {
 	if f.store.certifies(parent.OperationID) {
 		t.Fatal("kept before any transition names it")
 	}
-	if _, _, err := f.store.BeginLinkedTransition(context.Background(), child, parent.OperationID, "legacy-confirm"); err != nil {
-		t.Fatal(err)
-	}
+	linkTransition(t, f.store, child, parent.OperationID)
 	reopened := restored(t, f)
 	if !reopened.certifies(parent.OperationID) || reopened.certifies(child.OperationID) {
 		t.Fatal("the parent of the recorded transition is not kept")
-	}
-}
-
-func TestOriginalChildStableScopeRejectsDifferentModeRootConsentAndUUID(t *testing.T) {
-	f := fixtureState(t)
-	child := linkedChildRequest(f)
-	parent := completeLinkedStopFixture(t, f, child)
-	cases := []struct {
-		name   string
-		mutate func(*stop.Request)
-		mode   string
-	}{
-		{"wrong-mode", func(*stop.Request) {}, "enrolled-rebind"},
-		{"wrong-child", func(r *stop.Request) { r.OperationID = "99999999-9999-4999-8999-999999999999" }, "legacy-confirm"},
-		{"wrong-root", func(r *stop.Request) { r.Root = f.home }, "legacy-confirm"},
-		{"wrong-workspace", func(r *stop.Request) { r.WorkspaceID = "different" }, "legacy-confirm"},
-		{"wrong-consent", func(r *stop.Request) { r.ConsentDigest = strings.Repeat("e", 64) }, "legacy-confirm"},
-		{"wrong-boot", func(r *stop.Request) { r.BootUUID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" }, "legacy-confirm"},
-		{"wrong-revision", func(r *stop.Request) { r.ExpectedRevision = "3" }, "legacy-confirm"},
-		{"wrong-generation", func(r *stop.Request) { r.ExpectedGeneration = "4" }, "legacy-confirm"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			selected := child
-			tc.mutate(&selected)
-			if _, admitted, err := f.store.BeginLinkedTransition(context.Background(), selected, parent.OperationID, tc.mode); err == nil || admitted {
-				t.Fatal("changed child admitted with historical original certificate")
-			}
-		})
-	}
-	if !f.store.stops.Valid() || f.store.journalPresent {
-		t.Fatal("refused child corrupted retained original or created C4 WAL")
-	}
-}
-
-func TestSingleC4FirstPublicationUnknownNeverPermitsNewChildOrStop(t *testing.T) {
-	f := fixtureState(t)
-	child := linkedChildRequest(f)
-	parent := completeLinkedStopFixture(t, f, child)
-	before := f.store.stopLedgerDigest
-	ctx := context.Background()
-	f.store.disk.syncDirectory = func(int) error { return unix.EIO }
-	_, first, err := f.store.BeginLinkedTransition(ctx, child, parent.OperationID, "legacy-confirm")
-	if first || !OutcomeUnknown(err) {
-		t.Fatal("unknown first C4 publication became admitted work", err)
-	}
-	if f.store.stopLedgerDigest != before {
-		t.Fatal("failed C4 consumed parent in separate file")
-	}
-	if _, again, err := f.store.BeginLinkedTransition(ctx, child, parent.OperationID, "legacy-confirm"); err == nil || again {
-		t.Fatal("poisoned owner retried uncertain C4")
-	}
-	reopened := restored(t, f)
-	state, err := reopened.TransitionStatus(ctx)
-	if err != nil || !state.Present || !state.Restricted {
-		t.Fatal("reopen lost possibly published original C4 child", err)
-	}
-	if _, first, err := reopened.BeginStop(ctx, stopStoreRequest(f, 2)); err == nil || first {
-		t.Fatal("new Stop admitted while original C4 child pending")
-	}
-	// Exact same-child observation is not another effect admission.
-	prior, first, err := reopened.BeginLinkedTransition(ctx, child, parent.OperationID, "legacy-confirm")
-	if err != nil || first || prior.Request.OperationID != child.OperationID {
-		t.Fatal("reopen attempted a second C4 child publication", err)
-	}
-}
-
-func TestLinkedChildCannotReuseCertificateForSecondOriginal(t *testing.T) {
-	f := fixtureState(t)
-	child := linkedChildRequest(f)
-	parent := completeLinkedStopFixture(t, f, child)
-	ctx := context.Background()
-	if _, admitted, err := f.store.BeginLinkedTransition(ctx, child, parent.OperationID, "legacy-confirm"); err != nil || !admitted {
-		t.Fatal("expected one original linked child", err)
-	}
-	other := child
-	other.OperationID = "99999999-9999-4999-8999-999999999999"
-	other.RequestDigest = strings.Repeat("1", 64)
-	if _, admitted, err := f.store.BeginLinkedTransition(ctx, other, parent.OperationID, "legacy-confirm"); err == nil || admitted {
-		t.Fatal("same certificate consumed by another child")
-	}
-	if _, admitted, err := f.store.BeginTransition(ctx, other); err == nil || admitted {
-		t.Fatal("legacy unlinked C4 path bypassed linked consumption")
-	}
-}
-
-func TestOriginalLinkedChildNeedsFreshCurrentGoApprovalAfterStoppedSettings(t *testing.T) {
-	for _, kind := range []string{"approval-revoked", "approval-expired"} {
-		t.Run(kind, func(t *testing.T) {
-			f := fixtureState(t)
-			child := linkedChildRequest(f)
-			parent := completeLinkedStopFixture(t, f, child)
-			ctx := context.Background()
-			switch kind {
-			case "approval-revoked":
-				if err := f.store.RevokeApproval(ctx, f.store.current.Revision); err != nil {
-					t.Fatal(err)
-				}
-			case "approval-expired":
-				f.clock.ms.Add((2 * time.Hour).Milliseconds())
-			}
-			if _, admitted, err := f.store.BeginLinkedTransition(ctx, child, parent.OperationID, "legacy-confirm"); err == nil || admitted {
-				t.Fatal("historical certificate overrode current owner policy")
-			}
-			if f.store.journalPresent || !f.store.stops.Valid() {
-				t.Fatal("policy refusal published child or discarded original receipts")
-			}
-		})
 	}
 }
 

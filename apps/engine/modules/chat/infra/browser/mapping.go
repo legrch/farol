@@ -38,9 +38,6 @@ func leaseToPort(v bridge.Lease) browser.Lease {
 func bindingToPort(v bridge.Binding) browser.Binding {
 	return browser.Binding{ProviderState: browser.ProviderState(v.ProviderState), Lease: leaseToPort(v.Lease), ViewID: v.ViewID, ViewGeneration: v.ViewGeneration, DocumentGeneration: v.DocumentGeneration, ConversationID: v.ConversationID}
 }
-func resolutionToPort(v bridge.Resolution) selection.ModelResolution {
-	return selection.ModelResolution{RequestedAlias: v.RequestedAlias, RequestedExecutor: v.RequestedExecutor, RequestedEffort: v.RequestedEffort, RequestedMode: v.RequestedMode, Resolved: selectionToPort(v.Resolved), ConfigSHA256: v.ConfigSHA256, TranslationID: v.TranslationID}
-}
 func verificationToPort(v bridge.Verification) browser.SendVerification {
 	return browser.SendVerification{Account: accountToPort(v.Account), Binding: bindingToPort(v.Binding), Pinned: selectionToPort(v.Pinned), Required: requiredToPort(v.Required), Observed: factsToPort(v.Observed), PreviousUserTurnID: v.PreviousUserTurnID, PreviousReplyID: v.PreviousReplyID, IntentDigest: v.IntentDigest, EvidenceID: v.EvidenceID}
 }

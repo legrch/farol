@@ -82,6 +82,14 @@ func TestPolicyNegativeBoundaries(t *testing.T) {
 	}
 }
 
+func cloneSnapshot(s Snapshot) Snapshot {
+	s.Entries = append([]Entry(nil), s.Entries...)
+	for i := range s.Entries {
+		s.Entries[i].Efforts = append([]string(nil), s.Entries[i].Efforts...)
+	}
+	return s
+}
+
 func TestRecheckDoesNotRetargetRunningBinding(t *testing.T) {
 	s := fixture()
 	r, err := Resolve(s, s.Scope, 150, Request{Slug: "text", Effort: "careful", Requirements: Requirements{Text: true}})
@@ -105,7 +113,7 @@ func TestRecheckDoesNotRetargetRunningBinding(t *testing.T) {
 		{"account", func(s *Snapshot) { s.Scope.AccountID = "account-b" }, WrongScope},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			next := CloneSnapshot(s)
+			next := cloneSnapshot(s)
 			tc.change(&next)
 			requireCode(t, RecheckBeforeStart(r, next, next.Scope, 151), tc.code)
 			if r.Pin() != original {
@@ -168,25 +176,16 @@ func TestRevocationReconnectNeverReplacesCapturedBinding(t *testing.T) {
 		t.Fatal(err)
 	}
 	original := resolved.Pin()
-	revoked := CloneSnapshot(s)
+	revoked := cloneSnapshot(s)
 	revoked.Entries = revoked.Entries[1:]
 	requireCode(t, RecheckBeforeStart(resolved, revoked, revoked.Scope, 151), Unavailable)
-	views := Project(revoked, revoked.Scope, 151, &resolved)
-	if last := views[len(views)-1]; last.State != Revoked || !last.Selected || last.Discovered {
-		t.Fatalf("revoked binding projection = %+v", last)
-	}
-	reconnected := CloneSnapshot(s)
+	reconnected := cloneSnapshot(s)
 	reconnected.Epoch++
 	reconnected.Revision = "reconnected"
 	requireCode(t, RecheckBeforeStart(resolved, reconnected, reconnected.Scope, 151), Changed)
 	newSelection, err := Resolve(reconnected, reconnected.Scope, 151, Request{Slug: "text", Effort: "careful", Requirements: Requirements{Text: true}})
 	if err != nil || newSelection.Pin() == original {
 		t.Fatalf("reconnect did not create an independent selection: %+v, %v", newSelection.Pin(), err)
-	}
-	otherAccount := reconnected.Scope
-	otherAccount.AccountID = "other-account"
-	if Project(reconnected, otherAccount, 151, &resolved) != nil {
-		t.Fatal("revoked account binding appeared in another account")
 	}
 	if resolved.Pin() != original {
 		t.Fatal("revocation or reconnect replaced the running binding")

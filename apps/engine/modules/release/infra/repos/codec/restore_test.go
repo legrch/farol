@@ -3,11 +3,9 @@ package codec
 import (
 	"encoding/json"
 	"testing"
-
-	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 )
 
-func TestParsingNeverInfersLegacyHelperTermination(t *testing.T) {
+func TestRestoreKeepsWhatTheRecordSaysOfItsHelper(t *testing.T) {
 	op := acceptedOperation()
 	base := map[string]any{"schema": "farol.update-restore-intent/1", "action": "rollback", "operation": op, "priorPhase": "verified"}
 	for _, mode := range []string{"missing", "null", "null-start", "known-start"} {
@@ -29,15 +27,9 @@ func TestParsingNeverInfersLegacyHelperTermination(t *testing.T) {
 			if err != nil || r.HelperPresent != (mode != "missing") {
 				t.Fatalf("helper presence lost: %+v, %v", r, err)
 			}
-			var h *release.Helper
-			if r.Helper != nil {
-				h = &release.Helper{PID: r.Helper.PID}
-				if r.Helper.ProcessStart != nil {
-					h.ProcessStart = *r.Helper.ProcessStart
-				}
-			}
-			if release.HelperEnded(h, release.ProcessObservation{PID: 42, State: release.ProcessUnknown}) {
-				t.Fatal("retained JSON established process termination")
+			recorded := mode == "null-start" || mode == "known-start"
+			if (r.Helper != nil) != recorded || recorded && (r.Helper.PID != 42 || (r.Helper.ProcessStart != nil) != (mode == "known-start")) {
+				t.Fatalf("helper differs from the record: %+v", r.Helper)
 			}
 		})
 	}

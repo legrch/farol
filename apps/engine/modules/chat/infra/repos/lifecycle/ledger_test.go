@@ -6,9 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
-	"fmt"
-	"sync"
-	"sync/atomic"
+	"reflect"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
@@ -58,187 +56,51 @@ func TestPlanLedgerPlanOnlyJournalCannotQualifyAsEmpty(t *testing.T) {
 	}
 }
 
-// These are original storage-protocol fixtures; they do not qualify native
-// rename, locking, power loss, descriptor admission or a production reopen.
-func planReservation(t *testing.T, r *Repository, operation string) PlanReservation {
+// storePlan gives the owner a journal in which an earlier version reserved one
+// plan operation. Nothing in production writes one any more.
+func storePlan(t *testing.T, r *Repository, p *physicalFixture, operation string, outcome *PlanOutcome) planRecord {
 	t.Helper()
-	head, err := r.CapturePlanHead(context.Background())
+	s := r.owner
+	plan := planRecord{
+		Source:          PlanHead{Scope: s.current.Scope, Revision: uint64(len(s.current.Writes)), PublicationDigest: digest},
+		OperationDigest: planHash([]byte(operation)), BindingDigest: digest, IntentDigest: digest, WitnessDigest: digest, Outcome: outcome,
+	}
+	image := s.current
+	image.Plans = []planRecord{plan}
+	raw, err := encode(image, s.limits)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return PlanReservation{Source: head, OperationDigest: planHash([]byte(operation)), BindingDigest: digest, IntentDigest: digest, WitnessDigest: digest}
+	p.raw, s.current, s.digest = raw, image, sha256.Sum256(raw)
+	return plan
 }
-func TestPlanLedgerReserveConsumesOriginalBeforeIOAndDuplicateNeverFresh(t *testing.T) {
-	r, p := fresh(t)
-	original := planReservation(t, r, "plan-op")
-	copy := *r
-	fresh, err := copy.ReservePlan(context.Background(), original)
-	if err != nil || !fresh || p.replaces != 1 {
-		t.Fatal(fresh, err, p.replaces)
-	}
-	reserved, err := r.ReservePlan(context.Background(), original)
-	if err != nil || reserved || p.replaces != 1 {
-		t.Fatal("same owner copy replay", reserved, err)
-	}
-	decoded, err := decode(p.raw, r.owner.limits)
-	if err != nil || len(decoded.Plans) != 1 || decoded.Plans[0].Outcome != nil {
-		t.Fatal("lost consumed unknown operation", err)
-	}
-}
-func TestPlanLedgerLostReservationACKPoisonsOriginalOwnerAndRetainsDisk(t *testing.T) {
-	for _, cancelled := range []bool{false, true} {
-		t.Run(fmt.Sprint(cancelled), func(t *testing.T) {
-			r, p := fresh(t)
-			original := planReservation(t, r, "plan-op")
-			ctx, cancel := context.WithCancel(context.Background())
-			defer cancel()
-			if cancelled {
-				p.hook = cancel
-			} else {
-				p.replaceFault = true
-			}
-			got, err := r.ReservePlan(ctx, original)
-			if got || !errors.Is(err, Unknown) || p.replaces != 1 {
-				t.Fatal(got, err)
-			}
-			p.hook = nil
-			p.replaceFault = false
-			if got, err = r.ReservePlan(context.Background(), original); got || !errors.Is(err, Unknown) || p.replaces != 1 {
-				t.Fatal("uncertain original retried", got, err)
-			}
-			image, err := decode(p.raw, r.owner.limits)
-			if err != nil || len(image.Plans) != 1 || image.Plans[0].Outcome != nil {
-				t.Fatal("uncertain original bytes lost", err)
-			}
-			// Adapter-private reconstructed state proves persisted evidence is not fresh.
-			// Production New still refuses the permanent native claim and supplies no
-			// constructor capable of minting this fixture state.
-			restored := newOwner("profile", r.owner.limits, &fixtureStorage{root: p}, fixtureRoot)
-			restored.owner.current, restored.owner.digest, restored.owner.opened = image, sha256.Sum256(p.raw), true
-			if got, err = restored.ReservePlan(context.Background(), original); got || err != nil || p.replaces != 1 {
-				t.Fatal("stored unknown operation became fresh", got, err)
-			}
-		})
-	}
-}
-func TestPlanLedgerSourceHeadCASRefusesBrowserOrPlanChange(t *testing.T) {
-	for _, browser := range []bool{false, true} {
-		t.Run(fmt.Sprint(browser), func(t *testing.T) {
-			r, p := fresh(t)
-			stale := planReservation(t, r, "plan-op")
-			if browser {
-				if _, err := r.Commit(context.Background(), admissionWrite(t)); err != nil {
-					t.Fatal(err)
-				}
-			} else {
-				other := stale
-				other.OperationDigest = planHash([]byte("other-plan"))
-				if fresh, err := r.ReservePlan(context.Background(), other); err != nil || !fresh {
-					t.Fatal(err)
-				}
-			}
-			if got, err := r.ReservePlan(context.Background(), stale); got || !errors.Is(err, Refused) || p.replaces != 1 {
-				t.Fatal("stale original head authorized IO", got, err)
-			}
-		})
-	}
-}
-func TestPlanLedgerOperationCollisionRejectsBothBrowserAndPlanDirections(t *testing.T) {
-	for _, browserFirst := range []bool{false, true} {
-		t.Run(fmt.Sprint(browserFirst), func(t *testing.T) {
-			r, p := fresh(t)
-			if browserFirst {
-				if _, err := r.Commit(context.Background(), admissionWrite(t)); err != nil {
-					t.Fatal(err)
-				}
-				got, err := r.ReservePlan(context.Background(), planReservation(t, r, "operation"))
-				if got || !errors.Is(err, Refused) || p.replaces != 1 {
-					t.Fatal("browser operation ID reused", got, err)
-				}
-			} else {
-				if got, err := r.ReservePlan(context.Background(), planReservation(t, r, "operation")); !got || err != nil {
-					t.Fatal(err)
-				}
-				if _, err := r.Commit(context.Background(), admissionWrite(t)); !errors.Is(err, Refused) || p.replaces != 1 {
-					t.Fatal("plan operation ID reused", err)
-				}
-			}
-		})
-	}
-}
-func TestPlanLedgerHistoricalConflictCannotReplaceAnyOriginalWitness(t *testing.T) {
-	mutations := []func(*PlanReservation){func(v *PlanReservation) { v.IntentDigest = planHash([]byte("changed")) }, func(v *PlanReservation) { v.BindingDigest = planHash([]byte("changed")) }, func(v *PlanReservation) { v.WitnessDigest = planHash([]byte("changed")) }, func(v *PlanReservation) { v.Source.PublicationDigest = planHash([]byte("changed")) }, func(v *PlanReservation) { v.Source.Scope.BackendGeneration = "changed" }}
-	for n, change := range mutations {
-		t.Run(fmt.Sprint(n), func(t *testing.T) {
-			r, p := fresh(t)
-			original := planReservation(t, r, "plan-op")
-			if got, err := r.ReservePlan(context.Background(), original); !got || err != nil {
-				t.Fatal(err)
-			}
-			altered := original
-			change(&altered)
-			if got, err := r.ReservePlan(context.Background(), altered); got || !errors.Is(err, Refused) || p.replaces != 1 {
-				t.Fatal("consumed operation replaced", got, err)
-			}
-		})
-	}
-}
-func TestPlanLedgerSettlementSurvivesSourceChangeWithoutTextOrReplay(t *testing.T) {
-	r, p := fresh(t)
-	original := planReservation(t, r, "plan-op")
-	if got, err := r.ReservePlan(context.Background(), original); !got || err != nil {
-		t.Fatal(err)
-	}
-	if _, err := r.Commit(context.Background(), admissionWrite(t)); err != nil {
-		t.Fatal(err)
-	}
+
+func TestPlanLedgerKeepsAStoredPlanThroughABrowserCommit(t *testing.T) {
 	outcome := PlanOutcome{State: "completed", ResponseDigest: planHash([]byte("response-original")), HTTPStatus: 200}
-	if err := r.SettlePlan(context.Background(), original, outcome); err != nil {
-		t.Fatal("original remote completion erased after source change", err)
-	}
-	image, err := decode(p.raw, r.owner.limits)
-	if err != nil || image.Plans[0].Outcome == nil || *image.Plans[0].Outcome != outcome || len(image.Writes) != 1 {
-		t.Fatal("completion metadata lost", err)
-	}
-	before := p.replaces
-	if err := r.SettlePlan(context.Background(), original, outcome); err != nil || p.replaces != before {
-		t.Fatal("known original settlement replayed", err)
-	}
-	if got, err := r.ReservePlan(context.Background(), original); got || err != nil || p.replaces != before {
-		t.Fatal("completed original became fresh", got, err)
-	}
-	altered := outcome
-	altered.ResponseDigest = planHash([]byte("replacement"))
-	if err := r.SettlePlan(context.Background(), original, altered); !errors.Is(err, Refused) || p.replaces != before {
-		t.Fatal("known remote facts overwritten", err)
+	for _, recorded := range []*PlanOutcome{nil, &outcome} {
+		r, p := fresh(t)
+		plan := storePlan(t, r, p, "plan-op", recorded)
+		if _, err := r.Commit(context.Background(), admissionWrite(t)); err != nil {
+			t.Fatal(err)
+		}
+		image, err := decode(p.raw, r.owner.limits)
+		if err != nil || len(image.Writes) != 1 || len(image.Plans) != 1 || !reflect.DeepEqual(image.Plans[0], plan) {
+			t.Fatal("stored plan metadata lost", err)
+		}
 	}
 }
-func TestPlanLedgerLostSettlementACKRetainsOriginalFactsAndUnknown(t *testing.T) {
+
+func TestPlanLedgerStoredOperationRefusesItsReuseByTheBrowser(t *testing.T) {
 	r, p := fresh(t)
-	original := planReservation(t, r, "plan-op")
-	if _, err := r.ReservePlan(context.Background(), original); err != nil {
-		t.Fatal(err)
-	}
-	p.replaceFault = true
-	outcome := PlanOutcome{State: "completed", ResponseDigest: digest, HTTPStatus: 200}
-	if err := r.SettlePlan(context.Background(), original, outcome); !errors.Is(err, Unknown) || p.replaces != 2 {
-		t.Fatal(err)
-	}
-	p.replaceFault = false
-	if err := r.SettlePlan(context.Background(), original, outcome); !errors.Is(err, Unknown) || p.replaces != 2 {
-		t.Fatal("settlement retried", err)
-	}
-	image, err := decode(p.raw, r.owner.limits)
-	if err != nil || image.Plans[0].Outcome == nil || *image.Plans[0].Outcome != outcome {
-		t.Fatal("original remote facts discarded", err)
+	storePlan(t, r, p, "operation", nil)
+	if _, err := r.Commit(context.Background(), admissionWrite(t)); !errors.Is(err, Refused) || p.replaces != 0 {
+		t.Fatal("plan operation ID reused", err)
 	}
 }
+
 func TestPlanLedgerInspectionAndRetirementCannotPruneConsumedOperations(t *testing.T) {
 	r, p := fresh(t)
-	original := planReservation(t, r, "plan-op")
-	if _, err := r.ReservePlan(context.Background(), original); err != nil {
-		t.Fatal(err)
-	}
+	storePlan(t, r, p, "plan-op", nil)
 	view, err := inspectRecord(p.raw, Root{ProfileID: "profile", Device: 11, Inode: 23, OwnerUID: 501}, r.owner.limits)
 	if err != nil || view.PlanCount != 1 || view.EmptyFirstIncarnation {
 		t.Fatal(view, err)
@@ -247,7 +109,7 @@ func TestPlanLedgerInspectionAndRetirementCannotPruneConsumedOperations(t *testi
 		t.Fatal("plan-only snapshot minted closed-empty proof", err)
 	}
 	retirement := journal.RetirementWrite{Scope: scope, Root: fixtureRoot, Revision: 1, Turns: []journal.RetirementTurn{}}
-	if receipt, err := r.Retire(context.Background(), retirement); receipt != nil || !errors.Is(err, Refused) || p.replaces != 1 {
+	if receipt, err := r.Retire(context.Background(), retirement); receipt != nil || !errors.Is(err, Refused) || p.replaces != 0 {
 		t.Fatal("plan metadata discarded by browser retirement", receipt, err)
 	}
 }
@@ -303,43 +165,39 @@ func TestPlanLedgerBoundsCanonicalAndOldBytesRemainExact(t *testing.T) {
 			t.Fatalf("invalid metadata %d accepted: %v", n, err)
 		}
 	}
-	r, p := fresh(t)
-	r.owner.limits.Records = 1
-	original := planReservation(t, r, "plan-op")
-	if _, err := r.ReservePlan(context.Background(), original); err != nil {
+	image, err := decode(raw, Limits{Bytes: 1 << 20, Records: 1})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := r.SettlePlan(context.Background(), original, PlanOutcome{State: "unknown", Code: "INFERENCE_TRANSPORT_UNKNOWN"}); !errors.Is(err, Refused) || p.replaces != 1 {
-		t.Fatal("budget evicted consumed operation", err)
-	}
-}
-func TestPlanLedgerConcurrentCopiesHaveOneOriginalReservation(t *testing.T) {
-	r, p := fresh(t)
-	original := planReservation(t, r, "plan-op")
-	copy := *r
-	var freshCount atomic.Int32
-	var wait sync.WaitGroup
-	for n := 0; n < 16; n++ {
-		wait.Add(1)
-		go func() {
-			defer wait.Done()
-			got, err := copy.ReservePlan(context.Background(), original)
-			if err != nil {
-				t.Error(err)
-			}
-			if got {
-				freshCount.Add(1)
-			}
-		}()
-	}
-	wait.Wait()
-	if freshCount.Load() != 1 || p.replaces != 1 {
-		t.Fatal("multiple original writers", freshCount.Load(), p.replaces)
+	image.Plans[0].Outcome = &PlanOutcome{State: "unknown", Code: "INFERENCE_TRANSPORT_UNKNOWN"}
+	if _, err := encode(image, Limits{Bytes: 1 << 20, Records: 1}); !errors.Is(err, Invalid) {
+		t.Fatal("a recorded outcome escaped the record bound", err)
 	}
 }
 
-func TestPlanLedgerStrictRemoteMetadataRefusesUnboundedOrPrivateShapes(t *testing.T) {
+func TestPlanLedgerReadsOnlyClosedRemoteMetadata(t *testing.T) {
+	stored := func(outcome PlanOutcome) error {
+		image, err := decode(planRecordRaw(t), Limits{Bytes: 1 << 20, Records: 256})
+		if err != nil {
+			t.Fatal(err)
+		}
+		image.Plans[0].Outcome = &outcome
+		raw, err := json.Marshal(image)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = decode(raw, Limits{Bytes: 1 << 20, Records: 256})
+		return err
+	}
 	valid := PlanOutcome{State: "completed", ResponseDigest: digest, HTTPStatus: 200}
+	if err := stored(valid); err != nil {
+		t.Fatal(err)
+	}
+	for _, state := range []string{"not_sent", "failed", "unknown"} {
+		if err := stored(PlanOutcome{State: state, Code: "INFERENCE_TRANSPORT_UNKNOWN"}); err != nil {
+			t.Fatal(state, err)
+		}
+	}
 	for n, change := range []func(*PlanOutcome){
 		func(v *PlanOutcome) { v.State = "suppressed" },
 		func(v *PlanOutcome) { v.ResponseDigest = "raw-response-id" },
@@ -348,34 +206,14 @@ func TestPlanLedgerStrictRemoteMetadataRefusesUnboundedOrPrivateShapes(t *testin
 		func(v *PlanOutcome) { v.Code = "provider private diagnostic" },
 		func(v *PlanOutcome) { v.ResponseDigest = "" },
 	} {
-		t.Run(fmt.Sprint(n), func(t *testing.T) {
-			r, p := fresh(t)
-			original := planReservation(t, r, "plan-op")
-			if _, err := r.ReservePlan(context.Background(), original); err != nil {
-				t.Fatal(err)
-			}
-			outcome := valid
-			change(&outcome)
-			if err := r.SettlePlan(context.Background(), original, outcome); !errors.Is(err, Refused) || p.replaces != 1 {
-				t.Fatal("unsafe remote metadata persisted", err)
-			}
-		})
-	}
-	for _, state := range []string{"not_sent", "failed", "unknown"} {
-		r, p := fresh(t)
-		original := planReservation(t, r, "plan-op")
-		if _, err := r.ReservePlan(context.Background(), original); err != nil {
-			t.Fatal(err)
-		}
-		if err := r.SettlePlan(context.Background(), original, PlanOutcome{State: state, Code: "INFERENCE_TRANSPORT_UNKNOWN"}); err != nil {
-			t.Fatal(err)
-		}
-		image, err := decode(p.raw, r.owner.limits)
-		if err != nil || image.Plans[0].Outcome.State != state {
-			t.Fatal(err)
+		outcome := valid
+		change(&outcome)
+		if err := stored(outcome); !errors.Is(err, Invalid) {
+			t.Fatal("unsafe remote metadata admitted", n, err)
 		}
 	}
 }
+
 func TestPlanLedgerCanonicalDuplicateNullAndPrivateFieldsAreRejected(t *testing.T) {
 	raw := planRecordRaw(t)
 	image, err := decode(raw, Limits{Bytes: 1 << 20, Records: 256})
@@ -394,19 +232,5 @@ func TestPlanLedgerCanonicalDuplicateNullAndPrivateFieldsAreRejected(t *testing.
 		if _, err := decode(bad, Limits{Bytes: 1 << 20, Records: 256}); !errors.Is(err, Invalid) {
 			t.Fatalf("noncanonical/private shape %d accepted: %v", n, err)
 		}
-	}
-}
-func TestPlanLedgerOriginalPublicationChangeRefusesBeforeAnyReplace(t *testing.T) {
-	r, p := fresh(t)
-	original := planReservation(t, r, "plan-op")
-	p.raw = append(p.raw, ' ')
-	if got, err := r.ReservePlan(context.Background(), original); got || !errors.Is(err, Unavailable) || p.replaces != 0 {
-		t.Fatal("externally changed image replaced", got, err)
-	}
-	r, p = fresh(t)
-	original = planReservation(t, r, "plan-op")
-	r.owner.limits.Bytes = len(p.raw)
-	if got, err := r.ReservePlan(context.Background(), original); got || !errors.Is(err, Refused) || p.replaces != 0 {
-		t.Fatal("metadata byte bound evicted original image", got, err)
 	}
 }

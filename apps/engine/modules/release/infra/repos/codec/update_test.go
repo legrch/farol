@@ -4,8 +4,6 @@ import (
 	"errors"
 	"strings"
 	"testing"
-
-	release "github.com/legrch/farol/apps/engine/modules/release/domain"
 )
 
 func acceptedOperation() Operation {
@@ -22,10 +20,7 @@ func TestJournalRoundTripRetainsUnknownLaunch(t *testing.T) {
 	if err != nil || *decoded != j {
 		t.Fatalf("roundtrip: %+v, %v", decoded, err)
 	}
-	domain := decoded.Domain()
-	source, target := domain.Operation.Source, domain.Operation.Target
-	got := release.Assess(release.Observation{Operation: domain.Operation, Journal: &domain, Complete: true, Slot: &target, Previous: &source})
-	if got.Kind != release.SettledTarget || got.Launch != release.LaunchUnknown {
+	if got := decoded.Domain(); got.Phase != "launch_requested" {
 		t.Fatalf("parsing inferred launch/process success: %+v", got)
 	}
 	crossed := j.Operation
