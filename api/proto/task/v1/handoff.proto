@@ -1,0 +1,275 @@
+syntax = "proto3";
+
+package farol.task.v1;
+
+import "method/v1/name.proto";
+
+option go_package = "github.com/legrch/farol/gen/task/v1;taskv1";
+
+// The coding tasks that no Chat turn started, which the participant of a granted
+// connector sees, starts, steers, follows up and stops. They are served to one
+// connector slot, and what the owner granted decides which of them are.
+// api/desktop/v1/schema.json decides which bodies are admitted. A message has the
+// name of its shape there without the word Task, and the same JSON fields; one
+// that several groups of Task share has the word Handoff for it.
+//
+// The answer to a change is what is known of it: accepted is not started. Its
+// receipt says whether Codex took it, and the outcome of the call follows that.
+service HandoffService {
+  // Answers the project of the grant and what may be done in it.
+  rpc Catalogue(HandoffCatalogueRequest) returns (HandoffCatalogue) {
+    option (farol.method.v1.outer_name) = "task.handoff.catalogue";
+  }
+  // Answers one page of the tasks.
+  rpc List(HandoffListRequest) returns (HandoffList) {
+    option (farol.method.v1.outer_name) = "task.handoff.list";
+  }
+  // Looks where a task stands.
+  rpc Status(HandoffStatusRequest) returns (HandoffStatus) {
+    option (farol.method.v1.outer_name) = "task.handoff.status";
+  }
+  // Answers the text that a turn ended with.
+  rpc Result(HandoffResultRequest) returns (HandoffResult) {
+    option (farol.method.v1.outer_name) = "task.handoff.result";
+  }
+  // Answers what became of an operation, by its ID.
+  rpc Operation(HandoffOperationRequest) returns (HandoffOperation) {
+    option (farol.method.v1.outer_name) = "task.handoff.operation";
+  }
+  // Starts a task.
+  rpc Create(HandoffCreate) returns (HandoffMutation) {
+    option (farol.method.v1.outer_name) = "task.handoff.create";
+  }
+  // Steers the turn at work.
+  rpc Message(HandoffFollow) returns (HandoffMutation) {
+    option (farol.method.v1.outer_name) = "task.handoff.message";
+  }
+  // Starts the next turn of a task.
+  rpc Continue(HandoffFollow) returns (HandoffMutation) {
+    option (farol.method.v1.outer_name) = "task.handoff.continue";
+  }
+  // Stops the turn at work.
+  rpc Stop(HandoffStop) returns (HandoffStopped) {
+    option (farol.method.v1.outer_name) = "task.handoff.stop";
+  }
+}
+
+// The same tasks for their owner, on the host pipe. They need no grant.
+service OwnerService {
+  // Answers the tasks that no Chat turn started.
+  rpc List(HandoffOwnedListRequest) returns (HandoffOwnedList) {
+    option (farol.method.v1.outer_name) = "task.owner.list";
+  }
+  // Stops the turn at work.
+  rpc Stop(HandoffStop) returns (HandoffStopped) {
+    option (farol.method.v1.outer_name) = "task.owner.stop";
+  }
+}
+
+message HandoffCatalogueRequest {}
+
+message HandoffCatalogue {
+  // At most one: the project of the grant.
+  repeated HandoffProject projects = 1;
+}
+
+message HandoffProject {
+  string project_id = 1;
+  string workspace_id = 2;
+  string folder = 3;
+  // The commit the folder is at, which a create must name. Absent where it could
+  // not be read.
+  optional string revision = 4;
+  string provider = 5;
+  string model = 6;
+  string sandbox = 7;
+  string approval_policy = 8;
+  // When the grant ends, in UTC.
+  string expires_at = 9;
+  bool see = 10;
+  bool control = 11;
+  HandoffCapabilities capabilities = 12;
+}
+
+// What may be asked of Codex now.
+message HandoffCapabilities {
+  bool create = 1;
+  bool continue = 2;
+  bool resume = 3;
+  bool message = 4;
+  bool cancel = 5;
+}
+
+message HandoffListRequest {
+  optional uint32 limit = 1;
+  // The next of the page before.
+  optional string cursor = 2;
+}
+
+message HandoffList {
+  repeated HandoffRow rows = 1;
+  // Only where there are more.
+  optional string next = 2;
+}
+
+message HandoffRow {
+  string task_id = 1;
+  optional string dispatch_id = 2;
+  string lifecycle = 3;
+  // The change whose outcome is not known yet.
+  optional string pending = 4;
+  bool cancel_requested = 5;
+  uint64 revision = 6;
+}
+
+message HandoffStatusRequest {
+  string task_id = 1;
+  // Asks for what Codex reported of an ended turn as well.
+  optional bool include_evidence = 2;
+}
+
+message HandoffStatus {
+  HandoffRow row = 1;
+  HandoffReference reference = 2;
+  HandoffCapabilities capabilities = 3;
+  bool may_need_approval = 4;
+  // Codex was looked at for this answer. Otherwise it is what the journal holds.
+  bool observed = 5;
+  // Only where it was asked for and read.
+  HandoffEvidence evidence = 6;
+  // Why there is evidence or none. Only where it was asked for.
+  optional string evidence_state = 7;
+}
+
+// The IDs that Codex gave.
+message HandoffReference {
+  optional string session_id = 1;
+  optional string thread_id = 2;
+  optional string turn_id = 3;
+  optional string invocation_id = 4;
+}
+
+// What Codex reported of an ended turn. Nothing here was checked.
+message HandoffEvidence {
+  repeated HandoffReportedCommand reported_commands = 1;
+  // All of them, listed or not.
+  uint32 command_count = 2;
+  repeated HandoffReportedPath reported_paths = 3;
+  uint32 unnamed_path_count = 4;
+  uint32 file_change_count = 5;
+  uint32 failed_file_change_count = 6;
+  uint32 other_count = 7;
+  repeated HandoffGap gaps = 8;
+}
+
+message HandoffReportedCommand {
+  // Only where Codex stored one.
+  optional uint32 reported_exit_code = 1;
+}
+
+message HandoffReportedPath {
+  string path = 1;
+}
+
+// One thing that the evidence does not say.
+message HandoffGap {
+  string kind = 1;
+}
+
+message HandoffResultRequest {
+  string task_id = 1;
+  string dispatch_id = 2;
+}
+
+message HandoffResult {
+  string task_id = 1;
+  string dispatch_id = 2;
+  string lifecycle = 3;
+  // The text is kept in the journal.
+  bool retained = 4;
+  bool observed = 5;
+  string text = 6;
+}
+
+message HandoffOperationRequest {
+  string operation_id = 1;
+}
+
+message HandoffOperation {
+  string operation_id = 1;
+  string action = 2;
+  string task_id = 3;
+  bool accepted = 4;
+  HandoffReceipt receipt = 5;
+}
+
+message HandoffReceipt {
+  // known, refused or outcome_unknown.
+  string state = 1;
+  string code = 2;
+  HandoffReference reference = 3;
+  optional string lifecycle = 4;
+  string result = 5;
+  bool cancel_requested = 6;
+}
+
+message HandoffCreate {
+  // Until when the caller waits, in Unix milliseconds.
+  string deadline_millis = 1;
+  string project_id = 2;
+  // The revision of the catalogue: another one now refuses the create.
+  string expected_revision = 3;
+  string message = 4;
+}
+
+message HandoffFollow {
+  string deadline_millis = 1;
+  string task_id = 2;
+  // The turn that the caller saw: another one now refuses the change.
+  string dispatch_id = 3;
+  string message = 4;
+}
+
+message HandoffStop {
+  string deadline_millis = 1;
+  string task_id = 2;
+  string dispatch_id = 3;
+}
+
+message HandoffMutation {
+  string task_id = 1;
+  // The turn that Codex answered with.
+  optional string dispatch_id = 2;
+  bool accepted = 3;
+  HandoffReceipt receipt = 4;
+}
+
+message HandoffStopped {
+  string task_id = 1;
+  HandoffReceipt receipt = 2;
+  // The stop is in the journal.
+  bool requested = 3;
+  // The turn is over.
+  bool ended = 4;
+}
+
+message HandoffOwnedListRequest {}
+
+message HandoffOwnedList {
+  repeated HandoffOwnedRow rows = 1;
+}
+
+message HandoffOwnedRow {
+  string task_id = 1;
+  optional string dispatch_id = 2;
+  string lifecycle = 3;
+  optional string pending = 4;
+  // How the turn ended, where only Codex says so.
+  optional string reported_lifecycle = 5;
+  bool cancel_requested = 6;
+  string folder = 7;
+  // Both in UTC, and absent where the time is not known.
+  optional string started_at = 8;
+  optional string seen_at = 9;
+  bool can_stop = 10;
+}

@@ -3,7 +3,7 @@
 package handoff
 
 // The journal, the profile lifetime, the Task service, the handoff service and
-// this ingress are the real ones. The Codex client, the publication, the lease
+// this server are the real ones. The Codex client, the publication, the lease
 // and the revision reader are scripted, so nothing here says anything about a
 // real Codex or a real connector.
 import (
@@ -193,7 +193,7 @@ func journal(t *testing.T) *taskrepo.Profile {
 	return &taskrepo.Profile{Journal: store, Retire: store.Close}
 }
 
-// engine is one run over the real journal, lifetime, services and ingress.
+// engine is one run over the real journal, lifetime, services and server.
 type engine struct {
 	codex       *server
 	publication *approved
@@ -261,7 +261,7 @@ func (e *engine) start(t *testing.T) (made wire.TaskHandoffMutation) {
 	return made
 }
 
-func TestATaskIsSteeredStoppedAndFollowedUpThroughTheIngress(t *testing.T) {
+func TestATaskIsSteeredStoppedAndFollowedUpThroughTheServer(t *testing.T) {
 	e := running(t)
 	made := e.start(t)
 	follow := func(dispatch, message string) wire.TaskHandoffFollow {

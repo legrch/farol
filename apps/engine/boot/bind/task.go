@@ -2,9 +2,11 @@ package bind
 
 import (
 	"connectrpc.com/connect/v2"
+	handoffapp "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	registryapp "github.com/legrch/farol/apps/engine/modules/task/app/services/registry"
 	routeapp "github.com/legrch/farol/apps/engine/modules/task/app/services/route"
 	codexrpc "github.com/legrch/farol/apps/engine/modules/task/rpc/codex"
+	handoffrpc "github.com/legrch/farol/apps/engine/modules/task/rpc/handoff"
 	policyrpc "github.com/legrch/farol/apps/engine/modules/task/rpc/policy"
 	registryrpc "github.com/legrch/farol/apps/engine/modules/task/rpc/registry"
 	routerpc "github.com/legrch/farol/apps/engine/modules/task/rpc/route"
@@ -63,6 +65,38 @@ func Registry(tasks *registryapp.Service) invocation.Group {
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{registryrpc.Methods(opened)}
+		},
+	}
+}
+
+// Handoff is the tasks that no Chat turn started, for one connector slot: what the
+// owner granted decides which of the methods it has.
+func Handoff(tasks *handoffapp.Connector) invocation.Group {
+	return invocation.Group{
+		Register: func(server *connect.Server) { handoffrpc.New(tasks).Register(server) },
+		Procedures: []string{
+			taskv1connect.HandoffServiceCatalogueProcedure, taskv1connect.HandoffServiceListProcedure,
+			taskv1connect.HandoffServiceStatusProcedure, taskv1connect.HandoffServiceResultProcedure,
+			taskv1connect.HandoffServiceOperationProcedure, taskv1connect.HandoffServiceCreateProcedure,
+			taskv1connect.HandoffServiceMessageProcedure, taskv1connect.HandoffServiceContinueProcedure,
+			taskv1connect.HandoffServiceStopProcedure,
+		},
+		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
+			return []map[string]envelope.Method{
+				envelope.When(tasks.Sees(), func() map[string]envelope.Method { return handoffrpc.Reads(opened) }),
+				envelope.When(tasks.Controls(), func() map[string]envelope.Method { return handoffrpc.Changes(opened) }),
+			}
+		},
+	}
+}
+
+// HandoffOwner is the same tasks for their owner, where this launch has a handoff.
+func HandoffOwner(owned *handoffapp.Desktop) invocation.Group {
+	return invocation.Group{
+		Register:   func(server *connect.Server) { handoffrpc.NewOwner(owned).Register(server) },
+		Procedures: []string{taskv1connect.OwnerServiceListProcedure, taskv1connect.OwnerServiceStopProcedure},
+		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
+			return []map[string]envelope.Method{envelope.When(owned != nil, func() map[string]envelope.Method { return handoffrpc.OwnerMethods(opened) })}
 		},
 	}
 }

@@ -47,7 +47,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/registry"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
 	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
-	handoffdesktop "github.com/legrch/farol/apps/engine/modules/task/desktop/handoff"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	desktoplifetime "github.com/legrch/farol/pkg/lifetime"
@@ -383,7 +382,7 @@ func (r *nativeRuntime) methods() (map[string]envelope.Method, error) {
 	// only through Go delivery policy: no second public edit/ACK path avoids it.
 	merged, err := envelope.Merge(typed,
 		envelope.When(r.history != nil, func() map[string]envelope.Method { return conversation.Methods(conversationct.NewHistory(r.history)) }),
-		r.ingress.Methods(), envelope.When(r.handoff.Owner() != nil, func() map[string]envelope.Method { return handoffdesktop.OwnerMethods(r.handoff.Owner()) }),
+		r.ingress.Methods(),
 		envelope.When(r.connector != nil, func() map[string]envelope.Method { return r.connector.Methods() }),
 		envelope.When(r.fresh != nil, r.freshSessionMethods),
 		envelope.When(r.connection != nil, r.authority.Methods))

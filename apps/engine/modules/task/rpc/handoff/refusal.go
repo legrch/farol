@@ -29,8 +29,9 @@ var failures = []struct {
 	{task.ErrUnavailable, "unavailable"},
 }
 
-// failure answers a failed call. It carries no data.
-func failure(err error) (*envelope.Outcome, error) {
+// refusal answers a failed call. It carries no data. An error that nothing here
+// names, and an answer that the wire cannot carry, leave the outcome unknown.
+func refusal(err error) (*envelope.Outcome, error) {
 	code := func(err error) string {
 		// The wire has one name for a request that does not read.
 		if errors.Is(err, task.ErrInvalid) {
