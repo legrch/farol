@@ -21,7 +21,6 @@ const owners = [
 const elsewhere = new Map([
   ["app/services/authority/acquire.go", "the desktop's hold for an update"],
   ["app/services/authority/codex.go", "the owner's choice of a Codex"],
-  ["app/services/settings/codex.go", "the check that this choice has made"],
   ["app/services/custody/begin.go", "whether the ChatGPT app's check goes on"],
   ["app/services/custody/claim.go", "the claim of the ChatGPT app's check"],
   ["app/services/custody/attach.go", "the proof of the ChatGPT app"],
@@ -59,6 +58,8 @@ const saved = "SETTINGS_SAVED_ACCESS_HELD";
 // answer: they belong to folders and to serving.
 const folders = new Set([
   "SETUP_INCOMPLETE",
+  // Only a check of the saved Codex is answered with this.
+  "CODEX_HOST_NOT_CONFIGURED",
   "WORKSPACE_MUTATION_NOT_PENDING",
   "WORKSPACE_MUTATION_PROMOTION_PENDING",
   "COMPUTER_AUTHORITY_ALREADY_BOUND",
