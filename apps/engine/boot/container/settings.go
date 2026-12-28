@@ -25,6 +25,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
+	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/command/launch"
 	browsect "github.com/legrch/farol/apps/engine/modules/computer/contracts/browse"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
@@ -33,7 +34,6 @@ import (
 	hostdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/host"
 	policydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/policy"
 	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
-	tunneldesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/tunnel"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
 	computerlease "github.com/legrch/farol/apps/engine/modules/computer/infra/lease"
@@ -158,7 +158,7 @@ func (r *nativeRuntime) startCustody(area *settingsArea, directory string) error
 	r.claims = claims
 	r.custody = custodysvc.New(custodysvc.Dependencies{
 		Authority: &r.reserving, Records: custodydesktop.Records{Settings: area.writer}, Keys: keys, Claims: claims,
-		Process: custodydesktop.Process{Tunnel: func() computerclient.TunnelState { return r.tunnel.State() }, Starts: &r.starting,
+		Process: custodydesktop.Process{Tunnel: r.tunnelState, Starts: &r.starting,
 			Left: func(ctx context.Context) error { return r.client.Left(ctx) }},
 		Proofs: connectordesktop.Proofs{Connector: r.connector}, BuildID: r.buildID, Now: time.Now, Slot: r.slot,
 		NewID: func() string { id, _ := (taskid.Random{}).New(); return id }})
@@ -167,10 +167,17 @@ func (r *nativeRuntime) startCustody(area *settingsArea, directory string) error
 
 // Connect joins the backend's tunnel owner with this runtime before anything is
 // served: the key's owner asks what the tunnel holds and the folder commands
-// whether its client runs. The tunnel's own route asks the connection's owner.
-func (r *nativeRuntime) Connect(tunnel *tunneldesktop.Adapter) {
+// whether its client runs. The tunnel's owner asks the connection's.
+func (r *nativeRuntime) Connect(tunnel *tunnelsvc.Service) {
 	r.tunnel = tunnel
-	tunnel.Judged(r.judge)
+	_, _ = tunnel.Judged(context.Background(), tunnelsvc.JudgedCommand{By: r.judge})
+}
+
+// tunnelState is what the tunnel's owner holds when it is asked, zero where no
+// tunnel was joined.
+func (r *nativeRuntime) tunnelState() computerclient.TunnelState {
+	held, _ := r.tunnel.State(context.Background(), tunnelsvc.StateQuery{})
+	return held.State
 }
 
 // readShell verifies the launch's trusted Shell support, or on Linux the host's
@@ -272,7 +279,10 @@ func (r *nativeRuntime) openSettings(ctx context.Context, area *settingsArea) er
 type folderConnector struct{ runtime *nativeRuntime }
 
 // Running reports a tunnel client under way, false where no tunnel was joined.
-func (c folderConnector) Running() bool { return c.runtime.tunnel.Running() }
+func (c folderConnector) Running() bool {
+	client, _ := c.runtime.tunnel.Running(context.Background(), tunnelsvc.RunningQuery{})
+	return client.Running
+}
 
 // startFolders composes the folder commands of a launch that serves a settings
 // document: its writer records them and the published approval serves their

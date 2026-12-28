@@ -13,6 +13,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	startsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
+	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	servercommand "github.com/legrch/farol/apps/engine/modules/computer/command/server"
 	approvalct "github.com/legrch/farol/apps/engine/modules/computer/contracts/approval"
 	routect "github.com/legrch/farol/apps/engine/modules/computer/contracts/route"
@@ -25,7 +26,6 @@ import (
 	memberdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/lifecycle"
 	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
 	startdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/start"
-	tunneldesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/tunnel"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
@@ -58,7 +58,7 @@ type authorityArea struct {
 
 	// slot is the runtime's.
 	slot      *admission.Slot
-	tunnel    tunneldesktop.Client
+	tunnel    tunnelsvc.Client
 	facts     hostdesktop.Desktop
 	starts    *lateStarts
 	authority *authoritysvc.Service
@@ -82,7 +82,7 @@ func (a *authorityArea) compose() {
 	session := &connectordesktop.StartSession{Host: r.connector.Host, Publication: connectordesktop.Acknowledged(r.ingress.root),
 		LifecycleRoot: computerAuthority(a.directory), NewID: folderdesktop.NewID}
 	a.slot, a.starts = r.slot, &r.starting
-	a.tunnel = tunneldesktop.Client{Adapter: func() *tunneldesktop.Adapter { return r.tunnel }, Host: a.host,
+	a.tunnel = tunnelsvc.Client{Service: func() *tunnelsvc.Service { return r.tunnel }, Host: a.host,
 		// The folder is known before the desktop names what the client runs in.
 		Unowned: func() error {
 			host, _ := a.host()
@@ -125,8 +125,8 @@ func connectorMCP() computerclient.TunnelMCP {
 
 // Tunnel is the connector's tunnel client of one backend. Its owner is built
 // for the host the desktop names, with this executable as the group's anchor.
-func Tunnel() *tunneldesktop.Adapter {
-	return tunneldesktop.New(func(host tunneldesktop.Host, report func(computerclient.TunnelReport)) (computerclient.Tunnel, error) {
+func Tunnel() *tunnelsvc.Service {
+	return tunnelsvc.New(func(host tunnelsvc.Host, report func(computerclient.TunnelReport)) (computerclient.Tunnel, error) {
 		self, err := program()
 		if err != nil {
 			return nil, err
@@ -137,13 +137,13 @@ func Tunnel() *tunneldesktop.Adapter {
 			return nil, err
 		}
 		return owner, nil
-	})
+	}, systemclock.System{})
 }
 
 // host is what the tunnel client runs in, false until the desktop named it.
-func (a *authorityArea) host() (tunneldesktop.Host, bool) {
+func (a *authorityArea) host() (tunnelsvc.Host, bool) {
 	home, temp, named := a.facts.Directories()
-	return tunneldesktop.Host{Root: filepath.Join(a.directory, "secure-mcp-connector"), Home: home, Temp: temp}, named
+	return tunnelsvc.Host{Root: filepath.Join(a.directory, "secure-mcp-connector"), Home: home, Temp: temp}, named
 }
 
 // admissions is what the folder commands ask before they change anything.

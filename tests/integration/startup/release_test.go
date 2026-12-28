@@ -11,8 +11,9 @@ import (
 	"github.com/legrch/farol/apps/engine/boot"
 	"github.com/legrch/farol/apps/engine/boot/container"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	tunneldesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/tunnel"
+	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	"github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/tests/support/role"
 )
 
@@ -36,10 +37,10 @@ func TestReleaseKeepsTheStoreOverAClientNotKnownToHaveEnded(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			tunnel := tunneldesktop.New(func(tunneldesktop.Host, func(computerclient.TunnelReport)) (computerclient.Tunnel, error) {
+			tunnel := tunnelsvc.New(func(tunnelsvc.Host, func(computerclient.TunnelReport)) (computerclient.Tunnel, error) {
 				return endingTunnel{outcome: ended}, nil
-			})
-			if _, err := tunnel.Owner(tunneldesktop.Host{Root: "/root", Home: "/home", Temp: "/temp"}); err != nil {
+			}, clock.System{})
+			if _, err := tunnel.Owner(context.Background(), tunnelsvc.OwnerCommand{Host: tunnelsvc.Host{Root: "/root", Home: "/home", Temp: "/temp"}}); err != nil {
 				t.Fatal(errors.Join(err, runtime.Close()))
 			}
 			runtime.Connect(tunnel)

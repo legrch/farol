@@ -1,95 +1,66 @@
 package tunnel
 
 import (
-	"reflect"
-	"slices"
+	"strings"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
+	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
+func healthOf(t *testing.T, read *client.TunnelHealth, want string) {
+	t.Helper()
+	answers(t, call(t, &recorder{observed: service.ObserveResult{Health: read}}, observing, `{"health":true}`), `{`+still+want+`}`)
+}
+
 func TestHealthKeepsOnlyASnapshotTheWireAdmits(t *testing.T) {
-	observed, status := uint64(12), uint64(503)
+	observed, status, failed := uint64(12), uint64(503), "timeout"
 	read := &client.TunnelHealth{RuntimeGeneration: "generation", ExpectedInstanceID: "instance-A", Snapshot: &domain.ConnectionHealthSnapshot{
 		SnapshotAtMillis: 20, RuntimeInstanceID: "instance-A", RuntimeStartedAtMillis: 10, RuntimeLifecycle: "running", Live: true,
 		ControlPlane: &domain.ControlPlaneHealth{Status: "ok", State: "polling", ObservedAtMillis: &observed,
-			Details: &domain.ControlPlaneHealthDetails{CurrentPollAgeSeconds: 60, ConfiguredWaitSeconds: 0.000000001, EffectiveWaitSeconds: 1.5, HTTPStatus: &status}},
-		ResponseDelivery: &domain.ResponseDeliveryHealth{Status: "ok", State: "idle", Details: &domain.ResponseDeliveryHealthDetails{Attempts: 2, Disposition: "accepted"}},
+			Details: &domain.ControlPlaneHealthDetails{LastAttemptMillis: &observed, LastSuccessMillis: &observed, LastErrorMillis: &observed, NextRetryMillis: &observed,
+				ConsecutiveFailures: 4, CurrentPollAgeSeconds: 60, ConfiguredWaitSeconds: 0.000000001, EffectiveWaitSeconds: 1.5, FailureCategory: &failed, HTTPStatus: &status}},
+		ResponseDelivery: &domain.ResponseDeliveryHealth{Status: "ok", State: "idle", Limited: true, ObservedAtMillis: &observed,
+			Details: &domain.ResponseDeliveryHealthDetails{InProgress: 1, Attempts: 2, Retries: 3, Accepted: 4, Completed: 5, TerminalFailures: 6,
+				LastAcceptedMillis: &observed, LastCompletedMillis: &observed, LastFailureMillis: &observed, Disposition: "accepted", FailureCategory: &failed, HTTPStatus: &status}},
 	}}
-	got := health(read)
-	if got.Snapshot == nil || got.ExpectedInstanceId != "instance-A" {
-		t.Fatalf("%+v", got)
+	const instance = `,"health":{"runtimeGeneration":"generation","expectedInstanceId":"instance-A"`
+	healthOf(t, read, instance+`,"snapshot":{"snapshotAtMillis":"20","runtimeInstanceId":"instance-A","runtimeStartedAtMillis":"10","runtimeLifecycle":"running",`+
+		`"runtimeLimited":false,"live":true,"ready":false,"truncated":false,`+
+		`"controlPlane":{"status":"ok","state":"polling","limited":false,"observedAtMillis":"12","details":{"lastAttemptMillis":"12","lastSuccessMillis":"12",`+
+		`"lastErrorMillis":"12","nextRetryMillis":"12","consecutiveFailures":"4","currentPollAgeSeconds":"60","configuredWaitSeconds":"0.000000001",`+
+		`"effectiveWaitSeconds":"1.5","deadlineSeconds":"0","failureCategory":"timeout","httpStatus":503}},`+
+		`"responseDelivery":{"status":"ok","state":"idle","limited":true,"observedAtMillis":"12","details":{"inProgress":"1","attempts":"2","retries":"3",`+
+		`"accepted":"4","completed":"5","terminalFailures":"6","lastAcceptedMillis":"12","lastCompletedMillis":"12","lastFailureMillis":"12",`+
+		`"disposition":"accepted","failureCategory":"timeout","httpStatus":503}}}}`)
+	for name, spoil := range map[string]func(*domain.ConnectionHealthSnapshot){
+		"a lifecycle":       func(s *domain.ConnectionHealthSnapshot) { s.RuntimeLifecycle = "unnamed" },
+		"an instance":       func(s *domain.ConnectionHealthSnapshot) { s.RuntimeInstanceID = strings.Repeat("a", 129) },
+		"a negative second": func(s *domain.ConnectionHealthSnapshot) { s.ControlPlane.Details.DeadlineSeconds = -1 },
+		"a disposition":     func(s *domain.ConnectionHealthSnapshot) { s.ResponseDelivery.Details.Disposition = "" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			spoiled, control, delivery := *read.Snapshot, *read.Snapshot.ControlPlane, *read.Snapshot.ResponseDelivery
+			controlled, delivered := *control.Details, *delivery.Details
+			control.Details, delivery.Details = &controlled, &delivered
+			spoiled.ControlPlane, spoiled.ResponseDelivery = &control, &delivery
+			spoil(&spoiled)
+			healthOf(t, &client.TunnelHealth{RuntimeGeneration: "generation", ExpectedInstanceID: "instance-A", Snapshot: &spoiled}, instance+`}`)
+		})
 	}
-	details := got.Snapshot.ControlPlane.Details
-	if details.CurrentPollAgeSeconds != "60" || details.ConfiguredWaitSeconds != "0.000000001" || details.EffectiveWaitSeconds != "1.5" ||
-		details.DeadlineSeconds != "0" || *details.HttpStatus != 503 || *got.Snapshot.ControlPlane.ObservedAtMillis != "12" ||
-		got.Snapshot.ResponseDelivery.Details.Attempts != "2" {
-		t.Fatalf("%+v", details)
-	}
-	read.Snapshot.RuntimeLifecycle = "unnamed"
-	if got := health(read); got.Snapshot != nil {
-		t.Fatal("an unadmitted snapshot left", got.Snapshot)
-	}
-	if health(nil) != nil || polling(nil) != nil {
-		t.Fatal("an absent read has a value")
-	}
-	count := uint64(3)
-	if got := polling(&client.TunnelPolling{RuntimeGeneration: "g", Errors: &count}); *got.Samples.Errors != "3" || got.Samples.Cycles != nil {
-		t.Fatalf("%+v", got)
-	}
+	healthOf(t, &client.TunnelHealth{RuntimeGeneration: "generation", ExpectedInstanceID: "instance-A"}, instance+`}`)
+	// An absent read has no value.
+	healthOf(t, nil, ``)
 }
 
-// The owner's check samples nothing it was not admitted to, reads the counters
-// of a ready tunnel alone, and answers a refusal by what it is worth.
-func TestACheckIsSampledOnceAndJudgedByTheConnectionsOwner(t *testing.T) {
-	runtime, asked := "run", true
-	check := wire.ComputerTunnelObserve{Ready: &runtime, Polling: &asked}
+func TestPollingIsSpelledWithWhatWasReported(t *testing.T) {
 	count := uint64(3)
-	running := client.TunnelState{Running: true, RuntimeGeneration: "run"}
-	seen := connector.ObserveTunnel("run", false, false)
-	for name, row := range map[string]struct {
-		judge        judge
-		ready        bool
-		status, code string
-		calls        []string
-		sample       *connector.HealthSample
-	}{
-		"not admitted": {judge{admit: "CONNECTOR_APP_VERIFICATION_NOT_READY"}, true,
-			"refused", "CONNECTOR_APP_VERIFICATION_NOT_READY", []string{}, nil},
-		"healthy": {judge{judged: connection.JudgeResult{Evidence: true}}, true,
-			"ok", "", []string{"ready", "polling"}, &connector.HealthSample{Runtime: "run", Seen: seen, Ready: true, Polled: "run"}},
-		"failed": {judge{judged: connection.JudgeResult{Refused: "CONNECTOR_DOCTOR_FAILED", Evidence: true}}, false,
-			"unavailable", "CONNECTOR_DOCTOR_FAILED", []string{"ready"}, &connector.HealthSample{Runtime: "run", Seen: seen}},
-		"no evidence": {judge{judged: connection.JudgeResult{Refused: "CONNECTOR_APP_VERIFICATION_STATE_CHANGED"}}, false,
-			"refused", "CONNECTOR_APP_VERIFICATION_STATE_CHANGED", []string{"ready"}, &connector.HealthSample{Runtime: "run", Seen: seen}},
+	for want, read := range map[string]*client.TunnelPolling{
+		``: nil,
+		`,"polling":{"runtimeGeneration":"g","samples":{"errors":"3"}}`:                                      {RuntimeGeneration: "g", Errors: &count},
+		`,"polling":{"runtimeGeneration":"g","samples":{"cycles":"3","errors":"3","lastSuccessMillis":"3"}}`: {RuntimeGeneration: "g", Cycles: &count, Errors: &count, LastSuccessMillis: &count},
 	} {
-		s := serve(t)
-		s.owned()
-		*s.judge = row.judge
-		s.owner.state, s.owner.ready = running, row.ready
-		s.owner.polled = &client.TunnelPolling{RuntimeGeneration: "run", Cycles: &count}
-		out := s.call("computer.tunnel.observe", check)
-		if out.Status != row.status || out.Code != row.code || !slices.Equal(s.owner.said(), row.calls) || !slices.Equal(s.judge.asked, []string{"run"}) {
-			t.Errorf("%s: %s %s after %v of %v", name, out.Status, out.Code, s.owner.said(), s.judge.asked)
-		}
-		if (row.sample == nil) != (len(s.judge.samples) == 0) || row.sample != nil && !reflect.DeepEqual(s.judge.samples[0], *row.sample) {
-			t.Errorf("%s: judged %+v", name, s.judge.samples)
-		}
-		if row.status != "ok" {
-			continue
-		}
-		got := s.observe(check)
-		if !*got.Ready || *got.Verdict != "healthy" || got.Polling.RuntimeGeneration != "run" || *got.Polling.Samples.Cycles != "3" || !got.State.Running {
-			t.Errorf("%s: %+v", name, got)
-		}
-	}
-	s := serve(t)
-	s.adapter.Judged(nil)
-	if out := s.call("computer.tunnel.observe", check); out.Status != "refused" || out.Code != "SETTINGS_UNAVAILABLE" {
-		t.Fatal(out)
+		answers(t, call(t, &recorder{observed: service.ObserveResult{Polling: read}}, observing, `{"polling":true}`), `{`+still+want+`}`)
 	}
 }
