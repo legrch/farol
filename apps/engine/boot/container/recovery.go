@@ -4,7 +4,6 @@ import (
 	"context"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/archive"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	chathandoff "github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
 	chatinspection "github.com/legrch/farol/apps/engine/modules/chat/app/services/inspection"
@@ -79,7 +78,7 @@ func (a *recoveryArea) stores() recoverynative.Stores {
 }
 
 func (a *recoveryArea) preservation() recoverycommand.Dependencies {
-	service := preservation.New(preservation.Dependencies{Profiles: recoverynative.Profiles{}, Namespaces: recoverynative.Inventory{}, Journals: recoverynative.NewPreservedJournals(chathandoff.RecordValidator{}), Inventory: recoverynative.PreservedInventory{}, Archive: recoverynative.PreservedArchive{}, Stores: a.stores(), Retirement: chatlifecycle.Retirer{}, Handoffs: chathandoff.Opener{}, Empty: recovery.Planner{}, Records: chathandoff.RecordValidator{}, Policy: archive.New(), Computers: a.computers(), ValidID: envelope.ValidID, BuildID: a.buildID, Now: time.Now})
+	service := preservation.New(preservation.Dependencies{Profiles: recoverynative.Profiles{}, Namespaces: recoverynative.Inventory{}, Journals: recoverynative.NewPreservedJournals(chathandoff.RecordValidator{}), Inventory: recoverynative.PreservedInventory{}, Archive: recoverynative.PreservedArchive{}, Stores: a.stores(), Retirement: chatlifecycle.Retirer{}, Handoffs: chathandoff.Opener{}, Empty: recovery.Planner{}, Records: chathandoff.RecordValidator{}, Computers: a.computers(), ValidID: envelope.ValidID, BuildID: a.buildID, Now: time.Now})
 	return recoverycommand.Dependencies{Observe: service.Observe, Discover: service.Discover, Preserve: service.Preserve, BuildID: a.buildID, Now: time.Now}
 }
 

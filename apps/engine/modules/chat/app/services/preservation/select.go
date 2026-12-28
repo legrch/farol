@@ -9,15 +9,15 @@ import (
 
 // Select routes consumed history through the unchanged empty policy, and
 // already retired empty history through its independently checked metadata
-// selector; nonempty history goes to the archive policy. It selects only
+// selector; nonempty history to SelectNonempty. It selects only
 // archive metadata under the same retained native claims; process exclusion,
 // durable intent and a new real ACK and terminal remain separate.
-func Select(s recovery.PreservedRecoverySelection, o store.PreservedRecoveryObservation, head *domainhandoff.Head, retired *capability.RecordedEmptyRetirement, records capability.EmptyRecoveryRecordValidator, empty capability.EmptyRecoveryPlanner, policy capability.ArchivePolicy) (*recovery.PreservedRecoveryPlan, error) {
+func Select(s recovery.PreservedRecoverySelection, o store.PreservedRecoveryObservation, head *domainhandoff.Head, retired *capability.RecordedEmptyRetirement, records capability.EmptyRecoveryRecordValidator, empty capability.EmptyRecoveryPlanner) (*recovery.PreservedRecoveryPlan, error) {
 	switch (recovery.PreservedHistory{WriteCount: o.WriteCount, TurnCount: o.TurnCount, PlanCount: o.PlanCount, ResultCount: o.ResultCount, ResultsUnresolved: o.ResultsUnresolved, RetirementPresent: o.RetirementPresent}).Route() {
 	case recovery.PreservedNonempty:
-		return policy.Select(s, o)
+		return SelectNonempty(s, o)
 	case recovery.PreservedRetiredEmpty:
-		return policy.SelectRetiredEmpty(s, o, head, retired, records)
+		return SelectRetiredEmpty(s, o, head, retired, records)
 	}
 	// The empty policy validates consumed history and lifetime uniqueness. Keep
 	// the enclosing selection's additional complete-results/stage comparisons.

@@ -1,4 +1,4 @@
-package archive_test
+package preservation_test
 
 import (
 	"fmt"
@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/archive"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/preservation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 )
@@ -37,7 +37,7 @@ func fixture() (recovery.PreservedRecoverySelection, store.PreservedRecoveryObse
 
 func requirePlan(t *testing.T, s recovery.PreservedRecoverySelection, o store.PreservedRecoveryObservation) *recovery.PreservedRecoveryPlan {
 	t.Helper()
-	p, err := archive.New().Select(s, o)
+	p, err := preservation.SelectNonempty(s, o)
 	want := recovery.PreservedRecoveryPlan{Selection: s, ArchiveName: "chat-retired-" + s.OperationID, RetainsUnresolvedResults: o.ResultsUnresolved}
 	if err != nil || p == nil {
 		t.Fatalf("selection refused: plan=%+v error=%v", p, err)
@@ -50,7 +50,7 @@ func requirePlan(t *testing.T, s recovery.PreservedRecoverySelection, o store.Pr
 
 func requireRefusal(t *testing.T, s recovery.PreservedRecoverySelection, o store.PreservedRecoveryObservation) {
 	t.Helper()
-	p, err := archive.New().Select(s, o)
+	p, err := preservation.SelectNonempty(s, o)
 	if p != nil || err != recovery.Refused {
 		t.Fatalf("unsafe metadata selected: plan=%+v error=%v", p, err)
 	}
