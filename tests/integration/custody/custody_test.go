@@ -177,12 +177,12 @@ func (r records) ClearPending(ctx context.Context, expected connector.PendingExp
 	r.note("clear")
 	return r.Credentials.ClearPending(ctx, expected)
 }
-func (r records) Attach(ctx context.Context, proof connector.AttachmentProof, scope *connector.AppScope, at time.Time) connector.Recorded {
+func (r records) Attach(ctx context.Context, proof connector.AttachmentProof, scope *connector.AppScope, at time.Time, admit func() bool) connector.Recorded {
 	r.note("attach")
 	if r.d.recording != nil {
 		r.d.recording()
 	}
-	return r.Credentials.Attach(ctx, proof, scope, at)
+	return r.Credentials.Attach(ctx, proof, scope, at, admit)
 }
 
 // keys is the real key file with what a row did beside its replacement.

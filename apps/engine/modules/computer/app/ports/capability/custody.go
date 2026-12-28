@@ -31,7 +31,7 @@ type ConnectorRecords interface {
 	// Attach records the proof only if the document of its turn still selects the
 	// proved folder and is what scope says; scope is nil where the caller has
 	// none.
-	Attach(ctx context.Context, proof connector.AttachmentProof, scope *connector.AppScope, at time.Time) connector.Recorded
+	Attach(ctx context.Context, proof connector.AttachmentProof, scope *connector.AppScope, at time.Time, admit func() bool) connector.Recorded
 }
 
 // ConnectorProcess is the connector process as a key change and an attachment

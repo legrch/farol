@@ -35,9 +35,10 @@ type CheckClaims interface {
 
 // CheckAttachments records the proof of a verified check over scope, the folder
 // of the check among it. It never refuses the check: the answer says what
-// became of the record.
+// became of the record. admit is asked up to the write itself: once it is
+// false, nothing is recorded.
 type CheckAttachments interface {
-	Attach(ctx context.Context, scope connector.AppScope) connector.AttachmentRecord
+	Attach(ctx context.Context, scope connector.AppScope, admit func() bool) connector.AttachmentRecord
 }
 
 // VerificationOwner is a slot's participant owner as its verification and

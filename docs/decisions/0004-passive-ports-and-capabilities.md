@@ -91,8 +91,8 @@ a slot, a custody, a callback) is given to the constructor or obtained inside,
 never handed in or out through a command or result.
 
 Where the object belongs to one call (a slot, the recheck of a caller), a package
-function `For(service, object)` binds it for that call. Three places keep a live
-object in a command or result, and the baseline lists them:
+function `For(service, object)` binds it for that call. The baseline lists what is
+not moved yet. Three of its groups stay on purpose:
 
 - the current turn, its send authorization and the live conversation of a chat
   (`chat/app/services/lifecycle` and `turn`): the object is the proof that the

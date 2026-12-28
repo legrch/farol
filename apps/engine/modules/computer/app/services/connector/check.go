@@ -47,7 +47,7 @@ type ConnectionCheckOwner struct {
 
 func NewConnectionCheckOwner(store ConnectionCheckStore, native capability.ConnectionCheckNative, digester client.ConnectionCheckDigester, scope ConnectionCheckScope) *ConnectionCheckOwner {
 	return &ConnectionCheckOwner{store: store, native: native, digester: digester, scope: scope,
-		checked: checkedOver{turn: make(chan struct{}, 1)}}
+		checked: checkedOver{turn: make(chan struct{}, 1), confirming: map[string]bool{}}}
 }
 func (o *ConnectionCheckOwner) valid() bool {
 	return o != nil && o.store != nil && o.native != nil && o.digester != nil && o.scope.ProfileID != "" &&
@@ -299,6 +299,9 @@ func (o *ConnectionCheckOwner) RefuseBeforeDispatch(ctx context.Context, id stri
 // became of that record, which changes nothing of the verified attempt.
 func (o *ConnectionCheckOwner) Confirm(ctx context.Context, id string) (check.Entry, check.AttachmentRecord, error) {
 	if !o.valid() || ctx == nil {
+		return check.Entry{}, "", check.ErrRefused
+	}
+	if !o.checked.confirm(id) {
 		return check.Entry{}, "", check.ErrRefused
 	}
 	// The desktop asks once: whatever the answer, the check is over.

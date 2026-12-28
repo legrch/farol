@@ -23,8 +23,8 @@ var beyondWrite = map[string]bool{
 // Attach records the proof of a check over scope. The test has run, so no
 // answer refuses it: a write that failed, or is not known as saved, is unsaved,
 // and everything else that was not recorded is a change.
-func (c Checks) Attach(ctx context.Context, scope connector.AppScope) connector.AttachmentRecord {
-	result, err := c.Custody.Attach(ctx, AttachCommand{Wanted: &connector.Wanted{WorkspaceID: scope.WorkspaceID}, Scope: &scope})
+func (c Checks) Attach(ctx context.Context, scope connector.AppScope, admit func() bool) connector.AttachmentRecord {
+	result, err := c.Custody.Attach(ctx, AttachCommand{Wanted: &connector.Wanted{WorkspaceID: scope.WorkspaceID}, Scope: &scope, Admit: admit})
 	switch {
 	case err != nil:
 		return connector.AttachmentUnsaved

@@ -16,9 +16,16 @@ type attachDouble struct {
 	answer check.AttachmentRecord
 	scopes []check.AppScope
 	phases []check.Phase
+	// during runs while the record is made; admitted is what stood after it.
+	during   func()
+	admitted bool
 }
 
-func (d *attachDouble) Attach(_ context.Context, scope check.AppScope) check.AttachmentRecord {
+func (d *attachDouble) Attach(_ context.Context, scope check.AppScope, admit func() bool) check.AttachmentRecord {
+	if d.during != nil {
+		d.during()
+	}
+	d.admitted = admit()
 	d.scopes, d.phases = append(d.scopes, scope), append(d.phases, d.store.entry().Phase)
 	return d.answer
 }
@@ -150,6 +157,39 @@ func TestACheckTheStopEndedRecordsNothing(t *testing.T) {
 	p.slot.end()
 	if _, record, err := p.owner.Confirm(ctx, checkID); !errors.Is(err, check.ErrUnknown) || record != "" || len(p.attachments.scopes) != 0 {
 		t.Fatal(record, err)
+	}
+}
+
+// The Stop can end the check while its proof is read or its settings are
+// written: the record is no longer admitted from then on.
+func TestAStopDuringTheRecordWithdrawsIt(t *testing.T) {
+	p := sentPing(t, nil)
+	p.confirmed(t, check.AttachmentRecorded)
+	if !p.attachments.admitted {
+		t.Fatal("a standing check was not admitted")
+	}
+	p = sentPing(t, nil)
+	p.attachments.during, p.attachments.answer = p.slot.end, check.AttachmentUnsaved
+	p.confirmed(t, check.AttachmentChanged)
+	if p.attachments.admitted || p.store.entry().Phase != check.Verified {
+		t.Fatal("still admitted, or the verified attempt changed", p.store.entry().Phase)
+	}
+}
+
+// A second confirm while the first is under way takes nothing from it.
+func TestACompetingConfirmLeavesTheFirstItsRecord(t *testing.T) {
+	p := sentPing(t, nil)
+	p.native.retiring = func() {
+		if _, record, err := p.owner.Confirm(ctx, checkID); !errors.Is(err, check.ErrRefused) || record != "" {
+			t.Error("the second confirm", record, err)
+		}
+		if p.slot.count() == 0 {
+			t.Error("the second confirm ended the hold of the first")
+		}
+	}
+	p.confirmed(t, check.AttachmentRecorded)
+	if len(p.attachments.scopes) != 1 {
+		t.Fatal(p.attachments.scopes)
 	}
 }
 

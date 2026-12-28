@@ -14,6 +14,20 @@ type checkedOver struct {
 	turn chan struct{}
 	id   string
 	over check.CheckedOver
+	// confirming are the checks whose confirm is under way.
+	confirming map[string]bool
+}
+
+// confirm is false where a confirm of id is under way: another one must end
+// neither its hold nor what it is over.
+func (c *checkedOver) confirm(id string) bool {
+	c.turn <- struct{}{}
+	defer func() { <-c.turn }()
+	if c.confirming[id] {
+		return false
+	}
+	c.confirming[id] = true
+	return true
 }
 
 func (c *checkedOver) keep(id string, over check.CheckedOver) {
@@ -28,9 +42,11 @@ func (c *checkedOver) of(id string) (check.CheckedOver, bool) {
 	return c.over, id != "" && c.id == id
 }
 
+// drop ends the confirm of id and forgets what it was over.
 func (c *checkedOver) drop(id string) {
 	c.turn <- struct{}{}
 	defer func() { <-c.turn }()
+	delete(c.confirming, id)
 	if c.id == id {
 		c.id, c.over = "", check.CheckedOver{}
 	}
@@ -55,7 +71,9 @@ func (o *ConnectionCheckOwner) freeze(id string, held *check.Settings, selected 
 // record records the attachment of the verified check id, where the settings
 // still are what it was over. It holds no lock of this service over the record.
 func (o *ConnectionCheckOwner) record(ctx context.Context, id string) check.AttachmentRecord {
-	if o.holds.ended(id) {
+	// The owner's Stop can end the check at any time up to the write.
+	standing := func() bool { return !o.holds.ended(id) }
+	if !standing() {
 		return check.AttachmentChanged
 	}
 	over, ok := o.checked.of(id)
@@ -68,7 +86,12 @@ func (o *ConnectionCheckOwner) record(ctx context.Context, id string) check.Atta
 	}
 	switch over.Judge(held) {
 	case check.StandingSelected:
-		return o.readiness.Attachments.Attach(ctx, over.Scope)
+		record := o.readiness.Attachments.Attach(ctx, over.Scope, standing)
+		// A write that the ended check withdrew is no write that failed.
+		if record == check.AttachmentUnsaved && !standing() {
+			return check.AttachmentChanged
+		}
+		return record
 	case check.StandingUnverified:
 		return check.AttachmentUnverified
 	}
