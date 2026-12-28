@@ -49,6 +49,7 @@ func taskRuntime(in TaskRuntimeInputs, provider clientport.Provider) (*TaskRunti
 
 // Private one-task in-memory backing port, not a shipping persistence engine.
 type taskRuntimeTestMemory struct {
+	repo.AdmissionJournal   // what no test here reaches
 	mu                      sync.Mutex
 	snapshot                *repo.Snapshot
 	ops                     map[string]repo.Operation
@@ -233,7 +234,7 @@ func (p *taskRuntimeTestBoundary) Supports(_ context.Context, b task.Binding) (t
 	return p.caps, nil
 }
 
-func (p *taskRuntimeTestBoundary) Dispatch(c context.Context, d clientport.Dispatch, record func(task.Reference) error) (task.Receipt, error) {
+func (p *taskRuntimeTestBoundary) DispatchObserved(c context.Context, d clientport.Dispatch, record func(task.Reference) error, _ func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
 	p.t.Helper()
 	if p.effects >= len(p.steps) {
 		p.t.Fatal("unexpected extra provider effect")

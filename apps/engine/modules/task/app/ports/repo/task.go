@@ -43,6 +43,15 @@ type Admission struct {
 // compares revision and exact dispatch reference; it must not settle Pending.
 // Observe also retains terminal evidence by DispatchID before a later follow-up
 // replaces the latest task view. A later running observation cannot overwrite it.
+//
+// AdmitStop admits a stop in the place of a message or an earlier stop whose
+// outcome is unknown. One update settles that one as never known and stores the
+// stop as Admit does, or changes nothing. That the turn was seen to run is the
+// caller's to know.
+//
+// RecordEvent appends bounded metadata to the EXISTING operation atomically.
+// Unknown publication fences writes; repeating an effect is never authorized.
+// Events cannot change receipt, lineage, task admission, pending or result state.
 type Journal interface {
 	Lookup(context.Context, string) (*Operation, error)
 	Read(context.Context, string) (*Snapshot, error)
@@ -50,4 +59,15 @@ type Journal interface {
 	Progress(context.Context, string, task.Reference) error
 	Finish(context.Context, string, task.Receipt, task.Task) error
 	Observe(context.Context, Snapshot, task.Task) error
+	AdmitStop(ctx context.Context, stop task.Intent, revision uint64, prepared task.Task, replaced string) (*Admission, error)
+	RecordEvent(context.Context, task.ExecutionEvent) error
+}
+
+// TurnJournal is the journal as one turn's service works over it.
+type TurnJournal interface {
+	Journal
+	// LookupRetained is selected task-local read access to older dispatches. It
+	// never renews the old admission or provides another operation's execution
+	// capability.
+	LookupRetained(context.Context, string) (*Operation, error)
 }

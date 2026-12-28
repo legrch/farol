@@ -504,7 +504,7 @@ fence, even when a provider ignores its callback error.
 ## Provider adapter ownership
 
 The Codex App Server client and the Claude native-process host both implement
-`app/ports/client.Provider`; the Claude host also implements `ObservedProvider` and
+`app/ports/client.Provider`; each dispatch records its execution events. The Claude host
 fixes exact-session Resume and supported Cancel through the accepted owning
 native-process seam. Both receive the retained provider/project/writer/model/
 effort/config binding and stable operation ID in the existing Task dispatch DTO.

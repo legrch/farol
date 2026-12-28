@@ -5,7 +5,6 @@ import (
 	"context"
 	"slices"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	task "github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -238,5 +237,3 @@ func nameMessage(params map[string]any, i task.Intent) {
 		params["clientUserMessageId"] = i.OperationID
 	}
 }
-
-var _ client.TurnFinder = (*Client)(nil)

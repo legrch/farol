@@ -25,10 +25,11 @@ import (
 )
 
 type eventJournal struct {
-	mu        sync.Mutex
-	op        *repo.Operation
-	snapshot  *repo.Snapshot
-	failEvent bool
+	repo.TurnJournal // what no test here reaches
+	mu               sync.Mutex
+	op               *repo.Operation
+	snapshot         *repo.Snapshot
+	failEvent        bool
 }
 
 func (j *eventJournal) Lookup(_ context.Context, id string) (*repo.Operation, error) {
@@ -98,6 +99,9 @@ func (j *eventJournal) Observe(_ context.Context, before repo.Snapshot, next tas
 		j.op.Receipt.Result = next.Result
 	}
 	return nil
+}
+func (j *eventJournal) LookupRetained(ctx context.Context, id string) (*repo.Operation, error) {
+	return j.Lookup(ctx, id)
 }
 func (j *eventJournal) RecordEvent(_ context.Context, e task.ExecutionEvent) error {
 	j.mu.Lock()

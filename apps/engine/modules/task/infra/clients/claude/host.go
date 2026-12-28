@@ -57,7 +57,6 @@ type Host struct {
 }
 
 var _ client.Provider = (*Host)(nil)
-var _ client.ObservedProvider = (*Host)(nil)
 
 // NewHost is lazy and accepts only the actual published Computer peer. It
 // neither calls the qualification gate nor issues a process/admission effect.

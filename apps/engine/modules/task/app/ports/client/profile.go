@@ -14,17 +14,19 @@ type ProfileSelection interface {
 	Follows() bool
 }
 
-// ProfileClient is one original lazy provider client. Implementations are
-// comparable handles of that exact object, never of its selection or an ID.
+// ProfileClient is one original lazy provider client: what dispatches and reads one
+// exact turn, what looks for the turn of a lost start and what reads evidence.
+// Implementations are comparable handles of that exact object, never of its
+// selection or an ID.
 type ProfileClient interface {
-	Close(context.Context) error
-}
-
-// EndWitness is a ProfileClient that is told when a turn ends. Ended is the last
-// such turn, also after Close, and zero without one. It may wait for a report that
-// is being stored, which asks the grant: never call it under the gate.
-type EndWitness interface {
+	Provider
+	TurnFinder
+	EvidenceReader
+	// Ended is the last turn the client was told had ended, also after Close, and
+	// zero without one. It may wait for a report that is being stored, which asks
+	// the grant: never call it under the gate.
 	Ended() task.Reference
+	Close(context.Context) error
 }
 
 // ProfileClients constructs an inert client with its fixed grant and dispatch

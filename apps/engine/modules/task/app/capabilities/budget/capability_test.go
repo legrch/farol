@@ -25,7 +25,7 @@ func (p *taskBudgetProviderTest) Supports(ctx context.Context, _ task.Binding) (
 	return task.Capabilities{Create: true}, nil
 }
 
-func (p *taskBudgetProviderTest) Dispatch(ctx context.Context, d client.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
+func (p *taskBudgetProviderTest) DispatchObserved(ctx context.Context, d client.Dispatch, progress func(task.Reference) error, _ func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
 	return p.dispatch(ctx, d, progress)
 }
 

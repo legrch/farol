@@ -22,9 +22,10 @@ import (
 )
 
 type delegationTestJournal struct {
-	snapshot    *repo.Snapshot
-	operations  map[string]repo.Operation
-	afterFinish func()
+	repo.AdmissionJournal // what no test here reaches
+	snapshot              *repo.Snapshot
+	operations            map[string]repo.Operation
+	afterFinish           func()
 }
 
 func (j *delegationTestJournal) Lookup(_ context.Context, id string) (*repo.Operation, error) {
@@ -117,7 +118,7 @@ func (p *delegationTestProvider) RecheckParent(context.Context, task.Parent) err
 func (*delegationTestProvider) Supports(context.Context, task.Binding) (task.Capabilities, error) {
 	return task.Capabilities{Create: true, Continue: true, Resume: true, Message: true}, nil
 }
-func (p *delegationTestProvider) Dispatch(ctx context.Context, d client.Dispatch, record func(task.Reference) error) (task.Receipt, error) {
+func (p *delegationTestProvider) DispatchObserved(ctx context.Context, d client.Dispatch, record func(task.Reference) error, _ func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
 	p.dispatched, p.contexts = append(p.dispatched, d), append(p.contexts, ctx)
 	ref := d.Intent.Expected
 	if d.Intent.Action != task.Message {
