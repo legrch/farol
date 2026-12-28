@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { InstalledUpdaterPorts } from "../../../src/modules/release/contract/updater";
 import { BridgeError } from "../bridge/errors";
-import { UpdateDriver } from "../bridge/update";
+import { UpdateDriver } from "./driver/driver";
 import type { Outcome } from "../bridge/wire";
 import { initial } from "../renderer/window/snapshot";
 import { createUpdateIntents } from "../renderer/release/update/intents";

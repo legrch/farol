@@ -24,7 +24,7 @@ import { RestoreIntent } from "../../apps/desktop/update/record";
 import { BridgeError } from "../../apps/desktop/bridge/errors";
 import { createRestartPolicy } from "../../apps/desktop/core/restart";
 import { withStartupPromotionLease } from "../../apps/desktop/update/promotion";
-import { UpdateDriver } from "../../apps/desktop/bridge/update";
+import { UpdateDriver } from "../../apps/desktop/update/driver/driver";
 import type { Outcome } from "../../apps/desktop/bridge/wire";
 import { InstalledUpdater } from "../../src/modules/release/app/installed";
 import type { InstalledUpdaterPorts } from "../../src/modules/release/contract/updater";
