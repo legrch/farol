@@ -133,8 +133,7 @@ export function Rail({
           <button
             className="rail-bottom"
             aria-label="Settings"
-            title={`Settings · ${settings ? "Current page" : "Open page"}`}
-            aria-current={settings ? "page" : undefined}
+            title="Settings · Open page"
             onClick={() =>
               facade.navigate({ area: "settings", page: "general" })
             }

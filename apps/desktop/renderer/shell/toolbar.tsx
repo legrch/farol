@@ -66,11 +66,7 @@ export function Toolbar({
       <div className="toolbar-title">
         {(settings || destination.area === "setup") && (
           <span>
-            {settings
-              ? "Settings"
-              : destination.area === "setup"
-                ? "Setup"
-                : "Home"}{" "}
+            {settings ? "Settings" : "Setup"}{" "}
             <span className="separator">/</span>
           </span>
         )}

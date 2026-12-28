@@ -448,7 +448,7 @@ it("history stage scroll retains observed offsets through StrictMode layout repl
         initialized.current = true;
         scrollStage(host, 120, 12);
       }
-    }, [host]);
+    }, []);
     return <Shell />;
   }
   await act(async () =>

@@ -20,15 +20,15 @@ describe("the update button", () => {
       updateButton(
         update({
           phase: "available",
-          version: "v1.2.3-owner.beta.4",
+          version: "1.2.3-owner.beta.4",
           notice: { seen: false },
         }),
       ),
     ).toMatchObject({
       name: "Update available, not seen yet",
-      title: "Update available: v1.2.3 beta 4, not seen yet",
-      description: "Version v1.2.3 beta 4",
-      version: "v1.2.3 beta 4",
+      title: "Update available: 1.2.3 beta 4, not seen yet",
+      description: "Version 1.2.3 beta 4",
+      version: "1.2.3 beta 4",
       icon: "download",
       unseen: true,
     });
