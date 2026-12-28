@@ -186,6 +186,51 @@ func TestAPublicationWaitsForNoLookAtTheJournal(t *testing.T) {
 	})
 }
 
+// The look at the journal may last. Only what is chosen when it answers may run, and
+// a Codex that the owner had measured meanwhile needs no run.
+func TestTheCheckRunsOnlyWhatIsChosenWhenItBegins(t *testing.T) {
+	edit := func(made func(*document.Object) (*document.Object, error)) func(*testing.T, *Service) {
+		return func(t *testing.T, s *Service) {
+			if got := change(t, s, ChangeCommand{Edit: made, Host: true}); got.Status != Done {
+				t.Fatal(got.Status, got.Code)
+			}
+		}
+	}
+	for name, now := range map[string]struct {
+		meanwhile func(*testing.T, *Service)
+		runs      string
+	}{
+		"nothing changed": {func(*testing.T, *Service) {}, chosenDigest},
+		"cleared":         {edit(settings.ClearHost), ""},
+		"another file": {edit(func(d *document.Object) (*document.Object, error) {
+			return d.With("nativeHosts.codex.executableSha256", otherDigest).With("revision", d.Count("revision")+1), nil
+		}), otherDigest},
+		"his own check": {func(t *testing.T, s *Service) { s.stated(checked("/x/codex", chosenDigest, provenMessage))() }, ""},
+		"unread":        {func(_ *testing.T, s *Service) { s.unread = true }, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				s, _ := open(t, overARoute(t))
+				p := &program{fails: errPort, let: make(chan struct{})}
+				close(p.let)
+				s.deps.Codex, s.deps.Now = p, time.Now
+				reading := make(chan struct{})
+				if _, err := s.Owe(t.Context(), OweCommand{Unfinished: func() bool { <-reading; return true }}); err != nil {
+					t.Fatal(err)
+				}
+				publishes(t, s)
+				synctest.Wait()
+				now.meanwhile(t, s)
+				close(reading)
+				synctest.Wait()
+				if p.asked.ExecutableSHA256 != now.runs || s.probing.begun != (now.runs != "") {
+					t.Fatal("ran", p.asked, s.probing.begun)
+				}
+			})
+		})
+	}
+}
+
 // A runtime that retires gives the program up. Once that is answered nothing is
 // measured, amended or shown any more, and no later publication starts one.
 func TestTheEndOfTheServiceEndsTheCheck(t *testing.T) {

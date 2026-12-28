@@ -54,8 +54,12 @@ func (s *Service) probe(ctx context.Context) {
 	if err != nil {
 		return
 	}
-	chosen := s.unproven(shown.Document)
-	if chosen == nil || !s.beginProbe() {
+	// The look at what is owed may last, and the owner may choose meanwhile.
+	if s.unproven(shown.Document) == nil {
+		return
+	}
+	chosen := s.beginProbe()
+	if chosen == nil {
 		return
 	}
 	bounded, done := s.deps.WithTimeout(ctx, probeLimit)
@@ -70,12 +74,22 @@ func (s *Service) probe(ctx context.Context) {
 	}
 }
 
-// beginProbe spends the one check, false where the service was stopped before.
-func (s *Service) beginProbe() bool {
+// beginProbe spends the one check on the Codex that is chosen at this moment. It
+// answers nil and spends nothing where the service was stopped, the file cannot be
+// read, or the owner chose none or had it measured since.
+func (s *Service) beginProbe() *settings.Codex {
 	s.mu.lock()
 	defer s.mu.unlock()
-	s.probing.begun = !s.stopped
-	return s.probing.begun
+	if s.stopped {
+		return nil
+	}
+	shown := s.shown()
+	if shown.Unread {
+		return nil
+	}
+	chosen := unmeasured(shown.Document, s.measured.held)
+	s.probing.begun = chosen != nil
+	return chosen
 }
 
 // remeasure takes a check nobody asked for, and tells the publication in force
