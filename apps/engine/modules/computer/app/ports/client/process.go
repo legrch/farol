@@ -26,6 +26,7 @@ type Spawn struct {
 // Its producer owns the exact child, output, deadline and cancellation request.
 // It must not automatically signal again after a refused/unknown signal.
 type Prepared interface {
+	PolicyBound
 	Seal() process.Seal
 	Spawn(context.Context, Spawn) (Child, error)
 }
@@ -57,7 +58,6 @@ type Child interface {
 // executable/environment/root policy. It never persists command text itself.
 type Selected interface {
 	Prepared
-	PolicyBound
 	Invocation() process.Invocation
 }
 

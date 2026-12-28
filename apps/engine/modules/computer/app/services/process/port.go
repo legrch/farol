@@ -92,6 +92,7 @@ type Scope struct {
 // effects, journal publication or authority renewal. IO (if needed for read-only
 // preparation) runs outside owner callbacks. No unapproved executor fallback.
 type InvocationPreparer interface {
+	PolicyBound
 	Scope() Scope
 	Prepare(context.Context, Invocation) (Selected, error)
 }
