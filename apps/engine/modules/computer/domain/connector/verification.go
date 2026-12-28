@@ -1,6 +1,10 @@
 package connector
 
-import "github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+import (
+	"encoding/hex"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+)
 
 // The app check is recorded as pending before it is dispatched, so a lost reply
 // or a restart can never turn the attempt back into a retry.
@@ -77,4 +81,16 @@ type ConnectorVerification struct {
 	EntryCount      uint32
 	Truncated       bool
 	Catalogue       bool
+}
+
+// Answers reports a proof of the scope's workspace and challenge. A scope's
+// attachment digest is made through a port, so its owner compares that itself.
+func (v ConnectorVerification) Answers(scope Scope) bool {
+	return v.WorkspaceID == scope.WorkspaceID && v.Challenged(scope.ChallengeDigest)
+}
+
+// Challenged reports a proof of the challenge with this digest, which is
+// lower-case hex.
+func (v ConnectorVerification) Challenged(digest string) bool {
+	return hex.EncodeToString(v.ChallengeDigest[:]) == digest
 }

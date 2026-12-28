@@ -93,7 +93,7 @@ func (s *computerConnector) Close(ctx context.Context, operation string, in wire
 	receipt := connectordomain.CloseReceipt{Binding: mapping.BindingFromWire(in.Binding)}
 	_, err := s.Service.Close(ctx, session.CloseCommand{OperationID: operation, Binding: receipt.Binding, OriginalStopParent: parent,
 		Ordinary: in.Reason == nil, OwnerStop: in.Reason != nil && *in.Reason == "owner_stop",
-		OwnerID: id.OwnerID, ComputerID: id.ComputerID, Ledger: s.Edits().Ledger(),
+		OwnerID: id.OwnerID, ComputerID: id.ComputerID,
 		Acknowledge: func(recovery string) (string, error) {
 			receipt.Recovery, closed.Recovery = recovery, &recovery
 			return connectorinfra.Digest{}.CloseDigest(receipt)

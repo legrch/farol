@@ -312,7 +312,7 @@ func (c *Connector) Route(parts *ConnectorParts, slot *sessionsvc.Slot[*Connecto
 	served, authorize := workspacerpc.Slot(c.typed)(workspacerpc.RouteOf(route), wire.Context{ProfileId: id.ProfileID, BackendGeneration: id.BackendGeneration})
 	renewal := &publication.Renewal{Owner: connectorsvc.Borrow(parts.Owner), Publication: slot.Publication(), Host: slot.Host(), Seal: ceiling}
 	route.BeforeAdmission = func(ctx context.Context) error {
-		_, err := c.root.Refresh(ctx, publication.RefreshCommand{Renewal: renewal})
+		_, err := publication.For(c.root, renewal).Refresh(ctx, publication.RefreshCommand{})
 		return err
 	}
 	var read *connectordomain.CodexRead

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -264,15 +265,89 @@ func TestRefreshAttachedSelectsTheAttachedSlot(t *testing.T) {
 	}
 }
 
+// The bound or the attached renewal selects the owner that is asked; with
+// neither, the root's own publication is renewed. Attached overrides a bound one.
+func TestRefreshAsksTheSelectedOwner(t *testing.T) {
+	for name, tc := range map[string]struct {
+		bind, bound, attach, attached bool
+		asked                         string
+	}{
+		"bound renewal":          {bind: true, bound: true, attach: true, asked: "bound"},
+		"nil bound renewal":      {bind: true, attach: true, asked: "own"},
+		"attached renewal":       {attach: true, attached: true, asked: "attached"},
+		"attached with none":     {attached: true, asked: "own"},
+		"attached over a bound":  {bind: true, bound: true, attach: true, attached: true, asked: "attached"},
+		"attached none over one": {bind: true, bound: true, attached: true, asked: "own"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := renewable(t)
+			bound, attachedOwner := &slot{h: h}, &slot{h: h}
+			var renewal *Renewal
+			if tc.bound {
+				renewal = &Renewal{Owner: bound, Publication: h.svc.known.Publication}
+			}
+			if tc.attach {
+				h.svc.renewal = &Renewal{Owner: attachedOwner, Publication: h.svc.known.Publication}
+			}
+			refresh := h.svc.Refresh
+			if tc.bind {
+				refresh = For(h.svc, renewal).Refresh
+			}
+			// A slot owner holds no binding, so only the own publication renews.
+			_, err := refresh(context.Background(), RefreshCommand{Attached: tc.attached})
+			asked := "own"
+			switch {
+			case bound.calls > 0 && attachedOwner.calls > 0:
+				asked = "both"
+			case bound.calls > 0:
+				asked = "bound"
+			case attachedOwner.calls > 0:
+				asked = "attached"
+			}
+			if asked != tc.asked || (err == nil) != (asked == "own") || (h.svc.known.RefreshCount == 1) != (asked == "own") {
+				t.Fatal(asked, err, h.svc.known.RefreshCount)
+			}
+		})
+	}
+}
+
+// attachingTimers attaches another renewal while a bound is being made.
+type attachingTimers struct {
+	client.Timers
+	attach func()
+}
+
+func (a attachingTimers) Timer(d time.Duration) (<-chan time.Time, func() bool) {
+	a.attach()
+	return a.Timers.Timer(d)
+}
+
+// The attached renewal is read after the bound is made, so one attached
+// meanwhile is the one that is asked.
+func TestRefreshReadsTheAttachedRenewalAfterItsBound(t *testing.T) {
+	h := renewable(t)
+	bound, before, after := &slot{h: h}, &slot{h: h}, &slot{h: h}
+	of := func(owner *slot) *Renewal { return &Renewal{Owner: owner, Publication: h.svc.known.Publication} }
+	h.svc.renewal = of(before)
+	h.svc.timers = attachingTimers{Timers: h.svc.timers, attach: func() { h.svc.renewal = of(after) }}
+	_, _ = For(h.svc, of(bound)).Refresh(context.Background(), RefreshCommand{Attached: true, Bound: pollBound})
+	if bound.calls != 0 || before.calls != 0 || after.calls != 1 {
+		t.Fatal(bound.calls, before.calls, after.calls)
+	}
+}
+
 // Attach replaces the attached renewal; Detach clears only the slot's own.
 func TestAttachAndDetachKeepOneRenewal(t *testing.T) {
 	h := newHarness(t)
 	older, newer := &Renewal{}, &Renewal{}
 	var olderRecord, newerRecord *Renewal
 	attach := func(r *Renewal, record **Renewal) {
-		if _, err := h.svc.AttachRenewal(context.Background(), AttachRenewalCommand{Renewal: r, Attached: func() {
+		if _, err := For(h.svc, r).AttachRenewal(context.Background(), AttachRenewalCommand{Attached: func() {
 			if !mutexHeld(&h.state) {
 				t.Fatal("attached outside R")
+			}
+			if h.svc.renewal != r {
+				t.Fatal("the slot was told before the swap")
 			}
 			*record = r
 		}}); err != nil {
@@ -296,6 +371,11 @@ func TestAttachAndDetachKeepOneRenewal(t *testing.T) {
 	detach(newerRecord)
 	if h.svc.renewal != nil {
 		t.Fatal("detach")
+	}
+	attach(older, &olderRecord)
+	attach(nil, &olderRecord)
+	if h.svc.renewal != nil || olderRecord != nil {
+		t.Fatal("a nil renewal did not detach")
 	}
 	if err := h.svc.detachRenewal(nil); !errors.Is(err, errUnavailable) {
 		t.Fatal(err)
@@ -323,7 +403,7 @@ func attached(t *testing.T) (*harness, *Renewal, *slot) {
 // and after the commit, never taking the root gates itself.
 func TestRefreshRenewsTheAttachedSlot(t *testing.T) {
 	h, renewal, owner := attached(t)
-	if _, err := h.svc.Refresh(context.Background(), RefreshCommand{Renewal: renewal}); err != nil {
+	if _, err := For(h.svc, renewal).Refresh(context.Background(), RefreshCommand{}); err != nil {
 		t.Fatal(err)
 	}
 	if len(h.participants) != 1 || h.participants[0] != "participant" || owner.calls != 4 || len(h.claimed) != 1 || h.published != 1 ||
@@ -351,7 +431,7 @@ func TestRefreshRefusesAnUnqualifiedSlot(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			h, renewal, owner := attached(t)
 			edit(h, renewal, owner)
-			out, err := h.svc.Refresh(context.Background(), RefreshCommand{Renewal: renewal})
+			out, err := For(h.svc, renewal).Refresh(context.Background(), RefreshCommand{})
 			if out != nil || err == nil || len(h.claimed) != 0 || len(h.renewed) != 0 || h.svc.unknown || h.svc.known.RefreshCount != 0 {
 				t.Fatal(out, err, h.claimed, h.renewed, h.svc.unknown)
 			}
@@ -404,7 +484,7 @@ func TestRefreshExpiresItsObservationBeforeTheClaim(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			h, renewal, _ := attached(t)
 			h.onSnapshot = func() { h.now = renewalNow.Add(tc.age) }
-			_, err := h.svc.Refresh(context.Background(), RefreshCommand{Renewal: renewal})
+			_, err := For(h.svc, renewal).Refresh(context.Background(), RefreshCommand{})
 			if (err == nil) != (tc.claim == 1) || len(h.claimed) != tc.claim || len(h.renewed) != tc.claim || h.svc.unknown {
 				t.Fatal(err, h.claimed, h.renewed)
 			}

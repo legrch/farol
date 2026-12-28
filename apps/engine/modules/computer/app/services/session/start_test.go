@@ -986,7 +986,7 @@ func TestACloseDigestsTheReceiptItAnswers(t *testing.T) {
 		got := sessions.got[1].(CloseCommand)
 		got.Acknowledge = nil
 		want := CloseCommand{OperationID: "close-x", Binding: binding, OriginalStopParent: tc.order.OriginalStopParent,
-			Ordinary: tc.ordinary, OwnerStop: tc.ownerStop, OwnerID: "owner", ComputerID: "computer", Ledger: settledLedger{}}
+			Ordinary: tc.ordinary, OwnerStop: tc.ownerStop, OwnerID: "owner", ComputerID: "computer"}
 		if !reflect.DeepEqual(got, want) {
 			t.Fatalf("%s %+v", name, got)
 		}

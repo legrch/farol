@@ -57,21 +57,32 @@ func (s *Service) disclosed(claimed bool, err error) error {
 	return &Refusal{Cause: err}
 }
 
-// AttachRenewalCommand makes one started slot's renewal the attached one.
-// Attached runs under R after the swap, for the slot's own record of it.
+// Renewing is the root with one renewal bound to a call. The renewal holds a
+// live owner admission, so no command carries it.
+type Renewing struct {
+	s       *Service
+	renewal *Renewal
+}
+
+// For binds renewal to s. A nil renewal names none.
+func For(s *Service, renewal *Renewal) Renewing { return Renewing{s: s, renewal: renewal} }
+
+// AttachRenewalCommand makes the bound renewal of one started slot the attached
+// one. Attached runs under R after the swap, for the slot's own record of it.
 type AttachRenewalCommand struct {
-	Renewal  *Renewal
 	Attached func()
 }
 
 // AttachRenewalResult reports the attachment.
 type AttachRenewalResult struct{}
 
-// AttachRenewal replaces the attached renewal under R.
-func (s *Service) AttachRenewal(_ context.Context, cmd AttachRenewalCommand) (*AttachRenewalResult, error) {
+// AttachRenewal replaces the attached renewal with the bound one under R; a nil
+// bound renewal detaches.
+func (r Renewing) AttachRenewal(_ context.Context, cmd AttachRenewalCommand) (*AttachRenewalResult, error) {
+	s := r.s
 	s.state.Lock()
 	defer s.state.Unlock()
-	s.renewal = cmd.Renewal
+	s.renewal = r.renewal
 	if cmd.Attached != nil {
 		cmd.Attached()
 	}
@@ -93,13 +104,12 @@ func (s *Service) detachRenewal(attached func() *Renewal) error {
 	return nil
 }
 
-// RefreshCommand renews the record's approval once for one connector
-// slot's Renewal, for the renewal attached when it starts if Attached is set,
-// or for the owner's own publication when neither names one. A positive Bound
+// RefreshCommand renews the record's approval once for the bound renewal of
+// one connector slot, for the renewal attached when it starts if Attached is
+// set, or for the owner's own publication when neither names one. A positive Bound
 // ends the whole refresh after it, and marks it the proactive poll, whose wait
 // for the effects and projection gates ends with it and with its caller.
 type RefreshCommand struct {
-	Renewal  *Renewal
 	Attached bool
 	Bound    time.Duration
 }
@@ -111,14 +121,25 @@ type RefreshResult struct{ NotAttempted bool }
 
 // Refresh occurs only before the admission of a new operation, or in the
 // bounded proactive poll. It never touches an issued lease, an old intent or
-// a mutation. A nil Renewal refreshes the owner's own publication.
+// a mutation. With no renewal bound, it refreshes the attached one if Attached
+// is set, and else the owner's own publication.
 func (s *Service) Refresh(ctx context.Context, cmd RefreshCommand) (*RefreshResult, error) {
+	return s.refreshOnce(ctx, cmd, nil)
+}
+
+// Refresh is Service.Refresh for the bound renewal, which Attached overrides. A
+// nil bound renewal refreshes the owner's own publication.
+func (r Renewing) Refresh(ctx context.Context, cmd RefreshCommand) (*RefreshResult, error) {
+	return r.s.refreshOnce(ctx, cmd, r.renewal)
+}
+
+// refreshOnce bounds the call first and reads the attached renewal after it.
+func (s *Service) refreshOnce(ctx context.Context, cmd RefreshCommand, scope *Renewal) (*RefreshResult, error) {
 	if cmd.Bound > 0 && ctx != nil {
 		bounded, stop := s.bound(ctx, cmd.Bound)
 		defer stop()
 		ctx = bounded
 	}
-	scope := cmd.Renewal
 	if cmd.Attached {
 		scope = s.attached()
 	}

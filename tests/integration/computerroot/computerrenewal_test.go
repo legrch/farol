@@ -475,7 +475,7 @@ func TestComputerRenewalWithdrawalBeforePublicationNeverExtendsConsent(t *testin
 				if scope == "connector" {
 					selected = connectorSlotHandle(t, s).Attachment().Renewal
 				}
-				if _, err := s.root.root.Refresh(ctx, publication.RefreshCommand{Renewal: selected}); err == nil || s.root.rootState().Unknown() || store.updates != 1 ||
+				if _, err := publication.For(s.root.root, selected).Refresh(ctx, publication.RefreshCommand{}); err == nil || s.root.rootState().Unknown() || store.updates != 1 ||
 					store.revision != revision || !reflect.DeepEqual(store.approval, previous) ||
 					s.root.known().RefreshCount != 0 || s.root.known().Current != nil {
 					t.Fatal("withdrawn/cancelled/stale consent published or became uncertain", err)
@@ -761,7 +761,7 @@ func TestComputerRenewalSlotAndOwnerRefreshNameDifferentScopes(t *testing.T) {
 			if attached == "foreign-publication" {
 				other.Publication = connectordomain.Publication{}
 			}
-			if _, err := s.root.root.AttachRenewal(context.Background(), publication.AttachRenewalCommand{Renewal: &other}); err != nil {
+			if _, err := publication.For(s.root.root, &other).AttachRenewal(context.Background(), publication.AttachRenewalCommand{}); err != nil {
 				t.Fatal(err)
 			}
 			store.clock.now = store.approval.ExpiresAt

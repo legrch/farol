@@ -7,8 +7,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 )
 
 func sealOf(id string) authority.Participant { return authority.Participant{ParticipantID: id} }
@@ -503,5 +505,34 @@ func TestSettleRevokesUnderABoundOfItsOwn(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("the bound did not end the revocation")
+	}
+}
+
+// The origin names the ledger the home held when the Close was asked: one
+// composed while it waits for the admission is never asked for its recovery.
+func TestCloseNamesTheLedgerHeldBeforeItWaits(t *testing.T) {
+	h := newHarness(t)
+	h.open("first")
+	asked := h.ports.ledger
+	h.admission.Hold()
+	var out *CloseResult
+	done := make(chan error, 1)
+	go func() {
+		var err error
+		out, err = h.close("close", nil)
+		done <- err
+	}()
+	bound, cancel := context.WithTimeout(context.Background(), wait)
+	defer cancel()
+	if err := h.admission.AwaitWaiting(bound, 1); err != nil {
+		t.Fatal("the Close did not wait for the held admission", err)
+	}
+	h.ports.ledger = &ledgerDouble{p: h.ports, disposition: ledger.SettledLedger}
+	h.admission.Release()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if h.service.closed.Ledger != repo.ConnectorLedger(asked) || out.Recovery != string(ledger.Unavailable) {
+		t.Fatal("the origin names a ledger composed during the wait", out.Recovery)
 	}
 }

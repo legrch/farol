@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
@@ -14,8 +13,8 @@ import (
 // request's wire shape. Binding must equal the current slot's binding.
 // OriginalStopParent names an original C7 Stop parent, or is empty. Ordinary
 // is a Close without a reason, the only kind that may retain its participant;
-// OwnerStop is a Close for an owner stop. OwnerID, ComputerID and Ledger are
-// recorded in the closed origin.
+// OwnerStop is a Close for an owner stop. OwnerID and ComputerID are recorded
+// in the closed origin.
 //
 // Acknowledge records the recovery disposition on the close's receipt and
 // returns the receipt's digest. It runs inside this admitted Close, so the
@@ -30,7 +29,6 @@ type CloseCommand struct {
 	ClientGone  bool
 	OwnerID     string
 	ComputerID  string
-	Ledger      repo.ConnectorLedger
 	Acknowledge func(recovery string) (digest string, err error)
 }
 
@@ -51,6 +49,8 @@ type CloseResult struct {
 // claimed before any close IO; a failed close keeps the slot and its memoized
 // error, and every later Close returns that error without new IO.
 func (s *Service[A]) Close(ctx context.Context, cmd CloseCommand) (*CloseResult, error) {
+	// Read before the wait: a ledger composed meanwhile is not the origin's.
+	ledger := s.home.Ledger()
 	if err := s.enter(ctx); err != nil {
 		return nil, err
 	}
@@ -85,7 +85,7 @@ func (s *Service[A]) Close(ctx context.Context, cmd CloseCommand) (*CloseResult,
 	slot.retire(cmd.ClientGone)
 	s.closedSequence++
 	s.closed = &Closed[A]{Binding: cmd.Binding, Publication: slot.publication, OwnerID: cmd.OwnerID, ComputerID: cmd.ComputerID,
-		Ledger: cmd.Ledger, Attachment: slot.attachment, sequence: s.closedSequence}
+		Ledger: ledger, Attachment: slot.attachment, sequence: s.closedSequence}
 	// The original endpoint close and journal withdrawal already acknowledged.
 	// Presentation refusal can hide stopped health, never erase that Close.
 	if cmd.OwnerStop && slot.owner != nil && slot.owner.ConfirmOwnerStop(ctx) == nil {

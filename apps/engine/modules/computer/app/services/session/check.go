@@ -2,7 +2,6 @@ package session
 
 import (
 	"context"
-	"encoding/hex"
 	"errors"
 	"strconv"
 
@@ -75,7 +74,7 @@ func (s *Service[A]) CurrentCheck(ctx context.Context, _ CurrentCheckQuery) (*Cu
 			return nil, s.unavailable()
 		}
 		out.ProofCurrent, out.ProofDigest, out.ProofWorkspaceID = true, digest, proof.WorkspaceID
-		if out.ChallengeDigest != hex.EncodeToString(proof.ChallengeDigest[:]) {
+		if !proof.Challenged(out.ChallengeDigest) {
 			return nil, s.unavailable()
 		}
 	}
@@ -131,8 +130,7 @@ func (s *Service[A]) ArmCheck(ctx context.Context, cmd ArmCheckCommand) (*ArmChe
 			return nil, s.unavailable()
 		}
 		digest, ok := s.proofDigest(proof)
-		if !ok || digest != scope.AttachmentDigest || proof.WorkspaceID != scope.WorkspaceID ||
-			hex.EncodeToString(proof.ChallengeDigest[:]) != scope.ChallengeDigest {
+		if !ok || digest != scope.AttachmentDigest || !proof.Answers(scope) {
 			return nil, s.unavailable()
 		}
 		slot.armStatusCheck(cmd.CheckID)
@@ -232,7 +230,7 @@ func (s *Service[A]) ConfirmCheck(ctx context.Context, q ConfirmCheckQuery) (*Co
 	if err != nil || proof == nil {
 		return nil, s.unavailable()
 	}
-	if proof.WorkspaceID != scope.WorkspaceID || hex.EncodeToString(proof.ChallengeDigest[:]) != scope.ChallengeDigest {
+	if !proof.Answers(scope) {
 		return nil, s.unavailable()
 	}
 	digest, ok := s.proofDigest(proof)
