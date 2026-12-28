@@ -2,9 +2,31 @@ package turn
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"testing"
+
+	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
+	"github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
 )
+
+func TestAKeptHandleNeverSendsTheTurnThatReplacedIt(t *testing.T) {
+	ctx := context.Background()
+	f := newChatStartFixture(t)
+	id := f.startOrdinary(t, "kept").Handle.HandleId
+	kept, err := f.ingress.Get(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checked := errors.New("the check of the replacement")
+	replacement := f.ingress.Retain(id, kept.Binding, &conversation.Handle{}, func(context.Context) error { return checked })
+	if err := kept.Send(ctx, 0); !errors.Is(err, turnsvc.ErrHandleRefused) {
+		t.Fatal(err)
+	}
+	if err := replacement.Send(ctx, 0); !errors.Is(err, checked) {
+		t.Fatal(err)
+	}
+}
 
 // A used ID is refused for the whole lifetime: a successful start whose reply
 // was lost cannot be admitted again, however many operations came after it.
@@ -19,7 +41,7 @@ func TestChatStartReusedOperationStaysRefusedAfterLifetimeBudgetWouldHaveBeenSpe
 			t.Fatal("invalid model admitted")
 		}
 	}
-	handles, entries, effects := len(f.ingress.handles), len(f.journal.entries), f.effects()
+	handles, entries, effects := f.retained(), len(f.journal.entries), f.effects()
 	for _, id := range []string{"lost-reply-start", "later-0", "later-1499"} {
 		if out, err := f.ingress.start(ctx, id, chatStartInput()); err == nil || out != nil || err.Error() != "chat_ingress_refused" {
 			t.Fatal("reused operation ID admitted", id, out, err)
@@ -28,7 +50,7 @@ func TestChatStartReusedOperationStaysRefusedAfterLifetimeBudgetWouldHaveBeenSpe
 			t.Fatal("reused operation ID admitted by create", id, out, err)
 		}
 	}
-	if len(f.ingress.handles) != handles || len(f.journal.entries) != entries || f.effects() != effects {
+	if f.retained() != handles || len(f.journal.entries) != entries || f.effects() != effects {
 		t.Fatal("refused reuse minted work", f.effects())
 	}
 }

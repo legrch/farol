@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	conversation "github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
@@ -70,9 +71,8 @@ func TestPollingDuringAHeldWriteTakesNothingAndDeliversOnce(t *testing.T) {
 	// Another task's admission, outside the ingress that serves the reads.
 	other := owned.Binding
 	other.TaskID, other.TurnID, other.OperationID = "other-task", "other-turn", "other"
-	input := chatInput(false)
 	go func() {
-		_, err := f.ingress.facade.Create(context.Background(), conversation.Input{Binding: other, Required: conversation.RequiredControls{Model: true, Effort: true, Mode: true}, Selection: Selection(input.Selection), Resolution: Resolution(input.Resolution), Prompt: input.Prompt})
+		_, err := f.ingress.facade.Create(context.Background(), published(other))
 		written <- err
 	}()
 	<-held
@@ -111,5 +111,17 @@ func TestPollingDuringAHeldWriteTakesNothingAndDeliversOnce(t *testing.T) {
 	// Any other failure of the read stays a failure.
 	if out, err := chatStartWireCall(t, f.ingress, "chat.conversation.events", "", wire.ChatEventsRequest{HandleId: h.HandleId, AfterSequence: "999"}); err == nil || out != nil {
 		t.Fatal("a crossed cursor was answered", out, err)
+	}
+}
+
+func TestAFrameIsNamedByTheTypeInItsBytes(t *testing.T) {
+	frame, err := wireFrame(stream.Frame{Sequence: 9007199254740993, Kind: "delta", Data: []byte(`{"type":"response.created"}`)})
+	if err != nil || frame.Sequence != "9007199254740993" || frame.Kind != "response.created" || string(frame.Data) != `{"type":"response.created"}` {
+		t.Fatal(frame, err)
+	}
+	for _, data := range []string{"", "{", `{"type":1}`, `{"type":"a","type":"b"}`} {
+		if frame, err := wireFrame(stream.Frame{Sequence: 1, Data: []byte(data)}); frame != nil || err != errFrameInvalid {
+			t.Fatal(data, frame, err)
+		}
 	}
 }

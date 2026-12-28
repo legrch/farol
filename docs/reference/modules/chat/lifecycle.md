@@ -64,7 +64,7 @@ published guard throughout one qualified Computer operation and final disclosure
 This is membership evidence; Computer still owns permission and execution leases.
 
 `apps/engine/modules/chat/app/capabilities/consent` holds the account-only final Send guard
-for ordinary typed Chat. The start scenario and the conversation adapter name it
+for ordinary typed Chat. `apps/engine/modules/chat/app/services/turn` names it
 only through `apps/engine/modules/chat/app/ports/capability`: `ModelConsent.Capture` records
 the account-scoped model before admission and `ConversationConsent.Bind` builds
 the guard of one conversation. Trusted composition makes the one implementation
@@ -72,12 +72,11 @@ with `consent.New`; it keeps no conversation, grant or capture.
 
 A captured model is opaque. `Bind` accepts only a capture made by the same
 instance that binds it, and a nil capability binds nothing. To `Bind`, the absence
-of a capture means no model recheck. The adapter's admission of an approved
+of a capture means no model recheck. The admission of an approved
 account refuses that absence, and refuses a `Bind` that answers neither a guard
 nor an error, both with `chat_account_authorization_invalid`. A follow-up turn
-keeps the guard of its conversation. A start composed without consent fails at the
-capture with `chat_model_capture_invalid`, which the desktop reports as
-`chat_start_model_capture_invalid`, and admits nothing. The adapter is not
+keeps the guard of its conversation. A start whose capture fails is refused with
+`chat_start_model_capture_invalid` and admits nothing. The service is not
 constructed without consent.
 
 Composition supplies an existing private explicit account grant, the original
@@ -118,12 +117,12 @@ confirmed leaves the owner unknown: no receipt, and no write is repeated.
 
 The compound `chat.conversation.start` wire effect now resolves the existing Go
 model policy, mints the private account approval and calls `CreateAuthorized`.
-`apps/engine/modules/chat/desktop/turn` serves it and owns the handle registry;
-`apps/engine/modules/chat/app/services/start` owns its order.
+`apps/engine/modules/chat/desktop/turn` serves it;
+`apps/engine/modules/chat/app/services/turn` owns the handle registry and its order.
 It returns the original handle and immutable selection before Prepare or Send.
 The normal host's explicit inspect/confirm flow supplies the observed principal;
 it grants no Computer access. Nothing in Farol withdraws that approval: it ends
-with its conversation. Chat ingress keeps every claimed operation ID for the
+with its conversation. The registry keeps every claimed operation ID for the
 whole backend lifetime in a compact `fence` set with no eviction and no count
 cap, so a late or lost result can never mint replacement work.
 Unknown outcomes remain consumed. A client that re-sends an ID
@@ -136,12 +135,12 @@ The host must preserve one active PrepareNext consumer. The exact assembled
 typed-start path passed at `56ed3941` with the controlled provider; production
 account/profile qualification remains open.
 
-| Case subset                            | Executable source evidence                                                                                                                                                                                           | Layer and remaining witness                                                                               |
-| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| M03 account recheck/withdrawal         | `TestChatStartFinalAccountMismatchPreventsOriginalAndSuccessorSend`, `TestChatAccountAuthorizationFinalDisclosureRequiresCurrentExplicitApproval` in `apps/engine/modules/chat/desktop/turn/{start,consent}_test.go` | Actual Go owners, injected journal/browser. Native/current provider account change remains separate.      |
-| M07 early output and exact second turn | `TestChatStartResolvesApprovesAndFollowsOnlyAfterACKAndSettlement` in `apps/engine/modules/chat/desktop/turn/start_test.go`                                                                                          | Actual Go resolver/approval/lifecycle; injected browser. Typed React/DOM witness is separate.             |
-| M09 lost admission/replay              | `TestChatStartDuplicateOperationIncludingLostJournalOutcomeNeverCreatesSecondOwner` in `apps/engine/modules/chat/desktop/turn/start_test.go`; authorized-start cases in `apps/desktop/bridge/conversation.test.ts`   | Go injected publication and TS injected transport; neither proves provider uncertainty recovery.          |
-| Explicit confirmation                  | `apps/desktop/chat/confirmation.test.ts` and `apps/desktop/chat/verification.test.ts`                                                                                                                                | Mechanical current-binding/principal comparison and retained attempts; no real browser account authority. |
+| Case subset                            | Executable source evidence                                                                                                                                                                                                                              | Layer and remaining witness                                                                               |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| M03 account recheck/withdrawal         | `TestChatStartFinalAccountMismatchPreventsOriginalAndSuccessorSend`, `TestChatAccountAuthorizationFinalDisclosureRequiresCurrentExplicitApproval` in `desktop/turn/start_test.go` and `app/services/turn/consent_test.go` of `apps/engine/modules/chat` | Actual Go owners, injected journal/browser. Native/current provider account change remains separate.      |
+| M07 early output and exact second turn | `TestChatStartResolvesApprovesAndFollowsOnlyAfterACKAndSettlement` in `apps/engine/modules/chat/desktop/turn/start_test.go`                                                                                                                             | Actual Go resolver/approval/lifecycle; injected browser. Typed React/DOM witness is separate.             |
+| M09 lost admission/replay              | `TestChatStartDuplicateOperationIncludingLostJournalOutcomeNeverCreatesSecondOwner` in `apps/engine/modules/chat/desktop/turn/start_test.go`; authorized-start cases in `apps/desktop/bridge/conversation.test.ts`                                      | Go injected publication and TS injected transport; neither proves provider uncertainty recovery.          |
+| Explicit confirmation                  | `apps/desktop/chat/confirmation.test.ts` and `apps/desktop/chat/verification.test.ts`                                                                                                                                                                   | Mechanical current-binding/principal comparison and retained attempts; no real browser account authority. |
 
 The assembled M07 and known-command-repeat M09 subsets use
 `go-core-startup.e2e.mjs --chat-two-turn --chat-typed --chat-history-reopen --run-native`
@@ -154,7 +153,7 @@ provider-unknown recovery or every transient native operation; those retain thei
 separate lower-layer and live qualification requirements.
 
 The injected `TestChatAccountAuthorization*` tests in
-`apps/engine/modules/chat/desktop/turn/consent_test.go` map the M03 account-recheck subset to
+`apps/engine/modules/chat/app/services/turn/consent_test.go` map the M03 account-recheck subset to
 actual private approval and final Send capabilities. They include requested
 account mismatch, revocation/replacement/expiry, crossed lineage, exact Follow
 after ACK/settlement, and an expired first-turn capability. The three-turn case

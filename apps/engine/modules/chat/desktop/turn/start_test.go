@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/consent"
@@ -15,14 +16,14 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/selection"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/start"
+	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	conversation "github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
+	domainapproval "github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
+	domainturn "github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/intent"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/model"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/pkg/envelope"
 )
 
 func TestChatStartResolvesApprovesAndFollowsOnlyAfterACKAndSettlement(t *testing.T) {
@@ -39,15 +40,15 @@ func TestChatStartResolvesApprovesAndFollowsOnlyAfterACKAndSettlement(t *testing
 		t.Fatal("start changed identity or dispatched before admission returned", started, f.effects())
 	}
 	first := f.owned(t, started.Handle)
-	if captured, ok := first.model.(*consent.Model); !ok || captured.Approval().Revision != 1 {
-		t.Fatal("ordinary admission lacks actual private approval", first.model)
+	if f.consents.capture(t, 0).Approval().Revision != 1 {
+		t.Fatal("ordinary admission lacks actual private approval")
 	}
 	chatStartAssertNoComputer(t, f)
 	refuseFollow := func(operation string) {
 		t.Helper()
-		writes, effects, handles := len(f.journal.entries), f.effects(), len(f.ingress.handles)
+		writes, effects, handles := len(f.journal.entries), f.effects(), f.retained()
 		out, err := f.ingress.create(ctx, operation, chatStartFollowInput(started, started.Handle))
-		if err == nil || out != nil || len(f.journal.entries) != writes || f.effects() != effects || len(f.ingress.handles) != handles {
+		if err == nil || out != nil || len(f.journal.entries) != writes || f.effects() != effects || f.retained() != handles {
 			t.Fatal("premature Follow admitted/dispatched a successor", operation, out, err)
 		}
 	}
@@ -82,7 +83,7 @@ func TestChatStartResolvesApprovesAndFollowsOnlyAfterACKAndSettlement(t *testing
 		}
 	}
 	result, err := first.Conversation.Result(ctx)
-	if err != nil || result == nil || !result.Complete || result.Acknowledged || result.Outcome != "completed" || result.Text != "Useful before tool. Continued after read." || result.Requested != Selection(wantSelection) {
+	if err != nil || result == nil || !result.Complete || result.Acknowledged || result.Outcome != "completed" || result.Text != "Useful before tool. Continued after read." || result.Requested != conversation.Selection(chosen(wantSelection)) {
 		t.Fatal("useful first result", result, err)
 	}
 	refuseFollow("follow-before-ack")
@@ -99,7 +100,7 @@ func TestChatStartResolvesApprovesAndFollowsOnlyAfterACKAndSettlement(t *testing
 	}
 	secondWire := f.follow(t, started, "ordinary-follow")
 	second := f.prepare(t, secondWire)
-	if second.model != first.model {
+	if len(f.consents.captured) != 1 {
 		t.Fatal("Follow did not inherit the original approval")
 	}
 	old, next := first.Binding, second.Binding
@@ -165,7 +166,7 @@ func TestChatStartCapturesDetachedSelectionAndPrivateApproval(t *testing.T) {
 		t.Fatal("caller mutation changed captured approval/selection", err)
 	}
 	r := finishTurn(t, h.Conversation)
-	if r.Requested != Selection(original.Selection) || r.Evidence.Resolution != Resolution(original.Resolution) {
+	if r.Requested != conversation.Selection(chosen(original.Selection)) || r.Evidence.Resolution != publishedResolution(original.Resolution) {
 		t.Fatal("admitted owner retained caller-owned metadata", r)
 	}
 	chatStartAssertNoComputer(t, f)
@@ -197,7 +198,7 @@ func TestChatStartRejectsAccountBeforeJournalAdmission(t *testing.T) {
 				in.Observation.ExpiresAtMillis = "1"
 			}
 			out, err := f.ingress.start(context.Background(), "invalid-account", in)
-			if err == nil || out != nil || len(f.journal.entries) != 0 || len(f.ingress.handles) != 0 || f.effects() != [4]int{} {
+			if err == nil || out != nil || len(f.journal.entries) != 0 || f.retained() != 0 || f.effects() != [4]int{} {
 				t.Fatal("unapproved account reached Chat admission/browser", out, err, f.effects())
 			}
 		})
@@ -239,7 +240,7 @@ func TestChatStartRejectsModelMetadataBeforeJournalAdmission(t *testing.T) {
 				in.Profiles = nil
 			}
 			out, err := f.ingress.start(context.Background(), "invalid-model", in)
-			if err == nil || out != nil || len(f.journal.entries) != 0 || len(f.ingress.handles) != 0 || f.effects() != [4]int{} {
+			if err == nil || out != nil || len(f.journal.entries) != 0 || f.retained() != 0 || f.effects() != [4]int{} {
 				t.Fatal("unsupported/duplicate metadata reached admission/browser", out, err, f.effects())
 			}
 		})
@@ -299,7 +300,7 @@ func TestChatStartDuplicateOperationIncludingLostJournalOutcomeNeverCreatesSecon
 			if lost == "" && (err != nil || first == nil) || lost != "" && (err == nil || first != nil) {
 				t.Fatal("start outcome was misclassified", first, err)
 			}
-			writes, handles := len(f.journal.entries), len(f.ingress.handles)
+			writes, handles := len(f.journal.entries), f.retained()
 			f.journal.fail = ""
 			for _, changed := range []bool{false, true} {
 				in := chatStartInput()
@@ -307,11 +308,11 @@ func TestChatStartDuplicateOperationIncludingLostJournalOutcomeNeverCreatesSecon
 					in.Prompt = "Replacement must not replay lost admission"
 				}
 				out, err := f.ingress.start(context.Background(), "start-once", in)
-				if err == nil || out != nil || len(f.journal.entries) != writes || len(f.ingress.handles) != handles || f.count("admit") != 1 || f.effects() != [4]int{} {
+				if err == nil || out != nil || len(f.journal.entries) != writes || f.retained() != handles || f.count("admit") != 1 || f.effects() != [4]int{} {
 					t.Fatal("duplicate/unknown start minted another owner", out, err)
 				}
 			}
-			if out, err := f.ingress.create(context.Background(), "start-once", chatInput(false)); err == nil || out != nil || len(f.journal.entries) != writes || len(f.ingress.handles) != handles || f.effects() != [4]int{} {
+			if out, err := f.ingress.create(context.Background(), "start-once", chatInput(false)); err == nil || out != nil || len(f.journal.entries) != writes || f.retained() != handles || f.effects() != [4]int{} {
 				t.Fatal("legacy create bypassed consumed start operation", out, err)
 			}
 		})
@@ -343,7 +344,7 @@ func TestChatStartNilCancelledAndCrossedCallsHaveNoEffects(t *testing.T) {
 				in.Prompt = ""
 			}
 			out, err := f.ingress.start(selected, operation, in)
-			if err == nil || out != nil || len(f.journal.entries) != 0 || len(f.ingress.handles) != 0 || f.effects() != [4]int{} {
+			if err == nil || out != nil || len(f.journal.entries) != 0 || f.retained() != 0 || f.effects() != [4]int{} {
 				t.Fatal("invalid call admitted/dispatched", out, err)
 			}
 		})
@@ -402,7 +403,7 @@ func TestChatStartWireRejectsMissingAndCrossedEnvelopesBeforeEffects(t *testing.
 				body = fields
 			}
 			out, err := chatStartWireCall(t, f.ingress, "chat.conversation.start", operation, body)
-			if err == nil && (out == nil || out.Status == "ok") || len(f.journal.entries) != 0 || len(f.ingress.handles) != 0 || f.effects() != [4]int{} {
+			if err == nil && (out == nil || out.Status == "ok") || len(f.journal.entries) != 0 || f.retained() != 0 || f.effects() != [4]int{} {
 				t.Fatal("invalid/crossed wire envelope reached owner/browser", out, err)
 			}
 		})
@@ -423,9 +424,9 @@ func TestChatStartCancellationPointsKeepTheirOrderAndClassification(t *testing.T
 		if out != nil || f.effects() != [4]int{} {
 			t.Fatal("cancelled start published a handle or dispatched", n, out)
 		}
-		var refusal refusal
+		var refused *turnsvc.Refusal
 		kind := "unknown"
-		if errors.As(err, &refusal) {
+		if errors.As(err, &refused) {
 			kind = "refused"
 		}
 		if kind == "refused" && len(f.journal.entries) != 0 {
@@ -466,7 +467,7 @@ func TestChatStartCancellationDuringAdmissionStaysUnconfirmed(t *testing.T) {
 		}
 	}
 	out, err := chatStartWireCallContext(ctx, t, f.ingress, "chat.conversation.start", "cancelled-admission", chatStartInput())
-	if out != nil || err == nil || len(f.ingress.handles) != 1 || f.effects() != [4]int{} {
+	if out != nil || err == nil || f.retained() != 1 || f.effects() != [4]int{} {
 		t.Fatal("cancellation after admission was not left unknown", out, err)
 	}
 }
@@ -497,13 +498,7 @@ func TestChatStartUsesModelsWithOriginalGrantAndFreshFollowObservation(t *testin
 	f := newChatStartFixture(t)
 	started := f.startOrdinary(t, "model-capture-first")
 	first := f.prepare(t, started.Handle)
-	if first.model == nil {
-		t.Fatal("ordinary startup did not consume the Models adapter")
-	}
-	captured, ok := first.model.(*consent.Model)
-	if !ok {
-		t.Fatal("ordinary startup retained another capture", first.model)
-	}
+	captured := f.consents.capture(t, 0)
 	original, approval := captured.Original().Resolved(), captured.Approval()
 	pin := original.Pin()
 	if pin.AccountID != started.Selection.AccountId || pin.Model != started.Selection.ModelId || pin.Effort != started.Selection.Effort || pin.Revision != started.Resolution.ConfigSHA256 || pin.CapabilityRevision != started.Resolution.TranslationId || pin.Epoch != 1 || pin.Route.Backend != "browser-chat" {
@@ -520,7 +515,7 @@ func TestChatStartUsesModelsWithOriginalGrantAndFreshFollowObservation(t *testin
 	f.physical.account.ExpiresAtMillis = 300
 	secondWire := f.follow(t, started, "model-capture-follow")
 	second := f.prepare(t, secondWire)
-	if second.model != first.model {
+	if len(f.consents.captured) != 1 {
 		t.Fatal("Follow replaced the original model and its approval")
 	}
 	if err := second.Send(ctx, 10000); err != nil || f.physical.sends != 2 {
@@ -534,11 +529,8 @@ func TestChatStartUsesModelsWithOriginalGrantAndFreshFollowObservation(t *testin
 func TestChatBrowserModelFinalGateDoesNotRenewPerTurnObservation(t *testing.T) {
 	f := newChatStartFixture(t)
 	started := f.startOrdinary(t, "model-gate-wait")
-	h := f.owned(t, started.Handle)
-	m, ok := h.model.(*consent.Model)
-	if !ok {
-		t.Fatal("no retained capture", h.model)
-	}
+	f.owned(t, started.Handle)
+	m := f.consents.capture(t, 0)
 	approval, observation := m.Approval(), m.Observation()
 	check, err := m.Dispatch(approval, observation)
 	if err != nil {
@@ -572,11 +564,10 @@ func (u unansweredStart) Open(scope client.AccountScope, clock client.AccountClo
 // Nothing was admitted, so the desktop must not be told the outcome is unknown.
 func TestChatStartUnansweredPortIsRefusedAndSpendsTheOperation(t *testing.T) {
 	for _, step := range []string{"resolve", "open"} {
-		f := newChatStartFixture(t)
 		ports := unansweredStart{ModelResolver: selection.Resolver{Digests: intent.SHA256{}}, step: step}
-		f.ingress.starts = start.New(start.Dependencies{Resolver: ports, Owners: ports, Consent: consent.New(model.Browser{}), NewID: envelope.NewID})
+		f := newChatStartFixture(t, func(d *turnsvc.Dependencies) { d.Resolver, d.Owners = ports, ports })
 		out, err := chatStartWireCall(t, f.ingress, "chat.conversation.start", "unanswered", chatStartInput())
-		if err != nil || out == nil || out.Status != "refused" || out.Code != "chat_start_port_unanswered" || len(f.journal.entries) != 0 || len(f.ingress.handles) != 0 || f.ingress.used.Len() != 1 || f.effects() != [4]int{} {
+		if err != nil || out == nil || out.Status != "refused" || out.Code != "chat_start_port_unanswered" || len(f.journal.entries) != 0 || f.retained() != 0 || FixtureOf(f.ingress).Claimed() != 1 || f.effects() != [4]int{} {
 			t.Fatal(step, out, err)
 		}
 	}
@@ -591,7 +582,10 @@ func TestAnAbsentIngressHasNoIdentity(t *testing.T) {
 
 // otherConsent is a start whose capture is not the one the adapter's consent
 // makes.
-type otherConsent struct{ captured capability.CapturedModel }
+type otherConsent struct {
+	turnsvc.Consent
+	captured capability.CapturedModel
+}
 
 func (o otherConsent) Capture(context.Context, capability.CaptureModelCommand) (capability.CapturedModel, error) {
 	return o.captured, nil
@@ -599,10 +593,9 @@ func (o otherConsent) Capture(context.Context, capability.CaptureModelCommand) (
 
 func TestChatStartRefusesACaptureItsConsentDidNotMake(t *testing.T) {
 	for name, captured := range map[string]capability.CapturedModel{"foreign": "another capability", "typed nil": (*consent.Model)(nil)} {
-		f := newChatStartFixture(t)
-		f.ingress.starts = start.New(start.Dependencies{Resolver: selection.Resolver{Digests: intent.SHA256{}}, Owners: approval.Owners{Gate: func() owner.Gate { return gate.New() }}, Consent: otherConsent{captured}, NewID: envelope.NewID})
+		f := newChatStartFixture(t, func(d *turnsvc.Dependencies) { d.Consent = otherConsent{d.Consent, captured} })
 		out, err := f.ingress.start(context.Background(), "other-capture", chatStartInput())
-		if out != nil || err == nil || err.Error() != "chat_account_authorization_invalid" || len(f.journal.entries) != 0 || len(f.ingress.handles) != 0 || f.effects() != [4]int{} {
+		if out != nil || err == nil || err.Error() != "chat_account_authorization_invalid" || len(f.journal.entries) != 0 || f.retained() != 0 || f.effects() != [4]int{} {
 			t.Fatal(name, out, err)
 		}
 	}
@@ -610,26 +603,31 @@ func TestChatStartRefusesACaptureItsConsentDidNotMake(t *testing.T) {
 
 // silentConsent answers a binding with neither a guard nor an error, which the
 // consent capability never does.
-type silentConsent struct{}
+type silentConsent struct{ turnsvc.Consent }
 
 func (silentConsent) Bind(capability.BindConversationCommand) (capability.SendGuard, error) {
 	return nil, nil
 }
 
 func TestChatStartRefusesAGuardItsConsentDidNotBuild(t *testing.T) {
-	f := newChatStartFixture(t)
-	f.ingress.consent = silentConsent{}
+	f := newChatStartFixture(t, func(d *turnsvc.Dependencies) { d.Consent = silentConsent{d.Consent} })
 	out, err := f.ingress.start(context.Background(), "silent-binder", chatStartInput())
-	if out != nil || err == nil || err.Error() != "chat_account_authorization_invalid" || len(f.journal.entries) != 0 || len(f.ingress.handles) != 0 || f.effects() != [4]int{} {
+	if out != nil || err == nil || err.Error() != "chat_account_authorization_invalid" || len(f.journal.entries) != 0 || f.retained() != 0 || f.effects() != [4]int{} {
 		t.Fatal("a conversation was admitted without a guard", out, err, len(f.journal.entries))
 	}
 }
 
-func TestChatStartWithoutConsentIsRefusedBeforeAdmission(t *testing.T) {
-	f := newChatStartFixture(t)
-	f.ingress.starts = start.New(start.Dependencies{Resolver: selection.Resolver{Digests: intent.SHA256{}}, Owners: approval.Owners{Gate: func() owner.Gate { return gate.New() }}, NewID: envelope.NewID})
+// speechlessConsent makes no capture.
+type speechlessConsent struct{ turnsvc.Consent }
+
+func (speechlessConsent) Capture(context.Context, capability.CaptureModelCommand) (capability.CapturedModel, error) {
+	return nil, errors.New("chat_model_capture_invalid")
+}
+
+func TestChatStartWithoutACaptureIsRefusedBeforeAdmission(t *testing.T) {
+	f := newChatStartFixture(t, func(d *turnsvc.Dependencies) { d.Consent = speechlessConsent{d.Consent} })
 	out, err := chatStartWireCall(t, f.ingress, "chat.conversation.start", "no-consent", chatStartInput())
-	if err != nil || out == nil || out.Status != "refused" || out.Code != "chat_start_model_capture_invalid" || len(f.journal.entries) != 0 || len(f.ingress.handles) != 0 || f.effects() != [4]int{} {
+	if err != nil || out == nil || out.Status != "refused" || out.Code != "chat_start_model_capture_invalid" || len(f.journal.entries) != 0 || f.retained() != 0 || f.effects() != [4]int{} {
 		t.Fatal(out, err)
 	}
 }
@@ -645,16 +643,15 @@ func TestChatStartCapacityRefusalLeavesNoState(t *testing.T) {
 	for n := 0; n < 1100; n++ {
 		_, _ = f.ingress.create(ctx, fmt.Sprintf("fill-%d", n), chatInput(false))
 	}
-	handles, entries := len(f.ingress.handles), len(f.journal.entries)
+	handles, entries := f.retained(), len(f.journal.entries)
 	for n := range 5 {
 		out, err := f.ingress.start(ctx, fmt.Sprintf("refused-start-%d", n), chatStartInput())
-		var failure *conversation.Failure
-		if err == nil || out != nil || !errors.As(err, &failure) || failure.Code != "CHAT_CAPACITY" {
+		if err == nil || out != nil || !errors.Is(err, domainturn.Capacity) || err.Error() != "CHAT_CAPACITY" {
 			t.Fatal("full queue did not refuse the start with its capacity code", out, err)
 		}
 	}
-	if len(f.ingress.handles) != handles || len(f.journal.entries) != entries {
-		t.Fatal("refused starts changed state", len(f.ingress.handles), len(f.journal.entries))
+	if f.retained() != handles || len(f.journal.entries) != entries {
+		t.Fatal("refused starts changed state", f.retained(), len(f.journal.entries))
 	}
 }
 
@@ -668,8 +665,8 @@ func TestChatStartUnknownAdmissionKeepsItsRegisteredHandle(t *testing.T) {
 			if out, err := f.ingress.start(context.Background(), "unknown-start", chatStartInput()); err == nil || out != nil {
 				t.Fatal("lost journal outcome was admitted", out, err)
 			}
-			if len(f.ingress.handles) != registered {
-				t.Fatal("registered handles", len(f.ingress.handles))
+			if f.retained() != registered {
+				t.Fatal("registered handles", f.retained())
 			}
 		})
 	}
@@ -708,8 +705,8 @@ func TestChatStartOutlivesFormerLifetimeAdmissionBudget(t *testing.T) {
 			t.Fatal("claim past the former budget was not admitted like the first", n, out, err)
 		}
 	}
-	if f.ingress.used.Len() < claims {
-		t.Fatal("settled claims were evicted", f.ingress.used.Len())
+	if FixtureOf(f.ingress).Claimed() < claims {
+		t.Fatal("settled claims were evicted", FixtureOf(f.ingress).Claimed())
 	}
 	// A follow with an unknown predecessor is admitted and then refused for its
 	// predecessor, not for the ledger.
@@ -726,4 +723,123 @@ func TestChatStartOutlivesFormerLifetimeAdmissionBudget(t *testing.T) {
 	if err := target.Send(ctx, 10000); err != nil || f.physical.sends != 2 {
 		t.Fatal("settled claims prevented a Send", err, f.effects())
 	}
+}
+
+// heldGate is the account gate of a start; it tells whether it is held.
+type heldGate struct {
+	mu   sync.Mutex
+	held bool
+}
+
+func (g *heldGate) Lock()   { g.mu.Lock(); g.held = true }
+func (g *heldGate) Unlock() { g.held = false; g.mu.Unlock() }
+
+// waitingGate is the Chat gate; waited runs before an acquisition.
+type waitingGate struct {
+	mu     sync.Mutex
+	waited func()
+}
+
+func (g *waitingGate) Lock() {
+	if g.waited != nil {
+		g.waited()
+	}
+	g.mu.Lock()
+}
+func (g *waitingGate) Unlock() { g.mu.Unlock() }
+
+// Time spent waiting for the Chat gate counts against freshness: an observation
+// that expires there sends nothing. The account owner judges it again after the
+// guard too; the model check's own instant is pinned beside the capability.
+func TestChatAccountAuthorizationChatGateWaitConsumesFreshness(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	account, chat := &heldGate{}, &waitingGate{}
+	f := newChatStartFixtureGate(t, ctx, chat, func(d *turnsvc.Dependencies) {
+		d.Owners = approval.Owners{Gate: func() owner.Gate { return account }}
+	})
+	// Only the observation of this dispatch expires at 50; the approval and the
+	// captured observation stay valid until 100.
+	f.verify = func() { f.physical.account.ExpiresAtMillis = 50 }
+	started := f.startOrdinary(t, "gate-wait")
+	h := f.prepare(t, started.Handle)
+	waits := 0
+	chat.waited = func() {
+		if account.held {
+			waits++
+			f.clock.now = 50
+		}
+	}
+	if err := h.Send(ctx, 10000); err != nil {
+		t.Fatal("known final refusal did not settle", err)
+	}
+	chat.waited = nil
+	if waits != 1 {
+		t.Fatal("the Chat gate was not entered under the account gate exactly once", waits)
+	}
+	assertRefusedSend(t, f.chatFixture, h.Conversation, h.Binding, 0)
+}
+
+// refusingModels is the real model policy until it is told to refuse.
+type refusingModels struct {
+	calls  int
+	refuse bool
+}
+
+func (m *refusingModels) Correlate(capture client.ModelSelectionCapture, approved client.AccountApproval, observed domainapproval.AccountObservation, now uint64) (client.BrowserModel, error) {
+	m.calls++
+	if m.refuse {
+		return nil, errors.New("controlled model refusal")
+	}
+	return model.Browser{}.Correlate(capture, approved, observed, now)
+}
+
+// The start hands the captured model to the guard, and a follow-up turn keeps
+// that guard.
+func TestChatStartSendRechecksTheCapturedModelOnEveryTurn(t *testing.T) {
+	for turn, sends := range map[string]int{"first": 0, "follow": 1} {
+		t.Run(turn, func(t *testing.T) {
+			models := &refusingModels{}
+			f := newChatStartFixture(t, func(d *turnsvc.Dependencies) { d.Consent = consent.New(models) })
+			started := f.startOrdinary(t, "recheck-start")
+			target := started.Handle
+			if turn == "follow" {
+				first := f.prepare(t, target)
+				if err := first.Send(context.Background(), 10000); err != nil {
+					t.Fatal(err)
+				}
+				finishTurn(t, first.Conversation)
+				target = f.follow(t, started, "recheck-follow")
+			}
+			h := f.prepare(t, target)
+			calls := models.calls
+			models.refuse = true
+			if err := h.Send(context.Background(), 10000); err != nil || models.calls != calls+1 {
+				t.Fatal("Send skipped the captured model", err, models.calls)
+			}
+			assertRefusedSend(t, f.chatFixture, h.Conversation, h.Binding, sends)
+		})
+	}
+}
+
+func TestChatStartConversationsDoNotShareACapture(t *testing.T) {
+	f := newChatStartFixture(t)
+	f.startOrdinary(t, "first-conversation")
+	f.startOrdinary(t, "second-conversation")
+	if f.consents.capture(t, 0) == f.consents.capture(t, 1) {
+		t.Fatal("two conversations share a capture")
+	}
+}
+
+// The wire arrays are mapped before the turns' owner is asked, so what they are
+// refused for spends no operation.
+func TestChatStartRefusedForItsPolicySpendsNoOperation(t *testing.T) {
+	f := newChatStartFixture(t)
+	in := chatStartInput()
+	in.Policy.Harnesses = append(in.Policy.Harnesses, in.Policy.Harnesses[0])
+	out, err := chatStartWireCall(t, f.ingress, "chat.conversation.start", "operation", in)
+	if err != nil || out == nil || out.Status != "refused" || out.Code != "chat_start_selection_invalid" || FixtureOf(f.ingress).Claimed() != 0 || len(f.journal.entries) != 0 {
+		t.Fatal(out, err)
+	}
+	f.startOrdinary(t, "operation")
 }

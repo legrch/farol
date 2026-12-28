@@ -3,6 +3,7 @@ package turn
 import (
 	"context"
 
+	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
@@ -20,15 +21,15 @@ func (f Fixture) Create(ctx context.Context, operation string, input wire.ChatCr
 }
 
 // Retained counts the retained handles.
-func (f Fixture) Retained() int {
-	f.s.mu.Lock()
-	defer f.s.mu.Unlock()
-	return len(f.s.handles)
-}
+func (f Fixture) Retained() int { return f.count().Retained }
 
 // Claimed counts the claimed operation IDs.
-func (f Fixture) Claimed() int {
-	f.s.mu.Lock()
-	defer f.s.mu.Unlock()
-	return f.s.used.Len()
+func (f Fixture) Claimed() int { return f.count().Claimed }
+
+func (f Fixture) count() *turnsvc.CountResult {
+	out, err := f.s.turns.Count(context.Background(), turnsvc.CountQuery{})
+	if err != nil {
+		panic(err)
+	}
+	return out
 }
