@@ -8,9 +8,12 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 )
 
-// SendCommand is the one Send of a retained turn.
+// SendCommand is the one Send of a retained turn. View, if any, is what Get
+// answered of the turn that the caller means: nothing is sent for another one
+// that was retained under its handle since.
 type SendCommand struct {
 	Handle         string
+	View           any
 	DeadlineMillis uint64
 }
 
@@ -22,6 +25,9 @@ func (s *Service) Send(ctx context.Context, cmd SendCommand) (*SendResult, error
 	held, err := s.find(cmd.Handle)
 	if err != nil {
 		return nil, err
+	}
+	if cmd.View != nil && cmd.View != held.view {
+		return nil, ErrHandleRefused
 	}
 	if held.beforeSend != nil {
 		if err := held.beforeSend(ctx); err != nil {

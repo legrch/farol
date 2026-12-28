@@ -58,8 +58,8 @@ func (s *Ingress) Owner() string {
 }
 
 // Facade is the Chat contract the handles belong to. Another join over the same
-// conversations must use this one so that promotion and Follow keep its
-// identity.
+// conversations must use this one, for a promotion refuses an intent of another.
+// Whether a turn may be followed is decided by the owner of the conversations.
 func (s *Ingress) Facade() *conversation.Facade {
 	if s == nil {
 		return nil

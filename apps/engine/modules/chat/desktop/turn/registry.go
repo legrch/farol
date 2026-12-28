@@ -3,6 +3,7 @@ package turn
 import (
 	"context"
 
+	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	conversation "github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
@@ -15,9 +16,11 @@ type Handle struct {
 	ingress      *Ingress
 }
 
-// Send is the Ingress's Send of this turn.
+// Send is the Ingress's Send of this turn, and of no other one retained under its
+// ID since.
 func (h Handle) Send(ctx context.Context, deadline uint64) error {
-	return h.ingress.Send(ctx, h.ID, deadline)
+	_, err := h.ingress.turns.Send(ctx, turnsvc.SendCommand{Handle: h.ID, View: h.Conversation, DeadlineMillis: deadline})
+	return err
 }
 
 // Wire is the handle as the desktop sees it.
