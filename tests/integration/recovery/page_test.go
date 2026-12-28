@@ -47,7 +47,7 @@ func approve(t *testing.T, runtime *role.Runtime, folder string) string {
 	}
 	access, label := "write", "Project"
 	made := role.Data[wire.ComputerAuthorityChanged](t, runtime.Call(t, "computer.authority.change", "approve", wire.ComputerAuthorityChange{
-		Command: `{"kind":"computer.add-workspace"}`, Add: &wire.ComputerAuthorityAdd{Access: &access,
+		Command: `{"kind":"computer.add-workspace","access":"` + access + `"}`, Add: &wire.ComputerAuthorityAdd{Access: &access,
 			Picked: &wire.FolderPicked{Answer: "chosen", Root: &folder, Label: &label, Identity: &wire.FolderRootIdentity{
 				Device: strconv.FormatUint(uint64(stat.Dev), 10), Inode: strconv.FormatUint(stat.Ino, 10)}}}}))
 	if made.Status != "done" || made.WorkspaceId == nil || made.State.Served != "granted" || made.State.Publication == nil {

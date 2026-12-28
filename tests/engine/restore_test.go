@@ -311,7 +311,7 @@ func TestAWriteThatConfirmsNothingKeepsARefusedRemovalHeld(t *testing.T) {
 			e.approve(fx.workspace, "read")
 			device, inode := identity(t, second)
 			access, label := "read", "Second"
-			other := value(e.authority("approve-second", wire.ComputerAuthorityChange{Command: `{"kind":"computer.add-workspace"}`,
+			other := value(e.authority("approve-second", wire.ComputerAuthorityChange{Command: `{"kind":"computer.add-workspace","access":"` + access + `"}`,
 				Add: &wire.ComputerAuthorityAdd{Access: &access, Picked: &wire.FolderPicked{Answer: "chosen", Root: &second, Label: &label,
 					Identity: &wire.FolderRootIdentity{Device: strconv.FormatUint(device, 10), Inode: strconv.FormatUint(inode, 10)}}}}).WorkspaceId)
 			if row.unbound {

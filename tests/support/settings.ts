@@ -396,7 +396,10 @@ function commanded(
   const value = JSON.parse(input) as Record<string, any>;
   if (kind === "add")
     return {
-      command: JSON.stringify({ kind: "computer.add-workspace" }),
+      command: JSON.stringify({
+        kind: "computer.add-workspace",
+        access: value.access,
+      }),
       add: {
         picked: {
           answer: "chosen",

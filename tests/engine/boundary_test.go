@@ -109,7 +109,7 @@ func addition(t *testing.T, folder string) wire.ComputerAuthorityChange {
 	t.Helper()
 	device, inode := identity(t, folder)
 	root, label, access := folder, "Other", "read"
-	return wire.ComputerAuthorityChange{Command: `{"kind":"computer.add-workspace"}`,
+	return wire.ComputerAuthorityChange{Command: `{"kind":"computer.add-workspace","access":"` + access + `"}`,
 		Add: &wire.ComputerAuthorityAdd{Access: &access, Picked: &wire.FolderPicked{Answer: "chosen", Root: &root, Label: &label,
 			Identity: &wire.FolderRootIdentity{Device: strconv.FormatUint(device, 10), Inode: strconv.FormatUint(inode, 10)}}}}
 }
