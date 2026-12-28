@@ -28,6 +28,8 @@ type world struct {
 	taken       bool
 	// restoring: Farol is giving the saved connection back by itself.
 	restoring bool
+	// viewing, where set, runs while a look asks what is being given back.
+	viewing func()
 	// earlier says that an earlier client still holds its lock; again is the
 	// answer to the Stop Farol asks by itself.
 	earlier  bool
@@ -286,6 +288,12 @@ func (r resumes) Stopped(record capability.StopRecord) {
 func (r resumes) Suspend() { r.note("suspend") }
 func (r resumes) Wake()    { r.note("wake") }
 func (r resumes) View(context.Context) (connector.FolderCheck, bool) {
+	r.mu.Lock()
+	viewing := r.viewing
+	r.mu.Unlock()
+	if viewing != nil {
+		viewing()
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return "", r.restoring

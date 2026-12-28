@@ -388,7 +388,7 @@ func (r *nativeRuntime) methods() (map[string]envelope.Method, error) {
 		envelope.When(r.fresh != nil, r.freshSessionMethods),
 		envelope.When(r.document != nil, func() map[string]envelope.Method { return r.document.Methods() }),
 		envelope.When(r.updates != nil, r.updates.methods),
-		envelope.When(r.connection != nil, r.authority.Methods), envelope.When(r.connection != nil, r.connecting.Methods))
+		envelope.When(r.connection != nil, r.authority.Methods))
 	if err != nil {
 		return nil, errors.New("native_method_conflict")
 	}

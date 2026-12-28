@@ -13,7 +13,8 @@
 // It checks the running transport on a timer and after an event of the host. The
 // checks are its own goroutines, which Close joins.
 //
-// Lock order: mu guards this service's own memory and is held over no port call.
+// Lock order: looking, which is held over the questions of one look, before mu,
+// which guards this service's own memory and is held over no port call.
 // The reservation of saving and connecting is only tried, never waited for.
 package connection
 
@@ -121,6 +122,10 @@ type Service struct {
 	// which jobs counts, are over.
 	ended chan struct{}
 
+	// looking is held by the one look under way, also while it asks the owners.
+	// It is taken before mu.
+	looking gate
+
 	// mu guards the rest.
 	mu     gate
 	closed bool
@@ -157,7 +162,7 @@ type Service struct {
 // New composes the owner and begins its timer, which Close ends.
 func New(deps Dependencies) *Service {
 	ctx, cancel := context.WithCancel(context.Background())
-	s := &Service{deps: deps, ctx: ctx, cancel: cancel, mu: make(gate, 1), starts: map[*begun]struct{}{}, changed: make(chan struct{}), ended: make(chan struct{}), jobs: 1}
+	s := &Service{deps: deps, ctx: ctx, cancel: cancel, looking: make(gate, 1), mu: make(gate, 1), starts: map[*begun]struct{}{}, changed: make(chan struct{}), ended: make(chan struct{}), jobs: 1}
 	go s.supervise()
 	return s
 }

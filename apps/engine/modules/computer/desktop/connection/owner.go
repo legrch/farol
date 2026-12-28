@@ -1,6 +1,5 @@
-// Package connection is the desktop route of the connector's life, and what
-// composes its owner with the owners of the starts, of what Farol does by itself
-// and of the key.
+// Package connection composes the owner of the connector's life with the owners
+// of the starts, of what Farol does by itself and of the key.
 package connection
 
 import (

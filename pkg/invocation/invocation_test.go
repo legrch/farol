@@ -269,6 +269,20 @@ func TestAnEffectThatIsServedOnceSpendsItsID(t *testing.T) {
 	}
 }
 
+// The method that a gone peer leaves tells of it, and serves as it did.
+func TestAMethodIsToldThatThePeerHasGone(t *testing.T) {
+	told := 0
+	served := acknowledge.Effect(passed).Beside()
+	method := served.Gone(func() { told++ })(opened(t, &ledger{}))
+	if !method.Concurrent || told != 0 || served(opened(t, &ledger{})).PeerGone != nil {
+		t.Fatal(method, told)
+	}
+	method.PeerGone()
+	if out, err := method.Handle(t.Context(), envelope.Request{OperationID: "one", Body: json.RawMessage(body)}); err != nil || out.Status != "ok" || told != 1 {
+		t.Fatal(out, err, told)
+	}
+}
+
 // Every kind of effect names its operation to the method; a read names none.
 func TestAMethodKnowsTheOperationOfItsCall(t *testing.T) {
 	service := &ledger{}

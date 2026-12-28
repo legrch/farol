@@ -1,0 +1,209 @@
+syntax = "proto3";
+
+package farol.computer.v1;
+
+import "computer/v1/custody.proto";
+import "computer/v1/settings.proto";
+import "method/v1/name.proto";
+
+option go_package = "github.com/legrch/farol/gen/computer/v1;computerv1";
+
+// The connector's life: start and repair, saving the key and connecting, the
+// Stops, the events of the host and what the window shows. A command answers
+// done, refused or unknown; every answer of a start, a Stop or a connect carries
+// the settings as they then stand. Each command is made once for its operation
+// ID; the observation is a read.
+//
+// api/desktop/v1/schema.json decides which bodies are admitted. A message has
+// the name of its shape there, without "Computer", and the same JSON fields.
+//
+// A command lasts as long as what it waits for and an observation waits for
+// news, so every method is served beside the other calls.
+service ConnectionService {
+  // Starts the connector or repairs it. When the desktop is gone, what the start
+  // still waits for is given up.
+  rpc Start(ConnectorStart) returns (ConnectorStarted) {
+    option (farol.method.v1.outer_name) = "computer.connector.start";
+  }
+  // Stops the connector.
+  rpc Stop(ConnectorStop) returns (ConnectorStopped) {
+    option (farol.method.v1.outer_name) = "computer.connector.stop";
+  }
+  // Saves the tunnel and its key and starts the connector under one hold.
+  rpc Connect(ConnectorConnect) returns (ConnectorConnected) {
+    option (farol.method.v1.outer_name) = "computer.connector.connect";
+  }
+  // Passes one event of the host.
+  rpc Signal(ConnectorSignal) returns (ConnectorSignalled) {
+    option (farol.method.v1.outer_name) = "computer.connector.signal";
+  }
+  // Tells what the desktop knows about the connection that is given back.
+  rpc Resume(ResumeSignal) returns (ResumeSignalled) {
+    option (farol.method.v1.outer_name) = "computer.resume.signal";
+  }
+  // Answers the state as soon as it is later than the one asked about, and the
+  // current one at the deadline.
+  rpc Observe(ConnectorObserve) returns (ConnectorObserved) {
+    option (farol.method.v1.outer_name) = "computer.connector.observe";
+  }
+}
+
+// One connector generation of one runtime.
+message ConnectorBinding {
+  string build_id = 1;
+  string profile_id = 2;
+  string backend_generation = 3;
+  string runtime_id = 4;
+  string connector_generation = 5;
+}
+
+// The attempt of a start that is recorded.
+message ConnectorAttempt {
+  string request_id = 1;
+  string operation_id = 2;
+  bool unknown = 3;
+}
+
+// The runtime a done start left ready.
+message ConnectorEvidence {
+  string runtime_generation = 1;
+  uint64 computer_generation = 2;
+  string build_id = 3;
+}
+
+message ConnectorStart {
+  string kind = 1;
+  // The folder flow of the window asks, not the owner.
+  optional bool resume = 2;
+}
+
+message ConnectorStarted {
+  string status = 1;
+  optional string code = 2;
+  // When a start refused for the number made lately is admitted again.
+  optional int64 retry_at_millis = 3;
+  SettingsState state = 4;
+  ConnectorAttempt attempt = 5;
+  // The client of the start is proven gone, and that is recorded.
+  optional bool client_gone = 6;
+  ConnectorEvidence evidence = 7;
+}
+
+message ConnectorStop {
+  string kind = 1;
+  // Bounds the waiting, never the halt.
+  optional uint64 deadline_millis = 2;
+  // Of an owner's: the folder flow of the window asks, and starts it again.
+  optional bool resume = 3;
+}
+
+message ConnectorStopped {
+  string status = 1;
+  optional string code = 2;
+  SettingsState state = 3;
+  // Of an update: names this drain to a call off.
+  optional string drain = 4;
+  // Of an update: whether a task handed off to Codex is unfinished.
+  optional string handed_off = 5;
+}
+
+message ConnectorConnect {
+  string tunnel_id = 1;
+  // The key crosses once, in this field, and is kept nowhere. The Go runtime of
+  // protobuf formats a marked field all the same: never format or log this
+  // message. The method takes the key out of it before it does anything else.
+  optional string key = 2 [debug_redact = true];
+  // The change of the key it means to settle.
+  CustodyRecovery recovery = 3;
+}
+
+message ConnectorConnected {
+  string status = 1;
+  optional string code = 2;
+  // The step the status is of; those before it are done.
+  string step = 3;
+  optional int64 retry_at_millis = 4;
+  SettingsState state = 5;
+  // What can still be settled of the key.
+  CustodyRecovery recovery = 6;
+  ConnectorAttempt attempt = 7;
+  optional bool client_gone = 8;
+  ConnectorEvidence evidence = 9;
+}
+
+message ConnectorSignal {
+  string kind = 1;
+}
+
+message ConnectorSignalled {
+  string status = 1;
+}
+
+// A start that Farol made of a lost connector.
+message ConnectorRestart {
+  uint64 at_millis = 1;
+}
+
+// What the desktop knows about the run that is starting.
+message ResumeLaunch {
+  string environment = 1;
+  string build_environment = 2;
+  bool previous_run_clean = 3;
+  bool settled = 4;
+  // This core takes the place of one whose end the desktop saw.
+  optional bool successor = 5;
+  repeated ConnectorRestart restarts = 6;
+}
+
+// Each kind carries its own members and no other's.
+message ResumeSignal {
+  string kind = 1;
+  ResumeLaunch launch = 2;
+  optional string drain = 3;
+}
+
+message ResumeSignalled {
+  string status = 1;
+  optional string code = 2;
+  // What a run of Farol's own came to.
+  optional string outcome = 3;
+}
+
+message ConnectorObserve {
+  uint64 after = 1;
+  uint64 deadline_millis = 2;
+}
+
+// One recovery, numbered in the order they ended.
+message ConnectorReport {
+  uint64 sequence = 1;
+  ConnectorBinding binding = 2;
+  uint64 computer_generation = 3;
+  uint64 connector_generation = 4;
+  string code = 5;
+  optional string disposition = 6;
+}
+
+// The session of this run: the open one, or the last one with why it ended.
+message ConnectorSession {
+  ConnectorBinding binding = 1;
+  bool open = 2;
+  optional string ended = 3;
+}
+
+message ConnectorObserved {
+  uint64 sequence = 1;
+  bool running = 2;
+  bool unresolved = 3;
+  bool starting = 4;
+  bool busy = 5;
+  bool reserved = 6;
+  bool restoring = 7;
+  optional string runtime_generation = 8;
+  ConnectorSession session = 9;
+  optional string folder = 10;
+  optional string earlier_client = 11;
+  bool keeps_stopping = 12;
+  repeated ConnectorRestart restarts = 13;
+  repeated ConnectorReport reports = 14;
+}
