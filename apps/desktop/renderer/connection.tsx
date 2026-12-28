@@ -14,7 +14,7 @@ import type { WindowSnapshot } from "../../../src/ui/renderer/contract";
 import { computerSetup } from "../../../src/ui/renderer/computer-setup";
 import { setupStepCheck } from "../../../src/ui/renderer/setup-gate";
 import { signInPresentation } from "../../../src/ui/renderer/sign-in-presentation";
-import { AddToChatGPT } from "./connect";
+import { AddToChatGPT } from "./computer/check/check";
 import { connectionPresentation } from "./connection-presentation";
 import { flowResumes } from "./computer/folder/flow";
 import { useFlowResumes } from "./computer/folder/resumes";

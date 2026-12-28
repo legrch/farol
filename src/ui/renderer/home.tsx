@@ -11,7 +11,7 @@ import { setupChecklist } from "./setup-navigation";
 import {
   busyPingRefusal,
   pingRefusalText,
-} from "../../../apps/desktop/renderer/probe";
+} from "../../../apps/desktop/renderer/computer/check/words";
 import {
   changeHeld,
   connectorVerificationInFlight,

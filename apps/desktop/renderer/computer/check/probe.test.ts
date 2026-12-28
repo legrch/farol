@@ -1,19 +1,16 @@
 import { expect, it, vi } from "vitest";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import {
-  runFreshConnectionTest,
-  runManualConnectionPrompt,
-} from "./computer/check/ping";
+import { runFreshConnectionTest, runManualConnectionPrompt } from "./ping";
 import { ConnectionTestButton } from "./probe";
-import { commandAllowed } from "../../../src/ui/renderer/command-eligibility";
-import { WindowController } from "../../../src/ui/renderer/controller";
+import { commandAllowed } from "../../../../../src/ui/renderer/command-eligibility";
+import { WindowController } from "../../../../../src/ui/renderer/controller";
 import type {
   RendererFacade,
   WindowSnapshot,
-} from "../../../src/ui/renderer/contract";
-import { fixture, deferred } from "../../../tests/renderer/fixture";
-import { readySettings } from "../../../tests/renderer/setup-fixture";
+} from "../../../../../src/ui/renderer/contract";
+import { fixture, deferred } from "../../../../../tests/renderer/fixture";
+import { readySettings } from "../../../../../tests/renderer/setup-fixture";
 
 // Orchestration only. Fake host replies cannot prove native confirmation/Go Send.
 async function setup() {

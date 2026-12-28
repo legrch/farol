@@ -4,6 +4,8 @@ import type {
   RendererFacade,
   WindowSnapshot,
 } from "../../../../../src/ui/renderer/contract";
+import { WindowController } from "../../../../../src/ui/renderer/controller";
+import { fixture as windowFixture } from "../../../../../tests/renderer/fixture";
 import { idle, pingOwner, runExplicitConnectionTest } from "./ping";
 
 const ready = {
@@ -42,7 +44,11 @@ describe("the Ping", () => {
   });
 
   it("keeps a failed bridge as unconfirmed and lets go", async () => {
-    const f = fixture(ready, {});
+    const window = windowFixture();
+    const controller = new WindowController(window.api);
+    await controller.start();
+    const f = fixture(controller.getSnapshot(), {});
+    controller.dispose();
     expect(pingOwner(f.facade).state).toBe(idle);
     f.configure.mockRejectedValueOnce(new Error("bridge"));
     expect(await runExplicitConnectionTest(f.facade)).toMatchObject({

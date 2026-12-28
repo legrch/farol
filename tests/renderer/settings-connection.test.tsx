@@ -2,7 +2,7 @@ import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { ProductConfigurationCommand } from "../../src/pkg/product-settings/contract";
 import { runManualConnectionPrompt } from "../../apps/desktop/renderer/computer/check/ping";
-import { pingRefusalText } from "../../apps/desktop/renderer/probe";
+import { pingRefusalText } from "../../apps/desktop/renderer/computer/check/words";
 import { unavailableConnectionStatus } from "../../apps/desktop/renderer/status";
 import { bootstrap, deferred, settings } from "./fixture";
 import { change, mount, readySettings, workspaceId } from "./setup-fixture";
