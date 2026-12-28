@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -101,4 +102,122 @@ func TestEveryStoredStateHasAWireAnswer(t *testing.T) {
 	if answered < 10 {
 		t.Fatal(answered)
 	}
+}
+
+// An earlier version's desktop told the engine after each open, one task at a
+// time, that an Agent which owed a result had an unknown outcome. The open does
+// it itself: the file and the answer hold what that record left, in one step.
+func TestOpenLeavesOwingAgentsAsTheDesktopRecordedThem(t *testing.T) {
+	directory, path := leftover(t)
+	h := serve(t, directory)
+	h.ok("task.registry.open", `{}`, "TaskRegistryState", &wire.TaskRegistryState{})
+	binding := `"` + strings.Repeat("a", 64) + `"`
+	answer := `{"revision":"8","tasks":[` +
+		`{"taskId":"a","sessionId":"s-a","turnId":"u-a","label":"L a","hasComputer":false,"pinned":false,"lifecycle":"idle","agent":{"assignmentBindingSha256":` + binding + `,"phase":"outcome_unknown","workspaceId":"w-a","parentDelivery":"not_applicable","workspaceEnforcement":"not_applicable","resultAvailable":false}},` +
+		`{"taskId":"b","sessionId":"s-b","turnId":"u-b","label":"L b","hasComputer":false,"pinned":false,"lifecycle":"completed","agent":{"phase":"outcome_unknown","workspaceId":"w-b","parentDelivery":"not_applicable","workspaceEnforcement":"not_applicable","resultAvailable":false}},` +
+		`{"taskId":"c","sessionId":"s-c","turnId":"u-c","label":"L c","hasComputer":false,"pinned":false,"lifecycle":"outcome_unknown","agent":{"phase":"outcome_unknown","workspaceId":"w-c","parentDelivery":"not_applicable","workspaceEnforcement":"not_applicable","resultAvailable":false}},` +
+		`{"taskId":"d","sessionId":"s-d","turnId":"u-d","label":"L d","hasComputer":false,"pinned":false,"lifecycle":"idle","agent":{"phase":"completed","workspaceId":"w-d","parentDelivery":"acknowledged","workspaceEnforcement":"verified","resultAvailable":true}}]}`
+	if out := h.send("task.registry.read", `{}`); string(out.Data) != answer {
+		t.Fatalf("%s", out.Data)
+	}
+	record := func(id, lifecycle, agent string) string {
+		return `    {
+      "taskId": "` + id + `",
+      "sessionId": "s-` + id + `",
+      "turnId": "u-` + id + `",
+      "label": "L ` + id + `",
+      "provider": "chatgpt",
+      "requestedModel": null,
+      "observedModel": null,
+      "requestedMode": null,
+      "observedMode": null,
+      "hasComputer": false,
+      "pinned": false,
+      "lifecycle": "` + lifecycle + `",
+      "agent": {
+` + agent + `
+      },
+      "conversationUrl": null
+    }`
+	}
+	unknown := func(workspace string) string {
+		return `        "phase": "outcome_unknown",
+        "workspaceId": "` + workspace + `",
+        "parentDelivery": "not_applicable",
+        "workspaceEnforcement": "not_applicable",
+        "resultAvailable": false`
+	}
+	stored := "{\n  \"schema\": 1,\n  \"revision\": 8,\n  \"tasks\": [\n" + strings.Join([]string{
+		record("a", "idle", "        \"assignmentBindingSha256\": "+binding+",\n"+unknown("w-a")),
+		record("b", "completed", unknown("w-b")),
+		record("c", "outcome_unknown", unknown("w-c")),
+		record("d", "idle", `        "phase": "completed",
+        "workspaceId": "w-d",
+        "parentDelivery": "acknowledged",
+        "workspaceEnforcement": "verified",
+        "resultAvailable": true`),
+	}, ",\n") + "\n  ],\n  \"updatedAt\": "
+	data, err := os.ReadFile(path)
+	if err != nil || !strings.HasPrefix(string(data), stored) {
+		t.Fatal(err, string(data))
+	}
+}
+
+// Directly after the open, a task whose Agent owed a result is judged by its own
+// lifecycle alone.
+func TestATaskOfASettledAgentObeysItsLifecycleAlone(t *testing.T) {
+	directory, _ := leftover(t)
+	h := serve(t, directory)
+	h.ok("task.registry.open", `{}`, "TaskRegistryState", &wire.TaskRegistryState{})
+	ref := func(id, more string) string { return `{"taskId":"` + id + `","turnId":"u-` + id + `"` + more + `}` }
+	for command, facts := range map[string]string{"close": "", "cancel": `,"route":true`, "rename": ""} {
+		var plan wire.TaskRegistrySteps
+		h.ok("task.registry.steps", `{"command":"`+command+`","task":"a","writable":true`+facts+`}`, "TaskRegistrySteps", &plan)
+		want := map[string][]string{"close": {"remove", "context", "route"}, "cancel": {"page"}, "rename": {}}[command]
+		if !slices.Equal(plan.Steps, want) {
+			t.Fatal(command, plan.Steps)
+		}
+	}
+	if got := h.change("task.registry.edit", ref("a", `,"label":"Renamed"`)).Task; got.Label != "Renamed" {
+		t.Fatalf("%+v", got)
+	}
+	// Nothing runs in the task, so there is nothing to cancel; once its chat
+	// runs, the Cancel is the page's.
+	h.refused("task.registry.cancel", ref("a", ""), "TASK_NOT_RUNNING")
+	h.change("task.registry.observe", ref("a", `,"activity":"running"`))
+	var ticket wire.TaskRegistryTicket
+	h.ok("task.registry.cancel", ref("a", ""), "TaskRegistryTicket", &ticket)
+	h.change("task.registry.cancelled", `{"ticket":"`+ticket.Ticket+`","result":"cancelled"}`)
+	for _, id := range []string{"a", "b", "c"} {
+		if got := h.change("task.registry.close", ref(id, "")).Task; got != nil {
+			t.Fatalf("%+v", got)
+		}
+	}
+}
+
+// leftover is a state directory with the file an earlier version left: Agents
+// that run or were never taken, one of them on a running turn, and one whose
+// result was taken.
+func leftover(t *testing.T) (directory, path string) {
+	t.Helper()
+	task := func(id, lifecycle, agent string) string {
+		return `{"taskId":"` + id + `","sessionId":"s-` + id + `","turnId":"u-` + id + `","label":"L ` + id +
+			`","provider":"chatgpt","requestedModel":null,"observedModel":null,"requestedMode":null,"observedMode":null,` +
+			`"hasComputer":false,"pinned":false,"lifecycle":"` + lifecycle + `","agent":{` + agent + `},"conversationUrl":null}`
+	}
+	file := `{"schema":1,"revision":7,"updatedAt":"2026-12-01T00:00:00.000Z","tasks":[` + strings.Join([]string{
+		task("a", "idle", `"assignmentBindingSha256":"`+strings.Repeat("a", 64)+`","phase":"running","workspaceId":"w-a","parentDelivery":"not_applicable","workspaceEnforcement":"verified","resultAvailable":false,"observation":"current"`),
+		task("b", "completed", `"phase":"completed","workspaceId":"w-b","parentDelivery":"pending","workspaceEnforcement":"verified","resultAvailable":true,"observation":"unavailable"`),
+		task("c", "running", `"phase":"completed","workspaceId":"w-c","parentDelivery":"not_applicable","workspaceEnforcement":"not_applicable","resultAvailable":true`),
+		task("d", "idle", `"phase":"completed","workspaceId":"w-d","parentDelivery":"acknowledged","workspaceEnforcement":"verified","resultAvailable":true`),
+	}, ",") + `]}`
+	directory = private(t)
+	path = filepath.Join(directory, "live-tasks", "live-tasks.json")
+	if err := os.Mkdir(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(file), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return directory, path
 }

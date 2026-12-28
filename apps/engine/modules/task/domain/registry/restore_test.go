@@ -32,7 +32,7 @@ func TestARunningTaskRestoresAsUnknownInOneStep(t *testing.T) {
 	for i, lifecycle := range []Lifecycle{Running, Running, Completed, Idle, Cancelled} {
 		task := owned(i + 1)
 		task.Lifecycle = lifecycle
-		task.Agent = summary(AgentRunning, DeliveryNone)
+		task.Agent = summary(AgentFailed, DeliveryNone)
 		stored.Tasks = append(stored.Tasks, task)
 	}
 	input := slices.Clone(stored.Tasks)
@@ -49,6 +49,57 @@ func TestARunningTaskRestoresAsUnknownInOneStep(t *testing.T) {
 	if !slices.Equal(r.Stored().Tasks, want) {
 		t.Fatal("the registry shares the input")
 	}
+}
+
+// No version runs an Agent any more, so one that owes a result is unknown. Every
+// other summary, an absent or a cleared one too, is restored as it was stored.
+func TestAnOwingAgentRestoresAsUnknown(t *testing.T) {
+	var agents []AgentSummary
+	for _, phase := range []AgentPhase{AgentRunning, AgentCompleted, AgentCancelled, AgentFailed, AgentUnknown} {
+		for _, delivery := range []Delivery{DeliveryNone, DeliveryPending, DeliveryAcknowledged} {
+			agent := summary(phase, delivery)
+			agent.ResultAvailable, agent.Observation = true, ObservationCurrent
+			agents = append(agents, agent)
+		}
+	}
+	agents = append(agents, AgentSummary{}, AgentSummary{Presence: Cleared})
+	settled := 0
+	for _, agent := range agents {
+		task := owned(1)
+		task.Agent = agent
+		r := ok(t)(Registry{}.Restore(Stored{Revision: 4, Tasks: []Task{task}}))
+		want, revision := task, uint64(4)
+		if agent.Phase == AgentRunning || agent.Phase == AgentCompleted && agent.Delivery != DeliveryAcknowledged {
+			settled, revision = settled+1, 5
+			want.Agent = AgentSummary{
+				Presence: Reported, Binding: agent.Binding, Phase: AgentUnknown, WorkspaceID: agent.WorkspaceID,
+				Delivery: DeliveryNone, Enforcement: EnforcementNone,
+			}
+		}
+		if got := held(r, "task-1"); got != want || r.Revision() != revision {
+			t.Fatalf("%+v: %d %+v", agent, r.Revision(), got.Agent)
+		}
+		// What one open settled, the next one leaves.
+		again := ok(t)(Registry{}.Restore(r.Stored()))
+		if held(again, "task-1") != want || again.Revision() != revision {
+			t.Fatalf("%+v: %d %+v", agent, again.Revision(), held(again, "task-1").Agent)
+		}
+	}
+	if settled != 5 {
+		t.Fatal(settled)
+	}
+}
+
+// The turns and the Agents settled together take one step.
+func TestRunningTurnsAndOwingAgentsAreOneStep(t *testing.T) {
+	running, owing, both := owned(1), owned(2), owned(3)
+	running.Lifecycle, both.Lifecycle = Running, Running
+	owing.Agent, both.Agent = summary(AgentRunning, DeliveryNone), summary(AgentCompleted, DeliveryPending)
+	r := ok(t)(Registry{}.Restore(Stored{Revision: 4, Tasks: []Task{running, owing, both}}))
+	if r.Revision() != 5 {
+		t.Fatal(r.Revision())
+	}
+	refused(t, Registry{}, ErrRevision)(Registry{}.Restore(Stored{Revision: maxInteger, Tasks: []Task{owing}}))
 }
 
 func TestRestoreRefusesAllOfABadState(t *testing.T) {

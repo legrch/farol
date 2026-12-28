@@ -59,13 +59,14 @@ func judged(state registry.Stored) (registry.Stored, error) {
 	tasks := slices.Clone(state.Tasks)
 	for i, task := range tasks {
 		// Restoring one task alone is the domain's judgement of its values. It
-		// also reads a running turn as unknown, which a codec must not.
+		// also reads a running turn and an owing Agent as unknown, which a codec
+		// must not.
 		alone, err := registry.Registry{}.Restore(registry.Stored{Tasks: []registry.Task{task}})
 		if err != nil {
 			return registry.Stored{}, err
 		}
 		tasks[i] = alone.Stored().Tasks[0]
-		tasks[i].Lifecycle = task.Lifecycle
+		tasks[i].Lifecycle, tasks[i].Agent = task.Lifecycle, task.Agent
 	}
 	return registry.Stored{Revision: state.Revision, Tasks: tasks}, nil
 }

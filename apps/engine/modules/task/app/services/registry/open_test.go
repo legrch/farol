@@ -7,9 +7,11 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/registry"
@@ -44,6 +46,63 @@ func TestOpenTurnsStoredRunningIntoUnknownAndSavesItFirst(t *testing.T) {
 	again := must[*OpenResult](t)(w.s.Open(background, OpenCommand{}))
 	if again.Revision != 9 || len(again.Tasks) != 3 || w.disk.loads != loads {
 		t.Fatalf("%+v", again.State)
+	}
+}
+
+// Every phase and delivery of an Agent in real files: each opens, only what owes
+// a result changes, and the next run finds nothing to write.
+func TestOpenSettlesTheOwingAgentsOfARealFileOnce(t *testing.T) {
+	var all []registry.AgentSummary
+	for _, phase := range []registry.AgentPhase{registry.AgentRunning, registry.AgentCompleted, registry.AgentCancelled, registry.AgentFailed, registry.AgentUnknown} {
+		for _, delivery := range []registry.Delivery{registry.DeliveryNone, registry.DeliveryPending, registry.DeliveryAcknowledged} {
+			one := *agent(phase)
+			one.Delivery = delivery
+			all = append(all, one)
+		}
+	}
+	for part := range slices.Chunk(all, registry.Capacity) {
+		directory := filepath.Join(t.TempDir(), "state")
+		tasks := make([]registry.Task, len(part))
+		for i, each := range part {
+			tasks[i] = record("t"+strconv.Itoa(i), registry.Idle)
+			tasks[i].Agent = each
+		}
+		first, parts := composed(t, directory)
+		// The file an earlier run left, written by the repository itself.
+		left, _, err := parts.Repository.Own(background)
+		if err != nil || left.Save(background, stored(tasks...), time.Now(), nil) != nil || left.Close() != nil {
+			t.Fatal(err)
+		}
+		result := must[*OpenResult](t)(first.Open(background, OpenCommand{}))
+		changed := false
+		for i, each := range part {
+			want := each
+			if each.Phase == registry.AgentRunning || each.Phase == registry.AgentCompleted && each.Delivery != registry.DeliveryAcknowledged {
+				want.Phase, want.Delivery, changed = registry.AgentUnknown, registry.DeliveryNone, true
+			}
+			if result.Tasks[i].Agent != want {
+				t.Fatalf("%+v: %+v", each, result.Tasks[i].Agent)
+			}
+		}
+		revision := uint64(7)
+		if changed {
+			revision++
+		}
+		if result.Revision != revision {
+			t.Fatal(result.Revision, revision)
+		}
+		file := filepath.Join(directory, "live-tasks", "live-tasks.json")
+		written, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		must[*CloseResult](t)(first.Close(background, CloseCommand{}))
+		second := New(parts)
+		again := must[*OpenResult](t)(second.Open(background, OpenCommand{}))
+		if now, err := os.ReadFile(file); err != nil || !slices.Equal(now, written) || again.Revision != revision {
+			t.Fatal(err, again.Revision, string(now))
+		}
+		must[*CloseResult](t)(second.Close(background, CloseCommand{}))
 	}
 }
 
@@ -126,11 +185,28 @@ func TestOpenIsRefusedOverAFileItCannotTake(t *testing.T) {
 	}
 }
 
+// A turn that was running and an Agent that owes a result are settled by the
+// same save: without it the registry does not open.
 func TestAReconciliationThatIsNotSavedPublishesNothing(t *testing.T) {
+	owing := record("a", registry.Idle)
+	owing.Agent = *agent(registry.AgentRunning)
+	for _, row := range []struct {
+		name    string
+		task    registry.Task
+		settled func(Task) bool
+	}{
+		{"running turn", record("a", registry.Running), func(task Task) bool { return task.Lifecycle == registry.Unknown }},
+		{"owing Agent", owing, func(task Task) bool { return task.Agent.Phase == registry.AgentUnknown }},
+	} {
+		reconciliationUnsaved(t, row.name, row.task, row.settled)
+	}
+}
+
+func reconciliationUnsaved(t *testing.T, name string, task registry.Task, settled func(Task) bool) {
 	for _, say := range answers() {
-		t.Run(say.name, func(t *testing.T) {
+		t.Run(name+"/"+say.name, func(t *testing.T) {
 			w := fresh(t)
-			w.disk.put(stored(record("a", registry.Running)))
+			w.disk.put(stored(task))
 			if say.save != nil {
 				w.disk.next = func(state registry.Stored) error {
 					if say.written {
@@ -142,7 +218,7 @@ func TestAReconciliationThatIsNotSavedPublishesNothing(t *testing.T) {
 			}
 			result, err := w.s.Open(background, OpenCommand{})
 			if say.want == nil {
-				if err != nil || result.Tasks[0].Lifecycle != registry.Unknown {
+				if err != nil || !settled(result.Tasks[0]) {
 					t.Fatal(result, err)
 				}
 				return
@@ -154,7 +230,7 @@ func TestAReconciliationThatIsNotSavedPublishesNothing(t *testing.T) {
 			result, err = w.s.Open(background, OpenCommand{})
 			if say.fenced {
 				refused(t, err, ErrUnavailable)
-			} else if err != nil || result.Tasks[0].Lifecycle != registry.Unknown {
+			} else if err != nil || !settled(result.Tasks[0]) {
 				t.Fatal(result, err)
 			}
 		})

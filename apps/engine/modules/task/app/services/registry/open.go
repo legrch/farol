@@ -13,9 +13,10 @@ type OpenResult struct{ State }
 
 // Open takes the ownership of the stored tasks and takes them into this run, the
 // first and only step that may create anything. A turn the file holds as running
-// is unknown now, and that is saved before it is answered; when it cannot be,
-// the service does not open, and gives the ownership up. A refused Open may be
-// tried again. A second Open answers the current state.
+// is unknown now, and so is an Agent it holds as owing a result; that is saved
+// before it is answered, and when it cannot be, the service does not open, and
+// gives the ownership up. A refused Open may be tried again. A second Open
+// answers the current state.
 func (s *Service) Open(ctx context.Context, _ OpenCommand) (*OpenResult, error) {
 	s.parts.Gate.Lock()
 	defer s.parts.Gate.Unlock()
