@@ -1,9 +1,7 @@
 // The choice to install a downloaded update on a normal Quit.
 import { InstalledUpdateViewSchema } from "../../../../../src/modules/release/contract/installed";
-import type {
-  Intent,
-  RendererFacade,
-} from "../../../../../src/ui/renderer/contract";
+import type { Intent } from "../../contract/intent";
+import type { RendererFacade } from "../../contract/facade";
 import {
   canSetInstallOnQuitPreference,
   installOnQuitPreferenceEligible,

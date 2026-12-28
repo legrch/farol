@@ -4,11 +4,9 @@ import { ProductConfigurationCommandSchema } from "../../../../src/pkg/product-s
 import { fencesNothing } from "./export";
 import { FLOW_STOP_INTENT, isStop, STOP_INTENT } from "./stop";
 import { takesAway } from "../computer/folder/withdraw";
-import type {
-  Destination,
-  Intent,
-  RendererFacade,
-} from "../../../../src/ui/renderer/contract";
+import type { Destination } from "../contract/destination";
+import type { Intent } from "../contract/intent";
+import type { RendererFacade } from "../contract/facade";
 import { folderSetupByWindow } from "../computer/folder/flow";
 import type { FeedbackPage } from "../feedback";
 import { actionFeedback, intention } from "../intents";

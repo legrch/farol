@@ -1,9 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { STOP_UNCONFIRMED } from "./stop";
-import type {
-  Intent,
-  WindowSnapshot,
-} from "../../../../src/ui/renderer/contract";
+import type { Intent } from "../contract/intent";
+import type { WindowSnapshot } from "../contract/snapshot";
 import { settings } from "../../../../tests/renderer/fixture";
 import { computerPauseReason } from "./pause";
 import type { Receipts } from "./permitted";

@@ -1,5 +1,5 @@
 // What follows a command once its result is published, in this order.
-import type { Intent } from "../../../../src/ui/renderer/contract";
+import type { Intent } from "../contract/intent";
 import type { SignIn } from "../chat/session/observation";
 import { isConnectorVerifyKey } from "../computer/connection/verifying";
 import { completesSetupKey } from "../pages/setup/completion";

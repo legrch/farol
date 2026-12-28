@@ -1,8 +1,6 @@
-import type {
-  Intent,
-  RendererFacade,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
+import type { Intent } from "../../contract/intent";
+import type { RendererFacade } from "../../contract/facade";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import type { SetupCheckpoint } from "../../checkpoint/model";
 import { setupChecklist } from "./checklist";
 import { setupStepCheck, stepInputsChanged } from "./gate";

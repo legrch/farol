@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import type { RendererFacade } from "../../../../../src/ui/renderer/contract";
+import type { RendererFacade } from "../../contract/facade";
 import { flowResumes, folderSetup } from "./flow";
 
 /** Whether a folder flow owes the connection, for a page which shows it. */

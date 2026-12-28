@@ -1,8 +1,6 @@
 // The support file: when it may be saved, and that it holds nothing up.
-import type {
-  WindowSnapshot,
-  Intent,
-} from "../../../../src/ui/renderer/contract";
+import type { WindowSnapshot } from "../contract/snapshot";
+import type { Intent } from "../contract/intent";
 
 /**
  * A support export changes no state of Farol, and a second one is harmless:

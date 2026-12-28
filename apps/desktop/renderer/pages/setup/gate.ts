@@ -13,10 +13,8 @@ import {
   provenByConnection,
 } from "../../computer/connection/step";
 import { foldersStep, provenByFolders } from "../../computer/folder/step";
-import type {
-  Intent,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
+import type { Intent } from "../../contract/intent";
+import type { WindowSnapshot } from "../../contract/snapshot";
 
 const checks: Readonly<Record<SetupCheckpoint, StepCheck>> = {
   signin: signInStep,

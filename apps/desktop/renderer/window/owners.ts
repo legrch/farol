@@ -4,12 +4,10 @@ import type { NavigationShortcuts } from "../../../../src/pkg/ipc/shortcuts";
 import type { ProductConfigurationCommand } from "../../../../src/pkg/product-settings/contract";
 import { ConfigurationRequestOrder } from "./order";
 import { ConnectionStatusClock } from "../../../../src/ui/renderer/connection/clock";
-import type {
-  Appearance,
-  Destination,
-  PreloadApi,
-  RendererFacade,
-} from "../../../../src/ui/renderer/contract";
+import type { Appearance } from "../contract/snapshot";
+import type { Destination } from "../contract/destination";
+import type { PreloadApi } from "../contract/preload";
+import type { RendererFacade } from "../contract/facade";
 import type { WorkspaceReadbackBinding } from "../computer/folder/access";
 import { createSignIn, type SignIn } from "../chat/session/observation";
 import { createRecord } from "../computer/activity/record";

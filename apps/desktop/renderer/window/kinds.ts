@@ -1,7 +1,7 @@
 // The one table from a kind of configuration command to the steps its entity
 // takes in it. A kind that is not here has none: it is sent and answered.
 import type { ProductConfigurationCommand } from "../../../../src/pkg/product-settings/contract";
-import type { Intent } from "../../../../src/ui/renderer/contract";
+import type { Intent } from "../contract/intent";
 import type { WorkspaceReadbackBinding } from "../computer/folder/access";
 import { converse } from "../chat/conversation/adopt";
 import { inspectAccount } from "../chat/direct/adopt";

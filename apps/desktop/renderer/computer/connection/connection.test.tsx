@@ -5,7 +5,7 @@ import {
   ProductSettingsSchema,
   type ProductConfigurationCommand,
 } from "../../../../../src/pkg/product-settings/contract";
-import type { RendererFacade } from "../../../../../src/ui/renderer/contract";
+import type { RendererFacade } from "../../contract/facade";
 import { Connection } from "./connection";
 import type { Actions, PageProps } from "../../page";
 

@@ -4,10 +4,8 @@ import {
   fixtureWorkspaceId,
   guidedSettingsFixture,
 } from "../../../../tests/fixtures/guided-onboarding";
-import type {
-  Intent,
-  WindowSnapshot,
-} from "../../../../src/ui/renderer/contract";
+import type { Intent } from "../contract/intent";
+import type { WindowSnapshot } from "../contract/snapshot";
 import { initial } from "../snapshot";
 import { commandAllowed } from "./allowed";
 

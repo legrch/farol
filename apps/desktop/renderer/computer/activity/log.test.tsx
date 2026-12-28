@@ -6,10 +6,8 @@ import { unresolvedActions } from "../../actions";
 import { unavailableConnectionStatus } from "../../status";
 import { WindowController } from "../../window/controller";
 import { fixture } from "../../../../../tests/renderer/fixture";
-import type {
-  ActivityEntry,
-  RendererFacade,
-} from "../../../../../src/ui/renderer/contract";
+import type { ActivityEntry } from "./entry";
+import type { RendererFacade } from "../../contract/facade";
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;

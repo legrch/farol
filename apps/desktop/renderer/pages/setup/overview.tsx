@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { RendererFacade } from "../../../../../src/ui/renderer/contract";
+import type { RendererFacade } from "../../contract/facade";
 import type { SetupPage } from "./model";
 import type { SetupSection } from "./sections";
 

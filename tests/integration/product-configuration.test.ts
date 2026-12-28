@@ -2,7 +2,7 @@ import { setupCompletionAllowed } from "../../apps/desktop/renderer/checkpoint/c
 import { type SetupCompletionContext } from "../../apps/desktop/ipc/computer/completion";
 import { setupChecklist } from "../../apps/desktop/renderer/pages/setup/checklist";
 import { setupStepCheck } from "../../apps/desktop/renderer/pages/setup/gate";
-import type { WindowSnapshot } from "../../src/ui/renderer/contract";
+import type { WindowSnapshot } from "../../apps/desktop/renderer/contract/snapshot";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { createHash } from "node:crypto";

@@ -1,7 +1,5 @@
-import type {
-  RendererFacade,
-  WindowSnapshot,
-} from "../../../src/ui/renderer/contract";
+import type { RendererFacade } from "./contract/facade";
+import type { WindowSnapshot } from "./contract/snapshot";
 import { engineDown } from "../../../src/pkg/ipc/runtime";
 import { signInOpenSaid } from "./chat/session/words";
 

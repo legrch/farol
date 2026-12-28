@@ -4,10 +4,8 @@ import { attemptOutgrown } from "../computer/connection/recovery";
 import { deliveredUnknownEdit } from "../computer/folder/delivery";
 import { onlyFileMark } from "../computer/folder/mark";
 import { outcomeUnconfirmed } from "../command/unconfirmed";
-import type {
-  Intent,
-  WindowSnapshot,
-} from "../../../../src/ui/renderer/contract";
+import type { Intent } from "../contract/intent";
+import type { WindowSnapshot } from "../contract/snapshot";
 import { savedSettings, type SetupCheckpoint } from "./model";
 
 /**

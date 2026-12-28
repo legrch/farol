@@ -4,12 +4,10 @@ import {
   workspaceReadbackBinding,
   type WorkspaceReadbackBinding,
 } from "../computer/folder/access";
-import type {
-  ActivityEntry,
-  Intent,
-  NativeRefreshResult,
-  WindowSnapshot,
-} from "../../../../src/ui/renderer/contract";
+import type { ActivityEntry } from "../computer/activity/entry";
+import type { Intent } from "../contract/intent";
+import type { NativeRefreshResult } from "../contract/facade";
+import type { WindowSnapshot } from "../contract/snapshot";
 import {
   bootstrap,
   deferred,

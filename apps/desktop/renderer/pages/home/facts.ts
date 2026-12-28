@@ -1,8 +1,6 @@
 // What Home reads of one snapshot, once, before it words anything.
-import type {
-  Intent,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
+import type { Intent } from "../../contract/intent";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import { folderCheck, onlyFileMark } from "../../computer/folder/mark";
 import { signedOutPage } from "../../../../../src/ui/renderer/sign-in-presentation";
 import { engineDown } from "../../../../../src/pkg/ipc/runtime";

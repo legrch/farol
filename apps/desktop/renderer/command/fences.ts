@@ -1,13 +1,10 @@
 // What still holds a command: an outcome nobody knows, or one under way.
-import type {
-  WindowSnapshot,
-  Intent,
-} from "../../../../src/ui/renderer/contract";
+import type { WindowSnapshot } from "../contract/snapshot";
+import type { Intent } from "../contract/intent";
 import { fencesNothing } from "./export";
-import type { Dependency } from "./depends";
+import { conflicts, intentDependency, type Dependency } from "./depends";
 import { setupCompletionChecks } from "../checkpoint/completion";
 import { connectorRuntimeUncertain } from "../../../../src/pkg/product-settings/uncertainty";
-import { conflicts, intentDependency } from "./depends";
 import { attemptOutgrown, recoverable } from "../computer/connection/recovery";
 import { deliveredUnknownEdit } from "../computer/folder/delivery";
 import { keepsOwnAttempt } from "../computer/check/attempt";

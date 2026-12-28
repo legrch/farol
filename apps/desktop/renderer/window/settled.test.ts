@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import type { Intent } from "../../../../src/ui/renderer/contract";
+import type { Intent } from "../contract/intent";
 import { afterSettled } from "./settled";
 
 const verify = `settings:connector.verify-app:${"a".repeat(64)}`;

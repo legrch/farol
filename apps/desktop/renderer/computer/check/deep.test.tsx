@@ -2,10 +2,8 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import { DeepTestPrompt } from "./deep";
-import type {
-  RendererFacade,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
+import type { RendererFacade } from "../../contract/facade";
+import type { WindowSnapshot } from "../../contract/snapshot";
 
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }

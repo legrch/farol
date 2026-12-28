@@ -1,10 +1,8 @@
 // The setup page: it leads through the steps of sign-in, the folders, the
 // connection and the check in ChatGPT, each of which knows when it is done.
 import { useEffect, useRef, useState } from "react";
-import type {
-  RendererFacade,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
+import type { RendererFacade } from "../../contract/facade";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import { retainedSetupIntents, useSetupIntents } from "../../feedback";
 import { advance } from "./advance";
 import { SetupFooter } from "./footer";

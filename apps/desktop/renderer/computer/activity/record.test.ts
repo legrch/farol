@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import type { WindowSnapshot } from "../../../../../src/ui/renderer/contract";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import { initial } from "../../snapshot";
 import { createRecord } from "./record";
 

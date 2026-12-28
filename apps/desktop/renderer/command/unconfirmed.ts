@@ -1,5 +1,5 @@
 // What a receipt says of its own outcome.
-import type { Intent } from "../../../../src/ui/renderer/contract";
+import type { Intent } from "../contract/intent";
 
 /** An outcome nobody confirmed: lost, or a write that failed at an unknown point. */
 export function outcomeUnconfirmed(intent: Intent | undefined): boolean {

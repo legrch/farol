@@ -3,13 +3,11 @@
 import { useSyncExternalStore } from "react";
 import { earlierClientClosed } from "./computer/connection/earlier";
 import { fencesNothing } from "./command/export";
-import type {
-  Destination,
-  Intent,
-  RendererFacade,
-  SettingsPage,
-  WindowSnapshot,
-} from "../../../src/ui/renderer/contract";
+import type { Destination } from "./contract/destination";
+import type { Intent } from "./contract/intent";
+import type { RendererFacade } from "./contract/facade";
+import type { WindowSnapshot } from "./contract/snapshot";
+import type { SettingsPage } from "./navigation/destinations";
 import { visibleSetupSection, type SetupSection } from "./pages/setup/sections";
 import { settledEdit } from "./intents";
 

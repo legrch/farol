@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import type { RendererFacade } from "../../../../../src/ui/renderer/contract";
+import type { RendererFacade } from "../../contract/facade";
 import { read, type Entry, type Selection } from "./read";
 import {
   ends,

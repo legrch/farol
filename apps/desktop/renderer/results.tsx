@@ -1,7 +1,7 @@
 import { workspaceEditRefusalMessage } from "./computer/folder/delivery";
 import { SETTINGS_UNUSABLE } from "./computer/settings/refusals";
 import { engineDown } from "../../../src/pkg/ipc/runtime";
-import type { Intent } from "../../../src/ui/renderer/contract";
+import type { Intent } from "./contract/intent";
 import { intention } from "./intents";
 import { Group, type PageProps } from "./page";
 

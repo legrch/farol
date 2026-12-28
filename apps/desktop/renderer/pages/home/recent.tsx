@@ -1,5 +1,5 @@
 // What was asked of this Mac last.
-import type { RendererFacade } from "../../../../../src/ui/renderer/contract";
+import type { RendererFacade } from "../../contract/facade";
 import type { recentRows } from "./rows";
 
 export function RecentActivity({

@@ -10,10 +10,8 @@ import type {
   ConnectionStatusClock,
   ConnectionStatusRead,
 } from "../../../../src/ui/renderer/connection/clock";
-import type {
-  PreloadApi,
-  WindowSnapshot,
-} from "../../../../src/ui/renderer/contract";
+import type { PreloadApi } from "../contract/preload";
+import type { WindowSnapshot } from "../contract/snapshot";
 import type { SignIn } from "../chat/session/observation";
 import { watchLog } from "../computer/activity/watch";
 import type { Change } from "../kit/change";

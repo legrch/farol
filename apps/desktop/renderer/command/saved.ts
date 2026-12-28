@@ -1,5 +1,5 @@
 // What a read of the saved settings answers.
-import type { Intent } from "../../../../src/ui/renderer/contract";
+import type { Intent } from "../contract/intent";
 import { outcomeUnconfirmed, toMakeAgain } from "./unconfirmed";
 import { savedWhole } from "../computer/settings/shown";
 

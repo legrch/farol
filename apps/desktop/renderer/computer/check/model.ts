@@ -13,10 +13,8 @@ import {
 } from "../../../../../src/pkg/product-settings/contract";
 import { separateAppVerificationScopeCurrent } from "../../../../../src/pkg/product-settings/verification";
 import { pendingStarts } from "../connection/cancel";
-import type {
-  Intent,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
+import type { Intent } from "../../contract/intent";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import { signInStep } from "../../chat/session/step";
 import { stepNames, type SetupCheckResult } from "../../checkpoint/model";
 import { unknownOwner } from "../../checkpoint/unknown";

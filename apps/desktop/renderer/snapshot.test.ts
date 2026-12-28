@@ -1,9 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type {
-  Intent,
-  RendererFacade,
-  WindowSnapshot,
-} from "../../../src/ui/renderer/contract";
+import type { Intent } from "./contract/intent";
+import type { RendererFacade } from "./contract/facade";
+import type { WindowSnapshot } from "./contract/snapshot";
 import { bootstrap } from "../../../tests/renderer/fixture";
 import {
   BootstrapProjectionSchema,

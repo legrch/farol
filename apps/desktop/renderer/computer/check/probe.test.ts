@@ -5,10 +5,8 @@ import { runFreshConnectionTest, runManualConnectionPrompt } from "./ping";
 import { ConnectionTestButton } from "./probe";
 import { commandAllowed } from "../../command/allowed";
 import { WindowController } from "../../window/controller";
-import type {
-  RendererFacade,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
+import type { RendererFacade } from "../../contract/facade";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import { fixture, deferred } from "../../../../../tests/renderer/fixture";
 import { readySettings } from "../../../../../tests/renderer/setup-fixture";
 

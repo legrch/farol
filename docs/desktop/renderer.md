@@ -1,6 +1,6 @@
 # Desktop renderer contract
 
-F0 is an in-process window facade (`src/ui/renderer/contract.ts`), not a second
+F0 is an in-process window facade (`apps/desktop/renderer/contract/`), not a second
 wire protocol. One WindowController owns named preload subscriptions and bootstrap.
 React observes immutable snapshots through useSyncExternalStore. React teardown
 removes observation only; it does not cancel tasks, acknowledge results, destroy

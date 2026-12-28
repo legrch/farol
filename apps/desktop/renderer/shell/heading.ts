@@ -1,4 +1,4 @@
-import type { WindowSnapshot } from "../../../../src/ui/renderer/contract";
+import type { WindowSnapshot } from "../contract/snapshot";
 import { setupSections } from "../pages/setup/sections";
 import { activityTitle, type ActivityFilter } from "../computer/activity/model";
 import { pages } from "./pages";

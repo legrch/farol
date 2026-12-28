@@ -4,10 +4,8 @@ import { settings } from "../../../../../tests/renderer/fixture";
 import type { ProductSettings } from "../../../../../src/pkg/product-settings/contract";
 import { overtakenStart, pendingStarts, STOPPED_BY_OWNER } from "./cancel";
 import { commandAllowed } from "../../command/allowed";
-import type {
-  Intent,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
+import type { Intent } from "../../contract/intent";
+import type { WindowSnapshot } from "../../contract/snapshot";
 
 const start = "settings:connector.start:";
 const repair = "settings:connector.repair:";

@@ -10,10 +10,8 @@ import { pendingStarts } from "./cancel";
 import { anyStopUnconfirmed } from "../../command/stop";
 import { dependencyFences } from "../../command/fences";
 import { recoverableKeyFence } from "./recovery";
-import type {
-  Intent,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
+import type { Intent } from "../../contract/intent";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import {
   connectionFacts,
   connectionState,

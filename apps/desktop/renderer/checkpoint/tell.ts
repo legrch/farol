@@ -18,7 +18,7 @@ import { dependencyFences } from "../command/fences";
 import { earlierClientSaid } from "../computer/connection/earlier";
 import { recoverableKeyFence } from "../computer/connection/recovery";
 import { STOP_UNCONFIRMED, unconfirmedStop } from "../command/stop";
-import type { Intent } from "../../../../src/ui/renderer/contract";
+import type { Intent } from "../contract/intent";
 import {
   changeHeld,
   HELD_CHANGE,

@@ -17,7 +17,7 @@ export default defineConfig({
         "apps/desktop/renderer/**/*.{ts,tsx}",
       ],
       exclude: [
-        "src/ui/renderer/contract.ts",
+        "apps/desktop/renderer/contract/**",
         "src/ui/renderer/entry.tsx",
         "src/ui/renderer/**/*.test.{ts,tsx}",
         "apps/desktop/renderer/**/*.test.{ts,tsx}",

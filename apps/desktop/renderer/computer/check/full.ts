@@ -1,10 +1,8 @@
 // The Full check as the window's frame holds it: what it says outlives the
 // sheet that asks for it, and so does the run under way.
 import { useRef, useState } from "react";
-import type {
-  RendererFacade,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
+import type { RendererFacade } from "../../contract/facade";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import { clearEarlierResult } from "./clear";
 import { clearOffered, fullCheckSaid } from "./fullcheck";
 import { runFullCheck } from "./send";

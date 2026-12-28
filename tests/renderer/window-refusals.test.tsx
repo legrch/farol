@@ -6,7 +6,7 @@
 // work. The open holes are listed exactly: a new one and a closed one fail.
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
-import type { Destination } from "../../src/ui/renderer/contract";
+import type { Destination } from "../../apps/desktop/renderer/contract/destination";
 import {
   ProductConfigurationCommandSchema,
   ProductConfigurationResultSchema,

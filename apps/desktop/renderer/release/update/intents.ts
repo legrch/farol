@@ -1,9 +1,7 @@
 // The facade's update names, each to its operation. No rule lives here.
-import type {
-  Intent,
-  RendererFacade,
-  UpdateAction,
-} from "../../../../../src/ui/renderer/contract";
+import type { Intent } from "../../contract/intent";
+import type { RendererFacade } from "../../contract/facade";
+import type { UpdateAction } from "./model";
 import { setAutomaticDownloads } from "./automatic";
 import { check, checkOnOpen, createOpenCheck } from "./check";
 import { offer } from "./offer";

@@ -1,9 +1,7 @@
 import type { RefObject } from "react";
 import { engineDown } from "../../../../src/pkg/ipc/runtime";
-import type {
-  RendererFacade,
-  WindowSnapshot,
-} from "../../../../src/ui/renderer/contract";
+import type { RendererFacade } from "../contract/facade";
+import type { WindowSnapshot } from "../contract/snapshot";
 import type { useFullCheck } from "../computer/check/full";
 import { ConnectionTestButton } from "../computer/check/probe";
 import type { ActivityFilter } from "../computer/activity/model";

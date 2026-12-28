@@ -6,12 +6,20 @@ import {
   updateOutcomeUnresolved,
   type InstalledUpdateView,
 } from "../../../../../src/modules/release/contract/installed";
-import type {
-  Intent,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
+import type { Intent } from "../../contract/intent";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import { updateHoldMessage, updateResultMessage } from "./words";
 import type { UpdatesState } from "../../../ipc/release/updates";
+
+/** What the owner may ask of the update. */
+export type UpdateAction =
+  | "check"
+  | "download"
+  | "skip"
+  | "later"
+  | "restart"
+  | "restart-confirmed"
+  | "notice-seen";
 
 const confirmedBrowserBlocks = new Set([
   "UPDATE_BROWSER_OPEN",

@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import { bootstrap, fixture } from "../../../../tests/renderer/fixture";
 import { WindowController } from "../window/controller";
-import type { WindowSnapshot } from "../../../../src/ui/renderer/contract";
+import type { WindowSnapshot } from "../contract/snapshot";
 import { Sheets } from "./sheets";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });

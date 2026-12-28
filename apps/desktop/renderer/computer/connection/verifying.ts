@@ -1,7 +1,5 @@
-import type {
-  Intent,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
+import type { Intent } from "../../contract/intent";
+import type { WindowSnapshot } from "../../contract/snapshot";
 
 const verifyKey =
   /^settings:connector\.(?:verify-app|verify-separate-app):(?:[a-f0-9]{64})?$/u;

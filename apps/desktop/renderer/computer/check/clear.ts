@@ -1,6 +1,6 @@
 // A Full check refused over an earlier task's unread result: reading it and
 // saying so is the owner's one step.
-import type { RendererFacade } from "../../../../../src/ui/renderer/contract";
+import type { RendererFacade } from "../../contract/facade";
 
 /** Whether the earlier result is cleared. */
 export async function clearEarlierResult(

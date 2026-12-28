@@ -2,10 +2,8 @@
 // keeps the order of the cards and sends the few commands they offer.
 import { useMemo, useState } from "react";
 import { commandAllowed } from "../../command/allowed";
-import type {
-  RendererFacade,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
+import type { RendererFacade } from "../../contract/facade";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import { folderRefusal } from "../../computer/folder/refusals";
 import { changeHeld } from "../../computer/settings/held";
 import { everyStepRefusal } from "../../computer/settings/refusals";

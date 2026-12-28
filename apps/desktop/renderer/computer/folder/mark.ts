@@ -1,8 +1,6 @@
 // The saved mark of an unknown file outcome, which Farol's own check settles.
-import type {
-  WindowSnapshot,
-  Intent,
-} from "../../../../../src/ui/renderer/contract";
+import type { WindowSnapshot } from "../../contract/snapshot";
+import type { Intent } from "../../contract/intent";
 import { dependencyFences } from "../../command/fences";
 
 // The only unknown outcome is the saved file mark, which Farol settles itself,

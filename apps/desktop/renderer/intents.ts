@@ -20,7 +20,8 @@ import { STOPPED_BY_OWNER } from "./computer/connection/cancel";
 import { fencesNothing } from "./command/export";
 import { shownByRead } from "./command/saved";
 import { STOP_UNCONFIRMED, unconfirmedStop } from "./command/stop";
-import type { Intent, WindowSnapshot } from "../../../src/ui/renderer/contract";
+import type { Intent } from "./contract/intent";
+import type { WindowSnapshot } from "./contract/snapshot";
 import { folderRefusal } from "./computer/folder/refusals";
 import { savedCaveat } from "./computer/settings/held";
 

@@ -1,6 +1,6 @@
 // What the owner reads of the preview of one file and of its send.
 import { workspaceCheckRefusalReason } from "../../computer/folder/root";
-import type { Intent } from "../../../../../src/ui/renderer/contract";
+import type { Intent } from "../../contract/intent";
 import type { Outcome } from "../conversation/model";
 import { unknownResult } from "../conversation/words";
 import { sendableAgain } from "./model";

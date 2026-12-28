@@ -1,7 +1,5 @@
-import type {
-  RendererFacade,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
+import type { RendererFacade } from "../../contract/facade";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import { StoredReplies } from "./archive";
 
 /** Current session read authority only; remount on every context/epoch change. */

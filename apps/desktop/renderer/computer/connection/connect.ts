@@ -3,7 +3,7 @@
 import { recoverableKeyFence } from "./recovery";
 import { STOP_INTENT } from "../../command/stop";
 import { computerSetup } from "./ready";
-import type { WindowSnapshot } from "../../../../../src/ui/renderer/contract";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import type { Actions } from "../../page";
 import { recoveryClaim } from "./model";
 

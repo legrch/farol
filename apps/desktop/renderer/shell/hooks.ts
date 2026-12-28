@@ -1,11 +1,14 @@
 // What the frame does with the window itself.
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { UIEvent } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type UIEvent,
+} from "react";
 import { isCompactShell } from "../../../../src/pkg/shell-layout/geometry";
-import type {
-  RendererFacade,
-  WindowSnapshot,
-} from "../../../../src/ui/renderer/contract";
+import type { RendererFacade } from "../contract/facade";
+import type { WindowSnapshot } from "../contract/snapshot";
 import { keepFocus } from "../focus";
 import { sidebarPreferenceKey } from "../sidebar";
 

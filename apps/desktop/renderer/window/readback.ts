@@ -10,13 +10,11 @@ import type {
   ConnectionStatusBootstrap,
   ConnectionStatusRead,
 } from "../../../../src/ui/renderer/connection/clock";
-import type {
-  ActivityEntry,
-  Intent,
-  NativeRefreshResult,
-  PreloadApi,
-  WindowSnapshot,
-} from "../../../../src/ui/renderer/contract";
+import type { ActivityEntry } from "../computer/activity/entry";
+import type { Intent } from "../contract/intent";
+import type { NativeRefreshResult } from "../contract/facade";
+import type { PreloadApi } from "../contract/preload";
+import type { WindowSnapshot } from "../contract/snapshot";
 import type { ChatHistoryContext } from "../../../../src/pkg/ipc/history";
 import { engineDown } from "../../../../src/pkg/ipc/runtime";
 import { BootstrapProjectionSchema } from "../snapshot";

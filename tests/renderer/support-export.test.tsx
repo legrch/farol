@@ -7,7 +7,8 @@ import { WindowController } from "../../apps/desktop/renderer/window/controller"
 import { unresolvedActions } from "../../apps/desktop/renderer/actions";
 import { commandAllowed } from "../../apps/desktop/renderer/command/allowed";
 import { dependencyFences } from "../../apps/desktop/renderer/command/fences";
-import type { Intent, WindowSnapshot } from "../../src/ui/renderer/contract";
+import type { Intent } from "../../apps/desktop/renderer/contract/intent";
+import type { WindowSnapshot } from "../../apps/desktop/renderer/contract/snapshot";
 import { bootstrap, deferred, fixture } from "./fixture";
 
 // Scripted renderer/IPC evidence only: no core, save panel or filesystem.

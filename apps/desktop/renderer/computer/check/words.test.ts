@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { WindowSnapshot } from "../../../../../src/ui/renderer/contract";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import { busyPingRefusal, pingCause, pingText, deepTestNames } from "./words";
 
 const ready = {

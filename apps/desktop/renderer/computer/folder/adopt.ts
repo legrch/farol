@@ -2,10 +2,8 @@
 // confirm, and the one Apply, observation and delivery of a guarded edit.
 import type { ProductConfigurationEvidence } from "../../../../../src/pkg/product-settings/contract";
 import { workspaceEditToAcknowledge } from "./delivery";
-import type {
-  Intent,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
+import type { Intent } from "../../contract/intent";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import {
   workspaceReadbackBinding,
   type WorkspaceReadbackBinding,

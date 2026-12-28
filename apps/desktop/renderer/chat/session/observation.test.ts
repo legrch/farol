@@ -1,19 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ProductConfigurationCommand } from "../../../../../src/pkg/product-settings/contract";
-import type {
-  Destination,
-  Intent,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
+import type { Destination } from "../../contract/destination";
+import type { Intent } from "../../contract/intent";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import { settings, signInReply } from "../../../../../tests/renderer/fixture";
 import { initial } from "../../snapshot";
-import { createSignIn } from "./observation";
+import {
+  createSignIn,
+  signInCheckToRetain,
+  staleAutomaticSignInCheck,
+} from "./observation";
 import {
   buildId as windowBuild,
   otherBuild,
   snapshot as windowOf,
 } from "../../../../../tests/renderer/adopt-fixture";
-import { signInCheckToRetain, staleAutomaticSignInCheck } from "./observation";
 
 type Observe = Extract<
   ProductConfigurationCommand,

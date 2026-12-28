@@ -1,8 +1,6 @@
 // The window's Stops, and one that nobody confirmed.
-import type {
-  Intent,
-  WindowSnapshot,
-} from "../../../../src/ui/renderer/contract";
+import type { Intent } from "../contract/intent";
+import type { WindowSnapshot } from "../contract/snapshot";
 import { outcomeUnconfirmed } from "./unconfirmed";
 
 /** The window's own Stop. Only one under way holds another. */

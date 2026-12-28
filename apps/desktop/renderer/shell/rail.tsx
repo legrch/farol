@@ -2,10 +2,8 @@ import { Icon } from "../icon";
 import { connectionPresentation } from "../computer/connection/model";
 import type { useSetupIntents } from "../feedback";
 import { setupChecklist } from "../pages/setup/checklist";
-import type {
-  RendererFacade,
-  WindowSnapshot,
-} from "../../../../src/ui/renderer/contract";
+import type { RendererFacade } from "../contract/facade";
+import type { WindowSnapshot } from "../contract/snapshot";
 import { setupCount, updateButton } from "./model";
 import { pages } from "./pages";
 import { Version } from "./version";

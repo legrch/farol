@@ -1,5 +1,4 @@
-import { useRef } from "react";
-import type { RefObject } from "react";
+import { useRef, type RefObject } from "react";
 import { Activity } from "../computer/activity/activity";
 import type { ActivityFilter } from "../computer/activity/model";
 import { DeepTestPrompt } from "../computer/check/deep";
@@ -12,10 +11,8 @@ import { Overlay } from "../overlay";
 import { Update } from "../release/update/sheet";
 import { FarolWork } from "../task/work/work";
 import { UnresolvedSheet } from "../unresolved";
-import type {
-  RendererFacade,
-  WindowSnapshot,
-} from "../../../../src/ui/renderer/contract";
+import type { RendererFacade } from "../contract/facade";
+import type { WindowSnapshot } from "../contract/snapshot";
 import { ChatDirect } from "../chat/direct/direct";
 import { ChatReadonly } from "../chat/readonly/page";
 import { TaskEditor } from "../../../../src/ui/renderer/task";

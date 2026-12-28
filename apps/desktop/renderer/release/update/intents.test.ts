@@ -1,10 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import type { InstalledUpdateView } from "../../../../../src/modules/release/contract/installed";
-import type {
-  Intent,
-  RendererFacade,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
+import type { Intent } from "../../contract/intent";
+import type { RendererFacade } from "../../contract/facade";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import { initial } from "../../snapshot";
 import { createUpdateIntents } from "./intents";
 

@@ -4,10 +4,8 @@ import { attemptOutgrown } from "../computer/connection/recovery";
 import { deliveredUnknownEdit } from "../computer/folder/delivery";
 import { dependencyFences } from "../command/fences";
 import { folderCheck, onlyFileMark } from "../computer/folder/mark";
-import type {
-  Intent,
-  WindowSnapshot,
-} from "../../../../src/ui/renderer/contract";
+import type { Intent } from "../contract/intent";
+import type { WindowSnapshot } from "../contract/snapshot";
 import { connectionChange } from "../computer/connection/refusals";
 import { folderChange } from "../computer/folder/refusals";
 import { WITHHELD_SINCE } from "../computer/settings/held";

@@ -1,13 +1,13 @@
 // Main's statement that the credential fence can still be settled, and the
 // fence each retry named.
-import type {
-  WindowSnapshot,
-  Intent,
-} from "../../../../../src/ui/renderer/contract";
+import type { WindowSnapshot } from "../../contract/snapshot";
+import type { Intent } from "../../contract/intent";
 import type { Change } from "../../kit/change";
 import type { Command } from "../../kit/steps";
-import type { CredentialRecovery } from "../../../../../src/pkg/product-settings/uncertainty";
-import { credentialFenced } from "../../../../../src/pkg/product-settings/uncertainty";
+import {
+  credentialFenced,
+  type CredentialRecovery,
+} from "../../../../../src/pkg/product-settings/uncertainty";
 import { earlierClientClosed } from "./earlier";
 
 /**

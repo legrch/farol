@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import type { Intent } from "../../../../../src/ui/renderer/contract";
+import type { Intent } from "../../contract/intent";
 import { keepsOwnAttempt, refusalAnswered } from "./attempt";
 
 const first = "11111111-1111-4111-8111-111111111111";

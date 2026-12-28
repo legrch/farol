@@ -2,10 +2,8 @@ import { fencesNothing } from "../command/export";
 import { isStop, unconfirmedStop } from "../command/stop";
 import { EARLIER_CLIENT_ENDING } from "../computer/connection/earlier";
 import { displayCode, refused, unknown } from "../kit/intent";
-import type {
-  Intent,
-  WindowSnapshot,
-} from "../../../../src/ui/renderer/contract";
+import type { Intent } from "../contract/intent";
+import type { WindowSnapshot } from "../contract/snapshot";
 
 /**
  * Only a digest survives an uncertain result; never retain credentials or

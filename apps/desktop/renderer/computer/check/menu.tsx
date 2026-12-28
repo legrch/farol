@@ -1,10 +1,8 @@
 import type { Ref } from "react";
 import { engineDown } from "../../../../../src/pkg/ipc/runtime";
-import type {
-  Intent,
-  RendererFacade,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
+import type { Intent } from "../../contract/intent";
+import type { RendererFacade } from "../../contract/facade";
+import type { WindowSnapshot } from "../../contract/snapshot";
 
 /** What the sheet of checks offers. */
 export function FullCheckMenu({

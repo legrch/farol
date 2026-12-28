@@ -4,10 +4,8 @@ import {
   type ReadConversationView,
 } from "../../../../../src/pkg/product-settings/conversation";
 import { fencingIntents } from "../../command/fences";
-import type {
-  Intent,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
+import type { Intent } from "../../contract/intent";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import type { ReadConversationState } from "./state";
 
 /** What became of one action: not sent, answered, or sent with no answer. */

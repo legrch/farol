@@ -2,7 +2,7 @@
 import { initial } from "../../apps/desktop/renderer/snapshot";
 import type { Answer, Answered } from "../../apps/desktop/renderer/kit/steps";
 import { classifyConfigurationResponse } from "../../apps/desktop/renderer/command/outcome";
-import type { WindowSnapshot } from "../../src/ui/renderer/contract";
+import type { WindowSnapshot } from "../../apps/desktop/renderer/contract/snapshot";
 import { settings } from "./fixture";
 
 export const buildId: string = "3".repeat(64);

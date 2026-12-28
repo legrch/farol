@@ -5,10 +5,8 @@ import type {
 } from "../../../../../src/pkg/product-settings/contract";
 import { separateAppVerificationScopeCurrent } from "../../../../../src/pkg/product-settings/verification";
 import { computerSetup } from "../connection/ready";
-import type {
-  RendererFacade,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
+import type { RendererFacade } from "../../contract/facade";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import { intention } from "../../intents";
 import type { Actions } from "../../page";
 

@@ -1,10 +1,8 @@
 // The update sheet inside the shell: the read-only view of an unfinished
 // installation. Everything else about an update is in the native panel.
 import { useLayoutEffect, useRef } from "react";
-import type {
-  RendererFacade,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
+import type { RendererFacade } from "../../contract/facade";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import { Overlay } from "../../overlay";
 import { recoveryDismiss, recoverySentence } from "./model";
 

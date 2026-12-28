@@ -1,7 +1,7 @@
 import { onboardingFacts } from "../../../ipc/computer/onboarding";
 import { externalConnectorChallengeAllowed } from "./challenge";
 import { routeReadiness } from "../../../ipc/computer/readiness";
-import type { WindowSnapshot } from "../../../../../src/ui/renderer/contract";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import { signInPresentation } from "../../../../../src/ui/renderer/sign-in-presentation";
 import { dependencyFences } from "../../command/fences";
 import { folderCheck, onlyFileMark } from "../folder/mark";

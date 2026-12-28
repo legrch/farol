@@ -4,10 +4,8 @@ import { dependencyFences } from "./fences";
 import { earlierClientSaid } from "../computer/connection/earlier";
 import { folderCheck, onlyFileMark } from "../computer/folder/mark";
 import { toMakeAgain } from "./unconfirmed";
-import type {
-  Intent,
-  WindowSnapshot,
-} from "../../../../src/ui/renderer/contract";
+import type { Intent } from "../contract/intent";
+import type { WindowSnapshot } from "../contract/snapshot";
 import { retained, type Receipts } from "./permitted";
 
 /** The sentence, or null where nothing pauses them. */

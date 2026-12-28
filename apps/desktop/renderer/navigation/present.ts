@@ -2,10 +2,8 @@
 import type { z } from "zod";
 import type { ProductConfigurationResultSchema } from "../../../../src/pkg/product-settings/contract";
 import { browserPresentationAllowed } from "../chat/session/browser";
-import type {
-  Intent,
-  WindowSnapshot,
-} from "../../../../src/ui/renderer/contract";
+import type { Intent } from "../contract/intent";
+import type { WindowSnapshot } from "../contract/snapshot";
 
 /** The intent for a parsed (or malformed) browser presentation reply. */
 export function presentBrowserReply(

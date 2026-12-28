@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Destination } from "../../../../src/ui/renderer/contract";
+import type { Destination } from "../contract/destination";
 import {
   canGoBack,
   canGoForward,

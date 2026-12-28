@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { deferred } from "../../../../tests/renderer/fixture";
-import type { Intent } from "../../../../src/ui/renderer/contract";
+import type { Intent } from "../contract/intent";
 import { initial } from "../snapshot";
 import { createDispatch } from "./dispatch";
 import { createStore } from "./store";

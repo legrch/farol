@@ -1,5 +1,5 @@
 import type { ProductConfigurationEvidence } from "../../../../../src/pkg/product-settings/contract";
-import type { WindowSnapshot } from "../../../../../src/ui/renderer/contract";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import type { EditReceipt, ObservedEdit, SubmittedEdit } from "../../snapshot";
 
 /** Who an edit preview belongs to: one build, one computer, one generation. */

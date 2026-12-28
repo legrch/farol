@@ -1,5 +1,5 @@
 import type { ShellAction } from "../../../../src/pkg/ipc/shell";
-import type { Destination } from "../../../../src/ui/renderer/contract";
+import type { Destination } from "../contract/destination";
 import { home } from "../snapshot";
 
 /** The most destinations one window remembers; the oldest entry falls off. */

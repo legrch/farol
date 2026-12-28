@@ -1,8 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import type {
-  Destination,
-  WindowSnapshot,
-} from "../../../../src/ui/renderer/contract";
+import type { Destination } from "../contract/destination";
+import type { WindowSnapshot } from "../contract/snapshot";
 import { initial } from "../snapshot";
 import { createStore } from "../window/store";
 import { initialHistory, reduceHistory } from "./history";

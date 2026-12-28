@@ -1,7 +1,7 @@
 // What the window knows of the installed update. Every observation of it,
 // also an invalid one, is newer than the replies still under way.
 import { InstalledUpdateViewSchema } from "../../../../../src/modules/release/contract/installed";
-import type { WindowSnapshot } from "../../../../../src/ui/renderer/contract";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import type { Change } from "../../kit/change";
 import { displayCode } from "../../kit/intent";
 

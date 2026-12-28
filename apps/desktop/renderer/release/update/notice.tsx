@@ -1,10 +1,8 @@
 // The popup that tells of a version, and when it counts as seen.
 import { useEffect, useState, type ReactNode } from "react";
 import { updateOutcomeUnresolved } from "../../../../../src/modules/release/contract/installed";
-import type {
-  RendererFacade,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
+import type { RendererFacade } from "../../contract/facade";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import { updateHoldMessage } from "./words";
 import { isConfirmedBrowserBlock, updateVersionLabel } from "./model";
 

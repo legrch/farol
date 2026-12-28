@@ -6,7 +6,7 @@ import type {
 } from "../../../../../src/pkg/product-settings/contract";
 import { folderAccessChecked } from "../../../ipc/computer/access";
 import { folderLimitNotice } from "./limit";
-import type { WindowSnapshot } from "../../../../../src/ui/renderer/contract";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import { changeRefusal } from "../../intents";
 import type { Actions } from "../../page";
 import { everyStepRefusal } from "../settings/refusals";

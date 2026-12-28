@@ -1,6 +1,9 @@
-import type { RouteReadinessState } from "./readiness";
+import {
+  routeReadiness,
+  setupStepStale,
+  type RouteReadinessState,
+} from "./readiness";
 import type { ProductSettings } from "../../../../src/pkg/product-settings/contract";
-import { routeReadiness, setupStepStale } from "./readiness";
 import { allFoldersChecked } from "./access";
 import { selectedConnectorApp } from "../../../../src/pkg/product-settings/connector-app-selection";
 import { connectorWorkspaceSelection } from "../../../../src/pkg/product-settings/choice";

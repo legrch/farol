@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { guidedSettingsFixture } from "../../../../../tests/fixtures/guided-onboarding";
-import type { WindowSnapshot } from "../../../../../src/ui/renderer/contract";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import { initial } from "../../snapshot";
 import {
   EARLIER_CLIENT_ENDING as code,

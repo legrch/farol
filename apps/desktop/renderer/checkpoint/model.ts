@@ -1,9 +1,7 @@
 // What the four setup steps share. When a step is done, what else holds it and
 // its own words belong to its entity.
-import type {
-  Intent,
-  WindowSnapshot,
-} from "../../../../src/ui/renderer/contract";
+import type { Intent } from "../contract/intent";
+import type { WindowSnapshot } from "../contract/snapshot";
 
 /** The steps by the names their pages carry. Their order is the setup page's. */
 export const stepNames = {

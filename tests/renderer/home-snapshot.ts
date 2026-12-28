@@ -1,5 +1,6 @@
 // Fixed window states, for the tests of what Home says of them.
-import type { Intent, WindowSnapshot } from "../../src/ui/renderer/contract";
+import type { Intent } from "../../apps/desktop/renderer/contract/intent";
+import type { WindowSnapshot } from "../../apps/desktop/renderer/contract/snapshot";
 import { homeView } from "../../apps/desktop/renderer/pages/home/model";
 import { initial } from "../../apps/desktop/renderer/snapshot";
 import { unavailableConnectionStatus } from "../../apps/desktop/renderer/status";

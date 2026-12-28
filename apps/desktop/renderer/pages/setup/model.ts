@@ -1,10 +1,8 @@
 // What the setup page decides without drawing.
 import { engineDown } from "../../../../../src/pkg/ipc/runtime";
 import { connectorAppTested } from "../../../../../src/pkg/product-settings/connector-app-selection";
-import type {
-  Intent,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
+import type { Intent } from "../../contract/intent";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import { signInPresentation } from "../../../../../src/ui/renderer/sign-in-presentation";
 import type { SetupCheckpoint } from "../../checkpoint/model";
 import { connectionPresentation } from "../../computer/connection/model";

@@ -15,6 +15,7 @@ import {
   ProductConfigurationCommandSchema,
   ProductConfigurationEvidenceSchema,
   type ProductConfigurationSnapshot,
+  type ProductConfigurationCommand,
 } from "../../src/pkg/product-settings/contract";
 import {
   unknownWorkspace,
@@ -45,7 +46,6 @@ import {
   configurationOperation,
   configurationResultTarget,
 } from "../../apps/desktop/operations/configuration";
-import type { ProductConfigurationCommand } from "../../src/pkg/product-settings/contract";
 import { recordedUpdaterPorts } from "../../apps/desktop/operations/updater";
 const identity = (id: string) =>
   createHash("sha256").update(id, "utf8").digest("hex");

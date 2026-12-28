@@ -2,10 +2,8 @@
 import type { ProductConfigurationCommand } from "../../../../../src/pkg/product-settings/contract";
 import { STOPPED_BY_OWNER } from "../connection/cancel";
 import { STOP_INTENT } from "../../command/stop";
-import type {
-  Intent,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
+import type { Intent } from "../../contract/intent";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import type { WorkspaceAccessPort } from "./access";
 import type { ActionDispatch } from "../../page";
 import type { FolderFlow } from "./flow";

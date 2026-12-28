@@ -1,9 +1,7 @@
 // What Home says now: which card is shown, decided once, and the parts around
 // it.
-import type {
-  Intent,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
+import type { Intent } from "../../contract/intent";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import { heldCard, progressCard, statusCard, stepsCard } from "./cards";
 import { readFacts, type Facts } from "./facts";
 import type { Card } from "./kinds";

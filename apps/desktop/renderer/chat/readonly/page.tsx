@@ -1,8 +1,6 @@
 import { useRef, useState } from "react";
-import type {
-  RendererFacade,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
+import type { RendererFacade } from "../../contract/facade";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import { fencingIntents } from "../../command/fences";
 import { ActiveConversation } from "../conversation/active";
 import { fenced, settings } from "../conversation/model";

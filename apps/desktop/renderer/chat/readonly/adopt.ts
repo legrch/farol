@@ -1,6 +1,6 @@
 // The receipts of a read-only task: its preview, the account step it earns, and
 // the cancellation that retires it.
-import type { WindowSnapshot } from "../../../../../src/ui/renderer/contract";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import { unknown } from "../../kit/intent";
 import type { Answer, Begin, Command, Step } from "../../kit/steps";
 

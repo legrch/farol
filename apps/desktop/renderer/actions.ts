@@ -11,7 +11,8 @@ import {
 } from "./computer/connection/earlier";
 import { fencesNothing } from "./command/export";
 import { toMakeAgain } from "./command/unconfirmed";
-import type { Intent, WindowSnapshot } from "../../../src/ui/renderer/contract";
+import type { Intent } from "./contract/intent";
+import type { WindowSnapshot } from "./contract/snapshot";
 import { savedCaveat } from "./computer/settings/held";
 import { engineDown } from "../../../src/pkg/ipc/runtime";
 

@@ -1,8 +1,6 @@
 import type { ReactNode } from "react";
-import type {
-  RendererFacade,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
+import type { RendererFacade } from "../../contract/facade";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import { Command, GateNotice, type Actions } from "../../page";
 import type { CheckPage } from "./model";
 

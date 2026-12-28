@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type {
-  Destination,
-  RendererFacade,
-} from "../../../../../src/ui/renderer/contract";
+import type { Destination } from "../../contract/destination";
+import type { RendererFacade } from "../../contract/facade";
 import {
   confirmationReadMade,
   markSeparateTest,

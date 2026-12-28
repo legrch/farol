@@ -1,9 +1,7 @@
 import type { ProductConfigurationCommand } from "../../../../../src/pkg/product-settings/contract";
 import type { ConfigurationOutcome } from "../../command/outcome";
-import type {
-  Intent,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
+import type { Intent } from "../../contract/intent";
+import type { WindowSnapshot } from "../../contract/snapshot";
 
 // Refusals that report the settled outcome of the submitted edit itself, among
 // them every code a stored refusal is answered with

@@ -1,6 +1,6 @@
 // The record of earlier local tests, or one original result of it. It reads
 // only: nothing is run again.
-import type { RendererFacade } from "../../../../../src/ui/renderer/contract";
+import type { RendererFacade } from "../../contract/facade";
 import { SelfTestResponseSchema, type SelfTestCommand } from "../../diagnostic";
 
 export type Selection = Extract<

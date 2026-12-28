@@ -1,8 +1,6 @@
 // When the setup step "connect this Mac" is done, and what is said of it.
-import type {
-  Intent,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
+import type { Intent } from "../../contract/intent";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import { connectorRefusal, connectionRefusal } from "./refusals";
 import { savedSettings, type StepCheck } from "../../checkpoint/model";
 import { readStep } from "../../checkpoint/read";

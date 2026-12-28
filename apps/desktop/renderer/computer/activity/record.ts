@@ -1,9 +1,7 @@
 // The events of the runtime as activity, where the host keeps no log of them.
 import { ClientEventSchema } from "../../../../../src/modules/chat/contract/events";
-import type {
-  ActivityEntry,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
+import type { ActivityEntry } from "./entry";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import type { Change } from "../../kit/change";
 import { appendActivity, eventEntry } from "./events";
 import type { Log } from "./list";

@@ -5,7 +5,8 @@ import { UnresolvedActionsContent } from "../../apps/desktop/renderer/unresolved
 import { commandAllowed } from "../../apps/desktop/renderer/command/allowed";
 import { dependencyFences } from "../../apps/desktop/renderer/command/fences";
 import { earlierClientSentence } from "../../apps/desktop/renderer/computer/connection/earlier";
-import type { Intent, WindowSnapshot } from "../../src/ui/renderer/contract";
+import type { Intent } from "../../apps/desktop/renderer/contract/intent";
+import type { WindowSnapshot } from "../../apps/desktop/renderer/contract/snapshot";
 import { setupStepCheck } from "../../apps/desktop/renderer/pages/setup/gate";
 import { initial } from "../../apps/desktop/renderer/snapshot";
 import { buildId, readySettings } from "./setup-fixture";

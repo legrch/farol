@@ -13,12 +13,10 @@ import {
   type ConfigurationTransport,
 } from "../command/outcome";
 import { takesAway } from "../computer/folder/withdraw";
-import type {
-  Intent,
-  PreloadApi,
-  RendererFacade,
-  WindowSnapshot,
-} from "../../../../src/ui/renderer/contract";
+import type { Intent } from "../contract/intent";
+import type { PreloadApi } from "../contract/preload";
+import type { RendererFacade } from "../contract/facade";
+import type { WindowSnapshot } from "../contract/snapshot";
 import type { Change } from "../kit/change";
 import { outcomeUnknown, refused } from "../kit/intent";
 import type { Answer, Answered, Begin, Step, Steps } from "../kit/steps";

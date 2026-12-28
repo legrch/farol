@@ -1,8 +1,6 @@
 // Whether a command may be sent as the window stands.
-import type {
-  WindowSnapshot,
-  Intent,
-} from "../../../../src/ui/renderer/contract";
+import type { WindowSnapshot } from "../contract/snapshot";
+import type { Intent } from "../contract/intent";
 import type { Kind } from "./kind";
 import { browserMayShow } from "../chat/session/browser";
 import { supportExportAllowed } from "./export";

@@ -1,10 +1,8 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { act } from "react";
 import { WindowController } from "../../window/controller";
-import type {
-  ActivityEntry,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
+import type { ActivityEntry } from "../../computer/activity/entry";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import { fixture } from "../../../../../tests/renderer/fixture";
 import { connectionPresentation } from "../../computer/connection/model";
 import { unavailableConnectionStatus } from "../../status";

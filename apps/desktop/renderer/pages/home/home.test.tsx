@@ -5,12 +5,10 @@ import { Services } from "../../../../../src/ui/renderer/services";
 import { Setup } from "../setup/setup";
 import { Shell } from "../../shell/shell";
 import { WindowController } from "../../window/controller";
-import type {
-  ActivityEntry,
-  Intent,
-  RendererFacade,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
+import type { ActivityEntry } from "../../computer/activity/entry";
+import type { Intent } from "../../contract/intent";
+import type { RendererFacade } from "../../contract/facade";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import type {
   ProductConfigurationCommand,
   ProductSettings,

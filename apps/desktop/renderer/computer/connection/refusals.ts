@@ -1,4 +1,4 @@
-import type { Intent } from "../../../../../src/ui/renderer/contract";
+import type { Intent } from "../../contract/intent";
 import { everyStepRefusal, NOT_CHANGED } from "../settings/refusals";
 
 export const connectionChange =

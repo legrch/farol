@@ -1,5 +1,7 @@
 import { useState } from "react";
-import type { Intent, RendererFacade, WindowSnapshot } from "./contract";
+import type { Intent } from "../../../apps/desktop/renderer/contract/intent";
+import type { RendererFacade } from "../../../apps/desktop/renderer/contract/facade";
+import type { WindowSnapshot } from "../../../apps/desktop/renderer/contract/snapshot";
 import { agentOwesResult } from "../../modules/chat/contract/agent";
 import type { ProductTaskCommand } from "../../modules/chat/contract/product-task";
 export function taskActionFeedback(label: string, result: Intent) {

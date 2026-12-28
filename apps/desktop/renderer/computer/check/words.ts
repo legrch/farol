@@ -1,6 +1,6 @@
 // What a Ping says, and what holds one back, without drawing.
 import { engineDown } from "../../../../../src/pkg/ipc/runtime";
-import type { WindowSnapshot } from "../../../../../src/ui/renderer/contract";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import { chatGptPreSubmitRemedy } from "./remedy";
 import type { State, Steps } from "./ping";
 

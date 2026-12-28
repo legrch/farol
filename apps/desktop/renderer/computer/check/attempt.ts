@@ -1,8 +1,6 @@
 // The receipts of the tests, each under its own attempt.
-import type {
-  Intent,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
+import type { Intent } from "../../contract/intent";
+import type { WindowSnapshot } from "../../contract/snapshot";
 
 // A test records each attempt under its own operation id, so the next attempt
 // does not replace the last one. Other ids name the subject the action is on.

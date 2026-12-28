@@ -4,7 +4,7 @@ import {
   guidedSettingsFixture,
 } from "../../../../../tests/fixtures/guided-onboarding";
 import type { ProductSettings } from "../../../../../src/pkg/product-settings/contract";
-import type { WindowSnapshot } from "../../../../../src/ui/renderer/contract";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import { commandsReady, folderDisplayName, foldersPage } from "./model";
 
 type Input = {

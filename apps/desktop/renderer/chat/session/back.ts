@@ -1,9 +1,7 @@
 // The way back to setup from the sign-in it sent the owner to.
-import type {
-  Destination,
-  RendererFacade,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
+import type { Destination } from "../../contract/destination";
+import type { RendererFacade } from "../../contract/facade";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import type { Change } from "../../kit/change";
 import type { SignIn } from "./observation";
 

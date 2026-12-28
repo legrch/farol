@@ -11,7 +11,7 @@ import {
 import type { ConnectorSetupReceipt } from "../../../../src/pkg/product-settings/connector-setup-receipt";
 import type { ProductConfigurationCommand } from "../../../../src/pkg/product-settings/contract";
 import { ConfigurationRequestOrder } from "./order";
-import type { Intent } from "../../../../src/ui/renderer/contract";
+import type { Intent } from "../contract/intent";
 import type { Answered, Begin } from "../kit/steps";
 import { configurationIntent, createConfigure } from "./configure";
 import { createKinds, type KindPorts } from "./kinds";

@@ -6,7 +6,7 @@ import type {
   ProductConfigurationEvidence,
 } from "../../../../../src/pkg/product-settings/contract";
 import { configurationEvidenceRevision } from "../../command/revision";
-import type { WindowSnapshot } from "../../../../../src/ui/renderer/contract";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import { unknown } from "../../kit/intent";
 import type { Begin } from "../../kit/steps";
 import { adoptReadConversation } from "./state";

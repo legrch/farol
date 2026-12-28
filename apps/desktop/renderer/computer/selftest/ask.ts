@@ -1,4 +1,4 @@
-import type { PreloadApi } from "../../../../../src/ui/renderer/contract";
+import type { PreloadApi } from "../../contract/preload";
 
 /** Asks the host's own test, where the window is open and the host has one. */
 export async function askSelfTest(

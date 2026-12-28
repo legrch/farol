@@ -1,6 +1,6 @@
 // The window's one snapshot: what it is, who is told of a change and what a
 // change brings with it. What a consequence means belongs to its entity.
-import type { WindowSnapshot } from "../../../../src/ui/renderer/contract";
+import type { WindowSnapshot } from "../contract/snapshot";
 import type { Change, Consequence } from "../kit/change";
 import { immutable } from "../kit/freeze";
 

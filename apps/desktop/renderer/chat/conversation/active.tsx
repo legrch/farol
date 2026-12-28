@@ -1,9 +1,7 @@
 // The conversation the window holds, in the place where it was opened.
 import type { MutableRefObject } from "react";
-import type {
-  RendererFacade,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
+import type { RendererFacade } from "../../contract/facade";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import { acknowledge } from "./acknowledge";
 import { follow } from "./follow";
 import { fenced, sameWindow, type Outcome } from "./model";

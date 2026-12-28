@@ -4,10 +4,8 @@ import { createRoot } from "react-dom/client";
 import { expect, vi } from "vitest";
 import { Home } from "../../apps/desktop/renderer/pages/home/home";
 import { WindowController } from "../../apps/desktop/renderer/window/controller";
-import type {
-  ActivityEntry,
-  WindowSnapshot,
-} from "../../src/ui/renderer/contract";
+import type { ActivityEntry } from "../../apps/desktop/renderer/computer/activity/entry";
+import type { WindowSnapshot } from "../../apps/desktop/renderer/contract/snapshot";
 import { bootstrap, fixture } from "./fixture";
 import { readySettings } from "./setup-fixture";
 import { unavailableConnectionStatus } from "../../apps/desktop/renderer/status";

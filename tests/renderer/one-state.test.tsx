@@ -5,11 +5,9 @@ import { Services } from "../../src/ui/renderer/services";
 import { Setup } from "../../apps/desktop/renderer/pages/setup/setup";
 import { Shell } from "../../apps/desktop/renderer/shell/shell";
 import { WindowController } from "../../apps/desktop/renderer/window/controller";
-import type {
-  ActivityEntry,
-  RendererFacade,
-  WindowSnapshot,
-} from "../../src/ui/renderer/contract";
+import type { ActivityEntry } from "../../apps/desktop/renderer/computer/activity/entry";
+import type { RendererFacade } from "../../apps/desktop/renderer/contract/facade";
+import type { WindowSnapshot } from "../../apps/desktop/renderer/contract/snapshot";
 import type { ProductSettings } from "../../src/pkg/product-settings/contract";
 import {
   unavailableConnectionStatus,

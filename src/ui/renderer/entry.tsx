@@ -9,7 +9,8 @@ import { createRoot } from "react-dom/client";
 import { Services } from "./services";
 import { WindowController } from "../../../apps/desktop/renderer/window/controller";
 import { Shell } from "../../../apps/desktop/renderer/shell/shell";
-import type { PreloadApi, Appearance } from "./contract";
+import type { PreloadApi } from "../../../apps/desktop/renderer/contract/preload";
+import type { Appearance } from "../../../apps/desktop/renderer/contract/snapshot";
 // Only the fixed local shell document may enter the read-only guide mode.
 function isGuideDocument(url: URL): boolean {
   return (

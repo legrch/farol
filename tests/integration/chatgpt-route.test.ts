@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StagedChatGptAttachment } from "../../src/apps/desktop/chatgpt/staging";
 import { channels } from "../../src/pkg/ipc/channels";
 import { WindowController } from "../../apps/desktop/renderer/window/controller";
-import type { PreloadApi } from "../../src/ui/renderer/contract";
+import type { PreloadApi } from "../../apps/desktop/renderer/contract/preload";
 
 const electronMock = vi.hoisted(() => ({
   fromPartition: vi.fn(),

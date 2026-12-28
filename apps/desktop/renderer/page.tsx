@@ -3,11 +3,9 @@ import type {
   ProductConfigurationCommand,
   ProductSettings,
 } from "../../../src/pkg/product-settings/contract";
-import type {
-  Intent,
-  RendererFacade,
-  WindowSnapshot,
-} from "../../../src/ui/renderer/contract";
+import type { Intent } from "./contract/intent";
+import type { RendererFacade } from "./contract/facade";
+import type { WindowSnapshot } from "./contract/snapshot";
 
 export type SettingsProps = Readonly<{
   snapshot: WindowSnapshot;

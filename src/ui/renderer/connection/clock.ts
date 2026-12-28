@@ -3,7 +3,7 @@ import {
   unavailableConnectionStatus,
   type ConnectionStatusView,
 } from "../../../../apps/desktop/renderer/status";
-import type { WindowSnapshot } from "../contract";
+import type { WindowSnapshot } from "../../../../apps/desktop/renderer/contract/snapshot";
 
 export type ConnectionStatusRead = Readonly<{
   clockEpoch: number;

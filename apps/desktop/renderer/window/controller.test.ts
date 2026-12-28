@@ -4,7 +4,7 @@ import { workspaceReadbackBinding } from "../computer/folder/access";
 import { describe, it, expect, onTestFinished, vi } from "vitest";
 import { canSetInstallOnQuitPreference } from "../snapshot";
 import { WindowController } from "./controller";
-import type { WindowSnapshot } from "../../../../src/ui/renderer/contract";
+import type { WindowSnapshot } from "../contract/snapshot";
 import {
   bootstrap,
   deferred,

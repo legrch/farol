@@ -11,7 +11,7 @@ import {
   answeredResult,
   answer,
 } from "../../../../../tests/renderer/adopt-fixture";
-import type { WindowSnapshot } from "../../../../../src/ui/renderer/contract";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import type { ReadConversationView } from "../../../../../src/pkg/product-settings/conversation";
 import { converse, readConversationAdoption } from "./adopt";
 

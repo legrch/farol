@@ -1,9 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import type {
-  Intent,
-  RendererFacade,
-  WindowSnapshot,
-} from "../../../../src/ui/renderer/contract";
+import type { Intent } from "../contract/intent";
+import type { RendererFacade } from "../contract/facade";
+import type { WindowSnapshot } from "../contract/snapshot";
 import { commandAllowed } from "../command/allowed";
 import { actionFeedback } from "../intents";
 import type {

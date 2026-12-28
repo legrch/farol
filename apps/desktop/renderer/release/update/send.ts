@@ -5,12 +5,10 @@ import {
   updateOutcomeUnresolved,
   type InstalledUpdateView,
 } from "../../../../../src/modules/release/contract/installed";
-import type {
-  Intent,
-  PreloadApi,
-  UpdateAction,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
+import type { Intent } from "../../contract/intent";
+import type { PreloadApi } from "../../contract/preload";
+import type { UpdateAction } from "./model";
+import type { WindowSnapshot } from "../../contract/snapshot";
 
 /** What the update intents read and write; the controller owns every one. */
 export type UpdateIntentPorts = Readonly<{

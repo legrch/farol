@@ -9,15 +9,15 @@ import {
 } from "../../../src/pkg/ipc/runtime";
 import { ChatHistoryContextSchema } from "../../../src/pkg/ipc/history";
 import { WindowStateSchema } from "../../../src/pkg/ipc/shell";
-import { ProductConfigurationSnapshotSchema } from "../../../src/pkg/product-settings/contract";
-import type { ProductConfigurationEvidence } from "../../../src/pkg/product-settings/contract";
+import {
+  ProductConfigurationSnapshotSchema,
+  type ProductConfigurationEvidence,
+} from "../../../src/pkg/product-settings/contract";
 import { ProductTasksStateSchema } from "../../../src/modules/chat/contract/product-task";
-import type {
-  Destination,
-  Intent,
-  RendererFacade,
-  WindowSnapshot,
-} from "../../../src/ui/renderer/contract";
+import type { Destination } from "./contract/destination";
+import type { Intent } from "./contract/intent";
+import type { RendererFacade } from "./contract/facade";
+import type { WindowSnapshot } from "./contract/snapshot";
 import { updateOutcomeUnresolved } from "../../../src/modules/release/contract/installed";
 import { ConnectionRuntimeSchema, ConnectionStatusViewSchema } from "./status";
 import { defaultSidebarPreference } from "./sidebar";

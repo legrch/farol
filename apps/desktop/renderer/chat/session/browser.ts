@@ -1,9 +1,7 @@
 // When the embedded page may be shown.
 import type { Kind } from "../../command/kind";
-import type {
-  WindowSnapshot,
-  Intent,
-} from "../../../../../src/ui/renderer/contract";
+import type { WindowSnapshot } from "../../contract/snapshot";
+import type { Intent } from "../../contract/intent";
 
 /** The commands that only show the embedded page. */
 export function showsBrowser(kind: Kind): boolean {

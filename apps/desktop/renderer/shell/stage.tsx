@@ -9,10 +9,8 @@ import { PageNoticeBar } from "../notice";
 import { Home } from "../pages/home/home";
 import { Settings } from "../pages/settings/settings";
 import { Setup } from "../pages/setup/setup";
-import type {
-  RendererFacade,
-  WindowSnapshot,
-} from "../../../../src/ui/renderer/contract";
+import type { RendererFacade } from "../contract/facade";
+import type { WindowSnapshot } from "../contract/snapshot";
 import { EngineStopped } from "./engine";
 import { useScrollPositions } from "./hooks";
 import { staleSentence } from "./model";

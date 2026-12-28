@@ -1,11 +1,11 @@
 import { createHash, randomUUID } from "node:crypto";
 import { vi } from "vitest";
-import { ProductSettingsSchema } from "../../src/pkg/product-settings/contract";
-import type {
-  ProductConfigurationCommand,
-  ProductConfigurationSnapshot,
+import {
+  ProductSettingsSchema,
+  type ProductConfigurationCommand,
+  type ProductConfigurationSnapshot,
 } from "../../src/pkg/product-settings/contract";
-import type { PreloadApi } from "../../src/ui/renderer/contract";
+import type { PreloadApi } from "../../apps/desktop/renderer/contract/preload";
 // Synchronous Node SHA computation behind the async Web Crypto contract.
 // The production native test exercises Chromium's actual crypto.subtle.
 vi.stubGlobal("crypto", {

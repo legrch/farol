@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { actionFeedback, intention, settledEdit, soleIntent } from "./intents";
 import { connectRefusal } from "./computer/connection/refusals";
-import type { Intent, WindowSnapshot } from "../../../src/ui/renderer/contract";
+import type { Intent } from "./contract/intent";
+import type { WindowSnapshot } from "./contract/snapshot";
 
 const edit = "settings:computer.apply-workspace-edit:op1";
 const intent = (

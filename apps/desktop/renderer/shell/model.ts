@@ -1,6 +1,6 @@
 // What the frame decides without drawing.
 import { engineDown } from "../../../../src/pkg/ipc/runtime";
-import type { WindowSnapshot } from "../../../../src/ui/renderer/contract";
+import type { WindowSnapshot } from "../contract/snapshot";
 import type { connectionPresentation } from "../computer/connection/model";
 import type { setupChecklist } from "../pages/setup/checklist";
 import { updateVersionLabel } from "../release/update/model";
