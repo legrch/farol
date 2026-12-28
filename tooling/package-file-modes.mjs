@@ -3,7 +3,7 @@ import path from "node:path";
 import {
   TUNNEL_CLIENT,
   TUNNEL_CLIENT_NOTICES,
-} from "../apps/desktop/tunnel-client-contract.ts";
+} from "../apps/desktop/connector/client.ts";
 
 // Adjust only the package-owned copies before the application tree is sealed.
 // Open the final file without following a symlink; the private build inputs and

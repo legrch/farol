@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { defaultSettings } from "../../../src/apps/desktop/settings/rules";
+import { defaultSettings } from "../configuration/rules";
 import {
   attachMenuBar,
   menuBarConnection,

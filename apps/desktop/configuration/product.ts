@@ -1,9 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
-import {
-  defaultSettings,
-  settingsError,
-} from "../../../src/apps/desktop/settings/rules";
+import { defaultSettings, settingsError } from "./rules";
 import {
   ProductConfigurationResultSchema,
   ProductConfigurationSnapshotSchema,

@@ -1,4 +1,4 @@
-import type { ApprovedProductWorkspace } from "../../pkg/product-settings/contract";
+import type { ApprovedProductWorkspace } from "../../../src/pkg/product-settings/contract";
 
 // Which of the workspace's paths are denied.
 //

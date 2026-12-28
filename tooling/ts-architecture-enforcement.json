@@ -156,21 +156,6 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "apps/desktop/tunnel-client-contract.ts",
-      "detail": "File name is not one lowercase word: tunnel-client-contract"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/apps/desktop/onboarding-help.ts",
-      "detail": "File name is not one lowercase word: onboarding-help"
-    },
-    {
-      "code": "TS_FILE_WORD",
-      "file": "src/apps/desktop/workspace-descriptor.ts",
-      "detail": "File name is not one lowercase word: workspace-descriptor"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "src/modules/chat/contract/product-task.ts",
       "detail": "File name is not one lowercase word: product-task"
     },
@@ -276,6 +261,11 @@
     },
     {
       "code": "TS_TEST_MISSING",
+      "file": "apps/desktop/connector/client.ts",
+      "detail": "File with behavior has no co-located test: client.test.ts"
+    },
+    {
+      "code": "TS_TEST_MISSING",
       "file": "apps/desktop/host/profile.ts",
       "detail": "File with behavior has no co-located test: profile.test.ts"
     },
@@ -296,23 +286,8 @@
     },
     {
       "code": "TS_TEST_MISSING",
-      "file": "apps/desktop/tunnel-client-contract.ts",
-      "detail": "File with behavior has no co-located test: tunnel-client-contract.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
       "file": "apps/desktop/update/drain.ts",
       "detail": "File with behavior has no co-located test: drain.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/apps/desktop/onboarding-help.ts",
-      "detail": "File with behavior has no co-located test: onboarding-help.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/apps/desktop/workspace-descriptor.ts",
-      "detail": "File with behavior has no co-located test: workspace-descriptor.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",

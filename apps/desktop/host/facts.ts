@@ -5,7 +5,7 @@ import type {
   ComputerDesktopFactsRequest,
   ComputerDesktopResources,
 } from "../bridge/wire";
-import { TUNNEL_CLIENT } from "../tunnel-client-contract";
+import { TUNNEL_CLIENT } from "../connector/client";
 import type { ProductConfigurationResult } from "../../../src/pkg/product-settings/contract";
 
 // The one place that tells Go what only the desktop knows. Go admits a change of

@@ -11,7 +11,7 @@ does not change account, workspace, key, or connector permissions.
 - [Organization tunnels](https://platform.openai.com/settings/organization/tunnels)
 - [ChatGPT connectors](https://chatgpt.com/plugins)
 
-The setup help in `src/apps/desktop/onboarding-help.ts` carries the instructions for
+The setup help in `apps/desktop/configuration/help.ts` carries the instructions for
 these destinations. No cookies or credentials are bundled.
 
 ## Internal navigation surfaces

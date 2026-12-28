@@ -3,7 +3,7 @@ import {
   type ProductConfigurationSnapshot,
   type ProductSettings,
   type SetupStepId,
-} from "../../../pkg/product-settings/contract";
+} from "../../../src/pkg/product-settings/contract";
 
 // First-run settings, the blank readiness step and the read errors: no IO, no
 // clock, no store. Go applies the invalidation rules.

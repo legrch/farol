@@ -11,7 +11,7 @@ import {
   ProductConfigurationResultSchema,
   type ProductConfigurationResult,
 } from "../../../src/pkg/product-settings/contract";
-import { TUNNEL_CLIENT } from "../tunnel-client-contract";
+import { TUNNEL_CLIENT } from "../connector/client";
 
 // Which Codex and which tunnel-client binary Farol will trust and run: the
 // guarded E2E overrides, the owner's file choice, and the verification that

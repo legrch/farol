@@ -4,8 +4,8 @@ import {
   ProductSettingsSchema,
   type ProductSettings,
   type WorkspaceRootIdentity,
-} from "../../src/pkg/product-settings/contract";
-import { workspaceDeniedPaths } from "../../src/apps/desktop/workspace-descriptor";
+} from "../../../src/pkg/product-settings/contract";
+import { workspaceDeniedPaths } from "./denied";
 
 // S35-TA-4. Which paths of a workspace are denied. The adapters underneath have
 // thorough tests, but each of them builds its own descriptor, so none of them

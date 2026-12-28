@@ -6,7 +6,7 @@ import { Client } from "../../apps/desktop/bridge/client";
 import { Decoder, frame } from "../../apps/desktop/bridge/frame";
 import type { Request } from "../../apps/desktop/bridge/wire";
 import { DesktopGoCore } from "../../apps/desktop/core/host";
-import { defaultSettings } from "../../src/apps/desktop/settings/rules";
+import { defaultSettings } from "../../apps/desktop/configuration/rules";
 
 // The real client and the real core over a scripted child, which answers the
 // handshake alone and ends when the test says so. No process runs here.
