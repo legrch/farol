@@ -142,8 +142,8 @@ func (s *served) close() error {
 // owned builds the owner of the host, as the first start does.
 func (s *served) owned() {
 	s.t.Helper()
-	if _, err := s.Owner(context.Background(), OwnerCommand{Host: host}); err != nil {
-		s.t.Fatal(err)
+	if _, code := s.use(host); code != "" {
+		s.t.Fatal(code)
 	}
 }
 

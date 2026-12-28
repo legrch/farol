@@ -15,11 +15,7 @@ import (
 )
 
 func ownerOf(s *Service, host Host) (client.Tunnel, error) {
-	got, err := s.Owner(context.Background(), OwnerCommand{Host: host})
-	if err != nil {
-		return nil, err
-	}
-	return got.Tunnel, nil
+	return Client{Service: func() *Service { return s }, Host: func() (Host, bool) { return host, true }}.owner()
 }
 
 // The real owner, with no client running: nothing is ever spawned.
