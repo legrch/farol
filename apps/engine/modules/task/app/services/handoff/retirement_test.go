@@ -146,6 +146,40 @@ func TestAChangeThatWaitsSendsNothingOnceTheRunEnds(t *testing.T) {
 	}
 }
 
+// Either end may begin while the lease is asked for the last time before a change is
+// sent. A stop outlives only the end of the run.
+func TestAnEndDuringTheLastCheckSendsNothing(t *testing.T) {
+	for name, change := range changes {
+		for ending, begin := range map[string]func(*testing.T, *serving) <-chan error{
+			"run":       func(t *testing.T, s *serving) <-chan error { return retiring(t, s.Run) },
+			"connector": func(_ *testing.T, s *serving) <-chan error { s.slotted.stopped.Store(true); return nil },
+		} {
+			t.Run(name+" "+ending, func(t *testing.T) {
+				s := served(Rights{See: true, Control: true}, nil)
+				var retired <-chan error
+				var last error
+				s.scripted.during = func(caller capability.HandoffCaller) {
+					s.slotted.asked = sync.OnceFunc(func() { retired = begin(t, s) })
+					last = caller(context.Background())
+				}
+				_, _ = change(context.Background(), s.connector())
+				if retired != nil {
+					if err := <-retired; err != nil {
+						t.Fatal(err)
+					}
+				}
+				var want error
+				if name != "stop" || ending == "connector" {
+					want = task.ErrUnavailable
+				}
+				if last != want {
+					t.Fatal(last)
+				}
+			})
+		}
+	}
+}
+
 // A read is not waited for: the end of the lifetime cuts it, and it is joined.
 func TestRetireEndsTheLifetimeUnderAReadAndThenJoinsIt(t *testing.T) {
 	s := served(Rights{See: true}, nil)

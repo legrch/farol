@@ -2,7 +2,7 @@ import { StrictMode, act, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Overlay } from "../../apps/desktop/renderer/overlay";
-import { ConnectionTestButton } from "../../apps/desktop/renderer/probe";
+import { ConnectionTestButton } from "../../apps/desktop/renderer/computer/check/probe";
 import type { InstalledUpdateView } from "../../src/modules/release/contract/installed";
 import { mount, readySettings } from "./setup-fixture";
 import { bootstrap, settings } from "./fixture";
@@ -136,24 +136,6 @@ describe("the keyboard keeps its place", () => {
     await press(named(host, "More"));
     await press(named(host, "Close"));
     expect(document.activeElement).toBe(open);
-  });
-
-  it("goes to the safe answer when a finished download removes the focused one", async () => {
-    const h = await mount({ shell: true });
-    const view = (update: InstalledUpdateView) =>
-      act(async () => h.f.emit("update", update));
-    await view({ phase: "downloading", progress: { stage: "verifying" } });
-    await act(async () => h.c.overlay("update"));
-    named(h.host, "Continue working").focus();
-    await view({
-      phase: "ready",
-      offer: "shown.ready",
-      version: "1.0",
-      deferred: false,
-      blockedBy: null,
-    });
-    await settle();
-    expect(document.activeElement).toBe(named(h.host, "Remind Me Later"));
   });
 });
 

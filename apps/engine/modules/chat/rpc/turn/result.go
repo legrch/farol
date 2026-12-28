@@ -20,5 +20,5 @@ func (s *Server) Result(ctx context.Context, in *chatv1.TurnKey) (*chatv1.TurnRe
 		return nil, err
 	}
 	v := out.Result
-	return &chatv1.TurnResult{Handle: handle(in.GetHandleId(), out.Binding), ConversationId: v.ProviderConversationID, UserTurnId: v.ProviderUserTurnID, ReplyId: v.ProviderReplyID, ResultId: v.ResultID, Evidence: evidence(v.Evidence), Phase: v.Phase, Outcome: v.Outcome, Code: v.Code, Text: v.Text, Complete: v.Complete, Acknowledged: v.Acknowledged}, nil
+	return &chatv1.TurnResult{Handle: handle(in.GetHandleId(), out.Binding), ConversationId: v.ProviderConversationID, UserTurnId: v.ProviderUserTurnID, ReplyId: v.ProviderReplyID, ResultId: v.ResultID, Evidence: Evidence(v.Evidence), Phase: v.Phase, Outcome: v.Outcome, Code: v.Code, Text: v.Text, Complete: v.Complete, Acknowledged: v.Acknowledged}, nil
 }

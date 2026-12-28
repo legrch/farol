@@ -20,8 +20,8 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
+	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	conversation "github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
-	turndesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	browser "github.com/legrch/farol/apps/engine/modules/chat/infra/browser"
@@ -178,14 +178,45 @@ func chatComputerInput(tools bool) wire.ChatCreate {
 	return wire.ChatCreate{Required: wire.BrowserRequiredControls{Model: true, Effort: true, Mode: true, Connector: tools}, SessionId: "session", Prompt: "Controlled useful conversation", Selection: selection, Resolution: wire.BrowserResolution{RequestedAlias: "chatgpt", RequestedExecutor: "browser", RequestedEffort: "low", RequestedMode: "standard", ConfigSHA256: strings.Repeat("a", 64), TranslationId: "configured", Resolved: selection}}
 }
 
-func (f *chatComputerFixture) start(t *testing.T, operation string, input wire.ChatCreate) turndesktop.Handle {
+// countTurns counts the retained turns and the operations spent.
+func countTurns(chat *container.ChatIngress) turnsvc.CountResult {
+	out, err := chat.Service.Count(context.Background(), turnsvc.CountQuery{})
+	if err != nil {
+		panic(err)
+	}
+	return *out
+}
+
+// createTurn admits one turn of input, as chat.conversation.create does, and
+// answers its handle as the desktop sees it.
+func createTurn(ctx context.Context, chat *container.ChatIngress, operation string, input wire.ChatCreate) (*wire.ChatHandle, error) {
+	command := turnsvc.CreateCommand{OperationID: operation, SessionID: input.SessionId, Previous: input.PreviousHandle, Prompt: input.Prompt}
+	// The members of the wire have the names of the fields of the command.
+	for from, to := range map[any]any{&input.Required: &command.Required, &input.Selection: &command.Selection, &input.Resolution: &command.Resolution} {
+		raw, err := json.Marshal(from)
+		if err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal(raw, to); err != nil {
+			return nil, err
+		}
+	}
+	out, err := chat.Service.Create(ctx, command)
+	if err != nil {
+		return nil, err
+	}
+	b := out.Binding
+	return &wire.ChatHandle{HandleId: out.Handle, Binding: wire.ChatTurnBinding{ProfileId: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerId: b.OwnerID, SessionId: b.SessionID, TaskId: b.TaskID, TaskEpoch: envelope.Decimal(b.TaskEpoch), ParticipantId: b.ParticipantID, TurnId: b.TurnID, OperationId: b.OperationID, TurnGeneration: envelope.Decimal(b.TurnGeneration)}}, nil
+}
+
+func (f *chatComputerFixture) start(t *testing.T, operation string, input wire.ChatCreate) conversation.Turn {
 	t.Helper()
 	ctx := context.Background()
-	h, err := turndesktop.FixtureOf(f.ingress.Ingress).Create(ctx, operation, input)
+	h, err := createTurn(ctx, f.ingress, operation, input)
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := f.ingress.Facade().PrepareNext(ctx, 10000)
+	p, err := f.ingress.Facade.PrepareNext(ctx, 10000)
 	if err != nil || p.Binding.TaskID != h.Binding.TaskId {
 		t.Fatal("prepare", p, err)
 	}
@@ -222,7 +253,7 @@ func (f *chatComputerFixture) start(t *testing.T, operation string, input wire.C
 
 // end observes the started turn to its whole reply, after which it is nobody's
 // parent. It takes no test: a provider's hook calls it on another goroutine.
-func (f *chatComputerFixture) end(h turndesktop.Handle) error {
+func (f *chatComputerFixture) end(h conversation.Turn) error {
 	for range 2 {
 		if err := h.Conversation.Observe(context.Background(), 10000); err != nil {
 			return err
@@ -231,7 +262,7 @@ func (f *chatComputerFixture) end(h turndesktop.Handle) error {
 	return nil
 }
 
-func (f *chatComputerFixture) finish(t *testing.T, h turndesktop.Handle) *conversation.Result {
+func (f *chatComputerFixture) finish(t *testing.T, h conversation.Turn) *conversation.Result {
 	t.Helper()
 	ctx := context.Background()
 	if err := f.end(h); err != nil {
@@ -445,7 +476,7 @@ func TestChatComputerAdmissionUnderAReplacedPublicationIsRefused(t *testing.T) {
 // boot does.
 func chatMethods(t *testing.T, ingress *container.ChatIngress) map[string]envelope.Method {
 	t.Helper()
-	methods, err := invocation.Open(bind.Chat(bind.ChatServices{Turns: ingress.Turns, Sender: ingress.Sender}))
+	methods, err := invocation.Open(bind.Chat(bind.ChatServices{Turns: ingress.Service, Sender: ingress.Sender}))
 	if err != nil {
 		t.Fatal(err)
 	}

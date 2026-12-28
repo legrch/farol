@@ -24,7 +24,7 @@ import type { readChatHistoryView } from "../chat/history";
 import type { DesktopGoCore } from "../core/host";
 import type { EnginePort } from "../runtime/status";
 import type { OperationsStore } from "../operations/store";
-import { updatesChannels } from "../renderer/updates/contract";
+import { updatesChannels } from "../ipc/release/updates";
 import type { readRetiredRepliesView } from "../chat/retired";
 import type { runSelfTestCommand } from "../window/diagnostic";
 import type {

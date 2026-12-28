@@ -114,12 +114,16 @@ describe("step four primary action", () => {
       if (completed) {
         // A retained unknown remains a fence even after Setup was completed.
         expect(h.button("Test in ChatGPT")?.disabled).toBe(true);
+        // The words beside it promise no test that it would not send.
+        expect(h.host.textContent).not.toContain("sends one new test message");
+        expect(h.host.textContent).toContain("It will not be repeated.");
         expect(h.f.api.configure).not.toHaveBeenCalledWith(
           expect.objectContaining({ kind: "connector.test-connection" }),
         );
         return;
       }
       expect(h.button("Test in ChatGPT")?.disabled).toBe(false);
+      expect(h.host.textContent).toContain("sends one new test message");
       const waiting = deferred<unknown>();
       h.reply(() => waiting.promise);
       const test = h.button("Test in ChatGPT")!;

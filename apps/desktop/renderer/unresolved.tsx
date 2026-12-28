@@ -1,9 +1,5 @@
-import {
-  actionFeedback,
-  intention,
-  useSettingsFeedback,
-  useSetupIntents,
-} from "./intents";
+import { useSettingsFeedback, useSetupIntents } from "./feedback";
+import { actionFeedback, intention } from "./intents";
 import { Command, type Actions, type SettingsProps } from "./page";
 import { WorkspaceEditResults } from "./results";
 import { unresolvedActions } from "./actions";

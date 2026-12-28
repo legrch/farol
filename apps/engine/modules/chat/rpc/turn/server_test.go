@@ -231,7 +231,7 @@ func (f *chatFixture) get(id string) (held, error) {
 	if err != nil {
 		return held{}, err
 	}
-	return held{Turn: *turn, turns: f.turns}, nil
+	return held{Turn: turn, turns: f.turns}, nil
 }
 
 // next gives the oldest queued turn a page and names it, as the sender does.
