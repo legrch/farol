@@ -8,8 +8,6 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	adapter "github.com/legrch/farol/apps/engine/modules/computer/desktop/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	settingsrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/settings"
@@ -79,15 +77,5 @@ func (r reading) Facts(ctx context.Context) (peer.RouteFacts, error) {
 
 // desktop is the wire's route of a change of the authority over these owners.
 func (a *approving) desktop() adapter.Calls {
-	return adapter.Calls{Authority: a.changes, Settings: owner.Changes{Settings: a.saved},
-		Desktop: idle{a.racing}, Commanded: func(context.Context, bool) {},
-		State: bind.SettingsDocument(settingsrpc.New(a.saved).Shown), Claim: settingsrpc.Claims()}
+	return adapter.Calls{Authority: a.changes, State: bind.SettingsDocument(settingsrpc.New(a.saved).Shown), Claim: settingsrpc.Claims()}
 }
-
-// idle is a desktop with nothing under way.
-type idle struct{ *racing }
-
-func (idle) Facts() capability.ResumeFacts  { return capability.ResumeFacts{} }
-func (idle) Quiet() (func(), bool)          { return func() {}, true }
-func (idle) QuietForUpdate() (func(), bool) { return func() {}, true }
-func (idle) Changed()                       {}

@@ -126,10 +126,12 @@ func (r racingTunnel) State() client.TunnelState {
 }
 
 // The facts of a desktop with nothing under way, a key and an empty journal.
-func (*racing) Closed() bool      { return false }
-func (*racing) AgentActive() bool { return false }
-func (*racing) Configuring() bool { return false }
-func (*racing) Fresh() bool       { return false }
+func (*racing) Closed() bool                   { return false }
+func (*racing) AgentActive() bool              { return false }
+func (*racing) Facts() capability.ResumeFacts  { return capability.ResumeFacts{} }
+func (*racing) QuietForUpdate() (func(), bool) { return func() {}, true }
+func (*racing) Configuring() bool              { return false }
+func (*racing) Fresh() bool                    { return false }
 func (*racing) Fence() *connector.FenceRecovery {
 	return &connector.FenceRecovery{Status: "reconciled"}
 }
@@ -191,7 +193,7 @@ func composed(t *testing.T) *around {
 	tunnel := racingTunnel{world}
 	a.changes = service.New(service.Dependencies{Records: owner.Records{Settings: a.saved}, Stops: idleJournal{}, Continuity: world,
 		Lifecycle: lifecycle, Connector: start.Connector{Tunnel: tunnel, Slot: slot, Session: world, Starts: &a.stops, Ended: func(bool) {}},
-		Receipts: world, Desktop: world, Now: time.Now, NewID: name})
+		Receipts: world, Desktop: world, Changes: owner.Changes{Settings: a.saved}, Commanded: func(context.Context, bool) {}, Now: time.Now, NewID: name})
 	a.records = starting.Records{Settings: a.saved}
 	a.stops.Service = start.New(start.Dependencies{Records: a.records, Reservation: starting.Reservation{Authority: a.changes}, Slot: slot,
 		Stops: idleJournal{}, Lifecycle: lifecycle, Session: world, Tunnel: tunnel, Keys: world, Receipts: world, Desktop: world,

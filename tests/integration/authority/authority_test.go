@@ -204,6 +204,10 @@ func (d *bench) Closed() bool {
 }
 func (d *bench) AgentActive() bool { return d.plan.Agent }
 
+// No recorded command asks a folder or a hold of the desktop.
+func (d *bench) Facts() capability.ResumeFacts  { panic("no folder command") }
+func (d *bench) QuietForUpdate() (func(), bool) { panic("no update") }
+
 func (d *bench) Pending(context.Context) (bool, error) {
 	if err := d.note("continuity"); err != nil {
 		return true, err

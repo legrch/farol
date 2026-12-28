@@ -52,7 +52,6 @@ func (first) Approved(context.Context) (bool, error) { return false, nil }
 // quiet is a desktop with nothing under way, no stop to keep and a connector
 // that does not run; its slot is the real one.
 type quiet struct {
-	capability.ResumeDesktop
 	capability.ExecutionConnector
 	capability.ExecutionLifecycle
 	capability.OriginalStops
@@ -120,9 +119,9 @@ func TestAFolderIsRemovedWhileItsCheckHangs(t *testing.T) {
 	beside := quiet{Records: records, slot: slot}
 	route := authorityroute.Calls{
 		Authority: authorityowner.New(authorityowner.Dependencies{Records: beside, Stops: beside, Lifecycle: beside,
-			Connector: beside, Desktop: beside}),
-		Folders: folders, Settings: owner.Changes{Settings: saved}, Desktop: beside, Slot: slot, Commanded: func(context.Context, bool) {},
-		Holds: authorityroute.NewHolds(), NewID: adapter.NewID, State: bind.SettingsDocument(settingsrpc.New(saved).Shown), Claim: settingsrpc.Claims(),
+			Connector: beside, Desktop: beside, Changes: owner.Changes{Settings: saved}, Folders: service.Approvals{Folders: folders},
+			Commanded: func(context.Context, bool) {}}),
+		State: bind.SettingsDocument(settingsrpc.New(saved).Shown), Claim: settingsrpc.Claims(),
 	}
 	operations := 0
 	change := func(command map[string]any, rest map[string]any) <-chan wire.ComputerAuthorityChanged {

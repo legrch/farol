@@ -58,6 +58,9 @@ func (c Changes) Announced(change capability.AuthorityChange) func(context.Conte
 	}
 }
 
+// ByOwner is the mark of the owner's write.
+func (Changes) ByOwner(ctx context.Context) context.Context { return ByOwner(ctx) }
+
 // Unchanged compares over the shown document. Where the file may hold another one,
 // or the change was decided over a revision, nobody can say so.
 func (c Changes) Unchanged(ctx context.Context, change capability.AuthorityChange) bool {

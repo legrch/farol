@@ -96,7 +96,9 @@ func (a *authorityArea) compose() {
 		Continuity: continuitysvc.Transitions{Continuity: r.ingress.continuityOwner}, Lifecycle: lifecycle,
 		Connector: startsvc.Connector{Tunnel: a.tunnel, Slot: a.slot, Session: session, Starts: a.starts,
 			Ended: func(live bool) { a.resume.Ended(live) }},
-		Receipts: r.launch.receipts, Desktop: a.facts, Now: time.Now, NewID: folderdesktop.NewID,
+		Receipts: r.launch.receipts, Desktop: a.facts, Changes: settingssvc.Changes{Settings: a.settings}, Folders: foldersvc.Approvals{Folders: a.folders},
+		Slot: a.slot, Executing: func() bool { return !r.connector.CommandsEnded(context.Background(), 0) },
+		Commanded: r.connectionCommanded, HandedOff: r.handedOff(), Now: time.Now, NewID: folderdesktop.NewID, AfterFunc: context.AfterFunc,
 	})
 	a.starts.Service = startsvc.New(startsvc.Dependencies{
 		Records: startdesktop.Records{Settings: a.settings}, Reservation: startdesktop.Reservation{Authority: a.authority},
@@ -163,11 +165,8 @@ func (a *authorityArea) folderAdmissions() folderrpc.Admissions {
 }
 
 // calls is the desktop route of a change and of the holds that exclude one.
-func (a *authorityArea) calls(commanded func(context.Context, bool)) authoritydesktop.Calls {
-	return authoritydesktop.Calls{Authority: a.authority, Folders: a.folders, Settings: settingssvc.Changes{Settings: a.settings}, Desktop: a.facts,
-		Slot: a.slot, Commanded: commanded, HandedOff: a.runtime.handedOff(), Holds: authoritydesktop.NewHolds(), NewID: folderdesktop.NewID,
-		Running: func() bool { return !a.runtime.connector.CommandsEnded(context.Background(), 0) },
-		State:   bind.SettingsDocument(settingsrpc.New(a.settings).Shown), Claim: a.runtime.settingsClaim}
+func (a *authorityArea) calls() authoritydesktop.Calls {
+	return authoritydesktop.Calls{Authority: a.authority, State: bind.SettingsDocument(settingsrpc.New(a.settings).Shown), Claim: a.runtime.settingsClaim}
 }
 
 // codexRoutes approves the one route to the Codex of this account over the

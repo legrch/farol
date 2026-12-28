@@ -294,14 +294,13 @@ func compose(t *testing.T) *composed {
 		Now: time.Now, NewID: folderroute.NewID, WithTimeout: context.WithTimeout})
 	beside.Records = service.Records{Settings: c.owner}
 	c.authority = authoritysvc.New(authoritysvc.Dependencies{Records: beside, Stops: beside, Continuity: beside,
-		Lifecycle: beside, Connector: beside, Desktop: beside, Now: time.Now, NewID: folderroute.NewID})
+		Lifecycle: beside, Connector: beside, Desktop: beside, Changes: service.Changes{Settings: c.owner},
+		Folders: foldersvc.Approvals{Folders: c.folders}, Commanded: func(context.Context, bool) {}, Now: time.Now, NewID: folderroute.NewID})
 	reservation = authoritysvc.Reservation{Authority: c.authority}
 	claim := settingsrpc.Claims()
 	c.window, err = invocation.Open(bind.Settings(c.owner, claim))
 	must(t, err)
-	c.change = authorityroute.Calls{Authority: c.authority, Folders: c.folders, Settings: service.Changes{Settings: c.owner}, Desktop: beside,
-		Slot: c.slot, Commanded: func(context.Context, bool) {}, Holds: authorityroute.NewHolds(), NewID: folderroute.NewID,
-		State: bind.SettingsDocument(settingsrpc.New(c.owner).Shown), Claim: claim}
+	c.change = authorityroute.Calls{Authority: c.authority, State: bind.SettingsDocument(settingsrpc.New(c.owner).Shown), Claim: claim}
 	c.resume = resumesvc.New(resumesvc.Dependencies{
 		Records: resumeroute.Records{Settings: c.owner, Now: time.Now}, Checks: records,
 		Connector: unconnected{}, Desktop: beside,

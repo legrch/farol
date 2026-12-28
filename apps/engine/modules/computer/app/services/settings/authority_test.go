@@ -64,7 +64,10 @@ func TestAnAnnouncedChangeIsTakenBack(t *testing.T) {
 		"not a change": {capability.AuthorityChange{Kind: "rename", Input: []byte(`{"name":""}`)}, false, false},
 	} {
 		s, w := open(t, verified(t))
-		ctx := ByOwner(t.Context())
+		ctx := (Changes{Settings: s}).ByOwner(t.Context())
+		if !byOwner(ctx) {
+			t.Fatal("not the owner's")
+		}
 		unmade := (Changes{Settings: s}).Announced(row.change)(ctx)
 		unmade(row.refused)
 		if marked := len(w.mark.held.Reductions) > 0 || w.mark.held.Unknown; marked != row.marked {

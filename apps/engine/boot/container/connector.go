@@ -222,7 +222,7 @@ func (r *nativeRuntime) startConnection(area *authorityArea) {
 		CommandsEnded: func(ctx context.Context, within time.Duration) bool { return r.connector.CommandsEnded(ctx, within) },
 	})
 	r.judge = tunnelJudge{r.connection}
-	r.authority = area.calls(r.connectionCommanded)
+	r.authority = area.calls()
 	r.codexRoute = area.codexRoutes(r.connectionCommanded)
 }
 

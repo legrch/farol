@@ -4,8 +4,10 @@ import (
 	"context"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -50,6 +52,54 @@ type AuthorityChanges interface {
 	// Unchanged reports a change that would leave the settings as they are shown:
 	// there is nothing to stop anything for.
 	Unchanged(context.Context, AuthorityChange) bool
+	// ByOwner marks what is announced and made under it as the owner's own write.
+	ByOwner(context.Context) context.Context
+}
+
+// AuthorityFolders is the folders' owner as an admitted command has a folder
+// approved or verified.
+type AuthorityFolders interface {
+	Add(context.Context, AuthorityFacts, AuthorityAddition) (AuthorityAdded, error)
+	Verify(context.Context, AuthorityFacts, AuthorityVerification) (AuthorityVerified, error)
+}
+
+// AuthorityFacts is the desktop's admissions as a folder command judges them, and
+// whether another holds the connector's slot.
+type AuthorityFacts struct{ Agent, Connecting, Closed, Editing bool }
+
+// AuthorityAddition approves the pending pick of SelectionID or, without one, what
+// the desktop picked just now.
+type AuthorityAddition struct {
+	SelectionID string
+	Picked      *AuthorityPicked
+	Access      authority.Access
+}
+
+// AuthorityPicked is what the native folder picker answered and what was measured
+// then.
+type AuthorityPicked struct {
+	Answer, Root, Label string
+	Identity            authority.RootIdentity
+}
+
+// AuthorityAdded names the approved folder.
+type AuthorityAdded struct {
+	Recorded
+	WorkspaceID string
+}
+
+// AuthorityVerification is the owner's verification of one folder. A Revision
+// narrows it to exactly that document.
+type AuthorityVerification struct {
+	WorkspaceID, CheckID, Runtime string
+	Revision                      *uint64
+}
+
+// AuthorityVerified is what a verification found beside its answer.
+type AuthorityVerified struct {
+	Recorded
+	WritableByOthers bool
+	Drift            folder.Drift
 }
 
 // StoppedPublication is what the stopped document is written over.
@@ -167,4 +217,16 @@ type Admissions interface {
 	// on.
 	Closed() bool
 	AgentActive() bool
+}
+
+// AuthorityDesktop is the desktop as a command of the computer's owner and the hold
+// of an update ask it.
+type AuthorityDesktop interface {
+	Admissions
+	// Facts answers from memory.
+	Facts() ResumeFacts
+	// QuietForUpdate holds every task, edit and change of the connector off until
+	// release, and every new command; false where one of them or a configuration
+	// request is under way, or where that is not known. It never waits.
+	QuietForUpdate() (release func(), ok bool)
 }

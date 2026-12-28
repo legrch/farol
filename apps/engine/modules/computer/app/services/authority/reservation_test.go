@@ -84,7 +84,7 @@ func TestTheReservationIsAskedWithoutBeingTaken(t *testing.T) {
 type free struct {
 	capability.ExecutionConnector
 	capability.OriginalStops
-	capability.Admissions
+	capability.AuthorityDesktop
 }
 
 func (free) Claim() (func(), bool)                              { return func() {}, true }

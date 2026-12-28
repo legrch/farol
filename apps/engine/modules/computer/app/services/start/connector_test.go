@@ -136,6 +136,7 @@ func TestAnIdleStopIsNotAskedConfirmedOrAnError(t *testing.T) {
 // around is what else a change over an idle connector asks.
 type around struct {
 	capability.OriginalStops
+	capability.AuthorityDesktop
 	capability.ExecutionLifecycle
 	capability.AuthorityRecords
 }
