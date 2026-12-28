@@ -10,9 +10,6 @@ import (
 
 var exporting = invocation.Call[wire.SupportExportRequest, *computerv1.SupportExported]{
 	Request: "SupportExportRequest", Response: "SupportExportResponse", Ended: ended[wire.SupportExportRequest],
-	Result: func(out *computerv1.SupportExported) (any, error) {
-		return wire.SupportExportResponse{FileName: out.GetFileName(), Bytes: out.GetBytes(), Sha256: out.GetSha256()}, nil
-	},
 }
 
 // Export writes one report into the file the owner chose.

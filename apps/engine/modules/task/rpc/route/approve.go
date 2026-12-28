@@ -11,7 +11,7 @@ import (
 )
 
 var approving = invocation.Call[wire.TaskCodexRouteApprove, *taskv1.CodexRouteAnswer]{
-	Request: "TaskCodexRouteApprove", Response: "TaskCodexRouteAnswer", Ended: ended[wire.TaskCodexRouteApprove], Result: shown,
+	Request: "TaskCodexRouteApprove", Response: "TaskCodexRouteAnswer", Ended: ended[wire.TaskCodexRouteApprove],
 }
 
 // Approve proves the chosen route and saves it. Only a saved one has a project

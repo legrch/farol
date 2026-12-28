@@ -113,7 +113,7 @@ func (l *later) Now() time.Time { return l.System.Now().Add(l.by) }
 // served are the methods over prepared, opened as boot does.
 func served(t *testing.T, prepared *service.Service) map[string]envelope.Method {
 	t.Helper()
-	mapping := Mapping{Record: ledgerwire.Message, ShownRecord: ledgerwire.Shown, Saved: savedwire.Message, ShownSaved: savedwire.Shown}
+	mapping := Mapping{Record: ledgerwire.Message, Saved: savedwire.Message}
 	server := connect.NewServer()
 	New(prepared, mapping).Register(server)
 	opened, err := rpc.Bind(server, invocation.Name, chatv1connect.TaskServiceRecoverProcedure, chatv1connect.TaskServiceCurrentProcedure,
@@ -122,7 +122,7 @@ func served(t *testing.T, prepared *service.Service) map[string]envelope.Method 
 	if err != nil {
 		t.Fatal(err)
 	}
-	return Methods(opened, mapping)
+	return Methods(opened)
 }
 
 // host drives the methods as the server does, over the real ledger and staging

@@ -69,18 +69,6 @@ func files(held []task.File) []*chatv1.TaskFile {
 	return out
 }
 
-// shownFiles is the files as the wire spells them: a list also where it is empty.
-func shownFiles(held []*chatv1.TaskFile) []wire.ChatTaskFile {
-	out := make([]wire.ChatTaskFile, 0, len(held))
-	for _, file := range held {
-		out = append(out, wire.ChatTaskFile{
-			Name: file.GetName(), MimeType: file.GetMimeType(), Bytes: envelope.Decimal(file.GetBytes()),
-			Sha256: file.GetSha256(), StagedPath: file.GetStagedPath(),
-		})
-	}
-	return out
-}
-
 func optional(value string) *string {
 	if value == "" {
 		return nil

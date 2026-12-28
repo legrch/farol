@@ -31,12 +31,15 @@ var (
 // ledger is a service that counts its calls and answers what a test says.
 type ledger struct {
 	chatv1connect.OperationServiceHandler
-	calls  int
-	answer func() (*chatv1.OperationRecord, error)
+	calls int
+	// operation is the ID that the last call named.
+	operation string
+	answer    func() (*chatv1.OperationRecord, error)
 }
 
-func (l *ledger) Acknowledge(_ context.Context, in *chatv1.OperationKey) (*chatv1.OperationRecord, error) {
+func (l *ledger) Acknowledge(ctx context.Context, in *chatv1.OperationKey) (*chatv1.OperationRecord, error) {
 	l.calls++
+	l.operation = Operation(ctx)
 	if l.answer != nil {
 		return l.answer()
 	}
@@ -46,9 +49,6 @@ func (l *ledger) Acknowledge(_ context.Context, in *chatv1.OperationKey) (*chatv
 var acknowledge = Call[wire.ChatOperationKey, *chatv1.OperationRecord]{
 	Request: "ChatOperationKey", Response: "ChatOperationRecord",
 	Ended: func(*wire.ChatOperationKey) error { return errEnded },
-	Result: func(out *chatv1.OperationRecord) (any, error) {
-		return wire.ChatOperationRecord{OperationId: out.GetOperationId(), Kind: out.GetKind(), Phase: out.GetPhase(), CreatedAt: out.GetCreatedAt(), UpdatedAt: out.GetUpdatedAt()}, nil
-	},
 }
 
 func opened(t *testing.T, service *ledger, chain ...connect.ServerInterceptor) rpc.Method {
@@ -72,6 +72,32 @@ func around(do func(ctx context.Context, next func() error) error) connect.Serve
 }
 
 func passed(err error) (*envelope.Outcome, error) { return nil, err }
+
+// leaving is a caller that leaves while its request is decoded: right after the
+// call looked for the last time whether it is still there.
+type leaving struct {
+	context.Context
+	decoding, left bool
+}
+
+func (l *leaving) Err() error {
+	if l.left {
+		return context.Canceled
+	}
+	l.left = l.decoding
+	return nil
+}
+
+// asking tells when the method asks for its request.
+type asking struct {
+	connect.ServerStream
+	decoding *bool
+}
+
+func (a asking) Receive(message any) error {
+	*a.decoding = true
+	return a.ServerStream.Receive(message)
+}
 
 func TestAMethodWithoutANameHasNone(t *testing.T) {
 	file, err := protodesc.NewFile(&descriptorpb.FileDescriptorProto{
@@ -167,6 +193,26 @@ func TestACallThatEndsIsRefusedOnlyBeforeItsMethodBegan(t *testing.T) {
 	}
 }
 
+func TestACallerThatLeavesWhileItsRequestIsDecodedReachesNoMethod(t *testing.T) {
+	spent := 0
+	claim := func(string) error { spent++; return nil }
+	for name, served := range map[string]Served{"effect": acknowledge.Effect(passed), "once": acknowledge.Once(claim, "repeated", passed)} {
+		service, caller := &ledger{}, &leaving{Context: t.Context()}
+		method := opened(t, service, func(next connect.ServerFunc) connect.ServerFunc {
+			return func(ctx context.Context, spec connect.Spec, stream connect.ServerStream) error {
+				return next(ctx, spec, asking{stream, &caller.decoding})
+			}
+		})
+		out, err := served(method).Handle(caller, envelope.Request{OperationID: "operation", Body: json.RawMessage(body)})
+		if out != nil || !errors.Is(err, errEnded) || service.calls != 0 || !caller.left {
+			t.Error(name, out, err, service.calls)
+		}
+	}
+	if spent != 1 {
+		t.Error("the operation ID is spent once", spent)
+	}
+}
+
 func TestAnAnswerOutsideItsShapeIsNoAnswer(t *testing.T) {
 	service := &ledger{answer: func() (*chatv1.OperationRecord, error) { return &chatv1.OperationRecord{OperationId: "short"}, nil }}
 	out, err := acknowledge.Effect(passed)(opened(t, service)).Handle(context.Background(), envelope.Request{OperationID: "operation", Body: json.RawMessage(body)})
@@ -220,5 +266,25 @@ func TestAnEffectThatIsServedOnceSpendsItsID(t *testing.T) {
 	}
 	if service.calls != 1 {
 		t.Fatal(service.calls)
+	}
+}
+
+// Every kind of effect names its operation to the method; a read names none.
+func TestAMethodKnowsTheOperationOfItsCall(t *testing.T) {
+	service := &ledger{}
+	method := opened(t, service)
+	for want, served := range map[string]Served{
+		"one": acknowledge.Effect(passed),
+		"two": acknowledge.Once(fence.New().Claim, "repeated", passed).Beside(),
+		"":    acknowledge.Read(passed),
+	} {
+		service.operation = "unasked"
+		out, err := served(method).Handle(t.Context(), envelope.Request{OperationID: want, Body: []byte(body)})
+		if err != nil || out.Status != "ok" || service.operation != want {
+			t.Fatal(want, service.operation, out, err)
+		}
+	}
+	if got := Operation(t.Context()); got != "" {
+		t.Fatal("an operation outside a call", got)
 	}
 }

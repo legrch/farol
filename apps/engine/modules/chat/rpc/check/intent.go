@@ -11,9 +11,6 @@ import (
 
 var intending = invocation.Call[wire.ChatCheckIntent, *chatv1.CheckIntended]{
 	Request: "ChatCheckIntent", Response: "ChatCheckIntended", Ended: left[wire.ChatCheckIntent],
-	Result: func(out *chatv1.CheckIntended) (any, error) {
-		return wire.ChatCheckIntended{Granted: out.GetGranted()}, nil
-	},
 }
 
 // Intent is the call the Send of a check waits for.

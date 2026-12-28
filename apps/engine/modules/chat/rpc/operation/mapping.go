@@ -3,9 +3,7 @@ package operation
 import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
-	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/clock"
-	"github.com/legrch/farol/pkg/envelope"
 )
 
 // journal is the file a request means: an absent attempt is the shared one.
@@ -40,20 +38,6 @@ func Message(r operation.Record) *chatv1.OperationRecord {
 			DeltaCount: uint64(held.Deltas), ObservedCharacters: uint64(held.Characters),
 			AttachmentCount: uint64(held.Attachments), TotalBytes: uint64(held.Bytes),
 			StagingCleanup: optional(string(held.Cleanup)),
-		}
-	}
-	return out
-}
-
-// Shown is a record as the wire spells it.
-func Shown(r *chatv1.OperationRecord) wire.ChatOperationRecord {
-	out := wire.ChatOperationRecord{OperationId: r.GetOperationId(), Kind: r.GetKind(), Phase: r.GetPhase(), CreatedAt: r.GetCreatedAt(), UpdatedAt: r.GetUpdatedAt()}
-	if held := r.GetResult(); held != nil {
-		out.Result = &wire.ChatOperationResult{
-			State: held.GetState(), Code: held.Code,
-			DeltaCount: envelope.Decimal(held.GetDeltaCount()), ObservedCharacters: envelope.Decimal(held.GetObservedCharacters()),
-			AttachmentCount: envelope.Decimal(held.GetAttachmentCount()), TotalBytes: envelope.Decimal(held.GetTotalBytes()),
-			StagingCleanup: held.StagingCleanup,
 		}
 	}
 	return out

@@ -34,8 +34,8 @@ message CodexDiscover {}
 message CodexDiscovered {
   repeated CodexCandidate candidates = 1;
   repeated string searched = 2;
-  // The search ended before every place was looked at.
-  bool incomplete = 3;
+  // Only true: the search ended before every place was looked at.
+  optional bool incomplete = 3;
 }
 
 message CodexCandidate {

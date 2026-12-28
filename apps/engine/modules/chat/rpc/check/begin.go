@@ -12,9 +12,6 @@ import (
 
 var beginning = invocation.Call[wire.ChatCheckBegin, *chatv1.CheckBegun]{
 	Request: "ChatCheckBegin", Response: "ChatCheckBegun", Ended: left[wire.ChatCheckBegin],
-	Result: func(out *chatv1.CheckBegun) (any, error) {
-		return wire.ChatCheckBegun{Prompt: out.GetPrompt(), AppName: out.GetAppName()}, nil
-	},
 }
 
 // Begin records the check and gives its message.

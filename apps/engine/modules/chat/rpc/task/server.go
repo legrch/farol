@@ -16,7 +16,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
-	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 	"github.com/legrch/netgex/rpc"
@@ -26,11 +25,9 @@ import (
 // supplies it.
 type Mapping struct {
 	// Record is an operation as the ledger's file holds it.
-	Record      func(operation.Record) *chatv1.OperationRecord
-	ShownRecord func(*chatv1.OperationRecord) wire.ChatOperationRecord
+	Record func(operation.Record) *chatv1.OperationRecord
 	// Saved is what is known of the conversation.
-	Saved      func(client.Known) *chatv1.Saved
-	ShownSaved func(*chatv1.Saved) wire.ChatSaved
+	Saved func(client.Known) *chatv1.Saved
 }
 
 // Server holds the one owner of the prepared task.
@@ -52,13 +49,13 @@ func (s *Server) Register(server *connect.Server) {
 // operation identity, which nothing here deduplicates: the desktop never resends
 // a call. Prepare leaves the pipe reader, so that no other method waits for a
 // disk.
-func Methods(opened map[string]rpc.Method, mapping Mapping) map[string]envelope.Method {
+func Methods(opened map[string]rpc.Method) map[string]envelope.Method {
 	return invocation.Opened(opened, map[string]invocation.Served{
 		"chat.task.recover": recovery.Effect(refusal),
 		"chat.task.current": reading.Read(refusal),
 		"chat.task.prepare": preparing.Effect(refusal).Beside(),
 		"chat.task.submit":  submitting.Effect(refusal),
-		"chat.task.finish":  finishing(mapping).Effect(refusal),
+		"chat.task.finish":  finishing.Effect(refusal),
 		"chat.task.cancel":  cancelling.Effect(refusal),
 	})
 }

@@ -12,13 +12,17 @@ import (
 	"testing"
 	"time"
 
+	"connectrpc.com/connect/v2"
 	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
-	checkadapter "github.com/legrch/farol/apps/engine/modules/computer/desktop/check"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	check "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	checkrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/check"
+	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/invocation"
+	"github.com/legrch/netgex/rpc"
 )
 
 // Actual durable Go attempt owner and connector slot, with disposable storage
@@ -459,7 +463,7 @@ func TestUnrecordedStatusSendEndsTheCheckUnknownWithAReason(t *testing.T) {
 	// recorder keeps the owner's own error, so one Send proves both the
 	// classification and the outcome.
 	recorder := &retainSendRecorder{ConnectionCheckOwner: owner}
-	outcome, err := checkadapter.New(recorder).Methods()["computer.check.advance"].Handle(ctx, envelope.Request{
+	outcome, err := checkMethods(t, recorder)["computer.check.advance"].Handle(ctx, envelope.Request{
 		OperationID: "0311add3-b03c-4f89-b916-aea6a0a39243",
 		Body:        []byte(`{"operationId":"` + id + `","stage":"sent"}`),
 	})
@@ -480,6 +484,22 @@ func TestUnrecordedStatusSendEndsTheCheckUnknownWithAReason(t *testing.T) {
 	if _, err = owner.Confirm(ctx, id); err == nil {
 		t.Fatal("an unknown check was confirmed")
 	}
+}
+
+// checkMethods are the check's desktop methods over owner, opened as boot does.
+func checkMethods(t *testing.T, owner checkrpc.Owner) map[string]envelope.Method {
+	t.Helper()
+	methods, err := invocation.Open(invocation.Group{
+		Register:   func(server *connect.Server) { checkrpc.New(owner).Register(server) },
+		Procedures: []string{computerv1connect.CheckServiceAdvanceProcedure},
+		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
+			return []map[string]envelope.Method{checkrpc.Methods(opened)}
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return methods
 }
 
 // retainSendRecorder keeps the real owner's RetainSend error for assertion.

@@ -11,8 +11,7 @@ import (
 
 var sending = invocation.Call[wire.ChatDispatch, *chatv1.Dispatched]{
 	Request: "ChatDispatch", Response: "ChatDispatched",
-	Ended:  func(*wire.ChatDispatch) error { return context.Canceled },
-	Result: func(out *chatv1.Dispatched) (any, error) { return wire.ChatDispatched{Sent: out.GetSent()}, nil },
+	Ended: func(*wire.ChatDispatch) error { return context.Canceled },
 }
 
 // Send gives the turn a page and sends it.

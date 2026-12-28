@@ -17,27 +17,22 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
-	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 	"github.com/legrch/netgex/rpc"
 )
 
-// Mapping is how the ledger's own adapter spells a record. Composition supplies
-// it.
-type Mapping struct {
-	Record func(operation.Record) *chatv1.OperationRecord
-	Shown  func(*chatv1.OperationRecord) wire.ChatOperationRecord
-}
-
 // Server holds the one owner of the check.
 type Server struct {
-	checks  *service.Service
-	mapping Mapping
+	checks *service.Service
+	// record is a record as the ledger's own server answers it.
+	record func(operation.Record) *chatv1.OperationRecord
 }
 
-// New returns the server over checks.
-func New(checks *service.Service, mapping Mapping) *Server { return &Server{checks, mapping} }
+// New returns the server over checks. Composition supplies record.
+func New(checks *service.Service, record func(operation.Record) *chatv1.OperationRecord) *Server {
+	return &Server{checks, record}
+}
 
 // Register puts the methods on server. That publishes none: boot lists the
 // procedures it opens.
@@ -46,11 +41,11 @@ func (s *Server) Register(server *connect.Server) {
 }
 
 // Methods are the desktop methods of the opened ones.
-func Methods(opened map[string]rpc.Method, mapping Mapping) map[string]envelope.Method {
+func Methods(opened map[string]rpc.Method) map[string]envelope.Method {
 	return invocation.Opened(opened, map[string]invocation.Served{
 		"chat.check.begin":  beginning.Effect(refusal),
 		"chat.check.intent": intending.Effect(refusal),
-		"chat.check.finish": finishing(mapping).Effect(refusal),
+		"chat.check.finish": finishing.Effect(refusal),
 	})
 }
 

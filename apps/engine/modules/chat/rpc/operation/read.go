@@ -11,13 +11,6 @@ import (
 
 var reading = invocation.Call[wire.ChatOperationRead, *chatv1.OperationFound]{
 	Request: "ChatOperationRead", Response: "ChatOperationFound", Ended: ended[wire.ChatOperationRead],
-	Result: func(out *chatv1.OperationFound) (any, error) {
-		if out.GetRecord() == nil {
-			return wire.ChatOperationFound{}, nil
-		}
-		held := Shown(out.GetRecord())
-		return wire.ChatOperationFound{Record: &held}, nil
-	},
 }
 
 // Read answers what a journal holds. It permits nothing.

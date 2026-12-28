@@ -32,21 +32,3 @@ func message(state wire.SettingsDocumentState) *computerv1.SettingsState {
 	}
 	return out
 }
-
-// shownState is a state of the contract as the wire spells it.
-func shownState(state *computerv1.SettingsState) wire.SettingsDocumentState {
-	if state == nil {
-		return wire.SettingsDocumentState{}
-	}
-	out := wire.SettingsDocumentState{Sequence: state.Sequence, Document: state.Document, Error: state.Error, Held: state.Held,
-		Withheld: state.Withheld, Served: state.Served}
-	if p := state.Publication; p != nil {
-		out.Publication = &wire.ComputerAuthorityPublication{Fence: p.Fence, StoreRevision: p.StoreRevision,
-			SettingsRevision: p.SettingsRevision, Generation: p.Generation, ApprovalDigest: p.ApprovalDigest,
-			PublishOperationId: p.PublishOperationId}
-	}
-	if u := state.Unproven; u != nil {
-		out.Unproven = &wire.SettingsDocumentUnproven{ExecutablePath: u.ExecutablePath, ExecutableSha256: u.ExecutableSha256}
-	}
-	return out
-}

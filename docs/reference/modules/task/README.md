@@ -229,8 +229,9 @@ stored file from `open` to the end of the run. It holds the
 committed state in memory and takes one change at a time: the domain gives the
 next state, the repository saves it, and only then is it what the service holds
 and answers. A change that leaves the file as it is saves nothing. The adapter is
-`desktop/registry`; no `task.registry.*` method is concurrent, so their answers
-leave in the order of their revisions.
+`rpc/registry`, under the contract `api/proto/task/v1/registry.proto`; no
+`task.registry.*` method is concurrent, so their answers leave in the order of
+their revisions.
 
 `task.context.recover` and `task.context.delete` are the two that are concurrent:
 both may wait 30 seconds for the execution fence, and a recovery that could not

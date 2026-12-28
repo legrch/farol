@@ -84,14 +84,13 @@ type host struct {
 // served are the methods over checks, opened as boot does.
 func served(t *testing.T, checks *service.Service) map[string]envelope.Method {
 	t.Helper()
-	records := Mapping{Record: ledgerwire.Message, Shown: ledgerwire.Shown}
 	server := connect.NewServer()
-	New(checks, records).Register(server)
+	New(checks, ledgerwire.Message).Register(server)
 	opened, err := rpc.Bind(server, invocation.Name, chatv1connect.CheckServiceBeginProcedure, chatv1connect.CheckServiceIntentProcedure, chatv1connect.CheckServiceFinishProcedure)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return Methods(opened, records)
+	return Methods(opened)
 }
 
 func private(t *testing.T) string {
