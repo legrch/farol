@@ -283,6 +283,7 @@ const migrationCodes = [
   "GO_ERROR_TEXT",
   "GO_ERROR_INLINE",
   "GO_CONTRACT_SERVICE",
+  "GO_PORT_VALUE",
   // ADR-0002: no folder of transports.
   "GO_TRANSPORT_ROOT",
   // ADR-0004: one role file with the public type and New per package.
@@ -1158,13 +1159,34 @@ function heldTypes({ tokens, imported }, concrete, report) {
   }
 }
 
-// Publishing: walk what a neighbor can reach from the exported declarations of
-// one contract package, following its own unexported types. An unexported
-// interface a parameter takes is the private interface the ADR asks for.
-function publishedTypes(files, report) {
+// What one file imports, each local package described by its directory and by
+// what `describe` adds for it.
+function localImports({ dependencies }, describe) {
+  return new Map(
+    dependencies.map(({ alias, specifier }) => {
+      const directory = specifier.startsWith(`${modulePath}/`)
+        ? specifier.slice(modulePath.length + 1)
+        : null;
+      return [
+        alias,
+        {
+          specifier,
+          directory,
+          ...describe(directory ? classify(directory) : {}),
+        },
+      ];
+    }),
+  );
+}
+
+// Publishing: walk what a caller can reach from the declarations of one package
+// that `start` names, following its own unexported types. An unexported
+// interface a parameter takes is the private interface the ADR asks for. Every
+// qualified name of an import that `forbidden` refuses goes to `report`.
+function publishedTypes(files, start, forbidden, report) {
   const types = new Map();
   const methods = new Map();
-  const roots = [];
+  const functions = [];
   for (const file of files) {
     const { tokens } = file;
     for (const [start, end] of specs(tokens, "type")) {
@@ -1175,7 +1197,7 @@ function publishedTypes(files, report) {
     for (const fn of declarations(tokens).functions) {
       const entry = { file, fn };
       if (!fn.receiver) {
-        if (exported(fn.name)) roots.push(entry);
+        if (exported(fn.name)) functions.push(entry);
         continue;
       }
       const owner = receiverType(tokens, fn.receiver);
@@ -1223,7 +1245,7 @@ function publishedTypes(files, report) {
         k = close;
       } else if (tokens[k + 1]?.value === "." && imported.has(value)) {
         const target = imported.get(value);
-        if (target.internal) report(file.name, target.specifier);
+        if (forbidden(target)) report(file.name, target, tokens[k + 2].value);
         k += 2;
       } else if (tokens[k - 1]?.value !== "." || tokens[k - 2]?.value === ".")
         follow(value, handedOut);
@@ -1270,7 +1292,8 @@ function publishedTypes(files, report) {
       if (!depth && value === ",") fresh = true;
       else if (fresh && kind === "identifier") {
         const target = tokens[k + 1]?.value === "." && imported.get(value);
-        if (target?.internal) report(file.name, target.specifier);
+        if (target && forbidden(target))
+          report(file.name, target, tokens[k + 2].value);
         fresh = false;
       } else if (fresh && value === "[") {
         k = closing(tokens, k);
@@ -1281,8 +1304,16 @@ function publishedTypes(files, report) {
       else if (closers.has(value)) depth = Math.max(0, depth - 1);
     }
   }
+  start({ types, functions, follow, signatureOf, walk, initializers });
+}
+
+// Everything a contract package exports.
+function contractRoots(
+  files,
+  { types, functions, follow, signatureOf, walk, initializers },
+) {
   for (const name of types.keys()) if (exported(name)) follow(name, true);
-  for (const root of roots) signatureOf(root);
+  for (const root of functions) signatureOf(root);
   for (const file of files)
     for (const keyword of ["var", "const"])
       for (const [start, end] of specs(file.tokens, keyword)) {
@@ -1323,28 +1354,71 @@ function contractReports(sources, report) {
       report("GO_CONTRACT_SERVICE", file, specifier);
     };
     for (const file of files) {
-      file.imported = new Map(
-        file.dependencies.map(({ alias, specifier }) => {
-          const target = specifier.startsWith(`${modulePath}/`)
-            ? specifier.slice(modulePath.length + 1)
-            : null;
-          const to = target ? classify(target) : {};
-          return [
-            alias,
-            {
-              specifier,
-              directory: target,
-              internal:
-                to.module === zone.module &&
-                ["app", "domain", "infra"].includes(to.layer),
-            },
-          ];
-        }),
-      );
+      file.imported = localImports(file, (to) => ({
+        internal:
+          to.module === zone.module &&
+          ["app", "domain", "infra"].includes(to.layer),
+      }));
       heldTypes(file, concrete, (specifier) => row(file.name, specifier));
     }
-    publishedTypes(files, row);
+    publishedTypes(
+      files,
+      (walker) => contractRoots(files, walker),
+      (target) => target.internal,
+      (file, { specifier }) => row(file, specifier),
+    );
   }
+}
+
+// The exported types a caller of a use case sends or receives: a struct, or
+// another name for a type, which may be one.
+function valueRoots(files) {
+  return files.flatMap((file) => {
+    const { tokens } = file;
+    return specs(tokens, "type").flatMap(([at]) => {
+      const name = tokens[at].value;
+      let start = specType(tokens, at);
+      if (tokens[start].value === "=") start++;
+      const { value, kind } = tokens[start];
+      return exported(name) &&
+        /(?:Command|Query|Result)$/u.test(name) &&
+        kind === "identifier" &&
+        !["map", "func", "interface", "chan"].includes(value)
+        ? [{ file, name }]
+        : [];
+    });
+  });
+}
+
+// ADR-0004 section 1: what a command, query or result carries is a domain type,
+// so none of them reaches a type of a port, at any depth of its own package.
+function portValueReports(sources, report) {
+  const packages = new Map();
+  for (const source of sources) {
+    const directory = path.posix.dirname(source.name);
+    if (!classify(directory).service) continue;
+    source.imported = localImports(source, (to) => ({ port: to.ports }));
+    packages.set(directory, [...(packages.get(directory) ?? []), source]);
+  }
+  for (const files of packages.values())
+    for (const root of valueRoots(files)) {
+      const seen = new Set();
+      publishedTypes(
+        files,
+        ({ follow }) => follow(root.name, true),
+        (target) => target.port,
+        (_file, { directory }, type) => {
+          const value = `${path.posix.basename(directory)}.${type}`;
+          if (seen.has(`${directory} ${type}`)) return;
+          seen.add(`${directory} ${type}`);
+          report(
+            "GO_PORT_VALUE",
+            root.file.name,
+            `${root.name} publishes ${value}: keep facts in domain and live objects in the constructor`,
+          );
+        },
+      );
+    }
 }
 
 function classify(directory) {
@@ -2724,6 +2798,7 @@ export function checkGoArchitecture(root, options = {}) {
   kernelUserReports(packages, clauses, edges, add);
   structureReports(files, bootTestdata, behavior, clauses, report);
   contractReports(sources, report);
+  portValueReports(sources, report);
   roleReports(sources, report);
   const result = enforce(root, reports, add, options.write ?? null);
   return {
