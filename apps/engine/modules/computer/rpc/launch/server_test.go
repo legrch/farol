@@ -100,21 +100,15 @@ func ask(t *testing.T, methods map[string]envelope.Method, name string) (string,
 
 // owners stand for all three owners, count what they are asked and fail as told.
 type owners struct {
-	calls                                    int
-	observe, proof, standing, drain, release error
-	recorded                                 bool
-	now                                      app.ObserveResult
-	proven                                   app.ProofResult
+	calls                             int
+	observe, standing, drain, release error
+	recorded                          bool
+	now                               app.ObserveResult
 }
 
 func (o *owners) Observe(context.Context, app.ObserveQuery) (*app.ObserveResult, error) {
 	o.calls++
 	return &o.now, o.observe
-}
-
-func (o *owners) Proof(context.Context, app.ProofQuery) (*app.ProofResult, error) {
-	o.calls++
-	return &o.proven, o.proof
 }
 
 func (o *owners) Standing(context.Context, fence.StandingQuery) (*fence.StandingResult, error) {
@@ -154,22 +148,18 @@ func TestTheMethodsAreOrderedAndNamed(t *testing.T) {
 	}
 }
 
-func TestAMalformedDesktopCallChangesNothing(t *testing.T) {
-	p := compose(t)
-	for name, method := range p.methods(t) {
-		for _, request := range []envelope.Request{
-			{RequestID: "request", OperationID: "operation-desktop", Body: []byte(`{"extra":true}`)},
-			// An effect without its operation, a read with one.
-			{RequestID: "request", OperationID: map[bool]string{true: "operation-desktop"}[name == "computer.launch.observe"], Body: []byte("{}")},
-		} {
-			out, err := method.Handle(ctx, request)
-			if err != nil || out.Status != "refused" || out.Code != "invalid_ingress_request" {
-				t.Fatal(name, out, err)
+func TestAMalformedDesktopCallReachesNoOwner(t *testing.T) {
+	o := &owners{}
+	for name, method := range faked(t, o) {
+		// An effect without its operation, a read with one.
+		unnamed := request(name, "{}")
+		unnamed.OperationID = map[bool]string{true: "operation-desktop"}[name == "computer.launch.observe"]
+		for _, asked := range []envelope.Request{request(name, `{"extra":true}`), request(name, "[]"), unnamed} {
+			out, err := method.Handle(ctx, asked)
+			if err != nil || out.Status != "refused" || out.Code != "invalid_ingress_request" || o.calls != 0 {
+				t.Fatal(name, out, err, o.calls)
 			}
 		}
-	}
-	if _, err := os.Stat(filepath.Join(p.root, "mcp-lifecycle")); !errors.Is(err, os.ErrNotExist) {
-		t.Fatal("a refused call changed the root", err)
 	}
 }
 

@@ -17,7 +17,6 @@ import (
 // Lifetime is the owner of the launch root's lifetime as the desktop reads it.
 type Lifetime interface {
 	Observe(context.Context, app.ObserveQuery) (*app.ObserveResult, error)
-	Proof(context.Context, app.ProofQuery) (*app.ProofResult, error)
 }
 
 // Fence says whether a record of a summary phase stands.

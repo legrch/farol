@@ -53,9 +53,6 @@ func TestEveryRefusalKeepsItsStatusAndCode(t *testing.T) {
 				t.Fatal(name, got, row.want)
 			}
 		}
-		if got, _ := ask(t, faked(t, &owners{proof: row.err}), "computer.launch.observe"); got != row.want {
-			t.Fatal("proof", got, row.want)
-		}
 	}
 	// Any other error stays one: the outcome is not known.
 	for name, method := range faked(t, &owners{observe: disk, drain: disk, release: disk}) {

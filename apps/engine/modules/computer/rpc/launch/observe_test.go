@@ -70,12 +70,12 @@ func TestTheDesktopSeesARecordInTheFence(t *testing.T) {
 }
 
 func TestTheStateIsSpelledAsTheWireHasIt(t *testing.T) {
-	quiet := &owners{proven: app.ProofResult{Revision: app.Revision{Lifetime: "lifetime"}}}
-	proven := &owners{recorded: true, now: app.ObserveResult{Stopping: true, Unconfirmed: true, Interrupted: true},
-		proven: app.ProofResult{Revision: app.Revision{Lifetime: "lifetime", Stop: 2},
-			Proof: &app.Proof{Lifetime: "lifetime", Stop: 2, Preparation: 3}}}
+	quiet := &owners{now: app.ObserveResult{ProofResult: app.ProofResult{Revision: app.Revision{Lifetime: "lifetime"}}}}
+	proven := &owners{recorded: true, now: app.ObserveResult{Stopping: true, Unconfirmed: true, Interrupted: true,
+		ProofResult: app.ProofResult{Revision: app.Revision{Lifetime: "lifetime", Stop: 2},
+			Proof: &app.Proof{Lifetime: "lifetime", Stop: 2, Preparation: 3}}}}
 	// A fence that cannot be listed counts as fenced.
-	unlisted := &owners{standing: errors.New("disk"), proven: quiet.proven}
+	unlisted := &owners{standing: errors.New("disk"), now: quiet.now}
 	for want, o := range map[string]*owners{
 		`{"lifecycleId":"lifetime","stopRevision":"0","stopping":false,"unconfirmed":false,"interrupted":false,"fenced":false}`: quiet,
 		`{"lifecycleId":"lifetime","stopRevision":"2","stopping":true,"unconfirmed":true,"interrupted":true,"fenced":true,` +
