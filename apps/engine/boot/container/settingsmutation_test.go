@@ -330,12 +330,12 @@ func TestAbsentOwnerHasNoSurface(t *testing.T) {
 // never writes through this owner.
 func TestOwnerJoinsOnlyItsOwnRoot(t *testing.T) {
 	owner := composedOwner(t)
-	writer := owner.Writer(owner.ID)
+	writer := owner.Writer(owner.ID).Edits
 	if writer.Records == nil || !writer.Joined || writer.Repository != owner.Writes.Repository || writer.Native != owner.Writes.Native || writer.Digester != owner.Writes.Digester {
 		t.Fatal("own root", writer)
 	}
 	another := mutationsvc.RootOf(&ownerRoot{"root"})
-	if owner.Writer(another).Joined || owner.Joined(another) || owner.Joined(mutationsvc.RootID{}) {
+	if owner.Writer(another).Edits.Joined || owner.Joined(another) || owner.Joined(mutationsvc.RootID{}) {
 		t.Fatal("another root was joined")
 	}
 }

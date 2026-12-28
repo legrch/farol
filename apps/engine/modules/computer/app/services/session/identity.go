@@ -1,6 +1,10 @@
 package session
 
-import "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+import (
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+)
 
 // SlotHandle names one slot by identity. A *Slot is a stable identity for the
 // slot's whole life, so an operation compares a handle with the current slot
@@ -16,3 +20,13 @@ type SlotHandle interface {
 }
 
 var _ SlotHandle = (*Slot[struct{}])(nil)
+
+// IdentityOf is the connector identity of the root's publication identity and
+// the build, both read when called.
+func IdentityOf(buildID func() string, identity func() repo.PublicationIdentity) func() client.ConnectorIdentity {
+	return func() client.ConnectorIdentity {
+		root := identity()
+		return client.ConnectorIdentity{BuildID: buildID(), ProfileID: root.ProfileID, BackendGeneration: root.BackendGeneration,
+			OwnerID: root.OwnerID, ComputerID: root.ComputerID}
+	}
+}

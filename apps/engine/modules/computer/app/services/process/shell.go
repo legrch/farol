@@ -266,3 +266,15 @@ func ValidCode(value string) bool {
 	}
 	return true
 }
+
+// SelectShell answers a producer's refusals in the terms of this service, which
+// refusal gives. Without a producer there is none.
+func SelectShell(selectLaunch capability.ShellSelection, refusal func(error) error) capability.ShellSelection {
+	if selectLaunch == nil {
+		return nil
+	}
+	return func(ctx context.Context, lease capability.Execution, in client.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
+		prepared, workspace, err := selectLaunch(ctx, lease, in)
+		return prepared, workspace, refusal(err)
+	}
+}

@@ -24,9 +24,9 @@ import (
 	publicationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
-	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
@@ -110,7 +110,7 @@ func TestTheComposedEditIsDeliveredOverTheRealOwners(t *testing.T) {
 		Claims: func(publicationsvc.Gate, func() bool) (publicationsvc.Claims, error) {
 			return publicationsvc.ClaimFunc(claim), nil
 		},
-		Store: accessrepo.NewPublication(func() accessrepo.Held { return held }, workspacect.StoreUnavailable), Codec: connectordesktop.Digest{},
+		Store: accessrepo.NewPublication(func() accessrepo.Held { return held }, workspacect.StoreUnavailable), Codec: connectorinfra.Digest{},
 		Identity: identity, Clock: func() port.Clock { return accessrepo.Clock{} }, Timers: systemclock.System{}, NewID: envelope.NewID,
 		Unavailable: workspacect.StoreUnavailable, PublicationUnknown: publicationsvc.PublicationUnknown})
 	must(t, err)

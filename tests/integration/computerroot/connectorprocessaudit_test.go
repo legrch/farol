@@ -9,6 +9,7 @@ import (
 	"time"
 
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
@@ -226,14 +227,23 @@ func TestProcessEndMasksCredentialArguments(t *testing.T) {
 }
 
 // processEndBytes is the encoded end of one process as the operations log
-// receives it, nil where none was observed. It holds to the closed shape.
+// receives it, in the closed shape of the wire, nil where none was observed. It holds to the closed shape.
 func processEndBytes(t *testing.T, s *computerConnector, operation, build, runtime string) []byte {
 	t.Helper()
-	end := s.ProcessEnd(context.Background(), operation, build, runtime)
-	if end == nil {
+	end, observed := s.Commands().ProcessEnd(context.Background(), audit.Reference{OperationID: operation, BuildID: build, RuntimeID: runtime})
+	if !observed {
 		return nil
 	}
-	data, err := json.Marshal(end)
+	if end.Damaged || end.Details == nil {
+		t.Fatal("process end without its details", end)
+	}
+	excerpt := func(value audit.Excerpt) wire.ComputerProcessAuditExcerpt {
+		return wire.ComputerProcessAuditExcerpt{State: value.State, Reason: value.Reason, Text: value.Text}
+	}
+	data, err := json.Marshal(wire.ComputerProcessTerminalAudit{OperationId: end.OperationID, BuildId: end.BuildID, RuntimeId: end.RuntimeID, ExitCode: end.ExitCode, ExitSignal: end.ExitSignal,
+		RootWaited: end.Facts.RootWaited, OutputDrained: end.Facts.OutputDrained, GroupCleanup: end.Facts.GroupCleanup, DescendantCleanup: end.Facts.DescendantCleanup,
+		TimedOut: end.Facts.TimedOut, AuthorityLost: end.Facts.AuthorityLost,
+		AuditDetails: &wire.ComputerProcessAuditDetails{Command: excerpt(end.Details.Command), Stdout: excerpt(end.Details.Stdout), Stderr: excerpt(end.Details.Stderr)}})
 	if err != nil || wire.Validate("ComputerProcessTerminalAudit", data) != nil {
 		t.Fatal("process end outside its shape", err)
 	}

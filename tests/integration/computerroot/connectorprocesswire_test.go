@@ -14,9 +14,9 @@ import (
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	processct "github.com/legrch/farol/apps/engine/modules/computer/contracts/process"
-	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
+	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 	nativeprocess "github.com/legrch/farol/apps/engine/modules/computer/infra/process"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
 	processrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/process"
@@ -159,7 +159,7 @@ func TestConnectorProcessWireRetainsOnlyPreFilteredAuditCommand(t *testing.T) {
 			s.mutations().fixture().Gate().Lock()
 			command := processsvc.Inspect(s.mutations().fixture().Records()["wire-process"].Process).AuditCommand
 			s.mutations().fixture().Gate().Unlock()
-			details := processsvc.ProjectAuditWithCommand(processsvc.AuditInput{}, command, test.filter, connectordesktop.AuditCodec{})
+			details := processsvc.ProjectAuditWithCommand(processsvc.AuditInput{}, command, test.filter, connectorinfra.AuditCodec{})
 			encoded, err := json.Marshal(details)
 			if err != nil || details.Command.State != test.state || details.Command.Text != test.text || strings.Contains(string(encoded), "PRIVATE-") {
 				t.Fatal("unfiltered input escaped into audit data")
@@ -486,7 +486,7 @@ func TestConnectorNoOpCancelBeforeExitPublicationDrainsWithoutRewritingResult(t 
 	done := processCollectionDone(s, "wire-process")
 	close(child.completed)
 	awaitProcessCollectionDone(t, done)
-	if publisher.publishes != 1 || publisher.result == nil || publisher.result.Observation.GroupCleanup != processsvc.CleanupConfirmed || s.DrainProcesses(context.Background()) != nil {
+	if publisher.publishes != 1 || publisher.result == nil || publisher.result.Observation.GroupCleanup != processsvc.CleanupConfirmed || s.Commands().DrainProcesses(context.Background()) != nil {
 		t.Fatal("original exit and cleanup did not close the operation exactly once")
 	}
 	if out := connectorMutationInvoke(t, s, "computer.process.cancel", "cancel-after-publication", processWireCancel(t, s)); out.Status != "refused" || child.cancels != 1 || publisher.publishes != 1 {
@@ -727,7 +727,7 @@ func TestConnectorProcessWireUnknownOutcomeIsNeverRetried(t *testing.T) {
 			if journal.reserves != reserves || n.spawns != spawns || n.reads != 0 || ledgerSize(s.mutations()) != 1 {
 				t.Fatal("unknown outcome was retried", journal.reserves, n.spawns, n.reads)
 			}
-			if s.DrainProcesses(context.Background()) == nil || s.mutations().freezeForRetirement() == nil {
+			if s.Commands().DrainProcesses(context.Background()) == nil || s.mutations().freezeForRetirement() == nil {
 				t.Fatal("unknown outcome retired")
 			}
 		})

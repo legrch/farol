@@ -18,8 +18,8 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
-	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
@@ -296,7 +296,7 @@ func TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation(t *test
 		}
 		current := connectorSlotHandle(t, s)
 		if !reflect.DeepEqual(root.known().Approval, originalApproval) || root.receipt() != *publication ||
-			connectordesktop.BindingToWire(current.Binding()) != opened.Endpoint.Binding || connectordesktop.ExecutionToWire(current.Execution()) != e {
+			connectorinfra.BindingToWire(current.Binding()) != opened.Endpoint.Binding || connectorinfra.ExecutionToWire(current.Execution()) != e {
 			t.Fatal("renewal replaced original identities")
 		}
 		read := wire.ComputerReadRequest{OwnerId: e.OwnerId, SessionId: e.SessionId, TaskId: e.TaskId, TaskEpoch: e.TaskEpoch, ParticipantId: e.ParticipantId, TurnId: e.TurnId, Generation: e.Generation, CallId: id(fmt.Sprintf("read-%d", hours)), WorkspaceId: workspaceID, RelativePath: "sentinel.txt"}
@@ -307,7 +307,7 @@ func TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation(t *test
 			t.Fatal("current Settings", hours, err)
 		}
 		if root.known().RefreshCount != refreshes+1 || !reflect.DeepEqual(root.known().Approval, originalApproval) ||
-			root.receipt() != *publication || connectordesktop.BindingToWire(connectorSlotHandle(t, s).Binding()) != opened.Endpoint.Binding {
+			root.receipt() != *publication || connectorinfra.BindingToWire(connectorSlotHandle(t, s).Binding()) != opened.Endpoint.Binding {
 			t.Fatal("subsequent reads renewed again or replaced original identities")
 		}
 		if hours == 12 {

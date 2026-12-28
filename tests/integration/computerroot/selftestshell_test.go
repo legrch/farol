@@ -64,7 +64,7 @@ func (s *computerConnector) startQualifiedShellForRun(ctx context.Context, slot 
 			return out.Owns
 		}}
 	}
-	return processct.ConnectorShell(s.ProcessConnector().Shell(ctx, processsvc.ShellCommand{Slot: s.SlotPort(slot), OperationID: operation, CallID: call, Input: request,
-		Select: connectordesktop.SelectShell(selectLaunch), Run: owned,
-		Confirm: func(ctx context.Context) error { return s.CheckMutationSlot(ctx, slot, current) }}))
+	return processct.ConnectorShell(s.Commands().Connector().Shell(ctx, processsvc.ShellCommand{Slot: s.SlotPort(slot), OperationID: operation, CallID: call, Input: request,
+		Select: processsvc.SelectShell(selectLaunch, processct.ServiceFailure), Run: owned,
+		Confirm: func(ctx context.Context) error { return s.Confirm(slot)(ctx, current) }}))
 }

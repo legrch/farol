@@ -18,7 +18,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
-	"github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
@@ -51,8 +50,8 @@ func workspaceMethods() protoreflect.MethodDescriptors {
 }
 
 // typed is what boot gives a connector of the opened methods.
-func typed(opened map[string]rpc.Method) connector.Typed {
-	return connector.Typed{Read: Read(opened), List: List(opened), Search: Search(opened), Catalogue: Catalogue(opened), Bootstrap: Bootstrap(opened), ReadAuthorization: ReadAuthorization}
+func typed(opened map[string]rpc.Method) Typed {
+	return Typed{Read: Read(opened), List: List(opened), Search: Search(opened), Catalogue: Catalogue(opened), Bootstrap: Bootstrap(opened), ReadAuthorization: ReadAuthorization}
 }
 
 // A registered method that is not listed is opened nowhere: it has no desktop
@@ -70,8 +69,8 @@ func TestARegisteredMethodIsPublishedOnlyByTheList(t *testing.T) {
 	}
 	offered := func(opened map[string]rpc.Method) map[string][]string {
 		return map[string][]string{
-			"socket": slices.Collect(maps.Keys((&connector.Route{}).Methods(testPeer, typed(opened)))),
-			"pipe":   slices.Collect(maps.Keys(connector.Selected(testPeer, typed(opened), nil))),
+			"socket": slices.Collect(maps.Keys((Route{}).Methods(testPeer, typed(opened)))),
+			"pipe":   slices.Collect(maps.Keys(Selected(testPeer, typed(opened), nil))),
 		}
 	}
 	for where, names := range offered(unopened) {
