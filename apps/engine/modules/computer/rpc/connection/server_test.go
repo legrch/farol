@@ -36,12 +36,17 @@ type recorder struct {
 	// fails is what every command fails with, lost what a read of the state does.
 	fails, lost error
 	reads       int
+	// asked, where set, runs while the owner has a command.
+	asked func()
 }
 
 func (r *recorder) note(ctx context.Context, command any) error {
 	r.calls = append(r.calls, command)
 	r.until, _ = ctx.Deadline()
 	r.over = ctx.Err()
+	if r.asked != nil {
+		r.asked()
+	}
 	return r.fails
 }
 

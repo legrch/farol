@@ -56,12 +56,21 @@ func TestAConnectReachesItsOwnerWhole(t *testing.T) {
 	}
 }
 
+// The key leaves the message before its owner is asked, not only after.
 func TestTheMessageGivesUpItsKey(t *testing.T) {
-	owner := &recorder{}
-	key := marker
-	in := &computerv1.ConnectorConnect{TunnelId: "t", Key: &key}
-	if _, err := New(owner, owner.state, nil).Connect(t.Context(), in); err != nil || in.Key != nil {
-		t.Fatal("the message holds the key", err)
+	for _, fails := range []error{nil, errors.New("lost")} {
+		key := marker
+		in := &computerv1.ConnectorConnect{TunnelId: "t", Key: &key}
+		owner := &recorder{fails: fails}
+		held := true
+		owner.asked = func() { held = in.Key != nil }
+		_, err := New(owner, owner.state, nil).Connect(t.Context(), in)
+		if !errors.Is(err, fails) || held || in.Key != nil {
+			t.Fatal("the message holds the key", err)
+		}
+		if asked, _ := owner.calls[0].(service.ConnectCommand); asked.Key == nil || asked.Key.Reveal() != marker {
+			t.Fatal("the owner did not get the key")
+		}
 	}
 }
 

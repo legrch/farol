@@ -64,10 +64,13 @@ func (s *Service) Watch(ctx context.Context, query WatchQuery) (*WatchResult, er
 	}
 }
 
-// look asks the owners and numbers what it saw where that is new. The owners are
-// asked outside mu, so a look may be older than one that was numbered meanwhile;
-// changed was taken before the asking and ends the wait then.
+// look asks the owners and numbers what it saw where that is new. One look runs
+// at a time, so that a later number is always of a later state. The owners are
+// asked outside mu; changed was taken before the asking, so that what moves during
+// it ends the wait.
 func (s *Service) look(ctx context.Context) (*WatchResult, <-chan struct{}, bool) {
+	s.looking.lock()
+	defer s.looking.unlock()
 	s.mu.lock()
 	changed, launching := s.changed, s.launching
 	s.mu.unlock()
