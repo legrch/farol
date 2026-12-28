@@ -845,7 +845,7 @@ separate actual parent peer. Controlled aggregate tests cover same-Chat follow-u
 and grant/parent withdrawal during provider qualification.
 
 The existing Settings publication carries raw parsed settings facts and the
-sampled clock through `TaskCurrentSourceFacts`. The Go Task
+sampled clock as facts of the source. The Go Task
 [current-source owner](reference/modules/task/contracts/currentsource.md) derives
 the saved host/model source and optional exact-read reference inside that same
 publication. The former positive `taskCodex`/`taskCodexRead` ingress and active
