@@ -34,7 +34,7 @@ func (s *Service) importChecked(ctx context.Context, command ImportCommand, vaca
 	}
 	chosen := *start.Source
 	start.Source = &chosen
-	target := s.Approved
+	target := s.approved
 	if target == nil || !target.Approves(ctx, chosen.Image, m) {
 		return nil, delivery.Refuse(delivery.PackageRefused)
 	}

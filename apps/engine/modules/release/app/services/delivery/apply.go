@@ -60,7 +60,7 @@ func (u LocalUpdate) applyInspected(ctx context.Context, cmd ApplyCommand) (*App
 	if owner == nil || backup == nil || !updater.ID(cmd.RecoveryID) || s == nil || s.ID == nil || ctx == nil || ctx.Err() != nil || u.Encode == nil || u.Parser == nil || u.Transfer == nil || cmd.Path == "" || cmd.Source.Digest == "" {
 		return nil, delivery.Refuse(delivery.PackageRefused)
 	}
-	target := s.Approved
+	target := s.approved
 	manifest, valid := selection.ReadPublished(cmd.Manifest, s.Pin)
 	if target == nil || !valid {
 		return nil, delivery.Refuse(delivery.PackageRefused)

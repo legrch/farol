@@ -164,10 +164,10 @@ func TestImportRequiresTheExactApprovedArchive(t *testing.T) {
 	for _, change := range []string{"desktop", "archive", "image", "during"} {
 		t.Run(change, func(t *testing.T) {
 			m, s, start := localImportMachine()
-			target := s.Approved.(*localImage)
+			target := s.approved.(*localImage)
 			switch change {
 			case "desktop":
-				s.Approved = nil
+				s.approved = nil
 			case "archive":
 				target.expected.ArchiveSha256 = strings.Repeat("b", 64)
 			case "image":
@@ -183,6 +183,21 @@ func TestImportRequiresTheExactApprovedArchive(t *testing.T) {
 	}
 }
 
+// The package that is approved is the one whose tools are selected, whatever
+// image the composition named beside it.
+func TestALocalServiceSelectsTheImageItWasApprovedWith(t *testing.T) {
+	m, s, _ := localImportMachine()
+	other := s.Dependencies
+	other.Image = m
+	local := NewLocal(other, s.approved)
+	if local.Image != client.DeliveryImage(s.approved) || local.approved != s.approved {
+		t.Fatal("another image", local.Image, local.approved)
+	}
+	if New(other).approved != nil {
+		t.Fatal("a service without a local update approves a package")
+	}
+}
+
 func localImportMachine() (*machine, *Service, SettleCommand) {
 	m := newMachine()
 	m.update.slot = before
@@ -191,7 +206,7 @@ func localImportMachine() (*machine, *Service, SettleCommand) {
 	s.Local, s.Fresh = h, h
 	manifest, _ := selection.ReadPublished([]byte(readyManifest), s.Pin)
 	approved := &localImage{m, manifest}
-	s.Image, s.Approved = approved, approved
+	s = NewLocal(s.Dependencies, approved)
 	return m, s, starting(before, &Source{Digest: before.Digest, Image: delivery.Image{Slot: userSlot}})
 }
 
