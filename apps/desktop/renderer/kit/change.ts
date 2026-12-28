@@ -1,4 +1,4 @@
-import type { WindowSnapshot } from "../../../../src/ui/renderer/contract";
+import type { WindowSnapshot } from "../contract/snapshot";
 
 /** What is new of the window's snapshot; the rest stays. */
 export type Change = Partial<WindowSnapshot>;

@@ -1,9 +1,7 @@
 // What Go still withholds after a change of the saved settings, and what a
 // change that was saved, or may have been, still has to say.
-import type {
-  Intent,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
+import type { Intent } from "../../contract/intent";
+import type { WindowSnapshot } from "../../contract/snapshot";
 
 export const MAY_NOT_OUTLIVE = "SETTINGS_UNCONFIRMED_HELD_UNTIL_RESTART";
 // What a change that was saved, or may have been, still has to say: something of

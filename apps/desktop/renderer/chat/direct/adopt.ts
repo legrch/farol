@@ -1,5 +1,5 @@
 // The account preview that an inspection of the direct chat earns.
-import type { WindowSnapshot } from "../../../../../src/ui/renderer/contract";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import { unknown } from "../../kit/intent";
 import type { Answer, Begin, Command, Step } from "../../kit/steps";
 

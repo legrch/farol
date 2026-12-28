@@ -4,17 +4,13 @@ import type { ProductTaskCommand } from "../../../../src/modules/chat/contract/p
 import type { EngineAction } from "../../../../src/pkg/ipc/runtime";
 import type { NavigationShortcuts } from "../../../../src/pkg/ipc/shortcuts";
 import type { ProductConfigurationCommand } from "../../../../src/pkg/product-settings/contract";
-import type {
-  Appearance,
-  Destination,
-  Intent,
-  NativeRefreshResult,
-  PreloadApi,
-  RendererFacade,
-  UpdateAction,
-  WindowSnapshot,
-} from "../../../../src/ui/renderer/contract";
-import type { WorkspaceReadbackBinding } from "../../../../src/ui/workspace";
+import type { Appearance, WindowSnapshot } from "../contract/snapshot";
+import type { Destination } from "../contract/destination";
+import type { Intent } from "../contract/intent";
+import type { NativeRefreshResult, RendererFacade } from "../contract/facade";
+import type { PreloadApi } from "../contract/preload";
+import type { UpdateAction } from "../release/update/model";
+import type { WorkspaceReadbackBinding } from "../computer/folder/access";
 import { reads as archiveReads } from "../chat/archive/reads";
 import { ConversationDraftStore } from "../chat/conversation/draft";
 import { reads as historyReads } from "../chat/history/reads";

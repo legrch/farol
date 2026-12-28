@@ -1,5 +1,5 @@
-import type { WindowSnapshot } from "../../../../src/ui/renderer/contract";
-import { setupSections } from "../pages/setup/sections";
+import type { WindowSnapshot } from "../contract/snapshot";
+import { setupSections } from "../checkpoint/sections";
 import { activityTitle, type ActivityFilter } from "../computer/activity/model";
 import { pages } from "./pages";
 

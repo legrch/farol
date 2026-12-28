@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Destination } from "../../../../src/ui/renderer/contract";
+import type { Destination } from "../contract/destination";
 import {
   canGoBack,
   canGoForward,
@@ -14,7 +14,7 @@ import {
   type History,
   type SectionNavigationAction,
 } from "./history";
-import { home } from "../snapshot";
+import { home } from "./home";
 
 const at = (area: Destination["area"], taskId = ""): Destination => ({
   area,

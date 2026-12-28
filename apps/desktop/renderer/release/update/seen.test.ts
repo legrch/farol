@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { initial } from "../../snapshot";
+import { initial } from "../../window/snapshot";
 import type { UpdateIntentPorts } from "./send";
 import { seen } from "./seen";
 

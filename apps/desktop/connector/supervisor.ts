@@ -6,7 +6,7 @@ import { connectorRuntimeUncertain } from "../../../src/pkg/product-settings/unc
 import {
   unavailableConnectionStatus,
   type ConnectionStatusView,
-} from "../renderer/status";
+} from "../ipc/computer/status";
 import {
   bindingMatches,
   type ConnectionStatusCapture,

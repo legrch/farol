@@ -2,7 +2,7 @@
 // settings were never read.
 import { engineDown } from "../../../../../src/pkg/ipc/runtime";
 import { useActions } from "../../command/owner";
-import type { PageProps, SettingsProps } from "../../page";
+import type { PageProps, SettingsProps } from "../../command/actions";
 import { AppearancePage } from "./appearance";
 import { General, SupportGroup } from "./general";
 import { Shortcuts } from "./shortcuts";

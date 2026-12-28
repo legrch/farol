@@ -1,14 +1,9 @@
 // The one latch of the window's commands: an intention is sent once, and one
 // whose answer was lost stays held. What each command does belongs to its owner.
-import {
-  browserPresentationAllowed,
-  fencesNothing,
-  supportExportAdmitted,
-} from "../../../../src/ui/renderer/command-eligibility";
-import type {
-  Intent,
-  WindowSnapshot,
-} from "../../../../src/ui/renderer/contract";
+import { browserPresentationAllowed } from "../chat/session/browser";
+import { fencesNothing, supportExportAdmitted } from "../command/export";
+import type { Intent } from "../contract/intent";
+import type { WindowSnapshot } from "../contract/snapshot";
 import { overtakenStart } from "../computer/connection/cancel";
 import type { Change } from "../kit/change";
 import {

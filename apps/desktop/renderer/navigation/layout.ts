@@ -1,11 +1,9 @@
 // What the host lays out for the window: the area, the sidebar and the sheet
 // over it. The presentation follows the snapshot; an update being applied holds it.
 import { shellGeometry } from "../../../../src/pkg/shell-layout/geometry";
-import { browserPresentationAllowed } from "../../../../src/ui/renderer/command-eligibility";
-import type {
-  PreloadApi,
-  WindowSnapshot,
-} from "../../../../src/ui/renderer/contract";
+import { browserPresentationAllowed } from "../chat/session/browser";
+import type { PreloadApi } from "../contract/preload";
+import type { WindowSnapshot } from "../contract/snapshot";
 import type { Change, Consequence } from "../kit/change";
 import { sheets } from "./destinations";
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ActivityEntry } from "../../../../../src/ui/renderer/contract";
+import type { ActivityEntry } from "./entry";
 import { appendActivity, eventEntry } from "./events";
 
 const entry = (id: string): ActivityEntry => ({

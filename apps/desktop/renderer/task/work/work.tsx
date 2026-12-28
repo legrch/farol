@@ -1,8 +1,6 @@
-import type {
-  RendererFacade,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
-import { Icon } from "../../icon";
+import type { RendererFacade } from "../../contract/facade";
+import type { WindowSnapshot } from "../../contract/snapshot";
+import { Icon } from "../../kit/icon";
 import { activateTask } from "./activate";
 
 /** Farol's own tasks, listed with the conversations of the ChatGPT page. */

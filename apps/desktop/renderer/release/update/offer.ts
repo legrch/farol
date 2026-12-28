@@ -1,5 +1,5 @@
 // What is done with one offered version: download it, skip it or leave it.
-import type { Intent } from "../../../../../src/ui/renderer/contract";
+import type { Intent } from "../../contract/intent";
 import { sendUpdate, type UpdateIntentPorts } from "./send";
 
 const unavailable: Intent = {

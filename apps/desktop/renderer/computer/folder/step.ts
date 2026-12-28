@@ -3,11 +3,11 @@ import {
   unresolvedWorkspaceRootChange,
   workspaceCheckRefusalReason,
   workspaceRootChangeRemedy,
-} from "../../../../../src/ui/root";
+} from "./root";
 import { savedSettings, type StepCheck } from "../../checkpoint/model";
 import { readStep } from "../../checkpoint/read";
 import { tellStep } from "../../checkpoint/tell";
-import { changeRefusal } from "../../intents";
+import { changeRefusal } from "../../command/words";
 
 /**
  * The actions whose goal the passing step proves. A change the owner asked for

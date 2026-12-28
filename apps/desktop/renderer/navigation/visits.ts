@@ -1,9 +1,7 @@
 // The owner of the window's visits: where it goes, back and forward, and what a
 // chat that is gone leaves of them.
-import type {
-  Destination,
-  WindowSnapshot,
-} from "../../../../src/ui/renderer/contract";
+import type { Destination } from "../contract/destination";
+import type { WindowSnapshot } from "../contract/snapshot";
 import type { Change, Consequence } from "../kit/change";
 import type { SignIn } from "../chat/session/observation";
 import type { Browser } from "./browser";

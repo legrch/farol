@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  adjacentSetupSection,
-  setupSections,
-  visibleSetupSection,
-} from "./sections";
+import { adjacentSetupSection } from "./sections";
+import { setupSections, visibleSetupSection } from "../../checkpoint/sections";
 
 describe("guided Setup order", () => {
   it("has one four-step order after welcome", () => {

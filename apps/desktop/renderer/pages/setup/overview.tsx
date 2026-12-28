@@ -1,7 +1,7 @@
 import { useState } from "react";
-import type { RendererFacade } from "../../../../../src/ui/renderer/contract";
+import type { RendererFacade } from "../../contract/facade";
 import type { SetupPage } from "./model";
-import type { SetupSection } from "./sections";
+import type { SetupSection } from "../../checkpoint/sections";
 
 // The overview's guide link. A refusal is said until the section goes.
 function SetupGuide({ facade }: { facade: RendererFacade }) {

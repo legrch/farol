@@ -1,20 +1,18 @@
 import { StrictMode, act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Services } from "../../src/ui/renderer/services";
+import { Services } from "../../apps/desktop/renderer/shell/services";
 import { Setup } from "../../apps/desktop/renderer/pages/setup/setup";
 import { Shell } from "../../apps/desktop/renderer/shell/shell";
 import { WindowController } from "../../apps/desktop/renderer/window/controller";
-import type {
-  ActivityEntry,
-  RendererFacade,
-  WindowSnapshot,
-} from "../../src/ui/renderer/contract";
+import type { ActivityEntry } from "../../apps/desktop/renderer/computer/activity/entry";
+import type { RendererFacade } from "../../apps/desktop/renderer/contract/facade";
+import type { WindowSnapshot } from "../../apps/desktop/renderer/contract/snapshot";
 import type { ProductSettings } from "../../src/pkg/product-settings/contract";
 import {
   unavailableConnectionStatus,
   type ConnectionStatusView,
-} from "../../apps/desktop/renderer/status";
+} from "../../apps/desktop/ipc/computer/status";
 import type { ConnectionSeen } from "../../apps/desktop/bridge/connection";
 import {
   connectionChecking,

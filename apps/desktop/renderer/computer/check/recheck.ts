@@ -1,11 +1,9 @@
 // The saved confirmation of an earlier test, as the page reads it: on request,
 // and by itself once per visit while it waits for one.
 import { useCallback, useEffect, useRef, useState } from "react";
-import type {
-  Destination,
-  RendererFacade,
-} from "../../../../../src/ui/renderer/contract";
-import type { Actions } from "../../page";
+import type { Destination } from "../../contract/destination";
+import type { RendererFacade } from "../../contract/facade";
+import type { Actions } from "../../command/actions";
 import { readConfirmation } from "./confirm";
 import { confirmationReadMade, noteConfirmationRead } from "./flow";
 

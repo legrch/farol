@@ -1,11 +1,11 @@
 import fs from "node:fs";
 import { expect, it } from "vitest";
-import { ABOUT_PANEL_CSS } from "../../src/ui/about-panel-document";
+import { ABOUT_PANEL_CSS } from "../../apps/desktop/shell/document";
 it.each([
   [
     "shell",
     "apps/desktop/renderer/shell/toolbar.tsx",
-    "src/ui/renderer/shell.css",
+    "apps/desktop/renderer/shell/shell.css",
   ],
 ])(
   "%s declares a title drag region with interactive controls excluded",

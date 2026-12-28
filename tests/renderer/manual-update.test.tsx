@@ -1,13 +1,14 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { updateCheckAllowed } from "../../apps/desktop/renderer/release/update/model";
-import { WindowController } from "../../apps/desktop/renderer/window/controller";
-import { projectUpdates } from "../../apps/desktop/renderer/release/update/owner";
 import {
+  updateCheckAllowed,
   confirmedRestartAllowed,
   updateVersionLabel,
 } from "../../apps/desktop/renderer/release/update/model";
+import { WindowController } from "../../apps/desktop/renderer/window/controller";
+import { projectUpdates } from "../../apps/desktop/renderer/release/update/owner";
 import type { InstalledUpdateView } from "../../src/modules/release/contract/installed";
-import type { Intent, WindowSnapshot } from "../../src/ui/renderer/contract";
+import type { Intent } from "../../apps/desktop/renderer/contract/intent";
+import type { WindowSnapshot } from "../../apps/desktop/renderer/contract/snapshot";
 import { fixture } from "./fixture";
 
 // DOM/controller fixtures only. Direct preference projections exercise rendering;

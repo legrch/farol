@@ -1,9 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import type {
-  Intent,
-  RendererFacade,
-  WindowSnapshot,
-} from "../../../../src/ui/renderer/contract";
+import type { Intent } from "../contract/intent";
+import type { RendererFacade } from "../contract/facade";
+import type { WindowSnapshot } from "../contract/snapshot";
 import { deferred } from "../../../../tests/renderer/fixture";
 import type { Receipts } from "./permitted";
 import { runClassified } from "./run";

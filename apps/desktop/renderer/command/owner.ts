@@ -3,12 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import { engineDown } from "../../../../src/pkg/ipc/runtime";
 import type { ProductSettings } from "../../../../src/pkg/product-settings/contract";
-import type {
-  RendererFacade,
-  WindowSnapshot,
-} from "../../../../src/ui/renderer/contract";
-import { feedbackPage, useSettingsFeedback } from "../feedback";
-import type { Actions, PageProps } from "../page";
+import type { RendererFacade } from "../contract/facade";
+import type { WindowSnapshot } from "../contract/snapshot";
+import { feedbackPage, useSettingsFeedback } from "./feedback";
+import type { Actions, PageProps } from "./actions";
 import { computerPauseReason } from "./pause";
 import { permitted } from "./permitted";
 import { refresh } from "./refresh";

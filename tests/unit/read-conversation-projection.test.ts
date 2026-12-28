@@ -5,7 +5,7 @@ import {
   ReadConversationCursorSchema,
 } from "../../src/pkg/product-settings/conversation.ts";
 import { ProductConfigurationCommandSchema } from "../../src/pkg/product-settings/contract.ts";
-import { configurationEffectOutcome } from "../../src/ui/outcome.ts";
+import { configurationEffectOutcome } from "../../apps/desktop/renderer/command/outcome.ts";
 import type { ReadConversationProjection } from "../../apps/desktop/bridge/conversation.ts";
 
 const handle = {

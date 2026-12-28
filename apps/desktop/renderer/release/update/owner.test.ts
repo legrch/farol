@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
-import type { RendererFacade } from "../../../../../src/ui/renderer/contract";
-import { initial } from "../../snapshot";
+import type { RendererFacade } from "../../contract/facade";
+import { initial } from "../../window/snapshot";
 import { attachUpdatesOwner, projectUpdates } from "./owner";
 
 it("withdraws the offer while a command's outcome is unknown", () => {

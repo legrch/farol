@@ -3,18 +3,14 @@ import {
   ProductConfigurationResultSchema,
   type ProductConfigurationCommand,
 } from "../../../../../src/pkg/product-settings/contract";
-import {
-  commandAllowed,
-  refusalAnswered,
-} from "../../../../../src/ui/renderer/command-eligibility";
+import { commandAllowed } from "../../command/allowed";
+import { refusalAnswered } from "../../computer/check/attempt";
 import { isConnectorVerifyKey } from "../../computer/connection/verifying";
 import type { Consequence } from "../../kit/change";
-import type {
-  Destination,
-  Intent,
-  PreloadApi,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
+import type { Destination } from "../../contract/destination";
+import type { Intent } from "../../contract/intent";
+import type { PreloadApi } from "../../contract/preload";
+import type { WindowSnapshot } from "../../contract/snapshot";
 
 /*
  * The window's observation of ChatGPT sign-in. Two timers live here: the

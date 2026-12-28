@@ -1,5 +1,5 @@
 import type { ProductConfigurationCommand } from "../../../../../src/pkg/product-settings/contract";
-import { onboardingFacts } from "../../../../../src/ui/onboarding";
+import { onboardingFacts } from "../../../ipc/computer/onboarding";
 import { beginChange, type FolderChange, type FolderPort } from "./change";
 import { connected, hold, noteStopped, stillOwed } from "./flow";
 import { commandsReady } from "./model";

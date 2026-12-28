@@ -1,0 +1,54 @@
+// One thing the owner asked for, and what became of it.
+import type { ConnectorSetupReceipt } from "../../../../src/pkg/product-settings/connector-setup-receipt";
+import type { ProductConfigurationEvidence } from "../../../../src/pkg/product-settings/contract";
+
+export type Intent = Readonly<{
+  id: string;
+  state: "pending" | "applied" | "refused" | "unknown";
+  code: string | null;
+  /** Current dispatcher promise only; not a settlement or authority receipt. */
+  inFlight?: true;
+  /** What the owner stopped or dismissed themselves: no failure. */
+  cancelled?: true;
+  /** A later read showed what an unconfirmed settings write left. */
+  savedValueRead?: true;
+  /** UI access observation; the original transport outcome is preserved. */
+  workspaceReadback?: Readonly<{
+    requestId: number;
+    originalCode: string | null;
+  }>;
+  /** What a support export saved, whatever became of the settings since. */
+  supportFile?: Readonly<{
+    fileName: string;
+    bytes: number;
+    withoutCore?: true;
+  }>;
+  /** Original command progress, independent of ambient snapshot ordering. */
+  connectorSetup?: ConnectorSetupReceipt;
+  /** This explicit check's result, never a current-document or account grant. */
+  chatGptReadiness?: Extract<
+    ProductConfigurationEvidence,
+    { kind: "chatgpt.readiness" }
+  >;
+  /** A Full check's result is retained until the window acknowledges it. */
+  deepTestRetained?: true;
+  /** The earlier ChatGPT task whose unread result was just read. */
+  retainedTask?: string;
+  /** What an explicit Ping did at each best-effort step; never a grant. */
+  connectionCheck?: Readonly<{
+    steps: NonNullable<
+      Extract<
+        ProductConfigurationEvidence,
+        { kind: "connector.connection-check" }
+      >["steps"]
+    >;
+  }>;
+  connectorAttempt?: Readonly<{
+    method: "computer.connector.open";
+    requestId: string;
+    operationId: string;
+    outcome: "known" | "unknown";
+  }>;
+  /** When a start refused for the number made lately is admitted again. */
+  retryAtMillis?: string;
+}>;

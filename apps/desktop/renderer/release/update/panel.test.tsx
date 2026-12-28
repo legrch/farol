@@ -2,7 +2,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import type { InstalledUpdateView } from "../../../../../src/modules/release/contract/installed";
-import { initial } from "../../snapshot";
+import { initial } from "../../window/snapshot";
 import { projectUpdates } from "./owner";
 import { UpdatesWindow } from "./panel";
 

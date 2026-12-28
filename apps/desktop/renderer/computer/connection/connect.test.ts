@@ -1,10 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ProductConfigurationCommand } from "../../../../../src/pkg/product-settings/contract";
-import { STOP_INTENT } from "../../../../../src/ui/renderer/command-eligibility";
-import type {
-  Intent,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
+import { STOP_INTENT } from "../../command/stop";
+import type { Intent } from "../../contract/intent";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import { connectMac } from "./connect";
 
 const destination = { area: "setup", setupStep: "connection" };

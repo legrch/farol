@@ -1,4 +1,4 @@
-import type { ConnectionStatusView } from "../renderer/status";
+import type { ConnectionStatusView } from "../ipc/computer/status";
 import type { ConnectionStatusCapture } from "../connector/capture";
 import { connectorRuntimeUncertain } from "../../../src/pkg/product-settings/uncertainty";
 import { currentConnectorAttachment } from "../connector/wait";

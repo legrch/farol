@@ -111,11 +111,11 @@ describe("source test scopes", () => {
     const real = "apps/desktop/host/paths.test.ts";
     const node = [
       "src/modules/chat/domain/turn.test.ts",
-      "src/ui/agent.test.ts",
+      "src/pkg/agent.test.ts",
       "apps/desktop/bridge/wire.test.tsx",
     ];
     const dom = [
-      "src/ui/renderer/view.test.tsx",
+      "apps/desktop/renderer/view.test.tsx",
       "apps/desktop/renderer/status.test.ts",
     ];
     const accepts = (config, file) =>
@@ -163,7 +163,10 @@ describe("source test scopes", () => {
         expect(accepts(mainVitestConfig, file)).toBe(false);
         expect(accepts(rendererVitestConfig, file)).toBe(true);
       }
-      for (const file of ["src/pkg/sse/stream.ts", "src/ui/renderer/view.tsx"])
+      for (const file of [
+        "src/pkg/sse/stream.ts",
+        "apps/desktop/renderer/view.tsx",
+      ])
         for (const config of [mainVitestConfig, rendererVitestConfig])
           expect(accepts(config, file)).toBe(false);
     });
@@ -179,7 +182,7 @@ describe("source test scopes", () => {
     it("excludes co-located tests from coverage subjects", () => {
       for (const [config, file] of [
         [mainVitestConfig, "src/modules/chat/domain/turn.test.ts"],
-        [rendererVitestConfig, "src/ui/renderer/view.test.tsx"],
+        [rendererVitestConfig, "apps/desktop/renderer/view.test.tsx"],
       ])
         expect(
           config.test.coverage.exclude.some((pattern) =>

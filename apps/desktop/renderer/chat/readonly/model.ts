@@ -1,9 +1,7 @@
 // What may be done with the preview of one file, without drawing.
-import { folderAccessChecked } from "../../../../../src/ui/access";
-import type {
-  Intent,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
+import { folderAccessChecked } from "../../../ipc/computer/access";
+import type { Intent } from "../../contract/intent";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import { settings } from "../conversation/model";
 
 export const preparePrefix = "chat-readonly:prepare:";

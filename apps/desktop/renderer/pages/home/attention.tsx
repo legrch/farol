@@ -1,5 +1,5 @@
 // What needs its owner besides the card above.
-import type { RendererFacade } from "../../../../../src/ui/renderer/contract";
+import type { RendererFacade } from "../../contract/facade";
 import { taskDestination, type Attention } from "./rows";
 
 export function NeedsAttention({

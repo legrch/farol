@@ -1,4 +1,4 @@
-import type { WindowSnapshot } from "../../../../../src/ui/renderer/contract";
+import type { WindowSnapshot } from "../../contract/snapshot";
 
 type DownloadView = Extract<WindowSnapshot["update"], { phase: "downloading" }>;
 

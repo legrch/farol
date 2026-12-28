@@ -1,14 +1,14 @@
 // The rows of Home under its card: what needs attention and what happened
 // last, without drawing.
-import type {
-  ActivityEntry,
-  Intent,
-  RendererFacade,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
-import { refusalAnswered } from "../../../../../src/ui/renderer/command-eligibility";
-import { connectorRefusal } from "../../../../../src/ui/remedy";
-import { actionNames, stepOf, unresolvedActions } from "../../actions";
+import type { ActivityEntry } from "../../computer/activity/entry";
+import type { Intent } from "../../contract/intent";
+import type { RendererFacade } from "../../contract/facade";
+import type { WindowSnapshot } from "../../contract/snapshot";
+import { refusalAnswered } from "../../computer/check/attempt";
+import { connectorRefusal } from "../../computer/connection/refusals";
+import { actionNames } from "../../command/names";
+import { stepOf } from "../../checkpoint/control";
+import { unresolvedActions } from "../../command/unresolved";
 import {
   activityCategory,
   activityGroupResult,

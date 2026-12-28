@@ -1,15 +1,13 @@
-import { commandAllowed } from "../../src/ui/renderer/command-eligibility";
+import { commandAllowed } from "../../apps/desktop/renderer/command/allowed";
 import {
   actionFeedback,
   changeRefusal,
-} from "../../apps/desktop/renderer/intents";
+} from "../../apps/desktop/renderer/command/words";
 import { describe, expect, it, vi } from "vitest";
 import { act } from "react";
-import type {
-  Intent,
-  RendererFacade,
-  WindowSnapshot,
-} from "../../src/ui/renderer/contract";
+import type { Intent } from "../../apps/desktop/renderer/contract/intent";
+import type { RendererFacade } from "../../apps/desktop/renderer/contract/facade";
+import type { WindowSnapshot } from "../../apps/desktop/renderer/contract/snapshot";
 import type { ProductSettings } from "../../src/pkg/product-settings/contract";
 import { setupStepCheck } from "../../apps/desktop/renderer/pages/setup/gate";
 import type { SetupCheckpoint } from "../../apps/desktop/renderer/checkpoint/model";

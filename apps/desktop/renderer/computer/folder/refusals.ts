@@ -1,4 +1,4 @@
-import type { Intent } from "../../../../../src/ui/renderer/contract";
+import type { Intent } from "../../contract/intent";
 import { NOT_CHANGED, STOP_UNFINISHED } from "../settings/refusals";
 
 // What Go still refuses a change of the folders for, and what ends it.

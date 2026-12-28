@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { folderWindow } from "../../../../../tests/fixtures/folders";
 import { STOPPED_BY_OWNER } from "../connection/cancel";
-import { STOP_INTENT } from "../../../../../src/ui/renderer/command-eligibility";
+import { STOP_INTENT } from "../../command/stop";
 import { beginChange } from "./change";
 
 const start = { kind: "connector.start", resume: true } as const;

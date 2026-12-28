@@ -1,8 +1,6 @@
 // Which reply proves a check, and what its intent then says of it.
-import type {
-  Intent,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
+import type { Intent } from "../../contract/intent";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import type { Change } from "../../kit/change";
 import { unknown } from "../../kit/intent";
 import type { Begin, Command } from "../../kit/steps";

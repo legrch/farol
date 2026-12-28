@@ -9,7 +9,7 @@ import {
   OperationsStore,
   type OperationsLink,
 } from "../../apps/desktop/operations/store.ts";
-import type { WindowSnapshot } from "../../src/ui/renderer/contract.ts";
+import type { WindowSnapshot } from "../../apps/desktop/renderer/contract/snapshot.ts";
 import { journalReader } from "../../apps/desktop/renderer/computer/activity/list.ts";
 
 // The desktop's store and the window's reader against the real Go log, its

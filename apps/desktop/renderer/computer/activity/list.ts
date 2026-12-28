@@ -2,10 +2,8 @@ import {
   OperationsSnapshotSchema,
   rebuiltRows,
 } from "../../../ipc/operations/snapshot";
-import type {
-  ActivityEntry,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
+import type { ActivityEntry } from "./entry";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import { operationsPatch, operationsReadFailure } from "./rows";
 
 const MOST_ENTRIES = 20000;

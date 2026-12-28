@@ -8,7 +8,7 @@ import {
   setupPages,
   sheets,
 } from "../../apps/desktop/renderer/navigation/destinations";
-import type { Destination } from "../../src/ui/renderer/contract";
+import type { Destination } from "../../apps/desktop/renderer/contract/destination";
 import { mount, readySettings } from "./setup-fixture";
 import { settings, task } from "./fixture";
 

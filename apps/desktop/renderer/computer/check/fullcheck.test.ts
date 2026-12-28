@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { chatGptPreSubmitRemedy } from "../../../../../src/ui/remedy";
-import type { Intent } from "../../../../../src/ui/renderer/contract";
+import { chatGptPreSubmitRemedy } from "./remedy";
+import type { Intent } from "../../contract/intent";
 import { clearOffered, fullCheckNotSent, fullCheckSaid } from "./fullcheck";
 
 describe("fullCheckNotSent", () => {

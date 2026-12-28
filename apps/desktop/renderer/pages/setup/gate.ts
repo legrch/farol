@@ -6,16 +6,15 @@ import type {
   SetupCheckResult,
   StepCheck,
 } from "../../checkpoint/model";
-import { attachmentStep, provenByCheck } from "../../computer/check/step";
+import { provenByCheck } from "../../computer/check/kinds";
+import { attachmentStep } from "../../computer/check/step";
 import {
   connectionStep,
   provenByConnection,
 } from "../../computer/connection/step";
 import { foldersStep, provenByFolders } from "../../computer/folder/step";
-import type {
-  Intent,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
+import type { Intent } from "../../contract/intent";
+import type { WindowSnapshot } from "../../contract/snapshot";
 
 const checks: Readonly<Record<SetupCheckpoint, StepCheck>> = {
   signin: signInStep,

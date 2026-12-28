@@ -26,9 +26,9 @@ import {
 import { ConnectorHostBridge } from "../bridge/connector-host";
 import { ConnectionBridge } from "../bridge/connection";
 import { createConnectorCommands } from "../connector/command";
-import { commandAllowed } from "../../../src/ui/renderer/command-eligibility";
-import type { WindowSnapshot } from "../../../src/ui/renderer/contract";
-import { initial } from "../renderer/snapshot";
+import { commandAllowed } from "../renderer/command/allowed";
+import type { WindowSnapshot } from "../renderer/contract/snapshot";
+import { initial } from "../renderer/window/snapshot";
 import { profileParent } from "../../../tests/support/settings";
 
 // These scripted ports cover command routing only. They do not qualify native

@@ -1,7 +1,7 @@
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { ProductConfigurationCommand } from "../../src/pkg/product-settings/contract";
-import { commandAllowed } from "../../src/ui/renderer/command-eligibility";
+import { commandAllowed } from "../../apps/desktop/renderer/command/allowed";
 import { deferred } from "./fixture";
 import { change, mount, readySettings } from "./setup-fixture";
 

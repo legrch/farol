@@ -1,6 +1,6 @@
 import type { z } from "zod";
 import type { ClientEventSchema } from "../../../../../src/modules/chat/contract/events";
-import type { ActivityEntry } from "../../../../../src/ui/renderer/contract";
+import type { ActivityEntry } from "./entry";
 import { displayCode } from "../../kit/intent";
 
 type ClientEvent = z.infer<typeof ClientEventSchema>;

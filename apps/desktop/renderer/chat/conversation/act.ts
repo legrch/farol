@@ -1,6 +1,6 @@
 // One command about the current turn, sent once.
 import type { ReadConversationView } from "../../../../../src/pkg/product-settings/conversation";
-import type { RendererFacade } from "../../../../../src/ui/renderer/contract";
+import type { RendererFacade } from "../../contract/facade";
 import { fenced, sameWindow, type Outcome } from "./model";
 
 export type Turn = Readonly<{

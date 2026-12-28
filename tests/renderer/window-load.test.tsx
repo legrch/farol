@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { OperationsStore } from "../../apps/desktop/operations/store";
 import { fakeOperationsLog } from "../support/operations-log";
 import { Shell } from "../../apps/desktop/renderer/shell/shell";
-import { Services } from "../../src/ui/renderer/services";
+import { Services } from "../../apps/desktop/renderer/shell/services";
 import { WindowController } from "../../apps/desktop/renderer/window/controller";
 import { activityGroups } from "../../apps/desktop/renderer/computer/activity/model";
 import type { OperationEntry } from "../../apps/desktop/ipc/operations/row";

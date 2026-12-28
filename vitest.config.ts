@@ -50,11 +50,7 @@ export default defineConfig({
       "src/**/*.test.{ts,tsx}",
       "apps/desktop/**/*.test.{ts,tsx}",
     ],
-    exclude: [
-      "tests/renderer/**",
-      "src/ui/renderer/**",
-      "apps/desktop/renderer/**",
-    ],
+    exclude: ["tests/renderer/**", "apps/desktop/renderer/**"],
     sequence: { concurrent: false },
     // Bound file-level native helper/compiler fan-out on a shared Mac. Keep
     // product deadlines and coverage gates unchanged; each fixture owns its IO.

@@ -1,10 +1,8 @@
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
-import type {
-  Destination,
-  RendererFacade,
-} from "../../../../../src/ui/renderer/contract";
+import type { Destination } from "../../contract/destination";
+import type { RendererFacade } from "../../contract/facade";
 import { useRecheck } from "./recheck";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });

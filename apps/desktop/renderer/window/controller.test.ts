@@ -1,13 +1,11 @@
 import { readySettings } from "../../../../tests/renderer/setup-fixture";
 import { computerSetup } from "../computer/connection/ready";
-import { workspaceReadbackBinding } from "../../../../src/ui/workspace";
+import { workspaceReadbackBinding } from "../computer/folder/access";
 import { describe, it, expect, onTestFinished, vi } from "vitest";
-import { canSetInstallOnQuitPreference } from "../snapshot";
+import { canSetInstallOnQuitPreference } from "../release/update/eligible";
 import { WindowController } from "./controller";
-import type {
-  Intent,
-  WindowSnapshot,
-} from "../../../../src/ui/renderer/contract";
+import type { Intent } from "../contract/intent";
+import type { WindowSnapshot } from "../contract/snapshot";
 import {
   bootstrap,
   deferred,
@@ -16,9 +14,9 @@ import {
   task,
   signInReply,
 } from "../../../../tests/renderer/fixture";
-import { signInPresentation } from "../../../../src/ui/renderer/sign-in-presentation";
+import { signInPresentation } from "../chat/session/presentation";
 import { setupChecklist } from "../pages/setup/checklist";
-import { commandAllowed } from "../../../../src/ui/renderer/command-eligibility";
+import { commandAllowed } from "../command/allowed";
 import { ProductConfigurationCommandSchema } from "../../../../src/pkg/product-settings/contract";
 import type { ConnectorSetupReceipt } from "../../../../src/pkg/product-settings/connector-setup-receipt";
 

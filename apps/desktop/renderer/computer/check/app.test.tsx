@@ -1,7 +1,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
-import type { Actions } from "../../page";
+import type { Actions } from "../../command/actions";
 import { AppSection } from "./app";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });

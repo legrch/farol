@@ -1,13 +1,12 @@
 import type { SetupCheckpoint } from "../../checkpoint/model";
 import { computerSetup } from "../../computer/connection/ready";
-import { setupCompletionChecks } from "../../../../../src/ui/setup-completion";
+import { setupCompletionChecks } from "../../checkpoint/completion";
 import { setupStepCheck, stepInputsChanged } from "./gate";
-import { signInPresentation } from "../../../../../src/ui/renderer/sign-in-presentation";
-import { setupSections, type SetupChecklistEntry } from "./sections";
-import type {
-  Intent,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
+import { signInPresentation } from "../../chat/session/presentation";
+import { setupSections } from "../../checkpoint/sections";
+import { type SetupChecklistEntry } from "./sections";
+import type { Intent } from "../../contract/intent";
+import type { WindowSnapshot } from "../../contract/snapshot";
 
 /** Saved completion and current health are distinct; gates stay current-only. */
 export function setupChecklist(

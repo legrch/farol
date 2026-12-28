@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { WindowSnapshot } from "../../../../../src/ui/renderer/contract";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import { readySettings } from "../../../../../tests/renderer/setup-fixture";
 import { canPrepareTest, checkPage, selectedAppName } from "./model";
 

@@ -1,6 +1,7 @@
 import type { Ref } from "react";
-import { Command, type Actions } from "../../page";
-import { SetupWalkthrough } from "../../walkthrough";
+import { Command } from "../../command/button";
+import { type Actions } from "../../command/actions";
+import { SetupWalkthrough } from "../../checkpoint/walkthrough";
 import type { CheckPage } from "./model";
 
 /** The app's section: how to add it, and what to type into ChatGPT. */

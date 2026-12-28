@@ -1,6 +1,6 @@
 // The metadata of the selected file. Nothing of its content is shown.
 import type { ReactNode } from "react";
-import type { WindowSnapshot } from "../../../../../src/ui/renderer/contract";
+import type { WindowSnapshot } from "../../contract/snapshot";
 
 export type Preview = Extract<
   NonNullable<WindowSnapshot["evidence"]>["value"],

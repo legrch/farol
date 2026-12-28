@@ -2,7 +2,7 @@ import type { Dialog } from "electron";
 import type { DesktopAdmission } from "./admission";
 import type { DesktopEnvironment } from "./settings";
 import type { PrimaryStartup } from "./single";
-import { limitEndTime } from "../../../src/ui/update-block-message";
+import { limitEndTime } from "../ipc/release/limit";
 import { StartAbandoned } from "../bridge/abandon";
 import { BridgeError } from "../bridge/client";
 

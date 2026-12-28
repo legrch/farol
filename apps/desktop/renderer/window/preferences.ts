@@ -4,11 +4,9 @@ import {
   parseNavigationShortcuts,
   type NavigationShortcuts,
 } from "../../../../src/pkg/ipc/shortcuts";
-import type {
-  Appearance,
-  Intent,
-  PreloadApi,
-} from "../../../../src/ui/renderer/contract";
+import type { Appearance } from "../contract/snapshot";
+import type { Intent } from "../contract/intent";
+import type { PreloadApi } from "../contract/preload";
 import type { Change } from "../kit/change";
 import { refused } from "../kit/intent";
 

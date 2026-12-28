@@ -4,11 +4,9 @@ import type {
   ProductConfigurationCommand,
   ProductConfigurationEvidence,
 } from "../../../../src/pkg/product-settings/contract";
-import type { ConfigurationOutcome } from "../../../../src/ui/outcome";
-import type {
-  Intent,
-  WindowSnapshot,
-} from "../../../../src/ui/renderer/contract";
+import type { ConfigurationOutcome } from "../command/outcome";
+import type { Intent } from "../contract/intent";
+import type { WindowSnapshot } from "../contract/snapshot";
 import type { Change } from "./change";
 
 export type Command<Kind extends ProductConfigurationCommand["kind"]> = Extract<

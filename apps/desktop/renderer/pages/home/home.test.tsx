@@ -1,21 +1,19 @@
 import { StrictMode, act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Services } from "../../../../../src/ui/renderer/services";
+import { Services } from "../../shell/services";
 import { Setup } from "../setup/setup";
 import { Shell } from "../../shell/shell";
 import { WindowController } from "../../window/controller";
-import type {
-  ActivityEntry,
-  Intent,
-  RendererFacade,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
+import type { ActivityEntry } from "../../computer/activity/entry";
+import type { Intent } from "../../contract/intent";
+import type { RendererFacade } from "../../contract/facade";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import type {
   ProductConfigurationCommand,
   ProductSettings,
 } from "../../../../../src/pkg/product-settings/contract";
-import { unavailableConnectionStatus } from "../../status";
+import { unavailableConnectionStatus } from "../../../ipc/computer/status";
 import {
   bootstrap,
   fixture,

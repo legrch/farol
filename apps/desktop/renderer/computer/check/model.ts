@@ -13,15 +13,14 @@ import {
 } from "../../../../../src/pkg/product-settings/contract";
 import { separateAppVerificationScopeCurrent } from "../../../../../src/pkg/product-settings/verification";
 import { pendingStarts } from "../connection/cancel";
-import type {
-  Intent,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
+import type { Intent } from "../../contract/intent";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import { signInStep } from "../../chat/session/step";
 import { stepNames, type SetupCheckResult } from "../../checkpoint/model";
 import { unknownOwner } from "../../checkpoint/unknown";
-import { actionFeedback, intention } from "../../intents";
-import type { Actions } from "../../page";
+import { actionFeedback } from "../../command/words";
+import { intention } from "../../command/intents";
+import type { Actions } from "../../command/actions";
 import { computerSetup } from "../connection/ready";
 import { connectionStep } from "../connection/step";
 import { foldersStep } from "../folder/step";

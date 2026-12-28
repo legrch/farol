@@ -10,7 +10,7 @@ import {
 import { Home } from "./home";
 import { WindowController } from "../../window/controller";
 import { fixture } from "../../../../../tests/renderer/fixture";
-import type { ActivityEntry } from "../../../../../src/ui/renderer/contract";
+import type { ActivityEntry } from "../../computer/activity/entry";
 
 // DOM + scripted evidence only; no live connection, account or filesystem.
 (

@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import type { ChatHistoryContext } from "../../../../src/pkg/ipc/history";
-import { initial } from "../snapshot";
+import { initial } from "./snapshot";
 import { createSession } from "./session";
 import { createStore } from "./store";
 

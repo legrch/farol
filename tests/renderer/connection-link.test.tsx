@@ -5,7 +5,7 @@ import cases from "../fixtures/connection-link-cases.json";
 import type { ConnectionSeen } from "../../apps/desktop/bridge/connection";
 import { connectionRuntime } from "../../apps/desktop/connector/projection";
 import { connectionPresentation } from "../../apps/desktop/renderer/computer/connection/model";
-import { unavailableConnectionStatus } from "../../apps/desktop/renderer/status";
+import { unavailableConnectionStatus } from "../../apps/desktop/ipc/computer/status";
 import { computerSetup } from "../../apps/desktop/renderer/computer/connection/ready";
 import { Home } from "../../apps/desktop/renderer/pages/home/home";
 import { setupStepCheck } from "../../apps/desktop/renderer/pages/setup/gate";

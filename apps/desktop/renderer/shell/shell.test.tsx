@@ -4,8 +4,8 @@ import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import { isCompactShell } from "../../../../src/pkg/shell-layout/geometry";
 import { Shell } from "./shell";
-import type { WindowSnapshot } from "../../../../src/ui/renderer/contract";
-import { Services } from "../../../../src/ui/renderer/services";
+import type { WindowSnapshot } from "../contract/snapshot";
+import { Services } from "./services";
 import {
   automaticUpdateEnabled,
   confirmedRestartAllowed,

@@ -1,5 +1,5 @@
 // When the connection and the ChatGPT app were last checked, as they are said.
-import type { WindowSnapshot } from "../../../../../src/ui/renderer/contract";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import { connectorWorkspaceSelection } from "../../../../../src/pkg/product-settings/choice";
 import { selectedConnectorApp } from "../../../../../src/pkg/product-settings/connector-app-selection";
 

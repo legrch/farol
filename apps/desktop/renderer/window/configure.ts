@@ -5,22 +5,18 @@ import {
   ProductConfigurationCommandSchema,
   type ProductConfigurationCommand,
 } from "../../../../src/pkg/product-settings/contract";
-import {
-  configurationEvidenceRevision,
-  type ConfigurationRequestOrder,
-} from "../../../../src/ui/order";
+import { configurationEvidenceRevision } from "../command/revision";
+import { type ConfigurationRequestOrder } from "./order";
 import {
   classifyConfigurationResponse,
   configurationEffectOutcome,
   type ConfigurationTransport,
-} from "../../../../src/ui/outcome";
-import { takesAway } from "../../../../src/ui/renderer/command-eligibility";
-import type {
-  Intent,
-  PreloadApi,
-  RendererFacade,
-  WindowSnapshot,
-} from "../../../../src/ui/renderer/contract";
+} from "../command/outcome";
+import { takesAway } from "../computer/folder/withdraw";
+import type { Intent } from "../contract/intent";
+import type { PreloadApi } from "../contract/preload";
+import type { RendererFacade } from "../contract/facade";
+import type { WindowSnapshot } from "../contract/snapshot";
 import type { Change } from "../kit/change";
 import { outcomeUnknown, refused } from "../kit/intent";
 import type { Answer, Answered, Begin, Step, Steps } from "../kit/steps";

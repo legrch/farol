@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { earlierClientRowCause, stopRowCause } from "../../actions";
+import { earlierClientRowCause, stopRowCause } from "../connection/unresolved";
 import { engineDown } from "../../../../../src/pkg/ipc/runtime";
 import {
   operationSources,
@@ -15,11 +15,9 @@ import {
   pageSize,
   shownCount,
 } from "./model";
-import type {
-  ActivityEntry,
-  RendererFacade,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
+import type { ActivityEntry } from "./entry";
+import type { RendererFacade } from "../../contract/facade";
+import type { WindowSnapshot } from "../../contract/snapshot";
 
 const auditReason: Record<string, string> = {
   invalid_utf8: "Not valid text",

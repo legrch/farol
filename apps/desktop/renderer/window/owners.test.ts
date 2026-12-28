@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import type { PreloadApi } from "../../../../src/ui/renderer/contract";
+import type { PreloadApi } from "../contract/preload";
 import { createOwners } from "./owners";
 
 it("makes every owner without asking the host anything", () => {

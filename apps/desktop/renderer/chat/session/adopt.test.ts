@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { snapshot } from "../../../../../tests/renderer/adopt-fixture";
-import type { Destination } from "../../../../../src/ui/renderer/contract";
+import type { Destination } from "../../contract/destination";
 import type { ProductConfigurationCommand } from "../../../../../src/pkg/product-settings/contract";
 import {
   onSetupSignIn,

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { WindowSnapshot } from "../../../../src/ui/renderer/contract";
+import type { WindowSnapshot } from "../contract/snapshot";
 import { permitted, retained, type Receipts } from "./permitted";
 
 const snapshot = {

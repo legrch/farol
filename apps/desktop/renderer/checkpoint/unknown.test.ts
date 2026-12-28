@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import type { Intent } from "../../../../src/ui/renderer/contract";
+import type { Intent } from "../contract/intent";
 import { stepWindow } from "../../../../tests/renderer/setup-fixture";
 import { unknownOwner } from "./unknown";
 

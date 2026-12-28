@@ -1,12 +1,13 @@
 import {
   classifyConfigurationResponse,
   configurationEffectOutcome,
-} from "../../src/ui/outcome";
+} from "../../apps/desktop/renderer/command/outcome";
 import { ConnectorProcessBridge } from "../../apps/desktop/bridge/process";
 import type {
   ComputerConnectorOpened,
   ComputerConnectorProcessResult,
   Outcome,
+  ComputerReadRequest,
 } from "../../apps/desktop/bridge/wire";
 import { createHash } from "node:crypto";
 import {
@@ -14,16 +15,18 @@ import {
   ProductConfigurationCommandSchema,
   ProductConfigurationEvidenceSchema,
   type ProductConfigurationSnapshot,
+  type ProductConfigurationCommand,
 } from "../../src/pkg/product-settings/contract";
-import type { ComputerReadRequest } from "../../apps/desktop/bridge/wire";
 import {
   unknownWorkspace,
   type OperationWorkspaceLabels,
 } from "../../apps/desktop/operations/target";
 import { afterEach, expect, it, vi } from "vitest";
 import { recordableOperationCodes } from "../../apps/desktop/ipc/operations/codes";
-import { createTotalOperationsRecorder } from "../../apps/desktop/operations/recorder";
-import { type OperationMetadata } from "../../apps/desktop/operations/recorder";
+import {
+  createTotalOperationsRecorder,
+  type OperationMetadata,
+} from "../../apps/desktop/operations/recorder";
 import { OperationsStore } from "../../apps/desktop/operations/store";
 import {
   BridgeError,
@@ -43,7 +46,6 @@ import {
   configurationOperation,
   configurationResultTarget,
 } from "../../apps/desktop/operations/configuration";
-import type { ProductConfigurationCommand } from "../../src/pkg/product-settings/contract";
 import { recordedUpdaterPorts } from "../../apps/desktop/operations/updater";
 const identity = (id: string) =>
   createHash("sha256").update(id, "utf8").digest("hex");

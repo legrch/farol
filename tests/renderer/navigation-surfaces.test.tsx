@@ -6,11 +6,11 @@ import {
   homeViews,
   navigationAreas,
   sheets,
+  type Sheet,
 } from "../../apps/desktop/renderer/navigation/destinations";
-import type { Sheet } from "../../apps/desktop/renderer/navigation/destinations";
-import { unresolvedActions } from "../../apps/desktop/renderer/actions";
-import { setupSections } from "../../apps/desktop/renderer/pages/setup/sections";
-import type { Destination } from "../../src/ui/renderer/contract";
+import { unresolvedActions } from "../../apps/desktop/renderer/command/unresolved";
+import { setupSections } from "../../apps/desktop/renderer/checkpoint/sections";
+import type { Destination } from "../../apps/desktop/renderer/contract/destination";
 import { deferred } from "./fixture";
 import { mount, readySettings, workspaceId } from "./setup-fixture";
 

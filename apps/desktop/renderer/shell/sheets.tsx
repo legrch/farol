@@ -1,5 +1,4 @@
-import { useRef } from "react";
-import type { RefObject } from "react";
+import { useRef, type RefObject } from "react";
 import { Activity } from "../computer/activity/activity";
 import type { ActivityFilter } from "../computer/activity/model";
 import { DeepTestPrompt } from "../computer/check/deep";
@@ -8,17 +7,15 @@ import { FullCheckMenu } from "../computer/check/menu";
 import { RetiredReplies } from "../chat/archive/retired";
 import { SavedAnswers } from "../chat/history/saved";
 import { PanelBoundary } from "../kit/boundary";
-import { Overlay } from "../overlay";
+import { Overlay } from "../kit/overlay";
 import { Update } from "../release/update/sheet";
 import { FarolWork } from "../task/work/work";
-import { UnresolvedSheet } from "../unresolved";
-import type {
-  RendererFacade,
-  WindowSnapshot,
-} from "../../../../src/ui/renderer/contract";
+import { UnresolvedSheet } from "../command/sheet";
+import type { RendererFacade } from "../contract/facade";
+import type { WindowSnapshot } from "../contract/snapshot";
 import { ChatDirect } from "../chat/direct/direct";
 import { ChatReadonly } from "../chat/readonly/page";
-import { TaskEditor } from "../../../../src/ui/renderer/task";
+import { TaskEditor } from "../task/work/task";
 import { Search } from "./search";
 
 type SheetsProps = Readonly<{

@@ -1,7 +1,7 @@
 // The app session that the window's reads are asked of, and the two revisions
 // that fence them: one of the window's current state, one of the chat history.
 import type { ChatHistoryContext } from "../../../../src/pkg/ipc/history";
-import type { WindowSnapshot } from "../../../../src/ui/renderer/contract";
+import type { WindowSnapshot } from "../contract/snapshot";
 import type { SignIn } from "../chat/session/observation";
 import type { Change } from "../kit/change";
 import type { ReadSession } from "../kit/session";

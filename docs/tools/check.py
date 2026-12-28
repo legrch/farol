@@ -125,7 +125,7 @@ def selected_files(root):
     return files
 
 
-GUIDE_POLICY = "apps/desktop/renderer/navigation-guide-policy.json"
+GUIDE_POLICY = "docs/tools/navigation-guide-policy.json"
 
 
 def user_guide_ui_errors(root, names):

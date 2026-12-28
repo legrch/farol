@@ -1,6 +1,6 @@
 // The Full check the owner asked for: what runs it, delivers its retained
 // result and marks it unconfirmed.
-import type { RendererFacade } from "../../../../../src/ui/renderer/contract";
+import type { RendererFacade } from "../../contract/facade";
 
 export type SendPort = Readonly<{
   /** Held from the click until the run settles: one runs at a time. */

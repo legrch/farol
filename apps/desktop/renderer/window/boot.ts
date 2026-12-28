@@ -5,15 +5,13 @@ import { ProductTasksStateSchema } from "../../../../src/modules/chat/contract/p
 import { engineDown } from "../../../../src/pkg/ipc/runtime";
 import { WindowStateSchema } from "../../../../src/pkg/ipc/shell";
 import { TaskSurfaceStatusSchema } from "../../../../src/pkg/ipc/surface";
-import type { ConfigurationRequestOrder } from "../../../../src/ui/order";
+import type { ConfigurationRequestOrder } from "./order";
 import type {
   ConnectionStatusClock,
   ConnectionStatusRead,
-} from "../../../../src/ui/renderer/connection/clock";
-import type {
-  PreloadApi,
-  WindowSnapshot,
-} from "../../../../src/ui/renderer/contract";
+} from "../computer/connection/clock";
+import type { PreloadApi } from "../contract/preload";
+import type { WindowSnapshot } from "../contract/snapshot";
 import type { SignIn } from "../chat/session/observation";
 import { watchLog } from "../computer/activity/watch";
 import type { Change } from "../kit/change";
@@ -24,7 +22,7 @@ import type { Layout } from "../navigation/layout";
 import type { Visits } from "../navigation/visits";
 import type { UpdateView } from "../release/update/adopt";
 import type { UpdateIntents } from "../release/update/intents";
-import { BootstrapProjectionSchema } from "../snapshot";
+import { BootstrapProjectionSchema } from "./snapshot";
 import type { Readback } from "./readback";
 import type { Session } from "./session";
 

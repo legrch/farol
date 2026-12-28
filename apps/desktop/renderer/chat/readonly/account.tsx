@@ -1,5 +1,5 @@
 // The account of one preview: checked, confirmed, then the one Send.
-import type { Intent } from "../../../../../src/ui/renderer/contract";
+import type { Intent } from "../../contract/intent";
 import { sendableAgain } from "./model";
 import type { Preview } from "./preview";
 import { busySentence } from "./words";

@@ -1,10 +1,8 @@
 // What the host asks of the window: a section, a step of the history, a sheet or
 // a fresh read. Each event counts once, and none older than the last does.
 import { ShellActionSchema } from "../../../../src/pkg/ipc/shell";
-import type {
-  PreloadApi,
-  WindowSnapshot,
-} from "../../../../src/ui/renderer/contract";
+import type { PreloadApi } from "../contract/preload";
+import type { WindowSnapshot } from "../contract/snapshot";
 import type { Change } from "../kit/change";
 import type { SignIn } from "../chat/session/observation";
 import { sectionDestination, type SectionNavigationAction } from "./history";

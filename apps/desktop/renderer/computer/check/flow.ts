@@ -1,9 +1,7 @@
 // What outlives the check's page, per window: the separate tests already asked
 // for and the automatic reads of a saved confirmation.
-import type {
-  Destination,
-  RendererFacade,
-} from "../../../../../src/ui/renderer/contract";
+import type { Destination } from "../../contract/destination";
+import type { RendererFacade } from "../../contract/facade";
 
 const requestedSeparateTests = new WeakMap<RendererFacade, Set<string>>();
 const automaticAttachmentReads = new WeakMap<

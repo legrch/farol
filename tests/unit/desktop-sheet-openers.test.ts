@@ -9,20 +9,16 @@ import {
 // Every name an overlay() call of the renderer's own source passes: what a
 // control or an action can open.
 function opened(): Set<string> {
-  const names = ["src/ui/renderer", "apps/desktop/renderer"].flatMap(
-    (folder) => {
-      const root = path.resolve(import.meta.dirname, "../..", folder);
-      return readdirSync(root, { recursive: true, encoding: "utf8" })
-        .filter((file) => /(?<!\.test)\.tsx?$/u.test(file))
-        .flatMap((file) => [
-          ...readFileSync(path.join(root, file), "utf8").matchAll(
-            /\.overlay\(([^()]*)\)/gu,
-          ),
-        ])
-        .flatMap((call) => [...call[1]!.matchAll(/"([a-z-]+)"/gu)])
-        .map((name) => name[1]!);
-    },
-  );
+  const root = path.resolve(import.meta.dirname, "../../apps/desktop/renderer");
+  const names = readdirSync(root, { recursive: true, encoding: "utf8" })
+    .filter((file) => /(?<!\.test)\.tsx?$/u.test(file))
+    .flatMap((file) => [
+      ...readFileSync(path.join(root, file), "utf8").matchAll(
+        /\.overlay\(([^()]*)\)/gu,
+      ),
+    ])
+    .flatMap((call) => [...call[1]!.matchAll(/"([a-z-]+)"/gu)])
+    .map((name) => name[1]!);
   return new Set(names);
 }
 

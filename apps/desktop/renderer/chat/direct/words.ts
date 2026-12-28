@@ -1,5 +1,5 @@
 // What the owner reads of the account check and the first send.
-import type { Intent } from "../../../../../src/ui/renderer/contract";
+import type { Intent } from "../../contract/intent";
 import type { Outcome } from "../conversation/model";
 
 type Sent = Exclude<Outcome, { kind: "skipped" }>;

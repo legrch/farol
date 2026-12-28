@@ -1,5 +1,5 @@
 // Reads the saved confirmation of the earlier test. Nothing is sent to ChatGPT.
-import type { Intent } from "../../../../../src/ui/renderer/contract";
+import type { Intent } from "../../contract/intent";
 
 export type ConfirmPort = Readonly<{
   /** A test under way, and a read already under way, keep this one back. */

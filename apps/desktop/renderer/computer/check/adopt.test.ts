@@ -6,7 +6,7 @@ import {
   answeredResult,
   answer,
 } from "../../../../../tests/renderer/adopt-fixture";
-import type { Intent } from "../../../../../src/ui/renderer/contract";
+import type { Intent } from "../../contract/intent";
 import { deepTestUnconfirmedPatch, runDeepTest, testConnection } from "./adopt";
 
 const state = snapshot;

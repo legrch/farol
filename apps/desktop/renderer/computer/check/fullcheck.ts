@@ -1,5 +1,5 @@
-import { chatGptPreSubmitRemedy } from "../../../../../src/ui/remedy";
-import type { Intent } from "../../../../../src/ui/renderer/contract";
+import { chatGptPreSubmitRemedy } from "./remedy";
+import type { Intent } from "../../contract/intent";
 
 const connect = "Use Connect this Mac in Setup, then choose Full check again.";
 const reopen = "Quit and reopen Farol, then choose Full check again.";

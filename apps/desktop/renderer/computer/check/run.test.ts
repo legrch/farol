@@ -1,9 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ProductConfigurationCommand } from "../../../../../src/pkg/product-settings/contract";
-import type {
-  Intent,
-  WindowSnapshot,
-} from "../../../../../src/ui/renderer/contract";
+import type { Intent } from "../../contract/intent";
+import type { WindowSnapshot } from "../../contract/snapshot";
 import { runTest, type RunPort, type Separate } from "./run";
 
 const ordinary: Separate = { expected: null, binding: null, available: false };

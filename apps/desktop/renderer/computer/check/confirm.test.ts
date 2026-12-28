@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { Intent } from "../../../../../src/ui/renderer/contract";
+import type { Intent } from "../../contract/intent";
 import { readConfirmation } from "./confirm";
 
 function fixture(observed: Partial<Intent> | null) {
