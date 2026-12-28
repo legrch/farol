@@ -34,9 +34,7 @@ By owner decision of 2026-10-20 the desktop update path spawns the Go helpers an
 never falls back to Python: `startInstalledUpdateHelper` runs the qualified
 `farol-backend` from the build's private execution image (inventory row
 `release.update-go`), a build without the compiled Go core refuses
-an update with `UPDATE_HELPER_GO_CORE_REQUIRED` (such a build is updated by hand),
-and the maintainer's supervised controller uses the accepted target package's own
-declaration or refuses before the predecessor is asked to quit. The Python file
+an update with `UPDATE_HELPER_GO_CORE_REQUIRED` (such a build is updated by hand). The Python file
 `resources/native/update_helper.py` is no longer dispatched by the desktop, including
 slot-binding publication. It stays in the tree as the behavioural reference of the Go
 entries and in the package under the [bridge rule](../installed-update-helper.md#retiring-the-python-helper-bridge-rule):
