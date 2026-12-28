@@ -332,17 +332,18 @@ const bindFiles = modules;
 // ADR-0005: the composition areas and the serve root. The boot limits apply.
 // Boot's own names below are written from the engine's root.
 const containerFiles = new Set(
-  "authority chat computer connector recovery release serve settings storage task".split(
+  "authority chat computer connector recovery release serve settings slot storage task".split(
     " ",
   ),
 );
-// ADR-0005: the three wiring structs of serve keep exported names, because
-// tests and a fixture build them. Each is admitted as a struct in this one file;
-// every other open type is still refused.
+// ADR-0005: the wiring structs of serve keep exported names, because tests and a
+// fixture build them, and so do the connector and the parts of its slot. Each is
+// admitted as a struct in this one file; every other open type is still refused.
 const serveOwners = new Map([
-  ["boot/container/chat.go", "ChatIngress"],
-  ["boot/container/computer.go", "ComputerIngress"],
-  ["boot/container/task.go", "TaskProfile"],
+  ["boot/container/chat.go", ["ChatIngress"]],
+  ["boot/container/computer.go", ["ComputerIngress"]],
+  ["boot/container/slot.go", ["Connector", "ConnectorParts"]],
+  ["boot/container/task.go", ["TaskProfile"]],
 ]);
 const bootLineBudget = 400;
 // ADR-0007: who may call a module. rpc is a described method, cli a command of the
@@ -2054,7 +2055,7 @@ function bootReports(file, source, tokens, functions, dependencies, report) {
   if (inEngine(file).startsWith("boot/container/")) {
     const open = openTypes(tokens).filter(
       ({ name, at }) =>
-        serveOwners.get(inEngine(file)) !== name ||
+        !serveOwners.get(inEngine(file))?.includes(name) ||
         tokens[at + 1]?.value !== "struct",
     ).length;
     if (open) counts.set("container types other than unexported structs", open);

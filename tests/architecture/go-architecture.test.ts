@@ -2949,6 +2949,7 @@ describe("ADR-0002 migration rules", () => {
     "release",
     "serve",
     "settings",
+    "slot",
     "storage",
     "task",
   ];
@@ -3103,16 +3104,18 @@ func run(modes []string) {
         ({ file, amount }) => `${file}: ${amount}`,
       );
     const owners = {
-      chat: "ChatIngress",
-      computer: "ComputerIngress",
-      task: "TaskProfile",
+      chat: ["ChatIngress"],
+      computer: ["ComputerIngress"],
+      slot: ["Connector", "ConnectorParts"],
+      task: ["TaskProfile"],
     };
     expect(
       found(
         Object.fromEntries(
-          Object.entries(owners).map(([stem, name]) => [
+          Object.entries(owners).map(([stem, names]) => [
             `apps/engine/boot/container/${stem}.go`,
-            `package container\ntype ${name} struct{}\n`,
+            "package container\n" +
+              names.map((name) => `type ${name} struct{}\n`).join(""),
           ]),
         ),
       ),
@@ -3124,12 +3127,15 @@ func run(modes []string) {
           "package container\ntype NativeRuntime struct{}\n",
         "apps/engine/boot/container/serve.go":
           "package container\ntype (\n\tnativeRuntime struct{}\n\tNativeRuntime struct{}\n)\n",
+        "apps/engine/boot/container/slot.go":
+          "package container\ntype (\n\tConnector struct{}\n\tSlot struct{}\n)\n",
         "apps/engine/boot/container/task.go":
           "package container\ntype TaskProfile = taskProfile\n",
       }),
     ).toEqual([
       "apps/engine/boot/container/chat.go: 1",
       "apps/engine/boot/container/serve.go: 1",
+      "apps/engine/boot/container/slot.go: 1",
       "apps/engine/boot/container/task.go: 1",
     ]);
   });
