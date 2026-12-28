@@ -22,11 +22,11 @@ import (
 	resumesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/resume"
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
+	startsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	auditdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/audit"
 	connectiondesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connection"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
-	custodydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/custody"
 	folderdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/folder"
 	hostdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/host"
 	resumedesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/resume"
@@ -198,14 +198,14 @@ func (r *nativeRuntime) startConnection(area *authorityArea) {
 	r.folders, r.folderAdmissions = area.folders, area.folderAdmissions()
 	r.ingress.checkOwner.Holds(r.slot, systemclock.System{})
 	r.ingress.checkOwner.Judges(connectorsvc.CheckReadiness{
-		Records: settingssvc.Starts{Settings: area.settings}, Process: custodydesktop.Process{Tunnel: area.tunnel.State, Starts: area.starts},
+		Records: settingssvc.Starts{Settings: area.settings}, Process: startsvc.Process{Tunnel: area.tunnel.State, Starts: area.starts},
 		Claims: r.claims, Recovered: area.facts, BuildID: r.buildID,
 	})
 	reservation, slot := startdesktop.Reservation{Authority: area.authority}, resumedesktop.Slot{Owner: area.slot}
 	owner := area.starts.Service
 	resume := resumesvc.New(resumesvc.Dependencies{
 		Records: settingssvc.Resumes{Settings: area.settings, Now: time.Now}, Checks: settingssvc.Folders{Settings: area.settings},
-		Connector: resumedesktop.Connector{Owner: owner},
+		Connector: startsvc.Resumes{Owner: owner},
 		Folders:   resumedesktop.Folders{Authority: area.authority, Folders: area.folders, Desktop: area.facts, Slot: slot, Runtime: area.facts.Runtime},
 		Desktop:   area.facts, Authority: resumedesktop.Reservation{Owner: reservation}, Slot: slot,
 		Timers: systemclock.System{}, BuildID: r.buildID,

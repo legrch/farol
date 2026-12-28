@@ -1,23 +1,19 @@
-package custody
+package start
 
 import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	start "github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
 )
-
-// Starts is the owner of the connector's starts and stops.
-type Starts interface {
-	State(context.Context, start.StateQuery) (*start.StateResult, error)
-}
 
 // Process is the connector process as this process holds it: its tunnel and the
 // owner of its starts. No request says anything of it.
 type Process struct {
 	Tunnel func() client.TunnelState
-	Starts Starts
+	Starts interface {
+		State(context.Context, StateQuery) (*StateResult, error)
+	}
 	// Left proves that no client of an earlier core runs.
 	Left func(context.Context) error
 }
@@ -48,7 +44,7 @@ func (p Process) Unresolved(ctx context.Context) bool {
 	if p.Tunnel().Unresolved {
 		return true
 	}
-	state, err := p.Starts.State(ctx, start.StateQuery{})
+	state, err := p.Starts.State(ctx, StateQuery{})
 	return err != nil || state.Unresolved
 }
 

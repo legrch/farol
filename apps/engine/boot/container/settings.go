@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
+	startsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
 
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -20,7 +21,6 @@ import (
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/command/launch"
 	browsect "github.com/legrch/farol/apps/engine/modules/computer/contracts/browse"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
-	custodydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/custody"
 	folderdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/folder"
 	hostdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/host"
 	policydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/policy"
@@ -164,7 +164,7 @@ func (r *nativeRuntime) startCustody(area *settingsArea, directory string) error
 	r.claims = claims
 	r.custody = custodysvc.New(custodysvc.Dependencies{
 		Authority: &r.reserving, Records: settingssvc.Credentials{Settings: area.writer}, Keys: keys, Claims: claims,
-		Process: custodydesktop.Process{Tunnel: r.tunnelState, Starts: &r.starting,
+		Process: startsvc.Process{Tunnel: r.tunnelState, Starts: &r.starting,
 			Left: func(ctx context.Context) error { return r.client.Left(ctx) }},
 		Proofs: connectordesktop.Proofs{Connector: r.connector}, BuildID: r.buildID, Now: time.Now, Slot: r.slot,
 		NewID: func() string { id, _ := (taskid.Random{}).New(); return id }})

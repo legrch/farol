@@ -524,7 +524,8 @@ Where Go differs from what the desktop did, on purpose:
 a lost transport, the supervision that decides one and
 [every stop](#one-owner-of-every-stop). Its ports are in
 `app/ports/capability/start.go`; `app/services/settings` answers the record port
-as `Starts`. `desktop/start` answers the reservation port over `app/services/authority` and
+as `Starts`. `app/services/start` itself answers what the key's owner and the resume ask of
+it (`Process`, `Resumes`). `desktop/start` answers the reservation port over `app/services/authority` and
 the key port over `app/services/custody`, which the tunnel's configuration already
 asks.
 `desktop/connector` answers the session port over `app/services/session` with
@@ -1071,7 +1072,7 @@ update that was called off.
   withdrawal of a check as `Folders`, `infra/repos/folder` measures the root and `pkg/clock` is the timer.
   Its two holds are the start's reservation and slot: `desktop/start` answers the
   first over the authority's owner, `infra/admission` the second. Its connector is
-  `app/services/start`: `State` from memory, a `Start` under its own admissions,
+  `app/services/start`, which answers it as `Resumes`: `State` from memory, a `Start` under its own admissions,
   and `Drain`, the confirmed stop under the holds the resume has. It is refused
   where it asked nothing, without them or over an original stop, and records
   nothing of the runtime.

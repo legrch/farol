@@ -1,4 +1,4 @@
-package custody
+package start_test
 
 import (
 	"context"
@@ -32,8 +32,8 @@ func TestTheProcessIsWhatItsOwnersHold(t *testing.T) {
 		"no answer":            {starts: starts{err: errors.New("lost")}, unresolved: true},
 	} {
 		left := errors.New("a client was left")
-		process := Process{Tunnel: func() client.TunnelState { return held.tunnel }, Starts: held.starts, Left: func(context.Context) error { return left }}
-		if process.Absent(context.Background()) || (Process{Tunnel: process.Tunnel, Starts: held.starts}).Absent(context.Background()) {
+		process := start.Process{Tunnel: func() client.TunnelState { return held.tunnel }, Starts: held.starts, Left: func(context.Context) error { return left }}
+		if process.Absent(context.Background()) || (start.Process{Tunnel: process.Tunnel, Starts: held.starts}).Absent(context.Background()) {
 			t.Fatal(name, "says that no client was left")
 		}
 		left = nil
@@ -58,7 +58,7 @@ func TestAClientThatEndedServesNothing(t *testing.T) {
 		"a known end":       {client.TunnelState{Running: true, Exit: &client.TunnelExit{Exited: true}}, false, true},
 		"an end nobody saw": {client.TunnelState{Running: true, Exit: &client.TunnelExit{}}, false, true},
 	} {
-		process := Process{Tunnel: func() client.TunnelState { return held.tunnel }}
+		process := start.Process{Tunnel: func() client.TunnelState { return held.tunnel }}
 		if process.Serving(context.Background()) != held.serving || process.Running(context.Background()) != held.running {
 			t.Error(name)
 		}
@@ -79,7 +79,7 @@ func TestAnEndNobodySawIsUnconfirmed(t *testing.T) {
 		"a lost start":         {starts: starts{state: start.StateResult{Unresolved: true}}, want: true},
 		"no answer":            {starts: starts{err: errors.New("lost")}, want: true},
 	} {
-		process := Process{Tunnel: func() client.TunnelState { return held.tunnel }, Starts: held.starts}
+		process := start.Process{Tunnel: func() client.TunnelState { return held.tunnel }, Starts: held.starts}
 		if got := process.Unconfirmed(context.Background()); got != held.want {
 			t.Error(name, got)
 		}

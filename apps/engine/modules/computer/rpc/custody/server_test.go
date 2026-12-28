@@ -18,7 +18,6 @@ import (
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	start "github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
-	adapter "github.com/legrch/farol/apps/engine/modules/computer/desktop/custody"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
@@ -123,7 +122,7 @@ func over(t *testing.T, records app.Credentials, proofs capability.VerificationP
 	tunnel := new(client.TunnelState)
 	custody := service.New(service.Dependencies{
 		Authority: owned, Records: records, Keys: keys, Claims: claimed,
-		Process: adapter.Process{Tunnel: func() client.TunnelState { return *tunnel }, Starts: starts{},
+		Process: start.Process{Tunnel: func() client.TunnelState { return *tunnel }, Starts: starts{},
 			Left: func(context.Context) error { return nil }},
 		Proofs: proofs, BuildID: strings.Repeat("a", 64),
 		Now: time.Now, NewID: func() string { return "00000000-0000-4000-8000-000000000002" },
