@@ -36,12 +36,21 @@ func TestTheConnectionIsAnsweredByTheStartOwner(t *testing.T) {
 	if held := starts.State(); held != (capability.ConnectionState{Running: true, Runtime: "r", Session: last}) {
 		t.Fatalf("%+v", held)
 	}
-	// Every event has a signal of the supervision, and a closed one checks nothing.
+	// Every event has its own signal of the supervision, and a closed one checks
+	// nothing.
+	signals := map[capability.ConnectionEvent]Signal{
+		capability.ConnectionSuspended: Suspended, capability.ConnectionResumed: Resumed,
+		capability.ConnectionChanging: Invalidated, capability.ConnectionStopping: Suppressed,
+		capability.ConnectionClosed: Closed, capability.ConnectionAbandoned: Abandoned,
+	}
 	for event := capability.ConnectionSuspended; event <= capability.ConnectionAbandoned; event++ {
-		if events[event] == 0 && event != capability.ConnectionSuspended {
+		if signal, told := events[event]; !told || signal != signals[event] {
 			t.Fatal("no signal for", event)
 		}
 		starts.Signal(ctx, event)
+	}
+	if len(events) != len(signals) {
+		t.Fatal(len(events))
 	}
 	if reports := starts.Observe(ctx); len(reports) != 0 {
 		t.Fatal(reports)

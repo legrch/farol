@@ -84,8 +84,9 @@ type Unsettled struct{ cause error }
 func (e *Unsettled) Error() string { return e.cause.Error() }
 func (e *Unsettled) Unwrap() error { return e.cause }
 
-// Unread is an Apply that ended while the owner was still reading the store:
-// nothing was saved or sent, and the next call reads again.
+// Unread is an Apply that ended while the owner was still reading the store, for
+// the first time or before it saved the pending publication: nothing was saved or
+// sent, and the next call reads again.
 type Unread struct{ cause error }
 
 func (e *Unread) Error() string { return e.cause.Error() }

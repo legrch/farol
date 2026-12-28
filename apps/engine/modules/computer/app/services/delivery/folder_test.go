@@ -365,6 +365,28 @@ func TestAnEditOverAnUnreadRecordIsRefused(t *testing.T) {
 	}
 }
 
+// The owner reads its record once to begin and once more for each edit.
+func TestAnEditWhoseLaterReadFailsIsRefused(t *testing.T) {
+	ctx := context.Background()
+	owner, _, _, port := commands(t, "write")
+	reads := 0
+	port.loading = func(context.Context) {
+		if reads++; reads == 2 {
+			port.unread = errors.New("SYNTHETIC_UNREAD")
+		}
+	}
+	revision := port.snapshot.Revision
+	answered(t, "unread", applied(t, ctx, owner, previewed(t, owner)), service.Refused, rules.CodeMutationFailed)
+	if reads != 2 || len(port.sent) != 0 || port.snapshot.Revision != revision || port.snapshot.Pending != nil {
+		t.Fatal("something was saved or sent", reads, port.sent, port.snapshot.Pending)
+	}
+	port.unread = nil
+	answered(t, "next", applied(t, ctx, owner, previewed(t, owner)), service.Done, "")
+	if len(port.sent) != 1 {
+		t.Fatal(len(port.sent))
+	}
+}
+
 func TestAnEndedRequestNeitherObservesNorAcknowledges(t *testing.T) {
 	const saved = "00000000-0000-4000-8000-0000000000ee"
 	ctx := context.Background()
