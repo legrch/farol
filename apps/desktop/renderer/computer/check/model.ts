@@ -299,7 +299,8 @@ export function checkPage({
       : showSavedSetup && tested
         ? "A new connection test is optional. Current connection status is shown on Home."
         : waitingForConfirmation
-          ? separateAvailable
+          ? // Only a test that this button would send now is promised.
+            separateAvailable && !testDisabled
             ? "Test in ChatGPT sends one new test message after confirmation. The earlier result stays in Activity and will not be repeated."
             : unconfirmedTest
               ? "An earlier test has no confirmed result. It will not be repeated. Refresh status to check its saved result."
