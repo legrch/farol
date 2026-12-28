@@ -21,6 +21,7 @@ import (
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	browsesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
@@ -109,14 +110,14 @@ func (s *ComputerIngress) selfTest(connector *connectordesktop.Connector) selfte
 }
 
 func (s *ComputerIngress) Methods() map[string]envelope.Method {
-	// The check is a typed group of its own, here with the owner boot has not
-	// assigned yet.
-	checks, err := invocation.Open(bind.Check(nil))
+	// The listing and the check are typed groups of their own, the check here with
+	// the owner boot has not assigned yet.
+	typed, err := invocation.Open(bind.Check(nil), bind.Browse(container.SettingsReads(s.shared(), s.root)))
 	if err != nil {
 		panic(err)
 	}
-	methods := container.ComputerMethods(s.shared(), s.root, s.route, s.typed)
-	maps.Copy(methods, checks)
+	methods := container.ComputerMethods(s.shared(), s.route, s.typed)
+	maps.Copy(methods, typed)
 	return methods
 }
 
@@ -132,8 +133,17 @@ func (s *ComputerIngress) settingsAuthority(ctx context.Context, requested wire.
 	return container.SettingsSource(s.shared(), s.root).Authority(ctx, requested)
 }
 
-func (s *ComputerIngress) settingsReads() settingsdesktop.Browse {
-	return container.SettingsReads(s.shared(), s.root)
+// settingsReads is the listing as an owner in process asks it, with the request
+// the desktop would send.
+type settingsReads struct{ owner *browsesvc.Settings }
+
+func (s *ComputerIngress) settingsReads() settingsReads {
+	return settingsReads{container.SettingsReads(s.shared(), s.root)}
+}
+
+func (r settingsReads) List(ctx context.Context, in wire.ComputerSettingsListRequest) (*browsesvc.ListResult, error) {
+	return r.owner.List(ctx, browsesvc.SettingsListQuery{Publication: connectordesktop.PublicationFromWire(in.Publication),
+		ListQuery: browsesvc.ListQuery{WorkspaceID: in.WorkspaceId, RelativePath: in.RelativePath}})
 }
 
 func (s *ComputerIngress) publisher() settingsdesktop.Publisher {

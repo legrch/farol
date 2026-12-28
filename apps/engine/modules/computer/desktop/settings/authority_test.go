@@ -12,6 +12,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	publicationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -150,24 +151,27 @@ func TestPublisherPublishesADerivedApproval(t *testing.T) {
 	}
 }
 
+var sourceReceipt = wire.ComputerAuthorityPublication{Fence: "1", StoreRevision: "4", SettingsRevision: "8", Generation: "3",
+	ApprovalDigest: strings.Repeat("a", 64), PublishOperationId: "publication"}
+
 // The Settings authority needs the owner read and a native workspace before it
 // judges the publication, so their absence is no publication refusal.
 func TestSourceNeedsItsPartsBeforeThePublication(t *testing.T) {
 	ctx := context.Background()
 	root := publisherRoot(t, &publisherStore{revision: 4})
-	complete := Source{Root: root, Approvals: true, Native: &browseOwner{}, Clock: func() port.Clock { return publisherClock{} }}
+	complete := Source{Root: root, Approvals: true, Native: struct{ store.Workspace }{}}
 	blind, unmounted := complete, complete
 	blind.Approvals, unmounted.Native = false, nil
 	for name, source := range map[string]Source{"approvals": blind, "native": unmounted} {
-		lease, err := source.Authority(ctx, browseReceipt)
-		contract, contractErr := source.Contract(ctx, browseReceipt)
+		lease, err := source.Authority(ctx, sourceReceipt)
+		approval, approvalErr := source.Approval(ctx, publicationFromWire(sourceReceipt))
 		var refusal *publicationsvc.Refusal
-		if lease != nil || contract != nil || errors.As(err, &refusal) || !reflect.DeepEqual(err, workspacect.StoreUnavailable()) || !reflect.DeepEqual(contractErr, err) {
-			t.Fatal(name, lease, err, contract, contractErr)
+		if lease != nil || errors.As(err, &refusal) || !reflect.DeepEqual(err, workspacect.StoreUnavailable()) || !reflect.DeepEqual(approvalErr, err) {
+			t.Fatal(name, lease, err, approval, approvalErr)
 		}
 	}
 	var refusal *publicationsvc.Refusal
-	if lease, err := complete.Authority(ctx, browseReceipt); lease != nil || !errors.As(err, &refusal) {
+	if lease, err := complete.Authority(ctx, sourceReceipt); lease != nil || !errors.As(err, &refusal) {
 		t.Fatal("unpublished receipt", lease, err)
 	}
 	p := Publisher{OwnerID: "owner", ComputerID: "computer", Root: root,
@@ -184,8 +188,8 @@ func TestSourceNeedsItsPartsBeforeThePublication(t *testing.T) {
 	if lease, err := complete.Authority(ctx, *receipt); lease == nil || err != nil {
 		t.Fatal(lease, err)
 	}
-	if contract, err := complete.Contract(ctx, *receipt); contract == nil || err != nil {
-		t.Fatal(contract, err)
+	if approval, err := complete.Approval(ctx, publicationFromWire(*receipt)); approval == nil || err != nil {
+		t.Fatal(approval, err)
 	}
 }
 
