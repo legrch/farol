@@ -354,10 +354,10 @@ func TestALookTakesOnlyTheExecutionPartOfACall(t *testing.T) {
 	}
 }
 
-// The owner's own stop of a task may be inside and wait for Codex. A Stop of the
-// connector does not reach it, and a change that waits behind it is over.
-func TestAChangeThatWaitsForItsTurnEndsWithItsConnector(t *testing.T) {
-	e := running(t)
+// waited begins a create behind another change that has its turn. It answers only
+// once ending is closed or the other change gives its turn back.
+func (e *engine) waited(t *testing.T, ctx context.Context, ending <-chan struct{}) (release func(), answered <-chan *envelope.Outcome) {
+	t.Helper()
 	lifetime, err := e.shared.Open()
 	if err != nil {
 		t.Fatal(err)
@@ -366,34 +366,60 @@ func TestAChangeThatWaitsForItsTurnEndsWithItsConnector(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	release, err := other.Hold(context.Background())
+	turn, err := other.Hold(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer release()
+	release = sync.OnceFunc(turn)
+	t.Cleanup(release)
 	raw, err := json.Marshal(wire.TaskHandoffCreate{DeadlineMillis: deadline(), ProjectId: "project", ExpectedRevision: head, Message: "do the work"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	over, answered := make(chan struct{}), make(chan *envelope.Outcome, 1)
+	out := make(chan *envelope.Outcome, 1)
 	go func() {
-		out, _ := e.methods["task.handoff.create"].Handle(context.Background(), envelope.Request{OperationID: "operation-one", Body: raw, Ending: over})
-		answered <- out
+		got, _ := e.methods["task.handoff.create"].Handle(ctx, envelope.Request{OperationID: "operation-one", Body: raw, Ending: ending})
+		out <- got
 	}()
 	select {
-	case out := <-answered:
-		t.Fatal("the change did not wait", out)
+	case got := <-out:
+		t.Fatal("the change did not wait", got)
 	case <-time.After(50 * time.Millisecond):
 	}
-	close(over)
+	return release, out
+}
+
+// unsent is a change that a Stop ended before anything was sent.
+func (e *engine) unsent(t *testing.T, answered <-chan *envelope.Outcome) {
+	t.Helper()
 	select {
 	case out := <-answered:
-		if out.Status != "unavailable" || out.Data != nil || e.codex.sent != 0 {
+		if out.Status != "unavailable" || out.Code != "TASK_UNAVAILABLE" || out.Data != nil || e.codex.sent != 0 {
 			t.Fatal(out.Status, out.Code, e.codex.sent)
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("the change outlived the Stop")
 	}
+}
+
+// The owner's own stop of a task may be inside and wait for Codex. A Stop of the
+// connector does not reach it, and a change that waits behind it is over.
+func TestAChangeThatWaitsForItsTurnEndsWithItsConnector(t *testing.T) {
+	e, over := running(t), make(chan struct{})
+	_, answered := e.waited(t, context.Background(), over)
+	close(over)
+	e.unsent(t, answered)
+}
+
+// A Stop that stands against the connection of a call is asked of the call itself,
+// as the transport carries it: also one that began while the change waited and that
+// has not reached its end.
+func TestAChangeSendsNothingWhileAStopStandsAgainstItsConnection(t *testing.T) {
+	e, stands := running(t), &atomic.Bool{}
+	release, answered := e.waited(t, envelope.WithStop(context.Background(), func(context.Context) bool { return stands.Load() }), make(chan struct{}))
+	stands.Store(true)
+	release()
+	e.unsent(t, answered)
 }
 
 func TestATaskIsCreatedAndReadThroughTheSharedLifetime(t *testing.T) {
