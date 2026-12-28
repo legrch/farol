@@ -1,6 +1,6 @@
 # Account-scoped model capabilities
 
-> Historical. The catalogue adapter, with its availability projection, estimates and budgets, never had a production caller and was removed on
+> Historical. The catalogue adapter, with its availability projection, estimates and budgets, was imported by no command when it was removed on
 > 2026-12-28; it remains in Git history. The text below describes it as it was.
 > `domain/selection` stays: the Browser model capture resolves and rechecks
 > through it.

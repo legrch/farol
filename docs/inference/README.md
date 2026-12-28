@@ -1,6 +1,6 @@
 # Bounded ChatGPT plan inference
 
-> Historical. This slice (the service, the domain, the ports and the Responses adapter) never had a production caller and was removed on
+> Historical. This slice (the service, the domain, the ports and the Responses adapter) was imported by no command when it was removed on
 > 2026-12-28; it remains in Git history. The text below describes it as it was.
 > The Chat journal still reads, checks and keeps a plan operation that an earlier
 > version may have recorded.
