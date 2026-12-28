@@ -1,5 +1,5 @@
 // What a refused change of the saved settings says, whichever command made it.
-import { STOP_INTENT } from "../../../../../src/ui/renderer/command-eligibility";
+import { STOP_INTENT } from "../../command/stop";
 import type { Intent } from "../../../../../src/ui/renderer/contract";
 import { CHANGE_NOT_SAVED, HELD_CHANGE } from "./held";
 

@@ -1,10 +1,8 @@
 // What this window shows of the commands its pages asked for, and what still
 // fences Setup when the facade lost the receipt.
 import { useSyncExternalStore } from "react";
-import {
-  earlierClientClosed,
-  fencesNothing,
-} from "../../../src/ui/renderer/command-eligibility";
+import { earlierClientClosed } from "./computer/connection/earlier";
+import { fencesNothing } from "./command/export";
 import type {
   Destination,
   Intent,

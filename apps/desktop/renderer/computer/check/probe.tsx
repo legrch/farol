@@ -1,5 +1,5 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
-import { commandAllowed } from "../../../../../src/ui/renderer/command-eligibility";
+import { commandAllowed } from "../../command/allowed";
 import type { RendererFacade } from "../../../../../src/ui/renderer/contract";
 import {
   connectionOf,

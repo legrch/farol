@@ -17,12 +17,9 @@ import {
   workspaceRootChangeRemedy,
 } from "./computer/folder/root";
 import { STOPPED_BY_OWNER } from "./computer/connection/cancel";
-import {
-  fencesNothing,
-  shownByRead,
-  STOP_UNCONFIRMED,
-  unconfirmedStop,
-} from "../../../src/ui/renderer/command-eligibility";
+import { fencesNothing } from "./command/export";
+import { shownByRead } from "./command/saved";
+import { STOP_UNCONFIRMED, unconfirmedStop } from "./command/stop";
 import type { Intent, WindowSnapshot } from "../../../src/ui/renderer/contract";
 import { folderRefusal } from "./computer/folder/refusals";
 import { savedCaveat } from "./computer/settings/held";

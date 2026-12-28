@@ -6,7 +6,8 @@ import type {
   SetupCheckResult,
   StepCheck,
 } from "../../checkpoint/model";
-import { attachmentStep, provenByCheck } from "../../computer/check/step";
+import { provenByCheck } from "../../computer/check/kinds";
+import { attachmentStep } from "../../computer/check/step";
 import {
   connectionStep,
   provenByConnection,

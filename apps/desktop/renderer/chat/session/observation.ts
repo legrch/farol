@@ -3,10 +3,8 @@ import {
   ProductConfigurationResultSchema,
   type ProductConfigurationCommand,
 } from "../../../../../src/pkg/product-settings/contract";
-import {
-  commandAllowed,
-  refusalAnswered,
-} from "../../../../../src/ui/renderer/command-eligibility";
+import { commandAllowed } from "../../command/allowed";
+import { refusalAnswered } from "../../computer/check/attempt";
 import { isConnectorVerifyKey } from "../../computer/connection/verifying";
 import type { Consequence } from "../../kit/change";
 import type {

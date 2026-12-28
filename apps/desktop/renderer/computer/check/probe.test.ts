@@ -3,7 +3,7 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { runFreshConnectionTest, runManualConnectionPrompt } from "./ping";
 import { ConnectionTestButton } from "./probe";
-import { commandAllowed } from "../../../../../src/ui/renderer/command-eligibility";
+import { commandAllowed } from "../../command/allowed";
 import { WindowController } from "../../window/controller";
 import type {
   RendererFacade,

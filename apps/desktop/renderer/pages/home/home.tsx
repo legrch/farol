@@ -1,7 +1,7 @@
 // The page: a read-only landing with explicit local diagnostics on demand. It
 // keeps the order of the cards and sends the few commands they offer.
 import { useMemo, useState } from "react";
-import { commandAllowed } from "../../../../../src/ui/renderer/command-eligibility";
+import { commandAllowed } from "../../command/allowed";
 import type {
   RendererFacade,
   WindowSnapshot,

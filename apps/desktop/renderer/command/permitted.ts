@@ -1,5 +1,5 @@
 // What a page may send now.
-import { commandAllowed } from "../../../../src/ui/renderer/command-eligibility";
+import { commandAllowed } from "./allowed";
 import type { WindowSnapshot } from "../../../../src/ui/renderer/contract";
 import type { useSettingsFeedback } from "../feedback";
 import { settledEdit } from "../intents";

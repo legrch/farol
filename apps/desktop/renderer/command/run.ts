@@ -1,13 +1,9 @@
 // A command of a page: whether it may go, what the window keeps of it and what
 // the page then says.
 import { ProductConfigurationCommandSchema } from "../../../../src/pkg/product-settings/contract";
-import {
-  fencesNothing,
-  FLOW_STOP_INTENT,
-  isStop,
-  STOP_INTENT,
-  takesAway,
-} from "../../../../src/ui/renderer/command-eligibility";
+import { fencesNothing } from "./export";
+import { FLOW_STOP_INTENT, isStop, STOP_INTENT } from "./stop";
+import { takesAway } from "../computer/folder/withdraw";
 import type {
   Destination,
   Intent,

@@ -15,7 +15,7 @@ import {
 } from "../../../../tests/renderer/fixture";
 import { signInPresentation } from "../../../../src/ui/renderer/sign-in-presentation";
 import { setupChecklist } from "../pages/setup/checklist";
-import { commandAllowed } from "../../../../src/ui/renderer/command-eligibility";
+import { commandAllowed } from "../command/allowed";
 import { ProductConfigurationCommandSchema } from "../../../../src/pkg/product-settings/contract";
 import type { ConnectorSetupReceipt } from "../../../../src/pkg/product-settings/connector-setup-receipt";
 

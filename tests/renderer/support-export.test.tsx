@@ -5,10 +5,8 @@ import { Settings } from "../../apps/desktop/renderer/pages/settings/settings";
 import { UnresolvedSheet } from "../../apps/desktop/renderer/unresolved";
 import { WindowController } from "../../apps/desktop/renderer/window/controller";
 import { unresolvedActions } from "../../apps/desktop/renderer/actions";
-import {
-  commandAllowed,
-  dependencyFences,
-} from "../../src/ui/renderer/command-eligibility";
+import { commandAllowed } from "../../apps/desktop/renderer/command/allowed";
+import { dependencyFences } from "../../apps/desktop/renderer/command/fences";
 import type { Intent, WindowSnapshot } from "../../src/ui/renderer/contract";
 import { bootstrap, deferred, fixture } from "./fixture";
 

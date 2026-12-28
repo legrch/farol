@@ -1,12 +1,9 @@
 // How a step is read from the window: its state, and what is behind it.
 import { setupCompletionChecks } from "./completion";
-import {
-  attemptOutgrown,
-  deliveredUnknownEdit,
-  dependencyFences,
-  folderCheck,
-  onlyFileMark,
-} from "../../../../src/ui/renderer/command-eligibility";
+import { attemptOutgrown } from "../computer/connection/recovery";
+import { deliveredUnknownEdit } from "../computer/folder/delivery";
+import { dependencyFences } from "../command/fences";
+import { folderCheck, onlyFileMark } from "../computer/folder/mark";
 import type {
   Intent,
   WindowSnapshot,

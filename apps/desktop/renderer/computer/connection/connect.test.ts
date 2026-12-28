@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ProductConfigurationCommand } from "../../../../../src/pkg/product-settings/contract";
-import { STOP_INTENT } from "../../../../../src/ui/renderer/command-eligibility";
+import { STOP_INTENT } from "../../command/stop";
 import type {
   Intent,
   WindowSnapshot,

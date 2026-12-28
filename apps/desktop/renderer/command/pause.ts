@@ -1,14 +1,9 @@
 // Why the changes of the computer pause, as its pages say it.
-import {
-  anyStopUnconfirmed,
-  dependencyFences,
-  earlierClientSaid,
-  folderCheck,
-  onlyFileMark,
-  STOP_UNCONFIRMED,
-  toMakeAgain,
-  unconfirmedStop,
-} from "../../../../src/ui/renderer/command-eligibility";
+import { anyStopUnconfirmed, STOP_UNCONFIRMED, unconfirmedStop } from "./stop";
+import { dependencyFences } from "./fences";
+import { earlierClientSaid } from "../computer/connection/earlier";
+import { folderCheck, onlyFileMark } from "../computer/folder/mark";
+import { toMakeAgain } from "./unconfirmed";
 import type {
   Intent,
   WindowSnapshot,

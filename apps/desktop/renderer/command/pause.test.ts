@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { STOP_UNCONFIRMED } from "../../../../src/ui/renderer/command-eligibility";
+import { STOP_UNCONFIRMED } from "./stop";
 import type {
   Intent,
   WindowSnapshot,

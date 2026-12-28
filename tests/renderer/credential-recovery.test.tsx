@@ -5,11 +5,9 @@ import {
   type ProductConfigurationResult,
 } from "../../src/pkg/product-settings/contract";
 import type { Intent, WindowSnapshot } from "../../src/ui/renderer/contract";
-import {
-  commandAllowed,
-  dependencyFences,
-  recoverableKeyFence,
-} from "../../src/ui/renderer/command-eligibility";
+import { commandAllowed } from "../../apps/desktop/renderer/command/allowed";
+import { dependencyFences } from "../../apps/desktop/renderer/command/fences";
+import { recoverableKeyFence } from "../../apps/desktop/renderer/computer/connection/recovery";
 import { setupStepCheck } from "../../apps/desktop/renderer/pages/setup/gate";
 import { initial } from "../../apps/desktop/renderer/snapshot";
 import { createConnectorCommands } from "../../apps/desktop/connector/command";

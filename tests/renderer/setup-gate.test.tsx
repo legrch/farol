@@ -1,4 +1,4 @@
-import { commandAllowed } from "../../src/ui/renderer/command-eligibility";
+import { commandAllowed } from "../../apps/desktop/renderer/command/allowed";
 import {
   actionFeedback,
   changeRefusal,

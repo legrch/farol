@@ -3,7 +3,7 @@ import { initial } from "../../snapshot";
 import { settings } from "../../../../../tests/renderer/fixture";
 import type { ProductSettings } from "../../../../../src/pkg/product-settings/contract";
 import { overtakenStart, pendingStarts, STOPPED_BY_OWNER } from "./cancel";
-import { commandAllowed } from "../../../../../src/ui/renderer/command-eligibility";
+import { commandAllowed } from "../../command/allowed";
 import type {
   Intent,
   WindowSnapshot,

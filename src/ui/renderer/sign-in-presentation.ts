@@ -1,4 +1,4 @@
-import { dependencyFences } from "./command-eligibility";
+import { dependencyFences } from "../../../apps/desktop/renderer/command/fences";
 import type { Intent, WindowSnapshot } from "./contract";
 
 // The page as it was last read, whatever else is unconfirmed.

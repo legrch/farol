@@ -1,7 +1,7 @@
 // Whether the embedded ChatGPT page has to be shown, and what its reply says.
 import type { z } from "zod";
 import type { ProductConfigurationResultSchema } from "../../../../src/pkg/product-settings/contract";
-import { browserPresentationAllowed } from "../../../../src/ui/renderer/command-eligibility";
+import { browserPresentationAllowed } from "../chat/session/browser";
 import type {
   Intent,
   WindowSnapshot,

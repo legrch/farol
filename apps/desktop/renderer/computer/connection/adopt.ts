@@ -1,5 +1,5 @@
 // What the commands of the connection prepare and what their replies prove.
-import { FLOW_STOP_INTENT } from "../../../../../src/ui/renderer/command-eligibility";
+import { FLOW_STOP_INTENT } from "../../command/stop";
 import type {
   Intent,
   WindowSnapshot,

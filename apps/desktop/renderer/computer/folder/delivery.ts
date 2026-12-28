@@ -1,5 +1,9 @@
 import type { ProductConfigurationCommand } from "../../../../../src/pkg/product-settings/contract";
 import type { ConfigurationOutcome } from "../../command/outcome";
+import type {
+  Intent,
+  WindowSnapshot,
+} from "../../../../../src/ui/renderer/contract";
 
 // Refusals that report the settled outcome of the submitted edit itself, among
 // them every code a stored refusal is answered with
@@ -69,4 +73,18 @@ export function workspaceEditRefusalMessage(code: string): string | null {
     return "Edit not applied · the file has permissions, flags or attributes that a replacement could not keep, so Farol left it untouched.";
   if (code !== "WORKSPACE_MUTATION_OUTCOME_UNKNOWN") return null;
   return "Edit outcome unknown · the change may already be in the file. Farol will not repeat it and deleted nothing: any version it could not put back stays in a hidden .farol-stage folder beside the file. Check the file before editing it again.";
+}
+
+const editReceipt =
+  /^(?:settings:computer\.apply-workspace-edit|observe):(.+)$/u;
+// An edit of unknown outcome whose delivery is recorded leaves only the saved
+// file mark, which fences by itself. The edit stays unknown.
+export function deliveredUnknownEdit(intent: Intent, snapshot: WindowSnapshot) {
+  const operationId = editReceipt.exec(intent.id)?.[1];
+  return (
+    intent.state === "unknown" &&
+    intent.code === "WORKSPACE_MUTATION_OUTCOME_UNKNOWN" &&
+    operationId !== undefined &&
+    snapshot.deliveredEdits?.includes(operationId) === true
+  );
 }

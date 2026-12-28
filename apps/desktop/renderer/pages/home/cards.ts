@@ -3,7 +3,7 @@ import type {
   Intent,
   WindowSnapshot,
 } from "../../../../../src/ui/renderer/contract";
-import { commandAllowed } from "../../../../../src/ui/renderer/command-eligibility";
+import { commandAllowed } from "../../command/allowed";
 import {
   checkedTime,
   previousAppCheck,

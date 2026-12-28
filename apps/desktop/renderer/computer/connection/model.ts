@@ -7,11 +7,9 @@ import {
   type ProductSettings,
 } from "../../../../../src/pkg/product-settings/contract";
 import { pendingStarts } from "./cancel";
-import {
-  anyStopUnconfirmed,
-  dependencyFences,
-  recoverableKeyFence,
-} from "../../../../../src/ui/renderer/command-eligibility";
+import { anyStopUnconfirmed } from "../../command/stop";
+import { dependencyFences } from "../../command/fences";
+import { recoverableKeyFence } from "./recovery";
 import type {
   Intent,
   WindowSnapshot,

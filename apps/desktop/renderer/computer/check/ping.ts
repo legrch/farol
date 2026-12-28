@@ -5,7 +5,7 @@ import type {
   RendererFacade,
   WindowSnapshot,
 } from "../../../../../src/ui/renderer/contract";
-import { commandAllowed } from "../../../../../src/ui/renderer/command-eligibility";
+import { commandAllowed } from "../../command/allowed";
 
 export type Steps = NonNullable<Intent["connectionCheck"]>["steps"];
 export type State = Readonly<{

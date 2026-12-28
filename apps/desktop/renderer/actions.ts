@@ -1,14 +1,16 @@
 import { pendingStarts } from "./computer/connection/cancel";
 import {
   anyStopUnconfirmed,
+  STOP_UNCONFIRMED,
+  unconfirmedStop,
+} from "./command/stop";
+import {
   earlierClientClosed,
   earlierClientSaid,
   earlierClientSentence,
-  fencesNothing,
-  STOP_UNCONFIRMED,
-  toMakeAgain,
-  unconfirmedStop,
-} from "../../../src/ui/renderer/command-eligibility";
+} from "./computer/connection/earlier";
+import { fencesNothing } from "./command/export";
+import { toMakeAgain } from "./command/unconfirmed";
 import type { Intent, WindowSnapshot } from "../../../src/ui/renderer/contract";
 import { savedCaveat } from "./computer/settings/held";
 import { engineDown } from "../../../src/pkg/ipc/runtime";

@@ -1,9 +1,7 @@
 // The writes whose answer was lost, and the read of the saved settings that
 // lets them go.
-import {
-  answeredByRead,
-  outcomeUnconfirmed,
-} from "../../../../src/ui/renderer/command-eligibility";
+import { answeredByRead } from "../command/saved";
+import { outcomeUnconfirmed } from "../command/unconfirmed";
 import type {
   Intent,
   NativeRefreshResult,

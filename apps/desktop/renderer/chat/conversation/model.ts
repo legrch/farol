@@ -3,7 +3,7 @@ import {
   ReadConversationPromptSchema,
   type ReadConversationView,
 } from "../../../../../src/pkg/product-settings/conversation";
-import { fencingIntents } from "../../../../../src/ui/renderer/command-eligibility";
+import { fencingIntents } from "../../command/fences";
 import type {
   Intent,
   WindowSnapshot,

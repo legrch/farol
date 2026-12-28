@@ -26,7 +26,7 @@ import {
 import { ConnectorHostBridge } from "../bridge/connector-host";
 import { ConnectionBridge } from "../bridge/connection";
 import { createConnectorCommands } from "../connector/command";
-import { commandAllowed } from "../../../src/ui/renderer/command-eligibility";
+import { commandAllowed } from "../renderer/command/allowed";
 import type { WindowSnapshot } from "../../../src/ui/renderer/contract";
 import { initial } from "../renderer/snapshot";
 import { profileParent } from "../../../tests/support/settings";

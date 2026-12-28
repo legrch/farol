@@ -12,7 +12,7 @@ import {
   configurationEffectOutcome,
   type ConfigurationTransport,
 } from "../command/outcome";
-import { takesAway } from "../../../../src/ui/renderer/command-eligibility";
+import { takesAway } from "../computer/folder/withdraw";
 import type {
   Intent,
   PreloadApi,

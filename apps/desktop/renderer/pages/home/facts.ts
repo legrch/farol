@@ -3,10 +3,7 @@ import type {
   Intent,
   WindowSnapshot,
 } from "../../../../../src/ui/renderer/contract";
-import {
-  folderCheck,
-  onlyFileMark,
-} from "../../../../../src/ui/renderer/command-eligibility";
+import { folderCheck, onlyFileMark } from "../../computer/folder/mark";
 import { signedOutPage } from "../../../../../src/ui/renderer/sign-in-presentation";
 import { engineDown } from "../../../../../src/pkg/ipc/runtime";
 import { unknownOwner } from "../../checkpoint/unknown";

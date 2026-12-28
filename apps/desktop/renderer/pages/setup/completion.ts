@@ -1,6 +1,6 @@
 import { setupCompletionAllowed } from "../../checkpoint/completion";
 import { isConnectorVerifyKey } from "../../computer/connection/verifying";
-import { commandAllowed } from "../../../../../src/ui/renderer/command-eligibility";
+import { commandAllowed } from "../../command/allowed";
 import type {
   Intent,
   RendererFacade,

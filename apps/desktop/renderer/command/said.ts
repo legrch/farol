@@ -1,9 +1,7 @@
 // What a page last said of an action, and how it is told now.
-import {
-  fencesNothing,
-  toMakeAgain,
-  unconfirmedStop,
-} from "../../../../src/ui/renderer/command-eligibility";
+import { fencesNothing } from "./export";
+import { toMakeAgain } from "./unconfirmed";
+import { unconfirmedStop } from "./stop";
 import type { PageFeedback } from "../feedback";
 
 /** A sentence that asks for a refresh is not said while none can help. */

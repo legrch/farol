@@ -237,11 +237,6 @@
     },
     {
       "code": "TS_FILE_WORD",
-      "file": "src/ui/renderer/command-eligibility.ts",
-      "detail": "File name is not one lowercase word: command-eligibility"
-    },
-    {
-      "code": "TS_FILE_WORD",
       "file": "src/ui/renderer/connection-guide.tsx",
       "detail": "File name is not one lowercase word: connection-guide"
     },
@@ -459,11 +454,6 @@
       "code": "TS_TEST_MISSING",
       "file": "src/pkg/product-settings/setup-entry.ts",
       "detail": "File with behavior has no co-located test: setup-entry.test.ts"
-    },
-    {
-      "code": "TS_TEST_MISSING",
-      "file": "src/ui/renderer/command-eligibility.ts",
-      "detail": "File with behavior has no co-located test: command-eligibility.test.ts"
     },
     {
       "code": "TS_TEST_MISSING",

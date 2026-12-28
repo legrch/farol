@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { commandAllowed } from "../../../../../src/ui/renderer/command-eligibility";
+import { commandAllowed } from "../../command/allowed";
 import { computerSetup } from "./ready";
 import { WindowController } from "../../window/controller";
 import { ProductSettingsSchema } from "../../../../../src/pkg/product-settings/contract";
