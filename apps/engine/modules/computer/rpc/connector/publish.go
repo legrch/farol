@@ -2,7 +2,8 @@ package connector
 
 import "github.com/legrch/farol/pkg/socket"
 
-// Published are the methods of this package that a connector's socket may serve.
+// Published are the methods of the Computer that a connector's socket may serve,
+// beside those of its log.
 // The trusted boot owner selects the complete process slice or none of it.
 func Published() socket.Published {
 	process := []string{"computer.process.start", "computer.process.read", "computer.process.cancel"}

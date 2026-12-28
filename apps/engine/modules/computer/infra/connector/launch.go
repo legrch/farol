@@ -22,10 +22,9 @@ import (
 )
 
 const (
-	launchName   = "computer-go-launch.json"
-	socketName   = "computer.sock"
-	launchSchema = "farol-go-connector/1"
-	launchBytes  = 16384
+	launchName  = "computer-go-launch.json"
+	socketName  = "computer.sock"
+	launchBytes = 16384
 )
 
 var (

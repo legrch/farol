@@ -111,7 +111,7 @@ One-shot commands over a profile (recovery, slot and helper commands) still name
 it with `--profile`, `--profile-root`, `--profile-device` and `--profile-inode`.
 
 The application names what a digest or a size means and its adapter encodes the
-bytes: `desktop/connector` digests the connection check's scope,
+bytes: `infra/connector` digests the connection check's scope,
 `infra/connector` the verification proof, the receipts a slot discloses and the
 receipt of a close, `infra/filesystem` binds a read diagnostic and measures a
 mutation request. The one exception is the audit entry limit of
@@ -122,7 +122,7 @@ qualified.
 checks the current publication: `WithCurrent` runs one inspection under the
 root's fence and state gates, and `Identity` names the backend context and owner
 the root was built for. It grants nothing. Task reads it through
-[its peer](../task/contracts/currentsource.md). `desktop/connector.Holder` keeps
+[its peer](../task/contracts/currentsource.md). `execution.Holder` keeps
 the workspace route that an admission installed, under the same state gate.
 
 The unselected source-bound managed Git push transport (`infra/git`,

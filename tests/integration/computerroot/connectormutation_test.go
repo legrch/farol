@@ -373,10 +373,10 @@ func TestConnectorMutationLedgerCeilingIsUnknownBeforeClaim(t *testing.T) {
 func (s *computerConnector) mutate(ctx context.Context, slot *connectordesktop.Slot, operation, call string, request mutationct.ConnectorRequest) (*mutationct.ConnectorResponse, error) {
 	var command mutationsvc.ConnectorCommand
 	mutationct.FillConnectorCommand(&command, request)
-	return mutationct.ConnectorMutate(s.MutationConnector().Mutate(ctx, mutationsvc.MutateCommand{Slot: s.SlotPort(slot), OperationID: operation, CallID: call,
+	return mutationct.ConnectorMutate(s.Edits().Connector().Mutate(ctx, mutationsvc.MutateCommand{Slot: s.SlotPort(slot), OperationID: operation, CallID: call,
 		Request: command}))
 }
 
 func (s *computerConnector) observeMutation(ctx context.Context, slot *connectordesktop.Slot, operation string, request mutationsvc.ConnectorObservation) (*mutationct.ConnectorResponse, error) {
-	return mutationct.ConnectorObserve(s.MutationConnector().Observe(ctx, mutationsvc.ObserveQuery{Slot: s.SlotPort(slot), OperationID: operation, Request: mutationsvc.ConnectorObservation(request)}))
+	return mutationct.ConnectorObserve(s.Edits().Connector().Observe(ctx, mutationsvc.ObserveQuery{Slot: s.SlotPort(slot), OperationID: operation, Request: mutationsvc.ConnectorObservation(request)}))
 }

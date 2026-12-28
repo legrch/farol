@@ -62,26 +62,26 @@ func (s *computerConnector) startProcessWithAudit(ctx context.Context, slot *con
 			return prepared, workspace, processct.ServiceFailure(err)
 		}
 	}
-	return processct.ConnectorStart(s.ProcessConnector().Start(ctx, processsvc.StartCommand{Slot: s.SlotPort(slot), OperationID: operation, CallID: call, Select: selected, Audit: command}))
+	return processct.ConnectorStart(s.Commands().Connector().Start(ctx, processsvc.StartCommand{Slot: s.SlotPort(slot), OperationID: operation, CallID: call, Select: selected, Audit: command}))
 }
 
 func (s *computerConnector) auditCommandProjection(ctx context.Context, value string) processsvc.AuditCommand {
-	out, _ := s.ProcessConnector().Project(ctx, processsvc.ProjectQuery{Command: value})
+	out, _ := s.Commands().Connector().Project(ctx, processsvc.ProjectQuery{Command: value})
 	return out.Command
 }
 
 func (s *computerConnector) processTerminalAudit(operation, build, runtime string) (processsvc.TerminalAudit, bool) {
-	out, _ := s.ProcessConnector().Audit(processsvc.AuditQuery{OperationID: operation, BuildID: build, RuntimeID: runtime})
+	out, _ := s.Commands().Connector().Audit(processsvc.AuditQuery{OperationID: operation, BuildID: build, RuntimeID: runtime})
 	return out.Audit, out.Observed
 }
 
 func (s *computerConnector) processTerminalAuditDetails(ctx context.Context, operation, build, runtime string) (processsvc.AuditDetails, bool) {
-	out, _ := s.ProcessConnector().Details(ctx, processsvc.AuditQuery{OperationID: operation, BuildID: build, RuntimeID: runtime})
+	out, _ := s.Commands().Connector().Details(ctx, processsvc.AuditQuery{OperationID: operation, BuildID: build, RuntimeID: runtime})
 	return out.Details, out.Available
 }
 
 func (s *computerConnector) processObservation(ctx context.Context, slot *connectordesktop.Slot) (*connectorProcessObservation, error) {
-	out, err := s.ProcessConnector().Lease(ctx, processsvc.LeaseQuery{Slot: s.SlotPort(slot)})
+	out, err := s.Commands().Connector().Lease(ctx, processsvc.LeaseQuery{Slot: s.SlotPort(slot)})
 	if err != nil {
 		return nil, processct.ConnectorFailure(err)
 	}
@@ -92,7 +92,7 @@ func (s *computerConnector) observeStoredProcess(ctx context.Context, selected *
 	selectWorkspace func(processsvc.Seal) (processsvc.ObservationWorkspace, error)) (*processct.ReadResponse, error) {
 	observing := *s.Connector
 	observing.Observe = selectWorkspace
-	return processct.ConnectorRead(observing.ProcessConnector().Cold(ctx, processsvc.ColdQuery{Lease: selected, OperationID: operation, Request: processsvc.OutputCommand(request)}))
+	return processct.ConnectorRead(observing.Commands().Connector().Cold(ctx, processsvc.ColdQuery{Lease: selected, OperationID: operation, Request: processsvc.OutputCommand(request)}))
 }
 
 func (s *computerConnector) retainProcessResult(ctx context.Context, operation string, original *settingsMutationOperation, capture func(context.Context) (*processsvc.TerminalResult, error)) (string, error) {
@@ -100,7 +100,7 @@ func (s *computerConnector) retainProcessResult(ctx context.Context, operation s
 	if original != nil {
 		attempt = original.Process
 	}
-	out, err := s.ProcessConnector().Retain(ctx, processsvc.RetainCommand{OperationID: operation, Attempt: attempt, Capture: capture})
+	out, err := s.Commands().Connector().Retain(ctx, processsvc.RetainCommand{OperationID: operation, Attempt: attempt, Capture: capture})
 	if err != nil {
 		return "", processct.ConnectorFailure(err)
 	}
@@ -661,7 +661,7 @@ func TestConnectorProcessPreparationPreservesOnlyClosedCodes(t *testing.T) {
 			}
 			if tc.name == "native-filesystem" {
 				awaitProcessCollection(t, s, "preparation-operation")
-				if s.DrainProcesses(context.Background()) != nil || s.mutations().freezeForRetirement() != nil {
+				if s.Commands().DrainProcesses(context.Background()) != nil || s.mutations().freezeForRetirement() != nil {
 					t.Fatal("known pre-reservation refusal blocked clean retirement")
 				}
 			}
@@ -770,11 +770,11 @@ func TestConnectorFamilyClaimsOnceOutsideTheLedgerGate(t *testing.T) {
 // operation through the process service, as the self-test shell check
 // wires them.
 func (s *computerConnector) observeProcess(ctx context.Context, slot *connectordesktop.Slot, operation string, request processct.ReadRequest) (*processct.ReadResponse, error) {
-	return processct.ConnectorRead(s.ProcessConnector().Read(ctx, processsvc.ReadQuery{Slot: s.SlotPort(slot), OperationID: operation, Request: processsvc.OutputCommand(request)}))
+	return processct.ConnectorRead(s.Commands().Connector().Read(ctx, processsvc.ReadQuery{Slot: s.SlotPort(slot), OperationID: operation, Request: processsvc.OutputCommand(request)}))
 }
 
 func (s *computerConnector) cancelProcess(ctx context.Context, slot *connectordesktop.Slot, cancelOperation, operation, handle string) (*processct.CancelResponse, error) {
-	return processct.ConnectorCancel(s.ProcessConnector().Cancel(ctx, processsvc.CancelCommand{Slot: s.SlotPort(slot), CancelOperationID: cancelOperation, OperationID: operation, Handle: handle}))
+	return processct.ConnectorCancel(s.Commands().Connector().Cancel(ctx, processsvc.CancelCommand{Slot: s.SlotPort(slot), CancelOperationID: cancelOperation, OperationID: operation, Handle: handle}))
 }
 
 // connectorShellRequest is the shell input the composed tests select with.

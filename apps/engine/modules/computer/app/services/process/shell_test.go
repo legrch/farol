@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -271,5 +273,26 @@ func TestAttemptProcessStagingFacts(t *testing.T) {
 	got = Fixture{}.Attempt().Process()
 	if got.Result || got.Published || got.GroupConfirmed || got.Write || got.Collection != nil || !got.Unknown {
 		t.Fatal("empty attempt reported facts", got)
+	}
+}
+
+func TestSelectShellAnswersInProcessTerms(t *testing.T) {
+	foreign := errors.New("foreign")
+	terms := func(err error) error {
+		if err != foreign {
+			t.Fatal("refusal", err)
+		}
+		return &Failure{Code: "SHELL_LAUNCH_METADATA_INVALID"}
+	}
+	if SelectShell(nil, terms) != nil {
+		t.Fatal("no producer selected a shell")
+	}
+	selected := SelectShell(func(context.Context, capability.Execution, client.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
+		return nil, nil, foreign
+	}, terms)
+	_, _, err := selected(context.Background(), nil, client.ShellInput{})
+	var failure *Failure
+	if !errors.As(err, &failure) || failure.Code != "SHELL_LAUNCH_METADATA_INVALID" {
+		t.Fatal("producer refusal", err)
 	}
 }

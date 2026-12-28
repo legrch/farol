@@ -20,10 +20,10 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	fences "github.com/legrch/farol/apps/engine/modules/computer/app/services/fence"
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
-	server "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	files "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/fence"
 	markers "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
+	server "github.com/legrch/farol/apps/engine/modules/computer/rpc/connector"
 	members "github.com/legrch/farol/apps/engine/modules/computer/rpc/lifecycle"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -132,7 +132,7 @@ func compose(t *testing.T) *product {
 		}
 		p.listener.Retire()
 	})
-	data, err := server.Codec{}.EncodeLaunch(opened(p.listener.Endpoint()), root, strings.Repeat("c", 64))
+	data, err := Codec{}.EncodeLaunch(opened(p.listener.Endpoint()), root, strings.Repeat("c", 64))
 	if err != nil {
 		t.Fatal(err)
 	}

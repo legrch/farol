@@ -18,11 +18,11 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	computerpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	approvalct "github.com/legrch/farol/apps/engine/modules/computer/contracts/approval"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
-	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
@@ -729,7 +729,7 @@ func (g *rootClaimProbe) take() []rootClaimSite {
 
 // heldRoute is the route a root holds even while the root is unknown, when
 // Selected refuses it. The root is as unknown afterwards as before.
-func heldRoute(s *ComputerIngress) *connectordesktop.Route {
+func heldRoute(s *ComputerIngress) *execution.Route {
 	unknown := s.rootState().Unknown()
 	s.rootState().SetUnknown(false)
 	defer s.rootState().SetUnknown(unknown)

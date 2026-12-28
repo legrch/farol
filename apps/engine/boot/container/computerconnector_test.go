@@ -6,8 +6,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"github.com/legrch/farol/apps/engine/boot/bind"
-	"github.com/legrch/farol/pkg/invocation"
 	"maps"
 	"path/filepath"
 	"reflect"
@@ -17,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -29,6 +28,7 @@ import (
 	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/invocation"
 	"github.com/legrch/farol/pkg/socket"
 	"github.com/legrch/farol/tests/support/mapping"
 )
@@ -62,14 +62,14 @@ func (s *computerConnector) Open(ctx context.Context, operation string, in wire.
 	command := session.OpenCommand{OperationID: operation, Publication: mapping.PublicationFromWire(in.Publication), RuntimeID: in.RuntimeId,
 		ConnectorGeneration: in.ConnectorGeneration, LaunchDigest: in.LaunchDigest, Challenge: in.ChallengeSha256, LifecycleRoot: in.LifecycleRoot}
 	if in.RecoveryFrom != nil {
-		from := connectordesktop.BindingFromWire(*in.RecoveryFrom)
+		from := mapping.BindingFromWire(*in.RecoveryFrom)
 		command.RecoveryFrom = &from
 	}
 	out, err := s.Service.Open(ctx, command)
 	if err != nil {
 		return nil, err
 	}
-	opened := connectordesktop.OpenedToWire(out.Opened)
+	opened := connectorinfra.OpenedToWire(out.Opened)
 	return &opened, nil
 }
 
@@ -77,15 +77,15 @@ func (s *computerConnector) Close(ctx context.Context, operation string, in wire
 	if envelope.ValidateValue("ComputerConnectorClose", in) != nil {
 		return nil, workspacect.StoreUnavailable()
 	}
-	parent, id := "", s.Identity()
+	parent, id := "", s.Edits().Identity()
 	if in.OriginalStopParent != nil {
 		parent = *in.OriginalStopParent
 	}
 	closed := &wire.ComputerConnectorClosed{Binding: in.Binding, Closed: true}
-	receipt := connectordomain.CloseReceipt{Binding: connectordesktop.BindingFromWire(in.Binding)}
+	receipt := connectordomain.CloseReceipt{Binding: mapping.BindingFromWire(in.Binding)}
 	_, err := s.Service.Close(ctx, session.CloseCommand{OperationID: operation, Binding: receipt.Binding, OriginalStopParent: parent,
 		Ordinary: in.Reason == nil, OwnerStop: in.Reason != nil && *in.Reason == "owner_stop",
-		OwnerID: id.OwnerID, ComputerID: id.ComputerID, Ledger: s.Ledger(),
+		OwnerID: id.OwnerID, ComputerID: id.ComputerID, Ledger: s.Edits().Ledger(),
 		Acknowledge: func(recovery string) (string, error) {
 			receipt.Recovery, closed.Recovery = recovery, &recovery
 			return connectorinfra.Digest{}.CloseDigest(receipt)
@@ -173,7 +173,7 @@ func TestTheSocketServesExactlyThesePublishedMethods(t *testing.T) {
 // HoldPublication serializes publication IO with this root's host admission
 // paths.
 func (s *computerConnector) HoldPublication(fn func() error) error {
-	return connectordesktop.Gate{Publications: s.root.root}.HoldPublication(fn)
+	return publication.Session[*connectordesktop.Parts]{Publications: s.root.root}.HoldPublication(fn)
 }
 
 // mutations is the root's mutation owner as the connector reads it now.
@@ -396,7 +396,7 @@ func (r *connectorUnadmittedReaders) join(t *testing.T) int32 {
 }
 
 func (e *connectorEndpointFixture) Endpoint() connectordomain.Endpoint {
-	return connectordesktop.EndpointFromWire(e.value)
+	return mapping.EndpointFromWire(e.value)
 }
 
 func (e *connectorEndpointFixture) Retire() {}

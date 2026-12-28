@@ -70,7 +70,7 @@ var (
 // Open connects, greets the listener with the endpoint's token and makes the
 // handshake. It sends each message once and keeps no token.
 func (e Entry) Open(ctx context.Context, endpoint domain.Endpoint) (client.Member, error) {
-	binding := bindingToWire(endpoint.Binding)
+	binding := BindingToWire(endpoint.Binding)
 	offered, err := json.Marshal(wire.ComputerConnectorEndpoint{Binding: binding, SocketPath: endpoint.SocketPath, Token: endpoint.Token})
 	if err != nil || wire.Validate("ComputerConnectorEndpoint", offered) != nil ||
 		!filepath.IsAbs(endpoint.SocketPath) || strings.ContainsRune(endpoint.SocketPath, 0) {

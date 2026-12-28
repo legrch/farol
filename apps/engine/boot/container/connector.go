@@ -21,8 +21,10 @@ import (
 	hostservice "github.com/legrch/farol/apps/engine/modules/computer/app/services/host"
 	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
+	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	resumesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/resume"
+	sessionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	startsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
@@ -37,6 +39,7 @@ import (
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	tunnelinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/tunnel"
+	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/connector"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/workspace"
 	imagect "github.com/legrch/farol/apps/engine/modules/release/contracts/image"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
@@ -68,7 +71,7 @@ import (
 // listener, and opens the listed procedures for the desktop. A procedure that is
 // registered and not listed here is served nowhere. An interceptor given to the
 // server runs once around each call.
-func TypedCalls() (connectordesktop.Typed, error) {
+func TypedCalls() (workspacerpc.Typed, error) {
 	server := connect.NewServer()
 	workspacerpc.New().Register(server)
 	opened, err := rpc.Bind(server, workspacerpc.OuterName,
@@ -79,9 +82,9 @@ func TypedCalls() (connectordesktop.Typed, error) {
 		computerv1connect.WorkspaceServiceBootstrapProcedure,
 	)
 	if err != nil {
-		return connectordesktop.Typed{}, err
+		return workspacerpc.Typed{}, err
 	}
-	return connectordesktop.Typed{Read: workspacerpc.Read(opened), List: workspacerpc.List(opened), Search: workspacerpc.Search(opened),
+	return workspacerpc.Typed{Read: workspacerpc.Read(opened), List: workspacerpc.List(opened), Search: workspacerpc.Search(opened),
 		Catalogue: workspacerpc.Catalogue(opened), Bootstrap: workspacerpc.Bootstrap(opened),
 		ReadAuthorization: workspacerpc.ReadAuthorization}, nil
 }
@@ -96,7 +99,7 @@ func (s *ComputerIngress) connector(ctx context.Context, buildID string, journal
 // ComputerConnector composes the one connector of a root. Its admission is
 // constructed here, once per backend lifetime. writer, shell, codex and handoff
 // answer with what the root has when the connector is called.
-func ComputerConnector(ctx context.Context, held rootinfra.Root, root *publication.Service, typed connectordesktop.Typed,
+func ComputerConnector(ctx context.Context, held rootinfra.Root, root *publication.Service, typed workspacerpc.Typed,
 	writer func() connectordesktop.Writer, shell func() computercapability.ShellSelection, codex func() *delegation.HostRead, handoff func() *handoffsvc.Run,
 	buildID string, journal computerrepo.ConnectorJournal, clock computerport.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error),
 	originalStop computerrepo.OriginalStopValidator, restriction computerrepo.StopRestriction) (connector *connectordesktop.Connector, err error) {
@@ -105,7 +108,7 @@ func ComputerConnector(ctx context.Context, held rootinfra.Root, root *publicati
 	}
 	connector, err = connectordesktop.New(ctx, connectordesktop.Dependencies{
 		Publications: root, Claims: held.Claim,
-		Identify: connectordesktop.IdentityOf(func() string { return buildID }, held.Identity),
+		Identify: sessionsvc.IdentityOf(func() string { return buildID }, held.Identity),
 		Native:   held.Native,
 		Status: func(ctx context.Context) (uint64, bool, error) {
 			status, err := held.Store().Status(ctx)
@@ -117,8 +120,9 @@ func ComputerConnector(ctx context.Context, held rootinfra.Root, root *publicati
 		Reads: func(slot *connectordesktop.Slot) (map[string]envelope.Method, *connectordomain.CodexRead, error) {
 			return codexMethods(connector.Lifetime, root, codex(), handoff(), slot)
 		},
-		Typed: typed, Verifies: bind.SlotConnector[*connectordesktop.Parts], Mutations: bind.SlotMutation, Processes: bind.SlotProcess, Journal: journal, Clock: clock, Dial: start, Admission: admission.New(), OriginalStop: originalStop, Restriction: restriction,
-		AuditFilter: processinfra.NewScalarFilter(), Observe: connectordesktop.Observer(processinfra.NewObservationWorkspace), ValidRoot: profile.ValidPath, Digests: connectorinfra.Digest{},
+		Workspace: workspacerpc.Slot(typed), Verifies: bind.SlotConnector[*connectordesktop.Parts], Mutations: bind.SlotMutation, Processes: bind.SlotProcess, Journal: journal, Clock: clock, Dial: start, Admission: admission.New(), OriginalStop: originalStop, Restriction: restriction,
+		AuditFilter: processinfra.NewScalarFilter(), AuditCodec: connectorinfra.AuditCodec{}, Observe: processsvc.ObserveOver(processinfra.NewObservationWorkspace), Bound: connectorinfra.BindingToWire,
+		IDs: connectorrpc.IDs{}, Codec: connectorinfra.Codec{LifecycleRoot: profile.ValidPath}, Digests: connectorinfra.Digest{},
 	})
 	return connector, err
 }
@@ -185,7 +189,9 @@ func (r *nativeRuntime) startConnection(area *authorityArea) {
 		Taken: func() bool { return reservation.Held(context.Background()) }, Busy: area.slot.Busy,
 		Earlier:  func() bool { host, _ := area.host(); return tunnelinfra.Held(host.Root) },
 		Receipts: r.launch.receipts, Desktop: area.facts, Timers: systemclock.System{}, BuildID: r.buildID, Now: time.Now, NewID: profile.NewID,
-		CommandsEnded: func(ctx context.Context, within time.Duration) bool { return r.connector.CommandsEnded(ctx, within) },
+		CommandsEnded: func(ctx context.Context, within time.Duration) bool {
+			return r.connector.Commands().CommandsEnded(ctx, within)
+		},
 	})
 	r.judge = tunnelJudge{r.connection}
 	r.codexRoute = area.codexRoutes(r.connectionCommanded)

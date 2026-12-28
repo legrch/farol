@@ -26,6 +26,32 @@ export const LEGACY_BUILD_ENTRIES = Object.freeze([
   "update-slot.mjs",
 ]);
 
+// The window's style sheets in the order the build joins them into shell.css.
+// The order is the cascade: a later sheet wins a tie.
+export const WINDOW_STYLE_SHEETS = Object.freeze([
+  "apps/desktop/renderer/kit/base.css",
+  "apps/desktop/renderer/shell/sidebar.css",
+  "apps/desktop/renderer/pages/settings/settings.css",
+  "apps/desktop/renderer/kit/overlay.css",
+  "apps/desktop/renderer/kit/notice.css",
+  "apps/desktop/renderer/shell/shell.css",
+  "apps/desktop/renderer/navigation/placeholder.css",
+  "apps/desktop/renderer/pages/setup/overview.css",
+  "apps/desktop/renderer/task/work/work.css",
+  "apps/desktop/renderer/kit/group.css",
+  "apps/desktop/renderer/kit/controls.css",
+  "apps/desktop/renderer/pages/settings/appearance.css",
+  "apps/desktop/renderer/pages/home/home.css",
+  "apps/desktop/renderer/computer/connection/connection.css",
+  "apps/desktop/renderer/kit/page.css",
+  "apps/desktop/renderer/pages/setup/setup.css",
+  "apps/desktop/renderer/chat/archive/archive.css",
+  "apps/desktop/renderer/computer/activity/activity.css",
+  "apps/desktop/renderer/computer/folder/folder.css",
+  "apps/desktop/renderer/computer/check/check.css",
+  "apps/desktop/renderer/release/update/update.css",
+]);
+
 export const BUILD_ENTRIES = Object.freeze(
   [
     ...LEGACY_BUILD_ENTRIES,
