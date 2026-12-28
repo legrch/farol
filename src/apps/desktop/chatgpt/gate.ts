@@ -10,16 +10,9 @@ import { installManualAppGateScript } from "./scripts";
 
 export type GateResult = "installed" | "failed" | "stale";
 
-async function install(
-  contents: WebContents,
-  appName: string,
-): Promise<boolean> {
-  return (
-    (await contents.executeJavaScript(
-      installManualAppGateScript(appName),
-      true,
-    )) === true
-  );
+// The page's own answer: only true means that the gate is there.
+function install(contents: WebContents, appName: string): Promise<unknown> {
+  return contents.executeJavaScript(installManualAppGateScript(appName), true);
 }
 
 /** Installs the gate in the route's own page. */
@@ -55,7 +48,7 @@ async function installInRoutePage(
   }
   if (!live.owns(contents)) return false;
   try {
-    return await install(contents, appName);
+    return (await install(contents, appName)) === true;
   } catch {
     return false;
   }
@@ -105,7 +98,7 @@ async function installInPopupPage(
   if (!isChatGptPage(contents.getURL(), options.homeUrl)) return true;
   try {
     return (
-      (await install(contents, appName)) &&
+      (await install(contents, appName)) === true &&
       book.has(popup) &&
       !popup.isDestroyed()
     );

@@ -106,100 +106,108 @@ export function createPhysicalView(ports: PhysicalPorts) {
       },
     });
 
-  // Internal native adapter seam. Go's caller supplies a full original lease
-  // guard on every call; this API never allocates, focuses or runs a Task.
-  const createApi = (): ChatGptPhysicalApi => {
-    const owned = (surface: PhysicalSurface): ChatGptRouteSurface => {
-      const candidate = live.surface();
-      if (
-        !candidate ||
-        candidate !== surface.handle ||
-        candidate.isDestroyed() ||
-        candidate.webContents.isDestroyed()
-      )
-        throw new Error("PHYSICAL_BINDING_LOST");
-      return candidate;
-    };
-    const contentProfile =
-      options.physicalContentProfile ?? "message-anchors-v1";
-    const pagePolicy = {
-      contentProfile,
-      e2eOrigin: options.e2eOrigin,
-      ...(options.accountObservationProfile
-        ? { accountObservationProfile: options.accountObservationProfile }
-        : {}),
-    };
-    return new ChatGptPhysical({
-      qualified: () =>
-        options.publicOutputProfile === "message-anchors-v1" &&
-        (contentProfile === "message-anchors-v1" ||
-          (options.e2eOrigin !== null &&
-            options.partition === "persist:farol-dev-chatgpt")),
-      snapshot,
-      homeUrl: options.homeUrl,
-      conversationUrl: (cid) => {
-        if (!/^[A-Za-z0-9_-]{1,256}$/.test(cid)) return null;
-        const page = new URL(options.homeUrl);
-        page.pathname = `${page.pathname.replace(/\/$/, "")}/c/${cid}`;
-        page.search = "";
-        page.hash = "";
-        return canonicalChatGptConversationUrl(page.href, options.e2eOrigin);
-      },
-      load: async (surface, url) => {
-        await owned(surface).loadURL(url);
-      },
-      prepareProbe: (surface, binding) =>
-        owned(surface).webContents.executeJavaScript(
-          physicalPrepareProbeScript(binding, pagePolicy),
-          false,
-        ),
-      verifySend: (surface, input) =>
-        owned(surface).webContents.executeJavaScript(
-          physicalVerifySendScript(input, pagePolicy),
-          false,
-        ),
-      send: (surface, input) =>
-        owned(surface).webContents.executeJavaScript(
-          physicalSendScript(input, pagePolicy),
-          true,
-        ),
-      observe: (surface, input) =>
-        owned(surface).webContents.executeJavaScript(
-          physicalObserveScript(input, contentProfile, pagePolicy),
-          false,
-        ),
-      cancel: (surface, input) =>
-        owned(surface).webContents.executeJavaScript(
-          physicalCancelScript(input, contentProfile, pagePolicy),
-          true,
-        ),
-      destroy: async (surface, deadline) => {
-        const candidate = owned(surface);
-        const contents = candidate.webContents;
-        // Install the exact native receipt listener before the one disposal.
-        await new Promise<void>((resolve, reject) => {
-          const finished = () => {
-            clearTimeout(timer);
-            contents.removeListener("destroyed", finished);
-            resolve();
-          };
-          const timer = setTimeout(
-            finished,
-            Math.max(1, Math.min(15_000, deadline - Date.now())),
-          );
-          contents.once("destroyed", finished);
-          try {
-            ports.dispose();
-            if (contents.isDestroyed()) finished();
-          } catch (error) {
-            clearTimeout(timer);
-            contents.removeListener("destroyed", finished);
-            reject(error);
-          }
-        });
-      },
-    });
+  return {
+    snapshot,
+    observeAccount,
+    api: () => (api ??= createApi(ports, snapshot)),
   };
+}
 
-  return { snapshot, observeAccount, api: () => (api ??= createApi()) };
+// Internal native adapter seam. Go's caller supplies a full original lease
+// guard on every call; this API never allocates, focuses or runs a Task.
+function createApi(
+  ports: PhysicalPorts,
+  snapshot: () => PhysicalSurface | null,
+): ChatGptPhysicalApi {
+  const { live } = ports;
+  const { options } = live;
+  const owned = (surface: PhysicalSurface): ChatGptRouteSurface => {
+    const candidate = live.surface();
+    if (
+      !candidate ||
+      candidate !== surface.handle ||
+      candidate.isDestroyed() ||
+      candidate.webContents.isDestroyed()
+    )
+      throw new Error("PHYSICAL_BINDING_LOST");
+    return candidate;
+  };
+  const contentProfile = options.physicalContentProfile ?? "message-anchors-v1";
+  const pagePolicy = {
+    contentProfile,
+    e2eOrigin: options.e2eOrigin,
+    ...(options.accountObservationProfile
+      ? { accountObservationProfile: options.accountObservationProfile }
+      : {}),
+  };
+  return new ChatGptPhysical({
+    qualified: () =>
+      options.publicOutputProfile === "message-anchors-v1" &&
+      (contentProfile === "message-anchors-v1" ||
+        (options.e2eOrigin !== null &&
+          options.partition === "persist:farol-dev-chatgpt")),
+    snapshot,
+    homeUrl: options.homeUrl,
+    conversationUrl: (cid) => {
+      if (!/^[A-Za-z0-9_-]{1,256}$/.test(cid)) return null;
+      const page = new URL(options.homeUrl);
+      page.pathname = `${page.pathname.replace(/\/$/, "")}/c/${cid}`;
+      page.search = "";
+      page.hash = "";
+      return canonicalChatGptConversationUrl(page.href, options.e2eOrigin);
+    },
+    load: async (surface, url) => {
+      await owned(surface).loadURL(url);
+    },
+    prepareProbe: (surface, binding) =>
+      owned(surface).webContents.executeJavaScript(
+        physicalPrepareProbeScript(binding, pagePolicy),
+        false,
+      ),
+    verifySend: (surface, input) =>
+      owned(surface).webContents.executeJavaScript(
+        physicalVerifySendScript(input, pagePolicy),
+        false,
+      ),
+    send: (surface, input) =>
+      owned(surface).webContents.executeJavaScript(
+        physicalSendScript(input, pagePolicy),
+        true,
+      ),
+    observe: (surface, input) =>
+      owned(surface).webContents.executeJavaScript(
+        physicalObserveScript(input, contentProfile, pagePolicy),
+        false,
+      ),
+    cancel: (surface, input) =>
+      owned(surface).webContents.executeJavaScript(
+        physicalCancelScript(input, contentProfile, pagePolicy),
+        true,
+      ),
+    destroy: async (surface, deadline) => {
+      const candidate = owned(surface);
+      const contents = candidate.webContents;
+      // Install the exact native receipt listener before the one disposal.
+      await new Promise<void>((resolve, reject) => {
+        const finished = () => {
+          clearTimeout(timer);
+          contents.removeListener("destroyed", finished);
+          resolve();
+        };
+        const timer = setTimeout(
+          finished,
+          Math.max(1, Math.min(15_000, deadline - Date.now())),
+        );
+        contents.once("destroyed", finished);
+        try {
+          ports.dispose();
+          if (contents.isDestroyed()) finished();
+        } catch (error) {
+          clearTimeout(timer);
+          contents.removeListener("destroyed", finished);
+          reject(error);
+        }
+      });
+    },
+  });
 }
