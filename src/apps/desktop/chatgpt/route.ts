@@ -29,10 +29,12 @@ import {
 import type { StagedChatGptAttachment } from "./staging";
 import { monotonicClock, monotonicNow } from "./clock";
 import type { ChatGptTaskObserver } from "./observer";
-import type {
-  ChatGptConnectorCheckResult,
-  ChatGptReadonlyTaskResult,
-  ChatGptSubmissionResult,
+import {
+  TurnSeen,
+  refusedCall,
+  type ChatGptConnectorCheckResult,
+  type ChatGptReadonlyTaskResult,
+  type ChatGptSubmissionResult,
 } from "./result";
 import type {
   ChatGptOpenResult,
@@ -76,7 +78,6 @@ import {
   conversationCreatedBySubmission,
   initialReadinessRefusal,
   instantProfileFailureCode,
-  isTaskDocumentUnavailable,
   isValidAppTargetName,
   nextStablePolls,
   pageLostAcrossAwait,
@@ -88,7 +89,6 @@ import {
   taskCallRefusal,
   taskDeadline,
   taskInProgressRefusal,
-  taskThrowOutcome,
   textGrowth,
   textTurnCompleted,
   userCorrelation,
@@ -128,7 +128,6 @@ import {
   createReadinessObserver,
   createTaskScriptRunner,
   TaskScriptNotDispatchedError,
-  taskScriptRefusalReason,
   type TaskScriptDispatchGate,
   type ChatGptSignInStatusObservation,
 } from "../../../../apps/desktop/chat/observe";
@@ -1510,24 +1509,13 @@ export class ChatGptRoute {
       hasConnectorReceipt: Boolean(observer.readConnectorReceipt),
     });
     if (callRefusal !== null) {
-      return {
-        state: "failed_before_submit",
-        code: callRefusal,
-        deltaCount: 0,
-        observedCharacters: 0,
-      };
+      return refusedCall(callRefusal);
     }
     if (
       requiredAppName !== undefined &&
       !isValidAppTargetName(requiredAppName)
     ) {
-      return {
-        state: "failed_before_submit",
-        code: "CHATGPT_APP_TARGET_INVALID",
-        deltaCount: 0,
-        observedCharacters: 0,
-        outputText: "",
-      };
+      return new TurnSeen().refused("CHATGPT_APP_TARGET_INVALID");
     }
     // Refuse before changing task/sign-in state, including when no browser is
     // open. An update's final idle proof remains reserved until its release.
@@ -1536,13 +1524,7 @@ export class ChatGptRoute {
       taskInFlight: this.taskInFlight,
     });
     if (inProgressRefusal !== null) {
-      return {
-        state: "failed_before_submit",
-        code: inProgressRefusal,
-        deltaCount: 0,
-        observedCharacters: 0,
-        outputText: "",
-      };
+      return new TurnSeen().refused(inProgressRefusal);
     }
     this.exitSignInMode();
     this.taskInFlight = true;
@@ -1627,54 +1609,23 @@ export class ChatGptRoute {
     let publicTurn: ChatGptPublicTurn | null = null;
     const semanticOutput =
       this.options.publicOutputProfile === "message-anchors-v1";
-    let submissionPhase:
-      "not_attempted" | "awaiting_acknowledgement" | "submitted" =
-      "not_attempted";
-    let deltaCount = 0;
-    let observedCharacters = 0;
-    let observedText = "";
+    const seen = new TurnSeen();
     let sequence = 0;
-    let correlatedUserId: string | null = null;
-    let correlatedAssistantId: string | null = null;
-    const correlation = () =>
-      correlatedUserId === null && correlatedAssistantId === null
-        ? {}
-        : {
-            turnUserId: correlatedUserId,
-            turnAssistantId: correlatedAssistantId,
-          };
     try {
       const opened = await this.open();
       throwIfCancelled();
       if (opened.status !== "opened") {
-        return {
-          state: "failed_before_submit",
-          code: "CHATGPT_PAGE_UNREACHABLE",
-          deltaCount,
-          observedCharacters,
-          outputText: observedText,
-        };
+        return seen.refused("CHATGPT_PAGE_UNREACHABLE");
       }
       const readiness = await observeTaskReadiness();
       throwIfCancelled();
       const readinessFailure = initialReadinessRefusal(readiness);
       if (readinessFailure !== null) {
-        return {
-          ...readinessFailure,
-          deltaCount,
-          observedCharacters,
-          outputText: observedText,
-        };
+        return seen.notReady(readinessFailure);
       }
       const candidate = this.routeWindow;
       if (!candidate || candidate.isDestroyed()) {
-        return {
-          state: "failed_before_submit",
-          code: "CHATGPT_COMPOSER_UNAVAILABLE",
-          deltaCount,
-          observedCharacters,
-          outputText: observedText,
-        };
+        return seen.refused("CHATGPT_COMPOSER_UNAVAILABLE");
       }
       // A Cancel that ended this turn while it waited must not reach the page.
       throwIfCancelled();
@@ -1690,13 +1641,7 @@ export class ChatGptRoute {
               .then((answer) => activityProbeSchema.safeParse(answer))
               .catch(() => activityProbeSchema.safeParse(null));
         if (running && (!running.success || running.data.running)) {
-          return {
-            state: "failed_before_submit",
-            code: "CHATGPT_TASK_IN_PROGRESS",
-            deltaCount,
-            observedCharacters,
-            outputText: observedText,
-          };
+          return seen.refused("CHATGPT_TASK_IN_PROGRESS");
         }
         let profileFailure: InstantProfileRefusal | null;
         if (ping) {
@@ -1722,13 +1667,9 @@ export class ChatGptRoute {
           );
         }
         if (profileFailure !== null) {
-          return {
-            state: "failed_before_submit",
-            code: instantProfileFailureCode(profile, profileFailure),
-            deltaCount,
-            observedCharacters,
-            outputText: observedText,
-          };
+          return seen.refused(
+            instantProfileFailureCode(profile, profileFailure),
+          );
         }
       }
       timing("profile_ready");
@@ -1737,12 +1678,7 @@ export class ChatGptRoute {
         // authentication evidence for the new document's dispatch.
         const currentReadiness = await observeTaskReadiness();
         if (currentReadiness.state !== "authenticated") {
-          return {
-            ...readinessRefusal(currentReadiness.state),
-            deltaCount,
-            observedCharacters,
-            outputText: observedText,
-          };
+          return seen.notReady(readinessRefusal(currentReadiness.state));
         }
       }
       // The page identity `observe()` just validated, checked once before
@@ -1793,12 +1729,7 @@ export class ChatGptRoute {
           current.sequence === this.readiness.sequence()
         )
           return null;
-        return {
-          ...readinessRefusal(current?.observation.state),
-          deltaCount,
-          observedCharacters,
-          outputText: observedText,
-        };
+        return seen.notReady(readinessRefusal(current?.observation.state));
       };
       let activityCandidate: unknown;
       // Ping types and sends regardless of what the page is doing.
@@ -1810,45 +1741,21 @@ export class ChatGptRoute {
             true,
           );
         } catch {
-          return {
-            state: "failed_before_submit",
-            code: "CHATGPT_UI_UNRECOGNIZED",
-            deltaCount,
-            observedCharacters,
-            outputText: observedText,
-          };
+          return seen.refused("CHATGPT_UI_UNRECOGNIZED");
         }
         const activity = activityProbeSchema.safeParse(activityCandidate);
         if (!activity.success) {
-          return {
-            state: "failed_before_submit",
-            code: "CHATGPT_UI_UNRECOGNIZED",
-            deltaCount,
-            observedCharacters,
-            outputText: observedText,
-          };
+          return seen.refused("CHATGPT_UI_UNRECOGNIZED");
         }
         this.activity.record(activity.data.running);
         if (activity.data.running) {
-          return {
-            state: "failed_before_submit",
-            code: "CHATGPT_TASK_IN_PROGRESS",
-            deltaCount,
-            observedCharacters,
-            outputText: observedText,
-          };
+          return seen.refused("CHATGPT_TASK_IN_PROGRESS");
         }
       }
       const beforeBinding = dispatchReadinessRefusal();
       if (beforeBinding) return beforeBinding;
       if (dispatchIdentityLost()) {
-        return {
-          state: "failed_before_submit",
-          code: "CHATGPT_TASK_NAVIGATED_BEFORE_SUBMIT",
-          deltaCount,
-          observedCharacters,
-          outputText: observedText,
-        };
+        return seen.refused("CHATGPT_TASK_NAVIGATED_BEFORE_SUBMIT");
       }
       if (requiredAppName !== undefined) {
         let appBindingCandidate: unknown;
@@ -1863,45 +1770,21 @@ export class ChatGptRoute {
             true,
           );
         } catch {
-          return {
-            state: "failed_before_submit",
-            code: "CHATGPT_UI_UNRECOGNIZED",
-            deltaCount,
-            observedCharacters,
-            outputText: observedText,
-          };
+          return seen.refused("CHATGPT_UI_UNRECOGNIZED");
         }
         const appBinding = appBindingSchema.safeParse(appBindingCandidate);
         if (!appBinding.success) {
-          return {
-            state: "failed_before_submit",
-            code: "CHATGPT_UI_UNRECOGNIZED",
-            deltaCount,
-            observedCharacters,
-            outputText: observedText,
-          };
+          return seen.refused("CHATGPT_UI_UNRECOGNIZED");
         }
         const bindingRefusal = appBindingRefusal(appBinding.data);
         if (bindingRefusal !== null) {
-          return {
-            state: "failed_before_submit",
-            code: bindingRefusal,
-            deltaCount,
-            observedCharacters,
-            outputText: observedText,
-          };
+          return seen.refused(bindingRefusal);
         }
       }
       const beforePrepare = dispatchReadinessRefusal();
       if (beforePrepare) return beforePrepare;
       if (dispatchIdentityLost()) {
-        return {
-          state: "failed_before_submit",
-          code: "CHATGPT_TASK_NAVIGATED_BEFORE_SUBMIT",
-          deltaCount,
-          observedCharacters,
-          outputText: observedText,
-        };
+        return seen.refused("CHATGPT_TASK_NAVIGATED_BEFORE_SUBMIT");
       }
       const prepared = preparedTaskSchema.safeParse(
         await execute(
@@ -1925,12 +1808,7 @@ export class ChatGptRoute {
         ),
       );
       if (!prepared.success) {
-        return {
-          state: "failed_before_submit",
-          code: "CHATGPT_COMPOSER_UNAVAILABLE",
-          deltaCount,
-          observedCharacters,
-        };
+        return seen.refusedWithoutText("CHATGPT_COMPOSER_UNAVAILABLE");
       }
       // The page compared its own location against the validated identity
       // before touching the composer, and found another page: nothing was
@@ -1941,34 +1819,17 @@ export class ChatGptRoute {
         ),
       });
       if (preparedDecision.kind === "refused") {
-        return {
-          state: "failed_before_submit",
-          code: preparedDecision.code,
-          deltaCount,
-          observedCharacters,
-          outputText: observedText,
-        };
+        return seen.refused(preparedDecision.code);
       }
       if (preparedDecision.kind === "unavailable") {
-        return {
-          state: "failed_before_submit",
-          code: "CHATGPT_COMPOSER_UNAVAILABLE",
-          deltaCount,
-          observedCharacters,
-        };
+        return seen.refusedWithoutText("CHATGPT_COMPOSER_UNAVAILABLE");
       }
       const preparedTask = preparedDecision.task;
       if (attachments.length > 0) {
         const beforeUpload = dispatchReadinessRefusal();
         if (beforeUpload) return beforeUpload;
         if (dispatchIdentityLost()) {
-          return {
-            state: "failed_before_submit",
-            code: "CHATGPT_TASK_NAVIGATED_BEFORE_SUBMIT",
-            deltaCount,
-            observedCharacters,
-            outputText: observedText,
-          };
+          return seen.refused("CHATGPT_TASK_NAVIGATED_BEFORE_SUBMIT");
         }
         const uploaded = await uploadChatGptAttachments(
           candidate.webContents,
@@ -1980,13 +1841,7 @@ export class ChatGptRoute {
           },
         );
         if (uploaded.status === "failed") {
-          return {
-            state: "failed_before_submit",
-            code: uploaded.code,
-            deltaCount,
-            observedCharacters,
-            outputText: observedText,
-          };
+          return seen.refused(uploaded.code);
         }
       }
       const submitDeadline = monotonicNow() + SUBMIT_WINDOW_MS;
@@ -2004,13 +1859,7 @@ export class ChatGptRoute {
         const beforeAppVerification = dispatchReadinessRefusal();
         if (beforeAppVerification) return beforeAppVerification;
         if (dispatchIdentityLost()) {
-          return {
-            state: "failed_before_submit",
-            code: "CHATGPT_TASK_NAVIGATED_BEFORE_SUBMIT",
-            deltaCount,
-            observedCharacters,
-            outputText: observedText,
-          };
+          return seen.refused("CHATGPT_TASK_NAVIGATED_BEFORE_SUBMIT");
         }
         if (requiredAppName !== undefined) {
           const selected = appBindingSchema.safeParse(
@@ -2021,23 +1870,11 @@ export class ChatGptRoute {
             ),
           );
           if (!selected.success) {
-            return {
-              state: "failed_before_submit",
-              code: "CHATGPT_UI_UNRECOGNIZED",
-              deltaCount,
-              observedCharacters,
-              outputText: observedText,
-            };
+            return seen.refused("CHATGPT_UI_UNRECOGNIZED");
           }
           const verificationRefusal = appVerificationRefusal(selected.data);
           if (verificationRefusal !== null) {
-            return {
-              state: "failed_before_submit",
-              code: verificationRefusal,
-              deltaCount,
-              observedCharacters,
-              outputText: observedText,
-            };
+            return seen.refused(verificationRefusal);
           }
         }
         // A Cancel waiting for its owner holds the Send back (see `holdSend`).
@@ -2062,22 +1899,10 @@ export class ChatGptRoute {
         const beforeSend = dispatchReadinessRefusal();
         if (beforeSend) return beforeSend;
         if (dispatchIdentityLost()) {
-          return {
-            state: "failed_before_submit",
-            code: "CHATGPT_TASK_NAVIGATED_BEFORE_SUBMIT",
-            deltaCount,
-            observedCharacters,
-            outputText: observedText,
-          };
+          return seen.refused("CHATGPT_TASK_NAVIGATED_BEFORE_SUBMIT");
         }
         if (observer.beforeSend && !observer.beforeSend()) {
-          return {
-            state: "failed_before_submit",
-            code: "CHATGPT_SUBMIT_UNAVAILABLE",
-            deltaCount,
-            observedCharacters,
-            outputText: observedText,
-          };
+          return seen.refused("CHATGPT_SUBMIT_UNAVAILABLE");
         }
         // The submit window began before the dispatch-intent write and the
         // app verification above. Either may have taken the rest of it, and
@@ -2087,13 +1912,7 @@ export class ChatGptRoute {
         // no await between it and the dispatch: past the deadline nothing is
         // clicked, so nothing was submitted.
         if (monotonicNow() >= submitDeadline) {
-          return {
-            state: "failed_before_submit",
-            code: "CHATGPT_SUBMIT_UNAVAILABLE",
-            deltaCount,
-            observedCharacters,
-            outputText: observedText,
-          };
+          return seen.refused("CHATGPT_SUBMIT_UNAVAILABLE");
         }
         // The last synchronous step before the Send script leaves this
         // process: nothing is awaited between the identity and cancellation
@@ -2104,7 +1923,7 @@ export class ChatGptRoute {
         // turn locally through the observation generation those checks read,
         // and touches no page.
         activeTurn.dispatched = true;
-        submissionPhase = "awaiting_acknowledgement";
+        seen.phase = "awaiting_acknowledgement";
         // The submit timeout and the runner race for this one script. The
         // timeout revokes the gate before it decides, and the runner checks it
         // in the step that hands the script over: a script not yet handed over
@@ -2144,56 +1963,33 @@ export class ChatGptRoute {
         );
         const activated = activatedTaskSchema.safeParse(answer);
         if (!activated.success) {
-          return {
-            state: "outcome_unknown",
-            code: "CHATGPT_TASK_ERROR",
-            deltaCount,
-            observedCharacters,
-            outputText: observedText,
-          };
+          return seen.unknownWithoutTurn("CHATGPT_TASK_ERROR");
         }
         // The page refused to click: it was no longer showing the validated
         // identity. That is a positive statement that nothing was submitted.
         const activation = activationDecision(activated.data);
         if (activation.kind === "refused") {
-          submissionPhase = "not_attempted";
-          return {
-            state: "failed_before_submit",
-            code: activation.code,
-            deltaCount,
-            observedCharacters,
-            outputText: observedText,
-          };
+          seen.phase = "not_attempted";
+          return seen.refused(activation.code);
         }
         if (activation.kind === "activated") {
-          submissionPhase = "submitted";
+          seen.phase = "submitted";
           timing("send_acknowledged");
           await observer.onSendAcknowledged?.();
           break;
         }
-        submissionPhase = "not_attempted";
+        seen.phase = "not_attempted";
         // The page found nothing to click: nothing was sent, so until the next
         // Send script leaves a Cancel ends this turn locally again.
         activeTurn.dispatched = false;
         await delay(100);
       }
-      if (submissionPhase !== "submitted") {
-        return {
-          state: "failed_before_submit",
-          code: "CHATGPT_SUBMIT_UNAVAILABLE",
-          deltaCount,
-          observedCharacters,
-          outputText: observedText,
-        };
+      if (seen.phase !== "submitted") {
+        return seen.refused("CHATGPT_SUBMIT_UNAVAILABLE");
       }
 
       if (observer.manualSubmissionOnly) {
-        return {
-          state: "send_requested",
-          code: null,
-          deltaCount: 0,
-          observedCharacters: 0,
-        };
+        return seen.sendRequested();
       }
 
       let accepted = false;
@@ -2215,25 +2011,11 @@ export class ChatGptRoute {
           throw new Error("CHATGPT_TASK_CANCELLED");
         const active = this.routeWindow;
         if (!active || active !== candidate || active.isDestroyed()) {
-          return {
-            state: "outcome_unknown",
-            code: "CHATGPT_TASK_PAGE_LOST",
-            deltaCount,
-            observedCharacters,
-            outputText: observedText,
-            ...correlation(),
-          };
+          return seen.unknown("CHATGPT_TASK_PAGE_LOST");
         }
         let currentUrl = active.webContents.getURL();
         if (!allowedChatGptPageUrl(currentUrl, this.options.e2eOrigin)) {
-          return {
-            state: "outcome_unknown",
-            code: "CHATGPT_TASK_PAGE_LOST",
-            deltaCount,
-            observedCharacters,
-            outputText: observedText,
-            ...correlation(),
-          };
+          return seen.unknown("CHATGPT_TASK_PAGE_LOST");
         }
         const conversationUrl = canonicalChatGptConversationUrl(
           currentUrl,
@@ -2244,14 +2026,7 @@ export class ChatGptRoute {
           conversationUrl,
         );
         if (pinning.lost) {
-          return {
-            state: "outcome_unknown",
-            code: "CHATGPT_TASK_PAGE_LOST",
-            deltaCount,
-            observedCharacters,
-            outputText: observedText,
-            ...correlation(),
-          };
+          return seen.unknown("CHATGPT_TASK_PAGE_LOST");
         }
         pinnedConversationUrl = pinning.pinned;
         if (
@@ -2291,14 +2066,7 @@ export class ChatGptRoute {
             this.routeWindow !== active ||
             active.isDestroyed()
           ) {
-            return {
-              state: "outcome_unknown",
-              code: "CHATGPT_TASK_PAGE_LOST",
-              deltaCount,
-              observedCharacters,
-              outputText: observedText,
-              ...correlation(),
-            };
+            return seen.unknown("CHATGPT_TASK_PAGE_LOST");
           }
           const afterReceiptUrl = active.webContents.getURL();
           const createdConversation = canonicalChatGptConversationUrl(
@@ -2313,14 +2081,7 @@ export class ChatGptRoute {
           if (
             pageLostAcrossAwait(currentUrl, afterReceiptUrl, createdByReceipt)
           ) {
-            return {
-              state: "outcome_unknown",
-              code: "CHATGPT_TASK_PAGE_LOST",
-              deltaCount,
-              observedCharacters,
-              outputText: observedText,
-              ...correlation(),
-            };
+            return seen.unknown("CHATGPT_TASK_PAGE_LOST");
           }
           if (createdByReceipt) {
             pinnedConversationUrl = createdConversation;
@@ -2328,14 +2089,7 @@ export class ChatGptRoute {
           currentUrl = afterReceiptUrl;
           if (receipt === true) {
             timing("receipt_confirmed");
-            return {
-              state: "receipt_confirmed",
-              code: null,
-              deltaCount,
-              observedCharacters,
-              outputText: observedText,
-              ...correlation(),
-            };
+            return seen.receiptConfirmed();
           }
         }
         // A probe that stalls, or fails at or after the observation deadline,
@@ -2353,8 +2107,8 @@ export class ChatGptRoute {
                   preparedTask.baselineMessageIds,
                   {
                     semantic: semanticOutput,
-                    userId: correlatedUserId,
-                    assistantId: correlatedAssistantId,
+                    userId: seen.userId,
+                    assistantId: seen.assistantId,
                   },
                   requiredAppName,
                 ),
@@ -2404,94 +2158,53 @@ export class ChatGptRoute {
         if (
           pageLostAcrossAwait(currentUrl, afterProbeUrl, createdBySubmission)
         ) {
-          return {
-            state: "outcome_unknown",
-            code: "CHATGPT_TASK_PAGE_LOST",
-            deltaCount,
-            observedCharacters,
-            outputText: observedText,
-            ...correlation(),
-          };
+          return seen.unknown("CHATGPT_TASK_PAGE_LOST");
         }
         if (createdBySubmission) {
           pinnedConversationUrl = createdConversation;
         }
         if (!probe.success) {
-          return {
-            state: "outcome_unknown",
-            code: "CHATGPT_TASK_ERROR",
-            deltaCount,
-            observedCharacters,
-            outputText: observedText,
-            ...correlation(),
-          };
+          return seen.unknown("CHATGPT_TASK_ERROR");
         }
         const probeFailure = submittedProbeFailureCode(probe.data);
         if (probeFailure !== null) {
-          return {
-            state: "outcome_unknown",
-            code: probeFailure,
-            deltaCount,
-            observedCharacters,
-            outputText: observedText,
-            ...correlation(),
-          };
+          return seen.unknown(probeFailure);
         }
-        const userStep = userCorrelation(
-          probe.data.turnUserId,
-          correlatedUserId,
-        );
+        const userStep = userCorrelation(probe.data.turnUserId, seen.userId);
         if (userStep.kind === "adopt") {
-          correlatedUserId = userStep.id;
+          seen.userId = userStep.id;
           await observer.onCorrelation?.({
-            turnUserId: correlatedUserId,
-            turnAssistantId: correlatedAssistantId,
+            turnUserId: seen.userId,
+            turnAssistantId: seen.assistantId,
           });
         } else if (userStep.kind === "changed") {
-          return {
-            state: "outcome_unknown",
-            code: "CHATGPT_TASK_OUTPUT_CHANGED",
-            deltaCount,
-            observedCharacters,
-            outputText: observedText,
-            ...correlation(),
-          };
+          return seen.unknown("CHATGPT_TASK_OUTPUT_CHANGED");
         }
         const assistantStep = assistantCorrelation(
           probe.data.turnUserId,
           probe.data.turnAssistantId,
-          correlatedUserId,
-          correlatedAssistantId,
+          seen.userId,
+          seen.assistantId,
         );
         if (assistantStep.kind === "adopt") {
-          correlatedAssistantId = assistantStep.id;
+          seen.assistantId = assistantStep.id;
           await observer.onCorrelation?.({
             turnUserId: assistantStep.userId,
-            turnAssistantId: correlatedAssistantId,
+            turnAssistantId: seen.assistantId,
           });
         } else if (assistantStep.kind === "changed") {
-          return {
-            state: "outcome_unknown",
-            code: "CHATGPT_TASK_OUTPUT_CHANGED",
-            deltaCount,
-            observedCharacters,
-            outputText: observedText,
-            ...correlation(),
-          };
+          return seen.unknown("CHATGPT_TASK_OUTPUT_CHANGED");
         }
-        accepted ||= correlatedUserId !== null;
+        accepted ||= seen.userId !== null;
         const correlated =
-          correlatedUserId !== null &&
-          correlatedAssistantId !== null &&
-          probe.data.turnUserId === correlatedUserId &&
-          probe.data.turnAssistantId === correlatedAssistantId;
+          seen.userId !== null &&
+          seen.assistantId !== null &&
+          probe.data.turnUserId === seen.userId &&
+          probe.data.turnAssistantId === seen.assistantId;
         if (observationGeneration !== this.taskObservationGeneration)
           throw new Error("CHATGPT_TASK_CANCELLED");
         if (semanticOutput && correlated) {
-          publicTurn ??= new ChatGptPublicTurn(
-            correlatedUserId!,
-            correlatedAssistantId!,
-          );
+          publicTurn ??= new ChatGptPublicTurn(seen.userId!, seen.assistantId!);
           const next = publicTurn.observe(
             probe.data.publicFrame,
             performance.now(),
@@ -2500,31 +2213,25 @@ export class ChatGptRoute {
             if (observationGeneration !== this.taskObservationGeneration)
               throw new Error("CHATGPT_TASK_CANCELLED");
             await observer.onVisibleItem?.(item);
-            deltaCount += 1;
+            seen.deltaCount += 1;
             if (item.channel === "answer") {
-              observedText = appendAnswerItem(observedText, item.text);
-              observedCharacters = observedText.length;
+              seen.observedText = appendAnswerItem(
+                seen.observedText,
+                item.text,
+              );
+              seen.observedCharacters = seen.observedText.length;
             }
           }
-          if (observedText !== next.answer)
+          if (seen.observedText !== next.answer)
             throw new Error("CHATGPT_TASK_OUTPUT_CHANGED");
           if (observationGeneration !== this.taskObservationGeneration)
             throw new Error("CHATGPT_TASK_CANCELLED");
-          if (next.completed)
-            return {
-              state: "completed",
-              code: null,
-              deltaCount,
-              observedCharacters,
-              outputText: observedText,
-              ...correlation(),
-              conversationUrl: createdConversation,
-            };
+          if (next.completed) return seen.completed(createdConversation);
           await this.pollDelay(pollMs);
           continue;
         }
         const growth = correlated
-          ? textGrowth(observedText, probe.data.assistantText)
+          ? textGrowth(seen.observedText, probe.data.assistantText)
           : "unchanged";
         if (growth === "regressed") {
           stablePolls = 0;
@@ -2532,31 +2239,27 @@ export class ChatGptRoute {
           continue;
         }
         if (growth === "diverged") {
-          return {
-            state: "outcome_unknown",
-            code: "CHATGPT_TASK_OUTPUT_CHANGED",
-            deltaCount,
-            observedCharacters,
-            outputText: observedText,
-          };
+          return seen.unknownWithoutTurn("CHATGPT_TASK_OUTPUT_CHANGED");
         }
         if (growth === "grew") {
-          const delta = probe.data.assistantText.slice(observedText.length);
-          observedText = probe.data.assistantText;
-          observedCharacters = observedText.length;
-          deltaCount += 1;
+          const delta = probe.data.assistantText.slice(
+            seen.observedText.length,
+          );
+          seen.observedText = probe.data.assistantText;
+          seen.observedCharacters = seen.observedText.length;
+          seen.deltaCount += 1;
           sequence += 1;
           await observer.onTextDelta?.({
             sequence,
             delta,
-            text: observedText,
-            observedCharacters,
+            text: seen.observedText,
+            observedCharacters: seen.observedCharacters,
           });
         }
         stablePolls = nextStablePolls({
           grew: growth === "grew",
           correlated,
-          observedCharacters,
+          observedCharacters: seen.observedCharacters,
           busy: probe.data.busy,
           sendVisible: probe.data.sendVisible,
           stablePolls,
@@ -2565,44 +2268,18 @@ export class ChatGptRoute {
           textTurnCompleted({
             accepted,
             correlated,
-            observedCharacters,
+            observedCharacters: seen.observedCharacters,
             sendVisible: probe.data.sendVisible,
             stablePolls,
           })
         ) {
-          return {
-            state: "completed",
-            code: null,
-            deltaCount,
-            observedCharacters,
-            outputText: observedText,
-            ...correlation(),
-            conversationUrl: createdConversation,
-          };
+          return seen.completed(createdConversation);
         }
         await this.pollDelay(pollMs);
       }
-      return {
-        state: "outcome_unknown",
-        code: "CHATGPT_TASK_TIMEOUT",
-        deltaCount,
-        observedCharacters,
-        outputText: observedText,
-        ...correlation(),
-      };
+      return seen.unknown("CHATGPT_TASK_TIMEOUT");
     } catch (error) {
-      const outcome = taskThrowOutcome({
-        phase: submissionPhase,
-        documentChanged: isTaskDocumentUnavailable(error),
-        notDispatched: taskScriptRefusalReason(error) !== null,
-      });
-      return {
-        ...outcome,
-        deltaCount,
-        observedCharacters,
-        outputText: observedText,
-        ...correlation(),
-      };
+      return seen.thrown(error);
     } finally {
       timing("finished");
       // The epoch is not touched: it names this turn for good, so nothing
