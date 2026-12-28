@@ -305,9 +305,9 @@ describe("the blocking import rules around the new layout", () => {
     const imports = [
       'import { z } from "zod";',
       'export type { Entry } from "./archive";',
-      'export type { Context } from "../../../../apps/desktop/ipc/chat/history";',
+      'export type { Context } from "./history";',
       'export type { Installed } from "../../../../src/modules/release/contract/installed";',
-      'export type { Settings } from "../../../../apps/desktop/ipc/configuration/contract";',
+      'export type { Settings } from "../configuration/contract";',
       "export const Reply = z.string();",
       "export type Reply = string;",
     ];
