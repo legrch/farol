@@ -2,10 +2,13 @@ package turn
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
@@ -74,6 +77,40 @@ func TestChatFollowRefusesAnotherSession(t *testing.T) {
 	out, err := f.create(context.Background(), "other-session-follow", next)
 	if out != nil || err == nil || err.Error() != "chat_previous_handle_refused" || len(f.journal.entries) != writes || f.retained() != 1 {
 		t.Fatal(out, err)
+	}
+}
+
+// refusing admits a turn and says of itself that it did not.
+type refusing struct {
+	capability.Conversations
+	cause error
+}
+
+func (r refusing) Create(ctx context.Context, in capability.ConversationInput) (capability.LiveConversation, error) {
+	live, err := r.Conversations.Create(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return live, r.cause
+}
+
+// A failure that would refuse another call leaves this one unknown: its turn is
+// there, and the operation ID is spent.
+func TestAFailedAdmissionStaysUnknownOnTheWire(t *testing.T) {
+	for name, cause := range map[string]error{"refusal": refused("chat_start_invalid"), "handle": turnsvc.ErrHandleRefused} {
+		t.Run(name, func(t *testing.T) {
+			f := newChatFixture(t, func(parts *turnsvc.Dependencies) {
+				parts.Conversations = refusing{parts.Conversations, fmt.Errorf("wrapped: %w", cause)}
+			})
+			out, err := f.call(t, "chat.conversation.create", "operation", chatInput(false))
+			if out != nil || !errors.Is(err, cause) || f.retained() != 1 || f.claimed() != 1 {
+				t.Fatal(out, err, f.retained(), f.claimed())
+			}
+			writes := len(f.journal.entries)
+			if out, err := f.call(t, "chat.conversation.create", "operation", chatInput(false)); out != nil || err == nil || f.retained() != 1 || len(f.journal.entries) != writes {
+				t.Fatal("a spent operation admitted another turn", out, err)
+			}
+		})
 	}
 }
 

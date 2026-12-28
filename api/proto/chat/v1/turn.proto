@@ -46,7 +46,7 @@ service TurnService {
   rpc AcknowledgeResult(TurnResultAck) returns (TurnResultAcknowledged) {
     option (farol.method.v1.outer_name) = "chat.conversation.result.ack";
   }
-  // Says that the frames up to a sequence were taken.
+  // Says that the one frame of a sequence was taken, and none before it.
   rpc AcknowledgeFrame(TurnFrameAck) returns (TurnFrameAcknowledged) {
     option (farol.method.v1.outer_name) = "chat.conversation.frame.ack";
   }

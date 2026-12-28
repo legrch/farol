@@ -95,14 +95,17 @@ func TestAFrameIsNamedByTheTypeInItsBytes(t *testing.T) {
 	}
 }
 
-// The data of a frame leave as the bytes they are, whatever their order of keys.
+// The data of a frame leave as the bytes they are, whatever their order of keys,
+// and a number that the desktop cannot hold is no answer.
 func TestFramesAnswerTheExactJSON(t *testing.T) {
 	for name, c := range map[string]struct {
 		frames []*chatv1.TurnFrame
 		want   string
+		lost   bool
 	}{
-		"none": {nil, `{"frames":[]}`},
-		"one":  {[]*chatv1.TurnFrame{{Sequence: 18446744073709551615, Kind: "k", Data: []byte(`{"z":1.50,"type":"k","a":9007199254740993}`)}}, `{"frames":[{"sequence":"18446744073709551615","kind":"k","data":{"z":1.50,"type":"k","a":9007199254740993}}]}`},
+		"none": {nil, `{"frames":[]}`, false},
+		"one":  {[]*chatv1.TurnFrame{{Sequence: 18446744073709551615, Kind: "k", Data: []byte(`{"z":1.50,"type":"k","a":9007199254740991}`)}}, `{"frames":[{"sequence":"18446744073709551615","kind":"k","data":{"z":1.50,"type":"k","a":9007199254740991}}]}`, false},
+		"wide": {[]*chatv1.TurnFrame{{Sequence: 1, Kind: "k", Data: []byte(`{"a":9007199254740993}`)}}, `{"frames":[{"sequence":"1","kind":"k","data":{"a":9007199254740993}}]}`, true},
 	} {
 		shown, err := listing.Result(&chatv1.TurnFrames{Frames: c.frames})
 		if err != nil {
@@ -111,6 +114,9 @@ func TestFramesAnswerTheExactJSON(t *testing.T) {
 		got, err := json.Marshal(shown)
 		if err != nil || string(got) != c.want {
 			t.Fatal(name, string(got), err)
+		}
+		if err := wire.Validate("ChatFrames", got); (err != nil) != c.lost {
+			t.Fatal(name, err)
 		}
 	}
 }

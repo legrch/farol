@@ -121,7 +121,7 @@ type TurnServiceClient interface {
 	Events(context.Context, *v1.TurnEventsRequest) (*v1.TurnFrames, error)
 	// Says that the result was delivered.
 	AcknowledgeResult(context.Context, *v1.TurnResultAck) (*v1.TurnResultAcknowledged, error)
-	// Says that the frames up to a sequence were taken.
+	// Says that the one frame of a sequence was taken, and none before it.
 	AcknowledgeFrame(context.Context, *v1.TurnFrameAck) (*v1.TurnFrameAcknowledged, error)
 }
 
@@ -149,7 +149,7 @@ type TurnServiceHandler interface {
 	Events(context.Context, *v1.TurnEventsRequest) (*v1.TurnFrames, error)
 	// Says that the result was delivered.
 	AcknowledgeResult(context.Context, *v1.TurnResultAck) (*v1.TurnResultAcknowledged, error)
-	// Says that the frames up to a sequence were taken.
+	// Says that the one frame of a sequence was taken, and none before it.
 	AcknowledgeFrame(context.Context, *v1.TurnFrameAck) (*v1.TurnFrameAcknowledged, error)
 }
 
