@@ -4,11 +4,11 @@ import type {
   ApprovedProductWorkspace,
 } from "../../../src/pkg/product-settings/contract";
 import type { SetupCompletionContext } from "../ipc/computer/completion";
+import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import type {
-  ChatGptRoute,
   ChatGptSignInBlockLedger,
   ChatGptSignInOutcomeDiagnostic,
-} from "../../../src/apps/desktop/chatgpt/route";
+} from "../chat/signin";
 import type {
   ChatGptTaskJournalRecord,
   ChatGptTaskJournalResult,

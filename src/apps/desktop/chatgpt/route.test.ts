@@ -58,9 +58,12 @@ function fixture(
   };
   Reflect.set(route, "routeWindow", surface);
   Reflect.set(route, "routeSession", nativeSession);
-  Reflect.set(route, "load", "loaded");
+  Reflect.set(Reflect.get(route, "document"), "load", "loaded");
   const snapshot = (): PhysicalBinding => {
-    const method = Reflect.get(route, "chatPhysicalSnapshot") as () => {
+    const method = Reflect.get(
+      Reflect.get(route, "physical"),
+      "snapshot",
+    ) as () => {
       binding: PhysicalBinding;
     };
     return method.call(route).binding;
@@ -230,7 +233,7 @@ describe("ChatGptRoute physical mechanics wiring (mock native port)", () => {
     });
     h.contents.emit("did-start-navigation", {}, h.homeUrl, false, true);
     h.navigate(h.homeUrl);
-    Reflect.set(h.route, "load", "loaded");
+    Reflect.set(Reflect.get(h.route, "document"), "load", "loaded");
     expect(h.snapshot().documentGeneration).toBe(before.documentGeneration + 1);
   });
   it("confirms disposal only from the captured WebContents destruction event/readback", async () => {

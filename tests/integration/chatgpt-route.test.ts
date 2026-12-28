@@ -32,18 +32,22 @@ vi.mock("../../src/apps/desktop/chatgpt/upload", () => ({
   uploadChatGptAttachments: attachmentMock.upload,
 }));
 
+import { ChatGptRoute } from "../../src/apps/desktop/chatgpt/route";
+import type { ChatGptRouteOptions } from "../../src/apps/desktop/chatgpt/options";
 import {
-  ChatGptRoute,
   ChatGptSignInBlockLedger,
-  classifyChatGptProviderError,
-  resolveChatGptWindowPresentation,
-  type ChatGptRouteSurfaceFactory,
   type ChatGptSignInOutcomeDiagnostic,
   type ChatGptSignInBlockedDiagnostic,
-  type ChatGptRouteOptions,
-  type ChatGptUpdateAdmissionDiagnostic,
-  type ChatGptUpdateIdleEffectGuard,
-} from "../../src/apps/desktop/chatgpt/route";
+} from "../../apps/desktop/chat/signin";
+import {
+  classifyChatGptProviderError,
+  resolveChatGptWindowPresentation,
+} from "../../apps/desktop/chat/policy";
+import type { ChatGptRouteSurfaceFactory } from "../../src/apps/desktop/chatgpt/surface";
+import type {
+  ChatGptUpdateAdmissionDiagnostic,
+  ChatGptUpdateIdleEffectGuard,
+} from "../../apps/desktop/chat/admission";
 import {
   activateTaskScript,
   bindChatGptAppScript,
@@ -251,13 +255,23 @@ describe("temporary Instant connector profile", () => {
       personalizationOpens: () => personalizationOpens,
       close: () => Reflect.set(route, "routeWindow", null),
       replaceFrame: () => Reflect.set(surface.webContents, "mainFrame", {}),
-      retireOperation: () => Reflect.set(route, "taskObservationGeneration", 1),
+      retireOperation: () =>
+        Reflect.set(
+          Reflect.get(route, "turns"),
+          "taskObservationGeneration",
+          1,
+        ),
       navigate: (url?: string) => {
         if (url !== undefined) currentUrl = url;
         Reflect.set(
-          route,
+          Reflect.get(route, "document"),
           "routeDocumentGeneration",
-          Number(Reflect.get(route, "routeDocumentGeneration")) + 1,
+          Number(
+            Reflect.get(
+              Reflect.get(route, "document"),
+              "routeDocumentGeneration",
+            ),
+          ) + 1,
         );
       },
     };
@@ -1467,7 +1481,7 @@ function taskRoute(
 ): ChatGptRoute {
   const candidate = route();
   vi.spyOn(candidate, "open").mockResolvedValue({ status: "opened" });
-  Reflect.set(candidate, "load", "loaded");
+  Reflect.set(Reflect.get(candidate, "document"), "load", "loaded");
   Reflect.set(candidate, "routeWindow", {
     isDestroyed: () => false,
     webContents: {
@@ -1490,7 +1504,7 @@ function devTaskRoute(
     requiredAppName: "Farol DEV",
   });
   vi.spyOn(candidate, "open").mockResolvedValue({ status: "opened" });
-  Reflect.set(candidate, "load", "loaded");
+  Reflect.set(Reflect.get(candidate, "document"), "load", "loaded");
   Reflect.set(candidate, "routeWindow", {
     isDestroyed: () => false,
     webContents: {
@@ -1519,7 +1533,7 @@ function streamingTaskRoute(
     ...extra,
   });
   vi.spyOn(candidate, "open").mockResolvedValue({ status: "opened" });
-  Reflect.set(candidate, "load", "loaded");
+  Reflect.set(Reflect.get(candidate, "document"), "load", "loaded");
   Reflect.set(candidate, "routeWindow", {
     isDestroyed: () => false,
     webContents: {
@@ -1675,7 +1689,7 @@ describe("installed-update browser admission", () => {
     });
     void surface.loadURL("https://chatgpt.com/");
     Reflect.set(candidate, "routeWindow", surface);
-    Reflect.set(candidate, "load", "loaded");
+    Reflect.set(Reflect.get(candidate, "document"), "load", "loaded");
     return { candidate, surface, execute, debuggerClient, diagnostics };
   }
   // These fixtures classify local mock outcomes only; they exercise no native
@@ -2198,7 +2212,8 @@ describe("installed-update browser admission", () => {
     async (reason) => {
       const { candidate, surface, execute, diagnostics } = updatePage();
       if (reason === "not_embedded") Reflect.set(surface, "kind", "window");
-      if (reason === "not_loaded") Reflect.set(candidate, "load", "failed");
+      if (reason === "not_loaded")
+        Reflect.set(Reflect.get(candidate, "document"), "load", "failed");
       if (reason === "url_unrecognized")
         await surface.loadURL(
           "https://example.invalid/private-chat?token=fixture-secret#private-text",
@@ -2230,12 +2245,17 @@ describe("installed-update browser admission", () => {
       const { candidate, surface, execute, diagnostics } = updatePage();
       execute.mockImplementation(async () => {
         if (reason === "changed")
-          Reflect.set(candidate, "routeDocumentGeneration", 1);
+          Reflect.set(
+            Reflect.get(candidate, "document"),
+            "routeDocumentGeneration",
+            1,
+          );
         if (reason === "url_changed")
           await surface.loadURL(
             "https://chatgpt.com/c/private-chat?token=fixture-secret",
           );
-        if (reason === "not_loaded") Reflect.set(candidate, "load", "loading");
+        if (reason === "not_loaded")
+          Reflect.set(Reflect.get(candidate, "document"), "load", "loading");
         if (reason === "surface_changed")
           Reflect.set(candidate, "routeWindow", embeddedSurface());
         if (reason === "destroyed") surface.isDestroyed.mockReturnValue(true);
@@ -2879,7 +2899,11 @@ describe("installed-update browser admission", () => {
   it("rejects a navigation during the fresh observation", async () => {
     const { candidate, execute } = updatePage();
     execute.mockImplementation(async () => {
-      Reflect.set(candidate, "routeDocumentGeneration", 1);
+      Reflect.set(
+        Reflect.get(candidate, "document"),
+        "routeDocumentGeneration",
+        1,
+      );
       return { state: "idle" };
     });
     expect(await candidate.acquireUpdateIdle()).toEqual({
@@ -3091,7 +3115,7 @@ describe("readiness ordering and document identity (local surface fixtures)", ()
       },
     };
     Reflect.set(candidate, "routeWindow", surface);
-    Reflect.set(candidate, "load", "loaded");
+    Reflect.set(Reflect.get(candidate, "document"), "load", "loaded");
     return {
       candidate,
       pending,
@@ -3195,7 +3219,8 @@ describe("readiness ordering and document identity (local surface fixtures)", ()
       async (condition) => {
         const { candidate, surface, execute } = readinessRoute();
         if (condition === "absent") Reflect.set(candidate, "routeWindow", null);
-        if (condition === "failed") Reflect.set(candidate, "load", "failed");
+        if (condition === "failed")
+          Reflect.set(Reflect.get(candidate, "document"), "load", "failed");
         if (condition === "destroyed") surface.isDestroyed = () => true;
         if (condition === "contents destroyed")
           surface.webContents.isDestroyed = () => true;
@@ -3245,7 +3270,11 @@ describe("readiness ordering and document identity (local surface fixtures)", ()
           const observation = candidate.observeSignInStatus();
           const change = () => {
             if (condition === "generation")
-              Reflect.set(candidate, "routeDocumentGeneration", 1);
+              Reflect.set(
+                Reflect.get(candidate, "document"),
+                "routeDocumentGeneration",
+                1,
+              );
             if (condition === "URL")
               setUrl("https://chatgpt.com/c/replacement");
             if (condition === "replacement")
@@ -3254,7 +3283,7 @@ describe("readiness ordering and document identity (local surface fixtures)", ()
             if (condition === "contents destroyed")
               surface.webContents.isDestroyed = () => true;
             if (condition === "failed")
-              Reflect.set(candidate, "load", "failed");
+              Reflect.set(Reflect.get(candidate, "document"), "load", "failed");
             if (condition === "disposed")
               Reflect.set(candidate, "disposing", true);
             if (condition === "task")
@@ -3435,7 +3464,11 @@ describe("readiness ordering and document identity (local surface fixtures)", ()
     const { candidate, pending, surface, setUrl } = readinessRoute();
     const observation = candidate.observe();
     if (change === "same-URL generation")
-      Reflect.set(candidate, "routeDocumentGeneration", 1);
+      Reflect.set(
+        Reflect.get(candidate, "document"),
+        "routeDocumentGeneration",
+        1,
+      );
     if (change === "changed URL") setUrl("https://chatgpt.com/c/new-document");
     if (change === "replacement surface")
       Reflect.set(candidate, "routeWindow", { ...surface });
@@ -3516,7 +3549,7 @@ describe("readiness ordering and document identity (local surface fixtures)", ()
           executeJavaScript: execute,
         },
       });
-      Reflect.set(candidate, "load", "loaded");
+      Reflect.set(Reflect.get(candidate, "document"), "load", "loaded");
       vi.spyOn(candidate, "open").mockResolvedValue({ status: "opened" });
       const result = await candidate.runReadonlyTask(
         "fixture prompt only",
@@ -3572,11 +3605,15 @@ describe("readiness ordering and document identity (local surface fixtures)", ()
       isDestroyed: () => false,
       webContents: { getURL: () => url, executeJavaScript: execute },
     });
-    Reflect.set(candidate, "load", "loaded");
+    Reflect.set(Reflect.get(candidate, "document"), "load", "loaded");
     vi.spyOn(candidate, "open").mockResolvedValue({ status: "opened" });
     Reflect.set(candidate, "prepareTemporaryInstantProfile", async () => {
       url = "https://chatgpt.com/?temporary-chat=true";
-      Reflect.set(candidate, "routeDocumentGeneration", 1);
+      Reflect.set(
+        Reflect.get(candidate, "document"),
+        "routeDocumentGeneration",
+        1,
+      );
       return null;
     });
     await expect(
@@ -3614,11 +3651,15 @@ describe("readiness ordering and document identity (local surface fixtures)", ()
       isDestroyed: () => false,
       webContents: { getURL: () => url, executeJavaScript: execute },
     });
-    Reflect.set(candidate, "load", "loaded");
+    Reflect.set(Reflect.get(candidate, "document"), "load", "loaded");
     vi.spyOn(candidate, "open").mockResolvedValue({ status: "opened" });
     Reflect.set(candidate, "prepareTemporaryInstantProfile", async () => {
       url = "https://chatgpt.com/?temporary-chat=true";
-      Reflect.set(candidate, "routeDocumentGeneration", 1);
+      Reflect.set(
+        Reflect.get(candidate, "document"),
+        "routeDocumentGeneration",
+        1,
+      );
       return null;
     });
     let pendingObservation: Promise<unknown> | undefined;
@@ -3662,7 +3703,11 @@ describe("readiness ordering and document identity (local surface fixtures)", ()
     const execute = vi
       .fn()
       .mockImplementationOnce(async () => {
-        Reflect.set(candidate, "routeDocumentGeneration", 1);
+        Reflect.set(
+          Reflect.get(candidate, "document"),
+          "routeDocumentGeneration",
+          1,
+        );
         return { state: "bound" };
       })
       .mockResolvedValue(prepared);
@@ -3684,7 +3729,11 @@ describe("readiness ordering and document identity (local surface fixtures)", ()
     const first = candidate.observe();
     pending[0]!(signedOut);
     await first;
-    Reflect.set(candidate, "routeDocumentGeneration", 1);
+    Reflect.set(
+      Reflect.get(candidate, "document"),
+      "routeDocumentGeneration",
+      1,
+    );
     const next = candidate.observe();
     pending[1]!({ unexpected: true });
     await expect(next).resolves.toMatchObject({ state: "unsupported" });
@@ -3720,7 +3769,11 @@ describe("ChatGPT route submission boundary", () => {
       .mockImplementationOnce(async () => {
         // A same-URL reload advances the route's document generation while
         // the awaited verification belongs to the document it replaced.
-        Reflect.set(candidate, "routeDocumentGeneration", 1);
+        Reflect.set(
+          Reflect.get(candidate, "document"),
+          "routeDocumentGeneration",
+          1,
+        );
         return { state: "bound" };
       })
       .mockResolvedValue({ activated: true });
@@ -4914,7 +4967,7 @@ describe("ChatGPT route submission boundary", () => {
     await firstGate;
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(
-      Reflect.get(candidate, "submissionGatedPopupWindows") as Set<unknown>,
+      Reflect.get(Reflect.get(candidate, "popups"), "gated") as Set<unknown>,
     ).not.toContain(popup);
     expect(popup.show).not.toHaveBeenCalled();
 
@@ -4951,7 +5004,7 @@ describe("ChatGPT route submission boundary", () => {
       requireAppForManualMessages: true,
     });
     Reflect.set(candidate, "routeWindow", surface);
-    Reflect.set(candidate, "load", "failed");
+    Reflect.set(Reflect.get(candidate, "document"), "load", "failed");
 
     await expect(candidate.open()).resolves.toEqual({
       status: "unreachable",
@@ -4959,7 +5012,7 @@ describe("ChatGPT route submission boundary", () => {
     expect(surface.reveal).not.toHaveBeenCalled();
     expect(executeJavaScript).not.toHaveBeenCalled();
 
-    Reflect.set(candidate, "load", "loaded");
+    Reflect.set(Reflect.get(candidate, "document"), "load", "loaded");
     await expect(candidate.open()).resolves.toEqual({
       status: "unreachable",
     });
@@ -5020,7 +5073,9 @@ describe("ChatGPT route submission boundary", () => {
     await gate;
     await new Promise((resolve) => setTimeout(resolve, 0));
 
-    expect(Reflect.get(candidate, "load")).toBe("failed");
+    expect(Reflect.get(Reflect.get(candidate, "document"), "load")).toBe(
+      "failed",
+    );
     expect(surface.reveal).not.toHaveBeenCalled();
   });
 
@@ -5075,7 +5130,9 @@ describe("ChatGPT route submission boundary", () => {
       resolveGate?.(installed);
 
       await expect(opening).resolves.toEqual({ status: "unreachable" });
-      expect(Reflect.get(candidate, "load")).toBe("failed");
+      expect(Reflect.get(Reflect.get(candidate, "document"), "load")).toBe(
+        "failed",
+      );
       expect(surface.reveal).not.toHaveBeenCalled();
       expect(surface.focus).not.toHaveBeenCalled();
       expect(surface.destroy).not.toHaveBeenCalled();
@@ -5102,9 +5159,14 @@ describe("ChatGPT route submission boundary", () => {
     const current = candidate.captureManualTaskTarget();
     expect(current?.()).toBe(true);
     Reflect.set(
-      candidate,
+      Reflect.get(candidate, "document"),
       "routeDocumentGeneration",
-      Number(Reflect.get(candidate, "routeDocumentGeneration")) + 1,
+      Number(
+        Reflect.get(
+          Reflect.get(candidate, "document"),
+          "routeDocumentGeneration",
+        ),
+      ) + 1,
     );
     expect(current?.()).toBe(false);
   });
@@ -5235,7 +5297,7 @@ describe("ChatGPT route submission boundary", () => {
     });
     const candidate = route();
     vi.spyOn(candidate, "open").mockResolvedValue({ status: "opened" });
-    Reflect.set(candidate, "load", "loaded");
+    Reflect.set(Reflect.get(candidate, "document"), "load", "loaded");
     Reflect.set(candidate, "routeWindow", {
       isDestroyed: () => false,
       webContents: {
@@ -5273,7 +5335,7 @@ describe("ChatGPT route submission boundary", () => {
     vi.spyOn(Date, "now").mockImplementation(() => now);
     const candidate = route();
     vi.spyOn(candidate, "open").mockResolvedValue({ status: "opened" });
-    Reflect.set(candidate, "load", "loaded");
+    Reflect.set(Reflect.get(candidate, "document"), "load", "loaded");
     Reflect.set(candidate, "routeWindow", {
       isDestroyed: () => false,
       webContents: {
@@ -5353,7 +5415,7 @@ describe("ChatGPT route submission boundary", () => {
       .mockResolvedValue({ activated: true });
     const candidate = route();
     vi.spyOn(candidate, "open").mockResolvedValue({ status: "opened" });
-    Reflect.set(candidate, "load", "loaded");
+    Reflect.set(Reflect.get(candidate, "document"), "load", "loaded");
     Reflect.set(candidate, "routeWindow", {
       isDestroyed: () => false,
       webContents: {
@@ -5874,7 +5936,7 @@ describe("ChatGPT route streaming observation", () => {
       taskTimeoutMs: 1_000,
     });
     vi.spyOn(candidate, "open").mockResolvedValue({ status: "opened" });
-    Reflect.set(candidate, "load", "loaded");
+    Reflect.set(Reflect.get(candidate, "document"), "load", "loaded");
     Reflect.set(candidate, "routeWindow", {
       isDestroyed: () => false,
       webContents: {
@@ -5928,7 +5990,7 @@ describe("ChatGPT route streaming observation", () => {
       .mockResolvedValueOnce({ activated: true })
       .mockResolvedValueOnce({ running: false });
     const candidate = taskRoute(executeJavaScript);
-    Reflect.set(candidate, "load", "loaded");
+    Reflect.set(Reflect.get(candidate, "document"), "load", "loaded");
     (
       Reflect.get(candidate, "activity") as {
         record: (running: boolean) => void;
@@ -6057,7 +6119,7 @@ describe("ChatGPT embedded task surface", () => {
                 webContents: new EventEmitter(),
               });
             const generation = Reflect.get(
-              f.candidate,
+              Reflect.get(f.candidate, "document"),
               "routeDocumentGeneration",
             );
             if (event === "in-place start")
@@ -6075,9 +6137,12 @@ describe("ChatGPT embedded task surface", () => {
                 "https://chatgpt.com/",
                 unowned,
               );
-            expect(Reflect.get(f.candidate, "routeDocumentGeneration")).toBe(
-              generation,
-            );
+            expect(
+              Reflect.get(
+                Reflect.get(f.candidate, "document"),
+                "routeDocumentGeneration",
+              ),
+            ).toBe(generation);
             expect(f.send).not.toHaveBeenCalled();
             expect(f.renderer.getSnapshot().signInObservation?.state).toBe(
               "authenticated",
@@ -6097,7 +6162,10 @@ describe("ChatGPT embedded task surface", () => {
     it("keeps the current sample when an unsupported in-place start is refused", async () => {
       const f = await notificationRoute();
       try {
-        const generation = Reflect.get(f.candidate, "routeDocumentGeneration");
+        const generation = Reflect.get(
+          Reflect.get(f.candidate, "document"),
+          "routeDocumentGeneration",
+        );
         const preventDefault = vi.fn();
         f.surface.webContents.emit(
           "will-navigate",
@@ -6112,9 +6180,12 @@ describe("ChatGPT embedded task surface", () => {
           true,
           true,
         );
-        expect(Reflect.get(f.candidate, "routeDocumentGeneration")).toBe(
-          generation,
-        );
+        expect(
+          Reflect.get(
+            Reflect.get(f.candidate, "document"),
+            "routeDocumentGeneration",
+          ),
+        ).toBe(generation);
         expect(f.candidate.isCurrentSignInStatus(f.sample)).toBe(true);
         expect(f.send).not.toHaveBeenCalled();
         expect(f.renderer.getSnapshot().signInObservation?.state).toBe(
@@ -6130,7 +6201,7 @@ describe("ChatGPT embedded task surface", () => {
     it("notifies an actual in-page commit even at an unsupported URL without promoting failed load", async () => {
       const f = await notificationRoute();
       try {
-        Reflect.set(f.candidate, "load", "failed");
+        Reflect.set(Reflect.get(f.candidate, "document"), "load", "failed");
         f.surface.webContents.emit(
           "did-navigate-in-page",
           {},
@@ -6142,7 +6213,9 @@ describe("ChatGPT embedded task surface", () => {
           channels.browserRouteState,
           { state: "failed" },
         );
-        expect(Reflect.get(f.candidate, "load")).toBe("failed");
+        expect(Reflect.get(Reflect.get(f.candidate, "document"), "load")).toBe(
+          "failed",
+        );
         await Promise.resolve();
         expect(f.executeJavaScript).not.toHaveBeenCalled();
       } finally {
@@ -6179,7 +6252,7 @@ describe("ChatGPT embedded task surface", () => {
         executeJavaScript,
         getURL: () => "https://chatgpt.com/c/activity",
       };
-      Reflect.set(candidate, "load", "loaded");
+      Reflect.set(Reflect.get(candidate, "document"), "load", "loaded");
       // The watch polls at once on start, then on its interval.
       const activity = Reflect.get(candidate, "activity") as {
         start: (contents: unknown) => void;
@@ -6788,7 +6861,11 @@ describe("ChatGPT shared partition lifecycle", () => {
         "microphone",
       );
       if (mode === "navigated")
-        Reflect.set(candidate, "routeDocumentGeneration", 99);
+        Reflect.set(
+          Reflect.get(candidate, "document"),
+          "routeDocumentGeneration",
+          99,
+        );
       if (mode === "disposed") candidate.dispose();
       if (mode === "unreadable")
         vi.spyOn(surface.webContents, "getURL").mockImplementation(() => {
@@ -9195,7 +9272,11 @@ describe("a Send the runner refuses to issue", () => {
       .mockResolvedValue({ activated: true });
     const candidate = unsentRoute(execute);
     const intent = vi.fn(async () => {
-      Reflect.set(candidate, "routeDocumentAwaitingCommit", true);
+      Reflect.set(
+        Reflect.get(candidate, "document"),
+        "routeDocumentAwaitingCommit",
+        true,
+      );
     });
     await expect(
       candidate.runReadonlyTask("fixture prompt", [], {
@@ -9333,7 +9414,11 @@ describe("a Send the runner refuses to issue", () => {
         .fn()
         .mockResolvedValueOnce(prepared)
         .mockImplementationOnce(async () => {
-          Reflect.set(candidate, "routeDocumentAwaitingCommit", true);
+          Reflect.set(
+            Reflect.get(candidate, "document"),
+            "routeDocumentAwaitingCommit",
+            true,
+          );
           return { activated: true };
         }),
     );
@@ -9965,7 +10050,9 @@ describe("retained home presentation", () => {
         expect(await candidate.open()).toEqual({
           status: load === "loaded" ? "opened" : "unreachable",
         });
-        expect(Reflect.get(candidate, "load")).toBe(load);
+        expect(Reflect.get(Reflect.get(candidate, "document"), "load")).toBe(
+          load,
+        );
       }
       expect(surfaceFactory).toHaveBeenCalledTimes(1);
       expect(surface.loadURL).toHaveBeenCalledExactlyOnceWith(
@@ -10391,12 +10478,24 @@ describe("task execution in a loading current frame", () => {
 
 it("permits only observation of an ordinary pending document, never failed or protected openers", () => {
   const candidate = taskRoute(vi.fn());
-  Reflect.set(candidate, "load", "failed");
-  Reflect.set(candidate, "chatPhysicalDocumentGeneration", 2);
+  Reflect.set(Reflect.get(candidate, "document"), "load", "failed");
+  Reflect.set(
+    Reflect.get(candidate, "document"),
+    "chatPhysicalDocumentGeneration",
+    2,
+  );
   expect(candidate.hasPendingReadinessDocument()).toBe(true);
-  Reflect.set(candidate, "routeDocumentLoadFailed", true);
+  Reflect.set(
+    Reflect.get(candidate, "document"),
+    "routeDocumentLoadFailed",
+    true,
+  );
   expect(candidate.hasPendingReadinessDocument()).toBe(false);
-  Reflect.set(candidate, "routeDocumentLoadFailed", false);
+  Reflect.set(
+    Reflect.get(candidate, "document"),
+    "routeDocumentLoadFailed",
+    false,
+  );
   Reflect.get(candidate, "options").requireAppForManualMessages = true;
   expect(candidate.hasPendingReadinessDocument()).toBe(false);
   Reflect.get(candidate, "options").requireAppForManualMessages = false;
@@ -10725,7 +10824,9 @@ describe("ChatGPT route cancellation binding", () => {
         .slice(seen)
         .filter(([script]) => (script as string).includes("stop.click()")),
     ).toEqual([]);
-    expect(Reflect.get(h.candidate, "activeTurn")).not.toBeNull();
+    expect(
+      Reflect.get(Reflect.get(h.candidate, "turns"), "activeTurn"),
+    ).not.toBeNull();
     // The epoch it was taken for reaches the page as ever.
     await h.candidate.cancelActiveTask(ticket);
     expect(h.bindScripts()).toHaveLength(1);
@@ -10813,10 +10914,10 @@ describe("ChatGPT route cancellation binding", () => {
   it("touches no page that finished loading while a Cancel waited", async () => {
     const execute = vi.fn();
     const { candidate } = routeWith(execute, {});
-    Reflect.set(candidate, "load", "failed");
+    Reflect.set(Reflect.get(candidate, "document"), "load", "failed");
     const release = candidate.holdSend(candidate.pageTurnEpoch());
     await expect(candidate.cancelActiveTask()).resolves.toBe("not_running");
-    Reflect.set(candidate, "load", "loaded");
+    Reflect.set(Reflect.get(candidate, "document"), "load", "loaded");
     await expect(candidate.cancelActiveTask()).resolves.toBe("page_changed");
     expect(execute).not.toHaveBeenCalled();
     release();
@@ -10834,7 +10935,9 @@ describe("ChatGPT route cancellation binding", () => {
     const turn = candidate.runReadonlyTask("hello");
     await vi.waitFor(() => expect(execute.mock.calls.length).toBe(2));
     await vi.waitFor(() =>
-      expect(Reflect.get(candidate, "activeTurn")?.dispatched).toBe(false),
+      expect(
+        Reflect.get(Reflect.get(candidate, "turns"), "activeTurn")?.dispatched,
+      ).toBe(false),
     );
     const calls = execute.mock.calls.length;
     expect(await candidate.cancelActiveTask()).toBe("cancelled");
@@ -10875,17 +10978,20 @@ describe("ChatGPT route cancellation binding", () => {
       executeJavaScript;
     const turn = candidate.runReadonlyTask("hello");
     await vi.waitFor(() => expect(executeJavaScript).toHaveBeenCalled());
-    const generation = Reflect.get(candidate, "taskObservationGeneration");
+    const generation = Reflect.get(
+      Reflect.get(candidate, "turns"),
+      "taskObservationGeneration",
+    );
     const calls = executeJavaScript.mock.calls.length;
-    expect(Reflect.get(candidate, "activeTurn")).toEqual({
+    expect(Reflect.get(Reflect.get(candidate, "turns"), "activeTurn")).toEqual({
       epoch: 1,
       dispatched: false,
     });
     expect(await candidate.cancelActiveTask()).toBe("cancelled");
     expect(executeJavaScript).toHaveBeenCalledTimes(calls);
-    expect(Reflect.get(candidate, "taskObservationGeneration")).toBe(
-      generation + 1,
-    );
+    expect(
+      Reflect.get(Reflect.get(candidate, "turns"), "taskObservationGeneration"),
+    ).toBe(generation + 1);
     // The stalled step still holds the task and the route: nothing can start
     // beside it. It settles when the step does, and reports the cancellation.
     expect(Reflect.get(candidate, "taskInFlight")).toBe(true);
@@ -10896,7 +11002,9 @@ describe("ChatGPT route cancellation binding", () => {
     });
     expect(executeJavaScript).toHaveBeenCalledTimes(calls);
     expect(Reflect.get(candidate, "taskInFlight")).toBe(false);
-    expect(Reflect.get(candidate, "activeTurn")).toBeNull();
+    expect(
+      Reflect.get(Reflect.get(candidate, "turns"), "activeTurn"),
+    ).toBeNull();
   });
 
   describe("a Cancel of a turn that was not sent ends it without a page effect, and it settles when its stalled step does", () => {
@@ -10948,7 +11056,9 @@ describe("ChatGPT route cancellation binding", () => {
       stall(route);
       const turn = candidate.runReadonlyTask("hello");
       await vi.waitFor(() =>
-        expect(Reflect.get(candidate, "activeTurn")).not.toBeNull(),
+        expect(
+          Reflect.get(Reflect.get(candidate, "turns"), "activeTurn"),
+        ).not.toBeNull(),
       );
       // Let the turn reach its stalled step.
       await new Promise((resolve) => setTimeout(resolve, 20));
@@ -10972,7 +11082,9 @@ describe("ChatGPT route cancellation binding", () => {
         code: "CHATGPT_TASK_CANCELLED",
       });
       expect(Reflect.get(candidate, "taskInFlight")).toBe(false);
-      expect(Reflect.get(candidate, "activeTurn")).toBeNull();
+      expect(
+        Reflect.get(Reflect.get(candidate, "turns"), "activeTurn"),
+      ).toBeNull();
       // Nothing was stamped on the page by the cancelled turn.
       expect(marks).toEqual([]);
     });
@@ -11029,7 +11141,9 @@ describe("ChatGPT route cancellation binding", () => {
     expect(candidate.pageTurnEpoch()).toBe(0);
     void candidate.runReadonlyTask("first");
     await vi.waitFor(() => expect(executeJavaScript).toHaveBeenCalled());
-    expect(Reflect.get(candidate, "activeTurn").epoch).toBe(1);
+    expect(
+      Reflect.get(Reflect.get(candidate, "turns"), "activeTurn").epoch,
+    ).toBe(1);
     expect(candidate.pageTurnEpoch()).toBe(1);
     expect(seen.every((epoch) => epoch === 1)).toBe(true);
   });
@@ -11056,7 +11170,9 @@ describe("ChatGPT route cancellation binding", () => {
       executeJavaScript;
     void candidate.runReadonlyTask("summary");
     await vi.waitFor(() => expect(executeJavaScript).toHaveBeenCalled());
-    expect(Reflect.get(candidate, "activeTurn").epoch).toBe(2);
+    expect(
+      Reflect.get(Reflect.get(candidate, "turns"), "activeTurn").epoch,
+    ).toBe(2);
     expect(candidate.pageTurnEpoch()).toBe(2);
   });
 
@@ -11072,10 +11188,12 @@ describe("ChatGPT route cancellation binding", () => {
       if (script.includes("bound: true") && !reloaded) {
         reloaded = true;
         Reflect.set(
-          candidate,
+          Reflect.get(candidate, "document"),
           "chatPhysicalDocumentGeneration",
-          (Reflect.get(candidate, "chatPhysicalDocumentGeneration") as number) +
-            1,
+          (Reflect.get(
+            Reflect.get(candidate, "document"),
+            "chatPhysicalDocumentGeneration",
+          ) as number) + 1,
         );
         return Promise.resolve({ bound: true, path: "https://chatgpt.com" });
       }
@@ -11105,7 +11223,9 @@ describe("ChatGPT route cancellation binding", () => {
     await vi.waitFor(() =>
       expect(execute.mock.calls.length).toBeGreaterThan(3),
     );
-    expect(Reflect.get(candidate, "activeTurn").epoch).toBe(1);
+    expect(
+      Reflect.get(Reflect.get(candidate, "turns"), "activeTurn").epoch,
+    ).toBe(1);
     expect(candidate.pageTurnEpoch()).toBe(1);
     // No Cancel, no mark: an ordinary turn adds no page traffic.
     expect(marks).toEqual([]);
@@ -11117,7 +11237,9 @@ describe("ChatGPT route cancellation binding", () => {
     const before = order.length;
     const second = candidate.runReadonlyTask("second");
     await vi.waitFor(() =>
-      expect(Reflect.get(candidate, "activeTurn")?.epoch).toBe(2),
+      expect(
+        Reflect.get(Reflect.get(candidate, "turns"), "activeTurn")?.epoch,
+      ).toBe(2),
     );
     await vi.waitFor(() => expect(marks.length).toBeGreaterThan(0));
     expect(candidate.pageTurnEpoch()).toBe(2);
@@ -11138,11 +11260,15 @@ describe("ChatGPT route cancellation binding", () => {
 
   it("clears the turn when it ends", async () => {
     const h = await turnInFlight();
-    expect(Reflect.get(h.candidate, "activeTurn")).not.toBeNull();
+    expect(
+      Reflect.get(Reflect.get(h.candidate, "turns"), "activeTurn"),
+    ).not.toBeNull();
     await h.candidate.cancelActiveTask();
     outliveTaskDeadline();
     await h.turn;
-    expect(Reflect.get(h.candidate, "activeTurn")).toBeNull();
+    expect(
+      Reflect.get(Reflect.get(h.candidate, "turns"), "activeTurn"),
+    ).toBeNull();
     // "No turn" is never an epoch of its own.
     expect(h.candidate.pageTurnEpoch()).toBe(1);
   });

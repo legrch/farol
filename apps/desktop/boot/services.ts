@@ -2,7 +2,7 @@ import { app, BrowserWindow, dialog, powerMonitor } from "electron";
 import os from "node:os";
 import { promises as rawFs } from "original-fs";
 import { createInstalledUpdateRuntime } from "../update/runtime";
-import { ChatGptSignInBlockLedger } from "../../../src/apps/desktop/chatgpt/route";
+import { ChatGptSignInBlockLedger } from "../chat/signin";
 import { channels } from "../../../src/pkg/ipc/channels";
 import { engineDown } from "../../../src/pkg/ipc/runtime";
 import { createOperationLedger } from "../chat/ledger";

@@ -1,9 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import type {
-  ChatGptOpenResult,
-  ChatGptRoute,
-} from "../../../src/apps/desktop/chatgpt/route";
+import type { ChatGptOpenResult } from "../../../src/apps/desktop/chatgpt/surface";
+import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import {
   ProductTaskCommandResultSchema,
   type ProductTask,
