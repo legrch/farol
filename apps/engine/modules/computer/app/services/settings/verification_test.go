@@ -1,7 +1,6 @@
 package settings
 
 import (
-	"context"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -171,19 +170,11 @@ func TestAMeasurementIsTakenBackOnlyByItself(t *testing.T) {
 	}
 }
 
-// The desktop is asked to check by itself only where a measurement would be used and
-// none of the chosen file is held.
+// The chosen Codex is checked by itself only where a measurement would be used and
+// none of the file is held.
 func TestUnprovenNamesTheChosenCodexOnlyWhereAMeasurementIsWanted(t *testing.T) {
 	saved := overARoute(t)
 	want := settings.Codex{ExecutablePath: "/x/codex", ExecutableSHA256: chosenDigest}
-	unproven := func(s *Service, d *document.Object) *settings.Codex {
-		t.Helper()
-		result, err := s.Unproven(t.Context(), UnprovenQuery{Document: d})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return result.Codex
-	}
 	owing := func(ask func() bool) *Service {
 		s, _ := open(t, saved)
 		if _, err := s.Owe(t.Context(), OweCommand{Unfinished: ask}); err != nil {
@@ -191,119 +182,39 @@ func TestUnprovenNamesTheChosenCodexOnlyWhereAMeasurementIsWanted(t *testing.T) 
 		}
 		return s
 	}
-	if off, _ := open(t, saved); unproven(off, saved) != nil {
+	if off, _ := open(t, saved); off.unproven(saved) != nil {
 		t.Fatal("asked where nothing would use it")
 	}
 	// Without the switch only an unfinished task asks, and it is read once.
 	asked := 0
 	owed := owing(func() bool { asked++; return true })
 	for range 2 {
-		if got := unproven(owed, saved); got == nil || *got != want {
+		if got := owed.unproven(saved); got == nil || *got != want {
 			t.Fatalf("owed %+v", got)
 		}
 	}
-	if none := owing(func() bool { return false }); asked != 1 || unproven(none, saved) != nil {
+	if none := owing(func() bool { return false }); asked != 1 || none.unproven(saved) != nil {
 		t.Fatal("read", asked)
 	}
 	on := owing(func() bool { t.Error("the journal was read where the switch is on"); return false })
 	enable(t, on)
-	if got := unproven(on, saved); got == nil || *got != want {
+	if got := on.unproven(saved); got == nil || *got != want {
 		t.Fatalf("enabled %+v", got)
 	}
 	for name, without := range map[string]*document.Object{
 		"no document": nil, "no route": chosenCodex(t), "disproven": saved.With("nativeHosts.codex.localVerification", nil),
 	} {
-		if got := unproven(on, without); got != nil {
+		if got := on.unproven(without); got != nil {
 			t.Fatal(name, got)
 		}
 	}
 	on.stated(checked("/x/codex", otherDigest, provenMessage))()
-	if unproven(on, saved) == nil {
+	if on.unproven(saved) == nil {
 		t.Fatal("another file's measurement counted")
 	}
 	on.stated(checked("/x/codex", chosenDigest, provenMessage))()
-	if got := unproven(on, saved); got != nil {
+	if got := on.unproven(saved); got != nil {
 		t.Fatal("asked again", got)
-	}
-}
-
-// A check nobody asked for is taken only of the chosen path and file, and never in
-// the place of one already held. Nothing is written or withdrawn for it: the
-// publication in force is told where one carries it, and no authority is asked.
-func TestAPublicationTakesTheDesktopsOwnCheck(t *testing.T) {
-	const empty = `,"taskControls":{}`
-	good := checked("/x/codex", chosenDigest, empty).Input
-	s, w := open(t, overARoute(t))
-	s.deps.Publication = func(context.Context) (func(), string) {
-		t.Error("the authority was taken for a measurement")
-		return nil, ""
-	}
-	enable(t, s)
-	measure := func(raw []byte) Outcome {
-		t.Helper()
-		result, err := s.Publish(t.Context(), PublishCommand{Measured: raw})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return result.Outcome
-	}
-	before, err := s.Snapshot(t.Context(), SnapshotQuery{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for name, raw := range map[string][]byte{
-		"another path":     checked("/y/codex", chosenDigest, empty).Input,
-		"another digest":   checked("/x/codex", otherDigest, empty).Input,
-		"another version":  []byte(strings.Replace(string(good), "1.2.3", "1.2.4", 1)),
-		"another protocol": []byte(strings.Replace(string(good), "codex-app-server/v2", "codex-app-server/v3", 1)),
-		"another schema":   []byte(strings.Replace(string(good), strings.Repeat("b", 64), strings.Repeat("d", 64), 1)),
-		"no controls":      checked("/x/codex", chosenDigest, "").Input,
-		"not a check":      []byte(`{}`),
-		"not JSON":         []byte(`{`),
-		"empty":            {},
-	} {
-		if got := measure(raw); got.Status != Refused || got.Code != codeInvalid || got.Sequence != before.Sequence || provenOf(t, s) != nil || w.order() != "" {
-			t.Fatalf("%s: %+v, held %+v", name, got, provenOf(t, s))
-		}
-	}
-	// Told to nobody, it waits for the next publication.
-	w.gone = true
-	got := measure(good)
-	if got.Status != Done || got.Sequence <= before.Sequence || w.order() != "amend" || !s.behind() || w.carried == nil || !document.Same(w.published, before.Document) {
-		t.Fatalf("not taken: %+v", got)
-	}
-	first := provenOf(t, s)
-	if got := measure(good); got.Status != Refused || provenOf(t, s) != first || w.order() != "" {
-		t.Fatalf("replaced what was held: %+v", got)
-	}
-	w.gone = false
-	if _, err := s.Change(t.Context(), ChangeCommand{Edit: opensComputer}); err != nil || w.order() != "save amend" || s.behind() {
-		t.Fatal("not told with the next write", err)
-	}
-}
-
-// A check that no publication is to carry, or that cannot be told, is held and shown
-// or refused, and withdraws nothing.
-func TestAMeasurementIsToldOnlyWherePublicationsCarryIt(t *testing.T) {
-	good := checked("/x/codex", chosenDigest, `,"taskControls":{}`).Input
-	s, w := open(t, overARoute(t))
-	if _, err := s.Owe(t.Context(), OweCommand{Unfinished: func() bool { return true }}); err != nil {
-		t.Fatal(err)
-	}
-	before, _ := s.Snapshot(t.Context(), SnapshotQuery{})
-	got, err := s.Publish(t.Context(), PublishCommand{Measured: good})
-	if err != nil || got.Status != Done || got.Sequence <= before.Sequence || w.order() != "" || provenOf(t, s) == nil {
-		t.Fatal("held for no publication", got, err)
-	}
-	s, w = open(t, overARoute(t))
-	enable(t, s)
-	w.amend = errPort
-	before, _ = s.Snapshot(t.Context(), SnapshotQuery{})
-	if got, err := s.Publish(t.Context(), PublishCommand{Measured: good}); err != nil || got.Status != Refused || got.Code != codeUnavailable || !s.behind() {
-		t.Fatal("counted as carried", got, err)
-	} else if got.Sequence <= before.Sequence || s.unproven(got.Document) != nil {
-		// The desktop takes only a newer state, and asks for no second check.
-		t.Fatal("held, and not shown", got, before.Sequence)
 	}
 }
 

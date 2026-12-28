@@ -581,11 +581,13 @@ only authority on whether a chosen binary runs, and the desktop's owner
 confirmation (`apps/desktop/update/reverify.ts`) stays.
 
 `task.codex.probe` checks one executable that the desktop names, the owner's pick
-or the saved one, with the digest a search read where one did:
+or his check of the saved one, with the digest a search read where one did:
 `app/services/probe` owns the call, `infra/clients/probe` runs the program twice,
 in folders below `codex-host-probe` of the state directory, and reads what that
 proves, and `inbound/rpc/probe` spells the answer. Nothing is saved: the desktop hands
-what was measured to the settings owner. It is offered by a launch with a state
+what was measured to the settings owner. The same check of the saved file is
+published in process as `inbound/peers/probe`, for the
+[check the engine makes by itself](handoff.md#what-the-grant-offers). It is offered by a launch with a state
 directory.
 
 - Places: `ChatGPT.app` and `Codex.app` resources, the two Homebrew `bin` paths,

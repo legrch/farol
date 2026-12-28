@@ -22,6 +22,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/ipc"
 )
@@ -325,8 +326,12 @@ type machine struct {
 	// What the owner selects: the proxy, where its server listens, the project of
 	// the route and the tunnel client.
 	executable, sha256, socket string
-	projectID                  string
-	tunnel                     wire.ComputerTunnelExecutable
+	// stand is where that executable stands, with what its check answers, and
+	// codexProven what that proves of the whole schema.
+	stand       string
+	codexProven codex.Probed
+	projectID   string
+	tunnel      wire.ComputerTunnelExecutable
 
 	// folder is the name the engine gave the project's folder.
 	folder string
@@ -354,7 +359,7 @@ func newMachine(t *testing.T, rights string) *machine {
 	if unwired != "" && rights != "" {
 		t.Skip(unwired)
 	}
-	executable, digest := buildProxy(t)
+	proxy, _ := buildProxy(t)
 	parent, err := filepath.Abs(filepath.Join("..", "..", "..", "_output", "tmp"))
 	must(t, err)
 	must(t, os.MkdirAll(parent, 0700))
@@ -362,7 +367,7 @@ func newMachine(t *testing.T, rights string) *machine {
 	must(t, err)
 	root, err = filepath.EvalSymlinks(root)
 	must(t, err)
-	m := &machine{t: t, root: root, rights: rights, binary: binary, executable: executable, sha256: digest,
+	m := &machine{t: t, root: root, rights: rights, binary: binary,
 		projectID: "11111111-1111-4111-8111-111111111111", project: filepath.Join(root, "project"),
 		controls: []string{"message", "interrupt"}}
 	t.Cleanup(func() {
@@ -389,6 +394,7 @@ func newMachine(t *testing.T, rights string) *machine {
 	must(t, err)
 	t.Cleanup(func() { must(t, os.RemoveAll(server)) })
 	m.socket = filepath.Join(server, "codex.sock")
+	m.placeCodex(server, proxy)
 	m.codex = &appServer{home: server, projectID: m.projectID, projectPath: m.project, model: "stand-in-model", effort: "high"}
 	serve(t, m.socket, m.codex)
 	t.Cleanup(func() {
@@ -625,7 +631,7 @@ func (m *machine) restart(how string) {
 	m.publish()
 }
 
-// replace is a restart after which the desktop checks Codex again, as a change of
+// replace is a restart after which the owner checks Codex again, as a change of
 // a task asks, and the owner connects again.
 func (m *machine) replace(how string) {
 	m.t.Helper()

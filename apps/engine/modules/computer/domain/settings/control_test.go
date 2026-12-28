@@ -1,7 +1,6 @@
 package settings
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -74,14 +73,24 @@ func TestTheChosenCodexNeedsARouteAndACheckThatStands(t *testing.T) {
 }
 
 func TestARecheckIsOfTheVerySavedCodex(t *testing.T) {
-	const check = `{"executablePath":"/c","executableSha256":"x","version":"1","protocol":"p","schemaSha256":"s"}`
 	saved := savedCodex(t, `{}`, `{}`)
-	if !Rechecks(saved, member(t, check)) {
+	check := func() Checked {
+		return Checked{Codex: Codex{ExecutablePath: "/c", ExecutableSHA256: "x"}, Version: "1", Protocol: "p", SchemaSHA256: "s", Controls: Controls{ExecutableSHA256: "x"}}
+	}
+	if !Rechecks(saved, check()) {
 		t.Fatal("the saved file")
 	}
-	for _, part := range []string{`"/c"`, `"x"`, `"1"`, `"p"`, `"s"`} {
-		if Rechecks(saved, member(t, strings.Replace(check, part, `"other"`, 1))) {
-			t.Error("another", part)
+	for name, differ := range map[string]func(*Checked){
+		"path": func(c *Checked) { c.ExecutablePath = "/d" }, "digest": func(c *Checked) { c.ExecutableSHA256 = "y" },
+		"version": func(c *Checked) { c.Version = "2" }, "protocol": func(c *Checked) { c.Protocol = "q" },
+		"schema": func(c *Checked) { c.SchemaSHA256 = "t" }, "controls' file": func(c *Checked) { c.Controls.ExecutableSHA256 = "y" },
+	} {
+		other := check()
+		if differ(&other); Rechecks(saved, other) {
+			t.Error("another", name)
 		}
+	}
+	if Rechecks(member(t, `{}`), Checked{}) {
+		t.Error("a check of nothing over nothing saved")
 	}
 }

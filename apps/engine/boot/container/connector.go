@@ -147,7 +147,8 @@ type connectionOwners struct {
 	// judge is connection as the tunnel's owner asks it, nil without one.
 	judge      computercapability.TunnelJudge
 	codexRoute *routesvc.Service
-	// codexCheck checks a Codex that the desktop names, for a settings document.
+	// codexCheck checks a Codex for the settings document: the one that the desktop
+	// names, and the chosen one by itself.
 	codexCheck *probesvc.Service
 	// log is the operations log of this backend.
 	log *auditsvc.Lifetime
@@ -292,7 +293,7 @@ func (r *nativeRuntime) withdrawAndCloseRead() error {
 }
 
 // closeOwnWork ends the selected Codex read and then what Farol does by itself
-// with the connection and with an owed approval, before anything a start or a
+// with the connection and with the settings, before anything a start or a
 // publication would write to is frozen.
 func (r *nativeRuntime) closeOwnWork() error {
 	if err := r.closeCodexRead(); err != nil {
@@ -302,7 +303,7 @@ func (r *nativeRuntime) closeOwnWork() error {
 	if err != nil {
 		return err
 	}
-	return lifetime.Owned(r.settings, stopRestores)()
+	return lifetime.Owned(r.settings, stopOwnWork)()
 }
 
 // settleStop releases the original Stop an earlier run left unfinished. The

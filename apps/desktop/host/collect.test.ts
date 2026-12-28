@@ -54,7 +54,6 @@ function ports(log: string[], overrides: Partial<CollectPorts> = {}) {
     startupConfirmed: () => true,
     stagingCleanups: createCleanups(),
     installedUpdates: closeable(log, "installed-updater"),
-    hostCheckClients: [],
     told: async () => true,
     toldQuitBudgetMs: 50,
     desktopGoCore: () => null,
@@ -92,15 +91,10 @@ describe("quitCollect", () => {
 
   it("names closers in the original order", () => {
     const log: string[] = [];
-    const closers = quitCollect(
-      ports(log, {
-        hostCheckClients: [closeable(log, "check-client")],
-      }),
-    )({ deadlineAt: 5_000 });
+    const closers = quitCollect(ports(log, {}))({ deadlineAt: 5_000 });
     expect(closers.map((closer) => closer.name)).toEqual([
       "installed-updater",
       "attachment-staging",
-      "host-check",
       "live-task-saves",
     ]);
     expect(log).toEqual(["dispose-routes", "dispose-views", "stop-runtime"]);
@@ -117,13 +111,11 @@ describe("quitCollect", () => {
       const closers = quitCollect(
         ports(log, {
           ...removing(go),
-          hostCheckClients: [closeable(log, "check-client")],
         }),
       )({ deadlineAt: 5_000 });
       expect(closers.map((closer) => closer.name)).toEqual([
         "installed-updater",
         "attachment-staging",
-        "host-check",
         "live-task-saves",
       ]);
       const results = await Promise.allSettled(
@@ -132,7 +124,6 @@ describe("quitCollect", () => {
       expect(results.map((result) => result.status)).toEqual([
         "fulfilled",
         "rejected",
-        "fulfilled",
         "fulfilled",
       ]);
       expect(go.recover).toHaveBeenCalledTimes(1);
@@ -264,14 +255,12 @@ describe("quitCollect", () => {
     const closers = quitCollect(
       ports(log, {
         startupConfirmed: () => false,
-        hostCheckClients: [closeable(log, "check-client")],
       }),
     )({ deadlineAt: 5_000 });
     expect(closers.map((closer) => closer.name)).toEqual([
       "installed-updater",
       "startup",
       "attachment-staging",
-      "host-check",
       "live-task-saves",
     ]);
     await expect(closers[1]!.close()).rejects.toThrow(
@@ -286,7 +275,6 @@ describe("quitCollect", () => {
     };
     const closers = quitCollect(
       ports(log, {
-        hostCheckClients: [closeable(log, "check-client")],
         disposeChatGptRoutes: fail("routes"),
         disposeRuntimeTaskViews: fail("views"),
         stopRuntime: fail("stop"),
@@ -295,7 +283,7 @@ describe("quitCollect", () => {
     const results = await Promise.allSettled(
       closers.map((closer) => closer.close()),
     );
-    expect(log).toEqual(["installed-updater", "check-client"]);
+    expect(log).toEqual(["installed-updater"]);
     expect(
       closers
         .filter((_, index) => results[index]?.status === "rejected")

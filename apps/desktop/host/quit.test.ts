@@ -134,7 +134,6 @@ async function fixture(
       quitPreparation: { prepare: async () => ({ status: "skipped" }) },
     },
     operationsLog: () => undefined,
-    hostCheckClients: [],
     desktopGoCore: () => null,
     stopTaskAdmission: () => {},
     closeTaskSaves: options.closeTaskSaves ?? (async () => {}),

@@ -4004,12 +4004,6 @@
           "description": "The owner's changes that engine gave no answer to, or withheld.",
           "maxItems": 32,
           "optional": true
-        },
-        "measured": {
-          "type": "string",
-          "description": "A check of the chosen Codex that the owner did not ask for. With it nothing is published.",
-          "maxBytes": 65536,
-          "optional": true
         }
       }
     },
@@ -4040,17 +4034,6 @@
         "publication": {
           "type": "ComputerAuthorityPublication",
           "optional": true
-        },
-        "unproven": { "type": "SettingsDocumentUnproven", "optional": true }
-      }
-    },
-    "SettingsDocumentUnproven": {
-      "type": "object",
-      "fields": {
-        "executablePath": { "type": "string", "maxBytes": 4096 },
-        "executableSha256": {
-          "type": "string",
-          "pattern": "^[a-f0-9]{64}$"
         }
       }
     },

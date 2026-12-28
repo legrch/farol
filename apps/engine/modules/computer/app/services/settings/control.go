@@ -6,7 +6,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
-// Measurements is what the desktop measured of its Codex, for the owner of the
+// Measurements is what was measured of the chosen Codex, for the owner of the
 // tasks. It invents nothing in a launch without an owner of the settings.
 type Measurements struct{ Settings *Service }
 

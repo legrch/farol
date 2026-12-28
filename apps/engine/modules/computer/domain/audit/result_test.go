@@ -2,6 +2,15 @@ package audit
 
 import "testing"
 
+func TestOnlyAnUnconfirmedProofIsUnknown(t *testing.T) {
+	for code, want := range map[string]string{"CODEX_HOST_TASK_SOURCE_UNCONFIRMED": "unknown", "CODEX_HOST_TASK_SOURCE_CHANGED": "refused",
+		"CODEX_HOST_MESSAGE_UNAVAILABLE": "refused", "CODEX_HOST_COMPACTION_UNAVAILABLE": "refused"} {
+		if got := SchemaRefused(code); got != want {
+			t.Error(code, got)
+		}
+	}
+}
+
 func TestSettledIsTheDesktopsReadingOfACode(t *testing.T) {
 	for name, row := range map[string]struct {
 		code    string

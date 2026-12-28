@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"google.golang.org/protobuf/encoding/protojson"
 )
@@ -14,7 +13,7 @@ import (
 // The answers of other owners carry the settings as they are shown, member for
 // member, and only what is held where anything is.
 func TestTheSettingsAreShownWhole(t *testing.T) {
-	owner := &recorder{unproven: &settings.Codex{ExecutablePath: "/codex", ExecutableSHA256: "sha"}}
+	owner := &recorder{}
 	shown := func() (out wire.SettingsDocumentState) {
 		t.Helper()
 		state, err := New(owner).Shown(t.Context())
@@ -32,12 +31,11 @@ func TestTheSettingsAreShownWhole(t *testing.T) {
 	p := granted().Publication
 	want := wire.SettingsDocumentState{Sequence: "18446744073709551615", Document: &content, Held: &held, Withheld: &withheld, Served: "granted",
 		Publication: &wire.ComputerAuthorityPublication{Fence: p.Fence, StoreRevision: p.StoreRevision, SettingsRevision: p.SettingsRevision,
-			Generation: p.Generation, ApprovalDigest: p.ApprovalDigest, PublishOperationId: p.PublishOperationID},
-		Unproven: &wire.SettingsDocumentUnproven{ExecutablePath: "/codex", ExecutableSha256: "sha"}}
+			Generation: p.Generation, ApprovalDigest: p.ApprovalDigest, PublishOperationId: p.PublishOperationID}}
 	if got := shown(); !reflect.DeepEqual(got, want) {
 		t.Errorf("%+v", got)
 	}
-	owner.unproven, owner.shown = nil, service.SnapshotResult{Error: "bad \xff text", Served: none}
+	owner.shown = service.SnapshotResult{Error: "bad \xff text", Served: none}
 	fault := "bad \uFFFD text"
 	if got := shown(); !reflect.DeepEqual(got, wire.SettingsDocumentState{Sequence: "0", Error: &fault, Served: "none"}) {
 		t.Errorf("%+v", got)

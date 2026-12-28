@@ -182,10 +182,14 @@ A clear of the route always moves the revision, also where there is no route:
 an approval is saved over the revision it read, so one that was under way saves
 nothing after the clear.
 
-Nothing checks by itself when the Codex binary changes: a check is the owner's
-command. The General page of Settings then names the version, and the support log
-holds one row, `host.codex-base-schema`, `host.codex-handoff-schema` or
-`host.codex-followup-schema`, with the check that refused.
+A check that is saved is the owner's command, also where the Codex binary changed.
+The General page of Settings then names the version. By itself the engine checks only
+the very file that is saved, once in its life and for the proofs that no settings
+keep: see [what the grant offers](../task/handoff.md#what-the-grant-offers). After
+either check the support log holds one row where a schema proof refused, with the
+check that refused: `host.codex-base-schema`, `host.codex-handoff-schema`,
+`host.codex-followup-schema`, `host.codex-message-schema` or
+`host.codex-interrupt-schema`.
 
 ## Unknown outcome
 

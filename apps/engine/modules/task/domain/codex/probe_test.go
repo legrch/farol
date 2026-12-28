@@ -51,6 +51,45 @@ func TestProvesOnlyTheSavedExecutable(t *testing.T) {
 	}
 }
 
+// The row of the operations log names one proof: the first that refused.
+func TestRefusedNamesTheFirstProofThatRefused(t *testing.T) {
+	lacks := func(code string) Witness { return Witness{Code: code} }
+	for name, tc := range map[string]struct {
+		change func(*Probed)
+		want   *SchemaRefusal
+	}{
+		"none":      {func(p *Probed) { p.Interrupt = p.Message }, nil},
+		"interrupt": {func(*Probed) {}, &SchemaRefusal{InterruptProof, InterruptLacking}},
+		"message":   {func(p *Probed) { p.Message = lacks(MessageLacking) }, &SchemaRefusal{MessageProof, MessageLacking}},
+		"followup": {func(p *Probed) { p.Followup, p.Message = lacks(FollowupLacking), lacks(MessageLacking) },
+			&SchemaRefusal{FollowupProof, FollowupLacking}},
+		"handoff": {func(p *Probed) { p.Handoff, p.Followup = lacks(TaskSourceUnconfirmed), lacks(FollowupLacking) },
+			&SchemaRefusal{HandoffProof, TaskSourceUnconfirmed}},
+		// A control that nobody asked for refused nothing.
+		"no control asked": {func(p *Probed) { p.Message, p.Interrupt = Witness{}, Witness{} }, nil},
+	} {
+		p := probed()
+		tc.change(&p)
+		if got := p.Refused(); (got == nil) != (tc.want == nil) || got != nil && *got != *tc.want {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+	if got := (&Failure{Code: Incompatible, Detail: CompactionLacking, Version: "1.0.0"}).Refused(); got == nil || *got != (SchemaRefusal{BaseProof, CompactionLacking}) {
+		t.Error("the baseline", got)
+	}
+	if got := (&Failure{Code: Incompatible}).Refused(); got == nil || *got != (SchemaRefusal{BaseProof, Incompatible}) {
+		t.Error("a baseline without its check", got)
+	}
+	for _, code := range []string{CandidateStale, ProbeFailed, SelectionInvalid, ExecutableUnsafe} {
+		if (&Failure{Code: code}).Refused() != nil {
+			t.Error("a schema refused:", code)
+		}
+	}
+	if (*Failure)(nil).Refused() != nil {
+		t.Error("no failure refused")
+	}
+}
+
 func TestFailureTellsOnlyItsCode(t *testing.T) {
 	if got := (&Failure{Code: Incompatible, Detail: VersionInvalid, Version: "1.0.0"}).Error(); got != Incompatible {
 		t.Fatal(got)

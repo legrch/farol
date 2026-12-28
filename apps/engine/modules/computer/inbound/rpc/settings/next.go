@@ -33,5 +33,5 @@ func (s *Server) Next(ctx context.Context, in *computerv1.SettingsDocumentNext) 
 	case shown.Unsettled:
 		return nil, errUnsettled
 	}
-	return s.state(ctx, shown.SnapshotResult)
+	return state(shown.SnapshotResult), nil
 }

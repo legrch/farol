@@ -63,7 +63,7 @@ func stop(t *testing.T, s *Service) <-chan struct{} {
 	stopped := make(chan struct{})
 	go func() {
 		defer close(stopped)
-		if _, err := s.StopRestores(context.Background(), StopRestoresCommand{}); err != nil {
+		if _, err := s.StopOwnWork(context.Background(), StopOwnWorkCommand{}); err != nil {
 			t.Error(err)
 		}
 	}()
@@ -101,7 +101,7 @@ func TestOneRestoreRunsBesideItsCallers(t *testing.T) {
 	}
 }
 
-// StopRestores joins the one under way, and nothing is published after it was
+// StopOwnWork joins the one under way, and nothing is published after it was
 // asked: not by that one and not by a later asking.
 func TestNothingIsPublishedOnceTheRestoresAreStopped(t *testing.T) {
 	s, w, reading, let := held(t)

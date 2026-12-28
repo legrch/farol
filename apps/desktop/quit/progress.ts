@@ -92,7 +92,6 @@ const CATEGORY: Readonly<Record<string, string>> = {
   "live-task-saves": "Task saving",
   "go-core": "Farol core",
   "hub-stop": "Farol core",
-  "host-check": "Connection check",
 };
 
 export function quitProgressCategory(name: string): string {

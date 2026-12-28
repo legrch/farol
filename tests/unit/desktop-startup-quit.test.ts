@@ -13,7 +13,6 @@ import {
   onTestFinished,
   vi,
 } from "vitest";
-import { CodexProbeBridge } from "../../apps/desktop/bridge/task/probe";
 import { startDesktop } from "../../apps/desktop/boot/startup";
 import { runPrimaryStartup } from "../../apps/desktop/host/primary";
 import { hostCells } from "../../apps/desktop/host/state";
@@ -843,65 +842,6 @@ const cleanQuit = async (f: ReturnType<typeof fixture>) => {
   expect(await f.marked()).toBe(false);
   expect(f.dialog).not.toHaveBeenCalled();
 };
-
-// The desktop has the chosen Codex checked by itself beside the start. A Quit, or
-// a lost engine, in the middle of it waits for no answer: the engine bounds and
-// ends what it runs.
-describe("a Quit during the desktop's own check of Codex", () => {
-  const chosen = {
-    executablePath: "/fixture/codex",
-    executableSha256: "a".repeat(64),
-  };
-  /** An engine that is asked to check and never answers. */
-  const silent = (core: object) => {
-    const request = vi.fn(() => new Promise<never>(() => undefined));
-    const prove = vi.fn();
-    Object.assign(core, {
-      documents: { unproven: chosen, prove },
-      codexProbe: new CodexProbeBridge({
-        request,
-        verifiedContext: { profileId: "p", backendGeneration: "g" },
-      } as unknown as ConstructorParameters<typeof CodexProbeBridge>[0]),
-    });
-    return { request, prove };
-  };
-  const checks = (request: ReturnType<typeof vi.fn>, count: number) =>
-    vi.waitFor(() => expect(request).toHaveBeenCalledTimes(count), {
-      timeout: 10_000,
-    });
-
-  it("gives the check up and hands nothing to the engine", async () => {
-    const f = fixture();
-    const { request, prove } = silent(f.core);
-    // Startup ends while the check still runs.
-    await f.start();
-    await checks(request, 1);
-    host.app.quit();
-    await vi.advanceTimersByTimeAsync(1_000);
-    await cleanQuit(f);
-    expect(prove).not.toHaveBeenCalled();
-    expect(f.cells.work.hostCheckClients.size).toBe(0);
-  }, 30_000);
-
-  it("is given up with a lost engine and made again for the next one", async () => {
-    const f = fixture();
-    const { request, prove } = silent(f.core);
-    await f.start();
-    await checks(request, 1);
-    const lostAt = Date.now();
-    f.lose();
-    await vi.waitFor(() => expect(f.cells.run.engineRestarts.get()).toBe(1), {
-      timeout: 10_000,
-    });
-    // The restart did not wait for the answer of the lost engine's check.
-    expect(Date.now() - lostAt).toBeLessThan(10_000);
-    await checks(request, 2);
-    host.app.quit();
-    await vi.advanceTimersByTimeAsync(1_000);
-    await cleanQuit(f);
-    expect(prove).not.toHaveBeenCalled();
-  }, 30_000);
-});
 
 // Admission has no window and can take minutes after an update.
 describe("a launch of the app while it is still being admitted", () => {

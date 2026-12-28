@@ -287,7 +287,6 @@ describe("actual desktop Quit collection", () => {
       goCoreQuitClosers,
       desktopGoCore: core,
       installedUpdates: { close: async () => {} },
-      hostCheckClients: [],
       connectorStartInFlight: inFlightStart,
       startupConnectionChecking: false,
       CONNECTOR_START_QUIT_BUDGET_MS: 8_000,

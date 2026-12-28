@@ -17,19 +17,19 @@ describe("Quit progress shows only what the drain reports", () => {
       { stage: "drain-entered" },
       { stage: "collect-end", closers: 3 },
       { stage: "closer-begin", closer: 0, name: "connector" },
-      { stage: "closer-begin", closer: 1, name: "host-check" },
-      { stage: "closer-begin", closer: 2, name: "host-check" },
+      { stage: "closer-begin", closer: 1, name: "live-task-saves" },
+      { stage: "closer-begin", closer: 2, name: "live-task-saves" },
       {
         stage: "closer-end",
         closer: 1,
-        name: "host-check",
+        name: "live-task-saves",
         result: "confirmed",
       },
     ]);
     const view = presentQuitProgress(state, 1_000);
     expect(view.lines).toEqual([
       "ChatGPT connection is stopping",
-      "Connection check is stopping",
+      "Task saving is stopping",
     ]);
     expect(view.footer).not.toMatch(/within|\bs\b/u);
   });

@@ -13,5 +13,5 @@ func (s *Server) Change(ctx context.Context, in *computerv1.SettingsDocumentChan
 	if err != nil {
 		return nil, err
 	}
-	return s.answered(ctx, result.Outcome)
+	return answered(result.Outcome), nil
 }

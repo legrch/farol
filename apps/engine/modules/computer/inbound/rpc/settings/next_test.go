@@ -6,7 +6,6 @@ import (
 	"time"
 
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/pkg/exchange"
 )
 
@@ -19,9 +18,8 @@ func TestTheNextStateIsAskedUntilTheDeadline(t *testing.T) {
 	if owner.until.UnixMilli() != until || owner.asked[0] != (service.NextQuery{After: 5}) {
 		t.Fatal(owner.until, owner.asked)
 	}
-	owner.unproven = &settings.Codex{ExecutablePath: "/x/codex", ExecutableSHA256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
 	answers(t, call(t, methods, observation, "", `{"after":"5","settled":true,"deadlineMillis":"`+deadline+`"}`),
-		`{"sequence":"6","document":"`+encoded+`","served":"none","unproven":{"executablePath":"/x/codex","executableSha256":"`+owner.unproven.ExecutableSHA256+`"}}`)
+		`{"sequence":"6","document":"`+encoded+`","served":"none"}`)
 	if owner.asked[1] != (service.NextQuery{After: 5, Settled: true}) {
 		t.Fatal(owner.asked)
 	}

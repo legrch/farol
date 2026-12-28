@@ -299,7 +299,7 @@ describe("a change of the authority over the real core", () => {
     }
   });
 
-  it("lets an update in over a settings request that ended and work that yields", async () => {
+  it("lets an update in over a settings request that ended", async () => {
     const d = await desktop();
     let finish!: () => void;
     const request = d.admission.withConfigurationRequest(
@@ -311,15 +311,11 @@ describe("a change of the authority over the real core", () => {
     });
     finish();
     await request;
-    const work = d.admission.reserveAdmitted("codex-host-task", null, true);
-    await expect(work.refusal()).resolves.toBeNull();
-    // Quit closed the desktop, and the check that yields still runs here.
     d.admission.beginQuit();
     await d.admission.settled();
     const held = await d.caller().hold("update");
     if (!held.held) throw new Error(held.code);
     await held.release();
-    work.release();
   });
 
   it("is closed in the next core until that one is told, and nothing is held there", async () => {
