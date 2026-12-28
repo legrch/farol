@@ -1,36 +1,34 @@
-package settings
+package policy
 
 import (
 	"context"
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	modelapp "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
 )
 
 var errSettingsUnavailable = errors.New("TASK_CURRENT_SETTINGS_UNAVAILABLE")
 
-// Independent owning-app values are mapped through the consumer-owned port.
-type policy struct{ service *modelapp.Service }
+// Identities answers the policy port of the settings comparison from the policy
+// service.
+type Identities struct{ Policy *Service }
 
-// Policy answers the comparison owner's policy port from the policy owner.
-func Policy(service *modelapp.Service) capability.TaskSettingsPolicyIdentityResolver {
-	return policy{service}
-}
+var _ capability.TaskSettingsPolicyIdentityResolver = Identities{}
 
-func (a policy) IdentifyTaskPolicy(raw []byte) (capability.TaskSettingsPolicyIdentity, error) {
+// IdentifyTaskPolicy names what a saved policy is.
+func (a Identities) IdentifyTaskPolicy(raw []byte) (capability.TaskSettingsPolicyIdentity, error) {
 	// The consumer port carries no context and Identity reads none.
-	identity, err := a.service.Identity(context.Background(), modelapp.IdentityQuery{Config: raw})
+	identity, err := a.Policy.Identity(context.Background(), IdentityQuery{Config: raw})
 	if err != nil {
 		return capability.TaskSettingsPolicyIdentity{}, err
 	}
 	var kind capability.TaskSettingsPolicyKind
 	switch identity.Status {
-	case modelapp.Ready:
+	case Ready:
 		kind = capability.TaskSettingsPolicyValid
-	case modelapp.ConfigMissing:
+	case ConfigMissing:
 		kind = capability.TaskSettingsPolicyMissing
-	case modelapp.ConfigInvalid:
+	case ConfigInvalid:
 		kind = capability.TaskSettingsPolicyInvalid
 	default:
 		return capability.TaskSettingsPolicyIdentity{}, errSettingsUnavailable

@@ -5,9 +5,12 @@ package settings
 
 import (
 	"context"
+	"errors"
 
 	contract "github.com/legrch/farol/apps/engine/modules/task/contracts/settings"
 )
+
+var errSettingsUnavailable = errors.New("TASK_CURRENT_SETTINGS_UNAVAILABLE")
 
 // Compared answers the comparison in process, to the owner that writes the
 // settings the facts come from. An owner failure is an error, never equality.

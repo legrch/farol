@@ -16,7 +16,7 @@ import (
 // exactly as boot does.
 func compose() func(context.Context, []byte, []byte) (bool, error) {
 	policy := modelapp.New(modelnative.JSONDecoder{}, modelnative.SHA256Digester{}, []string{"codex"})
-	return Compared(contract.New(settingsapp.New(settingsnative.JSONDecoder{}, Policy(policy), settingsnative.JSONComparator{})))
+	return Compared(contract.New(settingsapp.New(settingsnative.JSONDecoder{}, modelapp.Identities{Policy: policy}, settingsnative.JSONComparator{})))
 }
 
 // Synthetic saved settings prove CPU-only comparison, never host, account or

@@ -38,7 +38,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/source"
 	modelct "github.com/legrch/farol/apps/engine/modules/task/contracts/policy"
 	"github.com/legrch/farol/apps/engine/modules/task/desktop/model"
-	"github.com/legrch/farol/apps/engine/modules/task/desktop/publication"
 	domain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/probe"
@@ -81,7 +80,7 @@ func approves(t *testing.T) *approving {
 	a.listen()
 	a.configure()
 	a.contract = routect.New(a.saved, a.changes)
-	a.routes = route.New(route.Dependencies{Settings: reading{routepeer.Settings{Contract: a.contract}, a}, Decoder: decoder.JSONDecoder{}, Models: publication.Models(taskModels),
+	a.routes = route.New(route.Dependencies{Settings: reading{routepeer.Settings{Contract: a.contract}, a}, Decoder: decoder.JSONDecoder{}, Models: modelapp.Models{Policy: taskModels},
 		Folders: codex.Folders{}, Probe: probe.New(filepath.Join(root, "scratch")), Connections: codex.NewConnections(filepath.Join(root, "scratch")),
 		Home: a.home, Now: time.Now, WithTimeout: context.WithTimeout})
 	return a
@@ -288,7 +287,7 @@ func (a *approving) source() *source.ResolveResult {
 	a.t.Helper()
 	facts, err := a.contract.Facts(context.Background())
 	must(a.t, err)
-	got, err := source.New(decoder.JSONDecoder{}, publication.Models(taskModels)).Resolve(context.Background(), source.ResolveQuery{Settings: facts.Settings, NowMillis: time.Now().UnixMilli()})
+	got, err := source.New(decoder.JSONDecoder{}, modelapp.Models{Policy: taskModels}).Resolve(context.Background(), source.ResolveQuery{Settings: facts.Settings, NowMillis: time.Now().UnixMilli()})
 	must(a.t, err)
 	return got
 }

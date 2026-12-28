@@ -1,24 +1,23 @@
-package publication
+package policy
 
 import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	modelapp "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-// Consumer-owned port mapping; neither application service imports its sibling.
-type models struct{ policy *modelapp.Service }
+// Models answers the model port of the current source from the policy service.
+type Models struct{ Policy *Service }
 
-// Models answers the current source owner's model port from the policy owner.
-func Models(policy *modelapp.Service) capability.TaskSourceModelResolver { return models{policy} }
+var _ capability.TaskSourceModelResolver = Models{}
 
-func (a models) ResolveTaskSourceModel(ctx context.Context, raw []byte) (capability.TaskSourceModelResolution, error) {
-	if ctx == nil || ctx.Err() != nil || a.policy == nil {
+// ResolveTaskSourceModel resolves the Codex model that a saved policy gives.
+func (a Models) ResolveTaskSourceModel(ctx context.Context, raw []byte) (capability.TaskSourceModelResolution, error) {
+	if ctx == nil || ctx.Err() != nil || a.Policy == nil {
 		return capability.TaskSourceModelResolution{}, task.ErrUnavailable
 	}
-	resolved, err := a.policy.Resolve(ctx, modelapp.ResolveQuery{Config: raw, Selection: []byte(`{"harness":"codex"}`)})
+	resolved, err := a.Policy.Resolve(ctx, ResolveQuery{Config: raw, Selection: []byte(`{"harness":"codex"}`)})
 	if ctx.Err() != nil || err != nil {
 		return capability.TaskSourceModelResolution{}, task.ErrUnavailable
 	}
