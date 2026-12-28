@@ -23,7 +23,6 @@ import (
 	servercommand "github.com/legrch/farol/apps/engine/modules/computer/command/server"
 	routect "github.com/legrch/farol/apps/engine/modules/computer/contracts/route"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
-	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 	documentpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peer/policy"
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
@@ -40,7 +39,6 @@ import (
 	routepeer "github.com/legrch/farol/apps/engine/modules/task/infra/peer/route"
 	modelnative "github.com/legrch/farol/apps/engine/modules/task/infra/policy"
 	settingsnative "github.com/legrch/farol/apps/engine/modules/task/infra/settings"
-	wire "github.com/legrch/farol/gen/desktop/v1"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/profile"
@@ -195,26 +193,4 @@ func TaskCarrier(profileID string, source publicationpeer.Resolver) documentpeer
 func SettingsDocuments(held rootinfra.Root, root *publication.Service, source publicationpeer.Resolver) *publication.Documents {
 	return publication.NewDocuments(publication.DocumentDependencies{Root: root, Gate: new(sync.Mutex),
 		Tasks: TaskCarrier(held.Identity().ProfileID, source), NewID: envelope.NewID, Now: time.Now})
-}
-
-// SettingsPublisher publishes the owner's approval at a root, with what one
-// publication carries for Task over source.
-func SettingsPublisher(held rootinfra.Root, root *publication.Service, source publicationpeer.Resolver) settingsdesktop.Publisher {
-	identity := held.Identity()
-	return settingsdesktop.Publisher{OwnerID: identity.OwnerID, ComputerID: identity.ComputerID, Root: root,
-		Tasks: TaskCarrier(identity.ProfileID, source)}
-}
-
-func (s *ComputerIngress) publisher() settingsdesktop.Publisher {
-	return SettingsPublisher(s.held, s.root, s.taskCurrentSource)
-}
-
-// Publish publishes the owner's approval at this root.
-func (s *ComputerIngress) Publish(ctx context.Context, operation string, in wire.ComputerAuthorityPublishRequest) (*wire.ComputerAuthorityPublication, error) {
-	return s.publisher().Publish(ctx, operation, in)
-}
-
-// Deactivate withdraws the owner's authority at this root.
-func (s *ComputerIngress) Deactivate(ctx context.Context, operation string) (*wire.ComputerAuthorityDeactivateResponse, error) {
-	return s.publisher().Deactivate(ctx, operation)
 }

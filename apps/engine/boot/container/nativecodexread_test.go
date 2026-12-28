@@ -33,6 +33,7 @@ import (
 	storeport "github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
+	sourcect "github.com/legrch/farol/apps/engine/modules/task/contracts/source"
 	"github.com/legrch/farol/apps/engine/modules/task/contracts/thread"
 	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -584,7 +585,7 @@ func TestNativeCodexReadKnownPreClientRefusalAllowsQuitAndRetirement(t *testing.
 				t.Fatal("fixture did not prove successful opening with a pre-client metadata refusal")
 			}
 			// Restoration does not retry initialization or give this failed owner a reader.
-			if err := publishTaskReadMetadata(t, p, &p.metadata, &wire.TaskCodexReadSelection{ThreadId: "thread-exact", TurnId: "turn-1"}); err != nil {
+			if err := publishTaskReadMetadata(t, p, &p.metadata, &sourcect.ReadReference{ThreadID: "thread-exact", TurnID: "turn-1"}); err != nil {
 				t.Fatal(err)
 			}
 			out, err = f.run.ReadSelectedCodex(context.Background(), thread.Request{})

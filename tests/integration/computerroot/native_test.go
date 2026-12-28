@@ -4,7 +4,6 @@ package computerroot_test
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -14,6 +13,7 @@ import (
 	"time"
 
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
@@ -118,13 +118,12 @@ func (c *nativeComputer) approve(t *testing.T) (string, wire.ComputerAuthorityPu
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw, err := json.Marshal(map[string]any{"ownerId": nativeOwner, "computerId": nativeComputerID, "generation": 1,
-		"workspaces":    []any{map[string]any{"workspaceId": nativeWorkspaceID, "root": workspace, "access": "write", "rootIdentity": map[string]string{"device": fmt.Sprint(stat.Dev), "inode": fmt.Sprint(stat.Ino)}}},
-		"excludedPaths": []any{}, "capabilities": []string{"workspace.list", "workspace.read", "workspace.write"}, "network": "none", "commands": "none", "expiresAt": time.Now().Add(time.Hour).UnixMilli()})
-	if err != nil {
-		t.Fatal(err)
-	}
-	published, err := c.ingress.publisher().Publish(context.Background(), "publish-1", wire.ComputerAuthorityPublishRequest{Fence: fence.Fence, ExpectedStoreRevision: fence.StoreRevision, SettingsRevision: "1", Approval: raw})
+	approval := authority.Approval{OwnerID: nativeOwner, ComputerID: nativeComputerID, Generation: 1,
+		Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: nativeWorkspaceID, Root: workspace, Access: authority.WriteAccess,
+			RootIdentity: authority.RootIdentity{Device: fmt.Sprint(stat.Dev), Inode: fmt.Sprint(stat.Ino)}}},
+		Capabilities: []authority.Capability{authority.List, authority.Read, authority.Write}, Network: authority.NoNetwork, Commands: authority.NoCommands,
+		ExpiresAt: time.UnixMilli(time.Now().Add(time.Hour).UnixMilli()).UTC()}
+	published, err := c.ingress.Publish(context.Background(), "publish-1", publishing{withdrawn: *fence, SettingsRevision: "1", Approval: approval})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -19,11 +19,14 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	storeport "github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
 	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
+	sourcect "github.com/legrch/farol/apps/engine/modules/task/contracts/source"
 	"github.com/legrch/farol/apps/engine/modules/task/contracts/thread"
 	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -355,14 +358,16 @@ func TestSelectedCodexReadWireHoldsWhenProofsJoinThePublication(t *testing.T) {
 			}
 			p := f.publication
 			source := p.metadata
-			proof := func(kind string) *wire.TaskSourceControl {
-				return &wire.TaskSourceControl{Kind: kind, Protocol: source.Protocol, BaseSchemaSha256: source.HandoffSchemaSha256, SchemaSha256: strings.Repeat("9", 64)}
+			proof := func(kind string) *settings.Control {
+				return &settings.Control{Kind: kind, Protocol: source.Protocol, BaseSchemaSHA256: source.HandoffSchemaSHA256, SchemaSHA256: strings.Repeat("9", 64)}
 			}
-			facts := p.sourceFacts(t, &source, &wire.TaskCodexReadSelection{ThreadId: "thread-exact", TurnId: "turn-1"})
-			facts.Controls = &wire.TaskSourceControls{ExecutableSha256: source.ExecutableSha256,
+			facts := p.sourceFacts(t, &source, &sourcect.ReadReference{ThreadID: "thread-exact", TurnID: "turn-1"})
+			facts.Controls = &settings.Controls{ExecutableSHA256: source.ExecutableSHA256,
 				Message: proof(codexclient.MessageSchemaKind), Interrupt: proof(codexclient.InterruptSchemaKind)}
-			amended, err := s.root.publisher().Amend(context.Background(), s.root.known().Publication, wire.ComputerAuthorityPublishRequest{TaskCurrentSettings: facts})
-			if held := s.root.task().Codex; err != nil || !amended || held.Message == (codexclient.MessageQualification{}) || held.Interrupt == (codexclient.InterruptQualification{}) {
+			amended, err := s.root.root.Amend(context.Background(), publication.AmendCommand{Publication: s.root.known().Publication, Select: func(ctx context.Context, approval authority.Approval) (any, error) {
+				return TaskCarrier(s.root.peer.ProfileId, s.root.taskCurrentSource).Carry(ctx, facts, approval)
+			}})
+			if held := s.root.task().Codex; err != nil || !amended.Amended || held.Message == (codexclient.MessageQualification{}) || held.Interrupt == (codexclient.InterruptQualification{}) {
 				t.Fatal("the publication was not amended with its proofs", amended, err, held)
 			}
 			read("on the slot opened before them")

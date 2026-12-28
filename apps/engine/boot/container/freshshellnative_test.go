@@ -199,7 +199,7 @@ func TestNativeFreshShellChild(t *testing.T) {
 	if viewMutations(r.mutations).staging().Baseline() != (f.Generation == 1) {
 		t.Fatal("staging baseline lost previous unverified descendants", f.Generation, viewMutations(r.mutations).staging().Baseline())
 	}
-	// Explicit disposable workspace consent, through the production publisher.
+	// Explicit disposable workspace consent, through the root's publication.
 	var ws unix.Stat_t
 	if err := unix.Lstat(f.Workspace, &ws); err != nil {
 		t.Fatal(err)
@@ -212,8 +212,12 @@ func TestNativeFreshShellChild(t *testing.T) {
 	// Electron's saved Settings peer is explicit input in this Go-only fixture.
 	// Shell execution, journal receipt and process terminal remain native.
 	withDeliveryStore(t, r, &deliveryStoreFixture{value: delivery.Snapshot{Revision: 1, Current: delivery.Identity{ProfileID: f.Launch.Profile.ProfileID, OwnerID: f.Launch.OwnerID, ComputerID: f.Launch.ComputerID, Generation: uint64(generation)}}})
-	approval, _ := json.Marshal(map[string]any{"ownerId": f.Launch.OwnerID, "computerId": f.Launch.ComputerID, "generation": generation, "filePolicy": "approved-roots-v1", "workspaces": []any{map[string]any{"workspaceId": "00000000-0000-4000-8000-000000000004", "root": f.Workspace, "access": "write", "shellVerified": true, "rootIdentity": map[string]string{"device": fmt.Sprint(ws.Dev), "inode": fmt.Sprint(ws.Ino)}}}, "excludedPaths": []any{}, "capabilities": []string{"workspace.list", "workspace.read", "workspace.write", "workspace.shell"}, "network": "none", "commands": authority.WorkspaceCommands, "expiresAt": time.Now().Add(time.Hour).UnixMilli()})
-	publication, err := r.ingress.Publish(context.Background(), "shell-publish", wire.ComputerAuthorityPublishRequest{Fence: fence.Fence, ExpectedStoreRevision: fence.StoreRevision, SettingsRevision: strconv.Itoa(generation), Approval: approval})
+	approval := authority.Approval{OwnerID: f.Launch.OwnerID, ComputerID: f.Launch.ComputerID, Generation: uint64(generation),
+		Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "00000000-0000-4000-8000-000000000004", Root: f.Workspace, Access: authority.WriteAccess,
+			RootIdentity: authority.RootIdentity{Device: fmt.Sprint(ws.Dev), Inode: fmt.Sprint(ws.Ino)}, ShellVerified: true}},
+		Capabilities: []authority.Capability{authority.List, authority.Read, authority.Write, authority.Shell}, Network: authority.NoNetwork, Commands: authority.WorkspaceCommands, FilePolicy: authority.RootScopedFiles,
+		ExpiresAt: time.UnixMilli(time.Now().Add(time.Hour).UnixMilli()).UTC()}
+	publication, err := r.ingress.Publish(context.Background(), "shell-publish", publishing{withdrawn: *fence, SettingsRevision: strconv.Itoa(generation), Approval: approval})
 	if err != nil {
 		t.Fatal(err)
 	}

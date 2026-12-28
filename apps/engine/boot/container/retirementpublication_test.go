@@ -38,10 +38,10 @@ func TestRetirementPublicationRefusesEveryEffectBeforeItsClaim(t *testing.T) {
 		t.Fatal("negative withdrawal after retirement", err)
 	}
 	claims, updates, admits := operationClaims(p.ingress), p.store.updates, p.store.admits
-	if _, err := p.ingress.Publish(ctx, "publish-retired", wire.ComputerAuthorityPublishRequest{Fence: d.Fence, ExpectedStoreRevision: d.StoreRevision, SettingsRevision: "9", Approval: p.approval}); err == nil {
+	if _, err := p.ingress.Publish(ctx, "publish-retired", publishing{withdrawn: *d, SettingsRevision: "9", Approval: p.approval}); err == nil {
 		t.Fatal("retired Publish")
 	}
-	if _, err := p.ingress.Admit(ctx, "admit-retired", readIntentAdmission{Publication: *receipt, SessionId: "session", TaskId: "task", TurnId: "turn", WorkspaceIds: []string{p.metadata.WorkspaceId}}); err == nil {
+	if _, err := p.ingress.Admit(ctx, "admit-retired", readIntentAdmission{Publication: *receipt, SessionId: "session", TaskId: "task", TurnId: "turn", WorkspaceIds: []string{p.metadata.WorkspaceID}}); err == nil {
 		t.Fatal("retired Admit")
 	}
 	if err := renewal(p.ingress.root)(ctx); err == nil {

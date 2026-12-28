@@ -12,14 +12,12 @@ import (
 	"testing"
 	"time"
 
-	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	controlct "github.com/legrch/farol/apps/engine/modules/task/contracts/control"
 	sourcect "github.com/legrch/farol/apps/engine/modules/task/contracts/source"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peer/publication"
-	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
@@ -36,11 +34,7 @@ func (s *ComputerIngress) currentCodexReadAuthority(ctx context.Context, hostID,
 
 // publishedPair joins a source and its read pair as publication does.
 func publishedPair(p *taskPublicationFixture, source *sourcect.CodexSource, read *sourcect.ReadReference) (*peer.TaskPublication, *peer.TaskPublicationRead, error) {
-	approval, err := settingsdesktop.ParseApproval(p.approval, "owner", "computer")
-	if err != nil {
-		return nil, nil, err
-	}
-	return derivedPair(p, source, read, approval)
+	return derivedPair(p, source, read, p.approval.Clone())
 }
 
 func publishTaskReadMetadata(t *testing.T, p *taskPublicationFixture, source *sourcect.CodexSource, read *sourcect.ReadReference) error {
@@ -50,9 +44,8 @@ func publishTaskReadMetadata(t *testing.T, p *taskPublicationFixture, source *so
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = p.ingress.Publish(context.Background(), fmt.Sprintf("read-publish-%d", p.sequence), wire.ComputerAuthorityPublishRequest{
-		Fence: d.Fence, ExpectedStoreRevision: d.StoreRevision, SettingsRevision: fmt.Sprint(p.sequence),
-		Approval: p.approval, TaskCurrentSettings: p.sourceFacts(t, source, read),
+	_, err = p.ingress.Publish(context.Background(), fmt.Sprintf("read-publish-%d", p.sequence), publishing{withdrawn: *d, SettingsRevision: fmt.Sprint(p.sequence),
+		Approval: p.approval, Facts: p.sourceFacts(t, source, read),
 	})
 	return err
 }

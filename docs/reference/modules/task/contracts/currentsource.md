@@ -38,12 +38,11 @@ path and Git restrictions, grant eligibility, and optional exact-read selection.
 The former production TypeScript eligibility functions are retained only as a
 test oracle. A Go failure cannot select that oracle or another saved route.
 
-`TaskCurrentSourceFacts` contains bounded `snapshot` and canonical signed safe
-integer `nowMillis` strings. The enclosing frame limit also applies. The closed
-publication schema refuses the former positive `taskCodex` and `taskCodexRead`
-input fields. Normal desktop publication always supplies facts. Computer-only
-Go consumers may omit them to publish no Task metadata; omission clears the old
-source/read pair and grants no fallback.
+The facts of a publication are the bounded snapshot, the moment in milliseconds
+as a safe integer and the controls measured since, all in the engine's own
+values: no wire definition names them. The settings writer always supplies them.
+Computer-only Go consumers may omit them to publish no Task metadata; omission
+clears the old source/read pair and grants no fallback.
 
 The pure owner returns `available` with source and optional read, or `absent`
 without either. Invalid facts, dependency failure or cancellation refuse the
@@ -55,10 +54,10 @@ publication. Its withdrawal, correlation, unknown-storage and retained-client
 fences remain authoritative. Saved metadata is never physical qualification.
 
 Portable tests compare the real composed Go owner with the preserved TypeScript
-oracle, and exercise real Go derivation through the existing framed publication
-with controlled persistence. They cover provenance/time/UUID refusal, complete
+oracle, and exercise real Go derivation through the root's own publication with
+controlled persistence. They cover provenance/time/UUID refusal, complete
 model identity, clearing an old pair, cancellation and withdrawal during
-derivation, crossed approval, and refusal of the retired positive ingress.
+derivation, and crossed approval.
 Native, packaged, installed and live-provider acceptance remains NOT RUN.
 
 This capability's source cutover retires the active TypeScript source/read

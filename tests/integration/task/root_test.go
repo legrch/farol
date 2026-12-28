@@ -9,11 +9,13 @@ package task_test
 import (
 	"cmp"
 	"context"
+	"strconv"
 	"sync"
 	"sync/atomic"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
 	computerport "github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	documentpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
@@ -21,7 +23,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	publicationct "github.com/legrch/farol/apps/engine/modules/computer/contracts/publication"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
-	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
@@ -111,18 +113,44 @@ func (s *ComputerIngress) Methods() map[string]envelope.Method {
 	return container.ComputerMethods(s.shared(), s.route, s.typed)
 }
 
-func (s *ComputerIngress) publisher() settingsdesktop.Publisher {
-	return container.SettingsPublisher(s.shared(), s.root, s.taskCurrentSource)
-}
-
-// Publish publishes the owner's approval at this root.
-func (s *ComputerIngress) Publish(ctx context.Context, operation string, in wire.ComputerAuthorityPublishRequest) (*wire.ComputerAuthorityPublication, error) {
-	return s.publisher().Publish(ctx, operation, in)
-}
+// withdrawn is what one withdrawal left at this root, as a publication over it
+// names it.
+type withdrawn struct{ Fence, StoreRevision string }
 
 // Deactivate withdraws the owner's authority at this root.
-func (s *ComputerIngress) Deactivate(ctx context.Context, operation string) (*wire.ComputerAuthorityDeactivateResponse, error) {
-	return s.publisher().Deactivate(ctx, operation)
+func (s *ComputerIngress) Deactivate(ctx context.Context, operation string) (*withdrawn, error) {
+	out, err := s.root.Deactivate(ctx, publication.DeactivateCommand{OperationID: operation})
+	if err != nil {
+		return nil, err
+	}
+	return &withdrawn{Fence: strconv.FormatUint(out.Fence, 10), StoreRevision: strconv.FormatUint(out.StoreRevision, 10)}, nil
+}
+
+// publishing is one publication of these tests, in the engine's own values.
+type publishing struct {
+	withdrawn
+	SettingsRevision string
+	Approval         authority.Approval
+	Facts            *documentpeer.DocumentFacts
+	Renewable        bool
+}
+
+// Publish publishes an approval at this root, with what Task derives from its
+// facts, and answers with the receipt a window is shown.
+func (s *ComputerIngress) Publish(ctx context.Context, operation string, in publishing) (*wire.ComputerAuthorityPublication, error) {
+	out, err := s.root.Publish(ctx, publication.PublishCommand{OperationID: operation, Prepare: func(ctx context.Context) (*publication.Prepared, error) {
+		carried, err := container.TaskCarrier(s.peer.ProfileId, s.taskCurrentSource).Carry(ctx, in.Facts, in.Approval)
+		if err != nil {
+			return nil, err
+		}
+		return &publication.Prepared{Approval: in.Approval, Task: carried, Fence: in.Fence, ExpectedRevision: in.StoreRevision,
+			SettingsRevision: in.SettingsRevision, Renewable: in.Renewable}, nil
+	}})
+	if err != nil {
+		return nil, err
+	}
+	receipt := connectordesktop.PublicationToWire(out.Publication)
+	return &receipt, nil
 }
 
 // contract is this root's publication as Task reads it; no root has none.

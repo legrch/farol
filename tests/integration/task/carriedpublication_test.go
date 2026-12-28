@@ -7,9 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peer/publication"
-	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
 // The digest of the approval and what the publication keeps for Task of a full
@@ -17,17 +16,13 @@ import (
 // they were when the desktop's wire carried them.
 func TestPublicationKeepsItsBytesForAFullSource(t *testing.T) {
 	p, facts := currentSourcePublicationFixture(t)
-	proof := func(kind, schema string) *wire.TaskSourceControl {
-		return &wire.TaskSourceControl{Kind: kind, Protocol: "codex-app-server/v2", BaseSchemaSha256: strings.Repeat("c", 64), SchemaSha256: strings.Repeat(schema, 64)}
+	proof := func(kind, schema string) *settings.Control {
+		return &settings.Control{Kind: kind, Protocol: "codex-app-server/v2", BaseSchemaSHA256: strings.Repeat("c", 64), SchemaSHA256: strings.Repeat(schema, 64)}
 	}
-	facts.Controls = &wire.TaskSourceControls{ExecutableSha256: strings.Repeat("a", 64),
-		Message: proof("codex-message-schema/v1", "8"), Interrupt: proof("codex-interrupt-schema/v1", "9"), MessageLacking: new(true)}
+	facts.Controls = &settings.Controls{ExecutableSHA256: strings.Repeat("a", 64),
+		Message: proof("codex-message-schema/v1", "8"), Interrupt: proof("codex-interrupt-schema/v1", "9"), MessageLacking: true}
 	request := sourcePublicationRequest(t, p, facts)
-	approval, err := settingsdesktop.ParseApproval(p.approval, "owner", "computer")
-	if err != nil {
-		t.Fatal(err)
-	}
-	published, err := p.ingress.publisher().Approved(context.Background(), "full-publish", approval, request)
+	published, err := p.ingress.Publish(context.Background(), "full-publish", request)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,11 +30,6 @@ func TestPublicationKeepsItsBytesForAFullSource(t *testing.T) {
 	got, err := json.MarshalIndent(map[string]any{"approvalDigest": published.ApprovalDigest, "codex": carried.Codex, "read": carried.Read}, "", "  ")
 	if err != nil {
 		t.Fatal(err)
-	}
-	if os.Getenv("WRITE_GOLDEN") != "" {
-		if err := os.WriteFile("testdata/task-publication-carried.json", append(got, '\n'), 0o644); err != nil {
-			t.Fatal(err)
-		}
 	}
 	want, err := os.ReadFile("testdata/task-publication-carried.json")
 	if err != nil {

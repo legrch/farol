@@ -16,6 +16,7 @@ func TestPolicyNarrowsAnApprovalToReading(t *testing.T) {
 	approval.Capabilities = []authority.Capability{authority.Write, authority.Read, authority.List}
 	approval.Workspaces[0].Access = authority.WriteAccess
 	approval.Workspaces = append(approval.Workspaces, authority.ApprovedWorkspace{WorkspaceID: "more", Root: "/more"})
+	approval.FilePolicy = authority.RootScopedFiles
 	approval.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "secret"}, {WorkspaceID: "more", Path: "other"}}
 	valid := func(id string) bool { return id != "" }
 	unavailable := func() error { return errUnavailable }

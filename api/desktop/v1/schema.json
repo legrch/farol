@@ -1345,17 +1345,6 @@
         "receiptAvailable": { "type": "boolean" }
       }
     },
-    "ComputerAuthorityDeactivateResponse": {
-      "type": "object",
-      "fields": {
-        "fence": {
-          "type": "decimal"
-        },
-        "storeRevision": {
-          "type": "decimal"
-        }
-      }
-    },
     "TaskSourceRoot": {
       "type": "object",
       "fields": {
@@ -1721,31 +1710,6 @@
           "type": "string",
           "minBytes": 1,
           "maxBytes": 120
-        }
-      }
-    },
-    "ComputerAuthorityPublishRequest": {
-      "type": "object",
-      "fields": {
-        "fence": {
-          "type": "decimal"
-        },
-        "expectedStoreRevision": {
-          "type": "decimal"
-        },
-        "settingsRevision": {
-          "type": "decimal"
-        },
-        "approval": {
-          "type": "json"
-        },
-        "renewableOwnerConsent": {
-          "type": "boolean",
-          "optional": true
-        },
-        "taskCurrentSettings": {
-          "type": "TaskCurrentSourceFacts",
-          "optional": true
         }
       }
     },
@@ -5694,26 +5658,6 @@
         "configSha256": {
           "type": "string",
           "pattern": "^[a-f0-9]{64}$",
-          "optional": true
-        }
-      }
-    },
-    "TaskCurrentSourceFacts": {
-      "type": "object",
-      "fields": {
-        "snapshot": {
-          "type": "string",
-          "minBytes": 1,
-          "maxBytes": 1048576
-        },
-        "nowMillis": {
-          "type": "string",
-          "minBytes": 1,
-          "maxBytes": 17,
-          "pattern": "^(0|-?[1-9][0-9]{0,15})$"
-        },
-        "controls": {
-          "type": "TaskSourceControls",
           "optional": true
         }
       }

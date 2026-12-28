@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/delivery"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"golang.org/x/sys/unix"
@@ -55,11 +56,12 @@ func nativeSettingsPublication(t *testing.T, runtime *nativeRuntime, workspace s
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw, err := json.Marshal(map[string]any{"ownerId": "owner", "computerId": runtime.ingress.computerID, "generation": generation, "workspaces": []any{map[string]any{"workspaceId": "00000000-0000-4000-8000-000000000004", "root": workspace, "access": "write", "rootIdentity": map[string]string{"device": fmt.Sprint(stat.Dev), "inode": fmt.Sprint(stat.Ino)}}}, "excludedPaths": []any{}, "capabilities": []string{"workspace.list", "workspace.read", "workspace.write"}, "network": "none", "commands": "none", "expiresAt": time.Now().Add(time.Hour).UnixMilli()})
-	if err != nil {
-		t.Fatal(err)
-	}
-	publication, err := runtime.ingress.Publish(context.Background(), "publish-"+prefix, wire.ComputerAuthorityPublishRequest{Fence: fence.Fence, ExpectedStoreRevision: fence.StoreRevision, SettingsRevision: prefix, Approval: raw})
+	approval := authority.Approval{OwnerID: "owner", ComputerID: runtime.ingress.computerID, Generation: uint64(generation),
+		Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "00000000-0000-4000-8000-000000000004", Root: workspace, Access: authority.WriteAccess,
+			RootIdentity: authority.RootIdentity{Device: fmt.Sprint(stat.Dev), Inode: fmt.Sprint(stat.Ino)}}},
+		Capabilities: []authority.Capability{authority.List, authority.Read, authority.Write}, Network: authority.NoNetwork, Commands: authority.NoCommands,
+		ExpiresAt: time.UnixMilli(time.Now().Add(time.Hour).UnixMilli()).UTC()}
+	publication, err := runtime.ingress.Publish(context.Background(), "publish-"+prefix, publishing{withdrawn: *fence, SettingsRevision: prefix, Approval: approval})
 	if err != nil {
 		t.Fatal(err)
 	}

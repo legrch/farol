@@ -1,6 +1,6 @@
 package task_test
 
-// Real Go source owner -> existing framed publication -> same Computer/Task
+// Real Go source owner -> the root's own publication -> same Computer/Task
 // metadata owner. Persistence and native/provider boundaries remain controlled
 // CPU fixtures; this does not qualify an installed host or enable Task lifecycle.
 import (
@@ -14,14 +14,15 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
+	documentpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	sourcect "github.com/legrch/farol/apps/engine/modules/task/contracts/source"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
 const sourceFixtureNow = int64(1791108000000)
 
-func currentSourcePublicationFixture(t *testing.T) (*taskPublicationFixture, *wire.TaskCurrentSourceFacts) {
+func currentSourcePublicationFixture(t *testing.T) (*taskPublicationFixture, *documentpeer.DocumentFacts) {
 	t.Helper()
 	p := newTaskPublicationFixture(t)
 	p.ingress.taskCurrentSource = container.TaskCurrentSource()
@@ -43,35 +44,40 @@ func currentSourcePublicationFixture(t *testing.T) (*taskPublicationFixture, *wi
 	if err != nil {
 		t.Fatal(err)
 	}
-	workspace := facts["computer"].(map[string]any)["workspaces"].([]any)[0].(map[string]any)
-	approvedWorkspace := make(map[string]any)
-	for _, key := range []string{"workspaceId", "root", "access", "rootIdentity", "gitMetadata", "gitHistoryApproved"} {
-		approvedWorkspace[key] = workspace[key]
+	var saved struct {
+		Computer struct {
+			Workspaces []struct {
+				WorkspaceID, Root  string
+				Access             authority.Access
+				RootIdentity       authority.RootIdentity
+				GitMetadata        *authority.GitMetadata
+				GitHistoryApproved bool
+			}
+		}
 	}
-	workspaces := []any{approvedWorkspace}
-	p.approval, err = json.Marshal(map[string]any{
-		"ownerId": "owner", "computerId": "computer", "generation": 11,
-		"workspaces": workspaces, "excludedPaths": []any{},
-		"capabilities": []string{"workspace.list", "workspace.read", "workspace.write"},
-		"network":      "none", "commands": "none", "expiresAt": sourceFixtureNow + 2*60*60*1000,
-	})
-	if err != nil {
+	if err := json.Unmarshal(raw, &saved); err != nil {
 		t.Fatal(err)
 	}
-	return p, &wire.TaskCurrentSourceFacts{Snapshot: string(raw), NowMillis: strconv.FormatInt(sourceFixtureNow, 10)}
+	folder := saved.Computer.Workspaces[0]
+	p.approval = authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 11,
+		Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: folder.WorkspaceID, Root: folder.Root, Access: folder.Access,
+			RootIdentity: folder.RootIdentity, GitMetadata: folder.GitMetadata, GitHistoryApproved: folder.GitHistoryApproved}},
+		Capabilities: []authority.Capability{authority.List, authority.Read, authority.Write}, Network: authority.NoNetwork, Commands: authority.NoCommands,
+		ExpiresAt: time.UnixMilli(sourceFixtureNow + 2*60*60*1000).UTC()}
+	return p, &documentpeer.DocumentFacts{Snapshot: raw, NowMillis: sourceFixtureNow}
 }
 
-func sourcePublicationRequest(t *testing.T, p *taskPublicationFixture, facts *wire.TaskCurrentSourceFacts) wire.ComputerAuthorityPublishRequest {
+func sourcePublicationRequest(t *testing.T, p *taskPublicationFixture, facts *documentpeer.DocumentFacts) publishing {
 	t.Helper()
 	p.sequence++
 	d, err := p.ingress.Deactivate(context.Background(), "source-withdraw-"+strconv.Itoa(p.sequence))
 	if err != nil {
 		t.Fatal(err)
 	}
-	return wire.ComputerAuthorityPublishRequest{Fence: d.Fence, ExpectedStoreRevision: d.StoreRevision, SettingsRevision: strconv.Itoa(p.sequence), Approval: p.approval, TaskCurrentSettings: facts}
+	return publishing{withdrawn: *d, SettingsRevision: strconv.Itoa(p.sequence), Approval: p.approval, Facts: facts}
 }
 
-func TestTaskCurrentSourceRealOwnerInOriginalFramedPublication(t *testing.T) {
+func TestTaskCurrentSourceRealOwnerInItsPublication(t *testing.T) {
 	p, facts := currentSourcePublicationFixture(t)
 	request := sourcePublicationRequest(t, p, facts)
 	published, err := p.ingress.Publish(context.Background(), "source-publish", request)
@@ -94,26 +100,20 @@ func TestTaskCurrentSourceRealOwnerInOriginalFramedPublication(t *testing.T) {
 }
 
 func TestTaskCurrentSourceMalformedOrUnavailableNeverFallsBack(t *testing.T) {
-	for _, fault := range []string{"json", "empty", "clock-leading", "clock-negative-zero", "clock-fraction", "clock-unsafe", "clock-too-long", "unavailable", "canceled-after-resolve", "withdrawn-during-resolve", "approval-generation", "approval-root"} {
+	for _, fault := range []string{"json", "empty", "clock-unsafe", "clock-unsafe-negative", "unavailable", "canceled-after-resolve", "withdrawn-during-resolve", "approval-generation", "approval-root"} {
 		t.Run(fault, func(t *testing.T) {
 			p, facts := currentSourcePublicationFixture(t)
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			switch fault {
 			case "json":
-				facts.Snapshot = "{"
+				facts.Snapshot = []byte("{")
 			case "empty":
-				facts.Snapshot = ""
-			case "clock-leading":
-				facts.NowMillis = "01791108000000"
-			case "clock-negative-zero":
-				facts.NowMillis = "-0"
-			case "clock-fraction":
-				facts.NowMillis = "1791108000000.0"
+				facts.Snapshot = nil
 			case "clock-unsafe":
-				facts.NowMillis = "9007199254740992"
-			case "clock-too-long":
-				facts.NowMillis = "-90071992547409910"
+				facts.NowMillis = 9007199254740992
+			case "clock-unsafe-negative":
+				facts.NowMillis = -90071992547409910
 			case "unavailable":
 				p.ingress.taskCurrentSource = nil
 			case "canceled-after-resolve", "withdrawn-during-resolve":
@@ -127,16 +127,11 @@ func TestTaskCurrentSourceMalformedOrUnavailableNeverFallsBack(t *testing.T) {
 					return result, err
 				})
 			case "approval-generation", "approval-root":
-				var approval map[string]any
-				if err := json.Unmarshal(p.approval, &approval); err != nil {
-					t.Fatal(err)
-				}
 				if fault == "approval-generation" {
-					approval["generation"] = 12
+					p.approval.Generation = 12
 				} else {
-					approval["workspaces"].([]any)[0].(map[string]any)["root"] = "/other/writer"
+					p.approval.Workspaces[0].Root = "/other/writer"
 				}
-				p.approval, _ = json.Marshal(approval)
 			}
 			request := sourcePublicationRequest(t, p, facts)
 			claims, revision := p.ingress.claims().Len(), p.store.revision
@@ -170,15 +165,15 @@ func TestTaskCurrentSourceAbsenceClearsPreviousPair(t *testing.T) {
 			case "omitted-computer-only":
 				facts = nil
 			case "settings-invalid":
-				facts.Snapshot = `{"status":"settings-invalid"}`
+				facts.Snapshot = []byte(`{"status":"settings-invalid"}`)
 			case "expired":
-				facts.NowMillis = "1791111000000"
+				facts.NowMillis = 1791111000000
 			case "missing-policy":
 				var parsed map[string]any
-				_ = json.Unmarshal([]byte(facts.Snapshot), &parsed)
+				_ = json.Unmarshal(facts.Snapshot, &parsed)
 				parsed["tasks"] = nil
 				raw, _ := json.Marshal(parsed)
-				facts.Snapshot = string(raw)
+				facts.Snapshot = raw
 			}
 			request = sourcePublicationRequest(t, p, facts)
 			if _, err := p.ingress.Publish(context.Background(), "absent-source-publish", request); err != nil {
