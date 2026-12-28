@@ -46,58 +46,54 @@ func SlotRoute[S interface{ Attachment() *Parts }](slot S) (store.Workspace, sto
 // Slot is one connector incarnation. Its pointer is its identity.
 type Slot = session.Slot[*Parts]
 
-// SlotPort is one live slot of this root as the connector operations use it. It
-// is comparable: two values are the same connector incarnation exactly when
-// they are equal.
-type SlotPort struct {
-	slot *Slot
-	home *Connector
-}
-
 // SlotPort is slot as the connector operations use it. A nil connector gives a
 // slot without a root, which is never ready.
-func (c *Connector) SlotPort(slot *Slot) SlotPort { return SlotPort{slot: slot, home: c} }
-
-// Present, Guarded and Attached are the slot's presence facts the self-test
-// reads.
-func (p SlotPort) Present() bool  { return p.slot != nil }
-func (p SlotPort) Guarded() bool  { return p.slot != nil && p.slot.Attachment().Guard != nil }
-func (p SlotPort) Attached() bool { return p.slot != nil && p.slot.Attachment().Route != nil }
-
-func (p SlotPort) Host() domain.Host               { return p.slot.Host() }
-func (p SlotPort) Publication() domain.Publication { return p.slot.Publication() }
-func (p SlotPort) Execution() domain.Execution     { return p.slot.Execution() }
-func (p SlotPort) Binding() domain.Binding         { return p.slot.Binding() }
-func (p SlotPort) Sealed() authority.Approval      { return p.slot.Attachment().Route.Sealed }
-
-// Routed reports a slot of a root whose route can admit.
-func (p SlotPort) Routed() bool {
-	return p.slot != nil && p.home != nil && p.home.Dependencies.Publications != nil && p.slot.Attachment().Route != nil && p.slot.Attachment().Route.Issuer != nil
-}
-
-// Ready reports a routed slot whose guard joins this root and whose root has
-// its own mutation owner.
-func (p SlotPort) Ready() bool {
-	if p.slot == nil || p.home == nil || p.home.Dependencies.Publications == nil {
-		return false
+func (c *Connector) SlotPort(slot *Slot) session.SlotPort[*Parts] {
+	if c == nil {
+		return session.PortOf(slot, &rootless)
 	}
-	w := p.home.writer()
-	return w.Edits.Records != nil && w.Edits.Joined &&
-		p.slot.Attachment().Guard != nil && p.slot.Attachment().Guard.Joins(p.home.Dependencies.Publications) && p.slot.Attachment().Route != nil && p.slot.Attachment().Route.Issuer != nil
+	return session.PortOf(slot, c.home)
 }
 
-// Admit admits one lease on the slot's route.
-func (p SlotPort) Admit(ctx context.Context, kind authority.Capability) (capability.Execution, error) {
-	lease, err := p.slot.Attachment().Route.Admit(ctx, kind)
-	if err != nil {
-		return nil, err
+// homeOf is one root as its slots' ports ask it. Compose makes it once: ports
+// compare it.
+func homeOf(c *Connector) *session.SlotHome[*Parts] {
+	home := partsHome()
+	home.Composed = func() bool { return c.Dependencies.Publications != nil }
+	home.Writes = func() bool {
+		edits := c.writer().Edits
+		return edits.Records != nil && edits.Joined
 	}
-	return lease, nil
+	home.Joins = func(p *Parts) bool { return p.Guard.Joins(c.Dependencies.Publications) }
+	return &home
 }
 
-// Current runs inspect while the slot's host is current.
-func (p SlotPort) Current(ctx context.Context, inspect func(bool) error) error {
-	return p.slot.Attachment().Guard.WithConnectorCurrent(ctx, p.slot.Host(), inspect)
+// rootless is the home of the slots of no connector: their attachments read the
+// same and nothing is composed over them.
+var rootless = func() session.SlotHome[*Parts] {
+	home := partsHome()
+	home.Composed = func() bool { return false }
+	return home
+}()
+
+// partsHome is what a slot's home reads from the slot's own parts.
+func partsHome() session.SlotHome[*Parts] {
+	return session.SlotHome[*Parts]{
+		Guarded: func(p *Parts) bool { return p.Guard != nil },
+		Routed:  func(p *Parts) bool { return p.Route != nil },
+		Issues:  func(p *Parts) bool { return p.Route.Issuer != nil },
+		Sealed:  func(p *Parts) authority.Approval { return p.Route.Sealed },
+		Admit: func(ctx context.Context, p *Parts, kind authority.Capability) (capability.Execution, error) {
+			lease, err := p.Route.Admit(ctx, kind)
+			if err != nil {
+				return nil, err
+			}
+			return lease, nil
+		},
+		Current: func(ctx context.Context, p *Parts, host domain.Host, inspect func(bool) error) error {
+			return p.Guard.WithConnectorCurrent(ctx, host, inspect)
+		},
+	}
 }
 
 // Guard builds the slot's host guard; the slot's parts hold it from here on.

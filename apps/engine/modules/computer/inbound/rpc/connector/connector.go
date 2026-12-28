@@ -119,6 +119,8 @@ type Connector struct {
 	// Service is the session of the one slot.
 	Service    *session.Service[*Parts]
 	auditSlots chan struct{}
+	// home answers the ports of the slots.
+	home *session.SlotHome[*Parts]
 }
 
 // What the services answer the session for the slot of this root.
@@ -142,6 +144,7 @@ func Compose(ctx context.Context, d Dependencies) (*Connector, error) {
 		owners:       owners{Owner: func(p *Parts) *connectorsvc.Service { return p.Owner }, Unavailable: workspacect.StoreUnavailable},
 		checks:       checks{Route: func(p *Parts) (store.Workspace, port.Clock) { return p.Route.Workspace, p.Route.Clock }, Refusal: workspacect.Refusal},
 		routes:       routes{Route: func(p *Parts) *execution.Route { return p.Route }}}
+	c.home = homeOf(c)
 	var err error
 	c.Service, err = session.New(session.Dependencies[*Parts]{Lifetime: d.Lifetime, Cancel: d.Cancel, Admission: d.Admission, Clock: d.Clock,
 		Timers: systemclock.System{}, Root: c, OriginalStop: d.OriginalStop, Restriction: d.Restriction, Unavailable: workspacect.StoreUnavailable,

@@ -11,6 +11,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -23,21 +24,73 @@ func routeDial(context.Context, wire.ComputerConnectorBinding, map[string]envelo
 	return nil, errRouteDial
 }
 
-// A slot port is equal to another exactly when it is the same incarnation of
-// the same connector.
-func TestSlotPortKeepsSlotIdentity(t *testing.T) {
-	c, first, second := &Connector{}, &Slot{}, &Slot{}
-	if c.SlotPort(first) != c.SlotPort(first) || c.SlotPort(first) == c.SlotPort(second) || c.SlotPort(first) == (&Connector{}).SlotPort(first) {
+// A connector's ports answer from its own root and the slot's parts.
+func TestSlotPortsAnswerFromTheirRootAndParts(t *testing.T) {
+	composed, err := Compose(context.Background(), connectorDependencies(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := Compose(context.Background(), connectorDependencies(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, second := &Slot{}, &Slot{}
+	if composed.SlotPort(first) != composed.SlotPort(first) || composed.SlotPort(first) == composed.SlotPort(second) || composed.SlotPort(first) == other.SlotPort(first) {
 		t.Fatal("slot identity changed")
 	}
 	var missing *Connector
+	if missing.SlotPort(first) != missing.SlotPort(first) || missing.SlotPort(first) == composed.SlotPort(first) {
+		t.Fatal("slot identity changed without a connector")
+	}
 	empty := missing.SlotPort(nil)
 	if empty.Present() || empty.Guarded() || empty.Attached() || empty.Routed() || empty.Ready() {
 		t.Fatal("no slot reported facts")
 	}
-	bare := missing.SlotPort(&Slot{})
-	if !bare.Present() || bare.Routed() || bare.Ready() {
-		t.Fatal("a slot without a root is ready")
+	if rootless.Composed() {
+		t.Fatal("composed without a root")
+	}
+
+	home := composed.home
+	if !home.Composed() || home.Writes() {
+		t.Fatal("a composed root without a mutation owner")
+	}
+	// The writer is read when asked, never at construction.
+	for _, tc := range []struct{ records, joined bool }{{false, false}, {false, true}, {true, false}, {true, true}} {
+		composed.Writer = func() Writer {
+			w := Writer{Edits: mutationsvc.Writer{Joined: tc.joined}}
+			if tc.records {
+				w.Edits.Records = &struct{ mutationsvc.Records }{}
+			}
+			return w
+		}
+		if home.Writes() != (tc.records && tc.joined) {
+			t.Fatal("writes", tc)
+		}
+	}
+
+	parts := &Parts{}
+	if home.Guarded(parts) || home.Routed(parts) {
+		t.Fatal("parts before the open wrote them")
+	}
+	parts, _ = composed.Guard(domain.Host{}, domain.Publication{}, 1)
+	if !home.Guarded(parts) || !home.Joins(parts) || other.home.Joins(parts) {
+		t.Fatal("guard of another root")
+	}
+	parts.Route = &execution.Route{Sealed: authority.Approval{OwnerID: "owner"}}
+	if !home.Routed(parts) || home.Issues(parts) || home.Sealed(parts).OwnerID != "owner" {
+		t.Fatal("route without an issuer")
+	}
+	// A refused admission answers no lease, not a typed nil.
+	parts.Route.BeforeAdmission = func(context.Context) error { return errRouteDial }
+	if lease, err := home.Admit(t.Context(), parts, authority.Read); lease != nil || err != errRouteDial {
+		t.Fatal("admit", lease, err)
+	}
+	parts.Route.Issuer = &execution.Service{}
+	if !home.Issues(parts) {
+		t.Fatal("issuer")
+	}
+	if err := home.Current(t.Context(), parts, domain.Host{}, nil); err == nil {
+		t.Fatal("current without an inspection")
 	}
 }
 
