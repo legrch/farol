@@ -188,15 +188,15 @@ func TestMetadataRejectsDifferentOwner(t *testing.T) {
 	if err != nil || !st.privateDirectory() {
 		t.Fatal(st, err)
 	}
-	st.uid++
+	st.UID++
 	if st.privateDirectory() {
 		t.Fatal("accepted foreign directory owner")
 	}
-	st = fingerprint{mode: unix.S_IFREG | 0o600, uid: uint32(os.Geteuid()), links: 1, size: 1}
+	st = fingerprint{Mode: unix.S_IFREG | 0o600, UID: uint32(os.Geteuid()), Links: 1, Size: 1}
 	if !st.privateFile() {
 		t.Fatal("invalid regular fixture")
 	}
-	st.uid++
+	st.UID++
 	if st.privateFile() {
 		t.Fatal("accepted foreign file owner")
 	}

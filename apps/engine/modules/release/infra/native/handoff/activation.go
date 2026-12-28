@@ -99,7 +99,7 @@ func (r WorkReaders) scan(ctx context.Context, state int, allowSettled bool) (wo
 	if err != nil {
 		return out, err
 	}
-	if !root.directory() || root.uid != uint32(unix.Geteuid()) || root.mode&0077 != 0 {
+	if !root.directory() || root.UID != uint32(unix.Geteuid()) || root.Mode&0077 != 0 {
 		return out, ErrStateChanged
 	}
 	stream := sha256.New()
@@ -224,7 +224,7 @@ func observeSettings(ctx context.Context, state int) ([sha256.Size]byte, string,
 	if err != nil {
 		return result, "", err
 	}
-	if !root.directory() || root.uid != uint32(unix.Geteuid()) || root.mode&0077 != 0 {
+	if !root.directory() || root.UID != uint32(unix.Geteuid()) || root.Mode&0077 != 0 {
 		return result, "", ErrStateChanged
 	}
 	if _, exists, err := named(ctx, state, "product-settings.json", ErrStateChanged); err != nil {
@@ -269,7 +269,7 @@ func workDirectory(ctx context.Context, state int, name string, limit int, strea
 	if !exists {
 		return nil
 	}
-	if !fp.directory() || fp.uid != uint32(unix.Geteuid()) || fp.mode&0022 != 0 {
+	if !fp.directory() || fp.UID != uint32(unix.Geteuid()) || fp.Mode&0022 != 0 {
 		return ErrStateChanged
 	}
 	return legacyDir(ctx, state, name, fp, func(fd int) error {
@@ -297,10 +297,10 @@ func workBytes(ctx context.Context, dir int, name string, limit int, stream hash
 	if !exists {
 		return nil, nil
 	}
-	if !fp.privateRecord() || fp.size < 1 || fp.size > int64(limit) {
+	if !fp.privateRecord() || fp.Size < 1 || fp.Size > int64(limit) {
 		return nil, ErrStateChanged
 	}
-	data, err := readRecord(ctx, dir, name, int(fp.size))
+	data, err := readRecord(ctx, dir, name, int(fp.Size))
 	if err != nil {
 		return nil, nativeFailure(ctx, ErrStateChanged, err)
 	}
