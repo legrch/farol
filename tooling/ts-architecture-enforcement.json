@@ -86,11 +86,6 @@
     },
     {
       "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/update/binding.ts",
-      "detail": "Imports module internals: src/modules/release/infra/native/helper.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
       "file": "apps/desktop/update/runtime.ts",
       "detail": "Imports module internals: src/modules/release/app/github-release.ts"
     },
@@ -118,11 +113,6 @@
       "code": "TS_APP_MODULE_INTERNAL",
       "file": "apps/desktop/update/runtime.ts",
       "detail": "Imports module internals: src/modules/release/infra/native/transport.ts"
-    },
-    {
-      "code": "TS_APP_MODULE_INTERNAL",
-      "file": "apps/desktop/update/runtime.ts",
-      "detail": "Imports module internals: src/modules/release/infra/native/verifier.ts"
     },
     {
       "code": "TS_FILE_WORD",

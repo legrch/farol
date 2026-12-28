@@ -10,7 +10,7 @@ import { constants } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { promisify } from "node:util";
 import { z } from "zod";
 import {
@@ -22,16 +22,8 @@ import {
   type UpdateHandoff,
 } from "../../../src/modules/release/app/installed";
 import type { InstalledUpdaterPorts } from "../../../src/modules/release/contract/updater";
-import {
-  packageMatchesRelease,
-  parseGithubReleaseManifest,
-  parseRetainedGithubReleaseManifest,
-  replacementSourceManifest,
-} from "../../../src/modules/release/app/github-release";
+import { parseRetainedGithubReleaseManifest } from "../../../src/modules/release/app/github-release";
 import type {
-  GithubReleasePorts,
-  Outcome,
-  VerifiedPackage,
   ReleaseManifest,
   RetainedReleaseManifest,
 } from "../../../src/modules/release/domain/github";
@@ -43,24 +35,12 @@ import {
   type InstalledUpdateView,
 } from "../../../src/modules/release/contract/installed";
 import { createGithubUpdateTransport } from "../../../src/modules/release/infra/native/transport";
-import { createUpdatePackageVerifier } from "../../../src/modules/release/infra/native/verifier";
 import {
   captureInstalledProcessStart,
   installedFarolSlot,
   installedSlotBindingBytes,
   INSTALLED_SLOT_BINDING_FILE,
-  publishInstalledOperationBinding,
-  placeVerifiedUpdate,
-  discardVerifiedExtraction,
-  retireLocalDownload,
-  retireInterruptedDownload,
-  settleLocalDownload,
-  publishLocalRecord,
   type InstalledAppLocation,
-  startInstalledUpdateHelper,
-  type InstalledUpdateOperation,
-  type InstalledUpdateLaunch,
-  type InstalledUpdateHelperSelection,
 } from "../../../src/modules/release/infra/native/helper";
 import {
   BuildIdentitySchema,
@@ -68,28 +48,15 @@ import {
   type BuildIdentity,
 } from "../../../src/pkg/build-info/identity";
 import {
-  createPromotionLeaseTransfer,
-  promotionLeasePath,
-  type PromotionLeaseHandle,
-  type PromotionLeaseTransfer,
-} from "./lease";
-import type {
-  ClosedInstalledPredecessor,
-  InstalledPredecessorControl,
-} from "./predecessor";
-import { originalPredecessorSettingsReadable } from "./readability";
-import {
   ADOPTED_BASELINE_FILE,
   adoptedRecordFor,
   adoptionBuildEligible,
-  adoptionChannel,
   confirmPublisher,
   publishAdoptedRecord,
   readAdoptedRecord,
   recordAbsent,
   resolveAdoptionManifest,
 } from "./adoption";
-import { installedGoSlotBindingHelper } from "./binding";
 
 import {
   captureInstalledExecutionSnapshot,
@@ -97,7 +64,6 @@ import {
 } from "./execution";
 
 import {
-  Digest,
   UpdatePreferences,
   NoticePreferences,
   AutomaticUpdatePreferences,
@@ -108,25 +74,17 @@ import {
   ClosedRepairJournal,
   Operation,
   Retained,
-  DownloadStage,
-  DownloadIntent,
   SavedReceipt,
   RestoreIntent,
-  MAX_RECORD_BYTES,
   sameBuild,
   sameOperation,
 } from "./record";
 import {
   canonicalOwnedDirectory,
   privateDirectory,
-  readCleanupMarker,
-  readDownloadPending,
-  readReadyRecord,
-  diskFull,
   readRecord,
   readRestoreIntent,
   repairDirectoryIdentity,
-  recordBytes,
   writeRecord,
 } from "./records";
 import { installedUpdateStartupDecision, startupHelperState } from "./decision";
@@ -148,50 +106,18 @@ import {
 } from "./admission";
 import {
   applyEntryRefusal,
-  applyRolledBack,
   applyUnsettledCode,
-  claimableInterruptedDownload,
   classifyPackageVerification,
   confirmationStale,
-  downloadFailureCode,
-  downloadIntentConflicts,
-  downloadRecoveryAtStartup,
-  downloadStageIdentityChanged,
-  emptyRecoveryOutcome,
-  handoffAdmitted,
   increasingRelease,
   prepareFailureHandoff,
-  preparationUnreconciled,
   quitDeadlineExpired,
   quitFailureHandoff,
   quitTimerDelayMs,
-  readinessTimeoutMs,
-  restoreExitWitnessApplies,
-  restoreNotStartedMismatch,
-  retainedBuildRelation,
-  retainedReadyReclaimable,
-  settledReceiptUnchanged,
-  startupSettlement,
-  unadmittedHandoff,
   verificationHandoff,
-  verificationRefusalCode,
 } from "./stage";
 
-import {
-  applyRefusalRecord,
-  cleanupMarkerFor,
-  downloadIntentFor,
-  DrainReport,
-  interruptedDownloadRecord,
-  newDownloadStage,
-  preparedEntryAllowed,
-  restoreExitRecord,
-  retainedFromReceipt,
-  settledJournal,
-  settledReceiptRecord,
-  stageIdentityOf,
-} from "./intent";
-import { applyRequest } from "./request";
+import { cleanupMarkerFor, DrainReport } from "./intent";
 import {
   parseRelaunchHint,
   relaunchExpected,
@@ -202,24 +128,14 @@ import {
   updateIneligible,
 } from "./hint";
 import {
-  archiveMoved,
-  archivePredecessorAdmitted,
-  archiveUntrusted,
-} from "./history";
-import {
   deferredPreferences,
   discoveryFindings,
   preferencesUnreadable,
   releaseChannel,
   skippedPreferences,
   stagingUnknown,
-  transportUnknown,
 } from "./outcome";
-import {
-  readyMatches,
-  resourcesOriginRefused,
-  supervisedControlRefused,
-} from "./origin";
+import { resourcesOriginRefused } from "./origin";
 import {
   automaticChoiceCandidate,
   automaticChoiceView,
@@ -248,7 +164,6 @@ import {
 } from "./baseline";
 import {
   buildForPhase,
-  buildIdentityCanonical,
   manifestTarget,
   runsAsBuild,
   settledBuild,
@@ -617,156 +532,6 @@ export async function waitForInstalledUpdateRelaunch(
   return Object.freeze({ recheck: () => observe(false) });
 }
 
-// Preserve the exact prior receipt before a different OTA replaces its active
-// name. Publication is exclusive; a previous identical archive is re-synced
-// before use so an interrupted sync may be safely checked on the next launch.
-async function archivePreviousReceipt(
-  root: string,
-  receiptFile: string,
-  nextOperation: z.infer<typeof Operation>,
-): Promise<void> {
-  let digest: string | undefined;
-  let original: Buffer | undefined;
-  const raw = await readRecord(
-    receiptFile,
-    true,
-    (value) => {
-      digest = value;
-    },
-    MAX_RECORD_BYTES,
-    (value) => {
-      original = value;
-    },
-  );
-  if (raw === null) {
-    if (!(await recordAbsent(receiptFile)))
-      throw new Error("invalid history archive");
-    return;
-  }
-  const previous = SavedReceipt.parse(raw);
-  if (!previous.operation || !original || !digest)
-    throw new Error("invalid history archive");
-  if (sameOperation(previous.operation, nextOperation)) return;
-  if (
-    !archivePredecessorAdmitted({
-      previous: { ...previous, operation: previous.operation },
-      next: nextOperation,
-      compareVersions: compareReleaseVersions,
-    })
-  )
-    throw new Error("invalid history archive");
-  const directory = path.join(root, previous.operation.operationId);
-  await canonicalOwnedDirectory(root, true);
-  await canonicalOwnedDirectory(directory, true);
-  const archive = path.join(directory, "settled-receipt.json");
-  let exists = true;
-  try {
-    await fs.lstat(archive);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-    exists = false;
-  }
-  if (!exists) {
-    const temporary = path.join(
-      directory,
-      `.settled-receipt-${randomBytes(12).toString("hex")}`,
-    );
-    let created = false;
-    try {
-      const fd = await fs.open(temporary, "wx", 0o600);
-      created = true;
-      try {
-        await fd.writeFile(original);
-        await fd.sync();
-      } finally {
-        await fd.close();
-      }
-      try {
-        await fs.link(temporary, archive);
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-      }
-    } finally {
-      if (created) await fs.unlink(temporary);
-    }
-  }
-  const before = await fs.lstat(archive);
-  if (archiveUntrusted(before, process.getuid?.(), original.length))
-    throw new Error("invalid history archive");
-  const fd = await fs.open(
-    archive,
-    constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
-  );
-  try {
-    const opened = await fd.stat();
-    if (
-      !opened.isFile() ||
-      opened.dev !== before.dev ||
-      opened.ino !== before.ino
-    )
-      throw new Error("history archive changed");
-    const copied = await fd.readFile();
-    if (!copied.equals(original)) throw new Error("history archive conflict");
-    await fd.sync();
-  } finally {
-    await fd.close();
-  }
-  const after = await fs.lstat(archive);
-  if (archiveMoved(before, after)) throw new Error("history archive changed");
-  const parent = await fs.open(
-    directory,
-    constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW,
-  );
-  try {
-    await parent.sync();
-  } finally {
-    await parent.close();
-  }
-  let currentDigest: string | undefined;
-  await readRecord(receiptFile, true, (value) => {
-    currentDigest = value;
-  });
-  if (currentDigest !== digest) throw new Error("history archive changed");
-}
-
-// A refusal acknowledgment alone is not a terminal process observation. Keep
-// every uncertain child bound; only its exact pre-mutation exit permits retry.
-async function confirmedNoEffect(
-  handoff: InstalledUpdateLaunch,
-): Promise<boolean> {
-  if (handoff.status !== "refused" && handoff.status !== "not_started")
-    return false;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    const terminal = await Promise.race([
-      handoff.operation.completion,
-      new Promise<null>((resolve) => {
-        timer = setTimeout(() => resolve(null), 3000);
-      }),
-    ]);
-    if (handoff.status === "not_started")
-      return (
-        handoff.operation.pid === null &&
-        terminal !== null &&
-        (handoff.reason === "helper_spawn_failed"
-          ? terminal.code !== null && terminal.code < 0
-          : terminal.code === null) &&
-        terminal.signal === null &&
-        terminal.terminal === null &&
-        terminal.protocolError === handoff.reason
-      );
-    return (
-      terminal?.code === 70 &&
-      terminal.signal === null &&
-      terminal.protocolError === null &&
-      terminal.terminal?.phase === "refused" &&
-      terminal.terminal.error === handoff.reason
-    );
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 export type InstalledUpdateAdmission = Admission;
 
 /** What the desktop asks of an updater, whoever decides for it. */
@@ -796,19 +561,12 @@ export type InstalledUpdateRuntimeOptions = Readonly<{
   // legacy build, which no longer updates: the Go release helpers are the only
   // update path and a selected Go failure never falls back to Python.
   goCoreArtifact?: unknown;
-  // The build that declaration belongs to when it is not the running build:
-  // the supervised controller executes the accepted target package's helper.
-  goCoreBuild?: BuildIdentity;
-  // Selected by the trusted supervisory caller, never renderer request data.
-  // This is a source for the existing staging/retention owner, not a Ready record.
-  localArchive?: Readonly<{ path: string; manifest: unknown }>;
   // Electron must copy physical ASAR files, not its virtual archive filesystem.
   copyApp(source: string, destination: string): Promise<void>;
   physicalFiles?: typeof fs;
   // Only the host's fully correlated private relaunch can supply this origin.
   resourcesOrigin?: InstalledUpdateResourcesOrigin;
   // Removal has the same physical ASAR boundary as copying a package.
-  removeDirectory(directory: string, force: boolean): Promise<void>;
   // The Codex configuration this build uses. Saved configuration can name an
   // app image, so without it no image is removed.
   codexConfig?: string;
@@ -892,317 +650,25 @@ export async function createInstalledUpdateRuntime(
   return composeInstalledUpdates(
     options,
     (ports, delivery) =>
-      new UpdateDriver(core, ports, (next) => delivery?.over(next)),
-    undefined,
+      new UpdateDriver(core, ports, (next) => delivery.over(next)),
     core,
   );
 }
 
-export type SupervisedInstalledUpdateOptions = Omit<
-  InstalledUpdateRuntimeOptions,
-  "build" | "acquireAdmission" | "quit" | "updateCore"
-> &
-  Readonly<{
-    // Trusted controller selection of the captured installed slot; no discovery.
-    installedResourcesDirectory?: string;
-    predecessor: InstalledPredecessorControl;
-    lease: PromotionLeaseHandle;
-    // Exact original bytes copied by the existing closed-pair preservation owner.
-    preservedSettingsSha256?: string | null;
-    replaceReady?: Readonly<{ recordSha256: string; buildId: string }>;
-    observeHelper(operation: InstalledUpdateOperation): void;
-    resources: Readonly<{
-      app: string;
-      // The standalone controller verifies this exact accepted package using the
-      // existing package verifier. A checkout directory is never sufficient.
-      verify(): Promise<boolean>;
-    }>;
-  }>;
-
-type SupervisedExecution = Readonly<{
-  app: string;
-  slot: string;
-  predecessor: ClosedInstalledPredecessor;
-  transfer: PromotionLeaseTransfer;
-  verifyResources(): Promise<boolean>;
-  observeHelper(operation: InstalledUpdateOperation): void;
-  replaceReady?: Readonly<{ recordSha256: string; buildId: string }>;
-}>;
-
-/** Read-only existing Release record inspection; this grants no update authority. */
-export async function observeSupervisedReadyUpdate(
-  userData: string,
-  expected: Readonly<{ recordSha256: string; buildId: string }>,
-  candidate?: Pick<
-    ReleaseManifest,
-    "buildId" | "archiveSha256" | "artifactSha256"
-  >,
-  inspectArchive?: (
-    handle: string,
-    manifest: Pick<RetainedReleaseManifest, "archiveSize" | "archiveSha256">,
-  ) => Promise<boolean>,
-): Promise<boolean> {
-  try {
-    Digest.parse(expected.recordSha256);
-    Digest.parse(expected.buildId);
-    const root = path.join(userData, "installed-updates");
-    await canonicalOwnedDirectory(userData, false);
-    await canonicalOwnedDirectory(root, true);
-    let digest: string | null = null;
-    const raw = await readRecord(
-      path.join(root, "ready.json"),
-      true,
-      (value) => {
-        digest = value;
-      },
-    );
-    const ready = Retained.parse(raw);
-    const prior = replacementSourceManifest(ready, candidate);
-    if (
-      !prior ||
-      !readyMatches({
-        digest,
-        expectedDigest: expected.recordSha256,
-        manifestBuildId: prior.buildId,
-        expectedBuildId: expected.buildId,
-        ready,
-        root,
-      })
-    )
-      return false;
-    if (!inspectArchive) return true;
-    const directory = path.dirname(ready.handle);
-    await canonicalOwnedDirectory(path.dirname(directory), true);
-    await canonicalOwnedDirectory(directory, true);
-    return await inspectArchive(ready.handle, {
-      archiveSize: prior.archiveSize,
-      archiveSha256: prior.archiveSha256,
-    });
-  } catch {
-    return false;
-  }
-}
-
-/** Explicit external control after a captured predecessor's confirmed Quit. */
-export async function createSupervisedInstalledUpdateRuntime(
-  options: SupervisedInstalledUpdateOptions,
-): Promise<UpdateOwner | null> {
-  const slot =
-    options.installedResourcesDirectory === undefined
-      ? installedFarolSlot()
-      : installedFarolSlot(options.installedResourcesDirectory);
-  const profile = path.join(
-    os.userInfo().homedir,
-    "Library/Application Support/io.github.legrch.farol",
-  );
-  const resources = {
-    app: options.resources.app,
-    verify: options.resources.verify.bind(options.resources),
-  };
-  if (
-    supervisedControlRefused({
-      userData: options.userData,
-      profile,
-      leaseFile: options.lease.file,
-      leasePath: promotionLeasePath,
-      resourcesApp: resources.app,
-      slot,
-      directory: options.directory,
-    })
-  )
-    return null;
-  if (
-    options.replaceReady &&
-    !(await observeSupervisedReadyUpdate(profile, options.replaceReady))
-  )
-    return null;
-  await canonicalOwnedDirectory(slot, false);
-  await canonicalOwnedDirectory(resources.app, false);
-  await canonicalOwnedDirectory(options.directory, false);
-  if ((await resources.verify()) !== true) return null;
-  const predecessor = await options.predecessor.observeClosed();
-  const build = BuildIdentitySchema.parse(
-    await readRecord(
-      path.join(slot, "Contents/Resources/app/build-identity.json"),
-      false,
-    ),
-  );
-  if (!buildIdentityCanonical(build)) return null;
-  // The accepted target package's own build supplies the Go helper. It must be
-  // a canonical identity; the declaration is measured against it at launch.
-  let goCoreBuild: BuildIdentity | undefined;
-  if (options.goCoreBuild !== undefined) {
-    const parsed = BuildIdentitySchema.safeParse(options.goCoreBuild);
-    if (!parsed.success || !buildIdentityCanonical(parsed.data)) return null;
-    goCoreBuild = parsed.data;
-  }
-  const verifyOriginalState = async () => {
-    if (build.version !== "0.2.0-owner.beta.3") return true;
-    if (!Digest.safeParse(options.preservedSettingsSha256).success)
-      return false;
-    await canonicalOwnedDirectory(path.join(profile, "farol-state"), true);
-    let digest: string | null = null;
-    const config = await readRecord(
-      path.join(profile, "farol-state/config.json"),
-      true,
-      (value) => {
-        digest = value;
-      },
-      256 * 1024, // Existing ProductSettingsStore byte bound, not updater-record size.
-    );
-    if (
-      digest !== options.preservedSettingsSha256 ||
-      !originalPredecessorSettingsReadable(
-        { version: build.version, sourceCommit: build.sourceCommit },
-        config,
-      )
-    )
-      return false;
-    // Beta3's strict Retained/SavedReceipt readers do not accept notes. Local
-    // preparation adds none; inspect actual records again before dispatch.
-    for (const name of ["ready.json", "last-update.json"]) {
-      const file = path.join(profile, "installed-updates", name);
-      let raw: unknown;
-      try {
-        // Only a verified absence means the record does not exist: a present
-        // file holding JSON null is unreadable evidence and refuses.
-        raw =
-          name === "ready.json"
-            ? await readReadyRecord(file, readRecord, recordAbsent)
-            : await readRecord(file);
-      } catch (error) {
-        if (error instanceof Error && error.message === "UPDATE_RECORD_INVALID")
-          return false;
-        throw error;
-      }
-      if (raw === null) {
-        if (await recordAbsent(file)) continue;
-        return false;
-      }
-      const record =
-        name === "ready.json" ? Retained.parse(raw) : SavedReceipt.parse(raw);
-      if (record.notes !== undefined) return false;
-    }
-    await canonicalOwnedDirectory(path.join(profile, "farol-state"), true);
-    return true;
-  };
-  if (!(await verifyOriginalState())) return null;
-  const transfer = await createPromotionLeaseTransfer(options.lease);
-  const expectedProof = JSON.stringify(predecessor);
-  let admitted = false;
-  const recheck = async () => {
-    try {
-      if (
-        (await transfer.verify()) !== true ||
-        (await resources.verify()) !== true ||
-        !(await verifyOriginalState()) ||
-        JSON.stringify(await options.predecessor.observeClosed()) !==
-          expectedProof
-      ) {
-        return { ok: false as const, code: "UPDATE_SUPERVISOR_UNCONFIRMED" };
-      }
-      return { ok: true as const };
-    } catch {
-      return { ok: false as const, code: "UPDATE_SUPERVISOR_UNCONFIRMED" };
-    }
-  };
-  return composeInstalledUpdates(
-    {
-      ...options,
-      build,
-      ...(goCoreBuild ? { goCoreBuild } : {}),
-      acquireAdmission: async (settled) => {
-        if (admitted)
-          return { ok: false, code: "UPDATE_SUPERVISOR_ALREADY_USED" };
-        admitted = true;
-        const checked = await recheck();
-        if (!checked.ok) return checked;
-        if (!(await settled()))
-          return { ok: false, code: "UPDATE_WORK_PENDING" };
-        return { ok: true, release: () => transfer.release(), recheck };
-      },
-      quit: () => {
-        throw new Error("UPDATE_SUPERVISOR_PREDECESSOR_ALREADY_CLOSED");
-      },
-    },
-    // The app is closed, so no core runs that could decide. The archive is
-    // brought along: a search can only be refused, and names no build.
-    (ports) =>
-      new InstalledUpdater({
-        ...ports,
-        discover: async () => {
-          const refused = await ports.discover();
-          if (refused.ok)
-            throw new Error("the supervised route looks for none");
-          return refused;
-        },
-        download: (onProgress) => ports.download("", onProgress),
-      }),
-    {
-      app: resources.app,
-      slot,
-      predecessor,
-      transfer,
-      verifyResources: resources.verify,
-      observeHelper: options.observeHelper,
-      ...(options.replaceReady ? { replaceReady: options.replaceReady } : {}),
-    },
-  );
-}
-
-// A present record the strict reader refused, or an operation journal it
-// refused (startup reports that one under its own name). Both are invalid
-// evidence that keeps the fence.
-const INVALID_RECORD_CODES: ReadonlySet<string> = new Set([
-  "UPDATE_RECORD_INVALID",
-  "UPDATE_OPERATION_JOURNAL_INVALID",
-]);
-function invalidRecordCode(error: unknown): string | null {
-  return error instanceof Error && INVALID_RECORD_CODES.has(error.message)
-    ? error.message
-    : null;
-}
-// What the interrupted-download reconciliation reports for a stage it kept.
-const STAGE_OUTCOME_CODES: ReadonlySet<string> = new Set([
-  "UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED",
-  "UPDATE_DOWNLOAD_STAGE_CHANGED",
-  "UPDATE_DOWNLOAD_STAGE_DISPLACED",
-]);
 /**
- * The effects of an update over this installation, given to whoever decides.
- * The app gives them to Go's driver; only the supervised route, which runs with
- * the app closed, still gives them to the TypeScript rules.
+ * The effects of an update over this installation, given to whoever decides:
+ * in the app that is Go's driver. What brings an update in is asked of the core.
  */
 export async function composeInstalledUpdates<Owner extends UpdateOwner>(
   options: InstalledUpdateRuntimeOptions,
-  decide: (
-    ports: InstalledUpdaterPorts,
-    delivery: UpdateDelivery | null,
-  ) => Owner,
-  supervised?: SupervisedExecution,
-  // The app brings its updates in through Go. The supervised import runs while
-  // the app is closed, without a core, and does its own.
-  core?: UpdateCore,
+  decide: (ports: InstalledUpdaterPorts, delivery: UpdateDelivery) => Owner,
+  core: UpdateCore,
 ): Promise<Owner | null> {
-  const selectedLocal = options.localArchive;
-  const parsedLocal = selectedLocal
-    ? parseGithubReleaseManifest(selectedLocal.manifest)
-    : null;
-  const localArchive = selectedLocal
-    ? {
-        path: selectedLocal.path,
-        manifest: parsedLocal?.ok
-          ? Object.freeze({ ...parsedLocal.value })
-          : null,
-      }
-    : null;
   if (updateIneligible(options.build)) return null;
   let slot: string;
   try {
     slot =
-      supervised?.slot ??
-      options.resourcesOrigin?.slot ??
-      installedFarolSlot(options.directory);
+      options.resourcesOrigin?.slot ?? installedFarolSlot(options.directory);
   } catch {
     return null;
   }
@@ -1212,7 +678,6 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
     if (
       resourcesOriginRefused({
         origin,
-        supervised: !!supervised,
         actualApp,
         userData: options.userData,
       })
@@ -1220,12 +685,10 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
       return null;
     await origin.recheck();
   }
-  // Ordinary checkouts cannot mutate the slot. Only the separate supervisory
-  // entry can supply verified controller resources and confirmed closure.
+  // Ordinary checkouts cannot mutate the slot.
   if (
-    actualApp !== (supervised?.app ?? origin?.app ?? slot) ||
-    (await fs.realpath(actualApp)) !==
-      (supervised?.app ?? origin?.app ?? slot) ||
+    actualApp !== (origin?.app ?? slot) ||
+    (await fs.realpath(actualApp)) !== (origin?.app ?? slot) ||
     options.userData !==
       path.join(
         os.userInfo().homedir,
@@ -1244,7 +707,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
     expected: z.infer<typeof AcceptedBuild>,
     beforeEffect: () => void,
   ) => {
-    if (installLocation !== "shared" || supervised) return;
+    if (installLocation !== "shared") return;
     if (
       expected.buildId !== options.build.buildId ||
       expected.version !== options.build.version ||
@@ -1274,7 +737,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
     beforeEffect();
   };
   const requireExecution = async () => {
-    if (installLocation !== "shared" || supervised) return undefined;
+    if (installLocation !== "shared") return undefined;
     if (!execution) await readAcceptedSource();
     if (!execution) throw new Error("UPDATE_EXECUTION_RESOURCES_UNCONFIRMED");
     return execution;
@@ -1286,7 +749,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
   ) => {
     beforeEffect();
     let captured = await requireExecution();
-    if (!captured && !supervised) {
+    if (!captured) {
       if (!options.physicalFiles)
         throw new Error("UPDATE_EXECUTION_RESOURCES_UNCONFIRMED");
       // Legacy owned slots also need an immutable image for this Go capability.
@@ -1301,111 +764,18 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
       });
       captured = await bindingExecution;
     }
-    if (captured && captured.digest !== expected.digest)
+    if (captured.digest !== expected.digest)
       throw new Error("UPDATE_EXECUTION_RESOURCES_UNCONFIRMED");
     beforeEffect();
     return captured;
   };
-  const selectGoHelper = async (
-    expected: z.infer<typeof AcceptedBuild>,
-    beforeEffect: () => void,
-  ) => {
-    const image = await captureHelperImage(expected, beforeEffect);
-    return installedGoSlotBindingHelper({
-      compiledArtifact: options.goCoreArtifact,
-      build: options.goCoreBuild ?? options.build,
-      directory: image?.directory ?? options.directory,
-      // Resource custody only; the adapter brackets it with `beforeEffect`
-      // for qualification and omits the fence for the post-close measurement.
-      recheck: async () => {
-        if (image) await image.recheck();
-        else if (!supervised || (await supervised.verifyResources()) !== true)
-          throw new Error("UPDATE_SUPERVISOR_RESOURCES_CHANGED");
-      },
-      beforeEffect,
-    });
-  };
-  // Only the attested Go publisher writes the slot binding. A build without the
-  // compiled Go core refuses before admission, so this guard is never reached.
-  const selectBindingHelper = async (
-    expected: z.infer<typeof AcceptedBuild>,
-    beforeEffect: () => void,
-  ) => {
-    if (options.goCoreArtifact === undefined)
-      throw new Error("UPDATE_HELPER_GO_CORE_REQUIRED");
-    return selectGoHelper(expected, beforeEffect);
-  };
-  // The only update helper is the attested Go one. A legacy build refuses with a
-  // closed reason and a failed qualification refuses too; neither starts Python.
-  const selectUpdateHelper = async (
-    expected: z.infer<typeof AcceptedBuild>,
-    beforeEffect: () => void,
-  ): Promise<InstalledUpdateHelperSelection> => {
-    if (options.goCoreArtifact === undefined)
-      return { kind: "refused", reason: "helper_go_core_required" };
-    try {
-      return {
-        kind: "go",
-        helper: await selectGoHelper(expected, beforeEffect),
-      };
-    } catch {
-      // An expired Quit deadline is the caller's refusal, not a helper fault.
-      beforeEffect();
-      return { kind: "refused", reason: "helper_preflight_failed" };
-    }
-  };
-  const localCleanupHelper = () =>
-    installedGoSlotBindingHelper({
-      compiledArtifact: options.goCoreArtifact,
-      build: options.goCoreBuild ?? options.build,
-      directory: options.directory,
-      recheck: async () => {
-        if (!supervised || (await supervised.verifyResources()) !== true)
-          throw new Error("UPDATE_SUPERVISOR_RESOURCES_CHANGED");
-      },
-      beforeEffect: () => undefined,
-    });
-  const context = (directory: string) => {
-    const verifier = createUpdatePackageVerifier({
-      archivePathForHandle: async (handle) => handle,
-      stagingParent: directory,
-      extractorPath: path.join(options.directory, "update-archive.py"),
-      verifierPath: path.join(options.directory, "update-package.mjs"),
-      removeDirectory: options.removeDirectory,
-      ...(supervised
-        ? {
-            discardHeld: async (
-              fd: Readonly<{ fd: number }>,
-              directory: string,
-              handle: string,
-            ) => {
-              const go = localCleanupHelper();
-              await discardVerifiedExtraction(go, fd, directory, handle);
-            },
-          }
-        : {}),
-      executionResources: async () => {
-        const captured = await requireExecution();
-        if (!captured) return null;
-        await captured.recheck();
-        return {
-          extractorPath: path.join(captured.directory, "update-archive.py"),
-          verifierPath: path.join(captured.directory, "update-package.mjs"),
-          nodeExecutable: captured.executable,
-          recheck: captured.recheck,
-        };
-      },
-    });
-    const transport = createGithubUpdateTransport({
-      privateStateDirectory: directory,
-      verifyPackage: async (handle, manifest) => {
-        if (supervised && (await supervised.verifyResources()) !== true)
-          throw new Error("UPDATE_SUPERVISOR_RESOURCES_CHANGED");
-        return verifier.verifyPackage(handle, manifest);
-      },
-    });
-    return { verifier, transport };
-  };
+  // The desktop itself reads only the published documents of the running release.
+  const transport = createGithubUpdateTransport({
+    privateStateDirectory: root,
+    verifyPackage: async () => {
+      throw new Error("UPDATE_ADOPTION_PACKAGE_UNUSED");
+    },
+  });
   // Where Go finds the tools that judge a package: in the image that was captured
   // of the running application, which it measures again itself.
   const deliveryImage = async (): Promise<ReleaseDeliveryImage> => {
@@ -1420,33 +790,19 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
       ...(captured ? { app: captured.app, digest: captured.digest } : {}),
     };
   };
-  const delivery = core ? new UpdateDelivery(core, root, deliveryImage) : null;
-  let { verifier, transport } = context(root);
+  const delivery = new UpdateDelivery(core, root, deliveryImage);
   let downloadId: string | undefined;
-  let downloadsCancelled = false;
   const downloadDirectory = (id: string) => path.join(root, `download-${id}`);
   const selectDownload = async (id?: string) => {
     const directory = id === undefined ? root : downloadDirectory(id);
     await canonicalOwnedDirectory(directory, true);
-    ({ verifier, transport } = context(directory));
-    if (downloadsCancelled) transport.cancelPending();
     downloadId = id;
   };
-  // The check of a kept archive after its download, whoever does it.
+  // The check of a kept archive after its download.
   const verifyKept = async (
     handle: string,
     manifest: RetainedReleaseManifest,
   ) => {
-    if (!delivery) {
-      const check = await transport.verifyPackage(handle, manifest);
-      return check.ok
-        ? {
-            ok: true as const,
-            matches: packageMatchesRelease(check.value.identity, manifest),
-            stagedAppPath: check.value.stagedAppPath,
-          }
-        : { ...check, matches: false };
-    }
     // Go may already own the extraction when the reply is lost. A manual
     // Restart must fence the admission just as Quit does in that case.
     const opened = await delivery
@@ -1455,7 +811,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
     if (!opened)
       return { ok: false as const, matches: false, certainty: "unknown" };
     return opened.ok
-      ? { ok: true as const, matches: true, stagedAppPath: null }
+      ? { ok: true as const, matches: true }
       : {
           ok: false as const,
           matches: false,
@@ -1463,9 +819,6 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
           ...(opened.reason ? { reason: opened.reason } : {}),
         };
   };
-  let transportOutcomeUnknown = false;
-  let stagedDownloadHandle: string | null = null;
-  const pendingDownloadFile = path.join(root, "download-pending.json");
   const preferencesFile = path.join(root, "preferences.json");
   const automaticPreferenceFile = path.join(
     root,
@@ -1507,13 +860,9 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
     manifest: ReleaseManifest;
     notes?: string;
   }> | null = null;
-  let verified: Readonly<{
-    handle: string;
-    stagedAppPath: string | null;
-  }> | null = null;
+  let verified: Readonly<{ handle: string }> | null = null;
   let stagingUncertain = false;
   let retained: z.infer<typeof Retained> | null = null;
-  let operation: InstalledUpdateOperation | null = null;
   // The gate owns the kernel lease. close() only drains updater work; process
   // exit releases this final fence.
   const admissions = createAdmissionGate<
@@ -1529,54 +878,9 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
   const adoptedFile = path.join(root, ADOPTED_BASELINE_FILE);
   const restoreFile = path.join(root, "restore-pending.json");
   let declinedBuildId: string | null = null;
-  // The digest of the ready record that this start admitted, or wrote since. Any
+  // The digest of the ready record that this start admitted, or Go wrote since. Any
   // other content is somebody else's, and a restart does not write over it.
   let readyDigest: string | null = null;
-  const publishLocal =
-    (digest: string, pending: string, previous: string) =>
-    async (temporary: string) => {
-      const parent = await fs.open(
-        root,
-        constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW,
-      );
-      try {
-        await publishLocalRecord(
-          localCleanupHelper(),
-          parent,
-          path.basename(temporary),
-          digest,
-          pending,
-          previous,
-        );
-      } finally {
-        await parent.close();
-      }
-    };
-  const writeReady = async (
-    beforeEffect?: () => void,
-    expected?: string,
-    pending?: string,
-  ) => {
-    readyDigest = null;
-    const digest = createHash("sha256")
-      .update(recordBytes(retained))
-      .digest("hex");
-    await writeRecord(
-      readyFile,
-      retained,
-      beforeEffect,
-      expected,
-      pending === undefined
-        ? undefined
-        : publishLocal(digest, pending, expected ?? "-"),
-    );
-    readyDigest = digest;
-    return digest;
-  };
-  const readReady = (file: string) =>
-    readRecord(file, true, (digest) => {
-      readyDigest = digest;
-    });
   const readyUnchanged = async (): Promise<boolean> => {
     let digest: string | null = null;
     await readRecord(readyFile, true, (value) => {
@@ -1590,9 +894,6 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
     args: string[],
     beforeEffect: () => void = () => undefined,
   ) => {
-    beforeEffect();
-    if (supervised && (await supervised.verifyResources()) !== true)
-      throw new Error("UPDATE_SUPERVISOR_RESOURCES_CHANGED");
     beforeEffect();
     const captured = await requireExecution();
     beforeEffect();
@@ -1619,14 +920,11 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
     code,
     ...(retryAt === undefined ? {} : { retryAt }),
   });
-  // The two boundaries of first-launch adoption. Reading a valid record is
-  // allowed to the ordinary desktop runtime in either slot, never to a
-  // supervised owner runtime. Writing at the first update check is allowed only
-  // in the user slot: the shared slot adopts once, at startup, before its
-  // immutable backend resources are captured, and never from here.
-  const adoptionReadApplies = !supervised;
-  const adoptionWriteAppliesAtDiscovery =
-    installLocation !== "shared" && !supervised;
+  // First-launch adoption may read a valid record in either slot. Writing at the
+  // first update check is allowed only in the user slot: the shared slot adopts
+  // once, at startup, before its immutable backend resources are captured, and
+  // never from here.
+  const adoptionWriteAppliesAtDiscovery = installLocation !== "shared";
   // Digest of the adopted record last found to describe another published
   // build. Only an unchanged record with this digest may be replaced.
   let supersededDigest: string | null = null;
@@ -1688,7 +986,6 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
         throw new Error("UPDATE_ACCEPTED_SOURCE_UNCONFIRMED");
       await verifyBinding(op);
       const manualReplacement = manualReplacementApplies({
-        supervised: !!supervised,
         installLocation,
         settled: settledBuild(receipt.phase, op),
         receiptRunningBuildId: receipt.runningBuildId,
@@ -1801,7 +1098,6 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
       if (
         receiptRaw === null &&
         !repair &&
-        adoptionReadApplies &&
         // Every other piece of baseline evidence must be truly absent. A file
         // that exists with JSON null keeps main's behaviour and never adopts.
         (
@@ -1895,146 +1191,11 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
     }
     return { ok: true };
   };
-  const readJournal = (op: z.infer<typeof Operation>) =>
-    readOperationJournal(root, op, installLocation);
-  const originalHelperEnded = async (
-    record: Pick<z.infer<typeof Retained>, "helper">,
-  ) => {
-    const status = await observeInstalledHelper(record.helper);
-    return status === "ended";
-  };
-  // The exact intent written by this producer authorizes a single retirement.
-  const createdStages = new Map<string, string>();
-  const rememberStage = (id: string, intent: unknown) => {
-    createdStages.set(
-      id,
-      createHash("sha256").update(recordBytes(intent)).digest("hex"),
-    );
-  };
-  const lstatOrNull = async (file: string) => {
-    try {
-      return await fs.lstat(file, { bigint: true });
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
-      throw error;
-    }
-  };
-  // A prior producer's recorded stage belongs to engine recovery.
-  const finishDownloadStage = async (
-    download: z.infer<typeof DownloadStage>,
-    settled: boolean,
-    record?: string,
-  ) => {
-    const stage = downloadDirectory(download.id);
-    const tombstone = `${stage}.removing`;
-    // A crash after the rename leaves the tombstone.
-    const leftover = await lstatOrNull(tombstone);
-    if (leftover)
-      throw new Error(
-        !download.identity ||
-          downloadStageIdentityChanged(leftover, download.identity)
-          ? "UPDATE_DOWNLOAD_STAGE_DISPLACED"
-          : "UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED",
-      );
-    const metadata = await lstatOrNull(stage);
-    if (!metadata) {
-      if (settled) throw new Error("UPDATE_DOWNLOAD_STAGE_CHANGED");
-      return;
-    }
-    await canonicalOwnedDirectory(stage, true);
-    if (!download.identity) {
-      if (settled) throw new Error("UPDATE_DOWNLOAD_STAGE_CHANGED");
-      // Interrupted allocation cannot have received bytes. rmdir refuses any
-      // contents rather than claiming an unrecorded directory is disposable.
-      await fs.rmdir(stage);
-      return;
-    }
-    if (downloadStageIdentityChanged(metadata, download.identity))
-      throw new Error("UPDATE_DOWNLOAD_STAGE_CHANGED");
-    const digest = createdStages.get(download.id);
-    if (!settled || !digest)
-      throw new Error("UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED");
-    createdStages.delete(download.id);
-    const fd = await fs.open(
-      stage,
-      constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW,
-    );
-    try {
-      if (
-        downloadStageIdentityChanged(
-          await fd.stat({ bigint: true }),
-          download.identity,
-        )
-      )
-        throw new Error("UPDATE_DOWNLOAD_STAGE_CHANGED");
-      if (record === undefined)
-        await retireLocalDownload(localCleanupHelper(), fd, stage, digest);
-      else
-        await settleLocalDownload(
-          localCleanupHelper(),
-          fd,
-          stage,
-          digest,
-          record,
-        );
-    } finally {
-      await fd.close();
-    }
-    // Go settled the exact pending record under its claim. A new one is
-    // somebody else's, even if it appeared before the reply arrived.
-    if (await lstatOrNull(pendingDownloadFile))
-      throw new Error("UPDATE_DOWNLOAD_STAGE_CHANGED");
-  };
-  const reconcileInterruptedDownload = async (
-    intent: z.infer<typeof DownloadIntent>,
-    expectedDigest: string,
-  ) => {
-    const unchanged = async () => {
-      let observed: string | null = null;
-      await readRecord(pendingDownloadFile, true, (digest) => {
-        observed = digest;
-      });
-      if (observed !== expectedDigest)
-        throw new Error("UPDATE_DOWNLOAD_STAGE_CHANGED");
-    };
-    const download = intent.download;
-    // Legacy intents have no producer/stage witness. Never guess their ownership.
-    if (
-      !claimableInterruptedDownload(download) ||
-      !(await originalHelperEnded({ helper: download.producer }))
-    )
-      throw new Error("UPDATE_DOWNLOAD_PRODUCER_UNCONFIRMED");
-    await unchanged();
-    await finishDownloadStage(download, false);
-    await unchanged();
-    const receipt = interruptedDownloadRecord(intent, new Date().toISOString());
-    await writeRecord(
-      path.join(root, "last-interrupted-download.json"),
-      receipt,
-    );
-    await unchanged();
-    const parent = await fs.open(
-      root,
-      constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW,
-    );
-    try {
-      await retireInterruptedDownload(
-        localCleanupHelper(),
-        parent,
-        expectedDigest,
-        createHash("sha256").update(recordBytes(receipt)).digest("hex"),
-      );
-      if (await lstatOrNull(pendingDownloadFile))
-        throw new Error("UPDATE_DOWNLOAD_STAGE_CHANGED");
-    } finally {
-      await parent.close();
-    }
-  };
   const drained = async (beforeEffect: () => void = () => undefined) => {
     const report = DrainReport.parse(
       await runTrusted(
         "update-obligations.mjs",
-        [options.userData, String(supervised?.predecessor.pid ?? process.pid)],
+        [options.userData, String(process.pid)],
         beforeEffect,
       ),
     );
@@ -2047,10 +1208,8 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
     verified = null;
     try {
       beforeEffect();
-      if (delivery) {
-        const discarded = await delivery.discard(handle);
-        if (!discarded.ok) throw new Error(discarded.code);
-      } else await verifier.discard(handle);
+      const discarded = await delivery.discard(handle);
+      if (!discarded.ok) throw new Error(discarded.code);
       beforeEffect();
       return true;
     } catch {
@@ -2060,543 +1219,9 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
       return false;
     }
   };
-  // The standalone supervisor cannot pin a directory across recursive
-  // deletion. Only the engine may reclaim an existing prepared copy.
-  const requireCopyAbsent = async (op: z.infer<typeof Operation>) => {
-    await verifyBinding(op);
-    const directory = path.join(root, op.operationId);
-    for await (const entry of await fs.opendir(directory)) {
-      if (
-        entry.name === "staged.app" ||
-        !preparedEntryAllowed(entry.name, INSTALLED_SLOT_BINDING_FILE)
-      )
-        throw new Error("UPDATE_PREPARATION_UNRECONCILED");
-    }
-    await verifyBinding(op);
-  };
-  const clearRestoreIntent = async (): Promise<void> => {
-    await fs.unlink(restoreFile);
-    const parent = await fs.open(
-      root,
-      constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW,
-    );
-    try {
-      await parent.sync();
-    } finally {
-      await parent.close();
-    }
-  };
-  const stageSelectedUpdate = async (
-    manifest: ReleaseManifest,
-    produce: (
-      verify: GithubReleasePorts["verifyPackage"],
-    ) => Promise<Outcome<VerifiedPackage & Readonly<{ handle: string }>>>,
-  ): ReturnType<InstalledUpdaterPorts["download"]> => {
-    let processStart: string;
-    try {
-      processStart = await captureInstalledProcessStart(process.pid);
-    } catch {
-      return known("UPDATE_PRODUCER_IDENTITY_UNCONFIRMED");
-    }
-    const download: z.infer<typeof DownloadStage> = newDownloadStage(
-      randomBytes(16).toString("hex"),
-      { pid: process.pid, processStart },
-    );
-    const intent = downloadIntentFor(manifest, download);
-    const directory = downloadDirectory(download.id);
-    // Bind allocation and the original process before any request or extraction.
-    // A crash can reconcile this exact directory without touching an older one.
-    try {
-      if (await lstatOrNull(pendingDownloadFile)) return stagingUnknown();
-      const allocated = createHash("sha256")
-        .update(recordBytes(intent))
-        .digest("hex");
-      await writeRecord(
-        pendingDownloadFile,
-        intent,
-        undefined,
-        undefined,
-        publishLocal(allocated, "-", "-"),
-      );
-      await fs.mkdir(directory, { mode: 0o700 });
-      await canonicalOwnedDirectory(directory, true);
-      const metadata = await fs.lstat(directory, { bigint: true });
-      download.identity = stageIdentityOf(metadata);
-      await writeRecord(pendingDownloadFile, intent, undefined, allocated);
-      rememberStage(download.id, intent);
-      await selectDownload(download.id);
-    } catch (error) {
-      // A partial allocation lacks an identity. Leave it for reconciliation,
-      // including EEXIST where this request never created the directory.
-      try {
-        if (createdStages.has(download.id))
-          await finishDownloadStage(download, true);
-        else if (await lstatOrNull(pendingDownloadFile))
-          return stagingUnknown();
-      } catch {
-        return stagingUnknown();
-      }
-      return known(
-        downloadFailureCode(
-          diskFull(error) ? "disk_full" : "stage_unavailable",
-        ),
-      );
-    }
-    if (downloadsCancelled) {
-      // No request or extraction has begun. Do not revive a cancelled lifetime
-      // by replacing its transport after Quit raced durable allocation.
-      await finishDownloadStage(download, true);
-      return known("UPDATE_DOWNLOAD_CANCELLED");
-    }
-    let downloaded: Awaited<ReturnType<typeof produce>>;
-    try {
-      downloaded = await produce(async (handle, expectedManifest) => {
-        // Native verification may have its own child lifetime. A lost
-        // result must not be treated as an interrupted import.
-        download.phase = "verifying";
-        try {
-          const previous = createdStages.get(download.id);
-          if (!previous) throw new Error("UPDATE_STAGING_OUTCOME_UNKNOWN");
-          await writeRecord(pendingDownloadFile, intent, undefined, previous);
-          rememberStage(download.id, intent);
-        } catch (error) {
-          // The verifier was never called: a known failure of this download.
-          const full = diskFull(error);
-          return {
-            ok: false,
-            kind: full ? "disk_full" : "stage_unavailable",
-            reason: full ? "disk_full" : "private_state",
-            certainty: "known",
-          };
-        }
-        const checked = await transport.verifyPackage(handle, expectedManifest);
-        if (transportUnknown(checked)) transportOutcomeUnknown = true;
-        return checked;
-      });
-    } catch {
-      return stagingUnknown();
-    }
-    if (transportOutcomeUnknown) return stagingUnknown();
-    if (!downloaded.ok) {
-      if (stagedDownloadHandle !== null) {
-        try {
-          await verifier.discard(stagedDownloadHandle);
-          const cleanup = await transport.discard(stagedDownloadHandle);
-          if (!cleanup.ok) throw new Error("UPDATE_STAGE_CLEANUP_UNKNOWN");
-          stagedDownloadHandle = null;
-        } catch {
-          return stagingUnknown();
-        }
-      }
-      // A known failed request has drained all its native work: the producer
-      // returned a result (an unknown or lost one returned above) and any
-      // staged extraction was discarded. That is the settlement proof.
-      await finishDownloadStage(download, true);
-      return known(downloadFailureCode(downloaded.code), downloaded.retryAt);
-    }
-    verified = downloaded.value;
-    return {
-      ok: true,
-      update: { handle: verified.handle, manifest },
-    };
-  };
-
-  // Recovery from the durable records behind a closed app, which has no engine to
-  // do it. `stopAfterPreparation` runs only as far as the unfinished-copy
-  // reconciliation, which a standing cleanup fence must not keep from running.
-  const recoverFromRecords = async (
-    stopAfterPreparation: boolean,
-  ): ReturnType<InstalledUpdaterPorts["recover"]> => {
-    // Presence, not content, decides each fence: a record holding JSON null is
-    // present and invalid, and keeps recovery fenced like a corrupt one.
-    let downloadRaw: unknown;
-    let downloadDigest: string | null = null;
-    let pending: z.infer<typeof RestoreIntent> | null;
-    let raw: unknown;
-    try {
-      if (
-        (await lstatOrNull(path.join(root, ".ready-exchange"))) ||
-        (await lstatOrNull(path.join(root, ".retiring-interrupted")))
-      )
-        return stagingUnknown();
-      if (await lstatOrNull(root)) {
-        for await (const entry of await fs.opendir(root)) {
-          if (entry.name.startsWith(".retiring-record-"))
-            return stagingUnknown();
-        }
-      }
-      downloadRaw = await readDownloadPending(
-        pendingDownloadFile,
-        (file) =>
-          readRecord(file, true, (digest) => {
-            downloadDigest = digest;
-          }),
-        recordAbsent,
-      );
-      pending = await readRestoreIntent(restoreFile, readRecord, recordAbsent);
-      raw = await readReadyRecord(readyFile, readReady, recordAbsent);
-    } catch (error) {
-      // Keep the classified code: the updater would otherwise collapse it
-      // into the generic recovery-unavailable outcome.
-      if (error instanceof Error && error.message === "UPDATE_RECORD_INVALID")
-        return known("UPDATE_RECORD_INVALID");
-      throw error;
-    }
-    let downloadIntent =
-      downloadRaw === null ? null : DownloadIntent.parse(downloadRaw);
-    const fromReady = raw !== null;
-    let interruptedDownload = false;
-    const downloadRecovery = downloadRecoveryAtStartup({
-      hasIntent: downloadIntent !== null,
-      fromReady,
-      restorePending: pending !== null,
-    });
-    if (downloadRecovery === "restore_unknown")
-      return known("UPDATE_RESTORE_OUTCOME_UNKNOWN");
-    if (downloadRecovery === "reconcile") {
-      try {
-        if (downloadDigest === null)
-          throw new Error("UPDATE_DOWNLOAD_STAGE_CHANGED");
-        await reconcileInterruptedDownload(downloadIntent!, downloadDigest);
-      } catch (error) {
-        // These say why the stage was kept, and each is its own unknown
-        // outcome; every other failure is the generic staging one.
-        return known(
-          error instanceof Error && STAGE_OUTCOME_CODES.has(error.message)
-            ? error.message
-            : "UPDATE_STAGING_OUTCOME_UNKNOWN",
-        );
-      }
-      downloadIntent = null;
-      interruptedDownload = true;
-    }
-    const previous = fromReady ? null : await readRecord(receiptFile);
-    if (raw === null && previous === null) {
-      const empty = emptyRecoveryOutcome({
-        restorePending: pending !== null,
-        interruptedDownload,
-      });
-      return empty === "restore_unknown"
-        ? known("UPDATE_RESTORE_OUTCOME_UNKNOWN")
-        : empty === "download_interrupted"
-          ? {
-              ok: false,
-              code: "UPDATE_DOWNLOAD_INTERRUPTED",
-              recoveryRequired: false,
-            }
-          : { ok: true, update: null };
-    }
-    retained = fromReady
-      ? Retained.parse(raw)
-      : Retained.parse(retainedFromReceipt(SavedReceipt.parse(previous)));
-    try {
-      for (const op of [
-        retained.operation,
-        retained.preparation,
-        pending?.operation,
-      ])
-        if (op) await verifyBinding(op);
-    } catch {
-      return known("UPDATE_SLOT_BINDING_UNCONFIRMED");
-    }
-    await selectDownload(retained.downloadId);
-    const parsed = parseRetainedGithubReleaseManifest(retained);
-    if (!parsed.ok) return known("UPDATE_RETAINED_MANIFEST_INVALID");
-    const executionOperation =
-      retained.operation ?? retained.preparation ?? pending?.operation;
-    if (executionOperation) {
-      if (receiptTargetMismatch(executionOperation, parsed.value))
-        return known("UPDATE_RECOVERY_IDENTITY_MISMATCH");
-      if (
-        ![executionOperation.source, executionOperation.target].some(
-          (value) =>
-            value.buildId === options.build.buildId &&
-            value.version === options.build.version,
-        )
-      )
-        return known("UPDATE_RECOVERY_IDENTITY_MISMATCH");
-    }
-
-    if (
-      downloadIntent &&
-      downloadIntentConflicts(downloadIntent, retained, parsed.value)
-    )
-      return known("UPDATE_STAGING_OUTCOME_UNKNOWN");
-    if (pending?.notStartedAt) {
-      const current = await readBuild(slot);
-      if (
-        restoreNotStartedMismatch({
-          pendingOperation: pending.operation,
-          retainedOperation: retained.operation,
-          notStartedAt: pending.notStartedAt,
-          current,
-          running: options.build,
-        }) ||
-        (await readJournal(pending.operation)).phase !== pending.priorPhase
-      )
-        return known("UPDATE_RECOVERY_IDENTITY_MISMATCH");
-      await clearRestoreIntent();
-      pending = null;
-    }
-    if (retained.preparation) {
-      const op = retained.preparation;
-      const current = await readBuild(slot);
-      if (
-        preparationUnreconciled({
-          fromReady,
-          restorePending: pending !== null,
-          retained,
-          current,
-          running: options.build,
-          preparation: op,
-          manifestTarget: manifestTarget(parsed.value),
-        }) ||
-        (await readRecord(path.join(root, op.operationId, "journal.json"))) !==
-          null
-      )
-        return known("UPDATE_PREPARATION_UNRECONCILED");
-      const expected = readyDigest;
-      if (!expected) return known("UPDATE_PREPARATION_UNRECONCILED");
-      try {
-        await requireCopyAbsent(op);
-      } catch {
-        return known("UPDATE_PREPARATION_UNRECONCILED");
-      }
-      retained = {
-        ...retained,
-        preparation: undefined,
-        stagedIdentity: undefined,
-      };
-      await writeReady(undefined, expected);
-    }
-    // The startup fence settles after this point has run, not before it.
-    if (stopAfterPreparation) return { ok: true as const, update: null };
-    if (retained.operation) {
-      const op = retained.operation;
-      if (pending && !sameOperation(pending.operation, op))
-        return known("UPDATE_OPERATION_IDENTITY_MISMATCH");
-      const journalFile = path.join(root, op.operationId, "journal.json");
-      const readStartupJournal = () =>
-        readStartupOperationJournal(root, op, installLocation);
-      const journal = await readStartupJournal();
-      // A restore owns a distinct helper. Its exit is required even when the
-      // original apply helper has long since ended. No phase-based shortcut.
-      const helper = await observeInstalledHelper(
-        pending ? pending.helper : retained.helper,
-      );
-      const current = await readBuild(slot);
-      const decision = installedUpdateStartupDecision({
-        phase: journal?.phase ?? null,
-        helper: startupHelperState(helper),
-        installed: current,
-        running: options.build,
-        operation: op,
-      });
-      const settlement = startupSettlement({ decision, helper });
-      if (!settlement.ok) return known(settlement.code);
-      if (
-        pending &&
-        restoreExitWitnessApplies({
-          pending,
-          journalPhase: journal?.phase,
-          current,
-        })
-      )
-        await writeRecord(
-          path.join(root, op.operationId, "restore-exit.json"),
-          restoreExitRecord(pending, op),
-        );
-      // The sole settlement writer. Recheck exact content, phase and helper
-      // before publishing. Subsequent lifetimes make the identical decision;
-      // they never re-open an operation because a companion is damaged.
-      if (
-        !sameBuild(await readBuild(slot), current) ||
-        (await readStartupJournal())?.phase !== journal?.phase ||
-        !(await originalHelperEnded(pending ?? retained))
-      )
-        return known("UPDATE_RECOVERY_IDENTITY_MISMATCH");
-      try {
-        await archivePreviousReceipt(root, receiptFile, op);
-      } catch {
-        // History retention is best-effort. Settlement still depends on the
-        // actual operation, helper and installed-build checks above.
-        console.warn("Previous update receipt could not be archived.");
-      }
-      const settledPhase = settlement.phase;
-      if (journal?.phase !== settledPhase)
-        await writeRecord(
-          journalFile,
-          settledJournal(journal, op, settledPhase),
-        );
-      if (settledPhase !== "completed") declinedBuildId = op.target.buildId;
-      // The settled journal and installed content establish that this
-      // operation no longer needs its archive. Reconcile a prior truncation
-      // through the same private handle before acknowledging reclamation.
-      if (!retained.archiveReleased) {
-        const reclaimed = await transport.reclaimRetained(
-          retained.handle,
-          parsed.value,
-        );
-        if (!reclaimed.ok) return known("UPDATE_ARCHIVE_CLEANUP_UNCONFIRMED");
-        retained = { ...retained, archiveReleased: true };
-      }
-      // A settled receipt is historical evidence. Re-observing the same
-      // operation must not replace its timestamp or bytes on every launch.
-      // Write only when settling new evidence or when archive reclamation
-      // changed the retained record; pending work keeps its existing path.
-      if (retained.stagedIdentity)
-        retained = { ...retained, stagedIdentity: undefined };
-      const saved = previous === null ? null : SavedReceipt.parse(previous);
-      const unchangedReceipt = settledReceiptUnchanged({
-        fromReady,
-        restorePending: pending !== null,
-        saved,
-        retained,
-        phase: settledPhase,
-        runningBuildId: options.build.buildId,
-      });
-      if (unchangedReceipt) {
-        // A concurrent replacement is not the historical record we just
-        // verified; do not silently accept it as an unchanged settlement.
-        if (
-          JSON.stringify(await readRecord(receiptFile)) !==
-          JSON.stringify(previous)
-        )
-          return known("UPDATE_RECOVERY_IDENTITY_MISMATCH");
-      } else
-        await writeRecord(
-          receiptFile,
-          settledReceiptRecord(
-            retained,
-            new Date().toISOString(),
-            settledPhase,
-            options.build.buildId,
-          ),
-        );
-      if (fromReady) await fs.unlink(readyFile);
-      if (pending) await fs.unlink(restoreFile);
-      const failedApply = applyRolledBack({
-        fromReady,
-        restorePending: pending !== null,
-        current,
-        source: op.source,
-      });
-      retained = null;
-      if (failedApply)
-        return {
-          ok: false,
-          code: "UPDATE_ROLLED_BACK",
-          recoveryRequired: false,
-        };
-      return { ok: true, update: null };
-    }
-    if (pending) return known("UPDATE_RESTORE_OUTCOME_UNKNOWN");
-    let current: z.infer<typeof AcceptedBuild>;
-    try {
-      current = await readAcceptedSource();
-    } catch {
-      return known("UPDATE_SOURCE_IDENTITY_UNCONFIRMED");
-    }
-    if (!runsAsBuild(current, options.build))
-      return known("UPDATE_SOURCE_IDENTITY_MISMATCH");
-    // A ready-only download can have been installed manually, or superseded
-    // by a later authenticated build. Pending download, helper, preparation
-    // and operation records remain subject to their existing recovery paths.
-    const retainedOrder = compareReleaseVersions(
-      parsed.value.version,
-      options.build.version,
-    );
-    const relation = retainedBuildRelation({
-      order: retainedOrder,
-      manifest: parsed.value,
-      running: {
-        buildVersion: options.build.buildVersion!,
-        buildId: options.build.buildId,
-        sourceCommit: options.build.sourceCommit,
-        sourceTreeDigest: options.build.sourceTreeDigest,
-      },
-      installedDigest: current.digest,
-    });
-    if (
-      retainedReadyReclaimable({
-        fromReady,
-        retained,
-        hasDownloadIntent: downloadIntent !== null,
-        repository: parsed.value.repository,
-        channel: parsed.value.channel,
-        expectedChannel: adoptionChannel(options.build),
-        relation,
-      })
-    ) {
-      const reclaimed = await transport.reclaimRetained(
-        retained.handle,
-        parsed.value,
-      );
-      if (!reclaimed.ok) return known("UPDATE_ARCHIVE_CLEANUP_UNCONFIRMED");
-      await fs.unlink(readyFile);
-      retained = null;
-      return { ok: true, update: null };
-    }
-    if (
-      !isIncreasingUpdate(
-        parsed.value,
-        current.version,
-        options.build.buildVersion!,
-      )
-    )
-      return known("UPDATE_RETAINED_VERSION_MISMATCH");
-    // This supervisor did not create an earlier producer's intent. Only the
-    // normal engine can settle the pair under its recovery claim.
-    if (downloadIntent) return known("UPDATE_STAGING_OUTCOME_UNKNOWN");
-    const check = await verifyKept(retained.handle, parsed.value);
-    const verification = classifyPackageVerification(check, check.matches);
-    if (verification !== "verified")
-      return known(verificationRefusalCode(verification));
-    if (!(await discardVerifiedStage(retained.handle)))
-      return known("UPDATE_STAGING_OUTCOME_UNKNOWN");
-    return {
-      ok: true,
-      update: {
-        handle: retained.handle,
-        manifest: parsed.value,
-        ...(retained.notes ? { notes: retained.notes } : {}),
-      },
-    };
-  };
-
-  // The supervised route judges no extraction, so it never lifts the cleanup
-  // fence: that is left to the engine of the next ordinary start. A present record
-  // the strict reader refuses (JSON null, a repeated key, invalid UTF-8, a
-  // byte-order mark) is classified as such, whichever record it was: the updater
-  // would otherwise collapse the throw into the generic recovery-unavailable
-  // outcome.
-  const recoverWithoutEngine: InstalledUpdaterPorts["recover"] = async () => {
-    try {
-      let fenced = true;
-      try {
-        fenced =
-          (await readCleanupMarker(cleanupFile, readRecord, recordAbsent)) !==
-          null;
-      } finally {
-        // An unfinished copy goes behind the fence too.
-        if (fenced) {
-          await recoverFromRecords(true).catch(() => undefined);
-          retained = null;
-        }
-      }
-      if (!fenced) return await recoverFromRecords(false);
-      return known("UPDATE_STAGING_OUTCOME_UNKNOWN");
-    } catch (error) {
-      const code = invalidRecordCode(error);
-      if (code !== null) return known(code);
-      throw error;
-    }
-  };
   // Go reads the records and ends what an earlier process left. It asks for the
   // accepted source only when its answer depends on it.
-  const settleByEngine = async (
-    owner: UpdateDelivery,
-  ): ReturnType<InstalledUpdaterPorts["recover"]> => {
+  const settle: InstalledUpdaterPorts["recover"] = async () => {
     const running = {
       slot,
       version: options.build.version,
@@ -2606,14 +1231,14 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
       sourceTreeDigest: options.build.sourceTreeDigest,
       channel: releaseChannel(options.build.updateChannel),
     };
-    let settled = await owner.settle(running);
+    let settled = await delivery.settle(running);
     if (settled.ok && settled.value.outcome === "source") {
       const digest = await readAcceptedSource().then(
         (accepted) => accepted.digest,
         () => undefined,
       );
       const image = await deliveryImage().catch(() => undefined);
-      settled = await owner.settle({
+      settled = await delivery.settle({
         ...running,
         source: { ...(digest ? { digest } : {}), ...(image ? { image } : {}) },
       });
@@ -2664,18 +1289,17 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
 
   // Once a start has settled, the images of every earlier version go, behind
   // the window. Go decides and removes, one image a call. An update ends the call
-  // under way, waits for its end, and none begins after it. A supervised runtime
-  // is a repair tool, and a private launch runs from an operation directory
-  // itself; neither removes anything.
+  // under way, waits for its end, and none begins after it. A private launch runs
+  // from an operation directory itself and removes nothing.
   let imagesAsked = false;
   let imagesFenced = false;
   // Until a call has answered, what it began may still be removing.
   let imagesUnanswered = false;
-  const releaseImages = async (owner: UpdateDelivery, codexConfig: string) => {
+  const releaseImages = async (codexConfig: string) => {
     let digest: string | undefined;
     for (let more = true; more && !imagesFenced;) {
       imagesUnanswered = true;
-      const swept = await owner.sweep({
+      const swept = await delivery.sweep({
         codexConfig,
         buildId: options.build.buildId,
         ...(digest === undefined ? {} : { digest }),
@@ -2694,21 +1318,17 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
     }
   };
   const recoverAndRelease: InstalledUpdaterPorts["recover"] = async () => {
-    const recovered = await (delivery
-      ? settleByEngine(delivery)
-      : recoverWithoutEngine());
+    const recovered = await settle();
     if (
       (recovered.ok || recovered.recoveryRequired === false) &&
       !imagesAsked &&
-      !supervised &&
       origin?.kind !== "private-launch" &&
-      delivery &&
       options.codexConfig !== undefined
     ) {
       imagesAsked = true;
       // Nothing waits for it, and a failure is left for the next start.
-      void releaseImages(delivery, options.codexConfig).catch(
-        (error: unknown) => console.warn(`App images kept: ${String(error)}`),
+      void releaseImages(options.codexConfig).catch((error: unknown) =>
+        console.warn(`App images kept: ${String(error)}`),
       );
     }
     return recovered;
@@ -2716,9 +1336,8 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
 
   const updaterPorts: InstalledUpdaterPorts = {
     cancelPending: () => {
-      downloadsCancelled = true;
       transport.cancelPending();
-      delivery?.cancel();
+      delivery.cancel();
     },
     now: Date.now,
     publish: options.publish,
@@ -2982,8 +1601,6 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
         buildVersion: options.build.buildVersion!,
       };
       const channel = releaseChannel(options.build.updateChannel);
-      // The supervised route brings its archive along and looks for none.
-      if (!delivery) throw new Error("the supervised route looks for none");
       const found = await delivery.find(installed, channel);
       if (!found.ok) return known(found.code, found.retryAt);
       // Go admitted every field of the manifest, and the wire is its own.
@@ -2998,7 +1615,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
       );
     },
     download: async (buildId, onProgress) => {
-      if (!delivery || !candidate) return known("UPDATE_CANDIDATE_MISSING");
+      if (!candidate) return known("UPDATE_CANDIDATE_MISSING");
       const selected = candidate;
       if (selected.manifest.buildId !== buildId)
         return known("UPDATE_CANDIDATE_CHANGED");
@@ -3052,79 +1669,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
       );
       return { ok: true as const };
     },
-    ...(localArchive
-      ? {
-          prepareLocal: async () => {
-            if (
-              supervised?.replaceReady &&
-              !(await observeSupervisedReadyUpdate(
-                options.userData,
-                supervised.replaceReady,
-              ))
-            )
-              return known("UPDATE_ORIGINAL_READY_CHANGED");
-            const manifest = localArchive.manifest;
-            if (
-              !manifest ||
-              manifest.channel !== releaseChannel(options.build.updateChannel)
-            )
-              return known("UPDATE_LOCAL_MANIFEST_INVALID");
-            let current: z.infer<typeof AcceptedBuild>;
-            try {
-              current = await readAcceptedSource();
-            } catch {
-              return known("UPDATE_SOURCE_IDENTITY_UNCONFIRMED");
-            }
-            if (!runsAsBuild(current, options.build))
-              return known("UPDATE_SOURCE_IDENTITY_MISMATCH");
-            if (
-              !isIncreasingUpdate(
-                manifest,
-                current.version,
-                options.build.buildVersion!,
-              )
-            )
-              return known("UPDATE_LOCAL_VERSION_MISMATCH");
-            if (options.goCoreArtifact === undefined)
-              return known("UPDATE_HELPER_GO_CORE_REQUIRED");
-            return stageSelectedUpdate(manifest, async (verifyPackage) => {
-              const imported = await transport.importLocal(
-                localArchive.path,
-                manifest,
-              );
-              if (!imported.ok) {
-                if (imported.certainty === "unknown")
-                  transportOutcomeUnknown = true;
-                return { ok: false, code: imported.kind };
-              }
-              const archive = imported.value;
-              stagedDownloadHandle = archive.handle;
-              if (
-                archive.size !== manifest.archiveSize ||
-                archive.sha256 !== manifest.archiveSha256
-              )
-                return { ok: false, code: "checksum_mismatch" };
-              const checked = await verifyPackage(archive.handle, manifest);
-              if (!checked.ok) return { ok: false, code: checked.kind };
-              if (!packageMatchesRelease(checked.value.identity, manifest))
-                return { ok: false, code: "package_mismatch" };
-              return {
-                ok: true,
-                value: { handle: archive.handle, ...checked.value },
-              };
-            });
-          },
-        }
-      : {}),
     retain: async (update: ReadyUpdate) => {
-      if (
-        supervised?.replaceReady &&
-        !(await observeSupervisedReadyUpdate(
-          options.userData,
-          supervised.replaceReady,
-        ))
-      )
-        throw new Error("UPDATE_ORIGINAL_READY_CHANGED");
       // Later retains the archive, not an extra expanded application. Restart
       // re-verifies the same archive before copying it to the helper's stage.
       retained = {
@@ -3133,98 +1678,20 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
         operation: null,
         ...(downloadId === undefined ? {} : { downloadId }),
       };
-      if (delivery) {
-        const offered = await delivery.retain(update.handle);
-        if (offered.ok) {
-          readyDigest = offered.value.record;
-          return undefined;
-        }
-        if (offered.code === "UPDATE_READY_COMMIT_UNKNOWN")
-          return {
-            ok: false as const,
-            code: offered.code,
-            recoveryRequired: true,
-          };
-        if (offered.unknown) throw new Error(offered.code);
-        retained = null;
-        return known(offered.code);
+      const offered = await delivery.retain(update.handle);
+      if (offered.ok) {
+        readyDigest = offered.value.record;
+        return undefined;
       }
-      try {
-        const pending = downloadId && createdStages.get(downloadId);
-        if (!pending) throw new Error("UPDATE_STAGING_OUTCOME_UNKNOWN");
-        await writeReady(
-          undefined,
-          supervised?.replaceReady?.recordSha256,
-          pending,
-        );
-      } catch (error) {
-        // A lost acknowledgment may have committed ready.json. Keep that archive
-        // for startup reconciliation; do not reclaim it as a failed write.
-        // A present ready.json, even one that is null or unreadable, may be
-        // the committed record: only a verified absence reclaims the archive.
-        // The commit is unknown, never a success or a retryable failure: it
-        // is returned, not thrown, so the caller publishes it as itself. That
-        // holds for every readback that cannot show the write did not happen:
-        // a present record that is null, malformed, replaced or changed while
-        // read (UPDATE_RECORD_INVALID, UPDATE_RECORD_CHANGED) and a read that
-        // fails outright (an I/O error), as well as a readable committed one.
-        const commitUnknown = {
+      if (offered.code === "UPDATE_READY_COMMIT_UNKNOWN")
+        return {
           ok: false as const,
-          code: "UPDATE_READY_COMMIT_UNKNOWN",
+          code: offered.code,
           recoveryRequired: true,
         };
-        if (
-          error instanceof Error &&
-          error.message === "UPDATE_SLOT_BINDING_UNCONFIRMED"
-        )
-          return commitUnknown;
-        let committed: unknown;
-        try {
-          committed = await readReadyRecord(
-            readyFile,
-            readRecord,
-            recordAbsent,
-          );
-        } catch {
-          return commitUnknown;
-        }
-        if (committed !== null) return commitUnknown;
-        const pending = DownloadIntent.parse(
-          await readRecord(pendingDownloadFile),
-        );
-        if (
-          pending.buildId !== update.manifest.buildId ||
-          pending.archiveSha256 !== update.manifest.archiveSha256
-        )
-          throw new Error("UPDATE_STAGING_OUTCOME_UNKNOWN");
-        if (!(await discardVerifiedStage(update.handle)))
-          throw new Error("UPDATE_STAGING_OUTCOME_UNKNOWN");
-        const cleanup = await transport.discard(update.handle);
-        if (!cleanup.ok) throw new Error("UPDATE_STAGING_OUTCOME_UNKNOWN");
-        // The verified stage's extraction was just discarded and its archive
-        // released above: this lifetime's own call has settled.
-        if (!pending.download)
-          throw new Error("UPDATE_STAGING_OUTCOME_UNKNOWN");
-        await finishDownloadStage(pending.download, true);
-        stagedDownloadHandle = null;
-        retained = null;
-        return known(
-          diskFull(error) ? "UPDATE_DISK_FULL" : "UPDATE_READY_PERSIST_FAILED",
-        );
-      }
-      if (!(await discardVerifiedStage(update.handle)))
-        throw new Error("UPDATE_STAGING_OUTCOME_UNKNOWN");
-      const pending = DownloadIntent.parse(
-        await readRecord(pendingDownloadFile),
-      );
-      if (
-        !pending.download ||
-        pending.download.id !== downloadId ||
-        !readyDigest
-      )
-        throw new Error("UPDATE_STAGING_OUTCOME_UNKNOWN");
-      await finishDownloadStage(pending.download, true, readyDigest);
-      return undefined;
+      if (offered.unknown) throw new Error(offered.code);
+      retained = null;
+      return known(offered.code);
     },
     restart: (update, confirmation) => apply(update, undefined, confirmation),
     canInstallOnNormalQuit: () => origin?.kind !== "private-launch",
@@ -3244,7 +1711,6 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
     const entryRefusal = applyEntryRefusal({
       releaseUnconfirmed: admissions.releaseUnconfirmed(),
       admissionHeld: admissions.held(),
-      operationActive: !!operation,
       retainedOperation: !!retained?.operation,
       retainedPreparation: !!retained?.preparation,
       packageReady: !!retained && retained.handle === update.handle,
@@ -3267,7 +1733,6 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
     )
       return { status: "blocked", code: "UPDATE_CONFIRMATION_STALE" };
     let keepAdmission = false;
-    let bindingPublicationUnknown = false;
     let preparationUnanswered = false;
     // A timer can end a millisecond before Date.now reaches the deadline, so a
     // wait that timed out has spent the Quit's time whatever the clock says.
@@ -3323,11 +1788,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
     // is: the answer to a call may have been lost while it goes on.
     imagesFenced = true;
     try {
-      if (
-        imagesUnanswered &&
-        delivery &&
-        !(await wait(() => delivery.endSweep()))
-      )
+      if (imagesUnanswered && !(await wait(() => delivery.endSweep())))
         return { status: "blocked", code: "UPDATE_WORK_PENDING" };
     } catch {
       return { status: "blocked", code: "UPDATE_WORK_PENDING" };
@@ -3374,9 +1835,9 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
             status: "blocked",
             code: "UPDATE_RETAINED_VERSION_MISMATCH",
           };
-        const processStart =
-          supervised?.predecessor.processStart ??
-          (await wait(() => captureInstalledProcessStart(process.pid)));
+        const processStart = await wait(() =>
+          captureInstalledProcessStart(process.pid),
+        );
         if (quitContext) {
           keepAdmission = true;
           await wait(() =>
@@ -3401,14 +1862,7 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
           await wait(() => fs.unlink(cleanupFile));
           keepAdmission = false;
         }
-        verified = {
-          handle: update.handle,
-          stagedAppPath: check.stagedAppPath,
-        };
-        const localBundle =
-          !delivery && check.stagedAppPath
-            ? await wait(() => fs.lstat(check.stagedAppPath!, { bigint: true }))
-            : null;
+        verified = { handle: update.handle };
         // The package is that of the release, so the release names it.
         const target = manifestTarget(update.manifest);
         const firstRecheck = await wait(() => recheckAdmission(admitted));
@@ -3437,102 +1891,68 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
         const priorAdmission = keepAdmission;
         // Capture before committing intent. A crash while creating the private
         // image must not leave an operation waiting for a nonexistent helper.
-        if (delivery) {
-          await wait(() => captureHelperImage(source, ensureActive));
-        } else {
-          // Only the standalone local archive needs a separate publisher.
-          ensureActive();
-          await wait(() => fs.mkdir(operationRoot, { mode: 0o700 }));
-          keepAdmission = true;
-          bindingPublicationUnknown = true;
-          await wait(async () =>
-            publishInstalledOperationBinding(
-              await selectBindingHelper(source, ensureActive),
-              preparing,
-              installLocation,
-              ensureActive,
-            ),
-          );
-          bindingPublicationUnknown = false;
-          keepAdmission = priorAdmission;
-        }
+        await wait(() => captureHelperImage(source, ensureActive));
         // Record allocation before staging. This phase proves no helper was
         // dispatched; startup may reconcile only this exact unfinished copy.
         ensureActive();
         if (quitContext) keepAdmission = true;
         const offeredRecord = readyDigest;
         retained = { ...retained, preparation: preparing };
-        if (delivery) {
-          readyDigest = null;
-          if (!offeredRecord) throw new Error("UPDATE_ORIGINAL_READY_CHANGED");
-          // A manual restart can lose the channel too. The engine may still
-          // own the extraction when the desktop stops receiving replies.
-          keepAdmission = true;
-          preparationUnanswered = true;
-          if (quitContext)
-            await wait(() =>
-              writeRecord(
-                cleanupFile,
-                cleanupMarkerFor(update.handle, operationRoot),
-                ensureActive,
-              ),
-            );
-          const written = await wait(() =>
-            delivery.prepare({
-              slot,
-              version: source.version,
-              buildVersion: options.build.buildVersion!,
-              buildId: source.buildId,
-              digest: source.digest,
-              operationId,
-              record: offeredRecord,
-            }),
-          );
-          ensureActive();
-          if (!written.ok) throw new Error(written.code);
-          // Preserve Go's exact ownership evidence across dispatch and refusal.
-          let observed: string | null = null;
-          const prepared = Retained.parse(
-            await wait(() =>
-              readRecord(readyFile, true, (digest) => {
-                observed = digest;
-              }),
+        readyDigest = null;
+        if (!offeredRecord) throw new Error("UPDATE_ORIGINAL_READY_CHANGED");
+        // A manual restart can lose the channel too. The engine may still
+        // own the extraction when the desktop stops receiving replies.
+        keepAdmission = true;
+        preparationUnanswered = true;
+        if (quitContext)
+          await wait(() =>
+            writeRecord(
+              cleanupFile,
+              cleanupMarkerFor(update.handle, operationRoot),
+              ensureActive,
             ),
           );
-          if (
-            observed !== written.value.record ||
-            !prepared.preparation ||
-            !sameOperation(prepared.preparation, preparing) ||
-            prepared.handle !== update.handle ||
-            !prepared.stagedIdentity
-          )
-            throw new Error("UPDATE_PREPARATION_UNRECONCILED");
-          retained = prepared;
-          verified = null;
-          readyDigest = written.value.record;
-          if (quitContext) await wait(() => fs.unlink(cleanupFile));
-          preparationUnanswered = false;
-          keepAdmission = priorAdmission || !!quitContext;
-        } else {
-          keepAdmission = true;
-          if (!offeredRecord) throw new Error("UPDATE_ORIGINAL_READY_CHANGED");
-          const metadata = localBundle;
-          if (
-            !metadata ||
-            !metadata.isDirectory() ||
-            (metadata.mode & 0o722n) !== 0o700n ||
-            Number(metadata.uid) !== process.getuid?.()
-          )
-            throw new Error("UPDATE_PREPARATION_UNRECONCILED");
-          retained = { ...retained, stagedIdentity: stageIdentityOf(metadata) };
-          await wait(() => writeReady(ensureActive, offeredRecord));
-        }
+        const written = await wait(() =>
+          delivery.prepare({
+            slot,
+            version: source.version,
+            buildVersion: options.build.buildVersion!,
+            buildId: source.buildId,
+            digest: source.digest,
+            operationId,
+            record: offeredRecord,
+          }),
+        );
+        ensureActive();
+        if (!written.ok) throw new Error(written.code);
+        // Preserve Go's exact ownership evidence across dispatch and refusal.
+        let observed: string | null = null;
+        const prepared = Retained.parse(
+          await wait(() =>
+            readRecord(readyFile, true, (digest) => {
+              observed = digest;
+            }),
+          ),
+        );
+        if (
+          observed !== written.value.record ||
+          !prepared.preparation ||
+          !sameOperation(prepared.preparation, preparing) ||
+          prepared.handle !== update.handle ||
+          !prepared.stagedIdentity
+        )
+          throw new Error("UPDATE_PREPARATION_UNRECONCILED");
+        retained = prepared;
+        verified = null;
+        readyDigest = written.value.record;
+        if (quitContext) await wait(() => fs.unlink(cleanupFile));
+        preparationUnanswered = false;
+        keepAdmission = priorAdmission || !!quitContext;
         // Staging may take long enough for the record to change. Give up
         // only the preparation written above, even after a lost reply.
         const undoPreparation = async () => {
           if (!retained?.preparation)
             throw new Error("UPDATE_PREPARATION_UNRECONCILED");
-          if (!delivery) throw new Error("UPDATE_PREPARATION_UNRECONCILED");
           const record = readyDigest;
           readyDigest = null;
           if (!record) throw new Error("UPDATE_ORIGINAL_READY_CHANGED");
@@ -3554,47 +1974,6 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
             stagedIdentity: undefined,
           };
         };
-        if (!delivery) {
-          if (quitContext)
-            await wait(() =>
-              writeRecord(
-                cleanupFile,
-                cleanupMarkerFor(update.handle, operationRoot),
-                ensureActive,
-              ),
-            );
-          const sourcePath = verified?.stagedAppPath;
-          if (!sourcePath) throw new Error("UPDATE_PREPARATION_UNRECONCILED");
-          const record = readyDigest;
-          if (!record || !retained.stagedIdentity)
-            throw new Error("UPDATE_PREPARATION_UNRECONCILED");
-          preparationUnanswered = true;
-          await wait(async () =>
-            placeVerifiedUpdate(
-              await selectBindingHelper(source, ensureActive),
-              preparing,
-              installLocation,
-              ensureActive,
-              sourcePath,
-              record,
-            ),
-          );
-          ensureActive();
-          preparationUnanswered = false;
-          if (
-            !(await wait(() =>
-              discardVerifiedStage(update.handle, ensureActive),
-            ))
-          )
-            return {
-              status: "unknown",
-              code: "UPDATE_STAGING_OUTCOME_UNKNOWN",
-            };
-          // The existing cleanup fence keeps fresh owners from reclaiming a
-          // still-running copy after this owner times out. Clear only after its
-          // actual completion and staging cleanup are known.
-          if (quitContext) await wait(() => fs.unlink(cleanupFile));
-        }
         // Staging and physical verification can take time. Re-read fenced
         // browser state immediately before durable dispatch, not just at click.
         const finalRecheck = await wait(() => recheckAdmission(admitted));
@@ -3613,282 +1992,75 @@ export async function composeInstalledUpdates<Owner extends UpdateOwner>(
           keepAdmission = true;
           return { status: "unknown", code: "UPDATE_SLOT_BINDING_UNCONFIRMED" };
         }
-        if (delivery) {
-          keepAdmission = true;
-          const image = await wait(() =>
-            captureHelperImage(source, ensureActive),
-          );
-          const record = readyDigest;
-          if (!image) throw new Error("UPDATE_EXECUTION_RESOURCES_UNCONFIRMED");
-          if (!record) throw new Error("UPDATE_ORIGINAL_READY_CHANGED");
-          ensureActive();
-          // The engine owns the record, the helper and the proof of what became
-          // of both. Without its answer nothing is known, and nothing is retried.
-          preparationUnanswered = true;
-          readyDigest = null;
-          retained = {
-            ...retained,
-            preparation: undefined,
-            operation: preparing,
-          };
-          const launched = await wait(() =>
-            delivery.launch({
-              slot,
-              version: source.version,
-              buildId: source.buildId,
-              operationId,
-              record,
-              app: image.app,
-              digest: image.digest,
-              pid: String(process.pid),
-              processStart,
-              quit: !!quitContext,
-              ...(!quitContext && options.relaunchPresentation
-                ? { presentation: options.relaunchPresentation }
-                : {}),
-              deadlineMillis: String(
-                quitContext?.deadlineAt ?? Date.now() + LAUNCH_MS,
-              ),
-            }),
-          );
-          if (!launched.ok) throw new Error(launched.code);
-          const { outcome, code, reason } = launched.value;
-          if (outcome !== "accepted")
-            process.stderr.write(
-              `farol-update-helper ${JSON.stringify({ operationId, outcome, code, reason })}\n`,
-            );
-          if (outcome === "blocked" && launched.value.record && code) {
-            readyDigest = launched.value.record;
-            retained = {
-              ...retained,
-              operation: null,
-              helper: null,
-              stagedIdentity: undefined,
-            };
-            preparationUnanswered = false;
-            keepAdmission = false;
-            return { status: "blocked", code };
-          }
-          if (outcome !== "accepted")
-            return {
-              status: "unknown",
-              code: code ?? "UPDATE_STAGING_OUTCOME_UNKNOWN",
-            };
-          preparationUnanswered = false;
-          ensureActive();
-          if (!quitContext) options.quit();
-          return { status: "accepted" };
-        }
-        // Rechecking the browser may yield long enough for an identical
-        // directory to replace the application the engine prepared.
-        const proof = retained.stagedIdentity;
-        {
-          keepAdmission = true;
-          const observed = await wait(() =>
-            (options.physicalFiles ?? fs).lstat(
-              path.join(operationRoot, "staged.app"),
-              { bigint: true },
-            ),
-          );
-          if (
-            !proof ||
-            !observed.isDirectory() ||
-            (observed.mode & 0o722n) !== 0o700n ||
-            Number(observed.uid) !== process.getuid?.() ||
-            downloadStageIdentityChanged(observed, proof)
-          )
-            return {
-              status: "unknown",
-              code: "UPDATE_STAGING_OUTCOME_UNKNOWN",
-            };
-        }
-        // A successful browser recheck does not admit a replacement record.
-        // Leave the stage intact for its actual owner.
-        if (!(await wait(readyUnchanged))) {
-          keepAdmission = true;
-          return { status: "unknown", code: "UPDATE_STAGING_OUTCOME_UNKNOWN" };
-        }
-        // Durable dispatch intent precedes launch. A failed commit may already
-        // have persisted dispatch, so keep admission even when its sync fails.
         keepAdmission = true;
-        // A crash before PID publication must leave recovery the same witness.
+        const image = await wait(() =>
+          captureHelperImage(source, ensureActive),
+        );
+        const record = readyDigest;
+        if (!image) throw new Error("UPDATE_EXECUTION_RESOURCES_UNCONFIRMED");
+        if (!record) throw new Error("UPDATE_ORIGINAL_READY_CHANGED");
+        ensureActive();
+        // The engine owns the record, the helper and the proof of what became
+        // of both. Without its answer nothing is known, and nothing is retried.
+        preparationUnanswered = true;
+        readyDigest = null;
         retained = {
           ...retained,
           preparation: undefined,
           operation: preparing,
         };
-        const dispatching = readyDigest;
-        if (!dispatching) throw new Error("UPDATE_ORIGINAL_READY_CHANGED");
-        await wait(() => writeReady(ensureActive, dispatching));
-        let previous = readyDigest;
-        const helper = await wait(() =>
-          selectUpdateHelper(source, ensureActive),
-        );
-        if (
-          !previous ||
-          !(await wait(readyUnchanged)) ||
-          previous !== readyDigest
-        )
-          return { status: "unknown", code: "UPDATE_STAGING_OUTCOME_UNKNOWN" };
-        const writeHandoff = async () => {
-          const expected = previous;
-          if (!expected || expected !== readyDigest)
-            throw new Error("UPDATE_ORIGINAL_READY_CHANGED");
-          previous = await wait(() => writeReady(ensureActive, expected));
-          if (previous !== readyDigest || !(await wait(readyUnchanged)))
-            throw new Error("UPDATE_ORIGINAL_READY_CHANGED");
-        };
-        const handoff = await wait(() =>
-          startInstalledUpdateHelper(
-            helper,
-            applyRequest({
-              installLocation,
-              operationId,
-              ...(proof ? { stagedIdentity: proof } : {}),
-              source,
-              target,
-              ...(supervised
-                ? { supervisedPredecessor: supervised.predecessor }
-                : {}),
-              quitApply: !!quitContext,
-              ownPid: process.pid,
-              processStart,
-              ...(options.relaunchPresentation
-                ? { presentation: options.relaunchPresentation }
-                : {}),
-            }),
-            {
-              ...(supervised ? { promotionLease: supervised.transfer } : {}),
-              ...(quitContext
-                ? {
-                    // Native launcher preflight must consume the same absolute
-                    // fence; a relative readiness timer starts too late.
-                    deadlineAt: quitContext.deadlineAt,
-                    canStartEffect: () => {
-                      try {
-                        ensureActive();
-                        return true;
-                      } catch {
-                        return false;
-                      }
-                    },
-                    readinessTimeoutMs: readinessTimeoutMs(
-                      Date.now(),
-                      quitContext.deadlineAt,
-                    ),
-                  }
-                : {}),
-              beforeRequest: async () => {
-                if (
-                  !previous ||
-                  previous !== readyDigest ||
-                  !(await readyUnchanged()) ||
-                  previous !== readyDigest
-                )
-                  throw new Error("UPDATE_ORIGINAL_READY_CHANGED");
-                ensureActive();
-              },
-              recordSpawn: async (spawned) => {
-                operation = spawned;
-                // The external supervisor must retain this original child even
-                // if recording or measuring its identity subsequently fails.
-                supervised?.observeHelper(spawned);
-                ensureActive();
-                if (spawned.pid === null)
-                  throw new Error("UPDATE_HELPER_IDENTITY_UNKNOWN");
-                // Record before helper code or request bytes are sent, then enrich
-                // with start time. A failed observation preserves the actual PID.
-                retained = {
-                  ...retained!,
-                  helper: { pid: spawned.pid, processStart: null },
-                };
-                await writeHandoff();
-                retained = {
-                  ...retained,
-                  helper: {
-                    pid: spawned.pid,
-                    processStart: await wait(() =>
-                      captureInstalledProcessStart(spawned.pid!),
-                    ),
-                  },
-                };
-                await writeHandoff();
-              },
-            },
-          ).then((handoff) => {
-            operation = handoff.operation;
-            return handoff;
+        const launched = await wait(() =>
+          delivery.launch({
+            slot,
+            version: source.version,
+            buildId: source.buildId,
+            operationId,
+            record,
+            app: image.app,
+            digest: image.digest,
+            pid: String(process.pid),
+            processStart,
+            quit: !!quitContext,
+            ...(!quitContext && options.relaunchPresentation
+              ? { presentation: options.relaunchPresentation }
+              : {}),
+            deadlineMillis: String(
+              quitContext?.deadlineAt ?? Date.now() + LAUNCH_MS,
+            ),
           }),
         );
-        operation = handoff.operation;
-        if (
-          (handoff.status === "not_started" || handoff.status === "refused") &&
-          (await wait(() => confirmedNoEffect(handoff)))
-        ) {
-          if (
-            (await wait(() =>
-              readRecord(path.join(operationRoot, "journal.json")),
-            )) !== null ||
-            !sameBuild(await wait(() => readBuild(slot, ensureActive)), source)
-          )
-            return { status: "unknown", code: "UPDATE_HANDOFF_UNKNOWN" };
-          const record = previous;
-          if (
-            !record ||
-            record !== readyDigest ||
-            !(await wait(readyUnchanged))
-          )
-            return {
-              status: "unknown",
-              code: "UPDATE_STAGING_OUTCOME_UNKNOWN",
-            };
-          await wait(() =>
-            writeRecord(
-              path.join(root, `${operationId}-refusal.json`),
-              applyRefusalRecord(preparing, handoff.reason),
-              ensureActive,
-            ),
+        if (!launched.ok) throw new Error(launched.code);
+        const { outcome, code, reason } = launched.value;
+        if (outcome !== "accepted")
+          process.stderr.write(
+            `farol-update-helper ${JSON.stringify({ operationId, outcome, code, reason })}\n`,
           );
-          // No descriptor-backed removal is available until the next engine owner
-          // starts, so the copy stays. A named process proves its own end there.
-          // One that never started has nothing to name, and as a dispatch would
-          // hold the app closed until the Mac restarts: it is a preparation again.
-          if (handoff.status === "not_started") {
-            retained = {
-              ...retained,
-              operation: null,
-              helper: null,
-              preparation: preparing,
-            };
-            await wait(() => writeReady(ensureActive, record));
-          }
+        if (outcome === "blocked" && launched.value.record && code) {
+          readyDigest = launched.value.record;
+          retained = {
+            ...retained,
+            operation: null,
+            helper: null,
+            stagedIdentity: undefined,
+          };
+          preparationUnanswered = false;
+          keepAdmission = false;
+          return { status: "blocked", code };
+        }
+        if (outcome !== "accepted")
           return {
             status: "unknown",
-            code: "UPDATE_STAGING_OUTCOME_UNKNOWN",
+            code: code ?? "UPDATE_STAGING_OUTCOME_UNKNOWN",
           };
-        }
-        // Keep the same operation observable even on an uncertain ACK. No substitute helper.
-        void operation.completion.then((result) => {
-          process.stderr.write(
-            `farol-update-helper ${JSON.stringify({ operationId, code: result.code, phase: result.terminal?.phase ?? "unknown" })}\n`,
-          );
-        });
-        if (!handoffAdmitted(handoff, !!supervised))
-          return unadmittedHandoff(handoff.status);
+        preparationUnanswered = false;
         ensureActive();
-        if (!supervised && !quitContext) options.quit();
+        if (!quitContext) options.quit();
         return { status: "accepted" };
       } catch {
-        if (preparationUnanswered && !delivery && supervised && verified) {
-          await verifier.abandon(verified.handle).catch(() => undefined);
-          verified = null;
-        }
         if (preparationUnanswered && quitContext && expired())
           return quitFailureHandoff(true);
         if (preparationUnanswered)
           return { status: "unknown", code: "UPDATE_STAGING_OUTCOME_UNKNOWN" };
-        if (bindingPublicationUnknown)
-          return { status: "unknown", code: "UPDATE_SLOT_BINDING_UNCONFIRMED" };
         if (quitContext && expired()) return quitFailureHandoff(keepAdmission);
         if (
           verified &&

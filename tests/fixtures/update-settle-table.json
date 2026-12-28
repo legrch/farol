@@ -1,5 +1,5 @@
 {
-  "about": "What a start finds in the folder of the updates, what it says and what it leaves. Played by tests/integration/installed-update-released-records.test.ts (the TypeScript of the route without an engine) and by apps/engine/modules/release/infra/repos/delivery/settled_test.go (Go). `files` and `after` name records of this file or of update-released-records.json, whose texts in angle brackets are filled in by the player; `after` has only what changes, null is gone, a name that ends in a slash is a folder and <now> the time of the start. `core` is where Go alone says something else. `closed` is where the route without an engine says something else: it judges no extraction. `runs` is the build that runs, `slot` what is installed (the same if not said).",
+  "about": "What a start finds in the folder of the updates, what it says and what it leaves. Played by apps/engine/modules/release/infra/repos/delivery/settled_test.go. `files` and `after` name records of this file or of update-released-records.json, whose texts in angle brackets are filled in by the player; `after` has only what changes, null is gone, a name that ends in a slash is a folder and <now> the time of the start. `core` is what Go says where the recovery of the desktop, which is gone, said something else. `runs` is the build that runs, `slot` what is installed (the same if not said).",
   "parts": {
     "<earlier>": {
       "digest": "<earlierDigest>",
@@ -410,10 +410,6 @@
       "answer": "ready",
       "after": {
         "package-cleanup-pending.json": null
-      },
-      "closed": {
-        "answer": "UPDATE_STAGING_OUTCOME_UNKNOWN",
-        "after": {}
       }
     },
     {
@@ -429,10 +425,6 @@
         "ready.json": "ready",
         "package-cleanup-pending.json": null,
         "operation/staged.app/": null
-      },
-      "closed": {
-        "answer": "UPDATE_STAGING_OUTCOME_UNKNOWN",
-        "after": {}
       }
     },
     {
@@ -455,10 +447,6 @@
       "answer": "ready",
       "after": {
         "package-cleanup-pending.json": null
-      },
-      "closed": {
-        "answer": "UPDATE_STAGING_OUTCOME_UNKNOWN",
-        "after": {}
       }
     },
     {
@@ -506,10 +494,6 @@
       "after": {
         "ready.json": "ready",
         "operation/staged.app/": null
-      },
-      "closed": {
-        "answer": "UPDATE_STAGING_OUTCOME_UNKNOWN",
-        "after": {}
       }
     },
     {
@@ -519,11 +503,7 @@
         "ready.json": "ready"
       },
       "answer": "UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED",
-      "after": {},
-      "closed": {
-        "answer": "ready",
-        "after": {}
-      }
+      "after": {}
     },
     {
       "name": "step 1, the cleanup did not end",
@@ -532,11 +512,7 @@
         "ready.json": "ready"
       },
       "answer": "UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED",
-      "after": {},
-      "closed": {
-        "answer": "ready",
-        "after": {}
-      }
+      "after": {}
     },
     {
       "name": "step 2, an operation folder that nothing names",
@@ -578,10 +554,6 @@
       "after": {
         "ready.json": "ready with notes",
         "operation/staged.app/": null
-      },
-      "closed": {
-        "answer": "UPDATE_PREPARATION_UNRECONCILED",
-        "after": {}
       }
     },
     {
@@ -604,10 +576,6 @@
           "ready.json": "ready, helper refused",
           "operation/staged.app/": null
         }
-      },
-      "closed": {
-        "answer": "UPDATE_PREPARATION_UNRECONCILED",
-        "after": {}
       }
     },
     {
@@ -647,11 +615,7 @@
         }
       },
       "answer": "UPDATE_RECOVERY_UNAVAILABLE",
-      "after": {},
-      "closed": {
-        "answer": "UPDATE_PREPARATION_UNRECONCILED",
-        "after": {}
-      }
+      "after": {}
     },
     {
       "name": "a preparation without its binding",
@@ -1596,10 +1560,6 @@
         "download-pending.json": null,
         "download/": null,
         "last-interrupted-download.json": "interrupted download"
-      },
-      "closed": {
-        "answer": "UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED",
-        "after": {}
       }
     },
     {
@@ -1620,10 +1580,6 @@
         "download-pending.json": null,
         "download/": null,
         "last-interrupted-download.json": "interrupted download while it was verified"
-      },
-      "closed": {
-        "answer": "UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED",
-        "after": {}
       }
     },
     {
@@ -1651,10 +1607,6 @@
         "download-pending.json": null,
         "download/": null,
         "last-interrupted-download.json": "interrupted download"
-      },
-      "closed": {
-        "answer": "UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED",
-        "after": {}
       }
     },
     {
@@ -1913,10 +1865,6 @@
       "answer": "ready",
       "after": {
         "package-cleanup-pending.json": null
-      },
-      "closed": {
-        "answer": "UPDATE_STAGING_OUTCOME_UNKNOWN",
-        "after": {}
       }
     },
     {
@@ -1931,10 +1879,6 @@
         "package-cleanup-pending.json": null,
         "download/": null,
         "last-interrupted-download.json": "interrupted download while it was verified"
-      },
-      "closed": {
-        "answer": "UPDATE_STAGING_OUTCOME_UNKNOWN",
-        "after": {}
       }
     },
     {
@@ -1949,10 +1893,6 @@
         "download-pending.json": null,
         "download/": null,
         "last-interrupted-download.json": "interrupted download while it was verified"
-      },
-      "closed": {
-        "answer": "UPDATE_STAGING_OUTCOME_UNKNOWN",
-        "after": {}
       }
     },
     {

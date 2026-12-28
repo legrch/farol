@@ -1,47 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { installedUpdateStartupDecision } from "./decision";
 import {
   applyEntryRefusal,
-  applyRolledBack,
   applyUnsettledCode,
-  claimableInterruptedDownload,
   classifyPackageVerification,
   confirmationStale,
-  downloadFailureCode,
-  downloadIntentConflicts,
-  downloadRecoveryAtStartup,
-  downloadStageIdentityChanged,
-  emptyRecoveryOutcome,
-  handoffAdmitted,
   increasingRelease,
   prepareFailureHandoff,
-  preparationUnreconciled,
   quitDeadlineExpired,
   quitFailureHandoff,
   quitTimerDelayMs,
-  readinessTimeoutMs,
-  restoreExitWitnessApplies,
-  restoreNotStartedMismatch,
-  retainedBuildRelation,
-  retainedReadyReclaimable,
-  settledReceiptUnchanged,
-  startupSettlement,
-  unadmittedHandoff,
   verificationHandoff,
   verificationRefusalCode,
 } from "./stage";
-
-const d = (c: string) => c.repeat(64);
-const build = (c: string, version: string) => ({
-  digest: d(c),
-  version,
-  buildId: d(c === "a" ? "b" : c === "c" ? "d" : "f"),
-});
-const source = build("a", "1.2.3");
-const target = build("c", "1.2.4");
-const other = build("e", "9.9.9");
-const operation = { operationId: "1".repeat(32), source, target };
-const running = { buildId: source.buildId, version: source.version };
 
 describe("increasingRelease", () => {
   it.each([
@@ -154,452 +124,10 @@ describe("package verification", () => {
   });
 });
 
-describe("download staging", () => {
-  it("prefixes a known failure code once", () => {
-    expect(downloadFailureCode("checksum_mismatch")).toBe(
-      "UPDATE_CHECKSUM_MISMATCH",
-    );
-  });
-
-  it("reconciles only an intent without a ready record, never over a restore", () => {
-    const t = (
-      hasIntent: boolean,
-      fromReady: boolean,
-      restorePending: boolean,
-    ) => downloadRecoveryAtStartup({ hasIntent, fromReady, restorePending });
-    expect(t(false, false, false)).toBe("none");
-    expect(t(false, false, true)).toBe("none");
-    expect(t(true, true, false)).toBe("none");
-    expect(t(true, true, true)).toBe("none");
-    expect(t(true, false, false)).toBe("reconcile");
-    expect(t(true, false, true)).toBe("restore_unknown");
-  });
-
-  it("claims only a stage witnessed as downloading or verifying", () => {
-    const stage = (phase?: "downloading" | "verifying") => ({
-      ...(phase ? { phase } : {}),
-      id: "a".repeat(32),
-      producer: { pid: 5, processStart: "t" },
-    });
-    expect(claimableInterruptedDownload(undefined)).toBe(false);
-    expect(claimableInterruptedDownload(stage())).toBe(false);
-    expect(claimableInterruptedDownload(stage("verifying"))).toBe(true);
-    expect(claimableInterruptedDownload(stage("downloading"))).toBe(true);
-  });
-
-  it("detects a stage directory that is no longer the recorded one", () => {
-    const recorded = { dev: "1", ino: "2", birthtimeNs: "3" };
-    const same = { dev: 1n, ino: 2n, birthtimeNs: 3n };
-    expect(downloadStageIdentityChanged(same, recorded)).toBe(false);
-    expect(downloadStageIdentityChanged({ ...same, dev: 9n }, recorded)).toBe(
-      true,
-    );
-    expect(downloadStageIdentityChanged({ ...same, ino: 9n }, recorded)).toBe(
-      true,
-    );
-    expect(
-      downloadStageIdentityChanged({ ...same, birthtimeNs: 9n }, recorded),
-    ).toBe(true);
-  });
-
-  describe("leftover intent against the retained archive", () => {
-    const id = "c".repeat(32);
-    const intent = {
-      schema: "farol.update-download-intent/1" as const,
-      buildId: d("1"),
-      archiveSha256: d("2"),
-      download: {
-        id,
-        producer: { pid: 5, processStart: "t" },
-      },
-    };
-    const manifest = { buildId: d("1"), archiveSha256: d("2") };
-    const retained = { operation: null, downloadId: id };
-    it("accepts the exact retained archive", () => {
-      expect(downloadIntentConflicts(intent, retained, manifest)).toBe(false);
-    });
-    it.each([
-      ["an operation exists", { ...retained, operation }, manifest],
-      ["another build", retained, { ...manifest, buildId: d("9") }],
-      ["another archive", retained, { ...manifest, archiveSha256: d("9") }],
-      [
-        "another download id",
-        { ...retained, downloadId: "d".repeat(32) },
-        manifest,
-      ],
-      ["no retained download id", { operation: null }, manifest],
-    ])("conflicts when %s", (_name, r, m) => {
-      expect(downloadIntentConflicts(intent, r, m)).toBe(true);
-    });
-    it("conflicts when the intent has no download witness", () => {
-      const { download: _download, ...bare } = intent;
-      expect(downloadIntentConflicts(bare, retained, manifest)).toBe(true);
-    });
-  });
-
-  it("reports the empty startup outcome, restore first", () => {
-    expect(
-      emptyRecoveryOutcome({ restorePending: true, interruptedDownload: true }),
-    ).toBe("restore_unknown");
-    expect(
-      emptyRecoveryOutcome({
-        restorePending: true,
-        interruptedDownload: false,
-      }),
-    ).toBe("restore_unknown");
-    expect(
-      emptyRecoveryOutcome({
-        restorePending: false,
-        interruptedDownload: true,
-      }),
-    ).toBe("download_interrupted");
-    expect(
-      emptyRecoveryOutcome({
-        restorePending: false,
-        interruptedDownload: false,
-      }),
-    ).toBe("none");
-  });
-});
-
-describe("restore that never started", () => {
-  const base = {
-    pendingOperation: operation,
-    retainedOperation: operation,
-    notStartedAt: source,
-    current: source,
-    running,
-  };
-  it("matches only when everything recorded still holds", () => {
-    expect(restoreNotStartedMismatch(base)).toBe(false);
-  });
-  it.each([
-    ["no retained operation", { retainedOperation: null }],
-    [
-      "another retained operation",
-      { retainedOperation: { ...operation, operationId: "2".repeat(32) } },
-    ],
-    [
-      "another installed build id",
-      { running: { ...running, buildId: d("9") } },
-    ],
-    [
-      "another installed version",
-      { running: { ...running, version: "0.0.1" } },
-    ],
-    ["a changed installed tree", { current: { ...source, digest: d("9") } }],
-    ["a different recorded tree", { notStartedAt: other }],
-  ])("mismatches on %s", (_name, change) => {
-    expect(restoreNotStartedMismatch({ ...base, ...change })).toBe(true);
-  });
-});
-
-describe("unfinished preparation", () => {
-  const base = {
-    fromReady: true,
-    restorePending: false,
-    retained: { operation: null, helper: null },
-    current: source,
-    running,
-    preparation: operation,
-    manifestTarget: target,
-  };
-  it("is reclaimable only in the one exact shape", () => {
-    expect(preparationUnreconciled(base)).toBe(false);
-    expect(
-      preparationUnreconciled({
-        ...base,
-        retained: { operation: null, helper: undefined },
-      }),
-    ).toBe(false);
-  });
-  it.each([
-    ["not from a ready record", { fromReady: false }],
-    ["a restore pending", { restorePending: true }],
-    ["an operation", { retained: { operation, helper: null } }],
-    [
-      "a helper",
-      {
-        retained: {
-          operation: null,
-          helper: { pid: 7, processStart: null },
-        },
-      },
-    ],
-    ["another running build", { running: { ...running, buildId: d("9") } }],
-    ["another running version", { running: { ...running, version: "0.0.1" } }],
-    ["a changed installed tree", { current: { ...source, digest: d("9") } }],
-    ["another manifest target", { manifestTarget: other }],
-  ])("is unreconciled with %s", (_name, change) => {
-    expect(preparationUnreconciled({ ...base, ...change })).toBe(true);
-  });
-});
-
-describe("startup settlement", () => {
-  const decide = (
-    helper: "running" | "exited" | "unknown",
-    installed: typeof source,
-    run: { version: string; buildId: string },
-  ) =>
-    installedUpdateStartupDecision({
-      phase: null,
-      helper,
-      installed,
-      running: run,
-      operation,
-    });
-  const targetRun = { buildId: target.buildId, version: target.version };
-
-  it("settles completed or rolled back from an exited helper", () => {
-    expect(
-      startupSettlement({
-        decision: decide("exited", target, targetRun),
-        helper: "ended",
-      }),
-    ).toEqual({ ok: true, phase: "completed" });
-    expect(
-      startupSettlement({
-        decision: decide("exited", source, running),
-        helper: "ended",
-      }),
-    ).toEqual({ ok: true, phase: "rolled_back" });
-  });
-
-  it("never settles while the helper runs", () => {
-    expect(
-      startupSettlement({
-        decision: decide("running", target, targetRun),
-        helper: "live",
-      }),
-    ).toEqual({ ok: false, code: "UPDATE_HELPER_EXIT_UNCONFIRMED" });
-  });
-
-  it("keeps an unknown helper outcome terminal, whatever was decided", () => {
-    for (const decision of [
-      decide("unknown", target, targetRun),
-      decide("exited", target, targetRun),
-      decide("running", target, targetRun),
-    ])
-      expect(startupSettlement({ decision, helper: "unknown" })).toEqual({
-        ok: false,
-        code: "UPDATE_HELPER_EXIT_UNCONFIRMED",
-      });
-  });
-
-  it("refuses an identity the decision cannot accept", () => {
-    expect(
-      startupSettlement({
-        decision: decide("exited", other, targetRun),
-        helper: "ended",
-      }),
-    ).toEqual({ ok: false, code: "UPDATE_RECOVERY_IDENTITY_MISMATCH" });
-  });
-
-  it("refuses when the running build is not the accepted build", () => {
-    expect(
-      startupSettlement({
-        decision: decide("exited", target, running),
-        helper: "ended",
-      }),
-    ).toEqual({ ok: false, code: "UPDATE_RECOVERY_IDENTITY_MISMATCH" });
-    expect(
-      startupSettlement({
-        decision: decide("exited", source, targetRun),
-        helper: "ended",
-      }),
-    ).toEqual({ ok: false, code: "UPDATE_RECOVERY_IDENTITY_MISMATCH" });
-  });
-});
-
-describe("restore exit witness", () => {
-  const pending = { priorPhase: "verified", installedBefore: source };
-  it("applies when the journal did not move and the build did not change", () => {
-    expect(
-      restoreExitWitnessApplies({
-        pending,
-        journalPhase: "verified",
-        current: source,
-      }),
-    ).toBe(true);
-  });
-  it.each([
-    ["no restore", null, "verified", source],
-    ["a moved journal", pending, "completed", source],
-    ["no journal", pending, undefined, source],
-    ["a changed build", pending, "verified", target],
-    [
-      "no recorded build",
-      { priorPhase: "verified", installedBefore: undefined },
-      "verified",
-      source,
-    ],
-  ])("does not apply with %s", (_name, p, journalPhase, current) => {
-    expect(
-      restoreExitWitnessApplies({ pending: p, journalPhase, current }),
-    ).toBe(false);
-  });
-});
-
-describe("settled receipt", () => {
-  const retained = {
-    schema: "farol.ready-update/1" as const,
-    handle: "h",
-    manifest: { a: 1 },
-    operation,
-  };
-  const saved = {
-    ...retained,
-    observedAt: "2026-01-01T00:00:00.000Z",
-    phase: "completed" as const,
-    runningBuildId: d("9"),
-  };
-  const input = {
-    fromReady: false,
-    restorePending: false,
-    saved,
-    retained,
-    phase: "completed" as const,
-    runningBuildId: d("9"),
-  };
-  it("is unchanged when re-observation would rewrite the same bytes", () => {
-    expect(settledReceiptUnchanged(input)).toBe(true);
-  });
-  it.each([
-    ["from a ready record", { fromReady: true }],
-    ["with a restore pending", { restorePending: true }],
-    ["without a saved receipt", { saved: null }],
-    ["with another phase", { phase: "rolled_back" as const }],
-    ["with another running build", { runningBuildId: d("8") }],
-    ["with changed retained bytes", { retained: { ...retained, handle: "g" } }],
-  ])("is changed %s", (_name, change) => {
-    expect(settledReceiptUnchanged({ ...input, ...change })).toBe(false);
-  });
-});
-
-describe("rolled-back apply", () => {
-  const input = {
-    fromReady: true,
-    restorePending: false,
-    current: source,
-    source,
-  };
-  it("reports a ready apply that left the source installed", () => {
-    expect(applyRolledBack(input)).toBe(true);
-  });
-  it.each([
-    ["not from a ready record", { fromReady: false }],
-    ["with a restore pending", { restorePending: true }],
-    ["with the target installed", { current: target }],
-  ])("does not report %s", (_name, change) => {
-    expect(applyRolledBack({ ...input, ...change })).toBe(false);
-  });
-});
-
-describe("retained archive reclamation", () => {
-  const manifest = {
-    buildVersion: "100",
-    buildId: d("b"),
-    sourceCommit: "c".repeat(40),
-    sourceTreeDigest: d("t"),
-    artifactSha256: d("a"),
-  };
-  const run = {
-    buildVersion: "100",
-    buildId: d("b"),
-    sourceCommit: "c".repeat(40),
-    sourceTreeDigest: d("t"),
-  };
-  const relation = (
-    order: number | null,
-    m = manifest,
-    r = run,
-    installedDigest = d("a"),
-  ) =>
-    retainedBuildRelation({ order, manifest: m, running: r, installedDigest });
-
-  it("recognises the exact installed build", () => {
-    expect(relation(0)).toBe("exact");
-  });
-  it.each([
-    ["another build number", { buildVersion: "101" }],
-    ["another build id", { buildId: d("9") }],
-    ["another commit", { sourceCommit: "d".repeat(40) }],
-    ["another tree", { sourceTreeDigest: d("u") }],
-    ["another archive", { artifactSha256: d("9") }],
-  ])("is not exact with %s", (_name, change) => {
-    expect(relation(0, { ...manifest, ...change })).toBe("other");
-  });
-  it("is not exact when the installed tree differs", () => {
-    expect(relation(0, manifest, run, d("9"))).toBe("other");
-  });
-  it("recognises an older retained build only by both orders", () => {
-    expect(relation(-1, { ...manifest, buildVersion: "99" })).toBe("older");
-    expect(relation(-1, { ...manifest, buildVersion: "100" })).toBe("other");
-    expect(relation(-1, { ...manifest, buildVersion: "101" })).toBe("other");
-    expect(relation(1, { ...manifest, buildVersion: "99" })).toBe("other");
-    expect(relation(null, { ...manifest, buildVersion: "99" })).toBe("other");
-  });
-
-  const reclaim = {
-    fromReady: true,
-    retained: {
-      operation: null,
-      preparation: undefined,
-      helper: null,
-      archiveReleased: undefined,
-    },
-    hasDownloadIntent: false,
-    repository: "legrch/farol",
-    channel: "stable",
-    expectedChannel: "stable",
-    relation: "exact" as const,
-  };
-  it("reclaims an exact or older ready-only archive", () => {
-    expect(retainedReadyReclaimable(reclaim)).toBe(true);
-    expect(retainedReadyReclaimable({ ...reclaim, relation: "older" })).toBe(
-      true,
-    );
-    expect(
-      retainedReadyReclaimable({
-        ...reclaim,
-        retained: { ...reclaim.retained, helper: undefined },
-      }),
-    ).toBe(true);
-  });
-  it.each([
-    ["an unrelated build", { relation: "other" as const }],
-    ["not from a ready record", { fromReady: false }],
-    ["a download intent", { hasDownloadIntent: true }],
-    ["another repository", { repository: "someone/else" }],
-    ["another channel", { channel: "owner-beta" }],
-    ["an operation", { retained: { ...reclaim.retained, operation } as never }],
-    [
-      "a preparation",
-      { retained: { ...reclaim.retained, preparation: operation } },
-    ],
-    [
-      "a helper",
-      {
-        retained: {
-          ...reclaim.retained,
-          helper: { pid: 7, processStart: null },
-        },
-      },
-    ],
-    [
-      "a released archive",
-      { retained: { ...reclaim.retained, archiveReleased: true } },
-    ],
-  ])("keeps the archive with %s", (_name, change) => {
-    expect(retainedReadyReclaimable({ ...reclaim, ...change })).toBe(false);
-  });
-});
-
 describe("apply entry", () => {
   const ready = {
     releaseUnconfirmed: false,
     admissionHeld: false,
-    operationActive: false,
     retainedOperation: false,
     retainedPreparation: false,
     packageReady: true,
@@ -617,11 +145,6 @@ describe("apply entry", () => {
     [
       "a held admission",
       { admissionHeld: true },
-      { status: "unknown", code: "UPDATE_HANDOFF_UNRECONCILED" },
-    ],
-    [
-      "an active operation",
-      { operationActive: true },
       { status: "unknown", code: "UPDATE_HANDOFF_UNRECONCILED" },
     ],
     [
@@ -652,7 +175,6 @@ describe("apply entry", () => {
     const all = {
       releaseUnconfirmed: true,
       admissionHeld: true,
-      operationActive: true,
       retainedOperation: true,
       retainedPreparation: true,
       packageReady: false,
@@ -669,7 +191,6 @@ describe("apply entry", () => {
         ...all,
         releaseUnconfirmed: false,
         admissionHeld: false,
-        operationActive: false,
         retainedOperation: false,
         retainedPreparation: false,
       })?.code,
@@ -679,7 +200,6 @@ describe("apply entry", () => {
         ...all,
         releaseUnconfirmed: false,
         admissionHeld: false,
-        operationActive: false,
         retainedOperation: false,
         retainedPreparation: false,
         packageReady: true,
@@ -736,94 +256,9 @@ describe("quit deadline arithmetic", () => {
     expect(quitTimerDelayMs(0, 2_147_483_648)).toBe(2_147_483_647);
     expect(quitTimerDelayMs(0, 1e15)).toBe(2_147_483_647);
   });
-  it("caps the launcher readiness budget at five minutes", () => {
-    expect(readinessTimeoutMs(1000, 1500)).toBe(500);
-    expect(readinessTimeoutMs(1000, 1000)).toBe(1);
-    expect(readinessTimeoutMs(1000, 0)).toBe(1);
-    expect(readinessTimeoutMs(0, 300_000)).toBe(300_000);
-    expect(readinessTimeoutMs(0, 300_001)).toBe(300_000);
-  });
 });
 
-describe("helper launch outcomes", () => {
-  const clean = {
-    status: "terminal",
-    result: {
-      code: 0,
-      signal: null,
-      protocolError: null,
-      terminal: { phase: "verified", error: null },
-    },
-  };
-  describe("an ordinary owner", () => {
-    it("is admitted only by a ready launch", () => {
-      expect(handoffAdmitted({ status: "ready" }, false)).toBe(true);
-      for (const status of [
-        "continued",
-        "terminal",
-        "refused",
-        "not_started",
-        "outcome_unknown",
-      ])
-        expect(handoffAdmitted({ status }, false)).toBe(false);
-      expect(handoffAdmitted(clean, false)).toBe(false);
-    });
-  });
-  describe("a supervised owner", () => {
-    it("is admitted by a continued launch or a clean verified exit", () => {
-      expect(handoffAdmitted({ status: "continued" }, true)).toBe(true);
-      expect(handoffAdmitted(clean, true)).toBe(true);
-    });
-    it("is not admitted by a ready launch or any unknown outcome", () => {
-      for (const status of [
-        "ready",
-        "refused",
-        "not_started",
-        "outcome_unknown",
-      ])
-        expect(handoffAdmitted({ status }, true)).toBe(false);
-    });
-    it.each([
-      ["a non-zero code", { code: 1 }],
-      ["no exit code", { code: null }],
-      ["a signal", { signal: "SIGKILL" }],
-      ["a protocol error", { protocolError: "bad frame" }],
-      ["no terminal record", { terminal: null }],
-      ["another phase", { terminal: { phase: "completed", error: null } }],
-      [
-        "a terminal error",
-        { terminal: { phase: "verified", error: "failed" } },
-      ],
-    ])("is not admitted by a terminal exit with %s", (_name, change) => {
-      expect(
-        handoffAdmitted(
-          { status: "terminal", result: { ...clean.result, ...change } },
-          true,
-        ),
-      ).toBe(false);
-    });
-    it("is not admitted by a terminal status without a result", () => {
-      expect(handoffAdmitted({ status: "terminal" }, true)).toBe(false);
-    });
-  });
-
-  it("keeps an unadmitted handoff unknown, naming only a refusal", () => {
-    expect(unadmittedHandoff("refused")).toEqual({
-      status: "unknown",
-      code: "UPDATE_HELPER_REFUSED",
-    });
-    for (const status of [
-      "outcome_unknown",
-      "terminal",
-      "not_started",
-      "ready",
-    ])
-      expect(unadmittedHandoff(status)).toEqual({
-        status: "unknown",
-        code: "UPDATE_HANDOFF_UNKNOWN",
-      });
-  });
-
+describe("handoff outcomes", () => {
   it("stays unknown once admission was kept, blocked otherwise", () => {
     expect(quitFailureHandoff(true)).toEqual({
       status: "unknown",
@@ -849,7 +284,6 @@ describe("helper launch outcomes", () => {
     for (const refusal of [
       quitFailureHandoff(true),
       prepareFailureHandoff(true),
-      unadmittedHandoff("outcome_unknown"),
       verificationHandoff("outcome_unknown"),
     ])
       expect(refusal.status).toBe("unknown");

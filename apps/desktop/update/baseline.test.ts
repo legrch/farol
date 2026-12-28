@@ -122,7 +122,6 @@ describe("receiptTargetMismatch", () => {
 
 describe("manualReplacementApplies", () => {
   const base = {
-    supervised: false,
     installLocation: "shared",
     settled: target,
     receiptRunningBuildId: target.buildId,
@@ -133,7 +132,6 @@ describe("manualReplacementApplies", () => {
   };
   it("needs a newer unrelated copy in the shared slot", () => {
     expect(manualReplacementApplies(base)).toBe(true);
-    expect(manualReplacementApplies({ ...base, supervised: true })).toBe(false);
     expect(
       manualReplacementApplies({ ...base, installLocation: "legacy" }),
     ).toBe(false);
@@ -155,7 +153,7 @@ describe("manualReplacementApplies", () => {
     let compared = 0;
     manualReplacementApplies({
       ...base,
-      supervised: true,
+      installLocation: "legacy",
       compareVersions: () => {
         compared += 1;
         return 1;

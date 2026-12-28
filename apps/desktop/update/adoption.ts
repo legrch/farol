@@ -170,7 +170,7 @@ export type AdoptionOutcome<T> =
   | Readonly<{ ok: true; value: T }>
   | Readonly<{ ok: false; code: string; retryAt?: number }>;
 
-export function adoptionChannel(
+function adoptionChannel(
   build: Pick<BuildIdentity, "updateChannel">,
 ): AdoptionChannel {
   return build.updateChannel === "github-stable" ? "stable" : "owner-beta";

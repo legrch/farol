@@ -31,13 +31,6 @@ export function releaseChannel(updateChannel: string): "stable" | "owner-beta" {
   return updateChannel === "github-stable" ? "stable" : "owner-beta";
 }
 
-/** True when a transport result is a failure whose effect is unknown. */
-export function transportUnknown(
-  result: Readonly<{ ok: boolean; certainty?: string }>,
-): boolean {
-  return !result.ok && result.certainty === "unknown";
-}
-
 /** What a search found, with the facts Go decides over. Null preferences are a
  * record that cannot be read. */
 export function discoveryFindings(

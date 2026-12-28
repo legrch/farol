@@ -6,7 +6,6 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { treeDigest } from "../../tooling/artifact-digest.mjs";
-import { originalPredecessorSettingsReadable } from "../../apps/desktop/update/readability.ts";
 import {
   captureInstalledProcessStart,
   installedSlotBindingBytes,
@@ -583,7 +582,6 @@ describe("closed installed helper (disposable native filesystem and child fixtur
       outcomeUnknown: false,
     };
     // Complete synthetic stored Settings, not an owner profile or a migration.
-    // The existing audited predicate checks ORIGINAL beta3 readability only.
     const settings = {
       schema: 1,
       revision: 1,
@@ -626,15 +624,6 @@ describe("closed installed helper (disposable native filesystem and child fixtur
         ),
       },
     };
-    expect(
-      originalPredecessorSettingsReadable(
-        {
-          version: f.request.source.version,
-          sourceCommit: "24cc7c32f12f2633156efef40c91ea0817109a4c",
-        },
-        settings,
-      ),
-    ).toBe(true);
     const config = path.join(f.state, "config.json");
     await fs.writeFile(config, JSON.stringify(settings) + "\n", {
       mode: 0o600,
