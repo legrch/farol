@@ -272,11 +272,11 @@ func (c *child) Cancel(ctx context.Context) (*client.CancelReceipt, error) {
 		}
 		return nil, unknown()
 	}
-	status := client.CancelRequested
+	status := process.CancelStatusRequested
 	if c.finished && c.waited && (c.stopping == nil || c.stopEnded) && !c.stopUnknown {
-		status = client.AlreadyTerminal
+		status = process.CancelStatusAlreadyTerminal
 	} else if c.stopEnded || c.stopping == nil || c.stopUnknown {
-		status = client.CancelUnknown
+		status = process.CancelStatusUnknown
 	}
 	return &client.CancelReceipt{Handle: c.handle, Status: status}, nil
 }
