@@ -1,5 +1,5 @@
 import { BridgeError, RequestNotSentError } from "../bridge/client";
-import type { SocketConnectorClient } from "../bridge/connector";
+import type { SocketConnectorClient } from "./engine/connector";
 import { validate, type ComputerMemberState, type Json } from "../bridge/wire";
 
 // Go holds a waiting read for five seconds and serves it ahead of every call

@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { ComputerBridge } from "../../apps/desktop/bridge/computer";
+import { ComputerBridge } from "../../apps/desktop/mcp/engine/computer";
 import { methodKinds, validate } from "../../apps/desktop/bridge/wire";
 
 const body = {

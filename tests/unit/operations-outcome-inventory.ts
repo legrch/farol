@@ -148,7 +148,7 @@ export function declaredOperationOutcomes(): Map<string, Set<string>> {
     const nonOutcomeProperties: { start: number; end: number }[] = [];
     if (
       file === "apps/desktop/bridge/wire.ts" ||
-      file === "apps/desktop/bridge/mcp.ts"
+      file === "apps/desktop/mcp/call/options.ts"
     )
       walk(tree, (node) => {
         if (
@@ -180,7 +180,7 @@ export function declaredOperationOutcomes(): Map<string, Set<string>> {
               });
           });
         if (
-          file === "apps/desktop/bridge/mcp.ts" &&
+          file === "apps/desktop/mcp/call/options.ts" &&
           node.type === "TSPropertySignature" &&
           (node.key as Node)?.name === "diagnosticLookup" &&
           typeof node.start === "number" &&

@@ -18,7 +18,7 @@ import {
 import type { BrowserDriver } from "../../apps/desktop/bridge/browser.ts";
 import { parseCoreArtifactDeclaration } from "../../apps/desktop/bridge/attested.ts";
 import type { Client } from "../../apps/desktop/bridge/client.ts";
-import { loadConnectorLaunch } from "../../apps/desktop/bridge/connector-launch.ts";
+import { loadConnectorLaunch } from "../../apps/desktop/mcp/engine/launch.ts";
 import {
   connectStandIn,
   mcpCommands,

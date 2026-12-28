@@ -34,7 +34,7 @@ export const integrationUnitFiles = Object.freeze([
   "tests/unit/core-host-context.test.ts",
   "apps/desktop/core/host.test.ts",
   "apps/desktop/core/authority.test.ts",
-  "apps/desktop/bridge/selected.test.ts",
+  "apps/desktop/mcp/engine/selected.test.ts",
   "src/apps/desktop/chatgpt/route.test.ts",
   "apps/desktop/configuration/product.test.ts",
   "apps/desktop/recovery/files.test.ts",

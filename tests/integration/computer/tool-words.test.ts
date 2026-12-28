@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
-import { explainAnswer } from "../../../apps/desktop/bridge/partial.ts";
+import { explainAnswer } from "../../../apps/desktop/mcp/answer/partial.ts";
 import {
   bundleComputerMcp,
   computerMcp,

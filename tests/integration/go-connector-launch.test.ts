@@ -9,12 +9,12 @@ import {
   connectorLaunchBasename,
   loadConnectorLaunch,
   type ConnectorLaunch,
-} from "../../apps/desktop/bridge/connector-launch.ts";
-import { connectorParent } from "../../apps/desktop/bridge/parent.ts";
+} from "../../apps/desktop/mcp/engine/launch.ts";
+import { connectorParent } from "../../apps/desktop/mcp/engine/parent.ts";
 
 // Linux is a test target: its shared temporary directory stands in for the
 // macOS one, for this file only. The application keeps "/private/tmp".
-vi.mock("../../apps/desktop/bridge/parent.ts", async (original) =>
+vi.mock("../../apps/desktop/mcp/engine/parent.ts", async (original) =>
   process.platform === "linux" ? { connectorParent: "/tmp" } : await original(),
 );
 

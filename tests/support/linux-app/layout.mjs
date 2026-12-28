@@ -19,17 +19,19 @@ export const LINUX_APP = "_output/linux-app";
  * whoever reads a launch file accept a root nowhere else.
  */
 export function linuxConnectorParent(root) {
-  const seam = path.join(root, "apps/desktop/bridge/parent.ts");
+  const seam = path.join(root, "apps/desktop/mcp/engine/parent.ts");
   return {
     name: "farol-linux-connector-parent",
     setup(context) {
-      context.onLoad({ filter: /\/bridge\/parent\.ts$/ }, ({ path: file }) =>
-        file === seam
-          ? {
-              contents: 'export const connectorParent = "/tmp";\n',
-              loader: "ts",
-            }
-          : undefined,
+      context.onLoad(
+        { filter: /\/mcp\/engine\/parent\.ts$/ },
+        ({ path: file }) =>
+          file === seam
+            ? {
+                contents: 'export const connectorParent = "/tmp";\n',
+                loader: "ts",
+              }
+            : undefined,
       );
     },
   };

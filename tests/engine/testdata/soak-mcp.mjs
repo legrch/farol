@@ -17,7 +17,7 @@ await build({
     {
       name: "connector-parent",
       setup(setup) {
-        setup.onLoad({ filter: /[\\/]bridge[\\/]parent\.ts$/ }, () => ({
+        setup.onLoad({ filter: /[\\/]mcp[\\/]engine[\\/]parent\.ts$/ }, () => ({
           contents: 'export const connectorParent = "/tmp";',
           loader: "ts",
         }));
