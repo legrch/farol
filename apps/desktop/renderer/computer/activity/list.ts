@@ -1,9 +1,12 @@
 import {
   OperationsSnapshotSchema,
   rebuiltRows,
-} from "../../../apps/desktop/renderer/operations-contract";
-import { operationsPatch, operationsReadFailure } from "./activity";
-import type { ActivityEntry, WindowSnapshot } from "./contract";
+} from "../../operations-contract";
+import type {
+  ActivityEntry,
+  WindowSnapshot,
+} from "../../../../../src/ui/renderer/contract";
+import { operationsPatch, operationsReadFailure } from "./rows";
 
 const MOST_ENTRIES = 20000;
 
@@ -149,5 +152,38 @@ export function journalReader() {
       unread = true;
       return operationsReadFailure();
     },
+  };
+}
+
+/** The part of the bridge that reads the log; a host may have none. */
+export type Log = Readonly<{
+  operations?(known?: string): Promise<unknown>;
+}>;
+
+/**
+ * The read the window repeats. One is under way at a time, none starts once the
+ * window is closed, and an answer that arrives after that changes nothing.
+ */
+export function list(
+  log: Log,
+  closed: () => boolean,
+  publish: (changed: Partial<WindowSnapshot>) => void,
+): () => Promise<void> {
+  const journal = journalReader();
+  let reading = false;
+  return async () => {
+    if (!log.operations || reading || closed()) return;
+    reading = true;
+    try {
+      const reply = await log.operations(journal.known());
+      if (closed()) return;
+      const changed = journal.read(reply);
+      if (changed) publish(changed);
+    } catch {
+      const failed = journal.fail();
+      if (failed) publish(failed);
+    } finally {
+      reading = false;
+    }
   };
 }

@@ -10,7 +10,7 @@ import {
   type OperationsLink,
 } from "../../apps/desktop/operations/store.ts";
 import type { WindowSnapshot } from "../../src/ui/renderer/contract.ts";
-import { journalReader } from "../../src/ui/renderer/journal.ts";
+import { journalReader } from "../../apps/desktop/renderer/computer/activity/list.ts";
 
 // The desktop's store and the window's reader against the real Go log, its
 // files and the real frames, while the log is written and renamed at random,
