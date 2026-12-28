@@ -6,7 +6,7 @@ import {
   ConnectorTunnelIdSchema,
   type ProductSettings,
 } from "../../../../../src/pkg/product-settings/contract";
-import { pendingStarts } from "../../../../../src/ui/renderer/cancel";
+import { pendingStarts } from "./cancel";
 import {
   anyStopUnconfirmed,
   dependencyFences,

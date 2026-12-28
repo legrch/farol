@@ -1,9 +1,10 @@
-import { readySettings } from "../../../tests/renderer/setup-fixture";
-import { computerSetup } from "../../../apps/desktop/renderer/computer/connection/ready";
-import { workspaceReadbackBinding } from "../workspace";
-import { describe, it, expect, vi } from "vitest";
-import { canSetInstallOnQuitPreference, WindowController } from "./controller";
-import type { WindowSnapshot } from "./contract";
+import { readySettings } from "../../../../tests/renderer/setup-fixture";
+import { computerSetup } from "../computer/connection/ready";
+import { workspaceReadbackBinding } from "../../../../src/ui/workspace";
+import { describe, it, expect, onTestFinished, vi } from "vitest";
+import { canSetInstallOnQuitPreference } from "../snapshot";
+import { WindowController } from "./controller";
+import type { WindowSnapshot } from "../../../../src/ui/renderer/contract";
 import {
   bootstrap,
   deferred,
@@ -11,12 +12,30 @@ import {
   settings,
   task,
   signInReply,
-} from "../../../tests/renderer/fixture";
-import { signInPresentation } from "./sign-in-presentation";
-import { setupChecklist } from "../../../apps/desktop/renderer/pages/setup/checklist";
-import { commandAllowed } from "./command-eligibility";
-import { ProductConfigurationCommandSchema } from "../../pkg/product-settings/contract";
-import type { ConnectorSetupReceipt } from "../../pkg/product-settings/connector-setup-receipt";
+} from "../../../../tests/renderer/fixture";
+import { signInPresentation } from "../../../../src/ui/renderer/sign-in-presentation";
+import { setupChecklist } from "../pages/setup/checklist";
+import { commandAllowed } from "../../../../src/ui/renderer/command-eligibility";
+import { ProductConfigurationCommandSchema } from "../../../../src/pkg/product-settings/contract";
+import type { ConnectorSetupReceipt } from "../../../../src/pkg/product-settings/connector-setup-receipt";
+
+/** Whatever the window keeps of a command, by the name it is kept under. */
+function keptOfCommands() {
+  type Kept = { fingerprint: Promise<string>; promise: Promise<unknown> };
+  const kept = new Map<string, Kept>();
+  const put = Map.prototype.set;
+  const spy = vi.spyOn(Map.prototype, "set").mockImplementation(function (
+    this: Map<unknown, unknown>,
+    key,
+    value,
+  ) {
+    if (value && typeof value === "object" && "fingerprint" in value)
+      put.call(kept, key, value);
+    return put.call(this, key, value);
+  });
+  onTestFinished(() => spy.mockRestore());
+  return kept;
+}
 
 it.each([
   [false, false],
@@ -987,6 +1006,7 @@ describe("Save & connect original Intent", () => {
 
   it("keeps a lost reply unknown across refresh/remount and never resubmits the key", async () => {
     const f = fixture();
+    const kept = keptOfCommands();
     const c = new WindowController(f.api);
     await c.start();
     vi.mocked(f.api.configure).mockRejectedValue(new Error(command.runtimeKey));
@@ -1019,20 +1039,7 @@ describe("Save & connect original Intent", () => {
     ).toBe("INTENTION_PAYLOAD_CONFLICT");
     expect(f.api.configure).toHaveBeenCalledTimes(1);
     expect(JSON.stringify(c.getSnapshot())).not.toContain(command.runtimeKey);
-    const maps = c as unknown as {
-      commands: Map<
-        string,
-        { fingerprint: Promise<string>; promise: Promise<unknown> }
-      >;
-      connectorSetupCommands: Map<
-        string,
-        { fingerprint: Promise<string>; promise: Promise<unknown> }
-      >;
-    };
-    for (const retained of [
-      maps.commands.get(intention)!,
-      maps.connectorSetupCommands.get(operationId)!,
-    ]) {
+    for (const retained of [kept.get(intention)!, kept.get(operationId)!]) {
       expect(Object.keys(retained).sort()).toEqual(["fingerprint", "promise"]);
       expect(await retained.fingerprint).toMatch(/^[a-f0-9]{64}$/u);
       expect(JSON.stringify(await retained.promise)).not.toContain(
@@ -3213,6 +3220,7 @@ it("keeps the sidebar a menu asked to show, over the saved default", async () =>
 });
 it("R17 unknown connector intention retains only a digest rather than the runtime key", async () => {
   const f = fixture();
+  const kept = keptOfCommands();
   const c = new WindowController(f.api);
   await c.start();
   vi.mocked(f.api.configure).mockRejectedValue(new Error("reply lost"));
@@ -3229,10 +3237,7 @@ it("R17 unknown connector intention retains only a digest rather than the runtim
   expect((await first).state).toBe("unknown");
   expect((await duplicate).state).toBe("unknown");
   expect(f.api.configure).toHaveBeenCalledTimes(1);
-  const map = (
-    c as unknown as { commands: Map<string, { fingerprint: Promise<string> }> }
-  ).commands;
-  const retained = map.get("connector:save")!;
+  const retained = kept.get("connector:save")!;
   expect(await retained.fingerprint).toMatch(/^[a-f0-9]{64}$/u);
   expect(JSON.stringify(retained)).not.toContain(runtimeKey);
   expect(

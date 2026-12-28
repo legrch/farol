@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Settings } from "../../apps/desktop/renderer/pages/settings/settings";
 import { UnresolvedSheet } from "../../apps/desktop/renderer/unresolved";
-import { WindowController } from "../../src/ui/renderer/controller";
+import { WindowController } from "../../apps/desktop/renderer/window/controller";
 import { unresolvedActions } from "../../apps/desktop/renderer/actions";
 import {
   commandAllowed,

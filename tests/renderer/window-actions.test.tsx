@@ -14,7 +14,7 @@ import {
   type ProductTask,
 } from "../../src/modules/chat/contract/product-task";
 import { updateOutcomeUnresolved } from "../../src/modules/release/contract/installed";
-import { taskFailure } from "../../src/ui/renderer/outcome";
+import { taskFailure } from "../../apps/desktop/renderer/window/outcome";
 import { taskActionFeedback } from "../../src/ui/renderer/task";
 import { updateResultMessage } from "../../src/ui/update-block-message";
 import { task } from "./fixture";

@@ -1,7 +1,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
-import { WindowController } from "../../src/ui/renderer/controller";
+import { WindowController } from "../../apps/desktop/renderer/window/controller";
 import {
   attachUpdatesOwner,
   projectUpdates,

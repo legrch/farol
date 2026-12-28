@@ -1,6 +1,6 @@
 // What every folder operation needs of its window, and the part they share.
 import type { ProductConfigurationCommand } from "../../../../../src/pkg/product-settings/contract";
-import { STOPPED_BY_OWNER } from "../../../../../src/ui/renderer/cancel";
+import { STOPPED_BY_OWNER } from "../connection/cancel";
 import { STOP_INTENT } from "../../../../../src/ui/renderer/command-eligibility";
 import type {
   Intent,

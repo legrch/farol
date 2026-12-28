@@ -8,6 +8,7 @@ import {
   refusalAnswered,
 } from "../../../src/ui/renderer/command-eligibility";
 import { isConnectorVerifyKey, staleAutomaticSignInCheck } from "./configure";
+import type { Consequence } from "./kit/change";
 import type {
   Destination,
   Intent,
@@ -93,6 +94,8 @@ export type SignIn = Readonly<{
   clearReturnAttempt: () => void;
   /** Drop the continuation when a patch changes what it was bound to. */
   supersedeReturnAttempt: (value: Partial<WindowSnapshot>) => void;
+  /** End the reads that a change of the snapshot leaves nothing to say of. */
+  endReads: Consequence;
   /** Window teardown: no timer may outlive the controller. */
   dispose: () => void;
 }>;
@@ -107,6 +110,29 @@ type ReturnAttempt = Readonly<{
 /** The 2.5 s host bound, and the delays between bounded passive reads. */
 const settleDelayMs = 2_500;
 const readDelaysMs = [500, 1_500, 3_000, 5_000, 8_000, 10_000];
+
+/**
+ * General configuration publication cannot overwrite this independent read.
+ * Navigation retires pending reads. A settled document sample remains visible
+ * across Setup/Settings until loss of its document/runtime context.
+ */
+export function endsSignInReads(
+  state: WindowSnapshot,
+  change: Partial<WindowSnapshot>,
+): boolean {
+  return (
+    (change.destination !== undefined &&
+      state.signInObservation?.pending === true &&
+      JSON.stringify(change.destination) !==
+        JSON.stringify(state.destination)) ||
+    (change.status !== undefined && change.status !== "current") ||
+    (change.configuration !== undefined &&
+      change.configuration?.status !== "ready") ||
+    (change.buildId !== undefined && change.buildId !== state.buildId) ||
+    (change.runtime !== undefined && change.runtime !== state.runtime) ||
+    change.update?.phase === "applying"
+  );
+}
 
 export function createSignIn(ports: SignInPorts): SignIn {
   let counter = 0;
@@ -453,6 +479,17 @@ export function createSignIn(ports: SignInPorts): SignIn {
     );
   }
 
+  function supersedeReturnAttempt(value: Partial<WindowSnapshot>): void {
+    const attempt = returnAttempt;
+    if (
+      attempt &&
+      (ports.navigationRevision() !== attempt.navigationRevision ||
+        (value.buildId !== undefined && value.buildId !== attempt.buildId) ||
+        value.update?.phase === "applying")
+    )
+      returnAttempt = null;
+  }
+
   return {
     onEntry,
     observationEntry,
@@ -501,15 +538,12 @@ export function createSignIn(ports: SignInPorts): SignIn {
     clearReturnAttempt() {
       returnAttempt = null;
     },
-    supersedeReturnAttempt(value) {
-      const attempt = returnAttempt;
-      if (
-        attempt &&
-        (ports.navigationRevision() !== attempt.navigationRevision ||
-          (value.buildId !== undefined && value.buildId !== attempt.buildId) ||
-          value.update?.phase === "applying")
-      )
-        returnAttempt = null;
+    supersedeReturnAttempt,
+    endReads(state, change) {
+      supersedeReturnAttempt(change);
+      if (!endsSignInReads(state, change)) return change;
+      retire();
+      return { ...change, signInObservation: null };
     },
     dispose() {
       retire();

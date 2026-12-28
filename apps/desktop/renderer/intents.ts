@@ -12,7 +12,7 @@ import {
   workspaceCheckRefusalReason,
   workspaceRootChangeRemedy,
 } from "../../../src/ui/root";
-import { STOPPED_BY_OWNER } from "../../../src/ui/renderer/cancel";
+import { STOPPED_BY_OWNER } from "./computer/connection/cancel";
 import {
   fencesNothing,
   shownByRead,

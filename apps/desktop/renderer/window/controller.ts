@@ -1,51 +1,43 @@
 import {
-  browserPresentationAllowed,
-  credentialRecoveryMatches,
-  fencesNothing,
   answeredByRead,
   outcomeUnconfirmed,
-  supportExportAdmitted,
   takesAway,
-} from "./command-eligibility";
-import { ConnectionStatusClock } from "./connection/clock";
+} from "../../../../src/ui/renderer/command-eligibility";
+import { ConnectionStatusClock } from "../../../../src/ui/renderer/connection/clock";
 import {
   parseNavigationShortcuts,
   type NavigationShortcuts,
-} from "../../pkg/ipc/shortcuts";
-import type { WorkspaceReadbackBinding } from "../workspace";
-import { workspaceEditToAcknowledge } from "../delivery";
-import { ConversationDraftStore } from "../../../apps/desktop/renderer/chat/conversation/draft";
+} from "../../../../src/pkg/ipc/shortcuts";
+import type { WorkspaceReadbackBinding } from "../../../../src/ui/workspace";
+import { workspaceEditToAcknowledge } from "../../../../src/ui/delivery";
+import { ConversationDraftStore } from "../chat/conversation/draft";
 import { z } from "zod";
-import { type ChatHistoryContext } from "../../pkg/ipc/history";
-import { adoptReadConversation } from "../../../apps/desktop/renderer/chat/conversation/state";
+import { adoptReadConversation } from "../chat/conversation/state";
+import { appendActivity, eventEntry } from "../computer/activity/events";
+import { list as activityList } from "../computer/activity/list";
 import {
-  appendActivity,
-  eventEntry,
-} from "../../../apps/desktop/renderer/computer/activity/events";
-import { list as activityList } from "../../../apps/desktop/renderer/computer/activity/list";
-import { setupCompletionKey, setupCompletionProof } from "./completion";
-import { readSuperseded, readUnavailable, sameOrBothAbsent } from "./fence";
-import { immutable } from "./freeze";
-import { reads as archiveReads } from "../../../apps/desktop/renderer/chat/archive/reads";
-import { reads as historyReads } from "../../../apps/desktop/renderer/chat/history/reads";
-import type { ReadSession } from "../../../apps/desktop/renderer/kit/session";
+  setupCompletionKey,
+  setupCompletionProof,
+} from "../../../../src/ui/renderer/completion";
+import type { Change } from "../kit/change";
+import { displayCode } from "../kit/intent";
+import { createStore } from "./store";
+import { createDispatch } from "./dispatch";
+import { createSession } from "./session";
+import {
+  recoveryRetryPatch,
+  withoutForeignRecovery,
+} from "../computer/connection/recovery";
+import { reads as archiveReads } from "../chat/archive/reads";
+import { reads as historyReads } from "../chat/history/reads";
 import {
   deepTestUnconfirmedPatch,
-  fingerprint,
   intentPatch,
-  ordersSetupCheck,
-  pendingPatch,
-  recoveryRetryPatch,
-  releasesLatch,
-  keepsUnconfirmedCancel,
   answeredFlowStopPatch,
   settledOriginalPatch,
 } from "./latch";
-import { overtakenStart, pendingStarts } from "./cancel";
+import { pendingStarts } from "../computer/connection/cancel";
 import {
-  commandOutcomeUnknown,
-  displayable,
-  displayCode,
   followsSelectedTask,
   presentBrowserEarly,
   presentBrowserReply,
@@ -66,40 +58,37 @@ import {
   travelPatch,
   welcomeDestination,
   withoutGoneTask,
-} from "./projection";
-import {
-  validNavigation,
-  sheets,
-} from "../../../apps/desktop/renderer/navigation-destinations";
-import { ProductConfigurationResultSchema } from "../../pkg/product-settings/contract";
+} from "../../../../src/ui/renderer/projection";
+import { validNavigation, sheets } from "../navigation-destinations";
+import { ProductConfigurationResultSchema } from "../../../../src/pkg/product-settings/contract";
 import {
   ProductTaskCommandSchema,
   ProductTaskCommandResultSchema,
   ProductTasksStateSchema,
-} from "../../modules/chat/contract/product-task";
-import { InstalledUpdateViewSchema } from "../../modules/release/contract/installed";
-import { ClientEventSchema } from "../../modules/chat/contract/events";
+} from "../../../../src/modules/chat/contract/product-task";
+import { InstalledUpdateViewSchema } from "../../../../src/modules/release/contract/installed";
+import { ClientEventSchema } from "../../../../src/modules/chat/contract/events";
 import {
   ShellActionSchema,
   ShellLayoutSchema,
   WindowStateSchema,
-} from "../../pkg/ipc/shell";
+} from "../../../../src/pkg/ipc/shell";
 import {
   BrowserRouteStatusSchema,
   BrowserHistoryStateSchema,
   BrowserHistoryReplySchema,
   type EngineAction,
   PageNoticeSchema,
-} from "../../pkg/ipc/runtime";
-import { TaskSurfaceStatusSchema } from "../../pkg/ipc/surface";
+} from "../../../../src/pkg/ipc/runtime";
+import { TaskSurfaceStatusSchema } from "../../../../src/pkg/ipc/surface";
 import {
   ConfigurationRequestOrder,
   configurationEvidenceRevision,
-} from "../order";
-import { classifyConfigurationResponse } from "../outcome";
-import type { ProductConfigurationCommand } from "../../pkg/product-settings/contract";
+} from "../../../../src/ui/order";
+import { classifyConfigurationResponse } from "../../../../src/ui/outcome";
+import type { ProductConfigurationCommand } from "../../../../src/pkg/product-settings/contract";
 
-import type { ProductTaskCommand } from "../../modules/chat/contract/product-task";
+import type { ProductTaskCommand } from "../../../../src/modules/chat/contract/product-task";
 import type {
   Appearance,
   Destination,
@@ -109,32 +98,17 @@ import type {
   RendererFacade,
   UpdateAction,
   WindowSnapshot,
-} from "./contract";
-import {
-  BootstrapProjectionSchema,
-  canSetInstallOnQuitPreference,
-  initial,
-} from "../../../apps/desktop/renderer/snapshot";
+} from "../../../../src/ui/renderer/contract";
+import { BootstrapProjectionSchema, initial } from "../snapshot";
 import {
   createUpdateIntents,
   type UpdateIntents,
-} from "../../../apps/desktop/renderer/release/update/intents";
+} from "../release/update/intents";
+import { createReadback, type Readback } from "./readback";
+import { createSignIn, type SignIn } from "../signin";
+import { createEditRegistry, settlesAcknowledgedEdit } from "../edits";
 import {
-  createReadback,
-  type Readback,
-} from "../../../apps/desktop/renderer/readback";
-import {
-  createSignIn,
-  type SignIn,
-} from "../../../apps/desktop/renderer/signin";
-import {
-  createEditRegistry,
-  settlesAcknowledgedEdit,
-} from "../../../apps/desktop/renderer/edits";
-import {
-  admissionRefusal,
   admitConfiguration,
-  bindingUnavailable,
   completesSetupKey,
   configurationIntent,
   connectorSetupRefusal,
@@ -143,20 +117,18 @@ import {
   isReadConversationCommand,
   opensNativeSurface,
   outcomeUnknown,
-  payloadConflict,
   readAccountReceipt,
   readConversationAdoption,
   readPreviewReceipt,
   signInCheckToRetain,
   signInReturnTarget,
-  staleAdmissionRefusal,
   startsSignInAttempt,
   unconfirmedReceipt,
   workspaceEditConsumedRefusal,
   workspaceEditPreviewOwner,
   workspaceEditPreviewUnconfirmed,
   workspaceReadbackFor,
-} from "../../../apps/desktop/renderer/configure";
+} from "../configure";
 import {
   currentDestination,
   initialHistory,
@@ -164,9 +136,7 @@ import {
   resolveDestination,
   sectionDestination,
   type SectionNavigationAction,
-} from "../../../apps/desktop/renderer/history";
-
-export { BootstrapProjectionSchema, canSetInstallOnQuitPreference };
+} from "../history";
 
 export class WindowController implements RendererFacade {
   readonly conversationDraft = new ConversationDraftStore();
@@ -183,11 +153,51 @@ export class WindowController implements RendererFacade {
       return parsed.success ? parsed.data : null;
     },
   });
-  private state: WindowSnapshot = immutable({ ...initial });
-  private readonly listeners = new Set<() => void>();
+  private readonly store = createStore(initial, {
+    consequences: [
+      (state, change) => this.leaveGoneChat(state, change),
+      withoutForeignRecovery,
+      // The message of an engine that keeps stopping must not lie behind a sheet.
+      (state, change) =>
+        change.engine === "stopped" && state.engine !== "stopped"
+          ? { ...change, ...closedOverlayPatch(state) }
+          : change,
+      (state, change) => this.signin.endReads(state, change),
+    ],
+    published: (change) => {
+      // Only a chat that is gone moves the window in a change of the tasks.
+      if (
+        change.status !== undefined ||
+        (change.tasks !== undefined && change.destination !== undefined)
+      )
+        this.presentation();
+    },
+  });
+  readonly getSnapshot = this.store.snapshot;
+  readonly subscribe = this.store.subscribe;
+  private readonly patch = this.store.patch;
+  private readonly dispatcher = createDispatch({
+    ...this.store,
+    settled: (key, result) => this.settled(key, result),
+  });
+  private readonly session = createSession({
+    ...this.store,
+    missed: () => {
+      if (this.booting) this.overflow = true;
+    },
+    signin: {
+      invalidate: () => this.signin.invalidate(),
+      scheduleReads: () => this.signin.scheduleReads(),
+    },
+  });
+  private get state(): WindowSnapshot {
+    return this.store.snapshot();
+  }
+  private get disposed(): boolean {
+    return this.store.disposed();
+  }
   private disposers: (() => void)[] = [];
   private startPromise: Promise<void> | null = null;
-  private disposed = false;
   private booting = true;
   /** The menu asked for the sidebar: the saved default does not hide it. */
   private sidebarAsked = false;
@@ -198,8 +208,6 @@ export class WindowController implements RendererFacade {
   private readonly updates: UpdateIntents;
   private readonly signin: SignIn;
   private readonly readback: Readback;
-  private staleRevision = 0;
-  private historyRevision = 0;
   private overflow = false;
   private refreshPending = false;
   private eventOrdinal = 0;
@@ -221,18 +229,8 @@ export class WindowController implements RendererFacade {
     string,
     WorkspaceReadbackBinding
   >();
-  private readonly commands = new Map<
-    string,
-    { fingerprint: Promise<string>; promise: Promise<Intent> }
-  >();
   // Window-local provenance and permanent consumption, never backend authority.
   private readonly edits = createEditRegistry({ snapshot: () => this.state });
-  // An operation ID belongs to its original Intent even if a remount supplies
-  // another label. Retain only the digest and content-free result promise.
-  private readonly connectorSetupCommands = new Map<
-    string,
-    { fingerprint: Promise<string>; promise: Promise<Intent> }
-  >();
   constructor(
     private readonly api: PreloadApi,
     private readonly persistAppearance: (value: Appearance) => void = () => {},
@@ -244,7 +242,7 @@ export class WindowController implements RendererFacade {
     this.updates = createUpdateIntents({
       api: this.api,
       snapshot: () => this.state,
-      dispatch: (key, payload, run) => this.dispatch(key, payload, run),
+      dispatch: (key, payload, run) => this.dispatcher.send(key, payload, run),
       adopt: (value) => this.adoptUpdate(value),
       revision: () => this.updateRevision,
     });
@@ -272,13 +270,11 @@ export class WindowController implements RendererFacade {
       counters: {
         order: this.configOrder,
         browserRoute: () => this.browserRouteRevision,
-        stale: () => this.staleRevision,
+        stale: this.session.staleRevision,
       },
       disposed: () => this.disposed,
       effects: {
-        stale: () => this.stale(),
-        invalidateHistory: () => this.invalidateHistory(),
-        adoptHistoryContext: (context) => this.adoptHistoryContext(context),
+        ...this.session,
         reconcileSignIn: () => this.signin.reconcile(),
         connection: {
           begin: () => this.connection.beginRead(),
@@ -288,77 +284,19 @@ export class WindowController implements RendererFacade {
           this.workspaceReadbackCommands.get(intention),
         consumeWorkspaceCommand: (intention) => {
           this.workspaceReadbackCommands.delete(intention);
-          this.commands.delete(intention);
+          this.dispatcher.release(intention);
         },
       },
     });
   }
-  readonly getSnapshot = (): WindowSnapshot => this.state;
-  readonly subscribe = (listener: () => void): (() => void) => {
-    if (this.disposed) return () => {};
-    this.listeners.add(listener);
-    let active = true;
-    return () => {
-      if (active) {
-        active = false;
-        this.listeners.delete(listener);
-      }
-    };
-  };
-  private patch(value: Partial<WindowSnapshot>): void {
-    if (this.disposed) return;
-    // main has left a chat that is gone, and so does the window: the shown
-    // history entry takes the new chat, so no entry is added.
-    const taskId = value.tasks ? selectionAfter(this.state, value.tasks) : null;
-    if (taskId !== null) {
-      const destination = { ...this.state.destination, taskId };
-      this.visits = reduceHistory(this.visits, {
-        kind: "replace",
-        destination,
-      });
-      value = { ...value, destination };
-    }
-    // Main's recovery statement is advisory and describes one document. It is
-    // dropped the moment the window's own document stops being that one.
-    if (
-      value.configuration !== undefined ||
-      value.credentialRecovery !== undefined
-    ) {
-      const next = { ...this.state, ...value };
-      if (next.credentialRecovery && !credentialRecoveryMatches(next))
-        value = { ...value, credentialRecovery: null };
-    }
-    // The message of an engine that keeps stopping must not lie behind a sheet.
-    if (value.engine === "stopped" && this.state.engine !== "stopped")
-      value = { ...value, ...closedOverlayPatch(this.state) };
-    this.signin.supersedeReturnAttempt(value);
-    // General configuration publication cannot overwrite this independent read.
-    // Navigation retires pending reads. A settled document sample remains visible
-    // across Setup/Settings until loss of its document/runtime context.
-    if (
-      (value.destination !== undefined &&
-        this.state.signInObservation?.pending === true &&
-        JSON.stringify(value.destination) !==
-          JSON.stringify(this.state.destination)) ||
-      (value.status !== undefined && value.status !== "current") ||
-      (value.configuration !== undefined &&
-        value.configuration?.status !== "ready") ||
-      (value.buildId !== undefined && value.buildId !== this.state.buildId) ||
-      (value.runtime !== undefined && value.runtime !== this.state.runtime) ||
-      value.update?.phase === "applying"
-    ) {
-      this.signin.retire();
-      value = { ...value, signInObservation: null };
-    }
-    if (
-      Object.entries(value).every(
-        ([key, item]) => this.state[key as keyof WindowSnapshot] === item,
-      )
-    )
-      return;
-    this.state = immutable({ ...this.state, ...value });
-    for (const listener of this.listeners) listener();
-    if (value.status !== undefined || taskId !== null) this.presentation();
+  // main has left a chat that is gone, and so does the window: the shown
+  // history entry takes the new chat, so no entry is added.
+  private leaveGoneChat(state: WindowSnapshot, change: Change): Change {
+    const taskId = change.tasks ? selectionAfter(state, change.tasks) : null;
+    if (taskId === null) return change;
+    const destination = { ...state.destination, taskId };
+    this.visits = reduceHistory(this.visits, { kind: "replace", destination });
+    return { ...change, destination };
   }
   /** Called exactly once by the window entrypoint, outside React. */
   start(): Promise<void> {
@@ -372,7 +310,7 @@ export class WindowController implements RendererFacade {
       this.api.onTasksState((value) => {
         const parsed = ProductTasksStateSchema.safeParse(value);
         if (!parsed.success) {
-          this.stale();
+          this.session.stale();
           return;
         }
         if (this.booting) this.readback.bufferTasks(parsed.data);
@@ -414,7 +352,8 @@ export class WindowController implements RendererFacade {
       }),
       this.api.onTaskSurfaceState((value) => {
         const parsed = TaskSurfaceStatusSchema.safeParse(value);
-        if (parsed.success && parsed.data.state === "failed") this.stale();
+        if (parsed.success && parsed.data.state === "failed")
+          this.session.stale();
       }),
       this.api.onPageNotice?.((value) => this.adoptPageNotice(value)) ??
         (() => {}),
@@ -462,7 +401,7 @@ export class WindowController implements RendererFacade {
           return;
         }
         const data = parsed.data;
-        this.adoptHistoryContext(data.chatHistoryContext ?? null);
+        this.session.adoptHistoryContext(data.chatHistoryContext ?? null);
         if (data.connectionStatus !== undefined)
           this.connection.adoptRead(data, connectionRead);
         this.patch(
@@ -591,21 +530,15 @@ export class WindowController implements RendererFacade {
   /** Window teardown only. React observation disposers never call this. */
   dispose(): void {
     if (this.disposed) return;
-    this.disposed = true;
+    this.store.dispose();
     this.connection.retire();
     this.signin.dispose();
-    this.state = immutable({ ...this.state, signInObservation: null });
+    this.store.leave({ signInObservation: null });
     this.conversationDraft.dispose();
     this.pendingSectionNavigation = null;
     for (const dispose of this.disposers) dispose();
     this.disposers = [];
-    this.listeners.clear();
-  }
-  private stale(): void {
-    this.staleRevision++;
-    this.invalidateHistory();
-    if (this.booting) this.overflow = true;
-    this.patch({ status: "stale", evidence: null });
+    this.store.forgetListeners();
   }
   private adoptPageNotice(value: unknown): void {
     const parsed = PageNoticeSchema.nullable().safeParse(value);
@@ -616,7 +549,7 @@ export class WindowController implements RendererFacade {
     if (this.api.operations) return;
     const parsed = ClientEventSchema.safeParse(value);
     if (!parsed.success) {
-      this.stale();
+      this.session.stale();
       return;
     }
     const event = parsed.data;
@@ -691,7 +624,7 @@ export class WindowController implements RendererFacade {
   // recorded.
   private answerWrite(write: Intent | undefined): void {
     if (!write || this.state.intents[write.id] !== write) return;
-    this.commands.delete(write.id);
+    this.dispatcher.release(write.id);
     this.patch(
       intentPatch(this.state, write.id, { ...write, savedValueRead: true }),
     );
@@ -710,159 +643,24 @@ export class WindowController implements RendererFacade {
   }
   // Only a session that found the bridge method present lets a send happen.
   readonly history = historyReads(
-    this.readSession(() => this.api.chatHistory),
+    this.session.reads(() => this.api.chatHistory),
     (request) => this.api.chatHistory!(request),
   );
   readonly archive = archiveReads(
-    this.readSession(() => this.api.retiredReplies),
+    this.session.reads(() => this.api.retiredReplies),
     (request) => this.api.retiredReplies!(request),
   );
-  private readSession(transport: () => unknown): ReadSession {
-    return {
-      open: () => {
-        const before = this.state;
-        const context = before.chatHistoryContext;
-        const captured = this.readRevisions();
-        if (
-          readUnavailable(this.disposed, before, Boolean(transport())) ||
-          !context
-        )
-          return null;
-        return {
-          context,
-          superseded: () => this.readSuperseded(before, context, captured),
-        };
-      },
-    };
-  }
-  private readRevisions() {
-    return {
-      stale: this.staleRevision,
-      history: this.historyRevision,
-    };
-  }
-  private readSuperseded(
-    before: WindowSnapshot,
-    context: ChatHistoryContext,
-    captured: ReturnType<WindowController["readRevisions"]>,
-  ): boolean {
-    return readSuperseded({
-      disposed: this.disposed,
-      before,
-      now: this.state,
-      context,
-      captured,
-      current: this.readRevisions(),
-    });
-  }
-  private adoptHistoryContext(context: ChatHistoryContext | null): void {
-    if (sameOrBothAbsent(context, this.state.chatHistoryContext)) return;
-    this.invalidateHistory();
-    this.signin.invalidate();
-    this.patch({ chatHistoryContext: context });
-    this.signin.scheduleReads();
-  }
-  private invalidateHistory(): void {
-    this.historyRevision++;
-    this.patch({ chatHistoryEpoch: this.historyRevision });
-  }
-  private setupCheckSequence = 0;
-  // The Stop sent over each start that was then pending, by the start's intent.
-  private readonly stops = new Map<string, Promise<Intent>>();
-  private dispatch(
-    key: string,
-    payload: unknown,
-    run: () => Promise<Intent>,
-    setupOperationId?: string,
-    retainSettlement = false,
-    presentationOnly = false,
-  ): Promise<Intent> {
-    const admitted = () =>
-      presentationOnly
-        ? browserPresentationAllowed(this.state)
-        : fencesNothing(key)
-          ? supportExportAdmitted(this.state)
-          : this.state.status === "current";
-    const previous =
-      this.commands.get(key) ??
-      (setupOperationId
-        ? this.connectorSetupCommands.get(setupOperationId)
-        : undefined);
-    if (previous)
-      return Promise.all([previous.fingerprint, fingerprint(payload)])
-        .then(
-          ([before, after]) =>
-            payloadConflict(key, before, after) ?? previous.promise,
-        )
-        .catch(() => bindingUnavailable(key));
-    // The key's result before this command: the pending mark below replaces
-    // it, and a refusal must not.
-    const earlier = this.state.intents[key];
-    const refused = admissionRefusal(key, this.disposed, admitted());
-    if (refused) {
-      const result = keepsUnconfirmedCancel(earlier, refused);
-      this.patch(intentPatch(this.state, key, result));
-      return Promise.resolve(result);
-    }
-    let resolve!: (result: Intent) => void;
-    const promise = new Promise<Intent>((done) => {
-      resolve = done;
-    });
-    // The latch is installed synchronously, before notification or any effect.
-    const binding = fingerprint(payload);
-    const retained = { fingerprint: binding, promise };
-    this.commands.set(key, retained);
-    if (setupOperationId)
-      this.connectorSetupCommands.set(setupOperationId, retained);
-    this.patch(
-      pendingPatch(
-        this.state,
-        key,
-        ordersSetupCheck(key) ? ++this.setupCheckSequence : null,
-      ),
-    );
-    void (async () => {
-      let result: Intent;
-      try {
-        await binding;
-      } catch {
-        result = keepsUnconfirmedCancel(earlier, bindingUnavailable(key));
-        if (!retainSettlement) this.commands.delete(key);
-        this.patch(intentPatch(this.state, key, result));
-        resolve(result);
-        return;
-      }
-      try {
-        result =
-          this.disposed || !admitted()
-            ? staleAdmissionRefusal(key)
-            : await run();
-      } catch {
-        result = commandOutcomeUnknown(key);
-      }
-      result = keepsUnconfirmedCancel(earlier, displayable(result));
-      const stop = this.stops.get(key);
-      this.stops.delete(key);
-      result = await overtakenStart(
-        result,
-        stop,
-        (payload as { resume?: unknown } | null)?.resume === true,
-      );
-      if (releasesLatch(result, retainSettlement)) this.commands.delete(key);
-      this.patch(intentPatch(this.state, key, result));
-      // A concurrent bootstrap read can supersede the verification response
-      // while still containing its earlier settings. Read the authoritative
-      // state once more after confirmed completion; never repeat the test.
-      if (result.state === "applied" && isConnectorVerifyKey(key))
-        void this.refresh();
-      this.signin.afterCommand(key, result);
-      this.signin.confirm();
-      this.signin.returnAfterConfirmed();
-      if (result.state === "applied" && completesSetupKey(key))
-        this.completeConfirmedSetup();
-      resolve(result);
-    })();
-    return promise;
+  private settled(key: string, result: Intent): void {
+    // A concurrent bootstrap read can supersede the verification response
+    // while still containing its earlier settings. Read the authoritative
+    // state once more after confirmed completion; never repeat the test.
+    if (result.state === "applied" && isConnectorVerifyKey(key))
+      void this.refresh();
+    this.signin.afterCommand(key, result);
+    this.signin.confirm();
+    this.signin.returnAfterConfirmed();
+    if (result.state === "applied" && completesSetupKey(key))
+      this.completeConfirmedSetup();
   }
   configure(
     value: ProductConfigurationCommand,
@@ -890,8 +688,8 @@ export class WindowController implements RendererFacade {
     // holds what gives access does not hold it.
     const earlier = this.state.intents[intention];
     const overUnknown = takesAway(command) && earlier?.state === "unknown";
-    if (overUnknown) this.commands.delete(intention);
-    const sent = this.dispatch(
+    if (overUnknown) this.dispatcher.release(intention);
+    const sent = this.dispatcher.send(
       intention,
       command,
       async () => {
@@ -1132,11 +930,14 @@ export class WindowController implements RendererFacade {
         }
         return result;
       },
-      command.kind === "connector.save-and-connect"
-        ? command.operationId
-        : undefined,
+      {
+        operationId:
+          command.kind === "connector.save-and-connect"
+            ? command.operationId
+            : undefined,
+      },
     );
-    for (const start of overtaken) this.stops.set(start, sent);
+    this.dispatcher.stopOver(overtaken, sent);
     if (command.kind === "connector.stop" && !command.resume)
       void sent.then((result) => {
         const answered =
@@ -1167,9 +968,9 @@ export class WindowController implements RendererFacade {
     // Bind validation, fingerprint and transport to the same owned values.
     const command = parsed.data;
     const nav = this.navigationRevision;
-    return this.dispatch(intention, command, async () => {
+    return this.dispatcher.send(intention, command, async () => {
       const build = this.state.buildId;
-      const staleRevision = this.staleRevision;
+      const staleRevision = this.session.staleRevision();
       const result = ProductTaskCommandResultSchema.safeParse(
         await this.api.task(command),
       );
@@ -1177,7 +978,7 @@ export class WindowController implements RendererFacade {
       const sameContext = () =>
         !this.disposed &&
         build === this.state.buildId &&
-        staleRevision === this.staleRevision;
+        staleRevision === this.session.staleRevision();
       // The operation receipt can settle without replacing a newer owner view.
       if (sameContext()) this.readback.adoptTasks(result.data.state);
       if (!result.data.ok) return taskFailure(result.data.error, intention);
@@ -1233,7 +1034,7 @@ export class WindowController implements RendererFacade {
         state: "refused",
         code: "SHORTCUTS_INVALID",
       });
-    return this.dispatch("shortcuts", parsed, async () => {
+    return this.dispatcher.send("shortcuts", parsed, async () => {
       const reply = z
         .strictObject({ ok: z.boolean() })
         .safeParse(await this.api.setNavigationShortcuts(parsed));
@@ -1345,7 +1146,7 @@ export class WindowController implements RendererFacade {
   }
   private presentBrowser(): Promise<Intent> {
     const intention = "settings:chatgpt.present-browser:";
-    return this.dispatch(
+    return this.dispatcher.send(
       intention,
       { kind: "chatgpt.present-browser" },
       async () => {
@@ -1358,9 +1159,7 @@ export class WindowController implements RendererFacade {
           ),
         );
       },
-      undefined,
-      true,
-      true,
+      { presentation: true },
     );
   }
   private presentBrowserOnNavigation(): void {

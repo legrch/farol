@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { Shell } from "../../apps/desktop/renderer/shell/shell";
 import { UpdateNotice } from "../../apps/desktop/renderer/release/update/notice";
 import { Services } from "../../src/ui/renderer/services";
-import { WindowController } from "../../src/ui/renderer/controller";
+import { WindowController } from "../../apps/desktop/renderer/window/controller";
 import type { InstalledUpdateView } from "../../src/modules/release/contract/installed";
 import {
   InstalledUpdateCommandSchema,

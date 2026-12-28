@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { WindowController } from "../../src/ui/renderer/controller";
+import { WindowController } from "../../apps/desktop/renderer/window/controller";
 import { fixture } from "./fixture";
 
 // Portable preload/controller composition only; no browser or provider effect.

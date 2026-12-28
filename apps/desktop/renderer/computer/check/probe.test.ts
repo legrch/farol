@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 import { runFreshConnectionTest, runManualConnectionPrompt } from "./ping";
 import { ConnectionTestButton } from "./probe";
 import { commandAllowed } from "../../../../../src/ui/renderer/command-eligibility";
-import { WindowController } from "../../../../../src/ui/renderer/controller";
+import { WindowController } from "../../window/controller";
 import type {
   RendererFacade,
   WindowSnapshot,

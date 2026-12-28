@@ -12,7 +12,7 @@ import {
   type ProductSettings,
 } from "../../../../../src/pkg/product-settings/contract";
 import { separateAppVerificationScopeCurrent } from "../../../../../src/pkg/product-settings/verification";
-import { pendingStarts } from "../../../../../src/ui/renderer/cancel";
+import { pendingStarts } from "../connection/cancel";
 import type {
   Intent,
   WindowSnapshot,

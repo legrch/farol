@@ -648,38 +648,3 @@ export function isConnectorVerifyKey(key: string): boolean {
 export function completesSetupKey(key: string): boolean {
   return key === "settings:chatgpt.verify:" || isConnectorVerifyKey(key);
 }
-
-/**
- * A retained intention answered by a different payload is a conflict, never a
- * replay. Null means the digests match and the retained promise is the answer.
- */
-export function payloadConflict(
-  key: string,
-  retainedDigest: string,
-  digest: string,
-): Intent | null {
-  return retainedDigest === digest
-    ? null
-    : refusal(key, "INTENTION_PAYLOAD_CONFLICT");
-}
-
-/** The refusal for a command whose digest could not be computed. */
-export function bindingUnavailable(key: string): Intent {
-  return refusal(key, "COMMAND_BINDING_UNAVAILABLE");
-}
-
-/** A command arriving after disposal, or outside its admitting state. */
-export function admissionRefusal(
-  key: string,
-  disposed: boolean,
-  admitted: boolean,
-): Intent | null {
-  if (disposed) return refusal(key, "WINDOW_OBSERVATION_CLOSED");
-  if (!admitted) return refusal(key, "CURRENT_STATE_REQUIRED");
-  return null;
-}
-
-/** The refusal a command receives when its state changed before it ran. */
-export function staleAdmissionRefusal(key: string): Intent {
-  return refusal(key, "CURRENT_STATE_REQUIRED");
-}

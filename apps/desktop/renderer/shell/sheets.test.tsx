@@ -2,7 +2,7 @@ import { act, createRef } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import { bootstrap, fixture } from "../../../../tests/renderer/fixture";
-import { WindowController } from "../../../../src/ui/renderer/controller";
+import { WindowController } from "../window/controller";
 import type { WindowSnapshot } from "../../../../src/ui/renderer/contract";
 import { Sheets } from "./sheets";
 

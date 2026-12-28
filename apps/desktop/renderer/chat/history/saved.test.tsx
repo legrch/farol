@@ -1,7 +1,7 @@
 import { StrictMode, act, useSyncExternalStore } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { WindowController } from "../../../../../src/ui/renderer/controller";
+import { WindowController } from "../../window/controller";
 import {
   bootstrap,
   fixture,

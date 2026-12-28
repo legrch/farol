@@ -1,4 +1,4 @@
-import { immutable } from "../../../../../src/ui/renderer/freeze";
+import { immutable } from "../../kit/freeze";
 import {
   RetiredReplyQuerySchema,
   RetiredReplyResponseSchema,

@@ -11,7 +11,7 @@ import {
 } from "../../../apps/desktop/renderer/history";
 import { browserPresentationAllowed } from "./command-eligibility";
 import type { Destination, PreloadApi, WindowSnapshot } from "./contract";
-import { ownOpenUnsettled } from "./outcome";
+import { ownOpenUnsettled } from "../../../apps/desktop/renderer/window/outcome";
 
 type Bootstrap = z.infer<typeof BootstrapProjectionSchema>;
 type LaunchPage = "activity" | "browser" | "computer" | "home" | "settings";

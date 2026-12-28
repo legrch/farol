@@ -13,9 +13,7 @@ import type {
 } from "../../../src/ui/renderer/contract";
 import { settings } from "../../../tests/renderer/fixture";
 import {
-  admissionRefusal,
   admitConfiguration,
-  bindingUnavailable,
   completesSetupKey,
   configurationIntent,
   connectorSetupRefusal,
@@ -25,13 +23,11 @@ import {
   onSetupSignIn,
   opensNativeSurface,
   outcomeUnknown,
-  payloadConflict,
   readAccountReceipt,
   readConversationAdoption,
   readPreviewReceipt,
   signInCheckToRetain,
   signInReturnTarget,
-  staleAdmissionRefusal,
   staleAutomaticSignInCheck,
   startsSignInAttempt,
   unconfirmedReceipt,
@@ -1489,38 +1485,4 @@ describe("dispatch decisions", () => {
   ])("completesSetupKey(%s) is %s", (key, expected) =>
     expect(completesSetupKey(key)).toBe(expected),
   );
-
-  it("replays an identical payload and conflicts on a different one", () => {
-    expect(payloadConflict("k", "a", "a")).toBeNull();
-    expect(payloadConflict("k", "a", "b")).toEqual({
-      id: "k",
-      state: "refused",
-      code: "INTENTION_PAYLOAD_CONFLICT",
-    });
-  });
-
-  it("reports an unavailable binding as refused", () =>
-    expect(bindingUnavailable("k")).toEqual({
-      id: "k",
-      state: "refused",
-      code: "COMMAND_BINDING_UNAVAILABLE",
-    }));
-
-  it.each([
-    ["admitted and live", false, true, null],
-    ["not admitted", false, false, "CURRENT_STATE_REQUIRED"],
-    ["disposed", true, true, "WINDOW_OBSERVATION_CLOSED"],
-    ["disposed and not admitted", true, false, "WINDOW_OBSERVATION_CLOSED"],
-  ])("admission when %s", (_label, disposed, admitted, code) =>
-    expect(admissionRefusal("k", disposed, admitted)).toEqual(
-      code === null ? null : { id: "k", state: "refused", code },
-    ),
-  );
-
-  it("refuses a command whose state changed before it ran", () =>
-    expect(staleAdmissionRefusal("k")).toEqual({
-      id: "k",
-      state: "refused",
-      code: "CURRENT_STATE_REQUIRED",
-    }));
 });

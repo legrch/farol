@@ -5,8 +5,10 @@ import {
   type UpdatesProjection,
 } from "../../../ipc/release/updates";
 import { updateOutcomeUnresolved } from "../../../../../src/modules/release/contract/installed";
-import type { WindowSnapshot } from "../../../../../src/ui/renderer/contract";
-import type { WindowController } from "../../../../../src/ui/renderer/controller";
+import type {
+  RendererFacade,
+  WindowSnapshot,
+} from "../../../../../src/ui/renderer/contract";
 import {
   automaticUpdateAvailable,
   automaticUpdateEnabled,
@@ -17,7 +19,7 @@ import {
 
 /** Attach once to the existing shell owner, outside React's mount lifecycle. */
 export function attachUpdatesOwner(
-  controller: WindowController,
+  controller: RendererFacade,
   api: UpdatesOwnerAPI,
 ): () => void {
   const publish = () =>

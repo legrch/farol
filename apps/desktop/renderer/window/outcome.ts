@@ -1,28 +1,11 @@
-import type { ProductConfigurationResultSchema } from "../../pkg/product-settings/contract";
-import type { Intent, WindowSnapshot } from "./contract";
+import type { ProductConfigurationResultSchema } from "../../../../src/pkg/product-settings/contract";
+import type {
+  Intent,
+  WindowSnapshot,
+} from "../../../../src/ui/renderer/contract";
 import type { z } from "zod";
 
 type Task = WindowSnapshot["tasks"]["tasks"][number];
-
-/** Only bounded upper-case identifiers may reach the UI as a diagnostic code. */
-export function displayCode(value: string): string {
-  return /^[A-Z][A-Z0-9_]{0,119}$/u.test(value)
-    ? value
-    : "DIAGNOSTIC_CODE_UNAVAILABLE";
-}
-
-/** A dispatcher result with its code made displayable; the state is kept. */
-export function displayable(result: Intent): Intent {
-  return {
-    ...result,
-    code: result.code === null ? null : displayCode(result.code),
-  };
-}
-
-/** An uncertain transport outcome is unknown, never refused or retryable. */
-export function commandOutcomeUnknown(key: string): Intent {
-  return { id: key, state: "unknown", code: "COMMAND_OUTCOME_UNKNOWN" };
-}
 
 /**
  * A rejected task receipt: only an explicit unknown marker stays unknown.

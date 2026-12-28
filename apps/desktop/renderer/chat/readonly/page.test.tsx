@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatReadonly } from "./page";
-import { WindowController } from "../../../../../src/ui/renderer/controller";
+import { WindowController } from "../../window/controller";
 import { projectReadConversation } from "../../../chat/projection";
 import type { ReadConversationProjection } from "../../../bridge/conversation";
 import type { ProductConfigurationEvidence } from "../../../../../src/pkg/product-settings/contract";

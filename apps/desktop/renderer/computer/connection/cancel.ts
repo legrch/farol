@@ -1,4 +1,7 @@
-import type { Intent, WindowSnapshot } from "./contract";
+import type {
+  Intent,
+  WindowSnapshot,
+} from "../../../../../src/ui/renderer/contract";
 
 /*
  * What the window remembers of the starts a Stop overtakes.

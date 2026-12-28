@@ -6,7 +6,7 @@ import {
   type ChatHistoryReply,
   type ChatHistorySend,
 } from "../../../../../src/pkg/ipc/history";
-import { immutable } from "../../../../../src/ui/renderer/freeze";
+import { immutable } from "../../kit/freeze";
 import { ask } from "../../kit/ask";
 import type { ReadSession } from "../../kit/session";
 import { refusals } from "./refusals";

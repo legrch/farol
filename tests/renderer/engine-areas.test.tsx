@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { stopRowCause } from "../../apps/desktop/renderer/actions";
 import { actionFeedback } from "../../apps/desktop/renderer/intents";
-import { WindowController } from "../../src/ui/renderer/controller";
+import { WindowController } from "../../apps/desktop/renderer/window/controller";
 import { Services } from "../../src/ui/renderer/services";
 import { Shell } from "../../apps/desktop/renderer/shell/shell";
 import type { EngineState } from "../../src/pkg/ipc/runtime";
@@ -138,7 +138,7 @@ async function window_(dismissed: boolean) {
     // What else can be left over: a result of an edit still to be recorded,
     // and an update preference nobody confirmed.
     await act(async () => {
-      (c as unknown as { patch(value: object): void }).patch({
+      (c as unknown as { store: { patch(value: object): void } }).store.patch({
         workspaceEditDelivery: "22222222-2222-4222-8222-222222222222",
       });
       f.emit("update", {

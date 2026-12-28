@@ -1,12 +1,15 @@
-import type { ProductConfigurationCommand } from "../../pkg/product-settings/contract";
 import {
   fencesNothing,
   FLOW_STOP_INTENT,
   isStop,
   EARLIER_CLIENT_ENDING,
   unconfirmedStop,
-} from "./command-eligibility";
-import type { Intent, WindowSnapshot } from "./contract";
+} from "../../../../src/ui/renderer/command-eligibility";
+import { displayCode, refused, unknown } from "../kit/intent";
+import type {
+  Intent,
+  WindowSnapshot,
+} from "../../../../src/ui/renderer/contract";
 
 /**
  * Only a digest survives an uncertain result; never retain credentials or
@@ -106,30 +109,6 @@ export function releasesLatch(
 }
 
 /**
- * Remember which fence a retry named, by its own receipt id, so that only that
- * retry can later outgrow the attempt it recovered. Never replaces an identity
- * already recorded for the intention; null when nothing is to be recorded.
- */
-export function recoveryRetryPatch(
-  state: WindowSnapshot,
-  command: ProductConfigurationCommand,
-  intention: string,
-): Partial<WindowSnapshot> | null {
-  if (
-    command.kind === "connector.save-and-connect" &&
-    command.recovery &&
-    state.recoveryRetries?.[intention] === undefined
-  )
-    return {
-      recoveryRetries: {
-        ...state.recoveryRetries,
-        [intention]: command.recovery,
-      },
-    };
-  return null;
-}
-
-/**
  * A confirmed Stop of the owner answers the folder flow's before it, whose own
  * end was not known: nothing of that one is left to say.
  */
@@ -184,4 +163,52 @@ export function deepTestUnconfirmedPatch(
       },
     },
   };
+}
+
+/** A dispatcher result with its code made displayable; the state is kept. */
+export function displayable(result: Intent): Intent {
+  return {
+    ...result,
+    code: result.code === null ? null : displayCode(result.code),
+  };
+}
+
+/** An uncertain transport outcome is unknown, never refused or retryable. */
+export function commandOutcomeUnknown(key: string): Intent {
+  return unknown(key, "COMMAND_OUTCOME_UNKNOWN");
+}
+
+/**
+ * A retained intention answered by a different payload is a conflict, never a
+ * replay. Null means the digests match and the retained promise is the answer.
+ */
+export function payloadConflict(
+  key: string,
+  retainedDigest: string,
+  digest: string,
+): Intent | null {
+  return retainedDigest === digest
+    ? null
+    : refused(key, "INTENTION_PAYLOAD_CONFLICT");
+}
+
+/** The refusal for a command whose digest could not be computed. */
+export function bindingUnavailable(key: string): Intent {
+  return refused(key, "COMMAND_BINDING_UNAVAILABLE");
+}
+
+/** A command arriving after disposal, or outside its admitting state. */
+export function admissionRefusal(
+  key: string,
+  disposed: boolean,
+  admitted: boolean,
+): Intent | null {
+  if (disposed) return refused(key, "WINDOW_OBSERVATION_CLOSED");
+  if (!admitted) return refused(key, "CURRENT_STATE_REQUIRED");
+  return null;
+}
+
+/** The refusal a command receives when its state changed before it ran. */
+export function staleAdmissionRefusal(key: string): Intent {
+  return refused(key, "CURRENT_STATE_REQUIRED");
 }

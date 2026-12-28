@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { initial } from "../../../apps/desktop/renderer/snapshot";
-import type { Intent, WindowSnapshot } from "./contract";
+import { initial } from "../snapshot";
+import type {
+  Intent,
+  WindowSnapshot,
+} from "../../../../src/ui/renderer/contract";
 import {
-  commandOutcomeUnknown,
-  displayable,
-  displayCode,
   followsSelectedTask,
   ownOpenUnsettled,
   presentBrowserEarly,
@@ -21,27 +21,8 @@ const intent = (state: Intent["state"], code: string | null): Intent => ({
   code,
 });
 
-describe("displayCode", () => {
-  it("keeps bounded upper-case identifiers and hides everything else", () => {
-    expect(displayCode("SOME_CODE_1")).toBe("SOME_CODE_1");
-    expect(displayCode("some code")).toBe("DIAGNOSTIC_CODE_UNAVAILABLE");
-    expect(displayCode("A".repeat(121))).toBe("DIAGNOSTIC_CODE_UNAVAILABLE");
-  });
-  it("keeps the state and null code of a result", () => {
-    expect(displayable(intent("applied", null))).toEqual(
-      intent("applied", null),
-    );
-    expect(displayable(intent("refused", "bad code"))).toEqual(
-      intent("refused", "DIAGNOSTIC_CODE_UNAVAILABLE"),
-    );
-  });
-});
-
 describe("outcome classification", () => {
-  it("an uncertain command is unknown, never refused", () => {
-    expect(commandOutcomeUnknown("k")).toEqual(
-      intent("unknown", "COMMAND_OUTCOME_UNKNOWN"),
-    );
+  it("a malformed task receipt is unknown, never refused", () => {
     expect(taskReceiptUnknown("k").state).toBe("unknown");
   });
   it("only explicit unknown task failures stay unknown", () => {

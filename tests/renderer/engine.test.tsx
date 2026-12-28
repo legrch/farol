@@ -2,7 +2,7 @@ import { StrictMode, act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { commandAllowed } from "../../src/ui/renderer/command-eligibility";
-import { WindowController } from "../../src/ui/renderer/controller";
+import { WindowController } from "../../apps/desktop/renderer/window/controller";
 import { restartedLineMs } from "../../apps/desktop/renderer/shell/engine";
 import { Services } from "../../src/ui/renderer/services";
 import { Shell } from "../../apps/desktop/renderer/shell/shell";

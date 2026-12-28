@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { act } from "react";
-import { WindowController } from "../../../../../src/ui/renderer/controller";
+import { WindowController } from "../../window/controller";
 import type {
   ActivityEntry,
   WindowSnapshot,

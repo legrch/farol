@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { WindowController } from "../../src/ui/renderer/controller";
+import { WindowController } from "../../apps/desktop/renderer/window/controller";
 import { ChatHistoryReplySchema } from "../../src/pkg/ipc/history";
 import { bootstrap, fixture, deferred } from "./fixture";
 const context = { profileId: "profile", backendGeneration: "current" };

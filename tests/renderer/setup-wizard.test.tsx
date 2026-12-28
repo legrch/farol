@@ -2,7 +2,7 @@ import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { change, mount, readySettings, buildId } from "./setup-fixture";
 import { bootstrap, deferred, fixture, signInReply } from "./fixture";
-import { WindowController } from "../../src/ui/renderer/controller";
+import { WindowController } from "../../apps/desktop/renderer/window/controller";
 import { setupChecklist } from "../../apps/desktop/renderer/pages/setup/checklist";
 import { setupStepCheck } from "../../apps/desktop/renderer/pages/setup/gate";
 import { computerSetup } from "../../apps/desktop/renderer/computer/connection/ready";

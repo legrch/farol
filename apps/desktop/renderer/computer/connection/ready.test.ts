@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { commandAllowed } from "../../../../../src/ui/renderer/command-eligibility";
 import { computerSetup } from "./ready";
-import { WindowController } from "../../../../../src/ui/renderer/controller";
+import { WindowController } from "../../window/controller";
 import { ProductSettingsSchema } from "../../../../../src/pkg/product-settings/contract";
 import {
   bootstrap,

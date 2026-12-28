@@ -10,7 +10,7 @@ import {
   automaticUpdateEnabled,
   confirmedRestartAllowed,
 } from "../release/update/model";
-import { WindowController } from "../../../../src/ui/renderer/controller";
+import { WindowController } from "../window/controller";
 import {
   bootstrap,
   fixture,

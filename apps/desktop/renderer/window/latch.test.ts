@@ -1,13 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { initial } from "../../../apps/desktop/renderer/snapshot";
-import type { Intent, WindowSnapshot } from "./contract";
+import { initial } from "../snapshot";
+import type {
+  Intent,
+  WindowSnapshot,
+} from "../../../../src/ui/renderer/contract";
 import {
+  admissionRefusal,
+  bindingUnavailable,
+  commandOutcomeUnknown,
+  displayable,
+  payloadConflict,
+  staleAdmissionRefusal,
   deepTestUnconfirmedPatch,
   fingerprint,
   intentPatch,
   ordersSetupCheck,
   pendingPatch,
-  recoveryRetryPatch,
   keepsUnconfirmedCancel,
   releasesLatch,
   settledOriginalPatch,
@@ -141,37 +149,6 @@ describe("pending latch", () => {
   });
 });
 
-describe("recovery retry record", () => {
-  const recovery = { receiptId: "r1" } as never;
-  const command = {
-    kind: "connector.save-and-connect",
-    recovery,
-  } as never;
-  it("records the named fence for a dispatched retry", () => {
-    expect(recoveryRetryPatch(state(), command, "k")).toEqual({
-      recoveryRetries: { k: recovery },
-    });
-  });
-  it("never overwrites an identity already recorded", () => {
-    const base = state({
-      recoveryRetries: { k: { receiptId: "old" } as never },
-    });
-    expect(recoveryRetryPatch(base, command, "k")).toBeNull();
-  });
-  it("records nothing for other commands or without a recovery", () => {
-    expect(
-      recoveryRetryPatch(state(), { kind: "chatgpt.verify" } as never, "k"),
-    ).toBeNull();
-    expect(
-      recoveryRetryPatch(
-        state(),
-        { kind: "connector.save-and-connect" } as never,
-        "k",
-      ),
-    ).toBeNull();
-  });
-});
-
 describe("settledOriginalPatch", () => {
   const acknowledged = {
     submitted: { intention: "orig" },
@@ -217,5 +194,55 @@ describe("deepTestUnconfirmedPatch", () => {
         "1",
       ),
     ).toBeNull();
+  });
+});
+
+describe("dispatch decisions", () => {
+  it("replays an identical payload and conflicts on a different one", () => {
+    expect(payloadConflict("k", "a", "a")).toBeNull();
+    expect(payloadConflict("k", "a", "b")).toEqual({
+      id: "k",
+      state: "refused",
+      code: "INTENTION_PAYLOAD_CONFLICT",
+    });
+  });
+
+  it("reports an unavailable binding as refused", () =>
+    expect(bindingUnavailable("k")).toEqual({
+      id: "k",
+      state: "refused",
+      code: "COMMAND_BINDING_UNAVAILABLE",
+    }));
+
+  it.each([
+    ["admitted and live", false, true, null],
+    ["not admitted", false, false, "CURRENT_STATE_REQUIRED"],
+    ["disposed", true, true, "WINDOW_OBSERVATION_CLOSED"],
+    ["disposed and not admitted", true, false, "WINDOW_OBSERVATION_CLOSED"],
+  ])("admission when %s", (_label, disposed, admitted, code) =>
+    expect(admissionRefusal("k", disposed, admitted)).toEqual(
+      code === null ? null : { id: "k", state: "refused", code },
+    ),
+  );
+
+  it("refuses a command whose state changed before it ran", () =>
+    expect(staleAdmissionRefusal("k")).toEqual({
+      id: "k",
+      state: "refused",
+      code: "CURRENT_STATE_REQUIRED",
+    }));
+  it("keeps the state and null code of a result", () => {
+    expect(displayable(result("applied"))).toEqual(result("applied"));
+    expect(displayable({ ...result("refused"), code: "bad code" })).toEqual({
+      ...result("refused"),
+      code: "DIAGNOSTIC_CODE_UNAVAILABLE",
+    });
+  });
+  it("an uncertain command is unknown, never refused", () => {
+    expect(commandOutcomeUnknown("k")).toEqual({
+      id: "k",
+      state: "unknown",
+      code: "COMMAND_OUTCOME_UNKNOWN",
+    });
   });
 });

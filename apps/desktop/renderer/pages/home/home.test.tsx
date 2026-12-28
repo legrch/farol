@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Services } from "../../../../../src/ui/renderer/services";
 import { Setup } from "../setup/setup";
 import { Shell } from "../../shell/shell";
-import { WindowController } from "../../../../../src/ui/renderer/controller";
+import { WindowController } from "../../window/controller";
 import type {
   ActivityEntry,
   Intent,

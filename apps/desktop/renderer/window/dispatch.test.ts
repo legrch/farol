@@ -1,0 +1,74 @@
+import { expect, it, vi } from "vitest";
+import { deferred } from "../../../../tests/renderer/fixture";
+import type { Intent } from "../../../../src/ui/renderer/contract";
+import { initial } from "../snapshot";
+import { createDispatch } from "./dispatch";
+import { createStore } from "./store";
+
+const answer = (id: string, state: Intent["state"]): Intent => ({
+  id,
+  state,
+  code: null,
+});
+function owner() {
+  const store = createStore(
+    { ...initial, status: "current" },
+    { consequences: [], published: () => {} },
+  );
+  const settled = vi.fn();
+  return { store, settled, dispatch: createDispatch({ ...store, settled }) };
+}
+
+it("latches before anyone is told, and sends an intention once", async () => {
+  const { store, dispatch } = owner();
+  const run = vi.fn(async () => answer("k", "unknown"));
+  let nested: Promise<Intent> | undefined;
+  store.subscribe(() => {
+    nested ??= dispatch.send("k", { a: 1 }, run);
+  });
+  const first = dispatch.send("k", { a: 1 }, run);
+  expect(store.snapshot().intents.k?.state).toBe("pending");
+  expect((await first).state).toBe("unknown");
+  expect(await nested).toBe(await first);
+  expect(await dispatch.send("k", { a: 1 }, run)).toBe(await first);
+  expect((await dispatch.send("k", { a: 2 }, run)).code).toBe(
+    "INTENTION_PAYLOAD_CONFLICT",
+  );
+  expect(run).toHaveBeenCalledTimes(1);
+  dispatch.release("k");
+  await dispatch.send("k", { a: 2 }, run);
+  expect(run).toHaveBeenCalledTimes(2);
+});
+
+it("holds a setup operation under another label too", async () => {
+  const { dispatch } = owner();
+  const run = vi.fn(async () => answer("one", "applied"));
+  const manner = { operationId: "op" };
+  const first = await dispatch.send("one", {}, run, manner);
+  expect(await dispatch.send("two", {}, run, manner)).toBe(first);
+  expect(run).toHaveBeenCalledTimes(1);
+});
+
+it("publishes the result, then follows it, then answers", async () => {
+  const { store, settled, dispatch } = owner();
+  const told: string[] = [];
+  settled.mockImplementation(() =>
+    told.push(`settled:${store.snapshot().intents.k?.state}`),
+  );
+  await dispatch
+    .send("k", {}, async () => answer("k", "applied"))
+    .then(() => told.push("answered"));
+  expect(told).toEqual(["settled:applied", "answered"]);
+});
+
+it("waits for the Stop that was sent over a pending start", async () => {
+  const { dispatch } = owner();
+  const start = "settings:connector.start:";
+  const reply = deferred<Intent>();
+  const stop = deferred<Intent>();
+  const sent = dispatch.send(start, {}, () => reply.promise);
+  dispatch.stopOver([start], stop.promise);
+  reply.resolve(answer(start, "refused"));
+  stop.resolve(answer("stop", "applied"));
+  expect((await sent).cancelled).toBe(true);
+});

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { WindowController } from "../../src/ui/renderer/controller";
+import { WindowController } from "../../apps/desktop/renderer/window/controller";
 import type { ReadConversationView } from "../../src/pkg/product-settings/conversation";
 import { bootstrap, deferred, fixture } from "./fixture";
 

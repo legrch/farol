@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { updateCheckAllowed } from "../../apps/desktop/renderer/release/update/model";
-import { WindowController } from "../../src/ui/renderer/controller";
+import { WindowController } from "../../apps/desktop/renderer/window/controller";
 import { projectUpdates } from "../../apps/desktop/renderer/release/update/owner";
 import {
   confirmedRestartAllowed,

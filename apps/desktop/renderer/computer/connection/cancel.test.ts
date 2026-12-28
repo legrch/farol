@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { initial } from "../../../apps/desktop/renderer/snapshot";
-import { settings } from "../../../tests/renderer/fixture";
-import type { ProductSettings } from "../../pkg/product-settings/contract";
+import { initial } from "../../snapshot";
+import { settings } from "../../../../../tests/renderer/fixture";
+import type { ProductSettings } from "../../../../../src/pkg/product-settings/contract";
 import { overtakenStart, pendingStarts, STOPPED_BY_OWNER } from "./cancel";
-import { commandAllowed } from "./command-eligibility";
-import type { Intent, WindowSnapshot } from "./contract";
+import { commandAllowed } from "../../../../../src/ui/renderer/command-eligibility";
+import type {
+  Intent,
+  WindowSnapshot,
+} from "../../../../../src/ui/renderer/contract";
 
 const start = "settings:connector.start:";
 const repair = "settings:connector.repair:";

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { initial } from "../../../apps/desktop/renderer/snapshot";
-import type { ChatHistoryContext } from "../../pkg/ipc/history";
-import type { WindowSnapshot } from "./contract";
+import { initial } from "../snapshot";
+import type { ChatHistoryContext } from "../../../../src/pkg/ipc/history";
+import type { WindowSnapshot } from "../../../../src/ui/renderer/contract";
 import { readSuperseded, readUnavailable, sameOrBothAbsent } from "./fence";
 
 const context: ChatHistoryContext = {

@@ -718,3 +718,28 @@ describe("navigation and reconcile", () => {
     expect(away.sign.observationEntry()).toBe(true);
   });
 });
+
+describe("a change of the snapshot", () => {
+  it("ends the reads whose document or runtime is lost", () => {
+    const { world, sign } = harness();
+    sign.observe();
+    for (const change of [
+      { status: "stale" },
+      { configuration: null },
+      { buildId: "c".repeat(64) },
+      { destination: browser },
+      { update: { phase: "applying" } },
+    ] as Partial<WindowSnapshot>[])
+      expect(sign.endReads(world.state, change)).toEqual({
+        ...change,
+        signInObservation: null,
+      });
+  });
+  it("leaves a settled sample across navigation", () => {
+    const { world, sign, reply } = harness();
+    sign.observe();
+    reply(0, "authenticated");
+    const change = { back: true };
+    expect(sign.endReads(world.state, change)).toBe(change);
+  });
+});
