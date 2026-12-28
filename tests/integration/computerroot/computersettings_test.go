@@ -636,8 +636,9 @@ func TestSettingsReadsRefuseWithTheReadsOwnCode(t *testing.T) {
 }
 
 // P10d pin. A read refreshes the approval before it takes the authority. It
-// refreshes neither without a native workspace nor on a dead context, and a
-// refusal that claimed nothing is a refused outcome.
+// refreshes neither without a native workspace nor for a caller that left before
+// it began, whose outcome nobody hears. A refusal that claimed nothing is a refused
+// outcome.
 func TestSettingsReadsRefreshThenTakeTheAuthority(t *testing.T) {
 	// One read refreshes, then captures twice around its native call.
 	_, store, call := settingsReadCall(t, &settingsScriptedNative{})
@@ -652,7 +653,7 @@ func TestSettingsReadsRefreshThenTakeTheAuthority(t *testing.T) {
 	dead, cancel := context.WithCancel(context.Background())
 	cancel()
 	_, store, call = settingsReadCall(t, &settingsScriptedNative{})
-	if out, err := call(dead); !settingsRefused(out, err) || store.reads != 0 {
+	if out, err := call(dead); out != nil || !errors.Is(err, context.Canceled) || store.reads != 0 {
 		t.Fatal("dead context", out, err, store.reads)
 	}
 	// A refused refresh ends the read before the authority.

@@ -2,9 +2,11 @@ package computerroot_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -20,7 +22,6 @@ import (
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
-	mutationct "github.com/legrch/farol/apps/engine/modules/computer/contracts/mutation"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	selftestdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/selftest"
@@ -75,12 +76,24 @@ func (s *SettingsMutationIngress) owned() *settingsdesktop.Owner {
 	return s.Owner
 }
 
-func (s *SettingsMutationIngress) edit(ctx context.Context, operation string, in wire.ComputerSettingsEditRequest) (*wire.ComputerSettingsMutationResponse, error) {
-	return s.owned().Edit(ctx, operation, in)
+// edit makes one edit through the owner itself, in the values of a delivery.
+func (s *SettingsMutationIngress) edit(ctx context.Context, operation string, in wire.ComputerSettingsEditRequest) (*delivery.Outcome, error) {
+	edits := make([]delivery.TextEdit, len(in.Edits))
+	for i, v := range in.Edits {
+		edits[i] = delivery.TextEdit{OldText: v.OldText, NewText: v.NewText}
+	}
+	return s.owned().Edits().Execute(ctx, delivery.Selection{OperationID: operation}, delivery.EditInput{WorkspaceID: in.WorkspaceId, Authority: connectordesktop.PublicationFromWire(in.Publication),
+		Operation: delivery.Edit{RelativePath: in.RelativePath, ExpectedSHA256: in.ExpectedSHA256, Edits: edits}})
 }
 
-func (s *SettingsMutationIngress) observe(ctx context.Context, in wire.ComputerSettingsMutationRead) (*wire.ComputerSettingsMutationResponse, error) {
-	return s.owned().Observe(ctx, in)
+// settingsReading names one original edit as its delivery reads it.
+type settingsReading struct {
+	delivery.Selection
+	delivery.Observation
+}
+
+func (s *SettingsMutationIngress) observe(ctx context.Context, in settingsReading) (*delivery.Outcome, error) {
+	return s.owned().Edits().Observe(ctx, in.Selection, in.Observation)
 }
 
 func (s *SettingsMutationIngress) freezeForRetirement() error { return s.owned().Retire() }
@@ -109,8 +122,9 @@ func settingsEditFixture(t *testing.T) (*SettingsMutationIngress, *settingsStore
 	return joined, store, journal, native, wire.ComputerSettingsEditRequest{Publication: list.Publication, WorkspaceId: "work", RelativePath: "note.md", ExpectedSHA256: strings.Repeat("b", 64), Edits: []wire.ComputerTextEdit{{OldText: "old", NewText: "new"}}}
 }
 
-func settingsRead(operation string, in wire.ComputerSettingsEditRequest) wire.ComputerSettingsMutationRead {
-	return wire.ComputerSettingsMutationRead{OperationId: operation, WorkspaceId: in.WorkspaceId, RelativePath: in.RelativePath, ComputerGeneration: in.Publication.Generation}
+func settingsRead(operation string, in wire.ComputerSettingsEditRequest) settingsReading {
+	generation, _ := strconv.ParseUint(in.Publication.Generation, 10, 64)
+	return settingsReading{delivery.Selection{OperationID: operation, ComputerGeneration: generation}, delivery.Observation{WorkspaceID: in.WorkspaceId, RelativePath: in.RelativePath}}
 }
 
 func TestSettingsMutationExactOwnerOneAttemptAndReadOnlyRejoin(t *testing.T) {
@@ -145,7 +159,7 @@ func TestSettingsMutationExactOwnerOneAttemptAndReadOnlyRejoin(t *testing.T) {
 		if err != nil || out.Phase != "completed" || out.Receipt.AfterSHA256 == "" {
 			t.Fatalf("rejoin %#v %v", out, err)
 		}
-		for _, change := range []func(*wire.ComputerSettingsMutationRead){func(r *wire.ComputerSettingsMutationRead) { r.RelativePath = "other" }, func(r *wire.ComputerSettingsMutationRead) { r.WorkspaceId = "other" }, func(r *wire.ComputerSettingsMutationRead) { r.ComputerGeneration = "4" }} {
+		for _, change := range []func(*settingsReading){func(r *settingsReading) { r.RelativePath = "other" }, func(r *settingsReading) { r.WorkspaceID = "other" }, func(r *settingsReading) { r.ComputerGeneration = 4 }} {
 			r := settingsRead("operation", in)
 			change(&r)
 			if _, err = reader.observe(context.Background(), r); err == nil {
@@ -387,7 +401,7 @@ func TestSettingsMutationPureRefusalDoesNotBlockRetirement(t *testing.T) {
 	if envelope.ValidateValue("ComputerSettingsEditRequest", in) != nil {
 		t.Fatal("fixture must cross closed wire validation")
 	}
-	var classified *mutationct.Failure
+	var classified *authority.Failure
 	if _, err := s.edit(context.Background(), "invalid-edit", in); !errors.As(err, &classified) || classified.Code != "COMPUTER_INVALID_REQUEST" {
 		t.Fatal("missing classified pure refusal", err)
 	}
@@ -561,7 +575,7 @@ func TestSettingsMutationLedgerCeilingRefusesBeforeClaim(t *testing.T) {
 	}
 	claims, admits, saves, calls := operationClaims(s.computer), journal.admits, journal.saves, native.calls
 	out, err := s.edit(context.Background(), "over-ceiling", in)
-	var classified *mutationct.Failure
+	var classified *authority.Failure
 	if out != nil || err == nil || err.Error() != "settings_mutation_attempt_consumed" || errors.As(err, &classified) {
 		t.Fatal("full ledger did not return the Settings ceiling refusal", out, err)
 	}
@@ -672,7 +686,7 @@ func TestSettingsMutationEarlyRefusalPrecedesRenewal(t *testing.T) {
 // records or claims.
 func TestSettingsMutationBoundsKeepTheirSideOfRenewal(t *testing.T) {
 	large := wire.ComputerTextEdit{OldText: "old", NewText: strings.Repeat("n", 200*1024)}
-	many := make([]wire.ComputerTextEdit, 257)
+	many := make([]wire.ComputerTextEdit, 129)
 	for i := range many {
 		many[i] = wire.ComputerTextEdit{OldText: "old", NewText: "new"}
 	}
@@ -695,7 +709,7 @@ func TestSettingsMutationBoundsKeepTheirSideOfRenewal(t *testing.T) {
 			claims := s.computer.claims().Len()
 			test.change(&in)
 			out, err := s.edit(context.Background(), "bounded", in)
-			var failure *mutationct.Failure
+			var failure *authority.Failure
 			if out != nil || !errors.As(err, &failure) || failure.Code != "COMPUTER_INVALID_REQUEST" {
 				t.Fatal("bound not classified", out, err)
 			}
@@ -703,6 +717,34 @@ func TestSettingsMutationBoundsKeepTheirSideOfRenewal(t *testing.T) {
 				t.Fatal("bound judged on the wrong side", reads)
 			}
 		})
+	}
+}
+
+// The size of an edit is counted without its JSON, and exactly as the JSON of
+// the desktop's request would be: for any text, the last size that fits is
+// admitted and one byte more is refused.
+func TestSettingsMutationCountsTheBytesOfTheWireRequest(t *testing.T) {
+	const most = 512 * 1024
+	for name, text := range map[string]string{"plain": "n", "markup": "<a href=\"x\">&\\</a>", "control": "\t\r\n\x01\u2028\u2029", "wide": "яяя日本🙂"} {
+		for _, over := range []int{0, 1} {
+			s, _, _, _, in := settingsEditFixture(t)
+			in.RelativePath, in.Edits = text+".md", []wire.ComputerTextEdit{{OldText: "old", NewText: text}, {OldText: text, NewText: strings.Repeat("p", 256*1024)}, {OldText: "old", NewText: ""}}
+			if name == "control" || name == "markup" {
+				in.RelativePath = "<я>.md"
+			}
+			raw, err := json.Marshal(in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			in.Edits[2].NewText = strings.Repeat("p", most-len(raw)+over)
+			if raw, _ = json.Marshal(in); len(raw) != most+over || envelope.ValidateValue("ComputerSettingsEditRequest", in) != nil {
+				t.Fatal("fixture", name, len(raw))
+			}
+			_, err = s.edit(context.Background(), "sized", in)
+			if _, admitted := ledgerRecord(s, "sized"); admitted != (over == 0) {
+				t.Errorf("%s of %d bytes: admitted %v, %v", name, len(raw), admitted, err)
+			}
+		}
 	}
 }
 

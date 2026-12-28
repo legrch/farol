@@ -1,0 +1,45 @@
+syntax = "proto3";
+
+package farol.computer.v1;
+
+import "computer/v1/settings.proto";
+import "method/v1/name.proto";
+
+option go_package = "github.com/legrch/farol/gen/computer/v1;computerv1";
+
+// The owner's look into an approved folder, under the publication in force. It
+// admits no Chat and no Task, and changes nothing but the time of the approval.
+//
+// api/desktop/v1/schema.json decides which bodies are admitted. A message has the
+// name of its shape there without the word Computer, and the same JSON fields.
+service BrowseService {
+  // Names what one folder holds; it may wait for the disk.
+  rpc ListSettings(SettingsListRequest) returns (SettingsListResponse) {
+    option (farol.method.v1.outer_name) = "computer.settings.list";
+  }
+}
+
+message SettingsListRequest {
+  // The publication the caller holds: any other in force refuses the call.
+  AuthorityPublication publication = 1;
+  string workspace_id = 2;
+  string relative_path = 3;
+}
+
+message SettingsListResponse {
+  AuthorityPublication publication = 1;
+  string workspace_id = 2;
+  string relative_path = 3;
+  SettingsRoot root = 4;
+  // The names as one raw JSON array, a folder's with a slash behind it.
+  bytes entries = 5;
+  // The folder holds more than was read.
+  bool truncated = 6;
+}
+
+// The approved folder as it was found on the disk.
+message SettingsRoot {
+  string path = 1;
+  string device = 2;
+  string inode = 3;
+}

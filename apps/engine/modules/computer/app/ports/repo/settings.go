@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 // SettingsLedger is the operation ledger as one Settings edit and its
@@ -46,16 +47,8 @@ type SettingsObservation struct {
 	Generation                   uint64
 }
 
-// SettingsAnswer is the owner's answer to one edit or observation: the facts
-// that decide whether it settles the record, and the disclosed response,
-// which stays opaque here.
-type SettingsAnswer struct {
-	Phase, Publication string
-	Response           any
-}
-
 // SettingsObserver reads the outcome of one original edit. It never repeats
 // the effect.
 type SettingsObserver interface {
-	Observe(context.Context, SettingsObservation) (*SettingsAnswer, error)
+	Observe(context.Context, SettingsObservation) (*mutation.Outcome, error)
 }

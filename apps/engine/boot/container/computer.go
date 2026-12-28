@@ -3,7 +3,6 @@ package container
 import (
 	"cmp"
 	"context"
-	"maps"
 	"sync"
 	"time"
 
@@ -306,18 +305,15 @@ func ComputerIntents(held rootinfra.Root, root *publication.Service) (*intentsvc
 
 // Methods registers everything once before Server.New copies the registry.
 func (s *ComputerIngress) Methods() map[string]envelope.Method {
-	return ComputerMethods(s.held, s.root, s.route, s.typed)
+	return ComputerMethods(s.held, s.route, s.typed)
 }
 
-// ComputerMethods is the closed Settings-read surface of a root and the calls of
-// its admitted route. An approval is published and withdrawn in process only, by
-// the settings' writer. The holder selects only a route minted by this root's
-// known publication+actual admission; body IDs and the presence of a registered
-// read capability create no authority.
-func ComputerMethods(held rootinfra.Root, root *publication.Service, route *connectordesktop.Holder, typed connectordesktop.Typed) map[string]envelope.Method {
-	methods := SettingsReads(held, root).Methods()
-	maps.Copy(methods, connectordesktop.Selected(peerOf(held), typed, route.Selected))
-	return methods
+// ComputerMethods is the calls of the admitted route of a root. An approval is
+// published and withdrawn in process only, by the settings' writer. The holder
+// selects only a route minted by this root's known publication+actual admission;
+// body IDs and the presence of a registered read capability create no authority.
+func ComputerMethods(held rootinfra.Root, route *connectordesktop.Holder, typed connectordesktop.Typed) map[string]envelope.Method {
+	return connectordesktop.Selected(peerOf(held), typed, route.Selected)
 }
 
 // peerOf is the desktop peer a root serves.

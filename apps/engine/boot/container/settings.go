@@ -12,6 +12,7 @@ import (
 
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	browsesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
 	custodysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
@@ -20,13 +21,13 @@ import (
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/command/launch"
-	browsect "github.com/legrch/farol/apps/engine/modules/computer/contracts/browse"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	folderdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/folder"
 	hostdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/host"
 	policydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/policy"
 	selftestdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/selftest"
 	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
 	computerlease "github.com/legrch/farol/apps/engine/modules/computer/infra/lease"
@@ -208,7 +209,7 @@ func SettingsMutations(held rootinfra.Root, root *publication.Service, operation
 // SettingsSource is the Settings authority over the parts a root holds now.
 func SettingsSource(held rootinfra.Root, root *publication.Service) settingsdesktop.Source {
 	_, approvals := held.Store().(accessrepo.OwnerApprovals)
-	return settingsdesktop.Source{Root: root, Approvals: approvals, Native: held.Native(), Clock: held.Clock}
+	return settingsdesktop.Source{Root: root, Approvals: approvals, Native: held.Native()}
 }
 
 func settingsAuthority(held rootinfra.Root, root *publication.Service) func(context.Context, wire.ComputerAuthorityPublication) (*publication.Lease, error) {
@@ -217,12 +218,13 @@ func settingsAuthority(held rootinfra.Root, root *publication.Service) func(cont
 	}
 }
 
-// SettingsReads is the desktop route of the owner Settings listing.
-func SettingsReads(held rootinfra.Root, root *publication.Service) settingsdesktop.Browse {
-	return settingsdesktop.Browse{Ready: held.Native() != nil, Refresh: renewal(root),
-		Select: func(ctx context.Context, requested wire.ComputerAuthorityPublication) (*browsect.Contract, error) {
-			return SettingsSource(held, root).Contract(ctx, requested)
-		}}
+// SettingsReads is the owner Settings listing over the parts a root holds when a
+// call reads them.
+func SettingsReads(held rootinfra.Root, root *publication.Service) *browsesvc.Settings {
+	return browsesvc.NewSettings(browsesvc.SettingsDependencies{Native: held.Native, Renew: renewal(root), Clock: held.Clock,
+		Lease: func(ctx context.Context, requested connector.Publication) (computercapability.CurrentOwnerApproval, error) {
+			return SettingsSource(held, root).Approval(ctx, requested)
+		}})
 }
 
 // startSettings is the Settings step of the start: the mutation journal, the
@@ -348,6 +350,7 @@ func (r *nativeRuntime) typed() (map[string]envelope.Method, error) {
 		bind.HandoffOwner(r.handoff.Owner()),
 		bind.Launch(r.launch.lifetime, r.launch.fence, r.launch.kept),
 		bind.Check(r.ingress.checkOwner),
+		bind.Browse(SettingsReads(r.ingress.held, r.ingress.root)),
 		bind.Host(r.desktopFacts),
 		bind.Settings(r.settings, claim),
 		// A launch without a settings document has no owner of the key either.

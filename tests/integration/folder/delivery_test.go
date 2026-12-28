@@ -119,7 +119,7 @@ func TestTheComposedEditIsDeliveredOverTheRealOwners(t *testing.T) {
 	must(t, err)
 	t.Cleanup(func() { _ = records.Close() })
 	native, writer := filesystem.New(house), filesystem.NewMutable(house)
-	source := settingsdesktop.Source{Root: root, Approvals: true, Native: native, Clock: func() port.Clock { return accessrepo.Clock{} }}
+	source := settingsdesktop.Source{Root: root, Approvals: true, Native: native}
 	mutations, err := settingsdesktop.NewOwner(settingsdesktop.OwnerDependencies{Root: &struct{ int }{}, Identity: identity,
 		Renew: func(ctx context.Context) error {
 			_, err := root.Refresh(ctx, publicationsvc.RefreshCommand{Attached: true})

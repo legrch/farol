@@ -6,6 +6,7 @@ import (
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
+	browsesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
 	connectionapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
 	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 	custodyapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
@@ -20,6 +21,7 @@ import (
 	tunnelapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	authorityrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/authority"
+	browserpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/browse"
 	checkrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/check"
 	connectionrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/connection"
 	custodyrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/custody"
@@ -167,6 +169,18 @@ func Check(owner *connectorsvc.ConnectionCheckOwner) invocation.Group {
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{checkrpc.Methods(opened)}
+		},
+	}
+}
+
+// Browse is the owner's look into an approved folder. Every launch has it, and a
+// root without a publication refuses each call.
+func Browse(folders *browsesvc.Settings) invocation.Group {
+	return invocation.Group{
+		Register:   func(server *connect.Server) { browserpc.New(folders).Register(server) },
+		Procedures: []string{computerv1connect.BrowseServiceListSettingsProcedure},
+		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
+			return []map[string]envelope.Method{browserpc.Methods(opened)}
 		},
 	}
 }

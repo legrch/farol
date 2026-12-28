@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -18,6 +19,7 @@ import (
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
+	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
@@ -107,9 +109,6 @@ func TestOwnerNeedsAnIdentifiedRootAndCompleteWriteOwners(t *testing.T) {
 // one, which refuses, and retirement has nothing to do.
 func TestAbsentOwnerHasNoSurface(t *testing.T) {
 	var absent *Owner
-	if m := absent.Mutation(); m.Ledger != nil || m.Repository != nil || m.Authority != nil {
-		t.Fatal("an absent owner has an adapter", m)
-	}
 	if !reflect.DeepEqual(absent.Scratch(), Scratch{}) {
 		t.Fatal("an absent owner has scratch effects")
 	}
@@ -120,10 +119,11 @@ func TestAbsentOwnerHasNoSurface(t *testing.T) {
 	if err := absent.Retire(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := absent.Edit(context.Background(), "op", wire.ComputerSettingsEditRequest{}); refusedCode(err) != invalidEdit {
+	const invalid = "COMPUTER_INVALID_REQUEST (contract)"
+	if _, err := absent.Edits().Execute(context.Background(), delivery.Selection{}, delivery.EditInput{}); err == nil || err.Error() != invalid {
 		t.Fatal("edit", err)
 	}
-	if _, err := absent.Observe(context.Background(), wire.ComputerSettingsMutationRead{}); refusedCode(err) != invalidEdit {
+	if _, err := absent.Edits().Observe(context.Background(), delivery.Selection{}, delivery.Observation{}); err == nil || err.Error() != invalid {
 		t.Fatal("observe", err)
 	}
 	if out, err := absent.Delivery(&exchangeStore{}); out != nil || !errors.Is(err, delivery.ErrInvalid) {
@@ -162,7 +162,7 @@ func TestOwnerReadsItsRootWhenCalled(t *testing.T) {
 	}
 	name, clock = "later", ownerClock{time.Unix(2, 0)}
 	m, scratch := owner.Mutation(), owner.Scratch()
-	if m.OwnerID != "later" || m.ProfileID != "profile" || m.ComputerID != "computer" || m.Clock != clock || m.Fallback != d.Fallback || m.Ledger == nil {
+	if m.OwnerID != "later" || m.ProfileID != "profile" || m.ComputerID != "computer" || m.Clock != clock || m.Fallback != d.Fallback {
 		t.Fatal("adapter", m)
 	}
 	if scratch.Service != owner.SelfTest || scratch.Identity.OwnerID != "later" || scratch.Identity.ProfileID != "profile" ||
@@ -173,6 +173,10 @@ func TestOwnerReadsItsRootWhenCalled(t *testing.T) {
 	want := connector.Publication{Fence: "1", StoreRevision: "2", SettingsRevision: "3", Generation: "4", ApprovalDigest: "5", PublishOperationID: "6"}
 	if _, err := scratch.Authority(context.Background(), want); err != nil || requested != publicationToWire(want) {
 		t.Fatal("authority", requested, err)
+	}
+	requested = wire.ComputerAuthorityPublication{}
+	if _, err := m.Authority(context.Background(), want); err != nil || requested != publicationToWire(want) {
+		t.Fatal("authority of an edit", requested, err)
 	}
 }
 
@@ -191,6 +195,28 @@ func TestOwnerWithoutItsRootHasNoAuthority(t *testing.T) {
 }
 
 type exchangeStore struct{ delivery.Store }
+
+// The edits read the write owners at each call: an owner that lost its digester
+// after they were composed refuses before it renews, admits or claims anything.
+func TestComposedEditsRefuseWithoutTheDigester(t *testing.T) {
+	d := ownerDependencies(t)
+	renewed, claimed := 0, 0
+	d.Renew = func(context.Context) error { renewed++; return nil }
+	d.Claim = func(string) error { claimed++; return nil }
+	owner, err := NewOwner(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	edits := owner.Edits()
+	edit := capability.EditInput{Authority: connector.Publication{Fence: "1", StoreRevision: "1", SettingsRevision: "1", Generation: "1",
+		ApprovalDigest: strings.Repeat("a", 64), PublishOperationID: "publish"}, WorkspaceID: "work",
+		Operation: state.Edit{RelativePath: "note.md", ExpectedSHA256: strings.Repeat("b", 64), Edits: []state.TextEdit{{OldText: "a", NewText: "b"}}}}
+	owner.Writes.Digester = nil
+	out, err := edits.Execute(context.Background(), capability.EditSelection{OperationID: "op"}, edit)
+	if out != nil || err == nil || err.Error() != "COMPUTER_INVALID_REQUEST (contract)" || renewed != 0 || claimed != 0 {
+		t.Fatal(out, err, renewed, claimed)
+	}
+}
 
 func TestOwnerStepsOfRetirementAndClose(t *testing.T) {
 	owner := composedOwner(t)

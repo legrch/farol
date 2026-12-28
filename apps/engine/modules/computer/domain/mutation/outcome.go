@@ -1,0 +1,61 @@
+package mutation
+
+import "strings"
+
+// Outcome is what the owner's engine answers about one edit, without the
+// identity of the directory it was made in.
+type Outcome struct {
+	OperationID, WorkspaceID string
+	ComputerGeneration       uint64
+	Phase, Publication       string
+	Receipt                  *EffectReceipt
+	Failure                  *OutcomeFailure
+}
+
+// EffectReceipt is the effect of a completed edit.
+type EffectReceipt struct {
+	Operation, RelativePath string
+	Bytes                   uint64
+	Replacements            uint32
+	BeforeSHA256            *string
+	AfterSHA256             string
+}
+
+// OutcomeFailure is why an edit failed or its outcome is unknown.
+type OutcomeFailure struct{ Code, Source string }
+
+// Asked is the exact original edit an outcome is asked for.
+type Asked struct {
+	OperationID, WorkspaceID, RelativePath string
+	ComputerGeneration                     uint64
+}
+
+// Answers reports that o is the exact outcome asked for: the same operation,
+// workspace, generation and path, and a receipt or failure that matches its
+// phase. A prepared edit has no outcome, and an unknown one is never a failure.
+func (o *Outcome) Answers(asked Asked) bool {
+	if o == nil || o.OperationID != asked.OperationID || o.WorkspaceID != asked.WorkspaceID || o.ComputerGeneration != asked.ComputerGeneration ||
+		o.Publication != "durable" && o.Publication != "memory_only" {
+		return false
+	}
+	switch Phase(o.Phase) {
+	case Completed:
+		v := o.Receipt
+		return v != nil && o.Failure == nil && v.Operation == string(EditKind) && v.RelativePath == asked.RelativePath && v.Bytes <= MaxBytes &&
+			v.Replacements >= 1 && v.Replacements <= MaxEdits && v.BeforeSHA256 != nil && SHA256(*v.BeforeSHA256) && SHA256(v.AfterSHA256)
+	case Failed, OutcomeUnknown:
+		v := o.Failure
+		return v != nil && o.Receipt == nil && word(v.Code) && word(v.Source) &&
+			(Phase(o.Phase) == OutcomeUnknown) == (v.Code == "WORKSPACE_MUTATION_OUTCOME_UNKNOWN")
+	}
+	return false
+}
+
+// Settled reports a durable terminal, the only outcome that lets a record
+// retire.
+func (o *Outcome) Settled() bool {
+	return o != nil && o.Publication == "durable" && (Phase(o.Phase) == Completed || Phase(o.Phase) == Failed)
+}
+
+// word reports one line of at most 256 bytes.
+func word(v string) bool { return v != "" && len(v) <= 256 && !strings.ContainsAny(v, "\x00\r\n") }

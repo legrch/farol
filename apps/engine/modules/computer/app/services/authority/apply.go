@@ -139,7 +139,7 @@ func right(access string) string { return cmp.Or(access, string(authority.ReadAc
 func verifies(command *document.Object, asked capability.AuthorityVerification) bool {
 	_, confirms := command.Member("confirms")
 	_, narrowed := command.Member("expectedRevision")
-	if confirms || narrowed != (asked.Revision != nil) {
+	if confirms || asked.Confirms != nil || narrowed != (asked.Revision != nil) {
 		return false
 	}
 	if narrowed && (*asked.Revision == 0 || command.Count("expectedRevision") != *asked.Revision) {

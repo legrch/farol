@@ -2,6 +2,7 @@ package settings
 
 import (
 	"context"
+	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -18,6 +19,9 @@ func presented(ctx context.Context, s *Service) *document.Object {
 	}
 	return shown.Document
 }
+
+// stamp is a moment as the saved settings spell it.
+func stamp(at time.Time) string { return at.UTC().Format("2006-01-02T15:04:05.000Z") }
 
 var recorded = map[Status]capability.RecordStatus{
 	Done: capability.RecordDone, Refused: capability.RecordRefused, Unknown: capability.RecordUnknown,

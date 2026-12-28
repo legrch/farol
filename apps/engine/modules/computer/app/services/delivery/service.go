@@ -484,17 +484,12 @@ func validIdentity(i Identity) bool {
 	return uuidV4(i.ProfileID) && state.Identifier(i.OwnerID, 80) && uuidV4(i.ComputerID) && i.Generation > 0 && i.Generation <= state.MaxSafeInteger
 }
 
-// Validate text/path/hash policy through the existing domain, with explicit
-// DTO mapping. UUID validation preserves the current Settings storage contract.
+// Validate text/path/hash policy through the existing domain. UUID validation preserves the current Settings storage contract.
 func validateRequest(r EditInput) error {
 	if !uuidV4(r.WorkspaceID) {
 		return ErrInvalid
 	}
-	edits := make([]state.TextEdit, len(r.Operation.Edits))
-	for i, edit := range r.Operation.Edits {
-		edits[i] = state.TextEdit{OldText: edit.OldText, NewText: edit.NewText}
-	}
-	return state.ValidateInput(state.Edit{RelativePath: r.Operation.RelativePath, Edits: edits, ExpectedSHA256: r.Operation.ExpectedSHA256})
+	return state.ValidateInput(r.Operation)
 }
 
 func uuidV4(id string) bool {

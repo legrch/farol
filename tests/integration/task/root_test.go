@@ -108,7 +108,7 @@ func (s *ComputerIngress) freezeForRetirement(ctx context.Context) error {
 }
 
 func (s *ComputerIngress) Methods() map[string]envelope.Method {
-	return container.ComputerMethods(s.shared(), s.root, s.route, s.typed)
+	return container.ComputerMethods(s.shared(), s.route, s.typed)
 }
 
 func (s *ComputerIngress) publisher() settingsdesktop.Publisher {

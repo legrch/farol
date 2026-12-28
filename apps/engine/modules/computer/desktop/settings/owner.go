@@ -12,6 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	storeport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/delivery"
+	editsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/edit"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
@@ -112,28 +113,28 @@ func (o *Owner) ready() bool {
 	return o.Writes.Repository != nil && o.Writes.Native != nil && o.Writes.Digester != nil
 }
 
-// Mutation is the Settings edit adapter over this owner as it is now. A nil
-// owner has the zero adapter, which refuses.
-func (o *Owner) Mutation() (m Mutation) {
-	if o == nil {
-		return m
-	}
+// Mutation is the engine of the edits over this owner as it is now.
+func (o *Owner) Mutation() Mutation {
 	id := o.Identity()
-	return Mutation{Ledger: o.Records,
-		OwnerID: id.OwnerID, ProfileID: id.ProfileID, ComputerID: id.ComputerID,
-		Renew: o.Renew, Authority: o.Authority,
+	return Mutation{OwnerID: id.OwnerID, ProfileID: id.ProfileID, ComputerID: id.ComputerID, Authority: o.approval,
 		Repository: o.Writes.Repository, Native: o.Writes.Native, Digester: o.Writes.Digester,
 		Clock: o.Clock(), Fallback: o.Fallback}
 }
 
-// Edit makes the one attempt of operation through the adapter.
-func (o *Owner) Edit(ctx context.Context, operation string, in wire.ComputerSettingsEditRequest) (*wire.ComputerSettingsMutationResponse, error) {
-	return o.Mutation().Edit(ctx, operation, in)
+// Edits is the owner of the edits over this owner's ledger, approval and engine.
+// A nil owner has one that refuses.
+func (o *Owner) Edits() *editsvc.Edits {
+	if o == nil {
+		return editsvc.New(editsvc.Dependencies{})
+	}
+	return editsvc.New(editsvc.Dependencies{Ledger: o.Records, Renew: o.Renew, Valid: envelope.ValidID,
+		Sizes:  func() client.MutationDigester { return o.Writes.Digester },
+		Engine: func() capability.SettingsEngine { return o.Mutation() }})
 }
 
-// Observe reads the outcome of the exact original edit through the adapter.
-func (o *Owner) Observe(ctx context.Context, in wire.ComputerSettingsMutationRead) (*wire.ComputerSettingsMutationResponse, error) {
-	return o.Mutation().Observe(ctx, in)
+// approval is the authority of one publication.
+func (o *Owner) approval(ctx context.Context, publication connector.Publication) (capability.CurrentOwnerApproval, error) {
+	return o.Authority(ctx, publicationToWire(publication))
 }
 
 // Scratch is what the self-test's scratch effects read of one owner, field for
@@ -161,10 +162,7 @@ func (o *Owner) Scratch() (s Scratch) {
 	}
 	id := o.Identity()
 	s.Identity = selftestsvc.Owner{OwnerID: id.OwnerID, ProfileID: id.ProfileID, ComputerID: id.ComputerID}
-	s.Renew, s.Clock = o.Renew, o.Clock()
-	s.Authority = func(ctx context.Context, publication connector.Publication) (capability.CurrentOwnerApproval, error) {
-		return o.Authority(ctx, publicationToWire(publication))
-	}
+	s.Renew, s.Clock, s.Authority = o.Renew, o.Clock(), o.approval
 	return s
 }
 
@@ -227,7 +225,7 @@ func (o *Owner) Delivery(store delivery.Store) (*delivery.Delivery, error) {
 	return delivery.NewDelivery(delivery.DeliveryDependencies{
 		Identity: delivery.Identity{ProfileID: id.ProfileID, OwnerID: id.OwnerID, ComputerID: id.ComputerID},
 		Gate:     new(sync.Mutex), ServiceGate: new(sync.Mutex),
-		Store: store, Outcomes: Outcomes{Edit: o.Edit, Read: o.Observe}, Clock: cmp.Or(o.Clock(), o.Fallback), NewID: envelope.NewID})
+		Store: store, Outcomes: o.Edits(), Clock: cmp.Or(o.Clock(), o.Fallback), NewID: envelope.NewID})
 }
 
 // Approval narrows the root's authority lease to the approval the ledger reads.

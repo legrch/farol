@@ -6,11 +6,9 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
-	browsesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
 	publicationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
-	browsect "github.com/legrch/farol/apps/engine/modules/computer/contracts/browse"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -130,29 +128,37 @@ type Source struct {
 	// Approvals reports that the held Store has the protected owner read.
 	Approvals bool
 	Native    store.Workspace
-	Clock     func() port.Clock
 }
 
 // Authority takes the Settings lease of the requested publication. It needs a
 // native workspace and a Store with the owner approval read.
 func (s Source) Authority(ctx context.Context, requested wire.ComputerAuthorityPublication) (*publicationsvc.Lease, error) {
+	return s.lease(ctx, publicationFromWire(requested))
+}
+
+// Approval is Authority for an owner in process, which names the publication in
+// its own values.
+func (s Source) Approval(ctx context.Context, requested connector.Publication) (capability.CurrentOwnerApproval, error) {
+	return s.lease(ctx, requested)
+}
+
+func (s Source) lease(ctx context.Context, requested connector.Publication) (*publicationsvc.Lease, error) {
 	if !s.Approvals || s.Native == nil {
 		return nil, workspacect.StoreUnavailable()
 	}
-	out, err := s.Root.Lease(ctx, publicationsvc.LeaseQuery{Publication: publicationFromWire(requested)})
+	out, err := s.Root.Lease(ctx, publicationsvc.LeaseQuery{Publication: requested})
 	if err != nil {
 		return nil, err
 	}
 	return out.Lease, nil
 }
 
-// Contract is the browsing contract under the requested publication.
-func (s Source) Contract(ctx context.Context, requested wire.ComputerAuthorityPublication) (*browsect.Contract, error) {
-	current, err := s.Authority(ctx, requested)
-	if err != nil {
-		return nil, err
-	}
-	return browsect.New(browsesvc.New(current, s.Native, s.Clock())), nil
+func publicationFromWire(p wire.ComputerAuthorityPublication) connector.Publication {
+	return connector.Publication{Fence: p.Fence, StoreRevision: p.StoreRevision, SettingsRevision: p.SettingsRevision, Generation: p.Generation, ApprovalDigest: p.ApprovalDigest, PublishOperationID: p.PublishOperationId}
+}
+
+func publicationToWire(p connector.Publication) wire.ComputerAuthorityPublication {
+	return wire.ComputerAuthorityPublication{Fence: p.Fence, StoreRevision: p.StoreRevision, SettingsRevision: p.SettingsRevision, Generation: p.Generation, ApprovalDigest: p.ApprovalDigest, PublishOperationId: p.PublishOperationID}
 }
 
 // Composable refuses a root composition without an identified owner, Computer

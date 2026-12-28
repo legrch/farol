@@ -37,13 +37,17 @@ type Failure struct {
 
 func (f *Failure) Error() string { return f.Code + " (" + f.Source + ")" }
 
-func failure(err error) error {
+// Refusal is the boundary form of an error a consumer took from the browsing
+// application service itself: only allowlisted codes and sources cross.
+func Refusal(err error) *Failure {
 	var classified *authority.Failure
 	if errors.As(err, &classified) && classified != nil && codes[classified.Code] && sources[classified.Source] {
 		return &Failure{Code: classified.Code, Source: classified.Source, Retry: "never", Excluded: classified.Excluded}
 	}
 	return &Failure{Code: "WORKSPACE_HELPER_FAILED", Source: "native-workspace", Retry: "never"}
 }
+
+func failure(err error) error { return Refusal(err) }
 
 var codes = map[string]bool{
 	"COMPUTER_APPROVAL_INVALID": true, "COMPUTER_APPROVAL_NOT_FOUND": true,

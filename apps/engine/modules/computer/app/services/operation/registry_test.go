@@ -8,6 +8,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 var (
@@ -38,8 +39,8 @@ func (a *processAttempt) Process() ledger.Process { return a.facts }
 
 type retainedObserver struct{}
 
-func (*retainedObserver) Observe(context.Context, repo.SettingsObservation) (*repo.SettingsAnswer, error) {
-	return &repo.SettingsAnswer{}, nil
+func (*retainedObserver) Observe(context.Context, repo.SettingsObservation) (*mutation.Outcome, error) {
+	return &mutation.Outcome{}, nil
 }
 
 type testRecords = Records[*fileAttempt, *processAttempt, *fileAttempt]
