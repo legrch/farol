@@ -1,4 +1,4 @@
-import { BridgeError } from "../bridge/client.ts";
+import { BridgeError } from "../bridge/errors.ts";
 import { validate } from "../bridge/wire.ts";
 
 type Reply = Readonly<{ status: string; data?: unknown }>;

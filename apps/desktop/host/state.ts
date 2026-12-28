@@ -24,7 +24,7 @@ import type {
   SidebarMode,
   SurfaceSection,
 } from "../../../src/pkg/ipc/shell";
-import { NativeViewVisibility } from "../bridge/visibility";
+import { NativeViewVisibility } from "../window/visibility";
 import type { PreviewedEdit } from "../configuration/folder";
 import type { DesktopGoCore } from "../core/host";
 import type { captureChatStartupProfile } from "../chat/startup";

@@ -1,5 +1,5 @@
 import type { ProductConfigurationSnapshot } from "../../../src/pkg/product-settings/contract";
-import type { TaskModelPolicyResolver } from "../bridge/policy";
+import type { TaskModelPolicyResolver } from "../bridge/task/policy";
 import type { SettingsDocumentChange } from "../bridge/wire";
 
 export type ProductSettingsStoreOptions = Readonly<{ root: string }>;

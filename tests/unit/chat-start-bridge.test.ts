@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
-import { ChatBridge } from "../../apps/desktop/bridge/chat.ts";
+import { ChatBridge } from "../../apps/desktop/bridge/chat/chat.ts";
 import type { Client } from "../../apps/desktop/bridge/client.ts";
 import {
   validate,

@@ -1,5 +1,5 @@
-import { BridgeError } from "../bridge/client";
-import type { BrowserDriver } from "../bridge/browser";
+import { BridgeError } from "../bridge/errors";
+import type { BrowserDriver } from "../bridge/chat/browser";
 import type { Context } from "../bridge/wire";
 import type { createDesktopChatBrowser } from "../chat/host";
 import type { GoChatBrowserDependencies } from "../browser/chat";

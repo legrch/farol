@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { LedgerAnswer } from "../bridge/operation.ts";
+import type { LedgerAnswer } from "../bridge/chat/operation.ts";
 import {
   createOperationLedger,
   ledgerFailure,

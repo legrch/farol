@@ -9,7 +9,7 @@ import {
   type ConnectorSetupReceipt,
   type ConnectorSetupStage,
 } from "../../../src/pkg/product-settings/connector-setup-receipt";
-import type { ConnectionBridge } from "../bridge/connection";
+import type { ConnectionBridge } from "../bridge/computer/connection";
 import type {
   ComputerConnectorAttempt,
   ComputerConnectorEvidence,

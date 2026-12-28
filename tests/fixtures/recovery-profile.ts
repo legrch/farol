@@ -5,9 +5,9 @@ import { randomUUID } from "node:crypto";
 import {
   AttestedCore,
   parseCoreArtifactDeclaration,
-} from "../../apps/desktop/bridge/attested";
-import { unstatedProfile } from "../../apps/desktop/bridge/client";
-import { SettingsDocuments } from "../../apps/desktop/bridge/settings";
+} from "../../apps/desktop/resources/attested";
+import { unstatedProfile } from "../../apps/desktop/bridge/handshake";
+import { SettingsDocuments } from "../../apps/desktop/bridge/computer/settings";
 import {
   approving,
   openSettingsCore,

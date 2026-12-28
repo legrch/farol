@@ -5,7 +5,8 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { BridgeError, type Client } from "../../apps/desktop/bridge/client";
+import type { Client } from "../../apps/desktop/bridge/client";
+import { BridgeError } from "../../apps/desktop/bridge/errors";
 import { createFolderCommands } from "../../apps/desktop/configuration/folder";
 import {
   ProductConfigurationService,

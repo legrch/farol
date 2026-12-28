@@ -5,7 +5,7 @@ import {
   type E2EWindowLifetimeFrame,
   type E2EWindowObserverPorts,
   type WindowPort,
-} from "../../apps/desktop/bridge/e2e-window-observer.ts";
+} from "../../apps/desktop/window/observer.ts";
 import { windowFixture } from "../support/window.ts";
 
 function observerFixture(overrides: Partial<E2EWindowObserverPorts> = {}) {

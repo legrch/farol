@@ -13,7 +13,7 @@ import {
   guidedSettingsFixture,
 } from "../../../tests/fixtures/guided-onboarding";
 import { connectorCheckHost } from "../../../tests/support/connector-check-ports";
-import { BridgeError } from "../bridge/client";
+import { BridgeError } from "../bridge/errors";
 import { validate } from "../bridge/wire";
 import {
   claimRefusal,

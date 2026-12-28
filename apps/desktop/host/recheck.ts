@@ -1,4 +1,4 @@
-import type { SettingsDocuments } from "../bridge/settings";
+import type { SettingsDocuments } from "../bridge/computer/settings";
 import type { probeCodexHost } from "../provider/probe";
 import type { DesktopAdmission } from "./admission";
 

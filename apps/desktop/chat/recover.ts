@@ -4,7 +4,7 @@
 // an empty state that the rest of the profile already handles. Nothing here
 // retries.
 //
-import type { OperationRecord } from "../bridge/operation";
+import type { OperationRecord } from "../bridge/chat/operation";
 import { withinQuitDeadline } from "../quit/drain";
 import type { OperationLedger } from "./ledger";
 

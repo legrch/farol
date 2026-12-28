@@ -1,5 +1,8 @@
 import type { ProductConfigurationResult } from "../../../src/pkg/product-settings/contract";
-import type { ConnectionReply, ConnectionSeen } from "../bridge/connection";
+import type {
+  ConnectionReply,
+  ConnectionSeen,
+} from "../bridge/computer/connection";
 import { mappedOperationOutcome } from "../ipc/operations/outcomes";
 
 // Whether the owner still waits for the connector to stop. A Go core started in

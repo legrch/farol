@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BridgeError } from "../../bridge/client.ts";
+import { BridgeError } from "../../bridge/errors.ts";
 import { trustedSnapshot } from "./snapshot.ts";
 
 describe("trustedSnapshot", () => {

@@ -3,16 +3,14 @@ import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { expect, it, vi } from "vitest";
-import {
-  Client,
-  RequestNotSentError,
-} from "../../apps/desktop/bridge/client.ts";
+import { Client } from "../../apps/desktop/bridge/client.ts";
+import { RequestNotSentError } from "../../apps/desktop/bridge/errors.ts";
 import { Decoder, frame } from "../../apps/desktop/bridge/frame.ts";
 import type {
   ComputerConnectorHealthRequest,
   Request,
 } from "../../apps/desktop/bridge/wire.ts";
-import { SettingsDocuments } from "../../apps/desktop/bridge/settings.ts";
+import { SettingsDocuments } from "../../apps/desktop/bridge/computer/settings.ts";
 
 const healthBody = {
   binding: {
@@ -323,10 +321,12 @@ it("keeps all three ordered reads and ordinary calls alive beyond the old stream
     expect(calls[1]!.id).toMatch(/^desktop-poll-browser:.*:1$/u);
     expect(calls[2]!.id).toMatch(/^desktop-poll-settings:.*:1$/u);
     expect(calls[3]!.id).toMatch(/^desktop-poll-health:.*:1$/u);
-    const retained = client as unknown as {
-      requestSequence: bigint;
-      polls: Map<string, bigint>;
-      pending: Map<string, unknown>;
+    const { calls: retained } = client as unknown as {
+      calls: {
+        requestSequence: bigint;
+        polls: Map<string, bigint>;
+        pending: Map<string, unknown>;
+      };
     };
     expect(retained.requestSequence).toBe(1n); // Only the original handshake.
     expect(retained.polls.size).toBe(3);
@@ -449,7 +449,9 @@ it("refuses invalid health reads before submission without spending an ordered s
         new RegExp(`^desktop-poll-health:.*:${i}$`, "u"),
       );
     }
-    const retained = client as unknown as { polls: Map<string, bigint> };
+    const { calls: retained } = client as unknown as {
+      calls: { polls: Map<string, bigint> };
+    };
     retained.polls.set("health", 18446744073709551614n);
     await client.request("computer.connector.health", healthBody);
     expect(calls.at(-1)!.id).toMatch(/:18446744073709551615$/u);

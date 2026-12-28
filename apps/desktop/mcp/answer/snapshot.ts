@@ -1,4 +1,4 @@
-import { BridgeError } from "../../bridge/client.ts";
+import { BridgeError } from "../../bridge/errors.ts";
 import { validate } from "../../bridge/wire.ts";
 
 // These trusted DTOs contain only strings. Copy data properties without invoking

@@ -13,7 +13,7 @@ import {
   LifetimeFailure,
   LifetimeUnanswered,
   type LifetimeBridge,
-} from "../../apps/desktop/bridge/lifetime";
+} from "../../apps/desktop/bridge/computer/lifetime";
 import { ComputerLifetime } from "../../apps/desktop/connector/lifetime";
 
 function fixture() {

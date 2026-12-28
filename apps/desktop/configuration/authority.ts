@@ -3,7 +3,7 @@ import {
   type ProductConfigurationCommand,
   type ProductConfigurationResult,
 } from "../../../src/pkg/product-settings/contract";
-import type { AuthorityReply } from "../bridge/authority";
+import type { AuthorityReply } from "../bridge/computer/authority";
 import { notSaved, unrecordedEffect } from "../connector/unrecorded";
 import type { AuthorityEffect, DesktopAuthority } from "../host/authority";
 import type { ProductConfigurationService } from "./product";

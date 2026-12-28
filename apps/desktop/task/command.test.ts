@@ -16,8 +16,8 @@ import {
   type TaskCommandsPorts,
 } from "./command";
 import { taskSteps } from "./owner";
-import { BridgeError } from "../bridge/client";
-import { TaskRegistryBridge } from "../bridge/registry";
+import { BridgeError } from "../bridge/errors";
+import { TaskRegistryBridge } from "../bridge/task/registry";
 import type { Context, Outcome } from "../bridge/wire";
 import type { TaskCloseRefusal } from "../runtime/lifecycle";
 

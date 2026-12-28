@@ -2,7 +2,7 @@ import { StrictMode, act, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it } from "vitest";
 import cases from "../fixtures/connection-link-cases.json";
-import type { ConnectionSeen } from "../../apps/desktop/bridge/connection";
+import type { ConnectionSeen } from "../../apps/desktop/bridge/computer/connection";
 import { connectionRuntime } from "../../apps/desktop/connector/projection";
 import { connectionPresentation } from "../../apps/desktop/renderer/computer/connection/model";
 import { unavailableConnectionStatus } from "../../apps/desktop/ipc/computer/status";

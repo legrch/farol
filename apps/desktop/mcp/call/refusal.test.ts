@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { BridgeError } from "../../bridge/client.ts";
+import { BridgeError } from "../../bridge/errors.ts";
 import { benchCall } from "../../../../tests/fixtures/mcp-tools.ts";
 import {
   explainedReadOnly,

@@ -3,8 +3,8 @@ import {
   ProductConfigurationResultSchema,
   type ProductConfigurationResult,
 } from "../../../src/pkg/product-settings/contract";
-import { BridgeError } from "../bridge/client";
-import type { ReadConversationProjection } from "../bridge/conversation";
+import { BridgeError } from "../bridge/errors";
+import type { ReadConversationProjection } from "../bridge/chat/conversation";
 import { projectReadConversation } from "../chat/projection";
 import type {
   ConfigurationChatgptPorts,

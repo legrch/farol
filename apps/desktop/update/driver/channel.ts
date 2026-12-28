@@ -1,7 +1,8 @@
 // One request to the engine: how long it may take, what its reply means, and
 // what may be sent again. Only a refusal for backpressure is, since it ran
 // nothing; a reply that says the engine is gone ends the lifetime.
-import { RequestNotSentError, type Client } from "../../bridge/client.ts";
+import { RequestNotSentError } from "../../bridge/errors.ts";
+import type { Client } from "../../bridge/client.ts";
 import type { Json, Outcome } from "../../bridge/wire.ts";
 import type { Lifetime } from "./lifetime.ts";
 

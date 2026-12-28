@@ -1,7 +1,7 @@
 import {
   E2E_WINDOW_LIFETIME_SCHEMA,
   E2E_WINDOW_LIFETIME_PREFIX,
-} from "../../../apps/desktop/bridge/e2e-window-observer.ts";
+} from "../../../apps/desktop/window/observer.ts";
 
 export { E2E_WINDOW_LIFETIME_PREFIX, E2E_WINDOW_LIFETIME_SCHEMA };
 const fields = [

@@ -4,7 +4,7 @@ import os from "node:os";
 import { containWindowOpenFailure } from "../window/policy";
 import { PrimaryStartup } from "../host/single";
 import { openStartupSplash } from "../window/splash";
-import { refuseProfileNewerThanBuild } from "../bridge/storage";
+import { refuseProfileNewerThanBuild } from "../bridge/release/storage";
 import { nameDesktopApplication } from "../host/environment";
 import { createStartupStage } from "../runtime/stage";
 import { createShellChrome, type ShellChromePorts } from "../shell/chrome";

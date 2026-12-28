@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createCoreBrowser, type CoreBrowserPorts } from "./browser";
-import { BridgeError } from "../bridge/client";
+import { BridgeError } from "../bridge/errors";
 import type { BrowserPrepare } from "../bridge/wire";
 import { GoChatBrowserDriver } from "../browser/chat";
 import { createDesktopChatBrowser } from "../chat/host";

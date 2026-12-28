@@ -1,5 +1,5 @@
 import { vi } from "vitest";
-import type { LedgerAnswer } from "../../apps/desktop/bridge/operation";
+import type { LedgerAnswer } from "../../apps/desktop/bridge/chat/operation";
 import type { ChatTaskVerdict } from "../../apps/desktop/bridge/wire";
 import { createOperationLedger } from "../../apps/desktop/chat/ledger";
 import {

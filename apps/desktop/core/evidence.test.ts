@@ -3,10 +3,10 @@ import { realpathSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { writeSupport } from "../bridge/evidence";
+import { writeSupport } from "../bridge/computer/evidence";
 import { createSupportWithoutCore } from "./evidence";
 
-vi.mock("../bridge/evidence", () => ({ writeSupport: vi.fn() }));
+vi.mock("../bridge/computer/evidence", () => ({ writeSupport: vi.fn() }));
 
 const build = {
   schema: 1 as const,

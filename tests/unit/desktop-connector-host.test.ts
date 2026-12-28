@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { ConnectorHostBridge } from "../../apps/desktop/bridge/connector-host";
+import { ConnectorHostBridge } from "../../apps/desktop/bridge/computer/connector";
 import type { Json, Outcome } from "../../apps/desktop/bridge/wire";
 const context = { profileId: "profile", backendGeneration: "backend" };
 const binding = {

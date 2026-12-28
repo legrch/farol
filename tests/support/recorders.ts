@@ -3,7 +3,7 @@
 // write that fails or an answer lost after a write.
 import fs from "node:fs/promises";
 
-import type { SettingsReply } from "../../apps/desktop/bridge/settings";
+import type { SettingsReply } from "../../apps/desktop/bridge/computer/settings";
 
 /** One fault of the next write, put around every write the desktop asks for. */
 export class SettingsFaults {

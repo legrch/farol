@@ -3,7 +3,7 @@
 import type { z } from "zod";
 import type { OperationsRecorder } from "../../operations/recorder";
 import type { WorkspaceReadDiagnosticSchema } from "../../ipc/operations/row";
-import type { ConnectorVerificationBridge } from "../../bridge/verification.ts";
+import type { ConnectorVerificationBridge } from "../../bridge/computer/verification.ts";
 import type { ConnectorMutationBridge } from "../engine/change.ts";
 import type { ConnectorProcessBridge } from "../engine/process.ts";
 import type { SelectedCodexReadBridge } from "../engine/selected.ts";

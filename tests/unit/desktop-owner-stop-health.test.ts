@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { ConnectorHostBridge } from "../../apps/desktop/bridge/connector-host";
+import { ConnectorHostBridge } from "../../apps/desktop/bridge/computer/connector";
 import type {
   ComputerConnectorHealthState,
   ComputerConnectorSession,

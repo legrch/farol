@@ -1,4 +1,4 @@
-import "../bridge/bootstrap.ts";
+import "../window/bootstrap.ts";
 import { composeDesktopHost } from "./host";
 import {
   readCompiledDeclarations,

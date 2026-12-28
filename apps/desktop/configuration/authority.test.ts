@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { AuthorityReply } from "../bridge/authority";
+import type { AuthorityReply } from "../bridge/computer/authority";
 import {
   authorityFailure,
   changesComputerAuthority,

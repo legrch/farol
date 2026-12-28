@@ -1,4 +1,5 @@
-import { BridgeError, type Client } from "../../bridge/client.ts";
+import { BridgeError } from "../../bridge/errors.ts";
+import type { Client } from "../../bridge/client.ts";
 import { frame } from "../../bridge/frame.ts";
 import {
   maxFrameBytes,

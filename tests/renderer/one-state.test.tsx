@@ -13,7 +13,7 @@ import {
   unavailableConnectionStatus,
   type ConnectionStatusView,
 } from "../../apps/desktop/ipc/computer/status";
-import type { ConnectionSeen } from "../../apps/desktop/bridge/connection";
+import type { ConnectionSeen } from "../../apps/desktop/bridge/computer/connection";
 import {
   connectionChecking,
   connectionRuntime,

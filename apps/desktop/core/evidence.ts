@@ -2,13 +2,13 @@ import type { BuildIdentity } from "../../../src/pkg/build-info/identity";
 import {
   desktopCoreExpectation,
   readDesktopCoreDeclaration,
-} from "../bridge/artifact";
-import { verifyCoreBinary } from "../bridge/attested";
+} from "../resources/artifact";
+import { verifyCoreBinary } from "../resources/attested";
 import {
   CORE_QUALIFICATION_BUDGET_MS,
   verifyCoreResources,
-} from "../bridge/core-resources";
-import { writeSupport } from "../bridge/evidence";
+} from "../resources/core";
+import { writeSupport } from "../bridge/computer/evidence";
 import type {
   SupportExportRequest,
   SupportExportResponse,

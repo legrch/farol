@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createDesktopChatBrowser } from "./host.ts";
-import type { BrowserDriver } from "../bridge/browser.ts";
+import type { BrowserDriver } from "../bridge/chat/browser.ts";
 import type {
   BrowserBinding,
   BrowserLease,

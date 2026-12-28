@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { AuthorityLink } from "../bridge/authority";
+import type { AuthorityLink } from "../bridge/computer/authority";
 import type { ProductConfigurationCommand } from "../../../src/pkg/product-settings/contract";
 import { createDesktopAuthority, type AuthorityEffect } from "./authority";
 

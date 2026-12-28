@@ -1,4 +1,4 @@
-import type { ConnectionBridge } from "../bridge/connection";
+import type { ConnectionBridge } from "../bridge/computer/connection";
 import type { ConnectionRuntime } from "../ipc/computer/status";
 
 /** The change-detection body of a status view, blind to its revision. */

@@ -7,8 +7,8 @@ import {
   failureOf,
   sliceScene,
 } from "../../../tests/support/chatgpt-configuration-slice";
-import { ReadConversationClient } from "../bridge/conversation";
-import { ReadonlyTaskBridge } from "../bridge/readonly";
+import { ReadConversationClient } from "../bridge/chat/conversation";
+import { ReadonlyTaskBridge } from "../bridge/chat/readonly";
 import type { Json, Outcome } from "../bridge/wire";
 import { ConnectorSetupReplies } from "../connector/setup";
 import { ReadAccountCommands } from "../chat/commands";

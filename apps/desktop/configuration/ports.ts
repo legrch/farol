@@ -21,8 +21,8 @@ import type { AccountObservationConfirmation } from "../chat/confirmation";
 import type {
   ReadConversationClient,
   ReadConversationProjection,
-} from "../bridge/conversation";
-import type { RetainedAnswer } from "../bridge/retained";
+} from "../bridge/chat/conversation";
+import type { RetainedAnswer } from "../bridge/chat/retained";
 import type { ChatTaskPage } from "../bridge/wire";
 import type { DesktopGoCore } from "../core/host";
 import type { captureChatStartupProfile } from "../chat/startup";

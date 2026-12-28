@@ -19,8 +19,8 @@ import type {
   ProductConfigurationResult,
   SeparateAppVerificationScope,
 } from "../../../src/pkg/product-settings/contract";
-import type { prepareConnectorCheckDocument } from "../bridge/readiness";
-import type { CustodyCalls } from "../bridge/settings";
+import type { prepareConnectorCheckDocument } from "../browser/readiness";
+import type { CustodyCalls } from "../bridge/computer/settings";
 import type {
   ComputerCustodyBegun,
   ComputerCustodySeparateScope,

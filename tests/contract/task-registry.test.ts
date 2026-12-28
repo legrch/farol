@@ -3,11 +3,12 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { spawnCore, type Client } from "../../apps/desktop/bridge/client.ts";
+import type { Client } from "../../apps/desktop/bridge/client.ts";
+import { spawnCore } from "../../apps/desktop/bridge/spawn.ts";
 import {
   TaskRegistryBridge,
   type RegistryAnswer,
-} from "../../apps/desktop/bridge/registry.ts";
+} from "../../apps/desktop/bridge/task/registry.ts";
 
 import {
   createRemoteTaskOwner,

@@ -1,5 +1,5 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
-import type { TaskRegistryBridge } from "../bridge/registry";
+import type { TaskRegistryBridge } from "../bridge/task/registry";
 import { taskOf, tasksOf, type TaskOwner } from "./owner";
 
 describe("the task owner's interface", () => {

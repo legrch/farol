@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { LedgerAnswer } from "../bridge/operation";
+import type { LedgerAnswer } from "../bridge/chat/operation";
 import type { Empty } from "../bridge/wire";
 import type { PendingChatGptReadonlyTask } from "../configuration/chatgpt";
 import { createReadonlyHost, type ReadonlyDiscard } from "./readonly";

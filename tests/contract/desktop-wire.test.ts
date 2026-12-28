@@ -9,14 +9,12 @@ import {
 } from "node:fs";
 import { join, resolve } from "node:path";
 import { performance } from "node:perf_hooks";
-import {
-  BridgeError,
-  Client,
-  spawnCore,
-} from "../../apps/desktop/bridge/client.ts";
+import { Client } from "../../apps/desktop/bridge/client.ts";
+import { BridgeError } from "../../apps/desktop/bridge/errors.ts";
+import { spawnCore } from "../../apps/desktop/bridge/spawn.ts";
 import { Decoder, frame, parseJSON } from "../../apps/desktop/bridge/frame.ts";
-import { SettingsDocuments } from "../../apps/desktop/bridge/settings.ts";
-import { TaskModelPolicyBridge } from "../../apps/desktop/bridge/policy.ts";
+import { SettingsDocuments } from "../../apps/desktop/bridge/computer/settings.ts";
+import { TaskModelPolicyBridge } from "../../apps/desktop/bridge/task/policy.ts";
 import { resolveOwnerTaskModel } from "../fixtures/owner-task-model.ts";
 import { ProductSettingsStore } from "../../apps/desktop/configuration/product.ts";
 import { RuledConfigurationService as ProductConfigurationService } from "../support/rules.ts";

@@ -1,6 +1,6 @@
 import type { ChatGptRoute } from "../../../src/apps/desktop/chatgpt/route";
 import type { ChatGptTaskJournalResult } from "../../../src/apps/desktop/chatgpt/record";
-import type { RetainedAnswer } from "../bridge/retained";
+import type { RetainedAnswer } from "../bridge/chat/retained";
 import type { ChatTaskFinish, ChatTaskPage } from "../bridge/wire";
 import type { RetainedConversation } from "./retained";
 

@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
-import { BridgeError } from "../bridge/client.ts";
-import type { BrowserDriver } from "../bridge/browser.ts";
+import { BridgeError } from "../bridge/errors.ts";
+import type { BrowserDriver } from "../bridge/chat/browser.ts";
 import {
   validate,
   type BrowserLease,

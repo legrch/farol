@@ -2,13 +2,14 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs/promises";
 import { expect, it, vi } from "vitest";
 
-import { spawnCore, type Client } from "../../apps/desktop/bridge/client";
+import type { Client } from "../../apps/desktop/bridge/client";
+import { spawnCore } from "../../apps/desktop/bridge/spawn";
 import { profileParent } from "../support/settings";
 import { tunnelFixture } from "../support/tunnel";
 
 // No build and no core: only what the fixture leaves behind.
 vi.mock("node:child_process", () => ({ execFileSync: vi.fn() }));
-vi.mock("../../apps/desktop/bridge/client", async (original) => ({
+vi.mock("../../apps/desktop/bridge/spawn", async (original) => ({
   ...(await original<object>()),
   spawnCore: vi.fn(),
 }));

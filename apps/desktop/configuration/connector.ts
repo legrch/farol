@@ -12,7 +12,7 @@ import type { DesktopAdmission } from "../host/admission";
 import type { DesktopAuthority } from "../host/authority";
 import { authorityFailure } from "./authority";
 import type { DesktopGoCore } from "../core/host";
-import { PollingObservationExpiredError } from "../bridge/client";
+import { PollingObservationExpiredError } from "../bridge/errors";
 import { TUNNEL_CLIENT } from "../connector/client";
 import type { ConnectorHealth } from "../connector/supervisor";
 import type { ConnectorCommands } from "../connector/command";

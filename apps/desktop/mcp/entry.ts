@@ -12,7 +12,7 @@ import {
 import { SocketConnectorClient } from "./engine/connector";
 import { loadConnectorLaunch } from "./engine/launch";
 import { ComputerBridge } from "./engine/computer";
-import { ConnectorVerificationBridge } from "../bridge/verification";
+import { ConnectorVerificationBridge } from "../bridge/computer/verification";
 import { createGoComputerMcpServer } from "./server";
 import {
   selectedCodexReadBridge,

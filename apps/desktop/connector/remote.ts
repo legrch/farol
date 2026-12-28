@@ -2,9 +2,12 @@ import {
   BridgeError,
   ReadExpiredError,
   RequestNotSentError,
-} from "../bridge/client.ts";
-import type { ConnectionBridge } from "../bridge/connection.ts";
-import type { TunnelBridge, TunnelSubmission } from "../bridge/tunnel.ts";
+} from "../bridge/errors.ts";
+import type { ConnectionBridge } from "../bridge/computer/connection.ts";
+import type {
+  TunnelBridge,
+  TunnelSubmission,
+} from "../bridge/computer/tunnel.ts";
 import type {
   ComputerConnectorHealthSnapshot,
   ComputerTunnelDone,

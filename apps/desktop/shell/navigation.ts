@@ -21,7 +21,7 @@ import {
   type SidebarMode,
   type SurfaceSection,
 } from "../../../src/pkg/ipc/shell";
-import type { NativeViewVisibility } from "../bridge/visibility";
+import type { NativeViewVisibility } from "../window/visibility";
 
 // Surface navigation of the one main window: what the shell shows (section,
 // selected task, overlay, sidebar), which page view that leaves visible and

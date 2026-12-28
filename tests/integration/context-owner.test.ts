@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Client } from "../../apps/desktop/bridge/client";
-import { TaskRegistryBridge } from "../../apps/desktop/bridge/registry";
+import { TaskRegistryBridge } from "../../apps/desktop/bridge/task/registry";
 import { startContextCore } from "../../tooling/context-core";
 import { CONTEXT_CORE_MS, startContextOwner } from "../support/context";
 import { goCoreExecutable } from "../support/rules";

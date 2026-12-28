@@ -14,7 +14,7 @@ import type {
   CustodyReply,
   SettingsDocuments,
   SettingsReply,
-} from "../bridge/settings";
+} from "../bridge/computer/settings";
 import type {
   SettingsDocumentChange,
   SettingsDocumentState,
@@ -23,7 +23,7 @@ import { notSaved, unrecordedEffect } from "../connector/unrecorded";
 import type {
   TaskModelPolicyResolution,
   TaskModelPolicyResolver,
-} from "../bridge/policy";
+} from "../bridge/task/policy";
 import type { TaskSelectionRequest } from "../../../src/pkg/owner-config/contract";
 import type {
   MutationResult,
@@ -41,7 +41,7 @@ export type { ProductSettingsStoreOptions, ProductConfigurationDependencies };
 // Nothing is written, repaired or decided by this process. A change of the
 // Computer's authority is none of these: it is asked in configuration/authority.
 
-/** What the service asks of the core; see bridge/settings. */
+/** What the service asks of the core; see bridge/computer/settings. */
 export type SettingsLink = Pick<
   SettingsDocuments,
   "change" | "follow" | "custody" | "settled"

@@ -10,7 +10,7 @@ import { qualifyClosedProfile } from "../../tooling/supervised-update-profile.mj
 // Real existing-only storage reader over disposable markers. The OS account
 // and Desktop launch pins are doubles. No installed profile or process is used.
 const qualify = vi.hoisted(() => vi.fn());
-vi.mock("../../apps/desktop/bridge/profile.ts", () => ({
+vi.mock("../../apps/desktop/bridge/release/profile.ts", () => ({
   qualifyProfileLaunch: qualify,
 }));
 

@@ -459,7 +459,7 @@ closed, so it has no core to ask, and alone gives the effects to the class.
 
 **Quit.** Preparation asks the owner while the core lives. In Quit's collection
 the core closes only after the updater's close, and its own close first waits
-for every updater request that is out (`apps/desktop/bridge/channel.ts`). The
+for every updater request that is out (`apps/desktop/bridge/release/channel.ts`). The
 core is killed five seconds after its input closes: by then Go has answered and
 the desktop has done what Go asked. The updater's close has until the drain
 deadline less two waits that follow it: the last flush of the operations log (1

@@ -1,7 +1,7 @@
 // The refusal of a tool: the answer a call gets when this process gives it, what
 // a Stop or a close makes of an answer, and the words of a Read only refusal.
 import type { CallToolResult } from "@modelcontextprotocol/server";
-import { BridgeError } from "../../bridge/client.ts";
+import { BridgeError } from "../../bridge/errors.ts";
 import { validate } from "../../bridge/wire.ts";
 import type { OperationMetadata } from "../../operations/recorder";
 import type { ComputerCall } from "../engine/computer.ts";

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { BridgeError, RequestNotSentError } from "../bridge/client";
+import { BridgeError, RequestNotSentError } from "../bridge/errors";
 import type { Json, Outcome } from "../bridge/wire";
 import { ConnectorMember } from "./member";
 

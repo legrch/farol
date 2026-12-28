@@ -2,11 +2,11 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { qualifyProfileLaunch } from "../apps/desktop/bridge/profile.ts";
+import { qualifyProfileLaunch } from "../apps/desktop/bridge/release/profile.ts";
 import {
   openExistingNativeProfileStorage,
   recordedComputerId,
-} from "../apps/desktop/bridge/storage.ts";
+} from "../apps/desktop/bridge/release/storage.ts";
 import { promotionUserData } from "./promotion-obligations.mjs";
 
 function refuse() {
