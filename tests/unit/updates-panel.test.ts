@@ -282,6 +282,30 @@ describe("Updates panel native fixture (no Electron process or installed updater
     expect(f.panel.state()).toMatchObject({ status: "ready" });
   });
   it.each([
+    ["UPDATE_BROWSER_STATE_UNKNOWN", true],
+    ["UPDATE_OUTCOME_UNKNOWN", false],
+    ["UPDATE_RELEASE_UNCONFIRMED", false],
+  ])(
+    "admits the confirmed restart after a reply held by %s: %s",
+    async (blockedBy, admitted) => {
+      const f = await fixture();
+      const first = "d49013b5-0283-4c16-9a7d-578a9c22f1e9";
+      const restart = "b7a447f6-2337-4c99-b0ed-914d28164d65";
+      f.panel.beginDirect(event(f.owner), first);
+      f.panel.endDirect(event(f.owner), first, true, {
+        phase: "ready",
+        version: "1.0",
+        deferred: false,
+        blockedBy,
+      });
+      f.panel.settleDirect(event(f.owner), {
+        operationId: first,
+        outcome: "applied",
+      });
+      expect(f.panel.beginDirect(event(f.owner), restart)).toBe(admitted);
+    },
+  );
+  it.each([
     { phase: "failed", code: "UPDATE_OUTCOME_UNKNOWN", recoveryRequired: true },
     { phase: "unavailable", code: "UPDATE_OUTCOME_UNKNOWN" },
     {
