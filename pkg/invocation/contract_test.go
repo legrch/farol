@@ -151,6 +151,8 @@ func TestARequestHasAFieldForEveryMember(t *testing.T) {
 		"a member that may be missed": {contract(t, one, text, false), map[string]member{"shownField": {Type: "text", Optional: true}}, true},
 		"no member":                   {contract(t, one, text, false), nil, true},
 		"another type":                {contract(t, one, text, false), map[string]member{"shownField": {Type: "boolean"}}, false},
+		"a text for a number":         {contract(t, one, signed, false), map[string]member{"shownField": {Type: "text"}}, false},
+		"texts for numbers":           {contract(t, many, signed, false), map[string]member{"shownField": {Type: "text[]"}}, false},
 		"another name":                {contract(t, one, text, false), map[string]member{"another": {Type: "text", Optional: true}}, false},
 		"a nested message":            {contract(t, one, message, false), map[string]member{"shownField": {Type: "Empty"}}, true},
 		"another nested message":      {contract(t, one, message, false), map[string]member{"shownField": {Type: "ChatOperationKey"}}, false},
@@ -234,7 +236,8 @@ func TestAMethodThatTakesAnotherRequestIsNotServed(t *testing.T) {
 	other := Call[wire.ChatEventsRequest, *chatv1.OperationRecord]{Request: "ChatEventsRequest", Response: "ChatOperationRecord",
 		Result: func(*chatv1.OperationRecord) (any, error) { return nil, nil }}
 	service := &ledger{}
-	if !panics(func() { other.Read(passed)(opened(t, service)) }) || service.calls != 0 {
+	if !panics(func() { other.Read(passed)(opened(t, service)) }) || !panics(func() { other.MustFit(opened(t, service)) }) || service.calls != 0 {
 		t.Error("served")
 	}
+	acknowledge.MustFit(opened(t, service))
 }

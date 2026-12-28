@@ -391,6 +391,20 @@ func kept(t *testing.T, outer, name string) recorded {
 	return answer
 }
 
+// A method that cannot hold the request is found when it is opened, not when it
+// is called.
+func TestAMethodThatCannotHoldTheRequestIsNotServed(t *testing.T) {
+	methods := opened(t)
+	List(methods)
+	methods["computer.workspace.list"] = methods["computer.workspace.search"]
+	defer func() {
+		if recover() == nil {
+			t.Error("served")
+		}
+	}()
+	List(methods)
+}
+
 // A call that ends in an interceptor, before its method got the request, is
 // refused as one whose caller left before it: no lease is taken and no use case
 // asked, whoever ended it.

@@ -61,12 +61,14 @@ type call[Request any] struct {
 type callKey struct{}
 
 // serve is the desktop method of the opened call named outer. It is nil when
-// boot did not open it, and then nothing serves the name.
+// boot did not open it, and then nothing serves the name. A method that cannot
+// hold the request ends the program.
 func serve[Request, Body any, Out proto.Message](opened map[string]rpc.Method, outer string, o operation[Body, Out]) func(workspacect.Factory[Request], wire.Context) desktopenvelope.Method {
 	method, ok := opened[outer]
 	if !ok {
 		return nil
 	}
+	o.typed().MustFit(method)
 	// peer must be the incarnation the server was built with. It carries
 	// correlation only; no root, grant or home is admitted on this wire.
 	return func(resolve workspacect.Factory[Request], peer wire.Context) desktopenvelope.Method {

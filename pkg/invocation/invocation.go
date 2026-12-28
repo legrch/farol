@@ -165,6 +165,14 @@ func (c Call[Body, Out]) spell(out Out) (json.RawMessage, error) {
 	return json.Marshal(json.RawMessage(data))
 }
 
+// MustFit ends the program over a method that cannot serve the call. What serves
+// a method here does it by itself; a package that asks one with Ask does it when
+// it takes the method.
+func (c Call[Body, Out]) MustFit(method rpc.Method) {
+	c.mustFit()
+	c.mustServe(method)
+}
+
 // mustFit ends the program over a contract that the wire has outgrown, as a bad
 // pattern does: whatever composes the method finds it.
 func (c Call[Body, Out]) mustFit() {

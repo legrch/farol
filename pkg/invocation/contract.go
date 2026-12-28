@@ -98,7 +98,13 @@ func fitsMember(field protoreflect.FieldDescriptor, m member) bool {
 func takes(message protoreflect.MessageDescriptor, name string) bool {
 	want, known := shapes[name]
 	for named, m := range want.Fields {
-		if field := message.Fields().ByJSONName(named); field == nil || !sameType(field, m, takes) {
+		field := message.Fields().ByJSONName(named)
+		if field == nil || !sameType(field, m, takes) {
+			return false
+		}
+		// An answer spells a signed number as a text. A text that is asked with may
+		// be any, and is no number.
+		if strings.TrimSuffix(m.Type, "[]") == "text" && field.Kind() != protoreflect.StringKind {
 			return false
 		}
 	}
