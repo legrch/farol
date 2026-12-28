@@ -99,7 +99,7 @@ func (c *Conversation) Observe(ctx context.Context, deadline uint64) error {
 			err = deltaFrames(h, state, event.Text, frames)
 		}
 	case browser.Completed:
-		duplicate = state.Complete && state.UserID == event.UserTurnID && state.ReplyID == event.ReplyID
+		duplicate = state.Repeats(event.UserTurnID, event.ReplyID)
 		if !duplicate {
 			state, err = state.Finish(event.UserTurnID, event.ReplyID)
 		}
@@ -107,11 +107,11 @@ func (c *Conversation) Observe(ctx context.Context, deadline uint64) error {
 			err = completeFrames(h, state, frames)
 		}
 	case browser.Quiescent:
-		if !before.HasResult || event.UserTurnID != state.UserID || event.ReplyID != state.ReplyID {
+		if !before.HasResult || !state.Names(event.UserTurnID, event.ReplyID) {
 			err = Mismatch
 		}
 	case browser.Refused, browser.OutcomeUnknown:
-		if state.Accepted && (event.UserTurnID != state.UserID || (state.ReplyID != "" && event.ReplyID != state.ReplyID)) {
+		if !state.Ends(event.UserTurnID, event.ReplyID) {
 			err = Mismatch
 			break
 		}
