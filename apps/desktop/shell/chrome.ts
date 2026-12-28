@@ -64,10 +64,6 @@ export function createShellChrome(ports: ShellChromePorts) {
         (ports.updater()?.ownerHandoffSafe() ?? false)),
   );
 
-  function desktopBrandImage() {
-    return ports.brandImage();
-  }
-
   const requestAbout = aboutCommand({
     closed: ports.closed,
     openWindow: () => ports.contain(ports.ensureWindow),
@@ -77,7 +73,7 @@ export function createShellChrome(ports: ShellChromePorts) {
     version: ports.version,
     builtAt: ports.builtAt,
     mode: ports.windowMode,
-    icon: () => desktopBrandImage().toDataURL(),
+    icon: () => ports.brandImage().toDataURL(),
     place: () => ports.placement(ABOUT_PANEL_SIZE).bounds,
   });
 
@@ -152,7 +148,7 @@ export function createShellChrome(ports: ShellChromePorts) {
       e2e: () => ports.env.FAROL_E2E === "1",
       title: ports.windowTitle,
       size: ports.initialWindowSize,
-      iconDataUrl: () => desktopBrandImage().toDataURL(),
+      iconDataUrl: () => ports.brandImage().toDataURL(),
       placement: ports.placement,
       open: ports.openSplash,
       setSplash: (splash) => {
@@ -169,7 +165,6 @@ export function createShellChrome(ports: ShellChromePorts) {
   }
 
   return {
-    desktopBrandImage,
     updatesPanel,
     /** The About panel if one was opened; never creates it. */
     openedAboutPanel: () => aboutPanel,

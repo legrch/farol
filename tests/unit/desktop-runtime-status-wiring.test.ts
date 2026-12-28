@@ -138,21 +138,16 @@ describe("runtime status wiring in main", () => {
     expect(flat("status")).toContain(
       "function brandImage() { return runtimeStatus().desktopBrandImage(); }",
     );
-    expect(flat("startup")).toContain(
-      "app.dock?.setIcon(done.desktopBrandImage());",
-    );
+    expect(flat("startup")).toContain("app.dock?.setIcon(done.brandImage());");
     const chrome = (
       await readFile(
         path.resolve(import.meta.dirname, "../../apps/desktop/shell/chrome.ts"),
         "utf8",
       )
     ).replace(/\s+/g, " ");
+    expect(chrome).toContain("icon: () => ports.brandImage().toDataURL(),");
     expect(chrome).toContain(
-      "function desktopBrandImage() { return ports.brandImage(); }",
-    );
-    expect(chrome).toContain("icon: () => desktopBrandImage().toDataURL(),");
-    expect(chrome).toContain(
-      "iconDataUrl: () => desktopBrandImage().toDataURL(),",
+      "iconDataUrl: () => ports.brandImage().toDataURL(),",
     );
   });
 });
