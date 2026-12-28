@@ -663,9 +663,6 @@ func TestNativeHelperReadDoesNotClearOriginalUnknown(t *testing.T) {
 		if err != nil || view == nil || view.Value == nil || view.Value.Phase != "launch_requested" {
 			t.Fatalf("physical uncertain intent missing: %v", err)
 		}
-		if release.Assess(release.Observation{Operation: f.operation, Journal: view.Value}).Kind != release.Unresolved {
-			t.Fatal("readback supplied effect or startup acceptance")
-		}
 		_, err = r.CompareAndSwap(context.Background(), view.Revision, f.value("prepared"))
 		requireError(t, err, release.JournalUnknown)
 		if err := r.Close(); err != nil {

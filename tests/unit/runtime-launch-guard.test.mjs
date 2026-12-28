@@ -110,20 +110,6 @@ describe("semantic runtime launch ratchet", () => {
       }),
     ]);
   });
-  it("declares the bounded macOS volume identity observer", () => {
-    expect(
-      RUNTIME_LAUNCH_MANIFEST.launches.find(
-        (row) => row.id === "computer.workspace-volume-identity",
-      ),
-    ).toMatchObject({
-      file: "apps/engine/modules/computer/infra/lease/anchor_darwin.go",
-      symbol: "darwinOperations.metadata",
-      api: "go.CommandContext",
-      executable: '"/usr/sbin/diskutil"',
-      classification: "legacy-system-tool",
-      count: 1,
-    });
-  });
   it("leaves a co-located test out of the inventory but not its subject", async () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), "farol-launch-"));
     roots.push(root);

@@ -102,9 +102,6 @@ func check(ctx context.Context, parent int, name string, fd int, want fingerprin
 	}
 	return nil
 }
-func openDir(ctx context.Context, parent int, name string, want fingerprint) (int, error) {
-	return openDirOwned(ctx, parent, name, want, cleanup{})
-}
 func openDirOwned(ctx context.Context, parent int, name string, want fingerprint, owner cleanup) (int, error) {
 	if !want.safeDir() {
 		return -1, refuse(CodeType)
@@ -160,9 +157,6 @@ func utf16Less(a, b string) bool {
 	}
 	return len(aa) < len(bb)
 }
-func names(ctx context.Context, fd int, remaining int) ([]string, error) {
-	return namesOwned(ctx, fd, remaining, cleanup{})
-}
 func namesOwned(ctx context.Context, fd int, remaining int, owner cleanup) (result []string, failure error) {
 	// fd is a private independently opened directory description. NewFile owns it.
 	f := os.NewFile(uintptr(fd), "")
@@ -202,9 +196,6 @@ func namesOwned(ctx context.Context, fd int, remaining int, owner cleanup) (resu
 	}
 	sort.Slice(all, func(i, j int) bool { return utf16Less(all[i], all[j]) })
 	return all, canceled(ctx)
-}
-func list(ctx context.Context, fd int, remaining int) ([]string, error) {
-	return listOwned(ctx, fd, remaining, cleanup{})
 }
 func listOwned(ctx context.Context, fd int, remaining int, owner cleanup) ([]string, error) {
 	// A dup would share offsets. Reopen dot physically and own only the new fd.

@@ -39,8 +39,9 @@ record, or of caller observations that were never durably recorded.
 
 C0 observation, C1 held startup-Data anchor, C2 strict optional continuity reader
 and C3 held candidate were committed at that time and never production-wired; the
-native observation adapter and holder have since been removed. The port and the
-qualifier remain. Their host/native checks were checkpoint evidence only.
+observation, the anchor, the holder, their ports and the qualifier have since been
+removed, and so have the writers of a linked and of a certified transition. The
+Store still reads both forms. Their host/native checks were checkpoint evidence only.
 
 The access Store restores protected current bytes; its current state does not
 identify a cross-owner transition or historical RPC delivery.

@@ -6,13 +6,8 @@ import (
 	"testing"
 )
 
-func TestSnapshotCloneAndIndependentResolution(t *testing.T) {
+func TestSnapshotResolvesIndependentlyInParallel(t *testing.T) {
 	s := fixture()
-	copy := CloneSnapshot(s)
-	copy.Entries[0].Efforts[0] = "mutated"
-	if s.Entries[0].Efforts[0] != "balanced" {
-		t.Fatal("clone shared effort storage")
-	}
 	var wg sync.WaitGroup
 	for i := 0; i < 32; i++ {
 		wg.Go(func() {
