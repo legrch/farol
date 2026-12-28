@@ -21,10 +21,15 @@ export function RetiredReplies({
   ]);
   const api = useMemo(
     () => ({
-      read: (query: unknown) => {
-        if (!facade.readRetiredReplies)
-          return Promise.reject(new Error("RETIRED_REPLY_UNAVAILABLE"));
-        return facade.readRetiredReplies(query);
+      read: async (request: unknown) => {
+        const query = request as
+          | { kind: "archive-list"; after: string }
+          | { kind: "archive-read"; key: string; digest: string };
+        const data = await (query.kind === "archive-list"
+          ? facade.listRetiredReplies?.(query.after)
+          : facade.readRetiredReply?.(query.key, query.digest));
+        if (!data) throw new Error("RETIRED_REPLY_UNAVAILABLE");
+        return { status: "ok", data };
       },
     }),
     [facade],
@@ -36,7 +41,7 @@ export function RetiredReplies({
       available={
         snapshot.status === "current" &&
         context !== null &&
-        facade.readRetiredReplies !== undefined
+        facade.listRetiredReplies !== undefined
       }
       starting={false}
       otherBusy={false}

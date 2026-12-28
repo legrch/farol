@@ -16,10 +16,7 @@ import type { WorkspaceReadbackBinding } from "../workspace";
 import { workspaceEditToAcknowledge } from "../delivery";
 import { ConversationDraftStore } from "./conversation-draft";
 import { z } from "zod";
-import {
-  RetiredReplyQuerySchema,
-  RetiredReplyResponseSchema,
-} from "../../../apps/desktop/ipc/chat/replies";
+import { type RetiredReplySend } from "../../../apps/desktop/ipc/chat/replies";
 import {
   ChatHistoryQuerySchema,
   ChatHistoryReplySchema,
@@ -35,10 +32,18 @@ import {
   chatHistoryCrossed,
   readSuperseded,
   readUnavailable,
-  retiredReplyCrossed,
   sameOrBothAbsent,
 } from "./fence";
 import { immutable } from "./freeze";
+import {
+  list as listRetired,
+  type ArchivePage,
+} from "../../../apps/desktop/renderer/chat/archive/list";
+import {
+  read as readRetired,
+  type ArchiveCopy,
+} from "../../../apps/desktop/renderer/chat/archive/read";
+import type { ReadSession } from "../../../apps/desktop/renderer/kit/session";
 import {
   deepTestUnconfirmedPatch,
   fingerprint,
@@ -749,28 +754,32 @@ export class WindowController implements RendererFacade {
       return { ok: false, code: "SELF_TEST_UNAVAILABLE" };
     return this.api.selfTest(command);
   }
-  async readRetiredReplies(query: unknown): Promise<unknown> {
-    const before = this.state;
-    const context = before.chatHistoryContext;
-    const captured = this.readRevisions();
-    const request = RetiredReplyQuerySchema.parse(query);
-    if (
-      readUnavailable(
-        this.disposed,
-        before,
-        Boolean(this.api.retiredReplies),
-      ) ||
-      !context ||
-      !this.api.retiredReplies
-    )
-      throw new Error("RETIRED_REPLY_UNAVAILABLE");
-    const raw = await this.api.retiredReplies({ context, query: request });
-    if (this.readSuperseded(before, context, captured))
-      throw new Error("RETIRED_REPLY_STALE");
-    const reply = RetiredReplyResponseSchema.parse(raw);
-    if (retiredReplyCrossed(reply, context, request))
-      throw new Error("RETIRED_REPLY_CROSSED");
-    return immutable(reply.result);
+  listRetiredReplies(after: string): Promise<ArchivePage> {
+    return listRetired(this.retiredSession(), this.retiredSend, after);
+  }
+  readRetiredReply(key: string, digest: string): Promise<ArchiveCopy> {
+    return readRetired(this.retiredSession(), this.retiredSend, key, digest);
+  }
+  // Only a session that found the bridge method present lets a send happen.
+  private readonly retiredSend: RetiredReplySend = (request) =>
+    this.api.retiredReplies!(request);
+  private retiredSession(): ReadSession {
+    return this.readSession(Boolean(this.api.retiredReplies));
+  }
+  private readSession(hasTransport: boolean): ReadSession {
+    return {
+      open: () => {
+        const before = this.state;
+        const context = before.chatHistoryContext;
+        const captured = this.readRevisions();
+        if (readUnavailable(this.disposed, before, hasTransport) || !context)
+          return null;
+        return {
+          context,
+          superseded: () => this.readSuperseded(before, context, captured),
+        };
+      },
+    };
   }
   private readRevisions() {
     return {

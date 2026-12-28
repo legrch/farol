@@ -136,7 +136,7 @@ describe("retired stored replies in a normal app session", () => {
     const f = await mount();
     const pending = deferred<unknown>();
     f.read.mockReturnValueOnce(pending.promise);
-    const result = f.c.readRetiredReplies({ kind: "archive-list", after: "" });
+    const result = f.c.listRetiredReplies("");
     const check = expect(result).rejects.toThrow("RETIRED_REPLY_STALE");
     vi.mocked(f.f.api.bootstrap).mockResolvedValueOnce({
       ...bootstrap(),
@@ -175,9 +175,7 @@ describe("retired stored replies in a normal app session", () => {
                 }
               : { ...value, result: { ...value.result, ack: true } };
       f.read.mockResolvedValueOnce(raw);
-      await expect(
-        f.c.readRetiredReplies({ kind: "archive-list", after: "" }),
-      ).rejects.toThrow();
+      await expect(f.c.listRetiredReplies("")).rejects.toThrow();
       expect(f.read).toHaveBeenCalledTimes(1);
     },
   );

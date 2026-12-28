@@ -1,3 +1,5 @@
+import type { ArchivePage } from "../../../apps/desktop/renderer/chat/archive/list";
+import type { ArchiveCopy } from "../../../apps/desktop/renderer/chat/archive/read";
 import type { PageNotice, PageNoticeRequest } from "../../pkg/ipc/runtime";
 import type { UpdatesProjection } from "../../../apps/desktop/renderer/updates/contract";
 import type { OperationEntry } from "../../../apps/desktop/renderer/operations-contract";
@@ -397,7 +399,8 @@ export interface RendererFacade {
     pending: import("../workspace").WorkspaceReadbackBinding,
   ): Intent | null;
   readChatHistory(query: ChatHistoryQuery): Promise<ChatHistoryReply>;
-  readRetiredReplies?(query: unknown): Promise<unknown>;
+  listRetiredReplies?(after: string): Promise<ArchivePage>;
+  readRetiredReply?(key: string, digest: string): Promise<ArchiveCopy>;
   navigate(destination: Partial<Destination>): void;
   travel(direction: -1 | 1): void;
   toggleSidebar(compact: boolean): void;
