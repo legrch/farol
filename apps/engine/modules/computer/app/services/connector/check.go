@@ -97,8 +97,9 @@ func (o *ConnectionCheckOwner) Observe(ctx context.Context, id string) (Observat
 	if !o.valid() || ctx == nil || ctx.Err() != nil {
 		return Observation{}, check.ErrRefused
 	}
-	// The settlement is read before the entry: a settlement publishes its phase
-	// before it says that it ended, so no ended one comes with an older phase.
+	// The settlement is read before the entry: it publishes its phase before it
+	// says that it ended, so a check it verified is never told as ended without.
+	// Where somebody else ended the check, that phase may still be on its way.
 	settling, attachment := o.settlements.state(id)
 	e, err := o.entry(ctx, id)
 	if err != nil {

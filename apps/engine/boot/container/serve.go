@@ -277,6 +277,7 @@ func (r *nativeRuntime) release() error {
 		r.lifetime.Cancel,
 		// Nothing is started or checked by itself any more.
 		desktoplifetime.Owned(r.connection, closeConnection),
+		desktoplifetime.Owned(r.ingress, closeChecks),
 		desktoplifetime.Owned(r.settings, retireSettings),
 		// The updater ends its channel to the desktop and drains, so no effect
 		// of it leaves a closing core. An abandoned write makes this close fail.
