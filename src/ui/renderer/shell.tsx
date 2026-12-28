@@ -24,7 +24,7 @@ import { Home } from "../../../apps/desktop/renderer/pages/home/home";
 import { DeepTestPrompt } from "./deep";
 import { Setup } from "../../../apps/desktop/renderer/pages/setup/setup";
 import { ChatDirect } from "../../../apps/desktop/renderer/chat/direct/direct";
-import { ChatReadonly } from "./readonly";
+import { ChatReadonly } from "../../../apps/desktop/renderer/chat/readonly/page";
 import { RetiredReplies } from "../../../apps/desktop/renderer/chat/archive/retired";
 import { SavedAnswers } from "../../../apps/desktop/renderer/chat/history/saved";
 import { setupChecklist } from "../../../apps/desktop/renderer/pages/setup/checklist";

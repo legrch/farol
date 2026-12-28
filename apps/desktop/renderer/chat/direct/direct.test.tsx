@@ -2,7 +2,7 @@ import { StrictMode, act, useSyncExternalStore } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ChatDirect } from "./direct";
-import { ChatReadonly } from "../../../../../src/ui/renderer/readonly";
+import { ChatReadonly } from "../readonly/page";
 import { WindowController } from "../../../../../src/ui/renderer/controller";
 import { conversationDraftKey } from "../conversation/draft";
 import type { ReadConversationView } from "../../../../../src/pkg/product-settings/conversation";
