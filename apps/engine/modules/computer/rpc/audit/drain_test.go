@@ -62,10 +62,11 @@ func TestAStalledLogLeavesOnlyTheStartOfTheStop(t *testing.T) {
 	}
 }
 
-// over is a process that has always ended.
-type over struct{}
+// over is a process that has always ended. It tells that it was asked.
+type over struct{ asked chan struct{} }
 
-func (over) ProcessEnd(_ context.Context, reference audit.Reference) (audit.Fact, bool) {
+func (o over) ProcessEnd(_ context.Context, reference audit.Reference) (audit.Fact, bool) {
+	o.asked <- struct{}{}
 	code := uint32(0)
 	return audit.Fact{OperationID: reference.OperationID, BuildID: reference.BuildID, RuntimeID: reference.RuntimeID, ExitCode: &code,
 		Facts: audit.Facts{RootWaited: true, OutputDrained: true, GroupCleanup: "confirmed", DescendantCleanup: "confirmed"}}, true
@@ -73,7 +74,8 @@ func (over) ProcessEnd(_ context.Context, reference audit.Reference) (audit.Fact
 
 func TestAnEndIsObservedAfterThePublisherFlushedAndBeforeTheStop(t *testing.T) {
 	store := &memory{}
-	served := service.New(service.Dependencies{Repository: store, Ends: over{}, Clock: clock{}, Limits: audit.Kept, Generation: "generation", Gate: &sync.Mutex{}})
+	ended := over{asked: make(chan struct{}, 8)}
+	served := service.New(service.Dependencies{Repository: store, Ends: ended, Clock: clock{}, Limits: audit.Kept, Generation: "generation", Gate: &sync.Mutex{}})
 	log := openedWith(t, served)
 	host, socket := log.Host(), log.Socket(envelope.Method{})
 	request := `{"writer":"` + writer + `"`
@@ -92,6 +94,7 @@ func TestAnEndIsObservedAfterThePublisherFlushedAndBeforeTheStop(t *testing.T) {
 		t.Fatal(status, text(got))
 	}
 	log.ticks <- time.Time{}
+	<-ended.asked
 	// The closing flush waits for the turn in progress.
 	ok(host, "operation.log.flush", request+`,"closing":true}`)
 	log.Close()
