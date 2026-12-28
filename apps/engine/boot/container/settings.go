@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
+	hostsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/host"
 	startsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
 	"github.com/legrch/farol/pkg/profile"
 
@@ -23,7 +24,6 @@ import (
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/command/launch"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	folderdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/folder"
-	hostdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/host"
 	policydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/policy"
 	selftestdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/selftest"
 	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
@@ -115,7 +115,7 @@ func (r *nativeRuntime) startDocument(ctx context.Context, area *settingsArea, d
 		// An owed publication is made under the reservation, which the owner of
 		// the authority takes once it is composed; before that it is refused.
 		Hold: func(ctx context.Context) (func(), bool) { return r.reserving.HoldSettled(ctx) }, Now: time.Now,
-		BuildID: r.buildID, Work: hostdesktop.Desktop{Owner: r.desktopFacts}.Work,
+		BuildID: r.buildID, Work: hostsvc.Desktop{Owner: r.desktopFacts}.Work,
 		Publication: func(ctx context.Context) (func(), string) { return r.reserving.HoldPublication(ctx) },
 		// A settled read of the settings waits for a change under way too.
 		Changing: func() bool { return r.reserving.Held(context.Background()) }})

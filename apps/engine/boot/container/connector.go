@@ -27,7 +27,6 @@ import (
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	auditdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/audit"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
-	hostdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/host"
 	selftestdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/selftest"
 	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -189,7 +188,7 @@ func newAdmissions(images *imagect.Contract) (*hostservice.Service, *admission.S
 // connection over the composed area. It starts the timer that checks a running
 // transport; nothing else runs until the desktop asks.
 func (r *nativeRuntime) startConnection(area *authorityArea) {
-	area.facts = hostdesktop.Desktop{Owner: r.desktopFacts, Notify: r.connectionMoved, Recovered: recoverypeer.New(r.contexts)}
+	area.facts = hostservice.Desktop{Owner: r.desktopFacts, Notify: r.connectionMoved, Recovered: recoverypeer.New(r.contexts)}
 	area.compose()
 	r.reserving.Authority, r.client = area.authority, area.tunnel
 	r.folders, r.folderAdmissions = area.folders, area.folderAdmissions()

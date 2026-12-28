@@ -539,8 +539,8 @@ effects gate, whose wait no context ends.
 `app/services/tunnel` holds the one tunnel owner and answers the tunnel and sample
 ports with `Client`: it reaches the owner that the desktop calls reach, and its
 `Sample` judges one probe as the health check does, taking none for a caller that
-stopped waiting. `desktop/lifecycle` answers
-the lifecycle port over `app/services/lifecycle` with `Owner`. The launch root's
+stopped waiting. `app/services/lifecycle` answers
+the lifecycle port with `Launch`. The launch root's
 one [receipt store](#launch-root-owners) is the receipt port. The
 original Stop owner of `app/services/connector` is the record of stops, and
 `Slot` of `infra/admission` is the [task

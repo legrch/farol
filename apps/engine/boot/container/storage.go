@@ -138,13 +138,13 @@ func DialConnector(members socket.Sessions) (func(context.Context, wire.Computer
 // serves a connector's member itself takes it: the root's owner, which prepares
 // a launch for the member, the sessions that admit members to it and what the
 // desktop asks of it.
-func LaunchRoot(directory string) (memberdesktop.Owner, socket.Sessions, map[string]envelope.Method, error) {
+func LaunchRoot(directory string) (lifecyclesvc.Launch, socket.Sessions, map[string]envelope.Method, error) {
 	launch, err := newLaunchOwners(directory)
 	if err != nil {
-		return memberdesktop.Owner{}, nil, nil, err
+		return lifecyclesvc.Launch{}, nil, nil, err
 	}
 	asked, err := invocation.Open(bind.Launch(launch.lifetime, launch.fence, launch.kept))
-	return memberdesktop.Owner{Custody: launch.lifetime}, launch.members().Session, asked, err
+	return lifecyclesvc.Launch{Owner: launch.lifetime}, launch.members().Session, asked, err
 }
 
 // ContextFences is the execution fence of one state directory as the context

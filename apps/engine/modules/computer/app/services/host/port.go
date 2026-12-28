@@ -1,5 +1,3 @@
-// Package host is what the Computer module's own owners ask of the facts that
-// only the desktop knows.
 package host
 
 import (
@@ -7,14 +5,14 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/host"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
-// Desktop is the facts' owner as the authority, the start and the resume ask
-// it. A question the owner does not answer is taken as the careful one.
+// Desktop is what the Computer module's own owners ask of the facts that only
+// the desktop knows: the facts' owner as the authority, the start and the resume
+// ask it. A question the owner does not answer is taken as the careful one.
 type Desktop struct {
-	Owner *app.Service
+	Owner *Service
 	// Notify says that what the window shows about a file mark moved; nil
 	// tells nobody.
 	Notify func()
@@ -29,10 +27,10 @@ var (
 	_ capability.ResumeDesktop = Desktop{}
 )
 
-func (d Desktop) facts() app.FactsResult {
-	held, err := d.Owner.Facts(context.Background(), app.FactsQuery{})
+func (d Desktop) facts() FactsResult {
+	held, err := d.Owner.Facts(context.Background(), FactsQuery{})
 	if err != nil {
-		return app.FactsResult{Closed: true, Quit: true, Agent: true, Configuring: true, Editing: true, Task: true}
+		return FactsResult{Closed: true, Quit: true, Agent: true, Configuring: true, Editing: true, Task: true}
 	}
 	return *held
 }
@@ -62,7 +60,7 @@ func (d Desktop) Fence() *connector.FenceRecovery {
 
 // Resources rechecks and names the execution resources.
 func (d Desktop) Resources(ctx context.Context) (client.TunnelResources, error) {
-	held, err := d.Owner.Resources(ctx, app.ResourcesQuery{})
+	held, err := d.Owner.Resources(ctx, ResourcesQuery{})
 	if err != nil {
 		return client.TunnelResources{}, err
 	}
@@ -103,13 +101,13 @@ func (d Desktop) Facts() capability.ResumeFacts {
 
 // Quiet holds tasks and edits off until release; false where something is under
 // way or nothing is admitted.
-func (d Desktop) Quiet() (func(), bool) { return d.quiet(app.QuietCommand{}) }
+func (d Desktop) Quiet() (func(), bool) { return d.quiet(QuietCommand{}) }
 
 // QuietForUpdate is Quiet as an installed update asks for it: also over a closed
 // desktop, and without asking about an Agent. It holds Work off too.
-func (d Desktop) QuietForUpdate() (func(), bool) { return d.quiet(app.QuietCommand{Update: true}) }
+func (d Desktop) QuietForUpdate() (func(), bool) { return d.quiet(QuietCommand{Update: true}) }
 
-func (d Desktop) quiet(command app.QuietCommand) (func(), bool) {
+func (d Desktop) quiet(command QuietCommand) (func(), bool) {
 	held, err := d.Owner.Quiet(context.Background(), command)
 	if err != nil || held.Release == nil {
 		return nil, false
@@ -120,7 +118,7 @@ func (d Desktop) quiet(command app.QuietCommand) (func(), bool) {
 // Work begins work that only an update waits for; false while one holds the
 // desktop, and then nothing was begun.
 func (d Desktop) Work() (leave func(), begun bool) {
-	result, err := d.Owner.Work(context.Background(), app.WorkCommand{})
+	result, err := d.Owner.Work(context.Background(), WorkCommand{})
 	if err != nil || result.Leave == nil {
 		return nil, false
 	}
@@ -138,9 +136,9 @@ func (d Desktop) Changed() {
 // entered too: one operation is one entry. False where nothing is admitted or a
 // drain holds edits off; then nothing was entered.
 func (d Desktop) EnterEdit(operation string) (leave func(), entered bool) {
-	result, err := d.Owner.Enter(context.Background(), app.EnterCommand{Operation: operation, Kind: app.Edit})
-	if err != nil || result.Admission != app.Entered {
+	result, err := d.Owner.Enter(context.Background(), EnterCommand{Operation: operation, Kind: Edit})
+	if err != nil || result.Admission != Entered {
 		return nil, false
 	}
-	return func() { _, _ = d.Owner.Leave(context.Background(), app.LeaveCommand{Operation: operation}) }, true
+	return func() { _, _ = d.Owner.Leave(context.Background(), LeaveCommand{Operation: operation}) }, true
 }

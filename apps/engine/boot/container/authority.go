@@ -12,6 +12,8 @@ import (
 	continuitysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/continuity"
 	custodysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
+	hostsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/host"
+	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	resumesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/resume"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
@@ -22,8 +24,6 @@ import (
 	routect "github.com/legrch/farol/apps/engine/modules/computer/contracts/route"
 	auditdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/audit"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
-	hostdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/host"
-	memberdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/lifecycle"
 	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
@@ -59,7 +59,7 @@ type authorityArea struct {
 	// slot is the runtime's.
 	slot      *admission.Slot
 	tunnel    tunnelsvc.Client
-	facts     hostdesktop.Desktop
+	facts     hostsvc.Desktop
 	starts    *lateStarts
 	authority *authoritysvc.Service
 	// resume is told what a change ended, once it is composed.
@@ -77,7 +77,7 @@ func newAuthority(r *nativeRuntime, directory, home string, settings *settingssv
 // compose wires both. Nothing is read, written or started.
 func (a *authorityArea) compose() {
 	r := a.runtime
-	lifecycle := memberdesktop.Owner{Custody: r.launch.lifetime}
+	lifecycle := lifecyclesvc.Launch{Owner: r.launch.lifetime}
 	// Nothing but the session itself serves the connector in this process.
 	session := &connectordesktop.StartSession{Host: r.connector.Host, Publication: connectordesktop.Acknowledged(r.ingress.root),
 		LifecycleRoot: computerAuthority(a.directory), NewID: profile.NewID}

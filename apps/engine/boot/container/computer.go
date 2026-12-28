@@ -18,6 +18,7 @@ import (
 	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 	continuitysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/continuity"
 	execution "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
+	hostsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/host"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
@@ -26,7 +27,6 @@ import (
 	publicationct "github.com/legrch/farol/apps/engine/modules/computer/contracts/publication"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
-	hostdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/host"
 	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	nativeboot "github.com/legrch/farol/apps/engine/modules/computer/infra/boot"
@@ -130,7 +130,7 @@ func (a *computerArea) connector() (*connectordesktop.Connector, error) {
 			return nil, err
 		}
 		members := a.owned.launch.members()
-		members.Work = hostdesktop.Desktop{Owner: a.owned.desktopFacts}.Work
+		members.Work = hostsvc.Desktop{Owner: a.owned.desktopFacts}.Work
 		dial, err := DialConnector(members.Session)
 		if err != nil {
 			return nil, err

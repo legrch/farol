@@ -23,7 +23,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
-	launch "github.com/legrch/farol/apps/engine/modules/computer/desktop/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -94,34 +93,34 @@ func (r recorded) AdvanceStop(ctx context.Context, id string, next journal.StopE
 
 // marked is the real owner of the launch root over its files.
 type marked struct {
-	launch.Owner
+	lifecycle.Launch
 	f *fuse
 }
 
 func (m marked) BeginStop(ctx context.Context) (capability.StartRevision, error) {
-	revision, err := m.Owner.BeginStop(ctx)
+	revision, err := m.Launch.BeginStop(ctx)
 	m.f.after("lifecycle:begin")
 	return revision, err
 }
 func (m marked) WaitForStop(ctx context.Context) error {
-	err := m.Owner.WaitForStop(ctx)
+	err := m.Launch.WaitForStop(ctx)
 	m.f.after("lifecycle:wait")
 	return err
 }
 func (m marked) ConfirmStop(ctx context.Context, seen capability.StartRevision) error {
-	err := m.Owner.ConfirmStop(ctx, seen)
+	err := m.Launch.ConfirmStop(ctx, seen)
 	m.f.after("lifecycle:confirm")
 	return err
 }
 
 // launchRoot is one lifetime's owner of the launch root of the profile.
-func launchRoot(t *testing.T, root string) launch.Owner {
+func launchRoot(t *testing.T, root string) lifecycle.Launch {
 	t.Helper()
 	files, err := markers.New(filepath.Join(root, "launch"))
 	must(t, err)
 	owned, err := lifecycle.New(files, history{})
 	must(t, err)
-	return launch.Owner{Custody: owned}
+	return lifecycle.Launch{Owner: owned}
 }
 
 type history struct{}
