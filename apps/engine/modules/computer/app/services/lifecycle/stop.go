@@ -37,8 +37,10 @@ type ObserveQuery struct{}
 // ObserveResult is what the markers and this owner say now. Unconfirmed is a
 // standing Stop that this owner has neither proven nor passed by a fresh start.
 // Raised is closed by this owner's next Stop. Another owner's Stop is only its
-// marker, so a reader that waits looks again as well.
+// marker, so a reader that waits looks again as well. The revision and the proof
+// are of the same moment: a Stop is never both unconfirmed and proven.
 type ObserveResult struct {
+	ProofResult
 	Stopping, Unconfirmed, Interrupted bool
 	Raised                             <-chan struct{}
 }
@@ -55,6 +57,7 @@ func (s *Service) Observe(context.Context, ObserveQuery) (*ObserveResult, error)
 	}
 	result := &ObserveResult{Stopping: stopping, Raised: raised}
 	s.with(func(state *domain.State) {
+		result.ProofResult = s.proof(state)
 		result.Unconfirmed = state.Unconfirmed(stopping)
 		result.Interrupted = s.interrupted
 	})
@@ -80,14 +83,17 @@ type Proof struct {
 // Proof only observes: it reads no marker, and neither stops nor confirms
 // again.
 func (s *Service) Proof(context.Context, ProofQuery) (*ProofResult, error) {
-	result := &ProofResult{}
-	s.with(func(state *domain.State) {
-		result.Revision = Revision{Lifetime: s.id, Stop: state.Stops()}
-		if confirmed, ok := state.Proof(); ok {
-			result.Proof = &Proof{Lifetime: s.id, Stop: confirmed.Stop, Preparation: confirmed.Preparation}
-		}
-	})
-	return result, nil
+	var result ProofResult
+	s.with(func(state *domain.State) { result = s.proof(state) })
+	return &result, nil
+}
+
+func (s *Service) proof(state *domain.State) ProofResult {
+	result := ProofResult{Revision: Revision{Lifetime: s.id, Stop: state.Stops()}}
+	if confirmed, ok := state.Proof(); ok {
+		result.Proof = &Proof{Lifetime: s.id, Stop: confirmed.Stop, Preparation: confirmed.Preparation}
+	}
+	return result
 }
 
 // proven runs a check of a standing Stop with every member excluded: the

@@ -367,6 +367,7 @@ func (r *nativeRuntime) typed() (map[string]envelope.Method, error) {
 		}),
 		bind.Route(r.codexRoute, claim),
 		bind.Registry(r.liveTasks),
+		bind.Launch(r.launch.lifetime, r.launch.fence, r.launch.kept),
 		bind.Check(r.ingress.checkOwner),
 		bind.Host(r.desktopFacts),
 		// A launch without a settings document has no owner of the key either.

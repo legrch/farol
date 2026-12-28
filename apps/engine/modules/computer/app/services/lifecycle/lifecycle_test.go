@@ -38,8 +38,17 @@ type faults struct {
 	// Each runs once: before a mark, and before the lock is given up.
 	marking, releasing func(name string)
 	// Each runs once: before the exclusive lock is asked for, after a lock was
-	// given up, and as the fenced work is read.
-	locking, unlocked, fenced func()
+	// given up, as the fenced work is read, and after a marker was read.
+	locking, unlocked, fenced, marked func()
+}
+
+func (f *faults) Marker(name string) (bool, error) {
+	held, err := f.Repo.Marker(name)
+	if hook := f.marked; hook != nil {
+		f.marked = nil
+		hook()
+	}
+	return held, err
 }
 
 func (f *faults) Fenced() ([]string, error) {

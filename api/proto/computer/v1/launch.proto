@@ -1,0 +1,61 @@
+syntax = "proto3";
+
+package farol.computer.v1;
+
+import "method/v1/name.proto";
+
+option go_package = "github.com/legrch/farol/gen/computer/v1;computerv1";
+
+// What the desktop asks of one launch root: its state, and the one drain an
+// update takes. The launch is prepared, stopped and confirmed inside this
+// process alone.
+//
+// api/desktop/v1/schema.json decides which bodies are admitted. A message has
+// the name of its shape there, without "Computer", and the same JSON fields.
+//
+// The calls are served one after another.
+service LaunchService {
+  // Says where the launch stands.
+  rpc Observe(LaunchObserveRequest) returns (LaunchState) {
+    option (farol.method.v1.outer_name) = "computer.launch.observe";
+  }
+  // Takes the fence alone and keeps it.
+  rpc Drain(LaunchDrainRequest) returns (LaunchDrainResponse) {
+    option (farol.method.v1.outer_name) = "computer.launch.drain";
+  }
+  // Gives the drain up. Without one nothing happens.
+  rpc Release(LaunchReleaseRequest) returns (LaunchReleaseResponse) {
+    option (farol.method.v1.outer_name) = "computer.launch.release";
+  }
+}
+
+message LaunchObserveRequest {}
+
+// The Stop and the preparation that the owner of this lifetime proved.
+message LaunchProof {
+  string lifecycle_id = 1;
+  uint64 stop_revision = 2;
+  uint64 preparation_revision = 3;
+}
+
+message LaunchState {
+  string lifecycle_id = 1;
+  // The number of the newest Stop of this lifetime.
+  uint64 stop_revision = 2;
+  bool stopping = 3;
+  // A standing Stop that this lifetime has neither proven nor passed.
+  bool unconfirmed = 4;
+  bool interrupted = 5;
+  // A record of a summary phase is on disk, or the fence cannot be listed.
+  bool fenced = 6;
+  // Absent where the newest Stop is not proven.
+  LaunchProof proof = 7;
+}
+
+message LaunchDrainRequest {}
+
+message LaunchDrainResponse {}
+
+message LaunchReleaseRequest {}
+
+message LaunchReleaseResponse {}
