@@ -19,10 +19,6 @@ func (s *OwnerService) CleanupScratchFile(ctx context.Context, workspaceID strin
 	if s == nil || s.engine == nil || ctx == nil || ctx.Err() != nil || native == nil || directory == nil || file == nil || !inventory.Valid() || !state.Identifier(workspaceID, 120) {
 		return nil, invalid()
 	}
-	repo, ok := s.engine.repository.(repoport.ScratchFileCleanupRepository)
-	if !ok {
-		return nil, storeUnavailable()
-	}
 	s.engine.gate.Lock()
 	if s.engine.pending {
 		s.engine.gate.Unlock()
@@ -67,7 +63,7 @@ func (s *OwnerService) CleanupScratchFile(ctx context.Context, workspaceID strin
 	if directory.Check(inventory.Creation.Directory) != nil || file.Check(inventory.File) != nil {
 		return finish(nil, authority.Fail("WORKSPACE_MUTATION_CONFLICT", "native-workspace"))
 	}
-	admission, err := repo.AdmitScratchFileCleanup(ctx, prepared)
+	admission, err := s.scratches.AdmitScratchFileCleanup(ctx, prepared)
 	if err != nil || admission.Record == nil || admission.Record.Inventory() != prepared.Inventory() {
 		return finish(nil, unknown("operation-store"))
 	}
@@ -116,7 +112,7 @@ func (s *OwnerService) CleanupScratchFile(ctx context.Context, workspaceID strin
 		terminal, _ = state.RestoreScratchFileCleanup(prepared.Inventory(), state.OutcomeUnknown, &state.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "native-workspace"})
 	}
 	publication := "durable"
-	if terminal == nil || repo.SaveScratchFileCleanup(ctx, terminal) != nil {
+	if terminal == nil || s.scratches.SaveScratchFileCleanup(ctx, terminal) != nil {
 		publication = "memory_only"
 	}
 	if terminal == nil {

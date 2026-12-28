@@ -106,13 +106,12 @@ func (c Connector) confirm(ctx context.Context) error { return c.Confirm(ctx, c.
 // requested publication's settings authority, the repository and the slot's
 // steps.
 func (c Connector) opening(owner Scratch, workspace, operation string, publication connector.Publication) OpenExecutionCommand {
-	repository, _ := owner.Repository.(repo.SelfTestRepository)
 	return OpenExecutionCommand{OperationID: operation, Workspace: workspace, Generation: publication.Generation,
 		Ready: c.joined() && c.guarded(publication),
 		Owner: c.Identity(), Valid: c.Valid,
 		Confirm:    c.confirm,
 		Authority:  func(ctx context.Context) error { return c.Authority(ctx, publication) },
-		Repository: repository, Steps: c.Steps(publication),
+		Repository: owner.Repository, Steps: c.Steps(publication),
 		Origin: origin{slot: c.Slot, publication: publication}, Invalid: c.invalid, Unavailable: c.unavailable}
 }
 
@@ -170,8 +169,7 @@ func (c Connector) Markers(ctx context.Context, workspace string) ([]repo.SelfTe
 		return nil, c.invalid()
 	}
 	owner := c.scratch()
-	repository, _ := owner.Repository.(repo.SelfTestMarkerHistoryRepository)
-	out, err := owner.Service.ListMarkers(ctx, ListMarkersQuery{Workspace: workspace, Repository: repository, Access: c.access()})
+	out, err := owner.Service.ListMarkers(ctx, ListMarkersQuery{Workspace: workspace, Repository: owner.Repository, Access: c.access()})
 	if err != nil {
 		return nil, err
 	}
@@ -184,8 +182,7 @@ func (c Connector) History(ctx context.Context, workspace string) ([]repo.SelfTe
 		return nil, c.invalid()
 	}
 	owner := c.scratch()
-	repository, _ := owner.Repository.(repo.SelfTestHistoryRepository)
-	out, err := owner.Service.ListHistory(ctx, ListHistoryQuery{Workspace: workspace, Repository: repository, Access: c.access()})
+	out, err := owner.Service.ListHistory(ctx, ListHistoryQuery{Workspace: workspace, Repository: owner.Repository, Access: c.access()})
 	if err != nil {
 		return nil, err
 	}
@@ -198,8 +195,7 @@ func (c Connector) Observe(ctx context.Context, binding mutation.SelfTestBinding
 		return Report{Status: "unknown"}, c.invalid()
 	}
 	owner := c.scratch()
-	repository, _ := owner.Repository.(repo.SelfTestRepository)
-	out, err := owner.Service.ObserveParent(ctx, ObserveParentQuery{Binding: binding, Repository: repository, Access: c.access()})
+	out, err := owner.Service.ObserveParent(ctx, ObserveParentQuery{Binding: binding, Repository: owner.Repository, Access: c.access()})
 	return out.Report, err
 }
 
@@ -221,10 +217,7 @@ func (c Connector) access() HistoryAccess {
 // Operations is the slot's self-test operations for the desktop methods.
 func (c Connector) Operations() *Slot {
 	return &Slot{Markers: c.Markers, History: c.History, Select: c.Select, Reserved: c.Reserved, Observe: c.Observe,
-		MarkerRepository: func() repo.SelfTestMarkerRepository {
-			repository, _ := c.scratch().Repository.(repo.SelfTestMarkerRepository)
-			return repository
-		},
+		MarkerRepository: func() repo.SelfTestMarkerRepository { return c.scratch().Repository },
 		Owner: func() Owner {
 			if c.Identity == nil {
 				return Owner{}

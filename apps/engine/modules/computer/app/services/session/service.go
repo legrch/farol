@@ -31,8 +31,6 @@ type Root[A any] interface {
 	// DetachRenewal forgets the root renewal scope when it is the closing
 	// slot's own.
 	DetachRenewal(attachment A)
-	// Resumable reports whether the journal can resume a released participant.
-	Resumable() bool
 	// WithdrawConnector revokes one durable participant.
 	WithdrawConnector(ctx context.Context, participantID string) error
 }

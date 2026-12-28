@@ -20,6 +20,9 @@ func (e *edited) Entry() ledger.Entry {
 	return entry
 }
 
+// Rest: an edit stays in memory.
+func (e *edited) Rest() (*edited, bool) { return nil, false }
+
 func newEditedLedger(t *testing.T) (*harness, *Ledger[*edited]) {
 	t.Helper()
 	h := newHarness(t)

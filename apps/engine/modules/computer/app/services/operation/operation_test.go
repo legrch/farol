@@ -72,6 +72,9 @@ func (r *record) Finish(o ledger.Outcome) {
 	r.failure, r.pending, r.settled = o.Failure, o.Phase() == ledger.Pending, o.Phase() == ledger.Settled
 }
 
+// Rest: this double stays in memory.
+func (r *record) Rest() (*record, bool) { return nil, false }
+
 // staging is the self-test state a ledger reads, guarded by its gate.
 type staging struct {
 	ready   bool

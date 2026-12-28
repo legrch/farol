@@ -125,8 +125,6 @@ func (r *ConnectorJournal) PublishConnector(ctx context.Context, input repo.Conn
 	return result, nil
 }
 
-var _ repo.ConnectorResumer = (*ConnectorJournal)(nil)
-
 // ResumeConnector writes nothing. It reads back the exact live participant an
 // earlier owner of this connector generation published, under the unchanged
 // current approval policy. Expiry is time only: execution reissues it from the

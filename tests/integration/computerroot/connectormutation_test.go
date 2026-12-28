@@ -234,7 +234,7 @@ func TestConnectorMutationRootConcurrentDuplicateHasOneEffect(t *testing.T) {
 }
 
 type connectorColdLoadFixture struct {
-	computerrepo.MutationRepository
+	computerrepo.MutationJournal
 	before func()
 }
 
@@ -244,7 +244,7 @@ func (s *connectorColdLoadFixture) Load(ctx context.Context, id state.Identity) 
 		s.before = nil
 		before()
 	}
-	return s.MutationRepository.Load(ctx, id)
+	return s.MutationJournal.Load(ctx, id)
 }
 
 func TestConnectorMutationRootColdReadReconcilesNewRetainedAttempt(t *testing.T) {
@@ -256,7 +256,7 @@ func TestConnectorMutationRootColdReadReconcilesNewRetainedAttempt(t *testing.T)
 			} else if fault == "admit-after" {
 				journal.admitFault = "after"
 			}
-			wrapped := &connectorColdLoadFixture{MutationRepository: journal}
+			wrapped := &connectorColdLoadFixture{MutationJournal: journal}
 			s.mutations().dependencies.Repository = wrapped
 			// The cold observer has already selected an absent root entry. Complete
 			// an actual root attempt before Load fetches its now-visible bytes.
@@ -288,7 +288,7 @@ func TestConnectorMutationRootColdReadReconcilesNewRetainedAttempt(t *testing.T)
 func TestConnectorMutationRootColdReadRefusesNewPendingOrSettingsAttempt(t *testing.T) {
 	for _, pending := range []bool{false, true} {
 		s, _, journal, native, in := connectorMutationFixture(t)
-		wrapped := &connectorColdLoadFixture{MutationRepository: journal}
+		wrapped := &connectorColdLoadFixture{MutationJournal: journal}
 		s.mutations().dependencies.Repository = wrapped
 		entered, release, done := make(chan struct{}), make(chan struct{}), make(chan error, 1)
 		slot := connectorSlotHandle(t, s)

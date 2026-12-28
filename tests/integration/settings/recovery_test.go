@@ -230,7 +230,7 @@ func compose(t *testing.T) *composed {
 				return err
 			}), nil
 		},
-		Store: accessrepo.NewPublication(func() accessrepo.Held { return held }, workspacect.StoreUnavailable),
+		Store: accessrepo.NewPublication(func() accessrepo.Held { return held }),
 		Codec: connectorinfra.Digest{},
 		Identity: func() repo.PublicationIdentity {
 			return repo.PublicationIdentity{ProfileID: scope.ProfileID, BackendGeneration: "backend", OwnerID: scope.OwnerID, ComputerID: composedComputer}

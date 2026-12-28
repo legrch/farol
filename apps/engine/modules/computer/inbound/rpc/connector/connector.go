@@ -156,12 +156,6 @@ func Compose(ctx context.Context, d Dependencies) (*Connector, error) {
 // Claim consumes one ingress operation ID for this backend lifetime.
 func (c *Connector) Claim(operation string) error { return c.Claims(operation) }
 
-// Resumable reports whether the journal can resume a released participant.
-func (c *Connector) Resumable() bool {
-	_, resumable := c.Journal.(repo.ConnectorResumer)
-	return resumable
-}
-
 // WithdrawConnector revokes one durable participant.
 func (c *Connector) WithdrawConnector(ctx context.Context, participantID string) error {
 	return c.Journal.WithdrawConnector(ctx, participantID)

@@ -221,7 +221,7 @@ type ownerClock struct{ at time.Time }
 func (c ownerClock) Now() time.Time { return c.at }
 
 func ownerWrites() computercapability.MutationOwners {
-	return computercapability.MutationOwners{Repository: struct{ repo.MutationRepository }{}, Native: struct{ store.MutableWorkspace }{}, Scratch: struct{ store.ScratchWorkspace }{}, Digester: struct{ client.MutationDigester }{}}
+	return computercapability.MutationOwners{Repository: struct{ repo.MutationJournal }{}, Native: struct{ store.MutableWorkspace }{}, Scratch: struct{ store.ScratchWorkspace }{}, Digester: struct{ client.MutationDigester }{}}
 }
 
 // ownerInputs is one complete root, its claim set and the write owners.

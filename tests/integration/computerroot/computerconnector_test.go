@@ -191,6 +191,18 @@ func (j *connectorJournalFixture) PublishConnector(ctx context.Context, in compu
 	return computerrepo.ConnectorPublication{Revision: j.revision, OriginalPublished: true, Participant: p.Clone(), Approval: j.approval.Clone()}, nil
 }
 
+func (j *connectorJournalFixture) ResumeConnector(ctx context.Context, in computerrepo.ConnectorLaunch) (computerrepo.ConnectorPublication, error) {
+	var out computerrepo.ConnectorPublication
+	err := j.WithSnapshot(ctx, in.Participant.ParticipantID, func(v port.AccessSnapshot) error {
+		if v.Participant == nil || v.Approval == nil {
+			return errors.New("fixture participant not live")
+		}
+		out = computerrepo.ConnectorPublication{Revision: j.revision, Participant: v.Participant.Clone(), Approval: v.Approval.Clone()}
+		return nil
+	})
+	return out, err
+}
+
 func (j *connectorJournalFixture) WithdrawConnector(_ context.Context, id string) error {
 	j.withdrawals++
 	j.RevokeParticipant(id)
@@ -664,9 +676,10 @@ func TestComputerConnectorUsesSameOwnerWithoutChat(t *testing.T) {
 		t.Fatal("fabricated Chat/Task")
 	}
 	closed, err := s.Close(context.Background(), "close", wire.ComputerConnectorClose{Binding: out.Endpoint.Binding})
-	if err != nil || !closed.Closed || endpoint.closes != 1 || j.withdrawals != 1 || connectorSlotUsable(s) {
+	if err != nil || !closed.Closed || endpoint.closes != 1 || j.withdrawals != 0 || connectorSlotUsable(s) {
 		t.Fatal("unsettled close", err)
 	}
+	// The Close released the participant; Shutdown revokes it, once.
 	if err := s.Shutdown(); err != nil || endpoint.closes != 1 || j.withdrawals != 1 {
 		t.Fatal("shutdown replayed")
 	}
@@ -828,7 +841,8 @@ func TestComputerConnectorOpenBoundsRecentAttemptsNotLifetime(t *testing.T) {
 			t.Fatalf("open %d after %d earlier cycles: %v", i, i, err)
 		}
 	}
-	if j.publications != cycles || endpoint.closes != cycles || j.withdrawals != cycles {
+	// Every later cycle resumes the participant the first one published.
+	if j.publications != 1 || endpoint.closes != cycles || j.withdrawals != 0 {
 		t.Fatalf("publications=%d closes=%d withdrawals=%d", j.publications, endpoint.closes, j.withdrawals)
 	}
 	// A burst: the window's full allowance succeeds, the next attempt is refused
@@ -1777,7 +1791,7 @@ func connectorHeldOpen(t *testing.T, s *computerConnector, j *connectorJournalFi
 // constructs for its whole duration. A Close queued behind it waits in that
 // same admission and runs only after Open; a waiter whose context ends gets
 // no slot and the unchanged refusal. Exact effects: one publication, one
-// endpoint start, one endpoint close and one withdrawal.
+// endpoint start and one endpoint close, which releases the participant.
 func TestComputerConnectorProductionAdmissionSerializesCloseBehindOpen(t *testing.T) {
 	s, j, _, endpoint, in := newConnectorFixture(t)
 	release, opened, starts := connectorHeldOpen(t, s, j, in)
@@ -1813,7 +1827,7 @@ func TestComputerConnectorProductionAdmissionSerializesCloseBehindOpen(t *testin
 		t.Fatal("open", class)
 	}
 	connectorGateRequireOK(t, "close behind open", connectorGateResultOf(t, "close behind open", closing))
-	if connectorSlotUsable(s) || j.publications != 1 || starts.Load() != 1 || endpoint.closes != 1 || j.withdrawals != 1 {
+	if connectorSlotUsable(s) || j.publications != 1 || starts.Load() != 1 || endpoint.closes != 1 || j.withdrawals != 0 {
 		t.Fatalf("effects: publications=%d starts=%d closes=%d withdrawals=%d", j.publications, starts.Load(), endpoint.closes, j.withdrawals)
 	}
 	if s.root.claims().State("cancelled-close") != fence.Absent {
@@ -1895,7 +1909,11 @@ func TestComputerConnectorProductionCloseJoinsRenewalWithoutRootPublicationLock(
 			case <-time.After(10 * time.Second):
 				t.Fatal(path, "waited for the root publication lock")
 			}
-			if connectorSlotUsable(s) || j.publications != 1 || endpoint.closes != 1 || j.withdrawals != 1 {
+			withdrawals := 1
+			if path == "close" {
+				withdrawals = 0 // an ordinary Close releases the participant
+			}
+			if connectorSlotUsable(s) || j.publications != 1 || endpoint.closes != 1 || j.withdrawals != withdrawals {
 				t.Fatalf("effects: publications=%d closes=%d withdrawals=%d", j.publications, endpoint.closes, j.withdrawals)
 			}
 		})

@@ -62,6 +62,7 @@ func (testDigest) Digest(in client.MutationDigestInput) (string, error) {
 }
 
 type testStore struct {
+	repo.ScratchRepository   // the cleanups are of cleanupStore and fileCleanupStore
 	record                   *state.State
 	admissions, saves, loads int
 	admitHook                func()

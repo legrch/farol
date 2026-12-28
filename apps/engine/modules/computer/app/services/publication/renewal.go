@@ -230,9 +230,6 @@ func (s *Service) refresh(ctx context.Context, scope *Renewal, poll bool, out *R
 	if err != nil || plan == nil || !plan.Publish {
 		return err
 	}
-	if !s.store.Renewable() {
-		return s.unavailable()
-	}
 	// Qualify the original live participant independently. Store CAS protects
 	// policy revocation; the final publication gate below also protects live
 	// withdrawal, which does not itself change the Store revision.

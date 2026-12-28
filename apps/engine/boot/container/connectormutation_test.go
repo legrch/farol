@@ -57,6 +57,8 @@ func (s *computerConnector) mutate(ctx context.Context, slot *connectorrpc.Slot,
 type computerMutationDependencies = computercapability.MutationOwners
 
 type chatMutationJournal struct {
+	// The self-test's records are no part of this double.
+	computerrepo.MutationJournal
 	records               map[mutation.Identity]mutation.State
 	admits, saves, loads  int
 	admitFault, saveFault string

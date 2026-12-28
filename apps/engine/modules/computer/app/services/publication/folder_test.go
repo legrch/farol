@@ -69,7 +69,7 @@ func publisher(t *testing.T) *publishing {
 		Claims: func(publicationsvc.Gate, func() bool) (publicationsvc.Claims, error) {
 			return publicationsvc.ClaimFunc(func(string) error { return nil }), nil
 		},
-		Store: accessrepo.NewPublication(func() accessrepo.Held { return store }, workspacect.StoreUnavailable), Codec: digested{},
+		Store: accessrepo.NewPublication(func() accessrepo.Held { return store }), Codec: digested{},
 		Identity: func() repo.PublicationIdentity {
 			return repo.PublicationIdentity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", ComputerID: "computer"}
 		},

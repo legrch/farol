@@ -18,6 +18,7 @@ import (
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	mutation "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
@@ -70,6 +71,19 @@ func (*chatComputerStore) UpdateApproval(context.Context, uint64, authority.Appr
 	return errors.New("unexpected publication")
 }
 
+func (s *chatComputerStore) WithOwnerApproval(_ context.Context, inspect func(accessrepo.Status, *authority.Approval) error) error {
+	a := s.approval.Clone()
+	return inspect(accessrepo.Status{Revision: s.revision, Generation: a.Generation, ApprovalPresent: true}, &a)
+}
+
+func (*chatComputerStore) UpdateApprovalWithPublication(context.Context, uint64, authority.Approval, func(func() error) error) error {
+	return errors.New("unexpected renewal")
+}
+
+func (*chatComputerStore) TransitionEffectSnapshot(context.Context, string, journal.Phase, journal.Receipt) (accessrepo.Status, error) {
+	return accessrepo.Status{}, errors.New("unexpected transition")
+}
+
 func (s *chatComputerStore) Admit(ctx context.Context, revision uint64, in authority.Admission, who authority.ParticipantAdmission) (*authority.Participant, error) {
 	s.admits++
 	if ctx.Err() != nil || revision != s.revision {
@@ -111,6 +125,8 @@ func (s *chatComputerStore) Admit(ctx context.Context, revision uint64, in autho
 type computerMutationDependencies = computercapability.MutationOwners
 
 type chatMutationJournal struct {
+	// The self-test's records are no part of this double.
+	computerrepo.MutationJournal
 	records               map[mutation.Identity]mutation.State
 	admits, saves, loads  int
 	admitFault, saveFault string

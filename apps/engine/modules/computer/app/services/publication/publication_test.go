@@ -63,12 +63,11 @@ type harness struct {
 	ownerCtx     context.Context
 	// ownerHeld records whether each owner read saw the projection held for
 	// writing: a held reader lock would still admit another reader.
-	ownerHeld    []bool
-	notRenewable bool
-	renewed      []authority.Approval
-	published    int
-	renewErr     error
-	afterRenew   func()
+	ownerHeld  []bool
+	renewed    []authority.Approval
+	published  int
+	renewErr   error
+	afterRenew func()
 	// preRefusal is the Store's classified refusal of a publication its own
 	// callback declined.
 	preRefusal error
@@ -165,8 +164,6 @@ func (h *harness) WithOwnerApproval(ctx context.Context, inspect func(repo.Appro
 	}
 	return inspect(status, approval)
 }
-
-func (h *harness) Renewable() bool { return !h.notRenewable }
 
 func (h *harness) UpdateApprovalWithPublication(_ context.Context, _ uint64, a authority.Approval, publish func(func() error) error) error {
 	h.renewed = append(h.renewed, a)
