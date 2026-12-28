@@ -1,7 +1,7 @@
-// Package codec spells a string as JavaScript's JSON.stringify spells it, for
-// bytes that an older TypeScript version reads, writes and digests.
-// encoding/json differs: it escapes U+2028 and U+2029, by default <, > and &,
-// and it replaces half of a surrogate pair.
+// Package codec reads JSON as JavaScript's JSON.parse reads it and spells a
+// string as JSON.stringify spells it, for bytes that an older TypeScript version
+// reads, writes and digests. To spell, encoding/json differs: it escapes U+2028
+// and U+2029, by default <, > and &, and it replaces half of a surrogate pair.
 package codec
 
 import "unicode/utf8"

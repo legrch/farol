@@ -1,5 +1,7 @@
 package session
 
+import "github.com/legrch/farol/apps/engine/kernel/domain/codec"
+
 // identity bounds the identities the session accepts, in UTF-16 units.
 const identity = 160
 
@@ -26,11 +28,11 @@ func (b Binding) SameSession(other Binding) bool {
 }
 
 // Value is the binding in the key order of its records.
-func (b Binding) Value() Object {
-	return Object{
-		{"ownerId", b.OwnerID}, {"taskId", b.TaskID}, {"hostThreadId", b.HostThreadID},
-		{"sessionId", b.SessionID}, {"providerProfileId", b.ProviderProfileID},
-		{"modelId", b.ModelID}, {"mode", b.Mode},
+func (b Binding) Value() codec.Object {
+	return codec.Object{
+		{Name: "ownerId", Value: b.OwnerID}, {Name: "taskId", Value: b.TaskID}, {Name: "hostThreadId", Value: b.HostThreadID},
+		{Name: "sessionId", Value: b.SessionID}, {Name: "providerProfileId", Value: b.ProviderProfileID},
+		{Name: "modelId", Value: b.ModelID}, {Name: "mode", Value: b.Mode},
 	}
 }
 
@@ -79,9 +81,9 @@ func (r Request) Valid() bool {
 }
 
 // Value is the request in the key order of its records.
-func (r Request) Value() Object {
-	return Object{
-		{"operationId", r.OperationID}, {"source", string(r.Source)}, {"sourceBoundary", r.SourceBoundary},
+func (r Request) Value() codec.Object {
+	return codec.Object{
+		{Name: "operationId", Value: r.OperationID}, {Name: "source", Value: string(r.Source)}, {Name: "sourceBoundary", Value: r.SourceBoundary},
 	}
 }
 

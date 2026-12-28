@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 )
@@ -21,19 +22,19 @@ func NewRecovery(directory string) Recovery { return Recovery{directory: directo
 
 // PutRecovery replaces the record of the start before.
 func (r Recovery) PutRecovery(_ context.Context, recovery repo.Recovery) error {
-	record := session.Object{
+	record := codec.Object{
 		{Name: "schema", Value: float64(1)},
 		{Name: "at", Value: recovery.At.UTC().Format("2006-01-02T15:04:05.000Z07:00")},
 		{Name: "status", Value: recovery.Status},
 	}
 	if recovery.Code != "" {
-		record = append(record, session.Member{Name: "code", Value: recovery.Code})
+		record = append(record, codec.Member{Name: "code", Value: recovery.Code})
 	}
 	if recovery.Unresolved != nil {
-		record = append(record, session.Member{Name: "unresolved", Value: float64(*recovery.Unresolved)})
+		record = append(record, codec.Member{Name: "unresolved", Value: float64(*recovery.Unresolved)})
 	}
 	if recovery.Held != nil {
-		record = append(record, session.Member{Name: "held", Value: *recovery.Held})
+		record = append(record, codec.Member{Name: "held", Value: *recovery.Held})
 	}
 	if err := os.MkdirAll(r.directory, 0o700); err != nil {
 		return err

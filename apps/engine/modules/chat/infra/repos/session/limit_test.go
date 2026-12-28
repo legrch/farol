@@ -3,6 +3,7 @@ package session
 import (
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 )
 
@@ -39,7 +40,7 @@ func TestLimitRows(t *testing.T) {
 func TestPolicyRefusesAnotherShape(t *testing.T) {
 	base := Defaults().Policy().value()
 	for i := range base {
-		changed := append(session.Object{}, base...)
+		changed := append(codec.Object{}, base...)
 		changed[i].Value = 0.0
 		if _, ok := readPolicy(changed); ok {
 			t.Errorf("%s accepted as zero", base[i].Name)

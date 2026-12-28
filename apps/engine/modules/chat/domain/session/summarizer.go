@@ -1,5 +1,7 @@
 package session
 
+import "github.com/legrch/farol/apps/engine/kernel/domain/codec"
+
 // The engines that may summarize, and the provider each one is.
 const (
 	currentChatGPT = "current_chatgpt"
@@ -16,11 +18,11 @@ type Summarizer struct {
 	ObservedModel, ObservedEffort                     *string
 }
 
-func (m Summarizer) value() Object {
-	return Object{
-		{"providerOperationId", m.ProviderOperationID}, {"sourceBoundary", m.SourceBoundary},
-		{"sourceCursor", m.SourceCursor}, {"engine", m.Engine}, {"provider", m.Provider},
-		{"observedModel", orNull(m.ObservedModel)}, {"observedEffort", orNull(m.ObservedEffort)},
+func (m Summarizer) value() codec.Object {
+	return codec.Object{
+		{Name: "providerOperationId", Value: m.ProviderOperationID}, {Name: "sourceBoundary", Value: m.SourceBoundary},
+		{Name: "sourceCursor", Value: m.SourceCursor}, {Name: "engine", Value: m.Engine}, {Name: "provider", Value: m.Provider},
+		{Name: "observedModel", Value: orNull(m.ObservedModel)}, {Name: "observedEffort", Value: orNull(m.ObservedEffort)},
 	}
 }
 
@@ -52,5 +54,5 @@ func (s *schema) summarizer(value any) *Summarizer {
 // whole.
 func AttachSummarizer(checkpoint Envelope, summarizer any, maximum int) (Envelope, error) {
 	checkpoint.SchemaVersion, checkpoint.Summarizer = 2, nil
-	return ValidateEnvelope(append(checkpoint.Value(), Member{"summarizer", summarizer}), maximum)
+	return ValidateEnvelope(append(checkpoint.Value(), codec.Member{Name: "summarizer", Value: summarizer}), maximum)
 }

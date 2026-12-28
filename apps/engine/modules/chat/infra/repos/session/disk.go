@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/durable"
 	"github.com/legrch/farol/pkg/limit"
@@ -107,7 +107,7 @@ func (d Disk) Read(path string, class Class) (Stored, bool, error) {
 		if err != nil {
 			return Stored{}, false, err
 		}
-		value, ok := session.Parse(data)
+		value, ok := codec.Parse(data)
 		if !ok {
 			return Stored{}, false, Code(class.Code + "_CORRUPT")
 		}

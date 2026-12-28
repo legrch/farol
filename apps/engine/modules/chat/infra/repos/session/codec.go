@@ -5,6 +5,7 @@
 package session
 
 import (
+	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 )
@@ -115,8 +116,8 @@ func nullable(s *string) any {
 // line is one record as stored. It makes none that reads back differently or
 // is refused: the whole record, its wrappers counted in its nesting, is the
 // ordered representation the reader yields.
-func line(prefix, kind string, rest ...session.Member) ([]byte, error) {
-	record := append(session.Object{{Name: "schemaVersion", Value: 1.0}, {Name: "kind", Value: kind}}, rest...)
+func line(prefix, kind string, rest ...codec.Member) ([]byte, error) {
+	record := append(codec.Object{{Name: "schemaVersion", Value: 1.0}, {Name: "kind", Value: kind}}, rest...)
 	if !session.Representable(record) {
 		return nil, Code(prefix + "_INVALID")
 	}
@@ -124,12 +125,12 @@ func line(prefix, kind string, rest ...session.Member) ([]byte, error) {
 }
 
 func body(prefix, kind, name string, value any) ([]byte, error) {
-	return line(prefix, kind, session.Member{Name: name, Value: value})
+	return line(prefix, kind, codec.Member{Name: name, Value: value})
 }
 
 // fault tells a later schema from damage.
 func fault(value any, prefix string) error {
-	object, _ := value.(session.Object)
+	object, _ := value.(codec.Object)
 	for _, member := range object {
 		if member.Name == "schemaVersion" && member.Value != 1.0 {
 			return Code(prefix + "_UNSUPPORTED")
@@ -212,8 +213,8 @@ func DecodeCheckpoint(value any, binding session.Binding, maximumContent int) (s
 
 // ---- original history --------------------------------------------------------
 
-func originalValue(o session.Original) session.Object {
-	return session.Object{
+func originalValue(o session.Original) codec.Object {
+	return codec.Object{
 		{Name: "schemaVersion", Value: 1.0}, {Name: "operationId", Value: o.OperationID},
 		{Name: "binding", Value: o.Binding.Value()}, {Name: "source", Value: string(o.Source)},
 		{Name: "sourceBoundary", Value: o.SourceBoundary}, {Name: "variant", Value: string(o.Variant)},
@@ -270,8 +271,8 @@ func DecodeOriginal(value any, binding session.Binding) (session.Original, error
 
 // ---- summary -----------------------------------------------------------------
 
-func summaryValue(s Summary) session.Object {
-	return session.Object{
+func summaryValue(s Summary) codec.Object {
+	return codec.Object{
 		{Name: "schemaVersion", Value: 1.0}, {Name: "operationId", Value: s.OperationID},
 		{Name: "binding", Value: s.Binding.Value()}, {Name: "providerOperationId", Value: s.ProviderOperationID},
 		{Name: "sourceCursor", Value: s.SourceCursor}, {Name: "content", Value: s.Content.Value()},
@@ -330,8 +331,8 @@ func DecodeSummary(value any, binding session.Binding, maximumContent int) (Summ
 
 // ---- summary attempt ---------------------------------------------------------
 
-func attemptValue(a Attempt) session.Object {
-	return session.Object{
+func attemptValue(a Attempt) codec.Object {
+	return codec.Object{
 		{Name: "schemaVersion", Value: 1.0}, {Name: "operationId", Value: a.OperationID},
 		{Name: "binding", Value: a.Binding.Value()}, {Name: "source", Value: string(a.Source)},
 		{Name: "sourceBoundary", Value: a.SourceBoundary}, {Name: "phase", Value: string(a.Phase)},
@@ -390,8 +391,8 @@ func DecodeAttempt(value any, binding session.Binding) (Attempt, error) {
 
 // ---- retirement --------------------------------------------------------------
 
-func retirementValue(r Retirement) session.Object {
-	return session.Object{
+func retirementValue(r Retirement) codec.Object {
+	return codec.Object{
 		{Name: "schemaVersion", Value: 1.0}, {Name: "operationId", Value: r.OperationID},
 		{Name: "binding", Value: r.Binding.Value()}, {Name: "epoch", Value: float64(r.Epoch)},
 		{Name: "sourceCursor", Value: r.SourceCursor},
@@ -437,8 +438,8 @@ func DecodeRetirement(value any, binding session.Binding) (Retirement, error) {
 
 // ---- admission, lease and completion -----------------------------------------
 
-func admissionValue(a session.Admission) session.Object {
-	return session.Object{
+func admissionValue(a session.Admission) codec.Object {
+	return codec.Object{
 		{Name: "binding", Value: a.Binding.Value()}, {Name: "sourceEpoch", Value: float64(a.SourceEpoch)},
 		{Name: "request", Value: a.Request.Value()},
 	}
@@ -477,9 +478,9 @@ func DecodeAdmission(value any) (session.Admission, error) {
 
 func EncodeLease(lease Lease) ([]byte, error) {
 	return line(leaseCode, leaseKind,
-		session.Member{Name: "processId", Value: float64(lease.ProcessID)},
-		session.Member{Name: "processInstanceId", Value: lease.ProcessInstanceID},
-		session.Member{Name: "token", Value: lease.Token})
+		codec.Member{Name: "processId", Value: float64(lease.ProcessID)},
+		codec.Member{Name: "processInstanceId", Value: lease.ProcessInstanceID},
+		codec.Member{Name: "token", Value: lease.Token})
 }
 
 // hexadecimal reports whether s is length lowercase hexadecimal bytes.
@@ -514,9 +515,9 @@ func DecodeLease(value any) (Lease, error) {
 
 func EncodeCompletion(completion Completion) ([]byte, error) {
 	return line(completionCode, completionKind,
-		session.Member{Name: "admission", Value: admissionValue(completion.Admission)},
-		session.Member{Name: "checkpointId", Value: completion.CheckpointID},
-		session.Member{Name: "checkpointSHA256", Value: completion.CheckpointSHA256})
+		codec.Member{Name: "admission", Value: admissionValue(completion.Admission)},
+		codec.Member{Name: "checkpointId", Value: completion.CheckpointID},
+		codec.Member{Name: "checkpointSHA256", Value: completion.CheckpointSHA256})
 }
 
 // DecodeCompletion does not compare the admission with the admission records;
@@ -556,10 +557,10 @@ func completedOperation(value any) (string, error) {
 // ---- publication -------------------------------------------------------------
 
 // Value is the request in the key order its digest is taken over.
-func (p Publication) Value() session.Object {
-	return session.Object{
+func (p Publication) Value() codec.Object {
+	return codec.Object{
 		{Name: "checkpoint", Value: p.Checkpoint.Value()},
-		{Name: "expected", Value: session.Object{
+		{Name: "expected", Value: codec.Object{
 			{Name: "source", Value: originalValue(p.Expected.Source)},
 			{Name: "sourceSHA256", Value: p.Expected.SourceSHA256},
 			{Name: "sourceEpoch", Value: float64(p.Expected.SourceEpoch)},
@@ -627,8 +628,8 @@ func EncodePublication(request Publication, maximumContent int) ([]byte, string,
 	value := checked.Value()
 	sum := Digest(value)
 	data, err := line(publicationCode, publicationKind,
-		session.Member{Name: "request", Value: value},
-		session.Member{Name: "requestSHA256", Value: sum})
+		codec.Member{Name: "request", Value: value},
+		codec.Member{Name: "requestSHA256", Value: sum})
 	if err != nil {
 		return nil, "", err
 	}

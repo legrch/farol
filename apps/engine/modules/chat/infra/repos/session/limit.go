@@ -1,6 +1,9 @@
 package session
 
-import "github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+import (
+	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+)
 
 const (
 	maximumCompletion  = 8 * 1024
@@ -55,13 +58,13 @@ var policyFields = []string{
 	"maxCheckpointsPerTask",
 }
 
-func (p Policy) value() session.Object {
+func (p Policy) value() codec.Object {
 	l := p.Limits
-	out := session.Object{{Name: "schemaVersion", Value: 1.0}}
+	out := codec.Object{{Name: "schemaVersion", Value: 1.0}}
 	for i, budget := range []int{l.Session, l.Content, l.Checkpoint, l.Original, l.Summary, l.Attempt, l.Retention} {
-		out = append(out, session.Member{Name: policyFields[i], Value: float64(budget)})
+		out = append(out, codec.Member{Name: policyFields[i], Value: float64(budget)})
 	}
-	return append(out, session.Member{Name: "maximumPublicationRecordBytes", Value: float64(maximumPublication)})
+	return append(out, codec.Member{Name: "maximumPublicationRecordBytes", Value: float64(maximumPublication)})
 }
 
 func readPolicy(value any) (Policy, bool) {

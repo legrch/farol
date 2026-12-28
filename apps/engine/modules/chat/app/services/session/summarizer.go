@@ -7,6 +7,7 @@ package session
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
@@ -30,7 +31,7 @@ func completedReceipt(summary session.Summary, boundary string) session.SummaryR
 	return session.SummaryReceipt{
 		Outcome: session.ReceiptCompleted, ProviderOperationID: summary.ProviderOperationID,
 		SourceCursor: summary.SourceCursor, Content: summary.Content.Value(),
-		Summarizer: session.Object{
+		Summarizer: codec.Object{
 			{Name: "engine", Value: "current_chatgpt"}, {Name: "provider", Value: "chatgpt-web"},
 			{Name: "observedModel", Value: nil}, {Name: "observedEffort", Value: nil},
 			{Name: "providerOperationId", Value: summary.ProviderOperationID},

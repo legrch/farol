@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
 )
 
 // The rows were recorded from the TypeScript this package replaced.
@@ -23,7 +25,7 @@ func rows(t *testing.T, name string) map[string]any {
 	if err != nil {
 		t.Fatal(err)
 	}
-	value, ok := Parse(data)
+	value, ok := codec.Parse(data)
 	if !ok {
 		t.Fatalf("%s rows do not parse", name)
 	}
@@ -32,7 +34,7 @@ func rows(t *testing.T, name string) map[string]any {
 
 func members(value any) map[string]any {
 	out := map[string]any{}
-	object, _ := value.(Object)
+	object, _ := value.(codec.Object)
 	for _, member := range object {
 		out[member.Name] = member.Value
 	}
@@ -113,7 +115,7 @@ func expand(text string) string {
 
 func parsed(t *testing.T, text any) any {
 	t.Helper()
-	value, ok := Parse([]byte(expand(str(text))))
+	value, ok := codec.Parse([]byte(expand(str(text))))
 	if !ok {
 		t.Fatalf("row input does not parse: %v", text)
 	}
@@ -144,7 +146,7 @@ func TestParseAndEncodeAsJavaScriptDoes(t *testing.T) {
 					data = append(data, byte(b.(float64)))
 				}
 			}
-			value, ok := Parse(data)
+			value, ok := codec.Parse(data)
 			if ok == (row["refused"] == true) {
 				t.Errorf("%s %d %q: parsed=%v", section, i, data, ok)
 				continue
@@ -161,7 +163,7 @@ func TestParseAndEncodeAsJavaScriptDoes(t *testing.T) {
 }
 
 func TestMeasuresTextAsJavaScriptDoes(t *testing.T) {
-	lone := string(surrogate(nil, 0xD800))
+	lone := string(codec.AppendSurrogate(nil, 0xD800))
 	for text, want := range map[string][2]int{
 		"": {0, 0}, "a": {1, 1}, "é": {1, 1}, "漢": {1, 1}, "😀": {1, 2}, "a😀b": {3, 4}, lone: {1, 1}, lone + "a": {2, 2},
 	} {
@@ -169,7 +171,7 @@ func TestMeasuresTextAsJavaScriptDoes(t *testing.T) {
 			t.Errorf("%q: points %d units %d", text, points(text), units(text))
 		}
 	}
-	high := string(surrogate(nil, 0xD83D))
+	high := string(codec.AppendSurrogate(nil, 0xD83D))
 	for _, c := range []struct {
 		text  string
 		limit int
@@ -199,7 +201,7 @@ func TestMeasuresTextAsJavaScriptDoes(t *testing.T) {
 }
 
 func TestReadsStrictSchemaFields(t *testing.T) {
-	object := Object{{"a", 1.0}, {"b", nil}}
+	object := codec.Object{{Name: "a", Value: 1.0}, {Name: "b", Value: nil}}
 	for _, c := range []struct {
 		names []string
 		ok    bool
@@ -240,19 +242,19 @@ func TestRepresentable(t *testing.T) {
 		}
 		return value
 	}
-	object := Object{}
-	object = append(object, Member{"self", nil})
+	object := codec.Object{}
+	object = append(object, codec.Member{Name: "self", Value: nil})
 	object[0].Value = object
 	for name, value := range map[string]any{
 		"null": nil, "false": false, "zero": 0.0, "text": "a\u2028\U0001F600", "a lone high half": "\xed\xa0\x80",
 		"a lone low half": "\xed\xb0\x80", "low before high": "\xed\xb0\x80\xed\xa0\x80", "halves apart": "\xed\xa0\x80a\xed\xb0\x80",
-		"a replacement": "\ufffd", "empty": Object{}, "nil list": []any(nil), "indexes first": Object{{"0", 1.0}, {"2", nil}, {"b", nil}, {"a", nil}},
+		"a replacement": "\ufffd", "empty": codec.Object{}, "nil list": []any(nil), "indexes first": codec.Object{{Name: "0", Value: 1.0}, {Name: "2", Value: nil}, {Name: "b", Value: nil}, {Name: "a", Value: nil}},
 		"at the bound": nested(10000),
 	} {
 		if !Representable(value) {
 			t.Errorf("%s refused", name)
 		}
-		read, ok := Parse(Encode(value))
+		read, ok := codec.Parse(Encode(value))
 		if !ok || string(Encode(read)) != string(Encode(value)) {
 			t.Errorf("%s does not read back", name)
 		}
@@ -261,10 +263,10 @@ func TestRepresentable(t *testing.T) {
 		"int": 1, "float32": float32(1), "map": map[string]any{}, "nil pointer": (*string)(nil), "strings": []string{},
 		"not a number": math.NaN(), "infinity": math.Inf(-1), "a byte": "\xff", "a cut character": "\xed\xa0",
 		"an overlong form": "\xc0\x80", "a pair apart": "\xed\xa0\x80\xed\xb0\x80", "inside a list": []any{[]any{1}},
-		"inside an object": Object{{"a", Object{{"b", 1}}}}, "a repeated name": Object{{"a", nil}, {"a", nil}},
-		"an index after a name": Object{{"a", nil}, {"0", nil}}, "indexes reversed": Object{{"2", nil}, {"0", nil}},
-		"a name that is a byte": Object{{"\xff", nil}}, "past the bound": nested(10001),
-		"an object past the bound": Object{{"a", nested(10000)}}, "a cycle": object,
+		"inside an object": codec.Object{{Name: "a", Value: codec.Object{{Name: "b", Value: 1}}}}, "a repeated name": codec.Object{{Name: "a", Value: nil}, {Name: "a", Value: nil}},
+		"an index after a name": codec.Object{{Name: "a", Value: nil}, {Name: "0", Value: nil}}, "indexes reversed": codec.Object{{Name: "2", Value: nil}, {Name: "0", Value: nil}},
+		"a name that is a byte": codec.Object{{Name: "\xff", Value: nil}}, "past the bound": nested(10001),
+		"an object past the bound": codec.Object{{Name: "a", Value: nested(10000)}}, "a cycle": object,
 	} {
 		if Representable(value) {
 			t.Errorf("%s accepted", name)
@@ -273,13 +275,13 @@ func TestRepresentable(t *testing.T) {
 }
 
 func TestCopySharesNothing(t *testing.T) {
-	value := []any{Object{{"a", []any{1.0}}}, "s", nil, []any(nil)}
+	value := []any{codec.Object{{Name: "a", Value: []any{1.0}}}, "s", nil, []any(nil)}
 	before := string(Encode(value))
 	copied := Copy(value).([]any)
 	if string(Encode(copied)) != before {
 		t.Fatalf("copy %s", Encode(copied))
 	}
-	copied[0].(Object)[0].Value.([]any)[0] = 2.0
+	copied[0].(codec.Object)[0].Value.([]any)[0] = 2.0
 	copied[1] = "t"
 	if string(Encode(value)) != before {
 		t.Errorf("the copy reaches the value: %s", Encode(value))

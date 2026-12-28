@@ -4,6 +4,7 @@ import (
 	"context"
 	"path/filepath"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 )
 
@@ -14,7 +15,7 @@ const (
 	checkpointPublished  = Code("CONTEXT_PUBLICATION_CHECKPOINT_RETAINED")
 )
 
-type envelopeValue interface{ Value() session.Object }
+type envelopeValue interface{ Value() codec.Object }
 
 // same reports whether two values are spelled alike.
 func same(a, b envelopeValue) bool {

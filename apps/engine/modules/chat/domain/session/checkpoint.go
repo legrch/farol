@@ -3,6 +3,8 @@ package session
 import (
 	"math"
 	"slices"
+
+	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
 )
 
 // The refusals of checkpoint validation and reconciliation.
@@ -64,31 +66,31 @@ func list[T any](items []T, spell func(T) any) []any {
 func plain(s string) any { return s }
 
 func (e Evidence) value() any {
-	return Object{{"description", e.Description}, {"evidenceRefs", list(e.EvidenceRefs, plain)}}
+	return codec.Object{{Name: "description", Value: e.Description}, {Name: "evidenceRefs", Value: list(e.EvidenceRefs, plain)}}
 }
 
 func (u Unresolved) value() any {
-	return Object{{"operationRef", u.OperationRef}, {"description", u.Description}}
+	return codec.Object{{Name: "operationRef", Value: u.OperationRef}, {Name: "description", Value: u.Description}}
 }
 
 func (r Reference) value() any {
-	return Object{{"reference", r.Reference}, {"availability", r.Availability}}
+	return codec.Object{{Name: "reference", Value: r.Reference}, {Name: "availability", Value: r.Availability}}
 }
 
 // Value is the content in the key order of its records.
-func (c Content) Value() Object {
-	return Object{
-		{"goal", c.Goal},
-		{"activeConstraints", list(c.ActiveConstraints, plain)},
-		{"latestCorrections", list(c.LatestCorrections, plain)},
-		{"keyDecisions", list(c.KeyDecisions, plain)},
-		{"completedWork", list(c.CompletedWork, Evidence.value)},
-		{"unfinishedWork", list(c.UnfinishedWork, plain)},
-		{"unresolvedQuestions", list(c.UnresolvedQuestions, plain)},
-		{"unknownOutcomes", list(c.UnknownOutcomes, Unresolved.value)},
-		{"artifactRefs", list(c.ArtifactRefs, Reference.value)},
-		{"attachmentRefs", list(c.AttachmentRefs, Reference.value)},
-		{"nextSafeStep", c.NextSafeStep},
+func (c Content) Value() codec.Object {
+	return codec.Object{
+		{Name: "goal", Value: c.Goal},
+		{Name: "activeConstraints", Value: list(c.ActiveConstraints, plain)},
+		{Name: "latestCorrections", Value: list(c.LatestCorrections, plain)},
+		{Name: "keyDecisions", Value: list(c.KeyDecisions, plain)},
+		{Name: "completedWork", Value: list(c.CompletedWork, Evidence.value)},
+		{Name: "unfinishedWork", Value: list(c.UnfinishedWork, plain)},
+		{Name: "unresolvedQuestions", Value: list(c.UnresolvedQuestions, plain)},
+		{Name: "unknownOutcomes", Value: list(c.UnknownOutcomes, Unresolved.value)},
+		{Name: "artifactRefs", Value: list(c.ArtifactRefs, Reference.value)},
+		{Name: "attachmentRefs", Value: list(c.AttachmentRefs, Reference.value)},
+		{Name: "nextSafeStep", Value: c.NextSafeStep},
 	}
 }
 
@@ -224,18 +226,18 @@ type Envelope struct {
 const validation = "validated"
 
 // Value is the envelope in the key order of its record.
-func (e Envelope) Value() Object {
-	value := Object{
-		{"schemaVersion", float64(e.SchemaVersion)}, {"checkpointId", e.CheckpointID},
-		{"operationId", e.OperationID}, {"providerOperationId", e.ProviderOperationID},
-		{"binding", e.Binding.Value()}, {"epoch", float64(e.Epoch)}, {"source", string(e.Source)},
-		{"sourceBoundary", e.SourceBoundary}, {"sourceCursor", e.SourceCursor},
-		{"parentCheckpointId", orNull(e.ParentCheckpointID)},
-		{"provider", Object{{"profileId", e.Provider.ProfileID}, {"modelId", e.Provider.ModelID}, {"mode", e.Provider.Mode}}},
-		{"createdAt", e.CreatedAt}, {"validation", validation}, {"content", e.Content.Value()},
+func (e Envelope) Value() codec.Object {
+	value := codec.Object{
+		{Name: "schemaVersion", Value: float64(e.SchemaVersion)}, {Name: "checkpointId", Value: e.CheckpointID},
+		{Name: "operationId", Value: e.OperationID}, {Name: "providerOperationId", Value: e.ProviderOperationID},
+		{Name: "binding", Value: e.Binding.Value()}, {Name: "epoch", Value: float64(e.Epoch)}, {Name: "source", Value: string(e.Source)},
+		{Name: "sourceBoundary", Value: e.SourceBoundary}, {Name: "sourceCursor", Value: e.SourceCursor},
+		{Name: "parentCheckpointId", Value: orNull(e.ParentCheckpointID)},
+		{Name: "provider", Value: codec.Object{{Name: "profileId", Value: e.Provider.ProfileID}, {Name: "modelId", Value: e.Provider.ModelID}, {Name: "mode", Value: e.Provider.Mode}}},
+		{Name: "createdAt", Value: e.CreatedAt}, {Name: "validation", Value: validation}, {Name: "content", Value: e.Content.Value()},
 	}
 	if e.Summarizer != nil {
-		value = append(value, Member{"summarizer", e.Summarizer.value()})
+		value = append(value, codec.Member{Name: "summarizer", Value: e.Summarizer.value()})
 	}
 	return value
 }
@@ -252,7 +254,7 @@ func (s *schema) envelope(value any) Envelope {
 	names := []string{"schemaVersion", "checkpointId", "operationId", "providerOperationId", "binding", "epoch",
 		"source", "sourceBoundary", "sourceCursor", "parentCheckpointId", "provider", "createdAt", "validation", "content"}
 	var e Envelope
-	object, _ := value.(Object)
+	object, _ := value.(codec.Object)
 	for _, member := range object {
 		if member.Name != "schemaVersion" {
 			continue

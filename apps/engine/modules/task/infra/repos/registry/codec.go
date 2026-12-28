@@ -4,9 +4,9 @@ import (
 	"errors"
 	"math"
 	"slices"
-	"strconv"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/registry"
 	"github.com/legrch/farol/pkg/clock"
@@ -118,7 +118,7 @@ func nullable(value string) any {
 
 // decode accepts exactly what the TypeScript store accepts.
 func decode(data []byte) (registry.Stored, error) {
-	value, ok := parse(data)
+	value, ok := codec.Parse(data)
 	var r reader
 	root := r.object(value, []string{"schema", "revision", "tasks", "updatedAt"})
 	list, isList := root["tasks"].([]any)
@@ -147,7 +147,11 @@ type reader struct{ bad bool }
 // object takes a strict object: every required key, and no key that is neither
 // required nor optional.
 func (r *reader) object(value any, required []string, optional ...string) map[string]any {
-	members, ok := value.(map[string]any)
+	object, ok := value.(codec.Object)
+	members := make(map[string]any, len(object))
+	for _, member := range object {
+		members[member.Name] = member.Value
+	}
 	known := 0
 	for _, key := range required {
 		if _, found := members[key]; found {
@@ -202,9 +206,8 @@ func (r *reader) flag(value any) bool {
 // integer judges a number by its value, as JavaScript does: 1.0, 1e2 and -0 are
 // integers.
 func (r *reader) integer(value any) uint64 {
-	text, ok := value.(number)
-	n, err := strconv.ParseFloat(string(text), 64)
-	if !ok || err != nil || n != math.Trunc(n) || n < 0 || n > maxInteger {
+	n, ok := value.(float64)
+	if !ok || n != math.Trunc(n) || n < 0 || n > maxInteger {
 		r.bad = true
 		return 0
 	}
