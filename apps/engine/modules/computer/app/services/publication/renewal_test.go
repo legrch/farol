@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -310,6 +311,31 @@ func TestRefreshAsksTheSelectedOwner(t *testing.T) {
 	}
 }
 
+// attachingTimers attaches another renewal while a bound is being made.
+type attachingTimers struct {
+	client.Timers
+	attach func()
+}
+
+func (a attachingTimers) Timer(d time.Duration) (<-chan time.Time, func() bool) {
+	a.attach()
+	return a.Timers.Timer(d)
+}
+
+// The attached renewal is read after the bound is made, so one attached
+// meanwhile is the one that is asked.
+func TestRefreshReadsTheAttachedRenewalAfterItsBound(t *testing.T) {
+	h := renewable(t)
+	bound, before, after := &slot{h: h}, &slot{h: h}, &slot{h: h}
+	of := func(owner *slot) *Renewal { return &Renewal{Owner: owner, Publication: h.svc.known.Publication} }
+	h.svc.renewal = of(before)
+	h.svc.timers = attachingTimers{Timers: h.svc.timers, attach: func() { h.svc.renewal = of(after) }}
+	_, _ = For(h.svc, of(bound)).Refresh(context.Background(), RefreshCommand{Attached: true, Bound: pollBound})
+	if bound.calls != 0 || before.calls != 0 || after.calls != 1 {
+		t.Fatal(bound.calls, before.calls, after.calls)
+	}
+}
+
 // Attach replaces the attached renewal; Detach clears only the slot's own.
 func TestAttachAndDetachKeepOneRenewal(t *testing.T) {
 	h := newHarness(t)
@@ -319,6 +345,9 @@ func TestAttachAndDetachKeepOneRenewal(t *testing.T) {
 		if _, err := For(h.svc, r).AttachRenewal(context.Background(), AttachRenewalCommand{Attached: func() {
 			if !mutexHeld(&h.state) {
 				t.Fatal("attached outside R")
+			}
+			if h.svc.renewal != r {
+				t.Fatal("the slot was told before the swap")
 			}
 			*record = r
 		}}); err != nil {
