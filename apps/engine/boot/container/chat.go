@@ -26,8 +26,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	contextct "github.com/legrch/farol/apps/engine/modules/chat/contracts/continuity"
 	conversation "github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
-	sessiondesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/session"
-	turndesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/turn"
 	saved "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
@@ -62,7 +60,7 @@ import (
 )
 
 // chatArea wires one backend's Chat: the close of a fresh session, the
-// retirement, the browser, the lifecycle, the conversation ingress and history.
+// retirement, the browser, the lifecycle, the live turns and history.
 type chatArea struct {
 	lifetime context.Context
 	launch   launchcommand.Launch[*delegation.ReadLaunch, *shellinfra.Config]
@@ -89,7 +87,9 @@ type chatArea struct {
 // it, so another start never reaches its absent claim.
 func (a *chatArea) session() *chatsession.Service {
 	return a.sessions.Get(func() *chatsession.Service {
-		return chatsession.New(chatsession.Dependencies{Gate: new(sync.Mutex), Claim: a.owned.fresh, Drain: a.drain})
+		return chatsession.New(chatsession.Dependencies{Gate: new(sync.Mutex), Claim: a.owned.fresh, Drain: a.drain,
+			// The mutation journal is read later in the start, before anything is served.
+			Interrupted: func() bool { return a.owned.historicalProcessUnknown }})
 	})
 }
 
@@ -109,10 +109,6 @@ func (a *chatArea) retirement() *chathandoff.Retirement {
 	return a.retirements.Get(func() *chathandoff.Retirement {
 		return chathandoff.NewRetirement(chathandoff.RetirementDependencies{Gate: new(sync.Mutex), Owner: a.handoffs, Binding: a.binding, Freeze: a.freeze, Release: a.release})
 	})
-}
-
-func (r *nativeRuntime) freshSessionMethods() map[string]envelope.Method {
-	return sessiondesktop.Methods(r.session, r.historicalProcessUnknown)
 }
 
 // exchange is the host's half of the browser.
@@ -151,7 +147,7 @@ func (a *chatArea) startLifecycle(ctx context.Context, physical *browser.Adapter
 	return chatlifecycle.New(ctx, a.scope, chatlifecycle.Dependencies{Gate: gate.New(), Journal: a.owned.journal, Browser: physical, Results: a.owned.results, ResultBytesLimit: chatlifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: chatcodec.Lifecycle{}})
 }
 
-// conversations is the desktop surface over the started lifecycle.
+// conversations are the live turns over the started lifecycle.
 func (a *chatArea) conversations() (*ChatIngress, error) {
 	return a.ingresses.Get(func() (*ChatIngress, error) {
 		return NewChatIngress(a.owned.chat, a.peer, a.launch.OwnerID)
@@ -187,16 +183,26 @@ func (a *chatArea) openHistory() error {
 	})
 }
 
-// ChatIngress is one Chat owner's live turns as composition reaches them: the
-// one service of them, the in-process door to it and the one sender of them.
+// ChatIngress is one Chat owner's live turns as composition reaches them: the one
+// service of them, the published turns over it and the one sender of them. Peer,
+// Owner and Facade are what they were built with.
 type ChatIngress struct {
-	*turndesktop.Ingress
-	Turns  *turn.Service
-	Sender *dispatch.Service
+	*conversation.Turns
+	peer    wire.Context
+	owner   string
+	Facade  *conversation.Facade
+	Service *turn.Service
+	Sender  *dispatch.Service
 }
 
-// NewChatIngress builds the published facade and the service of the live turns
-// over the same owner, so that the handles of one belong to the other.
+// Peer is the desktop context of these turns. Task's lifetime asks it.
+func (c *ChatIngress) Peer() wire.Context { return c.peer }
+
+// Owner is the identity every admitted conversation is bound to.
+func (c *ChatIngress) Owner() string { return c.owner }
+
+// NewChatIngress builds the published facade and the service of the live turns over
+// the same owner, so that the handles of one belong to the other.
 func NewChatIngress(chat *chatlifecycle.Service, peer wire.Context, owner string) (*ChatIngress, error) {
 	turns, err := turn.New(turn.Dependencies{
 		Conversations: chatlifecycle.NewConversations(chat),
@@ -209,15 +215,12 @@ func NewChatIngress(chat *chatlifecycle.Service, peer wire.Context, owner string
 	if err != nil {
 		return nil, err
 	}
-	conversations, err := turndesktop.New(turndesktop.Config{Facade: conversation.New(chat), Peer: peer, Owner: owner, Turns: turns})
+	sender, err := dispatch.New(dispatch.Dependencies{Gate: gate.New(), Turns: turn.Dispatched{Turns: turns}, Clock: systemclock.System{}})
 	if err != nil {
 		return nil, err
 	}
-	sender, err := dispatch.New(dispatch.Dependencies{Gate: gate.New(), Turns: conversations, Clock: systemclock.System{}})
-	if err != nil {
-		return nil, err
-	}
-	return &ChatIngress{Ingress: conversations, Turns: turns, Sender: sender}, nil
+	facade := conversation.New(chat)
+	return &ChatIngress{Turns: conversation.NewTurns(facade, turns), peer: peer, owner: owner, Facade: facade, Service: turns, Sender: sender}, nil
 }
 
 // readOnlyTask is the one owner of the read-only ChatGPT task: over the prepared
@@ -247,12 +250,12 @@ func ShareChat(chat *ChatIngress, held rootinfra.Root, intents *intentsvc.Servic
 	if err := connectordesktop.Owned(chat != nil, intents != nil); err != nil {
 		return err
 	}
-	host := connectordesktop.ChatHost{Facade: chat.Facade() != nil, Peer: chat.Peer(), Owner: chat.Owner()}
+	host := connectordesktop.ChatHost{Facade: chat.Facade != nil, Peer: chat.Peer(), Owner: chat.Owner()}
 	err := host.Serves(peerOf(held), held.Identity().OwnerID)
 	if err != nil {
 		return err
 	}
-	_, err = intents.Share(context.Background(), intentsvc.ShareCommand{Chat: IntentChat(chat.Facade(), func(id string, binding conversation.Binding, live *conversation.Handle, beforeSend func(context.Context) error) (string, conversation.Binding) {
+	_, err = intents.Share(context.Background(), intentsvc.ShareCommand{Chat: IntentChat(chat.Facade, func(id string, binding conversation.Binding, live *conversation.Handle, beforeSend func(context.Context) error) (string, conversation.Binding) {
 		h := chat.Retain(id, binding, live, beforeSend)
 		return h.ID, h.Binding
 	})})

@@ -139,6 +139,7 @@ func (l *retainedLease) WithCurrent(ctx context.Context, f func(capability.Histo
 type retainedFixture struct {
 	facade    *conversation.Facade
 	history   *conversation.History
+	reader    *handoff.HistoryReader
 	input     conversation.Input
 	journal   *retainedJournal
 	browser   *retainedBrowser
@@ -290,7 +291,7 @@ func newRetainedFixtureAfter(t *testing.T, configured bool, after afterTurn) *re
 	if configured {
 		input.Resolution = conversation.ModelResolution{RequestedAlias: i.Resolution.RequestedAlias, RequestedExecutor: i.Resolution.RequestedExecutor, RequestedEffort: i.Resolution.RequestedEffort, Resolved: input.Selection, ConfigSHA256: i.Resolution.ConfigSHA256, TranslationID: i.Resolution.TranslationID}
 	}
-	return &retainedFixture{conversation.New(s), conversation.NewHistory(reader), input, j, b, r, a}
+	return &retainedFixture{conversation.New(s), conversation.NewHistory(reader), reader, input, j, b, r, a}
 }
 
 func TestContinueRetainedAuthorizedPreservesDurableResolution(t *testing.T) {
@@ -397,11 +398,11 @@ func TestContinueRetainedAuthorizedMapsPromptAnchorsGuardAndReplay(t *testing.T)
 	if _, err = h.Result(ctx); err == nil {
 		t.Fatal("old result became new turn result")
 	}
-	page, err := f.history.List(ctx, 0)
+	page, err := f.reader.List(ctx, 0)
 	if err != nil || page.Total != 1 {
 		t.Fatal("history changed", err)
 	}
-	old, err := f.history.Read(ctx, page.Entries[0].Key)
+	old, err := f.reader.Read(ctx, page.Entries[0].Key)
 	if err != nil || old.Text != "<answer>\nline two" || f.results.writes != 1 {
 		t.Fatal("old retained result changed", err)
 	}

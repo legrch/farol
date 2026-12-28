@@ -12,7 +12,6 @@ import (
 
 	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
-	turndesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	rules "github.com/legrch/farol/apps/engine/modules/chat/domain/read"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/browser"
@@ -267,7 +266,7 @@ func TestReadIntentPromotionLetsTheBrowserReplyThatFreesChatBeRead(t *testing.T)
 		OperationId: readOnlyTaskID, SessionId: "session", TurnId: "readonly-turn", WorkspaceId: "work", WorkspaceLabel: "Work", RelativePath: "note.md", Publication: computer.receipt(), Facts: readOnlyFacts()}))
 	account := readAccountInput(computerpeer.IntentReceipt{})
 	await(send("chat.readonly.approve", "readonly-approve", wire.ChatReadonlyApprove{OperationId: readOnlyTaskID, ConfirmedPrincipalKey: account.ConfirmedPrincipalKey, Observation: account.Observation}))
-	earlier, err := turndesktop.FixtureOf(f.ingress.Ingress).Create(ctx, "earlier", chatComputerInput(false))
+	earlier, err := createTurn(ctx, f.ingress, "earlier", chatComputerInput(false))
 	if err != nil {
 		t.Fatal(err)
 	}

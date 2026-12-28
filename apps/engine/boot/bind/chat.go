@@ -12,6 +12,7 @@ import (
 	handoffapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
 	operationapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
 	readapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
+	sessionapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
 	taskapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
 	turnapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	archiverpc "github.com/legrch/farol/apps/engine/modules/chat/rpc/archive"
@@ -19,9 +20,11 @@ import (
 	checkrpc "github.com/legrch/farol/apps/engine/modules/chat/rpc/check"
 	conversationrpc "github.com/legrch/farol/apps/engine/modules/chat/rpc/conversation"
 	dispatchrpc "github.com/legrch/farol/apps/engine/modules/chat/rpc/dispatch"
+	historyrpc "github.com/legrch/farol/apps/engine/modules/chat/rpc/history"
 	operationrpc "github.com/legrch/farol/apps/engine/modules/chat/rpc/operation"
 	readrpc "github.com/legrch/farol/apps/engine/modules/chat/rpc/read"
 	retirementrpc "github.com/legrch/farol/apps/engine/modules/chat/rpc/retirement"
+	sessionrpc "github.com/legrch/farol/apps/engine/modules/chat/rpc/session"
 	taskrpc "github.com/legrch/farol/apps/engine/modules/chat/rpc/task"
 	turnrpc "github.com/legrch/farol/apps/engine/modules/chat/rpc/turn"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
@@ -34,6 +37,7 @@ import (
 // and its calls are not opened.
 type ChatServices struct {
 	Archive    *archiveapp.Service
+	History    *handoffapp.HistoryReader
 	Operations *operationapp.Service
 	Saved      *savedapp.Service
 	Checks     *checkapp.Service
@@ -48,10 +52,12 @@ type ChatServices struct {
 // Chat is the calls of services.
 func Chat(services ChatServices) invocation.Group {
 	tasks := taskrpc.Mapping{Record: operationrpc.Message, Saved: conversationrpc.Message}
+	history := historyrpc.Mapping{Binding: turnrpc.Binding, Evidence: turnrpc.Evidence}
 	reads := readrpc.Mapping{Facts: taskrpc.Facts, Policy: turnrpc.Policy, Started: turnrpc.Started}
 	return invocation.Group{
 		Register: func(server *connect.Server) {
 			archiverpc.New(services.Archive).Register(server)
+			historyrpc.New(services.History, history).Register(server)
 			operationrpc.New(services.Operations).Register(server)
 			conversationrpc.New(services.Saved).Register(server)
 			checkrpc.New(services.Checks, operationrpc.Message).Register(server)
@@ -65,6 +71,8 @@ func Chat(services ChatServices) invocation.Group {
 		Procedures: []string{
 			chatv1connect.ArchiveServiceListProcedure,
 			chatv1connect.ArchiveServiceReadProcedure,
+			chatv1connect.HistoryServiceListProcedure,
+			chatv1connect.HistoryServiceResultProcedure,
 			chatv1connect.OperationServiceReadProcedure,
 			chatv1connect.OperationServiceAcknowledgeProcedure,
 			chatv1connect.OperationServiceRecoverProcedure,
@@ -100,6 +108,7 @@ func Chat(services ChatServices) invocation.Group {
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{
 				envelope.When(services.Archive != nil, func() map[string]envelope.Method { return archiverpc.Methods(opened) }),
+				envelope.When(services.History != nil, func() map[string]envelope.Method { return historyrpc.Methods(opened) }),
 				envelope.When(services.Operations != nil, func() map[string]envelope.Method { return operationrpc.Methods(opened) }),
 				envelope.When(services.Saved != nil, func() map[string]envelope.Method { return conversationrpc.Methods(opened) }),
 				envelope.When(services.Checks != nil, func() map[string]envelope.Method { return checkrpc.Methods(opened) }),
@@ -109,6 +118,22 @@ func Chat(services ChatServices) invocation.Group {
 				envelope.When(services.Turns != nil, func() map[string]envelope.Method { return turnrpc.Methods(opened) }),
 				envelope.When(services.Reads != nil, func() map[string]envelope.Method { return readrpc.Methods(opened) }),
 				envelope.When(services.Browser != nil, func() map[string]envelope.Method { return browserrpc.Methods(opened, services.Browser) }),
+			}
+		},
+	}
+}
+
+// Session is the calls of the fresh session, which only the launch of one opens.
+func Session(fresh bool, session *sessionapp.Service) invocation.Group {
+	return invocation.Group{
+		Register: func(server *connect.Server) { sessionrpc.New(session).Register(server) },
+		Procedures: []string{
+			chatv1connect.SessionServiceStatusProcedure,
+			chatv1connect.SessionServiceCloseProcedure,
+		},
+		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
+			return []map[string]envelope.Method{
+				envelope.When(fresh, func() map[string]envelope.Method { return sessionrpc.Methods(opened, session) }),
 			}
 		},
 	}

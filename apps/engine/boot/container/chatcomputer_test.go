@@ -15,8 +15,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
+	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	conversation "github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
-	turndesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	browser "github.com/legrch/farol/apps/engine/modules/chat/infra/browser"
@@ -27,6 +27,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
 	desktopserver "github.com/legrch/farol/pkg/server"
 )
 
@@ -169,14 +170,36 @@ func chatComputerInput(tools bool) wire.ChatCreate {
 	return wire.ChatCreate{Required: wire.BrowserRequiredControls{Model: true, Effort: true, Mode: true, Connector: tools}, SessionId: "session", Prompt: "Controlled useful conversation", Selection: selection, Resolution: wire.BrowserResolution{RequestedAlias: "chatgpt", RequestedExecutor: "browser", RequestedEffort: "low", RequestedMode: "standard", ConfigSHA256: strings.Repeat("a", 64), TranslationId: "configured", Resolved: selection}}
 }
 
-func (f *chatComputerFixture) start(t *testing.T, operation string, input wire.ChatCreate) turndesktop.Handle {
+// createTurn admits one turn of input, as chat.conversation.create does, and
+// answers its handle as the desktop sees it.
+func createTurn(ctx context.Context, chat *ChatIngress, operation string, input wire.ChatCreate) (*wire.ChatHandle, error) {
+	command := turnsvc.CreateCommand{OperationID: operation, SessionID: input.SessionId, Previous: input.PreviousHandle, Prompt: input.Prompt}
+	// The members of the wire have the names of the fields of the command.
+	for from, to := range map[any]any{&input.Required: &command.Required, &input.Selection: &command.Selection, &input.Resolution: &command.Resolution} {
+		raw, err := json.Marshal(from)
+		if err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal(raw, to); err != nil {
+			return nil, err
+		}
+	}
+	out, err := chat.Service.Create(ctx, command)
+	if err != nil {
+		return nil, err
+	}
+	b := out.Binding
+	return &wire.ChatHandle{HandleId: out.Handle, Binding: wire.ChatTurnBinding{ProfileId: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerId: b.OwnerID, SessionId: b.SessionID, TaskId: b.TaskID, TaskEpoch: envelope.Decimal(b.TaskEpoch), ParticipantId: b.ParticipantID, TurnId: b.TurnID, OperationId: b.OperationID, TurnGeneration: envelope.Decimal(b.TurnGeneration)}}, nil
+}
+
+func (f *chatComputerFixture) start(t *testing.T, operation string, input wire.ChatCreate) conversation.Turn {
 	t.Helper()
 	ctx := context.Background()
-	h, err := turndesktop.FixtureOf(f.ingress.Ingress).Create(ctx, operation, input)
+	h, err := createTurn(ctx, f.ingress, operation, input)
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := f.ingress.Facade().PrepareNext(ctx, 10000)
+	p, err := f.ingress.Facade.PrepareNext(ctx, 10000)
 	if err != nil || p.Binding.TaskID != h.Binding.TaskId {
 		t.Fatal("prepare", p, err)
 	}
@@ -211,7 +234,7 @@ func (f *chatComputerFixture) start(t *testing.T, operation string, input wire.C
 	return actual
 }
 
-func (f *chatComputerFixture) finish(t *testing.T, h turndesktop.Handle) *conversation.Result {
+func (f *chatComputerFixture) finish(t *testing.T, h conversation.Turn) *conversation.Result {
 	t.Helper()
 	ctx := context.Background()
 	for n := 0; n < 2; n++ {

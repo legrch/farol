@@ -47,12 +47,12 @@ func TestChatEvidenceOmitsUnknownSources(t *testing.T) {
 	wantSelection := wire.BrowserSelection{Provider: "farol", Alias: "chatgpt", AccountId: "account", ModelId: "model", Effort: "low", Mode: "standard", ToolsEnabled: true, ConnectorId: "connector", ConnectorGrantId: "grant"}
 	want := wire.ChatSelectionEvidence{PinnedSource: "pinned", Requested: wantSelection, ResolutionSource: "configured", AdmissionSource: "unknown", ObservationSource: "unknown", EvidenceId: "evidence",
 		Resolution: wire.BrowserResolution{RequestedAlias: "alias", RequestedExecutor: "browser", RequestedEffort: "low", RequestedMode: "standard", Resolved: wantSelection, ConfigSHA256: "digest", TranslationId: "translation"}}
-	if got := shown[wire.ChatSelectionEvidence](t, evidence(e)); !reflect.DeepEqual(got, want) {
+	if got := shown[wire.ChatSelectionEvidence](t, Evidence(e)); !reflect.DeepEqual(got, want) {
 		t.Fatalf("%+v", got)
 	}
 	e.AdmissionSource, e.ObservationSource = "owner-approved", "public-control"
 	e.Observed = selection.Facts{Model: selection.ControlFact{Source: "public-control", Value: "model", Literal: "Model"}, Effort: selection.ControlFact{Value: "effort", Literal: "Effort"}, ObservedAtMillis: 9007199254740993}
-	got := shown[wire.ChatSelectionEvidence](t, evidence(e))
+	got := shown[wire.ChatSelectionEvidence](t, Evidence(e))
 	if got.Admitted == nil || got.Admitted.ModelId != "admitted" || got.Observed == nil {
 		t.Fatalf("%+v", got)
 	}
