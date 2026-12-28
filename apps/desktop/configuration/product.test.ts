@@ -136,7 +136,7 @@ describe("before the core runs", () => {
       expect(first.launch()).toEqual({ kind: "absent" });
       expect(first.snapshot()).toEqual({
         status: "error",
-        error: "SETTINGS_NOT_CREATED",
+        error: "SETTINGS_NOT_FOUND",
       });
     }
     await expect(readdir(root)).resolves.toEqual([]);

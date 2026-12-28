@@ -234,24 +234,21 @@ export class ProductConfigurationService {
   }
 
   // What the core is started from: the saved document, read without creating,
-  // repairing or migrating anything. A first run has none: Go makes the first
-  // document, and until it shows one there is nothing to show.
+  // repairing or migrating anything. Where there is none, Go says whether this
+  // is a first run, whose document it makes, or a lost one.
   async initialize(): Promise<void> {
     if (this.link) return;
     let saved: ProductSettings | null = null;
     try {
       saved = await this.store.loadExisting();
     } catch (error) {
-      // An absent state directory holds no settings yet.
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-        this.held = null;
-        this.fault = settingsError(error);
-        this.read = { kind: "fault", code: this.fault.error };
-        return;
-      }
+      this.held = null;
+      this.fault = settingsError(error);
+      this.read = { kind: "fault", code: this.fault.error };
+      return;
     }
     this.held = saved;
-    this.fault = settingsError(new Error("SETTINGS_NOT_CREATED"));
+    this.fault = settingsError(new Error("SETTINGS_NOT_FOUND"));
     this.read = saved ? { kind: "saved", settings: saved } : { kind: "absent" };
   }
 

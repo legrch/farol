@@ -80,7 +80,7 @@ describe("a first run", () => {
     const store = new ProductSettingsStore({ root });
     const before = new ProductConfigurationService(store);
     await before.initialize();
-    expect(() => ready(before)).toThrow("SETTINGS_NOT_CREATED");
+    expect(() => ready(before)).toThrow("SETTINGS_NOT_FOUND");
     await expect(fs.readdir(root)).resolves.toEqual([]);
 
     const core = await startSettingsCore(

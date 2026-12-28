@@ -118,8 +118,8 @@ export const ProductConfigurationSnapshotSchema = z.discriminatedUnion(
         "SETTINGS_CORRUPT",
         "CONFIG_RENAME_REQUIRED",
         "SETTINGS_UNSAFE",
-        // A first run whose engine has shown no settings yet, or has none.
-        "SETTINGS_NOT_CREATED",
+        // No file was there, and no engine has shown settings since.
+        "SETTINGS_NOT_FOUND",
         "SETTINGS_READ_FAILED",
       ]),
     }),

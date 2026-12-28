@@ -11,8 +11,8 @@ describe("SetupPanel", () => {
   it.each([
     [null, "Settings are unavailable."],
     [
-      { status: "error", error: "SETTINGS_NOT_CREATED" },
-      "Setup needs the Farol engine. Settings haven't been created yet.",
+      { status: "error", error: "SETTINGS_NOT_FOUND" },
+      "No saved settings were found. Setup needs the Farol engine.",
     ],
   ])("says why the step cannot go on over %j", (configuration, said) => {
     const snapshot = {

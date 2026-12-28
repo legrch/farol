@@ -45,10 +45,10 @@ it("names a refused workspace check as a workspace problem, not a connection pro
 });
 it("says that settings were never made instead of asking to review saved ones", async () => {
   const h = await mount({
-    configuration: { status: "error", error: "SETTINGS_NOT_CREATED" },
+    configuration: { status: "error", error: "SETTINGS_NOT_FOUND" },
   });
   expect(h.host.textContent).toContain(
-    "Setup needs the Farol engine. Settings haven't been created yet.",
+    "No saved settings were found. Setup needs the Farol engine.",
   );
   expect(h.host.textContent).not.toContain("saved configuration");
 });

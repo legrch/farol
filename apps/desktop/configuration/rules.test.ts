@@ -6,7 +6,7 @@ describe("settingsError", () => {
     "CONFIG_RENAME_REQUIRED",
     "SETTINGS_CORRUPT",
     "SETTINGS_UNSAFE",
-    "SETTINGS_NOT_CREATED",
+    "SETTINGS_NOT_FOUND",
   ])("keeps the classified code %s", (code) => {
     expect(settingsError(new Error(code))).toEqual({
       status: "error",

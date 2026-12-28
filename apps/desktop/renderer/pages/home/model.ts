@@ -1,13 +1,13 @@
 // What Home says now: which card is shown, decided once, and the parts around
 // it.
-import { notCreated } from "../../command/unavailable";
+import { noneFound } from "../../command/unavailable";
 import type { Intent } from "../../contract/intent";
 import type { WindowSnapshot } from "../../contract/snapshot";
 import { heldCard, progressCard, statusCard, stepsCard } from "./cards";
 import { readFacts, type Facts } from "./facts";
 import type { Card } from "./kinds";
 import { attentionRows, recentRows } from "./rows";
-import { evidence, neverCreated, problemCard } from "./trouble";
+import { evidence, noSettings, problemCard } from "./trouble";
 
 type Page = Readonly<{
   /** A check Home itself started has not answered. */
@@ -29,7 +29,7 @@ function cardOf(
   if (!down && snapshot.configuration?.status === "error")
     return {
       kind: "problem",
-      problem: notCreated(snapshot.configuration) ? neverCreated : evidence,
+      problem: noneFound(snapshot.configuration) ? noSettings : evidence,
     };
   if (facts.progress)
     return {

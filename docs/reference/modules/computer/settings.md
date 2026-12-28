@@ -113,8 +113,9 @@ whether Setup can be offered and the fresh-start integrity check
 has no settings to show, and names no computer to the core: the core takes the one
 its profile recorded, or makes one, writes the first document and shows it. Only
 the core makes that document. The start of a compiled core is held back by a file
-that cannot be read, and not by an absent one. A build without a core shows
-`SETTINGS_NOT_CREATED` on a first run and offers no edits.
+that cannot be read, or that vanishes while it is read, and not by an absent one.
+A build without a core shows `SETTINGS_NOT_FOUND` where there is no file and offers
+no edits: whether the settings were lost, only a core can tell.
 
 Go saves a first document only where the access store never held an approval.
 Where one was held, or the store cannot be asked, a missing file is a lost one:

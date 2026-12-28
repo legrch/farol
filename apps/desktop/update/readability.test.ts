@@ -198,7 +198,7 @@ describe("originalPredecessorSettingsReadable", () => {
     // same, so no stored validator, default or dependency changed.
     // 2026-12-28: the only change since the previous hash is the specifier of
     // the renamed receipt.ts in connector.ts. Later that day the snapshot, never
-    // stored, got one more reason why it shows no settings: they were not made.
+    // stored, got one more reason why it shows no settings: none were found.
     const closure = [
       "scalar.ts",
       "workspace.ts",
@@ -215,7 +215,7 @@ describe("originalPredecessorSettingsReadable", () => {
       )
       .join("");
     expect(createHash("sha256").update(closure).digest("hex")).toBe(
-      "ec82e691cee63ea3cf5386ba26ecf11eda662de3c1f40498e8afc3e92284d42f",
+      "0423ba01c5cad0f0498f991c02ef83794176b897bf7f09c36b3ad599682cc63f",
     );
     const continuity = readFileSync(
       new URL("../ipc/configuration/continuity.ts", import.meta.url),

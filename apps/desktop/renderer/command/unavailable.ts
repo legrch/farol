@@ -1,16 +1,16 @@
 import type { WindowSnapshot } from "../contract/snapshot";
 
-/** Said where a first run has no engine, which alone makes the settings. */
-export const NOT_CREATED =
-  "Setup needs the Farol engine. Settings haven't been created yet.";
+/** Said without an engine, which alone makes the settings or tells they were lost. */
+export const NONE_FOUND =
+  "No saved settings were found. Setup needs the Farol engine.";
 
-/** The settings of this window were never made, unlike ones it cannot read. */
-export function notCreated(
+/** No file of settings was there, unlike one that cannot be read. */
+export function noneFound(
   configuration: WindowSnapshot["configuration"],
 ): boolean {
   return (
     configuration?.status === "error" &&
-    configuration.error === "SETTINGS_NOT_CREATED"
+    configuration.error === "SETTINGS_NOT_FOUND"
   );
 }
 
@@ -18,7 +18,7 @@ export function notCreated(
 export function unavailableText(
   configuration: WindowSnapshot["configuration"],
 ): string {
-  return notCreated(configuration)
-    ? NOT_CREATED
+  return noneFound(configuration)
+    ? NONE_FOUND
     : "Settings are unavailable. Refresh the current state before making changes.";
 }

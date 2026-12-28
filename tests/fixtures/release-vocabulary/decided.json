@@ -601,8 +601,8 @@
   ],
   "operations-log": [
     {
-      "why": "No row holds it: it is why the window shows no settings on a first run without an engine, and no engine then writes this log. A row with it would be skipped and counted by the release, like the words below.",
-      "added": ["SETTINGS_NOT_CREATED"]
+      "why": "No row holds it: it is why the window shows no settings where no file was found and no engine runs, and no engine then writes this log. A row with it would be skipped and counted by the release, like the words below.",
+      "added": ["SETTINGS_NOT_FOUND"]
     },
     {
       "why": "No row holds it: it is the status that task.context.delete answers, which the desktop takes for the result of a close and records as no code.",

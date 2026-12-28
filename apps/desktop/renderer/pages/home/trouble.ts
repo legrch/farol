@@ -1,5 +1,5 @@
 // The words of the problem card: what is wrong and the way to it.
-import { NOT_CREATED } from "../../command/unavailable";
+import { NONE_FOUND } from "../../command/unavailable";
 import type { WindowSnapshot } from "../../contract/snapshot";
 import { stepEntry, type Facts } from "./facts";
 import type { Problem, Step } from "./kinds";
@@ -42,8 +42,8 @@ export const evidence: Problem = {
   button: "Review setup",
   action: "connection",
 };
-/** Said on a first run without an engine: nothing was saved to review. */
-export const neverCreated: Problem = { ...evidence, detail: NOT_CREATED };
+/** Said where no saved settings were found and no engine runs. */
+export const noSettings: Problem = { ...evidence, detail: NONE_FOUND };
 
 export function problemCard(
   { checklist, connection }: Facts,

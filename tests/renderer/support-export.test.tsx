@@ -125,10 +125,10 @@ describe("the Save support file button", () => {
   });
 
   it("saves on a first run that has no engine to make the settings", async () => {
-    const never = { status: "error", error: "SETTINGS_NOT_CREATED" } as const;
+    const never = { status: "error", error: "SETTINGS_NOT_FOUND" } as const;
     const w = await window_({ ...bootstrap(), configuration: never });
     expect(w.general.text()).toContain(
-      "Setup needs the Farol engine. Settings haven't been created yet.",
+      "No saved settings were found. Setup needs the Farol engine.",
     );
     vi.mocked(w.f.api.configure).mockResolvedValue(saved(never, true) as never);
     await savesFromBoth(w, reduced);

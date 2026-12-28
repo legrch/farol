@@ -16,8 +16,8 @@ export function settingsError(
   if (message === "SETTINGS_UNSAFE") {
     return { status: "error", error: "SETTINGS_UNSAFE" };
   }
-  if (message === "SETTINGS_NOT_CREATED") {
-    return { status: "error", error: "SETTINGS_NOT_CREATED" };
+  if (message === "SETTINGS_NOT_FOUND") {
+    return { status: "error", error: "SETTINGS_NOT_FOUND" };
   }
   return { status: "error", error: "SETTINGS_READ_FAILED" };
 }
