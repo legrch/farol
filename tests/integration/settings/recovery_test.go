@@ -30,8 +30,6 @@ import (
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/desktop/policy"
-	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
@@ -239,11 +237,8 @@ func compose(t *testing.T) *composed {
 			return repo.PublicationIdentity{ProfileID: scope.ProfileID, BackendGeneration: "backend", OwnerID: scope.OwnerID, ComputerID: composedComputer}
 		},
 		Clock: func() port.Clock { return accessrepo.Clock{} }, Timers: systemclock.System{}, NewID: envelope.NewID,
-		Unavailable: workspacect.StoreUnavailable, PublicationUnknown: settingsdesktop.PublicationUnknown})
+		Unavailable: workspacect.StoreUnavailable, PublicationUnknown: publicationsvc.PublicationUnknown})
 	must(t, err)
-	publisher := settingsdesktop.Publisher{OwnerID: scope.OwnerID, ComputerID: composedComputer, Root: c.root,
-		Tasks: noTasks{}}
-
 	d := &desktop{t: t}
 	var reservation authoritysvc.Reservation
 	c.owner = service.New(service.Dependencies{Documents: c.file, Held: file.Held(), Timers: systemclock.System{}, History: d, Tasks: d, Models: d, Delivery: true,
@@ -252,12 +247,8 @@ func compose(t *testing.T) *composed {
 		Publication: func(ctx context.Context) (func(), string) { return reservation.HoldPublication(ctx) },
 		Now:         func() time.Time { return time.Now().Add(c.later) }})
 	answered(c.owner.Initialize(ctx, service.InitializeCommand{}))
-	answered(c.owner.Attach(ctx, service.AttachCommand{Authority: &policy.Authority{Deactivate: publisher.DeactivateAfterAdmission,
-		Publish: func(ctx context.Context, operation string, approval authority.Approval,
-			requested wire.ComputerAuthorityPublishRequest) (*wire.ComputerAuthorityPublication, error) {
-			c.file.at("publish")
-			return publisher.Approved(ctx, operation, approval, requested)
-		}, NewID: envelope.NewID, Now: time.Now}}))
+	answered(c.owner.Attach(ctx, service.AttachCommand{Authority: publicationsvc.NewDocuments(publicationsvc.DocumentDependencies{Root: c.root,
+		Gate: &sync.Mutex{}, Tasks: noTasks{c.file}, NewID: envelope.NewID, Now: time.Now})}))
 
 	records := service.Folders{Settings: c.owner}
 	measured, err := folderrepo.Roots{}.Identity(work)
@@ -617,9 +608,11 @@ func TestARemovalTheDiskRefusedIsNotServedAgain(t *testing.T) {
 	}
 }
 
-// noTasks is an owner of the tasks that no publication carries anything for.
-type noTasks struct{}
+// noTasks is an owner of the tasks that no publication carries anything for. It
+// is asked inside each publication, which can be stalled there.
+type noTasks struct{ file *unreadable }
 
-func (noTasks) Carry(context.Context, *peer.DocumentFacts, authority.Approval) (any, error) {
+func (n noTasks) Carry(context.Context, *peer.DocumentFacts, authority.Approval) (any, error) {
+	n.file.at("publish")
 	return nil, nil
 }

@@ -177,7 +177,10 @@ func TestRootEffectsGateMembership(t *testing.T) {
 	}
 	free := []func() error{
 		func() error { _, err := root.Deactivate(ctx, "gate-deactivate"); return err },
-		func() error { _, _ = SettingsSource(root.held, root.root).Authority(ctx, *receipt); return nil },
+		func() error {
+			_, _ = SettingsSource(root.held, root.root).Approval(ctx, connectordesktop.PublicationFromWire(*receipt))
+			return nil
+		},
 		func() error { _, _ = root.currentCodexAuthority(ctx, p.input.HostID, p.input.ScratchRoot); return nil },
 		func() error { _, _ = root.route.Selected(); return nil },
 		func() error { _ = root.withRenewalCurrent(ctx, nil, func() error { return nil }); return nil },

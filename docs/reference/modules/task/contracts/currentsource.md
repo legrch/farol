@@ -6,8 +6,8 @@ exact thread/turn read reference. It does not launch a provider, issue admission
 activate Task lifecycle or register Task tools.
 
 The call graph is the settings writer's publication of the saved document
-(`computer/desktop/policy`) → Computer's in-process publisher, with no wire
-method of its own → `computer/infra/peer/policy`, which gives Task the facts
+(`Documents` in `computer/app/services/publication`), with no wire method of its
+own → `computer/infra/peer/policy`, which gives Task the facts
 (`contracts/source`) and Computer's projection of the approval
 (`computer/contracts/approval`) → `infra/peer/publication` → the Task publication
 service → current-settings decoder and existing configured-model policy owner.

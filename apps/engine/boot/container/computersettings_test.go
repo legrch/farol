@@ -25,7 +25,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
-	policydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/policy"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -245,7 +244,7 @@ func TestANarrowingNeverReadBackServesNothingOlder(t *testing.T) {
 	if out, err := writer.Initialize(ctx, settingssvc.InitializeCommand{}); err != nil || out.Status != settingssvc.Done {
 		t.Fatal(out, err)
 	}
-	served := &policydesktop.Authority{Deactivate: ingress.publisher().DeactivateAfterAdmission, Publish: ingress.publisher().Approved, NewID: envelope.NewID, Now: time.Now}
+	served := SettingsDocuments(ingress.held, ingress.root, ingress.taskCurrentSource)
 	if out, err := writer.Attach(ctx, settingssvc.AttachCommand{Authority: served}); err != nil || out.Status != settingssvc.Done {
 		t.Fatal(out, err)
 	}
@@ -366,7 +365,7 @@ func TestARemovedFolderEndsAReadUnderWayAtOnce(t *testing.T) {
 	if out, err := writer.Initialize(ctx, settingssvc.InitializeCommand{}); err != nil || out.Status != settingssvc.Done {
 		t.Fatal(out, err)
 	}
-	served := &policydesktop.Authority{Deactivate: ingress.publisher().DeactivateAfterAdmission, Publish: ingress.publisher().Approved, NewID: envelope.NewID, Now: time.Now}
+	served := SettingsDocuments(ingress.held, ingress.root, ingress.taskCurrentSource)
 	if out, err := writer.Attach(ctx, settingssvc.AttachCommand{Authority: served}); err != nil || out.Status != settingssvc.Done {
 		t.Fatal(out, err)
 	}

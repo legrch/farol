@@ -24,7 +24,6 @@ import (
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/command/launch"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
-	policydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/policy"
 	selftestdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/selftest"
 	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -124,12 +123,7 @@ func (r *nativeRuntime) startDocument(ctx context.Context, area *settingsArea, d
 		return err
 	}
 	// connect: the authority of the approval the writer publishes.
-	served := &policydesktop.Authority{Deactivate: r.ingress.publisher().DeactivateAfterAdmission, Publish: r.ingress.publisher().Approved, Replace: r.ingress.publisher().Amend,
-		NewID: envelope.NewID, Now: time.Now,
-		Cut: func(ctx context.Context) error {
-			_, err := r.ingress.root.Withdraw(ctx, publication.WithdrawCommand{})
-			return err
-		}}
+	served := SettingsDocuments(r.ingress.held, r.ingress.root, r.ingress.taskCurrentSource)
 	if _, err := area.writer.Attach(ctx, settingssvc.AttachCommand{Authority: served}); err != nil {
 		return err
 	}
@@ -202,19 +196,20 @@ func SettingsMutations(held rootinfra.Root, root *publication.Service, operation
 		return nil, err
 	}
 	return settingsdesktop.NewOwner(settingsdesktop.OwnerDependencies{Root: root, Identity: held.Identity, Renew: renewal(root),
-		Authority: settingsdesktop.Approval(settingsAuthority(held, root)),
+		Authority: settingsAuthority(held, root),
 		Clock:     held.Clock, Fallback: accessrepo.Clock{}, Claim: held.Claim, Claims: operations, Writes: writes})
 }
 
 // SettingsSource is the Settings authority over the parts a root holds now.
-func SettingsSource(held rootinfra.Root, root *publication.Service) settingsdesktop.Source {
+func SettingsSource(held rootinfra.Root, root *publication.Service) publication.Source {
 	_, approvals := held.Store().(accessrepo.OwnerApprovals)
-	return settingsdesktop.Source{Root: root, Approvals: approvals, Native: held.Native()}
+	return publication.Source{Root: root, Approvals: approvals, Native: held.Native()}
 }
 
-func settingsAuthority(held rootinfra.Root, root *publication.Service) func(context.Context, wire.ComputerAuthorityPublication) (*publication.Lease, error) {
-	return func(ctx context.Context, requested wire.ComputerAuthorityPublication) (*publication.Lease, error) {
-		return SettingsSource(held, root).Authority(ctx, requested)
+// settingsAuthority reads those parts at every call.
+func settingsAuthority(held rootinfra.Root, root *publication.Service) func(context.Context, connector.Publication) (computercapability.CurrentOwnerApproval, error) {
+	return func(ctx context.Context, requested connector.Publication) (computercapability.CurrentOwnerApproval, error) {
+		return SettingsSource(held, root).Approval(ctx, requested)
 	}
 }
 
@@ -222,9 +217,7 @@ func settingsAuthority(held rootinfra.Root, root *publication.Service) func(cont
 // call reads them.
 func SettingsReads(held rootinfra.Root, root *publication.Service) *browsesvc.Settings {
 	return browsesvc.NewSettings(browsesvc.SettingsDependencies{Native: held.Native, Renew: renewal(root), Clock: held.Clock,
-		Lease: func(ctx context.Context, requested connector.Publication) (computercapability.CurrentOwnerApproval, error) {
-			return SettingsSource(held, root).Approval(ctx, requested)
-		}})
+		Lease: settingsAuthority(held, root)})
 }
 
 // startSettings is the Settings step of the start: the mutation journal, the

@@ -2,13 +2,9 @@ package settings
 
 import (
 	"context"
-	"errors"
-	"slices"
 	"strconv"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	publicationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -17,8 +13,6 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )
-
-var errPublicationUnknown = errors.New("COMPUTER_PUBLICATION_UNKNOWN")
 
 // Publisher publishes and deactivates the owner's authority over one root.
 type Publisher struct {
@@ -143,55 +137,6 @@ func (p Publisher) prepare(ctx context.Context, in wire.ComputerAuthorityPublish
 	return p.selected(ctx, in, approval)
 }
 
-// PublicationUnknown is the outcome of a publication whose Store effect may
-// have happened.
-func PublicationUnknown() error { return errPublicationUnknown }
-
-// Source is the Settings authority of one root's current publication, as the
-// root holds its parts when a call reads it.
-type Source struct {
-	Root *publicationsvc.Service
-	// Approvals reports that the held Store has the protected owner read.
-	Approvals bool
-	Native    store.Workspace
-}
-
-// Authority takes the Settings lease of the requested publication. It needs a
-// native workspace and a Store with the owner approval read.
-func (s Source) Authority(ctx context.Context, requested wire.ComputerAuthorityPublication) (*publicationsvc.Lease, error) {
-	return s.lease(ctx, publicationFromWire(requested))
-}
-
-// Approval is Authority for an owner in process, which names the publication in
-// its own values.
-func (s Source) Approval(ctx context.Context, requested connector.Publication) (capability.CurrentOwnerApproval, error) {
-	return s.lease(ctx, requested)
-}
-
-func (s Source) lease(ctx context.Context, requested connector.Publication) (*publicationsvc.Lease, error) {
-	if !s.Approvals || s.Native == nil {
-		return nil, workspacect.StoreUnavailable()
-	}
-	out, err := s.Root.Lease(ctx, publicationsvc.LeaseQuery{Publication: requested})
-	if err != nil {
-		return nil, err
-	}
-	return out.Lease, nil
-}
-
-func publicationFromWire(p wire.ComputerAuthorityPublication) connector.Publication {
-	return connector.Publication{Fence: p.Fence, StoreRevision: p.StoreRevision, SettingsRevision: p.SettingsRevision, Generation: p.Generation, ApprovalDigest: p.ApprovalDigest, PublishOperationID: p.PublishOperationId}
-}
-
 func publicationToWire(p connector.Publication) wire.ComputerAuthorityPublication {
 	return wire.ComputerAuthorityPublication{Fence: p.Fence, StoreRevision: p.StoreRevision, SettingsRevision: p.SettingsRevision, Generation: p.Generation, ApprovalDigest: p.ApprovalDigest, PublishOperationId: p.PublishOperationID}
-}
-
-// Composable refuses a root composition without an identified owner, Computer
-// and backend context, or without one of its concrete parts.
-func Composable(context wire.Context, ownerID, computerID string, present ...bool) error {
-	if slices.Contains(present, false) || !envelope.ValidID(ownerID) || !envelope.ValidID(computerID) || envelope.ValidateValue("Context", context) != nil {
-		return workspacect.StoreUnavailable()
-	}
-	return nil
 }

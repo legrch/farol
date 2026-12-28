@@ -129,8 +129,8 @@ func settingsMutations(computer *ComputerIngress, writes computercapability.Muta
 	return container.SettingsMutations(computer.shared(), computer.root, computer.operations, writes)
 }
 
-func (s *ComputerIngress) settingsAuthority(ctx context.Context, requested wire.ComputerAuthorityPublication) (*publication.Lease, error) {
-	return container.SettingsSource(s.shared(), s.root).Authority(ctx, requested)
+func (s *ComputerIngress) settingsAuthority(ctx context.Context, requested wire.ComputerAuthorityPublication) (computercapability.CurrentOwnerApproval, error) {
+	return container.SettingsSource(s.shared(), s.root).Approval(ctx, connectordesktop.PublicationFromWire(requested))
 }
 
 // settingsReads is the listing as an owner in process asks it, with the request

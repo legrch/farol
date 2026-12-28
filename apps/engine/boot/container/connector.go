@@ -113,7 +113,7 @@ func ComputerConnector(ctx context.Context, held rootinfra.Root, root *publicati
 			status, err := held.Store().Status(ctx)
 			return status.Generation, status.ApprovalPresent, err
 		},
-		Authority: connectordesktop.Approval(settingsAuthority(held, root)),
+		Authority: settingsAuthority(held, root),
 		Writer:    func() connectordesktop.Writer { return connectordesktop.WriterOf(mutations().Writer(root)) },
 		Shell:     shell,
 		Reads: func(slot *connectordesktop.Slot) (map[string]envelope.Method, *connectordomain.CodexRead, error) {

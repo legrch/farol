@@ -42,6 +42,7 @@ import (
 	settingsnative "github.com/legrch/farol/apps/engine/modules/task/infra/settings"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	systemclock "github.com/legrch/farol/pkg/clock"
+	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/profile"
 )
 
@@ -187,6 +188,13 @@ func TaskCurrentSource() *sourcect.Contract {
 func TaskCarrier(profileID string, source publicationpeer.Resolver) documentpeer.Carrier {
 	joined := publicationsvc.Profile{Publication: publicationsvc.New(publicationpeer.Sources{Owner: source}), ProfileID: profileID}
 	return documentpeer.Carrier{Task: publicationpeer.Carrier{Join: joined}}
+}
+
+// SettingsDocuments serves the approval of the saved settings at a root, with
+// what one publication carries for Task over source.
+func SettingsDocuments(held rootinfra.Root, root *publication.Service, source publicationpeer.Resolver) *publication.Documents {
+	return publication.NewDocuments(publication.DocumentDependencies{Root: root, Gate: new(sync.Mutex),
+		Tasks: TaskCarrier(held.Identity().ProfileID, source), NewID: envelope.NewID, Now: time.Now})
 }
 
 // SettingsPublisher publishes the owner's approval at a root, with what one

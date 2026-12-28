@@ -111,7 +111,7 @@ func TestTheComposedEditIsDeliveredOverTheRealOwners(t *testing.T) {
 		},
 		Store: accessrepo.NewPublication(func() accessrepo.Held { return held }, workspacect.StoreUnavailable), Codec: connectordesktop.Digest{},
 		Identity: identity, Clock: func() port.Clock { return accessrepo.Clock{} }, Timers: systemclock.System{}, NewID: envelope.NewID,
-		Unavailable: workspacect.StoreUnavailable, PublicationUnknown: settingsdesktop.PublicationUnknown})
+		Unavailable: workspacect.StoreUnavailable, PublicationUnknown: publicationsvc.PublicationUnknown})
 	must(t, err)
 
 	var found syscall.Stat_t
@@ -120,13 +120,13 @@ func TestTheComposedEditIsDeliveredOverTheRealOwners(t *testing.T) {
 	must(t, err)
 	t.Cleanup(func() { _ = records.Close() })
 	native, writer := filesystem.New(house), filesystem.NewMutable(house)
-	source := settingsdesktop.Source{Root: root, Approvals: true, Native: native}
+	source := publicationsvc.Source{Root: root, Approvals: true, Native: native}
 	mutations, err := settingsdesktop.NewOwner(settingsdesktop.OwnerDependencies{Root: &struct{ int }{}, Identity: identity,
 		Renew: func(ctx context.Context) error {
 			_, err := root.Refresh(ctx, publicationsvc.RefreshCommand{Attached: true})
 			return err
 		},
-		Authority: settingsdesktop.Approval(source.Authority), Clock: func() port.Clock { return nil }, Fallback: accessrepo.Clock{},
+		Authority: source.Approval, Clock: func() port.Clock { return nil }, Fallback: accessrepo.Clock{},
 		Claim: claim, Claims: claims,
 		Writes: capability.MutationOwners{Repository: records, Native: writer, Digester: filesystem.Digester{}}})
 	must(t, err)

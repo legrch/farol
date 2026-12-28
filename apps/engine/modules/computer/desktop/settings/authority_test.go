@@ -13,7 +13,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	publicationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -67,7 +66,7 @@ func publisherRoot(t *testing.T, store repo.PublicationStore) *publicationsvc.Se
 			return repo.PublicationIdentity{OwnerID: "owner", ComputerID: "computer"}
 		},
 		Clock: func() port.Clock { return publisherClock{} }, Timers: systemclock.System{}, NewID: func() (string, error) { return "id", nil },
-		Unavailable: workspacect.StoreUnavailable, PublicationUnknown: PublicationUnknown})
+		Unavailable: workspacect.StoreUnavailable, PublicationUnknown: publicationsvc.PublicationUnknown})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,9 +123,6 @@ func TestPublisherPreparesInOrderAndPublishesTheSelection(t *testing.T) {
 	if known.Task != any(selected) || !known.Renewable {
 		t.Fatal("the record lost the selection or the consent", known.Task, known.Renewable)
 	}
-	if err := PublicationUnknown(); err.Error() != "COMPUTER_PUBLICATION_UNKNOWN" {
-		t.Fatal(err)
-	}
 }
 
 // An approval derived from the saved document is published without a request to
@@ -157,62 +153,5 @@ func TestPublisherPublishesADerivedApproval(t *testing.T) {
 	out, err := p.Approved(ctx, "publish", approval, request)
 	if err != nil || out.StoreRevision != "5" || out.SettingsRevision != "8" || calls != 1 || store.updates != 1 {
 		t.Fatal(out, err, calls, store.updates)
-	}
-}
-
-var sourceReceipt = wire.ComputerAuthorityPublication{Fence: "1", StoreRevision: "4", SettingsRevision: "8", Generation: "3",
-	ApprovalDigest: strings.Repeat("a", 64), PublishOperationId: "publication"}
-
-// The Settings authority needs the owner read and a native workspace before it
-// judges the publication, so their absence is no publication refusal.
-func TestSourceNeedsItsPartsBeforeThePublication(t *testing.T) {
-	ctx := context.Background()
-	root := publisherRoot(t, &publisherStore{revision: 4})
-	complete := Source{Root: root, Approvals: true, Native: struct{ store.Workspace }{}}
-	blind, unmounted := complete, complete
-	blind.Approvals, unmounted.Native = false, nil
-	for name, source := range map[string]Source{"approvals": blind, "native": unmounted} {
-		lease, err := source.Authority(ctx, sourceReceipt)
-		approval, approvalErr := source.Approval(ctx, publicationFromWire(sourceReceipt))
-		var refusal *publicationsvc.Refusal
-		if lease != nil || errors.As(err, &refusal) || !reflect.DeepEqual(err, workspacect.StoreUnavailable()) || !reflect.DeepEqual(approvalErr, err) {
-			t.Fatal(name, lease, err, approval, approvalErr)
-		}
-	}
-	var refusal *publicationsvc.Refusal
-	if lease, err := complete.Authority(ctx, sourceReceipt); lease != nil || !errors.As(err, &refusal) {
-		t.Fatal("unpublished receipt", lease, err)
-	}
-	p := Publisher{OwnerID: "owner", ComputerID: "computer", Root: root,
-		Tasks: carrierFunc(func(*peer.DocumentFacts, authority.Approval) (any, error) { return nil, nil })}
-	if _, err := p.Deactivate(ctx, "withdraw"); err != nil {
-		t.Fatal(err)
-	}
-	receipt, err := p.Publish(ctx, "publish", wire.ComputerAuthorityPublishRequest{Fence: "1", ExpectedStoreRevision: "4", SettingsRevision: "8", Approval: json.RawMessage(approvalFixture)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if lease, err := complete.Authority(ctx, *receipt); lease == nil || err != nil {
-		t.Fatal(lease, err)
-	}
-	if approval, err := complete.Approval(ctx, publicationFromWire(*receipt)); approval == nil || err != nil {
-		t.Fatal(approval, err)
-	}
-}
-
-func TestComposableNeedsIdentityAndParts(t *testing.T) {
-	backend := wire.Context{ProfileId: "profile", BackendGeneration: "backend"}
-	if err := Composable(backend, "owner", "computer", true, true); err != nil {
-		t.Fatal(err)
-	}
-	for name, err := range map[string]error{
-		"part":     Composable(backend, "owner", "computer", true, false),
-		"owner":    Composable(backend, "", "computer"),
-		"computer": Composable(backend, "owner", ""),
-		"peer":     Composable(wire.Context{ProfileId: "profile"}, "owner", "computer"),
-	} {
-		if !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
-			t.Fatal(name, err)
-		}
 	}
 }
