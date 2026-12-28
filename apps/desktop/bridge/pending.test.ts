@@ -97,12 +97,6 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-afterEach(() => {
-  vi.restoreAllMocks();
-  vi.clearAllMocks();
-  vi.useRealTimers();
-});
-
 describe("what a request goes through", () => {
   const read = "task.registry.read";
   const edit = "task.registry.edit";

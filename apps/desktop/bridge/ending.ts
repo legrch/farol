@@ -163,7 +163,8 @@ export class Ending {
    * had failed by itself, or had to be killed, proves nothing.
    */
   async abandon(): Promise<boolean> {
-    const { child } = this.parts;
+    const { child, owned } = this.parts;
+    if (!owned) throw new BridgeError("refused", "backend_child_not_owned");
     if (child.exitCode === null && child.signalCode === null)
       child.kill("SIGTERM");
     await this.close();

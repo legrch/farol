@@ -29,12 +29,13 @@ it("hears each stream and the child itself", () => {
   child.stderr.emit("data", Buffer.from("line"));
   child.stdout.emit("error", new Error("read"));
   child.stdin.emit("error", new Error("write"));
+  child.stderr.emit("error", new Error("diagnostic"));
   child.stdout.emit("end");
   child.emit("error", new Error("spawn"));
   child.emit("close", 0, null);
   expect(heard.data).toHaveBeenCalledExactlyOnceWith(Buffer.from("frame"));
   expect(heard.diagnostic).toHaveBeenCalledExactlyOnceWith(Buffer.from("line"));
-  expect(heard.streamError).toHaveBeenCalledTimes(2);
+  expect(heard.streamError).toHaveBeenCalledTimes(3);
   expect(heard.end).toHaveBeenCalledTimes(1);
   expect(heard.childError).toHaveBeenCalledTimes(1);
   expect(heard.childClose).toHaveBeenCalledExactlyOnceWith(0, null);
@@ -75,6 +76,7 @@ it("leaves nothing on a child it lets go of", () => {
   });
   vi.spyOn(child.stdin, "write").mockReturnValue(false);
   pipe.write(Buffer.from("a"));
+  pipe.write(Buffer.from("the question"));
   pipe.detach();
   expect(count()).toEqual(bare);
   expect(child.listenerCount("close")).toBe(0);

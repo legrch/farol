@@ -33,6 +33,7 @@ export class Pipe {
       hear(child.stdout, "error", streamError),
       hear(child.stdin, "error", streamError),
       hear(child.stderr, "data", diagnostic),
+      hear(child.stderr, "error", streamError),
       () => child.stdin.off("drain", this.onDrain),
       () => child.off("error", childError),
       () => child.off("close", childClose),
@@ -50,7 +51,8 @@ export class Pipe {
   }
 
   write(bytes: Buffer): void {
-    if (!this.child.stdin.write(bytes)) {
+    // The question goes out over a full pipe too, which waits for one drain.
+    if (!this.child.stdin.write(bytes) && !this.writerBusy) {
       this.writerBusy = true;
       this.child.stdin.once("drain", this.onDrain);
     }

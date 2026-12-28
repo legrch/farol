@@ -92,12 +92,6 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-afterEach(() => {
-  vi.restoreAllMocks();
-  vi.clearAllMocks();
-  vi.useRealTimers();
-});
-
 describe("the question after a call that expired", () => {
   const read = "task.registry.read";
   it("lets an effect share the question that a lost read asked", async () => {
