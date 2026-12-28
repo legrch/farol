@@ -12,6 +12,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/delivery"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	mutationct "github.com/legrch/farol/apps/engine/modules/computer/contracts/mutation"
@@ -616,7 +617,7 @@ func settingsEditWaitsInRefresh() bool {
 }
 
 type settingsEditOutcome struct {
-	out *wire.ComputerSettingsMutationResponse
+	out *delivery.Outcome
 	err error
 }
 

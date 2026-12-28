@@ -107,9 +107,6 @@ func TestOwnerNeedsAnIdentifiedRootAndCompleteWriteOwners(t *testing.T) {
 // one, which refuses, and retirement has nothing to do.
 func TestAbsentOwnerHasNoSurface(t *testing.T) {
 	var absent *Owner
-	if m := absent.Mutation(); m.Ledger != nil || m.Repository != nil || m.Authority != nil {
-		t.Fatal("an absent owner has an adapter", m)
-	}
 	if !reflect.DeepEqual(absent.Scratch(), Scratch{}) {
 		t.Fatal("an absent owner has scratch effects")
 	}
@@ -120,10 +117,11 @@ func TestAbsentOwnerHasNoSurface(t *testing.T) {
 	if err := absent.Retire(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := absent.Edit(context.Background(), "op", wire.ComputerSettingsEditRequest{}); refusedCode(err) != invalidEdit {
+	const invalid = "COMPUTER_INVALID_REQUEST (contract)"
+	if _, err := absent.Edits().Execute(context.Background(), delivery.Selection{}, delivery.EditInput{}); err == nil || err.Error() != invalid {
 		t.Fatal("edit", err)
 	}
-	if _, err := absent.Observe(context.Background(), wire.ComputerSettingsMutationRead{}); refusedCode(err) != invalidEdit {
+	if _, err := absent.Edits().Observe(context.Background(), delivery.Selection{}, delivery.Observation{}); err == nil || err.Error() != invalid {
 		t.Fatal("observe", err)
 	}
 	if out, err := absent.Delivery(&exchangeStore{}); out != nil || !errors.Is(err, delivery.ErrInvalid) {
@@ -162,7 +160,7 @@ func TestOwnerReadsItsRootWhenCalled(t *testing.T) {
 	}
 	name, clock = "later", ownerClock{time.Unix(2, 0)}
 	m, scratch := owner.Mutation(), owner.Scratch()
-	if m.OwnerID != "later" || m.ProfileID != "profile" || m.ComputerID != "computer" || m.Clock != clock || m.Fallback != d.Fallback || m.Ledger == nil {
+	if m.OwnerID != "later" || m.ProfileID != "profile" || m.ComputerID != "computer" || m.Clock != clock || m.Fallback != d.Fallback {
 		t.Fatal("adapter", m)
 	}
 	if scratch.Service != owner.SelfTest || scratch.Identity.OwnerID != "later" || scratch.Identity.ProfileID != "profile" ||
@@ -173,6 +171,10 @@ func TestOwnerReadsItsRootWhenCalled(t *testing.T) {
 	want := connector.Publication{Fence: "1", StoreRevision: "2", SettingsRevision: "3", Generation: "4", ApprovalDigest: "5", PublishOperationID: "6"}
 	if _, err := scratch.Authority(context.Background(), want); err != nil || requested != publicationToWire(want) {
 		t.Fatal("authority", requested, err)
+	}
+	requested = wire.ComputerAuthorityPublication{}
+	if _, err := m.Authority(context.Background(), want); err != nil || requested != publicationToWire(want) {
+		t.Fatal("authority of an edit", requested, err)
 	}
 }
 

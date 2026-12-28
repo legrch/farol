@@ -52,17 +52,17 @@ func (s *SettingsMutationIngress) owned() *settingsdesktop.Owner {
 	return s.Owner
 }
 
-func (s *SettingsMutationIngress) edit(ctx context.Context, operation string, in wire.ComputerSettingsEditRequest) (*wire.ComputerSettingsMutationResponse, error) {
-	return s.owned().Edit(ctx, operation, in)
-}
-
-func (s *SettingsMutationIngress) observe(ctx context.Context, in wire.ComputerSettingsMutationRead) (*wire.ComputerSettingsMutationResponse, error) {
-	return s.owned().Observe(ctx, in)
+// edit makes one edit through the owner itself, in the values of a delivery.
+func (s *SettingsMutationIngress) edit(ctx context.Context, operation string, in wire.ComputerSettingsEditRequest) (*delivery.Outcome, error) {
+	edits := make([]delivery.TextEdit, len(in.Edits))
+	for i, v := range in.Edits {
+		edits[i] = delivery.TextEdit{OldText: v.OldText, NewText: v.NewText}
+	}
+	return s.owned().Edits().Execute(ctx, delivery.Selection{OperationID: operation}, delivery.EditInput{WorkspaceID: in.WorkspaceId, Authority: connectordesktop.PublicationFromWire(in.Publication),
+		Operation: delivery.Edit{RelativePath: in.RelativePath, ExpectedSHA256: in.ExpectedSHA256, Edits: edits}})
 }
 
 func (s *SettingsMutationIngress) freezeForRetirement() error { return s.owned().Retire() }
-
-func (s *SettingsMutationIngress) mutation() settingsdesktop.Mutation { return s.owned().Mutation() }
 
 func newSettingsDelivery(mutations *SettingsMutationIngress, store delivery.Store) (*delivery.Delivery, error) {
 	return mutations.owned().Delivery(store)

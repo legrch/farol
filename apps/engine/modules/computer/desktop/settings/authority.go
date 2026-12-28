@@ -155,6 +155,14 @@ func (s Source) Contract(ctx context.Context, requested wire.ComputerAuthorityPu
 	return browsect.New(browsesvc.New(current, s.Native, s.Clock())), nil
 }
 
+func publicationFromWire(p wire.ComputerAuthorityPublication) connector.Publication {
+	return connector.Publication{Fence: p.Fence, StoreRevision: p.StoreRevision, SettingsRevision: p.SettingsRevision, Generation: p.Generation, ApprovalDigest: p.ApprovalDigest, PublishOperationID: p.PublishOperationId}
+}
+
+func publicationToWire(p connector.Publication) wire.ComputerAuthorityPublication {
+	return wire.ComputerAuthorityPublication{Fence: p.Fence, StoreRevision: p.StoreRevision, SettingsRevision: p.SettingsRevision, Generation: p.Generation, ApprovalDigest: p.ApprovalDigest, PublishOperationId: p.PublishOperationID}
+}
+
 // Composable refuses a root composition without an identified owner, Computer
 // and backend context, or without one of its concrete parts.
 func Composable(peer wire.Context, ownerID, computerID string, present ...bool) error {

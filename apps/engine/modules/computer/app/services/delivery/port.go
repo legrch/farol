@@ -5,48 +5,23 @@ package delivery
 import (
 	"context"
 
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
-// Selection carries the exact original preview identity from trusted root.
-// Settings operation/profile/workspace/computer IDs must be lowercase UUIDv4.
-// OwnerID is trusted composition identity and is not part of persisted pending.
-type Selection struct {
-	OperationID, OwnerID, ProfileID, ComputerID string
-	ComputerGeneration                          uint64
-}
-
-// EditInput is deliberately narrow. Root explicitly maps it into the sole
-// owner engine's DTO; delivery owns neither a write operation nor another engine.
-type EditInput struct {
-	WorkspaceID string
-	Operation   Edit
-	// Authority is the publication the original Apply reserved. Delivery sets it
-	// at dispatch; Service neither captures nor reads it.
-	Authority connector.Publication
-}
-type Edit struct {
-	RelativePath   string
-	Edits          []TextEdit
-	ExpectedSHA256 string
-}
-type TextEdit struct{ OldText, NewText string }
-type Observation struct{ WorkspaceID, RelativePath string }
-type Outcome struct {
-	OperationID, WorkspaceID string
-	ComputerGeneration       uint64
-	Phase, Publication       string
-	Receipt                  *EffectReceipt
-	Failure                  *Failure
-}
-type EffectReceipt struct {
-	Operation, RelativePath string
-	Bytes                   uint64
-	Replacements            uint32
-	BeforeSHA256            *string
-	AfterSHA256             string
-}
-type Failure struct{ Code, Source string }
+// The values of an edit are shared with the owner of the edits, which answers
+// Outcomes: delivery owns neither a write operation nor another engine.
+type (
+	Selection     = capability.EditSelection
+	EditInput     = capability.EditInput
+	Edit          = state.Edit
+	TextEdit      = state.TextEdit
+	Observation   = capability.EditObservation
+	Outcome       = state.Outcome
+	EffectReceipt = state.EffectReceipt
+	Failure       = state.OutcomeFailure
+	Outcomes      = capability.EditOutcomes
+)
 
 // Gate serializes this service. Ports execute under it and must not reenter.
 type Gate interface {
@@ -114,13 +89,4 @@ type SaveResult struct {
 type Store interface {
 	Load(context.Context) (Snapshot, error)
 	CompareAndSet(context.Context, Change) (SaveResult, error)
-}
-
-// Outcomes delegates to the existing OwnerService/OwnerObserver. Selection and
-// request are original values, never reconstructed edits or a renewed attempt.
-// A missing record is nil/error and is treated as unknown. This foundation has
-// no not_admitted seam: only a future exact live transport proof could add one.
-type Outcomes interface {
-	Execute(context.Context, Selection, EditInput) (*Outcome, error)
-	Observe(context.Context, Selection, Observation) (*Outcome, error)
 }

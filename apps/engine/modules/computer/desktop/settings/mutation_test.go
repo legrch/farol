@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 	"reflect"
-	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
@@ -16,140 +16,39 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/delivery"
 	mutationct "github.com/legrch/farol/apps/engine/modules/computer/contracts/mutation"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
-	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
-// settingsPorts records what one adapter call reached.
-type settingsPorts struct {
-	calls []string
-	edit  ledger.Edit
-	early ledger.Refusal
-	read  repo.SettingsRecord
+func engine() Mutation {
+	return Mutation{OwnerID: "owner", ProfileID: "profile", ComputerID: "computer", Fallback: ownerClock{time.Unix(1, 0)}}
 }
 
-func (p *settingsPorts) CheckEdit(context.Context) (ledger.Refusal, error) {
-	p.calls = append(p.calls, "check")
-	return p.early, nil
-}
-func (p *settingsPorts) AdmitEdit(_ context.Context, _ string, edit ledger.Edit) (ledger.Refusal, repo.SettingsAdmission, error) {
-	p.calls, p.edit = append(p.calls, "admit"), edit
-	return ledger.Admitted, p, nil
-}
-func (p *settingsPorts) Finish(_ context.Context, outcome ledger.Outcome, observer repo.SettingsObserver) {
-	if outcome.Settled && observer == nil {
-		p.calls = append(p.calls, "settled")
-		return
+// The engine is opened under the authority of the edit's own publication, and
+// its refusal comes back as it is.
+func TestMutationOpensUnderTheRequestedPublication(t *testing.T) {
+	refusal := errors.New("refused")
+	want := connector.Publication{Fence: "2", Generation: "3"}
+	var asked connector.Publication
+	m := engine()
+	m.Authority = func(_ context.Context, publication connector.Publication) (capability.CurrentOwnerApproval, error) {
+		asked = publication
+		return nil, refusal
 	}
-	p.calls = append(p.calls, "unsettled")
-}
-func (p *settingsPorts) ReadEdit(_ context.Context, _ string, edit ledger.Edit) (repo.SettingsRecord, error) {
-	p.calls, p.edit = append(p.calls, "read"), edit
-	return p.read, nil
-}
-func (p *settingsPorts) SettleEdit(context.Context, string, ledger.Edit) error { return nil }
-
-func (p *settingsPorts) adapter() Mutation {
-	return Mutation{Ledger: p, OwnerID: "owner", ProfileID: "profile", ComputerID: "computer",
-		Renew: func(context.Context) error { p.calls = append(p.calls, "renew"); return nil },
-		Authority: func(context.Context, wire.ComputerAuthorityPublication) (capability.CurrentOwnerApproval, error) {
-			p.calls = append(p.calls, "authority")
-			return nil, &mutationct.Failure{Code: "AUTHORITY_PATH_DENIED"}
-		}}
-}
-
-func refusedCode(err error) string {
-	failure, _ := err.(*mutationct.Failure)
-	if failure == nil {
-		return ""
+	if out, err := m.Open(context.Background(), "op", 3, want); out != nil || err != refusal || asked != want {
+		t.Fatal(out, err, asked)
 	}
-	return failure.Code + " " + failure.Source + " " + failure.Retry
-}
-
-const invalidEdit = "COMPUTER_INVALID_REQUEST contract never"
-
-// Each bound is judged on its side of the approval renewal, and a refusal
-// after the admission settles the record.
-func TestMutationEditJudgesItsBoundsInOrder(t *testing.T) {
-	in := routeEdit()
-	large := wire.ComputerTextEdit{OldText: "old", NewText: strings.Repeat("n", 200*1024)}
-	for _, test := range []struct {
-		name, code string
-		change     func(*wire.ComputerSettingsEditRequest)
-		calls      []string
-	}{
-		{"no edits", invalidEdit, func(r *wire.ComputerSettingsEditRequest) { r.Edits = []wire.ComputerTextEdit{} }, nil},
-		{"shape", invalidEdit, func(r *wire.ComputerSettingsEditRequest) { r.WorkspaceId = "" }, nil},
-		{"encoded size", invalidEdit, func(r *wire.ComputerSettingsEditRequest) {
-			r.Edits = []wire.ComputerTextEdit{large, large, large}
-		}, []string{"check", "renew"}},
-		{"generation", invalidEdit, func(r *wire.ComputerSettingsEditRequest) { r.Publication.Generation = "9007199254740992" }, []string{"check", "renew"}},
-		{"authority", "AUTHORITY_PATH_DENIED  ", func(*wire.ComputerSettingsEditRequest) {}, []string{"check", "renew", "admit", "authority", "settled"}},
-	} {
-		ports, request := &settingsPorts{}, in
-		test.change(&request)
-		out, err := ports.adapter().Edit(context.Background(), "op", request)
-		if out != nil || refusedCode(err) != test.code || !slices.Equal(ports.calls, test.calls) {
-			t.Fatal(test.name, out, err, ports.calls)
-		}
-	}
-	ports := &settingsPorts{}
-	cancelled, cancel := context.WithCancel(context.Background())
-	cancel()
-	if _, err := ports.adapter().Edit(cancelled, "op", in); refusedCode(err) != invalidEdit {
-		t.Fatal("cancelled edit", err)
-	}
-	if _, err := ports.adapter().Edit(context.Background(), "", in); refusedCode(err) != invalidEdit {
-		t.Fatal("edit without an operation", err)
-	}
-	if _, err := (Mutation{}).Edit(context.Background(), "op", in); refusedCode(err) != invalidEdit || len(ports.calls) != 0 {
-		t.Fatal("zero adapter edited", err, ports.calls)
+	m.Authority = func(context.Context, connector.Publication) (capability.CurrentOwnerApproval, error) { return nil, nil }
+	if out, err := m.Open(context.Background(), "op", 3, want); out != nil || err == nil {
+		t.Fatal("an engine without an approval", out, err)
 	}
 }
 
-func TestMutationObserveRefusesInTheWireTerms(t *testing.T) {
-	observation := wire.ComputerSettingsMutationRead{OperationId: routeOperation, WorkspaceId: routeWorkspace, RelativePath: "note.md", ComputerGeneration: "3"}
-	ports := &settingsPorts{read: repo.SettingsRecord{Found: true, Read: ledger.SettingsPending}}
-	if out, err := ports.adapter().Observe(context.Background(), observation); out != nil || refusedCode(err) != "COMPUTER_MUTATION_IN_PROGRESS operation-store never" {
-		t.Fatal("pending", out, err)
-	}
-	if ports.edit != (ledger.Edit{Workspace: routeWorkspace, Path: "note.md", Generation: 3}) {
-		t.Fatal("observed another identity", ports.edit)
-	}
-	ports.read = repo.SettingsRecord{Found: true, Read: ledger.SettingsCrossed}
-	if _, err := ports.adapter().Observe(context.Background(), observation); refusedCode(err) != invalidEdit {
-		t.Fatal("crossed", err)
-	}
-	// A rejoin without a journal discloses nothing.
-	ports.read = repo.SettingsRecord{}
-	if out, err := ports.adapter().Observe(context.Background(), observation); out != nil || err == nil {
-		t.Fatal("rejoin without a journal", out, err)
-	}
-	ports.calls = nil
-	wrong := observation
-	wrong.ComputerGeneration = "9007199254740992"
-	for _, in := range []wire.ComputerSettingsMutationRead{wrong, {}} {
-		if _, err := ports.adapter().Observe(context.Background(), in); refusedCode(err) != invalidEdit {
-			t.Fatal("open read", err)
-		}
-	}
-	if _, err := (Mutation{}).Observe(context.Background(), observation); refusedCode(err) != invalidEdit || len(ports.calls) != 0 {
-		t.Fatal("zero adapter observed", err, ports.calls)
-	}
-}
-
-func TestMutationWireOfADispatchedDelivery(t *testing.T) {
-	in := routeEdit()
-	request := delivery.EditInput{WorkspaceID: routeWorkspace, Authority: publicationFromWire(in.Publication),
-		Operation: delivery.Edit{RelativePath: "note.md", ExpectedSHA256: in.ExpectedSHA256, Edits: []delivery.TextEdit{{OldText: "old", NewText: "new"}}}}
-	if got := EditToWire(request); !reflect.DeepEqual(got, in) {
-		t.Fatalf("%+v", got)
-	}
-	got := ReadToWire(delivery.Selection{OperationID: routeOperation, ComputerGeneration: 3}, delivery.Observation{WorkspaceID: routeWorkspace, RelativePath: "note.md"})
-	if got != (wire.ComputerSettingsMutationRead{OperationId: routeOperation, WorkspaceId: routeWorkspace, RelativePath: "note.md", ComputerGeneration: "3"}) {
-		t.Fatalf("%+v", got)
+// A rejoin without a journal discloses nothing.
+func TestMutationReadsNothingWithoutAJournal(t *testing.T) {
+	if out, err := engine().Reader("op", 3); out != nil || err == nil {
+		t.Fatal(out, err)
 	}
 }
 
@@ -164,13 +63,40 @@ func TestRetainedObserverDisclosesNothingWithoutAResult(t *testing.T) {
 }
 
 // The record keeps the observer for the backend lifetime, so it must be the
-// owner contract alone, without the request that holds the file text.
+// owner contract alone. The execution itself never holds the file text.
 func TestExecutionObserverHoldsNoEditText(t *testing.T) {
 	contract := mutationct.NewOwnerObservation(nil)
-	e := execution{retained: retained{contract: contract}, operation: "op", generation: 3,
-		request: mutationct.OwnerRequest{WorkspaceID: "work", Operation: mutationct.Edit{RelativePath: "note.md", Edits: []mutationct.TextEdit{{OldText: "old", NewText: "new"}}}}}
+	e := execution{retained{contract: contract}}
 	if got, ok := e.Observer().(retained); !ok || got != (retained{contract: contract}) {
 		t.Fatalf("%#v", e.Observer())
+	}
+	if out, err := e.Execute(context.Background(), "work", state.Edit{RelativePath: "note.md", Edits: []state.TextEdit{{OldText: "old", NewText: "new"}}}); out != nil || err == nil {
+		t.Fatal("an observer executed", out, err)
+	}
+}
+
+func TestOutcomeKeepsEveryFactOfTheContract(t *testing.T) {
+	lost := errors.New("lost")
+	if out, err := outcome(nil, lost); out != nil || err != lost {
+		t.Fatal(out, err)
+	}
+	if out, err := outcome(nil, nil); out != nil || err != nil {
+		t.Fatal(out, err)
+	}
+	before := strings.Repeat("a", 64)
+	got, err := outcome(&mutationct.OwnerResponse{OperationID: "op", WorkspaceID: "work", ComputerGeneration: 3, Phase: "completed", Publication: "durable",
+		Receipt: &mutationct.Receipt{Operation: "edit", RelativePath: "note.md", Bytes: 7, Replacements: 2, BeforeSHA256: &before, AfterSHA256: strings.Repeat("b", 64)}}, nil)
+	if want := (&state.Outcome{OperationID: "op", WorkspaceID: "work", ComputerGeneration: 3, Phase: "completed", Publication: "durable",
+		Receipt: &state.EffectReceipt{Operation: "edit", RelativePath: "note.md", Bytes: 7, Replacements: 2, BeforeSHA256: &before, AfterSHA256: strings.Repeat("b", 64)}}); err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("completed %+v %v", got, err)
+	}
+	asked := state.Asked{OperationID: "op", WorkspaceID: "work", RelativePath: "note.md", ComputerGeneration: 3}
+	for retry, answers := range map[string]bool{"never": true, "safe": false} {
+		got, err := outcome(&mutationct.OwnerResponse{OperationID: "op", WorkspaceID: "work", ComputerGeneration: 3, Phase: "failed", Publication: "memory_only",
+			Failure: &mutationct.OutcomeFailure{Code: "AUTHORITY_PATH_DENIED", Source: "task-grant", Retry: retry}}, nil)
+		if err != nil || got.Answers(asked) != answers || answers && *got.Failure != (state.OutcomeFailure{Code: "AUTHORITY_PATH_DENIED", Source: "task-grant"}) {
+			t.Fatalf("retry %s: %+v %v", retry, got, err)
+		}
 	}
 }
 

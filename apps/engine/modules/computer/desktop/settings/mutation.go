@@ -1,9 +1,8 @@
 package settings
 
 import (
+	"cmp"
 	"context"
-	"encoding/json"
-	"strconv"
 	"sync"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
@@ -11,8 +10,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/delivery"
-	editsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/edit"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
@@ -20,27 +17,23 @@ import (
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
-	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
-// Mutation is the Settings mutation owner's one edit and its observation over
-// one root's ledger, approval and journal/native owner. Production reaches it
-// only through Delivery, which saves the pending publication first. The zero
-// value refuses.
+// Mutation is the engine of the Settings edits over one root's approval and
+// journal/native owner, as that root holds them now.
 type Mutation struct {
-	Ledger                         repo.SettingsLedger
 	OwnerID, ProfileID, ComputerID string
-	// Renew refreshes the current approval; Authority resolves the settings
-	// authority of a publication.
-	Renew      func(context.Context) error
-	Authority  func(context.Context, wire.ComputerAuthorityPublication) (capability.CurrentOwnerApproval, error)
+	// Authority resolves the settings authority of a publication.
+	Authority  func(context.Context, connector.Publication) (capability.CurrentOwnerApproval, error)
 	Repository repo.MutationRepository
 	Native     store.MutableWorkspace
 	Digester   client.MutationDigester
 	// Clock is the root's; Fallback serves a root without one.
 	Clock, Fallback port.Clock
 }
+
+var _ capability.SettingsEngine = Mutation{}
 
 // Qualified refuses a mutation owner without an identified root or without one
 // of its write owners.
@@ -79,23 +72,12 @@ func Retire(ctx context.Context, parent Parent, ledger Ledger) error {
 	return out.Retired
 }
 
-func invalidMutation() error {
-	return &mutationct.Failure{Code: "COMPUTER_INVALID_REQUEST", Source: "contract", Retry: "never"}
-}
-
-func (m Mutation) service() *editsvc.Service {
-	return editsvc.New(editsvc.Dependencies{Ledger: m.Ledger, Renew: m.Renew, Observer: m.reader, Invalid: invalidMutation,
-		InProgress: func() error {
-			return &mutationct.Failure{Code: "COMPUTER_MUTATION_IN_PROGRESS", Source: "operation-store", Retry: "never"}
-		}})
-}
-
 func (m Mutation) selection(operation string, generation uint64) mutationsvc.OwnerSelection {
 	return mutationsvc.OwnerSelection{OperationID: operation, OwnerID: m.OwnerID, ProfileID: m.ProfileID, ComputerID: m.ComputerID, ComputerGeneration: generation}
 }
 
-// reader observes an edit of an earlier lifetime from the journal alone.
-func (m Mutation) reader(operation string, generation uint64) (repo.SettingsObserver, error) {
+// Reader implements capability.SettingsEngine.
+func (m Mutation) Reader(operation string, generation uint64) (repo.SettingsObserver, error) {
 	reader, err := mutationsvc.NewOwnerObserver(m.selection(operation, generation), m.Repository)
 	if err != nil {
 		return nil, err
@@ -103,131 +85,33 @@ func (m Mutation) reader(operation string, generation uint64) (repo.SettingsObse
 	return retained{contract: mutationct.NewOwnerObservation(reader)}, nil
 }
 
-// Edit makes the one attempt of operation.
-func (m Mutation) Edit(ctx context.Context, operation string, in wire.ComputerSettingsEditRequest) (*wire.ComputerSettingsMutationResponse, error) {
-	if m.Ledger == nil || ctx == nil || ctx.Err() != nil || !envelope.ValidID(operation) || envelope.ValidateValue("ComputerSettingsEditRequest", in) != nil || len(in.Edits) < 1 || len(in.Edits) > 256 {
-		return nil, invalidMutation()
-	}
-	out, err := m.service().Edit(ctx, editsvc.EditCommand{OperationID: operation, Workspace: in.WorkspaceId, Path: in.RelativePath,
-		Request: &editRequest{owner: m, operation: operation, in: in}})
+// Open implements capability.SettingsEngine.
+func (m Mutation) Open(ctx context.Context, operation string, generation uint64, publication connector.Publication) (capability.SettingsExecution, error) {
+	current, err := m.Authority(ctx, publication)
 	if err != nil {
 		return nil, err
 	}
-	response, _ := out.Response.(*wire.ComputerSettingsMutationResponse)
-	return response, nil
-}
-
-// Observe reads the outcome of the exact original edit.
-func (m Mutation) Observe(ctx context.Context, in wire.ComputerSettingsMutationRead) (*wire.ComputerSettingsMutationResponse, error) {
-	if m.Ledger == nil || ctx == nil || ctx.Err() != nil || envelope.ValidateValue("ComputerSettingsMutationRead", in) != nil {
-		return nil, invalidMutation()
-	}
-	generation, err := computerGeneration(in.ComputerGeneration)
+	service, err := mutationsvc.NewForOwnerExecution(ctx, m.selection(operation, generation), current, m.Repository, m.Native, m.Digester, &sync.Mutex{}, cmp.Or(m.Clock, m.Fallback))
 	if err != nil {
 		return nil, err
 	}
-	out, err := m.service().Observe(ctx, editsvc.ObserveQuery{OperationID: in.OperationId, Workspace: in.WorkspaceId, Path: in.RelativePath, Generation: generation})
-	if err != nil {
-		return nil, err
-	}
-	response, _ := out.Response.(*wire.ComputerSettingsMutationResponse)
-	return response, nil
-}
-
-// computerGeneration reads a generation the wire can carry exactly.
-func computerGeneration(value string) (uint64, error) {
-	generation, err := strconv.ParseUint(value, 10, 64)
-	if err != nil || generation > state.MaxSafeInteger {
-		return 0, invalidMutation()
-	}
-	return generation, nil
-}
-
-// editRequest is one decoded edit as the service judges it.
-type editRequest struct {
-	owner     Mutation
-	operation string
-	in        wire.ComputerSettingsEditRequest
-	request   mutationct.OwnerRequest
-}
-
-// Bound implements capability.SettingsRequest.
-func (r *editRequest) Bound() (uint64, error) {
-	raw, err := json.Marshal(r.in)
-	if err != nil || len(raw) > 512*1024 {
-		return 0, invalidMutation()
-	}
-	return computerGeneration(r.in.Publication.Generation)
-}
-
-// Validate implements capability.SettingsRequest.
-func (r *editRequest) Validate() error {
-	edits := make([]mutationct.TextEdit, len(r.in.Edits))
-	for i, e := range r.in.Edits {
-		edits[i] = mutationct.TextEdit{OldText: e.OldText, NewText: e.NewText}
-	}
-	r.request = mutationct.OwnerRequest{WorkspaceID: r.in.WorkspaceId, Operation: mutationct.Edit{RelativePath: r.in.RelativePath, ExpectedSHA256: r.in.ExpectedSHA256, Edits: edits}}
-	return mutationct.ValidateOwnerRequest(r.request)
-}
-
-// Open implements capability.SettingsRequest.
-func (r *editRequest) Open(ctx context.Context, generation uint64) (capability.SettingsExecution, error) {
-	current, err := r.owner.Authority(ctx, r.in.Publication)
-	if err != nil {
-		return nil, err
-	}
-	clock := r.owner.Clock
-	if clock == nil {
-		clock = r.owner.Fallback
-	}
-	service, err := mutationsvc.NewForOwnerExecution(ctx, r.owner.selection(r.operation, generation), current, r.owner.Repository, r.owner.Native, r.owner.Digester, &sync.Mutex{}, clock)
-	if err != nil {
-		return nil, err
-	}
-	return execution{retained: retained{contract: mutationct.NewOwnerExecution(service)}, request: r.request, operation: r.operation, generation: generation}, nil
+	return execution{retained{contract: mutationct.NewOwnerExecution(service)}}, nil
 }
 
 // execution is the selected owner engine of one edit.
-type execution struct {
-	retained
-	request    mutationct.OwnerRequest
-	operation  string
-	generation uint64
-}
+type execution struct{ retained }
 
 // Observer implements capability.SettingsExecution.
 func (e execution) Observer() repo.SettingsObserver { return e.retained }
 
 // Execute implements capability.SettingsExecution.
-func (e execution) Execute(ctx context.Context) (*repo.SettingsAnswer, error) {
-	out, err := e.contract.Execute(ctx, e.request)
-	if err != nil {
-		return nil, err
+func (e execution) Execute(ctx context.Context, workspace string, edit state.Edit) (*state.Outcome, error) {
+	edits := make([]mutationct.TextEdit, len(edit.Edits))
+	for i, v := range edit.Edits {
+		edits[i] = mutationct.TextEdit{OldText: v.OldText, NewText: v.NewText}
 	}
-	edit, _ := e.request.Operation.(mutationct.Edit)
-	return answer(MutationResult(e.operation, e.request.WorkspaceID, edit.RelativePath, e.generation, out))
-}
-
-// EditToWire is the mutation owner's edit for one dispatched delivery request.
-func EditToWire(request delivery.EditInput) wire.ComputerSettingsEditRequest {
-	edits := make([]wire.ComputerTextEdit, len(request.Operation.Edits))
-	for i, edit := range request.Operation.Edits {
-		edits[i] = wire.ComputerTextEdit{OldText: edit.OldText, NewText: edit.NewText}
-	}
-	return wire.ComputerSettingsEditRequest{Publication: publicationToWire(request.Authority), WorkspaceId: request.WorkspaceID, RelativePath: request.Operation.RelativePath, ExpectedSHA256: request.Operation.ExpectedSHA256, Edits: edits}
-}
-
-// ReadToWire is the mutation owner's read of one retained delivery identity.
-func ReadToWire(selected delivery.Selection, request delivery.Observation) wire.ComputerSettingsMutationRead {
-	return wire.ComputerSettingsMutationRead{OperationId: selected.OperationID, WorkspaceId: request.WorkspaceID, RelativePath: request.RelativePath, ComputerGeneration: envelope.Decimal(selected.ComputerGeneration)}
-}
-
-func publicationFromWire(p wire.ComputerAuthorityPublication) connector.Publication {
-	return connector.Publication{Fence: p.Fence, StoreRevision: p.StoreRevision, SettingsRevision: p.SettingsRevision, Generation: p.Generation, ApprovalDigest: p.ApprovalDigest, PublishOperationID: p.PublishOperationId}
-}
-
-func publicationToWire(p connector.Publication) wire.ComputerAuthorityPublication {
-	return wire.ComputerAuthorityPublication{Fence: p.Fence, StoreRevision: p.StoreRevision, SettingsRevision: p.SettingsRevision, Generation: p.Generation, ApprovalDigest: p.ApprovalDigest, PublishOperationId: p.PublishOperationID}
+	return outcome(e.contract.Execute(ctx, mutationct.OwnerRequest{WorkspaceID: workspace,
+		Operation: mutationct.Edit{RelativePath: edit.RelativePath, ExpectedSHA256: edit.ExpectedSHA256, Edits: edits}}))
 }
 
 // retained reads one original edit's outcome through its owner contract, the
@@ -235,18 +119,23 @@ func publicationToWire(p connector.Publication) wire.ComputerAuthorityPublicatio
 type retained struct{ contract *mutationct.OwnerContract }
 
 // Observe implements repo.SettingsObserver.
-func (r retained) Observe(ctx context.Context, q repo.SettingsObservation) (*repo.SettingsAnswer, error) {
-	out, err := r.contract.Observe(ctx, mutationct.OwnerObservation{WorkspaceID: q.Workspace, RelativePath: q.Path})
-	if err != nil {
-		return nil, err
-	}
-	return answer(MutationResult(q.OperationID, q.Workspace, q.Path, q.Generation, out))
+func (r retained) Observe(ctx context.Context, q repo.SettingsObservation) (*state.Outcome, error) {
+	return outcome(r.contract.Observe(ctx, mutationct.OwnerObservation{WorkspaceID: q.Workspace, RelativePath: q.Path}))
 }
 
-// answer is the disclosed response and the facts that settle it.
-func answer(result *wire.ComputerSettingsMutationResponse, err error) (*repo.SettingsAnswer, error) {
-	if err != nil {
+// outcome is the contract's answer as the edits judge it. No edit may be
+// retried, so a failure that says it may is left out, and the edits refuse an
+// answer without one.
+func outcome(v *mutationct.OwnerResponse, err error) (*state.Outcome, error) {
+	if err != nil || v == nil {
 		return nil, err
 	}
-	return &repo.SettingsAnswer{Phase: result.Phase, Publication: result.Publication, Response: result}, nil
+	out := &state.Outcome{OperationID: v.OperationID, WorkspaceID: v.WorkspaceID, ComputerGeneration: v.ComputerGeneration, Phase: v.Phase, Publication: v.Publication}
+	if r := v.Receipt; r != nil {
+		out.Receipt = &state.EffectReceipt{Operation: r.Operation, RelativePath: r.RelativePath, Bytes: r.Bytes, Replacements: r.Replacements, BeforeSHA256: r.BeforeSHA256, AfterSHA256: r.AfterSHA256}
+	}
+	if f := v.Failure; f != nil && f.Retry == "never" {
+		out.Failure = &state.OutcomeFailure{Code: f.Code, Source: f.Source}
+	}
+	return out, nil
 }

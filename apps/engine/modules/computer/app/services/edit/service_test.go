@@ -3,44 +3,59 @@ package edit
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 // probe records every port call of one edit or observation in order.
 type probe struct {
 	calls []string
 
-	early, refusal             ledger.Refusal
-	renew, admit, bound, check error
-	open, execute, observe     error
-	answer                     *repo.SettingsAnswer
-	record                     repo.SettingsRecord
-	read, observer             error
+	early, refusal         ledger.Refusal
+	renew, admit, bound    error
+	open, execute, observe error
+	answer                 *mutation.Outcome
+	record                 repo.SettingsRecord
+	read, observer         error
+	size                   int
 
+	edited   mutation.Edit
+	under    connector.Publication
 	outcomes []ledger.Outcome
 	retained []repo.SettingsObserver
 	settled  []ledger.Edit
 }
 
-var errInvalid, errBusy = errors.New("invalid"), errors.New("busy")
+const (
+	invalidCode = "COMPUTER_INVALID_REQUEST (contract)"
+	busyCode    = "COMPUTER_MUTATION_IN_PROGRESS (operation-store)"
+	usedCode    = "settings_mutation_attempt_consumed"
+	crossedCode = "settings_mutation_result_crossed"
+)
+
+func said(err error) string {
+	if err == nil {
+		return ""
+	}
+	return err.Error()
+}
 
 func (p *probe) call(name string) { p.calls = append(p.calls, name) }
 
-func (p *probe) service() *Service {
-	return New(Dependencies{Ledger: p, Renew: func(context.Context) error { p.call("renew"); return p.renew },
-		Observer: func(string, uint64) (repo.SettingsObserver, error) {
-			p.call("reader")
-			if p.observer != nil {
-				return nil, p.observer
-			}
-			return retained{p}, nil
-		},
-		Invalid: func() error { return errInvalid }, InProgress: func() error { return errBusy }})
+func (p *probe) dependencies() Dependencies {
+	return Dependencies{Ledger: p, Renew: func(context.Context) error { p.call("renew"); return p.renew },
+		Engine: func() capability.SettingsEngine { return p }, Sizes: sizes{p: p},
+		Valid: func(id string) bool { return id != "" && !strings.Contains(id, " ") }}
 }
+
+func (p *probe) service() *Edits { return New(p.dependencies()) }
 
 func (p *probe) CheckEdit(context.Context) (ledger.Refusal, error) {
 	p.call("check")
@@ -66,21 +81,39 @@ func (p *probe) SettleEdit(_ context.Context, _ string, edit ledger.Edit) error 
 	p.settled = append(p.settled, edit)
 	return nil
 }
-func (p *probe) Bound() (uint64, error) { p.call("bound"); return 3, p.bound }
-func (p *probe) Validate() error        { p.call("validate"); return p.check }
-func (p *probe) Open(_ context.Context, generation uint64) (capability.SettingsExecution, error) {
+func (p *probe) Open(_ context.Context, operation string, generation uint64, publication connector.Publication) (capability.SettingsExecution, error) {
 	p.call("open")
-	if p.open != nil || generation != 3 {
+	p.under = publication
+	if p.open != nil || operation != "op" || generation != 3 {
 		return nil, p.open
 	}
 	return execution{p}, nil
 }
+func (p *probe) Reader(operation string, generation uint64) (repo.SettingsObserver, error) {
+	p.call("reader")
+	if p.observer != nil || operation != "op" || generation != 3 {
+		return nil, p.observer
+	}
+	return retained{p}, nil
+}
+
+// sizes is the encoder of the probe's request.
+type sizes struct {
+	client.MutationDigester
+	p *probe
+}
+
+func (s sizes) RequestSize(client.MutationDigestInput) (int, error) {
+	s.p.call("bound")
+	return s.p.size, s.p.bound
+}
 
 type execution struct{ p *probe }
 
-func (e execution) Execute(context.Context) (*repo.SettingsAnswer, error) {
+func (e execution) Execute(_ context.Context, workspace string, edit mutation.Edit) (*mutation.Outcome, error) {
 	e.p.call("execute")
-	if e.p.execute != nil {
+	e.p.edited = edit
+	if e.p.execute != nil || workspace != "work" {
 		return nil, e.p.execute
 	}
 	return e.p.answer, nil
@@ -90,35 +123,68 @@ func (e execution) Observer() repo.SettingsObserver { return retained(e) }
 // retained is what the record may keep: never the execution itself.
 type retained struct{ p *probe }
 
-func (e retained) Observe(context.Context, repo.SettingsObservation) (*repo.SettingsAnswer, error) {
+func (e retained) Observe(_ context.Context, q repo.SettingsObservation) (*mutation.Outcome, error) {
 	e.p.call("observe")
-	if e.p.observe != nil {
+	if e.p.observe != nil || q != (repo.SettingsObservation{OperationID: "op", Workspace: "work", Path: "note.md", Generation: 3}) {
 		return nil, e.p.observe
 	}
 	return e.p.answer, nil
 }
 
-func command(p *probe) EditCommand {
-	return EditCommand{OperationID: "op", Workspace: "work", Path: "note.md", Request: p}
+func completed(publication string) *mutation.Outcome {
+	before := strings.Repeat("a", 64)
+	return &mutation.Outcome{OperationID: "op", WorkspaceID: "work", ComputerGeneration: 3, Phase: "completed", Publication: publication,
+		Receipt: &mutation.EffectReceipt{Operation: "edit", RelativePath: "note.md", Bytes: 3, Replacements: 1, BeforeSHA256: &before, AfterSHA256: strings.Repeat("b", 64)}}
 }
 
-func TestEditSettlesOnlyADurableTerminal(t *testing.T) {
-	for _, test := range []struct {
-		phase, publication string
-		settled            bool
-	}{
-		{"completed", "durable", true},
-		{"failed", "durable", true},
-		{"outcome_unknown", "durable", false},
-		{"completed", "memory_only", false},
-		{"failed", "memory_only", false},
+func ended(phase, code, publication string) *mutation.Outcome {
+	out := completed(publication)
+	out.Phase, out.Receipt, out.Failure = phase, nil, &mutation.OutcomeFailure{Code: code, Source: "operation-store"}
+	return out
+}
+
+var selected = capability.EditSelection{OperationID: "op", ComputerGeneration: 3}
+
+func input() capability.EditInput {
+	return capability.EditInput{WorkspaceID: "work",
+		Operation: mutation.Edit{RelativePath: "note.md", ExpectedSHA256: strings.Repeat("a", 64), Edits: []mutation.TextEdit{{OldText: "old", NewText: "new"}}},
+		Authority: connector.Publication{Fence: "2", StoreRevision: "3", SettingsRevision: "4", Generation: "3", ApprovalDigest: strings.Repeat("c", 64), PublishOperationID: "publish"}}
+}
+
+// An owner without one of its ports refuses, and so does an ended call.
+func TestEditsRefuseWithoutTheirPorts(t *testing.T) {
+	p := &probe{}
+	for name, drop := range map[string]func(*Dependencies){
+		"all":    func(d *Dependencies) { *d = Dependencies{} },
+		"ledger": func(d *Dependencies) { d.Ledger = nil },
+		"renew":  func(d *Dependencies) { d.Renew = nil },
+		"engine": func(d *Dependencies) { d.Engine = nil },
+		"sizes":  func(d *Dependencies) { d.Sizes = nil },
+		"valid":  func(d *Dependencies) { d.Valid = nil },
 	} {
-		p := &probe{answer: &repo.SettingsAnswer{Phase: test.phase, Publication: test.publication}}
-		if _, err := p.service().Edit(context.Background(), command(p)); err != nil {
-			t.Fatal(err)
+		d := p.dependencies()
+		drop(&d)
+		_, edited := New(d).Execute(context.Background(), selected, input())
+		_, observed := New(d).Observe(context.Background(), selected, observation)
+		if said(edited) != invalidCode || said(observed) != invalidCode {
+			t.Error(name, edited, observed)
 		}
-		if len(p.outcomes) != 1 || p.outcomes[0].Settled != test.settled {
-			t.Fatal(test.phase, test.publication, p.outcomes)
-		}
+	}
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, edited := p.service().Execute(cancelled, selected, input())
+	_, observed := p.service().Observe(cancelled, selected, observation)
+	if said(edited) != invalidCode || said(observed) != invalidCode || len(p.calls) != 0 {
+		t.Fatal("ended call", edited, observed, p.calls)
+	}
+}
+
+func TestDisclosedKeepsTheEnginesError(t *testing.T) {
+	cause := errors.New("cause")
+	if out, err := disclosed(mutation.Asked{}, completed("durable"), cause); out != nil || err != cause {
+		t.Fatal(out, err)
+	}
+	if out, err := disclosed(mutation.Asked{}, completed("durable"), nil); out != nil || said(err) != crossedCode {
+		t.Fatal(out, err)
 	}
 }
