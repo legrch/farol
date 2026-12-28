@@ -212,3 +212,21 @@ func TestTheWorkObservesUntilTheLifetimeCloses(t *testing.T) {
 		t.Fatal("still running")
 	}
 }
+
+// A desktop that ends without its closing flush leaves no later turn: what a
+// batch lost reaches the disk as the backend closes.
+func TestACloseWithoutAFlushStoresWhatABatchLost(t *testing.T) {
+	s, store, _ := composed(t)
+	l, _ := lasting(s)
+	if out, err := l.Append(t.Context(), AppendCommand{Writer: writer, Items: []Item{{Event: []byte(`{}`)}}}); err != nil || out.Entries[0] != Refused {
+		t.Fatal(out, err)
+	}
+	if store.counters[store.Writer()].DroppedEntries != 0 {
+		t.Fatal("stored while the writer may still be given up")
+	}
+	l.Close()
+	l.Stopped(true)
+	if got := store.counters[store.Writer()].DroppedEntries; got != 1 {
+		t.Fatal(got)
+	}
+}
