@@ -11,7 +11,7 @@ import (
 
 // MutationOwners are the write owners trusted composition selected.
 type MutationOwners struct {
-	Repository repo.MutationRepository
+	Repository repo.MutationJournal
 	Native     store.MutableWorkspace
 	// Scratch is the self-test's, over the same files as Native.
 	Scratch  store.ScratchWorkspace

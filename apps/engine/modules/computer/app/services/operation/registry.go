@@ -21,16 +21,28 @@ type targeted interface {
 	Generation() uint64
 }
 
-// supervised is a process attempt. The zero value is no attempt.
+// mutating is a mutation attempt. Earlier says that the journal held its operation
+// before it, Unran that it ended without an engine: the journal then holds
+// nothing of it, and only the record can tell its refusal.
+type mutating interface {
+	targeted
+	Earlier() bool
+	Unran() bool
+}
+
+// supervised is a process attempt. Earlier is that of mutating. A command has no
+// Unran: its reads never tell the refusal it ended with, so nothing of a command
+// that never ran has to outlive its record.
 type supervised interface {
 	comparable
 	Generation() uint64
 	Process() ledger.Process
+	Earlier() bool
 }
 
 // Fields is the data of one record, guarded by the ledger Gate. Production
 // code never holds a Fields: only the test seam of Records exposes it.
-type Fields[M targeted, P supervised, S targeted] struct {
+type Fields[M mutating, P supervised, S targeted] struct {
 	Workspace, Path  string
 	Generation       uint64
 	Pending, Settled bool
@@ -55,6 +67,7 @@ func (f *Fields[M, P, S]) Entry() ledger.Entry {
 	}
 	var stage S
 	var process P
+	var mutation M
 	entry := ledger.Entry{Phase: ledger.PhaseOf(f.Pending, f.Settled), Scratch: f.Stage != stage, Failed: f.Failure != nil,
 		Edit: ledger.SettingsEdit(f.ConnectorScope, f.Workspace, f.Path, f.Generation)}
 	if f.Process != process {
@@ -62,12 +75,12 @@ func (f *Fields[M, P, S]) Entry() ledger.Entry {
 		entry.Process = &facts
 	}
 	entry.Rested = f.Rested
-	entry.Earlier = f.Rested || ownsNothing(f.Mutation) || ownsNothing(f.Process)
+	entry.Earlier = f.Rested || f.Mutation != mutation && f.Mutation.Earlier() || f.Process != process && f.Process.Earlier()
 	return entry
 }
 
-// Rest is what stays of the record once the journal can answer for it: the
-// mark that it left and, for an attempt that never ran, its refusal. A
+// Rest implements Record. What stays once the journal can answer for the record
+// is the mark that it left and, for a mutation that never ran, its refusal. A
 // self-test run's record stays whole.
 func (r *row[M, P, S]) Rest() (*row[M, P, S], bool) {
 	was := r.Entry()
@@ -75,21 +88,15 @@ func (r *row[M, P, S]) Rest() (*row[M, P, S], bool) {
 		return nil, false
 	}
 	kept := &row[M, P, S]{Settled: true, ConnectorScope: true, Rested: true}
-	if unran, ok := any(r.Mutation).(interface{ Unran() bool }); ok && !was.Earlier && unran.Unran() {
+	var mutation M
+	if r.Mutation != mutation && !was.Earlier && r.Mutation.Unran() {
 		kept.Failure = r.Failure
 	}
 	return kept, true
 }
 
-// ownsNothing asks an attempt, which may be the zero value, whether the
-// journal held its operation before it.
-func ownsNothing(attempt any) bool {
-	earlier, ok := attempt.(interface{ Earlier() bool })
-	return ok && earlier.Earlier()
-}
-
 // row is one ledger record.
-type row[M targeted, P supervised, S targeted] Fields[M, P, S]
+type row[M mutating, P supervised, S targeted] Fields[M, P, S]
 
 // Entry implements Record.
 func (r *row[M, P, S]) Entry() ledger.Entry { return (*Fields[M, P, S])(r).Entry() }
@@ -103,7 +110,7 @@ func (r *row[M, P, S]) Finish(o ledger.Outcome) {
 // Records is the operation ledger of one Settings mutation owner over its own
 // record. It hands out one View per attempt kind, all over the same ledger,
 // and the recovery and Settings operations on it.
-type Records[M targeted, P supervised, S targeted] struct {
+type Records[M mutating, P supervised, S targeted] struct {
 	ledger    *Ledger[*row[M, P, S]]
 	mutations *View[*row[M, P, S], M]
 	processes *View[*row[M, P, S], P]
@@ -113,7 +120,7 @@ type Records[M targeted, P supervised, S targeted] struct {
 // NewRecords returns an empty ledger over its ports and its three views.
 // claim is how a view claims an operation ID in the root's one claim set; a
 // Settings edit claims in the ledger's own Claims.
-func NewRecords[M targeted, P supervised, S targeted](d LedgerDependencies, claim func(string) error) (*Records[M, P, S], error) {
+func NewRecords[M mutating, P supervised, S targeted](d LedgerDependencies, claim func(string) error) (*Records[M, P, S], error) {
 	l, err := NewLedger[*row[M, P, S]](d)
 	if err != nil {
 		return nil, err
@@ -148,7 +155,7 @@ func NewRecords[M targeted, P supervised, S targeted](d LedgerDependencies, clai
 
 // access is the record accessors every attempt kind shares, around the kind's
 // own attempt and pending record.
-func access[M targeted, P supervised, S targeted, A comparable](claim func(string) error, attempt func(*row[M, P, S]) A, pending func(A, *repo.RunToken) *row[M, P, S]) Access[*row[M, P, S], A] {
+func access[M mutating, P supervised, S targeted, A comparable](claim func(string) error, attempt func(*row[M, P, S]) A, pending func(A, *repo.RunToken) *row[M, P, S]) Access[*row[M, P, S], A] {
 	return Access[*row[M, P, S], A]{
 		Attempt: attempt, New: pending, Claim: claim,
 		Owner:   func(r *row[M, P, S]) *repo.RunToken { return r.Run },
@@ -235,7 +242,7 @@ func (r *Records[M, P, S]) AdmitEdit(ctx context.Context, operation string, edit
 }
 
 // admitted finishes one admitted edit on its own record.
-type admitted[M targeted, P supervised, S targeted] struct {
+type admitted[M mutating, P supervised, S targeted] struct {
 	admission *Admission[*row[M, P, S]]
 }
 

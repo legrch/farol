@@ -194,8 +194,7 @@ func (a *settingsArea) readShell() computercapability.ShellSelection {
 
 // SettingsSource is the Settings authority over the parts a root holds now.
 func SettingsSource(held rootinfra.Root, root *publication.Service) publication.Source {
-	_, approvals := held.Store().(accessrepo.OwnerApprovals)
-	return publication.Source{Root: root, Approvals: approvals, Native: held.Native()}
+	return publication.Source{Root: root, Native: held.Native()}
 }
 
 // settingsAuthority reads those parts at every call.

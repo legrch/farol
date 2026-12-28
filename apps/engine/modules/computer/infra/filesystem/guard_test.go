@@ -64,9 +64,10 @@ func (o *publicationOwners) withdraw() {
 }
 
 type publicationJournal struct {
-	owners            *publicationOwners
-	record            *mutation.State
-	admissions, saves int
+	repo.ScratchRepository // the cleanups are no part of this double
+	owners                 *publicationOwners
+	record                 *mutation.State
+	admissions, saves      int
 }
 
 func (j *publicationJournal) Admit(_ context.Context, s *mutation.State) (repo.MutationAdmission, error) {

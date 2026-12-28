@@ -41,8 +41,8 @@ in one backend lifetime. After a known publication or resume, `Release` makes
 liveness negative and writes nothing, leaving the participant live in the Store.
 A later owner whose launch carries that same identity calls `Resume` instead of
 `Publish`: once, under the same guard, it reads back the exact live, unrevoked
-participant and unchanged approval policy through the optional
-`repo.ConnectorResumer`, and writes nothing. Admission expiry is time only and
+participant and unchanged approval policy through
+`repo.ConnectorJournal`, and writes nothing. Admission expiry is time only and
 is not compared. A revoked, missing or differently sealed participant leaves
 the new owner unavailable; nothing is re-admitted or restored.
 

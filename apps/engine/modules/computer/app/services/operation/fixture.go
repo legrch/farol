@@ -22,10 +22,10 @@ func (f Fixture) State(id string) fence.State { return f.s.claimed.State(id) }
 
 // LedgerFixture is the same test seam over one Ledger: its live records,
 // its admission state and its Gate, all without taking the Gate.
-type LedgerFixture[P Record] struct{ l *Ledger[P] }
+type LedgerFixture[P Record[P]] struct{ l *Ledger[P] }
 
 // LedgerFixtureOf returns the test seam of l.
-func LedgerFixtureOf[P Record](l *Ledger[P]) LedgerFixture[P] { return LedgerFixture[P]{l: l} }
+func LedgerFixtureOf[P Record[P]](l *Ledger[P]) LedgerFixture[P] { return LedgerFixture[P]{l: l} }
 
 // Records is the ledger's live record map.
 func (f LedgerFixture[P]) Records() map[string]P { return f.l.records }
@@ -54,10 +54,10 @@ func (f LedgerFixture[P]) ScratchPending() bool { return f.l.scratchPending() }
 
 // RecordsFixture is the same test seam over one Records: its live record
 // data, its admission state and its Gate, all without taking the Gate.
-type RecordsFixture[M targeted, P supervised, S targeted] struct{ r *Records[M, P, S] }
+type RecordsFixture[M mutating, P supervised, S targeted] struct{ r *Records[M, P, S] }
 
 // RecordsFixtureOf returns the test seam of r.
-func RecordsFixtureOf[M targeted, P supervised, S targeted](r *Records[M, P, S]) RecordsFixture[M, P, S] {
+func RecordsFixtureOf[M mutating, P supervised, S targeted](r *Records[M, P, S]) RecordsFixture[M, P, S] {
 	return RecordsFixture[M, P, S]{r: r}
 }
 

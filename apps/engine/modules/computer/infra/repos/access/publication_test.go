@@ -11,12 +11,9 @@ import (
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 )
 
-// bareStore has none of the Store's optional publication reads and writes.
-type bareStore struct{ Held }
-
-// wholeStore has all of them and records which one was reached.
+// wholeStore records which of the Store's reads and writes was reached.
 type wholeStore struct {
-	bareStore
+	Held
 	reached []string
 	failure error
 }
@@ -45,32 +42,15 @@ func (s *wholeStore) TransitionEffectSnapshot(context.Context, string, journal.P
 	return Status{Revision: 9, Generation: 5}, s.failure
 }
 
-// The publication service reads the Store held when it
-// calls, sees its status as a plain value, and is refused each optional
-// capability the Store lacks.
-func TestPublicationFollowsTheHeldStoreAndRefusesWhatItLacks(t *testing.T) {
+// The publication service reads the Store held when it calls and sees its status
+// as a plain value.
+func TestPublicationFollowsTheHeldStore(t *testing.T) {
 	ctx := context.Background()
-	var current Held = bareStore{}
-	unavailable := errors.New("unavailable")
-	held := NewPublication(func() Held { return current }, func() error { return unavailable })
-	if held.Renewable() {
-		t.Fatal("renewable without the renewal publication")
-	}
-	if err := held.WithOwnerApproval(ctx, func(repo.ApprovalStatus, *authority.Approval) error { t.Fatal("inspected"); return nil }); err != unavailable {
-		t.Fatal(err)
-	}
-	if err := held.UpdateApprovalWithPublication(ctx, 1, authority.Approval{}, nil); err != unavailable {
-		t.Fatal(err)
-	}
-	if got, err := held.TransitionEffectSnapshot(ctx, "original", "", journal.Receipt{}); got != (repo.ApprovalStatus{}) || err != unavailable {
-		t.Fatal(got, err)
-	}
-	failure := errors.New("store failure")
+	earlier, failure := &wholeStore{}, errors.New("store failure")
+	var current Held = earlier
+	held := NewPublication(func() Held { return current })
 	store := &wholeStore{failure: failure}
 	current = store
-	if !held.Renewable() {
-		t.Fatal("renewal publication unseen")
-	}
 	if got, err := held.Status(ctx); got != (repo.ApprovalStatus{Revision: 7, Generation: 3, ApprovalPresent: true}) || err != failure {
 		t.Fatal(got, err)
 	}
@@ -92,8 +72,8 @@ func TestPublicationFollowsTheHeldStoreAndRefusesWhatItLacks(t *testing.T) {
 	if got, err := held.Admit(ctx, 7, authority.Admission{AuthorityID: "authority"}, authority.ParticipantAdmission{ParticipantID: "participant"}); got == nil || got.ParticipantID != "participant" || err != failure {
 		t.Fatal(got, err)
 	}
-	if strings.Join(store.reached, ",") != "status,owner,renew,transition,admit" {
-		t.Fatal(store.reached)
+	if strings.Join(store.reached, ",") != "status,owner,renew,transition,admit" || len(earlier.reached) != 0 {
+		t.Fatal(store.reached, earlier.reached)
 	}
 	if held.OutcomeUnknown(failure) || !held.OutcomeUnknown(&CommitFailure{Unknown: true}) {
 		t.Fatal("outcome classification")

@@ -476,7 +476,7 @@ func TestComputerConnectorEveryFailureAfterPublicationIsUnknownAndNeverRepublish
 			var in wire.ComputerConnectorOpen
 			if test.recovery {
 				s, j, _, _, in = connectorMutationFixture(t)
-				in, _ = closeRecoveryFixture(t, s, in)
+				in = closeForgottenFixture(t, s, j, in)
 			} else {
 				s, j, _, _, in = newConnectorFixture(t)
 			}

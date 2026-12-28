@@ -19,7 +19,7 @@ type Scratch struct {
 	Service    *Service
 	Identity   Owner
 	Engines    capability.SelfTestScratches
-	Repository repo.MutationRepository
+	Repository repo.MutationJournal
 	Native     store.ScratchWorkspace
 }
 

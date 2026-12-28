@@ -29,7 +29,7 @@ func completeRoot() Root {
 			return nil, errors.New("authority")
 		},
 		Clock: func() port.Clock { return nil }, Fallback: &testClock{time.Unix(1, 0)}, Gate: func() Gate { return nil },
-		Writes: capability.MutationOwners{Repository: struct{ repo.MutationRepository }{}, Native: struct{ storeport.MutableWorkspace }{}, Scratch: struct{ storeport.ScratchWorkspace }{}, Digester: struct{ client.MutationDigester }{}}}
+		Writes: capability.MutationOwners{Repository: struct{ repo.MutationJournal }{}, Native: struct{ storeport.MutableWorkspace }{}, Scratch: struct{ storeport.ScratchWorkspace }{}, Digester: struct{ client.MutationDigester }{}}}
 }
 
 func named(id string) bool { return id != "" }

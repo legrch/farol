@@ -20,10 +20,11 @@ var (
 type fileAttempt struct {
 	workspace, path string
 	generation      uint64
-	unran           bool
+	unran, earlier  bool
 }
 
-func (a *fileAttempt) Unran() bool { return a != nil && a.unran }
+func (a *fileAttempt) Unran() bool   { return a.unran }
+func (a *fileAttempt) Earlier() bool { return a.earlier }
 
 func (a *fileAttempt) Workspace() string  { return a.workspace }
 func (a *fileAttempt) Path() string       { return a.path }
@@ -32,10 +33,12 @@ func (a *fileAttempt) Generation() uint64 { return a.generation }
 type processAttempt struct {
 	generation uint64
 	facts      ledger.Process
+	earlier    bool
 }
 
 func (a *processAttempt) Generation() uint64      { return a.generation }
 func (a *processAttempt) Process() ledger.Process { return a.facts }
+func (a *processAttempt) Earlier() bool           { return a.earlier }
 
 type retainedObserver struct{}
 
@@ -373,5 +376,38 @@ func TestARestedRecordKeepsNoTarget(t *testing.T) {
 	kept, ok := record.Rest()
 	if !ok || !kept.Rested || kept.Workspace != "" || kept.Path != "" || kept.Generation != 0 || kept.Mutation != nil {
 		t.Fatal(kept, ok)
+	}
+}
+
+// Each kind of attempt says what of it the journal answers for, and only a
+// mutation that never ran keeps its refusal once its record rests.
+func TestARestedRecordKeepsOnlyTheRefusalOfAMutationThatNeverRan(t *testing.T) {
+	refused := errors.New("refused")
+	collected := make(chan struct{})
+	close(collected)
+	unstarted := ledger.Process{Collection: collected}
+	type fields = Fields[*fileAttempt, *processAttempt, *fileAttempt]
+	for name, test := range map[string]struct {
+		record        fields
+		earlier, kept bool
+	}{
+		"mutation that never ran":    {fields{Mutation: &fileAttempt{unran: true}}, false, true},
+		"mutation that ran":          {fields{Mutation: &fileAttempt{}}, false, false},
+		"mutation the journal held":  {fields{Mutation: &fileAttempt{unran: true, earlier: true}}, true, false},
+		"command that never started": {fields{Process: &processAttempt{facts: unstarted}}, false, false},
+		"command the journal held":   {fields{Process: &processAttempt{facts: unstarted, earlier: true}}, true, false},
+		"record without its attempt": {fields{}, false, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			record := test.record
+			record.Settled, record.ConnectorScope, record.Failure = true, true, refused
+			if got := record.Entry().Earlier; got != test.earlier {
+				t.Fatal("earlier", got)
+			}
+			kept, ok := (*row[*fileAttempt, *processAttempt, *fileAttempt])(&record).Rest()
+			if !ok || !kept.Rested || (kept.Failure == refused) != test.kept || kept.Failure != nil && !test.kept {
+				t.Fatal(kept, ok)
+			}
+		})
 	}
 }

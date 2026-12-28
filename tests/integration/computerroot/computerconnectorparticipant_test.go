@@ -268,23 +268,11 @@ func TestComputerConnectorRestartMidGenerationAdmitsOneNewParticipant(t *testing
 	}
 }
 
-// resumableJournalFixture adds the read-only resume capability to the injected
-// journal and lets a revocation fail without acknowledgement.
+// resumableJournalFixture is the injected journal whose revocation can fail
+// without acknowledgement.
 type resumableJournalFixture struct {
 	*connectorJournalFixture
 	withdrawErr error
-}
-
-func (j *resumableJournalFixture) ResumeConnector(ctx context.Context, in computerrepo.ConnectorLaunch) (computerrepo.ConnectorPublication, error) {
-	var out computerrepo.ConnectorPublication
-	err := j.WithSnapshot(ctx, in.Participant.ParticipantID, func(v port.AccessSnapshot) error {
-		if v.Participant == nil || v.Approval == nil {
-			return errors.New("fixture participant not live")
-		}
-		out = computerrepo.ConnectorPublication{Revision: j.revision, Participant: v.Participant.Clone(), Approval: v.Approval.Clone()}
-		return nil
-	})
-	return out, err
 }
 
 func (j *resumableJournalFixture) WithdrawConnector(ctx context.Context, id string) error {

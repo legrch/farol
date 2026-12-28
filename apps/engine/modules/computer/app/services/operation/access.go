@@ -11,7 +11,7 @@ import (
 // records P. Composition supplies it from the record's fields, without
 // branching. Every func except Claim is called only with the ledger Gate
 // held; Claim is called only after the Gate is released.
-type Access[P Record, A comparable] struct {
+type Access[P Record[P], A comparable] struct {
 	// Attempt is the record's attempt of kind A, the zero A for none.
 	Attempt func(P) A
 	// New is the pending record of a newly admitted attempt and the
@@ -33,13 +33,13 @@ type Access[P Record, A comparable] struct {
 // View is one Ledger as the owner of attempt kind A reaches it: it
 // implements repo.Ledger[A] over the same records, the same Gate and the
 // same rules, and holds no state of its own.
-type View[P Record, A comparable] struct {
+type View[P Record[P], A comparable] struct {
 	l *Ledger[P]
 	a Access[P, A]
 }
 
 // NewView returns the view of l for attempt kind A.
-func NewView[P Record, A comparable](l *Ledger[P], a Access[P, A]) (*View[P, A], error) {
+func NewView[P Record[P], A comparable](l *Ledger[P], a Access[P, A]) (*View[P, A], error) {
 	if l == nil || a.Attempt == nil || a.New == nil || a.Owner == nil || a.Failure == nil || a.Fail == nil || a.Settle == nil || a.Claim == nil {
 		return nil, ErrDependencies
 	}
@@ -97,7 +97,7 @@ func (v *View[P, A]) With(fn func(repo.LedgerHeld[A])) {
 }
 
 // held is one held Gate. It panics when used after its callback returned.
-type held[P Record, A comparable] struct {
+type held[P Record[P], A comparable] struct {
 	v    *View[P, A]
 	left bool
 }

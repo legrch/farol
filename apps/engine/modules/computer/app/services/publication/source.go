@@ -11,17 +11,14 @@ import (
 // Source is the Settings authority of one root's current publication, as the
 // root holds its parts when a call reads it.
 type Source struct {
-	Root *Service
-	// Approvals reports that the held Store has the protected owner read.
-	Approvals bool
-	Native    store.Workspace
+	Root   *Service
+	Native store.Workspace
 }
 
 // Approval takes the Settings lease of the requested publication. It needs a
-// native workspace and a Store with the owner approval read: without them it
-// refuses before it judges the publication.
+// native workspace: without one it refuses before it judges the publication.
 func (s Source) Approval(ctx context.Context, requested connector.Publication) (capability.CurrentOwnerApproval, error) {
-	if !s.Approvals || s.Native == nil {
+	if s.Native == nil {
 		return nil, s.Root.unavailable()
 	}
 	out, err := s.Root.Lease(ctx, LeaseQuery{Publication: requested})

@@ -21,7 +21,7 @@ type Settings struct {
 	OwnerID, ProfileID, ComputerID string
 	// Authority resolves the settings authority of a publication.
 	Authority  func(context.Context, connector.Publication) (capability.CurrentOwnerApproval, error)
-	Repository repo.MutationRepository
+	Repository repo.ScratchRepository
 	Native     store.MutableWorkspace
 	Digester   client.MutationDigester
 	// Gate gives each engine a lock of its own.
