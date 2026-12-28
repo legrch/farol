@@ -15,7 +15,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/delivery"
+	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
+	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
@@ -108,7 +110,7 @@ func TestOwnerNeedsAnIdentifiedRootAndCompleteWriteOwners(t *testing.T) {
 // one, which refuses, and retirement has nothing to do.
 func TestAbsentOwnerHasNoSurface(t *testing.T) {
 	var absent *Owner
-	if !reflect.DeepEqual(absent.Scratch(), Scratch{}) {
+	if !reflect.DeepEqual(absent.Scratch(), selftestsvc.Scratch{}) {
 		t.Fatal("an absent owner has scratch effects")
 	}
 	records, joined, writes := absent.Writer(nil)
@@ -164,13 +166,17 @@ func TestOwnerReadsItsRootWhenCalled(t *testing.T) {
 	if m.OwnerID != "later" || m.ProfileID != "profile" || m.ComputerID != "computer" || m.Clock != clock || m.Fallback != d.Fallback {
 		t.Fatal("adapter", m)
 	}
+	engines, ok := scratch.Engines.(mutationsvc.SelfTest)
+	if !ok || engines.OwnerID != "later" || engines.ProfileID != "profile" || engines.ComputerID != "computer" || engines.Repository != d.Writes.Repository || engines.Gate == nil {
+		t.Fatal("engines", engines)
+	}
 	if scratch.Service != owner.SelfTest || scratch.Identity.OwnerID != "later" || scratch.Identity.ProfileID != "profile" ||
-		scratch.Identity.ComputerID != "computer" || scratch.Clock != clock || scratch.Fallback != d.Fallback || scratch.Renew == nil ||
-		scratch.Repository != d.Writes.Repository || scratch.Native != d.Writes.Native || scratch.Digester != d.Writes.Digester {
+		scratch.Identity.ComputerID != "computer" || engines.Clock != clock || engines.Fallback != d.Fallback || engines.Renew == nil ||
+		scratch.Repository != d.Writes.Repository || scratch.Native != d.Writes.Native || engines.Digester != d.Writes.Digester {
 		t.Fatal("scratch", scratch)
 	}
 	want := connector.Publication{Fence: "1", StoreRevision: "2", SettingsRevision: "3", Generation: "4", ApprovalDigest: "5", PublishOperationID: "6"}
-	if _, err := scratch.Authority(context.Background(), want); err != nil || requested != want {
+	if _, err := engines.Authority(context.Background(), want); err != nil || requested != want {
 		t.Fatal("authority", requested, err)
 	}
 	requested = connector.Publication{}
@@ -185,7 +191,7 @@ func TestOwnerWithoutItsRootHasNoAuthority(t *testing.T) {
 	owner := composedOwner(t)
 	owner.OwnerDependencies = OwnerDependencies{Writes: owner.Writes}
 	scratch := owner.Scratch()
-	if scratch.Service == nil || scratch.Repository == nil || scratch.Authority != nil || scratch.Renew != nil || scratch.Clock != nil || scratch.Identity.OwnerID != "" {
+	if scratch.Service == nil || scratch.Repository == nil || scratch.Engines != nil || scratch.Identity.OwnerID != "" {
 		t.Fatal("rootless scratch", scratch)
 	}
 	if out, err := owner.Delivery(&exchangeStore{}); out != nil || !errors.Is(err, delivery.ErrInvalid) {

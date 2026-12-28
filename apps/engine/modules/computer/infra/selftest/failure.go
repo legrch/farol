@@ -1,6 +1,7 @@
-// Package selftest bridges the Computer self-test service's ports to the
-// module's own contracts: it maps each contract result and error to the
-// port's facts exactly, and decides nothing a step reports.
+// Package selftest bridges the Computer self-test to the module's own
+// contracts: it gives the self-test the failures it hands on, classifies each
+// effect's error and makes each workspace check's call. It maps every fact
+// exactly, and decides nothing a step reports.
 package selftest
 
 import (
@@ -11,13 +12,21 @@ import (
 	mutationdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
+// Invalid is the mutation contract's refusal of a request.
+func Invalid() error {
+	return &mutationct.Failure{Code: "COMPUTER_INVALID_REQUEST", Source: "contract", Retry: "never"}
+}
+
 // Failure classifies one self-test effect's error: whether it is an
 // unsettled connector mutation, and the mutation and workspace failures it
-// carries. A nil error stays nil.
+// carries. An error that the owner of the mutations marked for its contract is
+// first mapped as that contract maps it; any other passes unchanged. A nil
+// error stays nil.
 func Failure(err error) error {
 	if err == nil {
 		return nil
 	}
+	err = mutationct.ConnectorFailure(err)
 	out := &mutationdomain.SelfTestFailure{Unsettled: mutationct.Unsettled(err)}
 	var mutation *mutationct.Failure
 	if errors.As(err, &mutation) && mutation != nil {

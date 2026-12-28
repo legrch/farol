@@ -5,13 +5,11 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
-	mutationct "github.com/legrch/farol/apps/engine/modules/computer/contracts/mutation"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
-	selftestdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/selftest"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -70,8 +68,8 @@ func selfTestIDsV4(run string) (selftestsvc.IDs, bool) {
 }
 
 // selfTest is the self-test over one slot of this connector.
-func (s *computerConnector) selfTest(slot *connectordesktop.Slot) selftestdesktop.Connector {
-	return s.root.selfTest(s.Connector).Over(slot)
+func (s *computerConnector) selfTest(slot *connectordesktop.Slot) selftestsvc.Connector {
+	return s.root.selfTestOver(s.Connector)(slot)
 }
 
 func (s *computerConnector) newConnectorSelfTest(ctx context.Context, slot *connectordesktop.Slot, workspace, operation string, publication connectordomain.Publication) (*selftestsvc.Execution, error) {
@@ -98,31 +96,31 @@ func connectorSelfTestSteps(connector *computerConnector, slot *connectordesktop
 	return connector.selfTest(slot).Steps(publication)
 }
 
-func (s *SettingsMutationIngress) createSelfTestScratch(ctx context.Context, operation, workspace string, publication wire.ComputerAuthorityPublication) (*mutationsvc.OwnerResult, error) {
+func (s *SettingsMutationIngress) createSelfTestScratch(ctx context.Context, operation, workspace string, publication wire.ComputerAuthorityPublication) (*computerclient.SelfTestScratch, error) {
 	return s.createSelfTestScratchForRun(ctx, nil, operation, workspace, publication)
 }
 
-func (s *SettingsMutationIngress) createSelfTestScratchForRun(ctx context.Context, run *selfTestRunLease, operation, workspace string, publication wire.ComputerAuthorityPublication) (*mutationsvc.OwnerResult, error) {
+func (s *SettingsMutationIngress) createSelfTestScratchForRun(ctx context.Context, run *selfTestRunLease, operation, workspace string, publication wire.ComputerAuthorityPublication) (*computerclient.SelfTestScratch, error) {
 	return s.selfTestOwner().CreateScratch(ctx, run, operation, workspace, connectordesktop.PublicationFromWire(publication))
 }
 
-func (s *SettingsMutationIngress) observeSelfTestScratch(ctx context.Context, operation, workspace string, generation uint64) (*mutationsvc.OwnerResult, error) {
+func (s *SettingsMutationIngress) observeSelfTestScratch(ctx context.Context, operation, workspace string, generation uint64) (*computerclient.SelfTestScratch, error) {
 	return s.selfTestOwner().ObserveScratch(ctx, operation, workspace, generation)
 }
 
-func (s *SettingsMutationIngress) cleanupSelfTestScratchForRun(ctx context.Context, run *selfTestRunLease, publication wire.ComputerAuthorityPublication) (*mutationsvc.ScratchCleanupResult, error) {
+func (s *SettingsMutationIngress) cleanupSelfTestScratchForRun(ctx context.Context, run *selfTestRunLease, publication wire.ComputerAuthorityPublication) (*computerclient.SelfTestRemoval, error) {
 	return s.selfTestOwner().CleanupScratch(ctx, run, connectordesktop.PublicationFromWire(publication))
 }
 
-func (s *SettingsMutationIngress) mutateFixture(ctx context.Context, run *selfTestRunLease, connector *computerConnector, slot *connectordesktop.Slot, operation, call string, edit bool) (*mutationct.ConnectorResponse, error) {
+func (s *SettingsMutationIngress) mutateFixture(ctx context.Context, run *selfTestRunLease, connector *computerConnector, slot *connectordesktop.Slot, operation, call string, edit bool) (*computerclient.SelfTestOutcome, error) {
 	return connector.selfTest(slot).MutateFixture(ctx, run, operation, call, edit)
 }
 
 // selfTestShell is one shell check beside the connector it was selected on.
 type selfTestShell struct {
 	owner   *computerConnector
-	process selftestdesktop.Process
-	*selftestdesktop.ShellCheck
+	process *selftestsvc.ShellCheck
+	*selftestsvc.ShellCheck
 }
 
 func newSelfTestShell(owner *computerConnector, slot *connectordesktop.Slot, workspace, operation, call, cancelOperation string, kind selftestsvc.ShellKind) (*selfTestShell, error) {
@@ -130,7 +128,7 @@ func newSelfTestShell(owner *computerConnector, slot *connectordesktop.Slot, wor
 	if err != nil {
 		return nil, err
 	}
-	return &selfTestShell{owner: owner, process: check.Process(), ShellCheck: check}, nil
+	return &selfTestShell{owner: owner, process: check, ShellCheck: check}, nil
 }
 
 func (s *selfTestShell) check(ctx context.Context) selftestsvc.CheckShellResult { return s.Check(ctx) }

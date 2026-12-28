@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -51,18 +53,18 @@ type cleanupEngineDouble struct {
 	buildErr      error
 }
 
-func (e *cleanupEngineDouble) engine(context.Context, uint64) (*CleanupEngine, error) {
+func (e *cleanupEngineDouble) engine(context.Context, uint64) (capability.SelfTestEngine, error) {
 	e.builds++
 	if e.buildErr != nil {
 		return nil, e.buildErr
 	}
-	return &CleanupEngine{Scratch: func(ctx context.Context, _ string, worker store.ScratchCleanupWorkspace) (*CleanupOutcome, error) {
+	return &engineDouble{remove: func(ctx context.Context, _ string, worker store.ScratchCleanupWorkspace) (*client.SelfTestRemoval, error) {
 		e.calls++
 		err := worker.RemoveEmptyScratch(ctx, store.ScratchCleanupRequest{WithPublication: func(_ context.Context, publish func() error) error { return publish() }})
 		if err != nil {
 			return nil, err
 		}
-		return &CleanupOutcome{Phase: e.phase, Publication: "durable", Response: "engine"}, e.err
+		return &client.SelfTestRemoval{Phase: e.phase, Publication: "durable"}, e.err
 	}}, nil
 }
 
@@ -123,6 +125,7 @@ func TestCleanupScratchRunsOnceAndReleasesOnlyAConfirmedCompletion(t *testing.T)
 		nativeErr error
 		buildErr  error
 		checkErr  error
+		engineErr error
 		released  bool
 		want      error
 		response  bool
@@ -132,6 +135,7 @@ func TestCleanupScratchRunsOnceAndReleasesOnlyAConfirmedCompletion(t *testing.T)
 		{name: "failed", phase: "failed", response: true, closes: 1},
 		{name: "close lost", phase: "completed", closeErr: errors.New("close"), want: unknownCleanup, closes: 1},
 		{name: "native refusal", phase: "completed", nativeErr: authority.Fail("WORKSPACE_PATH_REFUSED", "native-workspace"), want: authority.Fail("WORKSPACE_PATH_REFUSED", "native-workspace")},
+		{name: "completed beside an error", phase: "completed", engineErr: errStore, want: errStore, response: true, closes: 1},
 		{name: "engine refused", buildErr: errInvalid, want: errInvalid},
 		{name: "custody lost", checkErr: errInvalid, want: errInvalid},
 	} {
@@ -139,7 +143,7 @@ func TestCleanupScratchRunsOnceAndReleasesOnlyAConfirmedCompletion(t *testing.T)
 			h := newHarness(t, context.Background())
 			custody := &closingCustody{closeErr: c.closeErr, checkErr: c.checkErr}
 			run := h.created(t, custody)
-			native, e := &removalNative{err: c.nativeErr}, &cleanupEngineDouble{phase: c.phase, buildErr: c.buildErr}
+			native, e := &removalNative{err: c.nativeErr}, &cleanupEngineDouble{phase: c.phase, buildErr: c.buildErr, err: c.engineErr}
 			out, err := h.v.CleanupScratch(context.Background(), cleanupCommand(run, native, e))
 			if !sameFailure(err, c.want) || (out != nil && out.Response != nil) != c.response || custody.closes != c.closes || released(run) != c.released {
 				t.Fatal("outcome", out, err, custody.closes, released(run))

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -36,24 +37,24 @@ func creationRecord(t *testing.T) *mutation.State {
 type fileConnector struct {
 	calls    int
 	requests []client.SelfTestFileInput
-	runs     []FileRun
+	runs     []capability.SelfTestRun
 	owned    []bool
 	outcome  func(client.SelfTestFileInput) *client.SelfTestOutcome
 	err      error
 }
 
-func (c *fileConnector) mutate(ctx context.Context, operation, _ string, request client.SelfTestFileInput, run FileRun) (any, *client.SelfTestOutcome, error) {
+func (c *fileConnector) mutate(ctx context.Context, operation, _ string, request client.SelfTestFileInput, run capability.SelfTestRun) (*client.SelfTestOutcome, error) {
 	c.calls++
 	c.requests = append(c.requests, request)
 	c.runs, c.owned = append(c.runs, run), append(c.owned, run.Owns())
 	if _, err := run.Native.Mutate(ctx, store.MutationRequest{}); err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	out := c.outcome(request)
 	if out != nil {
 		out.OperationID = operation
 	}
-	return "response", out, c.err
+	return out, c.err
 }
 
 // durableFile is the confirmed durable outcome of request.
@@ -135,7 +136,7 @@ func TestMutateFileKeepsOnlyAConfirmedFileAndEditsItOnce(t *testing.T) {
 	run := h.created(t, &boundHold{})
 	native, connector := &fileNative{}, &fileConnector{outcome: durableFile}
 	out, err := h.v.MutateFile(context.Background(), fileCommand(t, run, "write-op", false, native, connector))
-	if err != nil || out.Response != "response" {
+	if err != nil || out.Outcome == nil || out.Outcome.OperationID != "write-op" {
 		t.Fatal("write", out, err)
 	}
 	write := connector.requests[0]
@@ -147,7 +148,7 @@ func TestMutateFileKeepsOnlyAConfirmedFileAndEditsItOnce(t *testing.T) {
 		t.Fatal("written file not kept", got)
 	}
 	out, err = h.v.MutateFile(context.Background(), fileCommand(t, run, "edit-op", true, native, connector))
-	if err != nil || out.Response != "response" {
+	if err != nil || out.Outcome == nil || out.Outcome.OperationID != "edit-op" {
 		t.Fatal("edit", out, err)
 	}
 	edit := connector.requests[1]
@@ -210,7 +211,7 @@ func TestFileRunIsBoundOnlyToTheRunsOwnScratchCheck(t *testing.T) {
 	other.Creation.WorkspaceID = "other"
 	crossed := prepared.Binding()
 	crossed.Creation.Identity.OperationID = "other"
-	for name, got := range map[string]FileRun{
+	for name, got := range map[string]capability.SelfTestRun{
 		"no native":       h.v.fileRun(run, bound(nil, prepared.Binding()), write),
 		"no binding":      h.v.fileRun(run, bound(&fileNative{}, mutation.ScratchCleanupBinding{}), write),
 		"other workspace": h.v.fileRun(run, bound(&fileNative{}, other), write),

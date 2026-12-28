@@ -2,7 +2,9 @@
 // ledger guards: the stage gate and its lease, the whole-run fence, the
 // standalone scratch preflight and the diagnostic parent. Each critical
 // section on that state is one operation of this Service, taken through its
-// own view of the ledger; boot keeps the steps that run between them.
+// own view of the ledger. Connector is the self-test over one connector slot:
+// it runs the steps between them and asks the owners of the mutations, the
+// commands and the workspaces for each effect.
 //
 // Locks. The ledger Gate (L) guards every field of State and of Run marked
 // so, and the self-test part of each scratch record. The parent and each stage
@@ -216,11 +218,11 @@ func own(h repo.LedgerHeld[*Attempt], run *Run) (*Attempt, ledger.Entry, bool) {
 	return a, e, a != nil && e.Edit != nil && a.st.created && ownerOf(h, run.operation) == run.Owner() && e.Phase == ledger.Settled
 }
 
-// fenced reports run current, idle, live and not cleaning up, with no stage
-// held and the ledger admitting. The caller holds L.
 // current reports run as this state's current run. The caller holds L.
 func (s *state) current(run *Run) bool { return run != nil && s.run == run && run.state == s }
 
+// fenced reports run current, idle, live and not cleaning up, with no stage
+// held and the ledger admitting. The caller holds L.
 func (s *state) fenced(h repo.LedgerHeld[*Attempt], run *Run) bool {
 	return run != nil && s.run == run && run.state == s && !run.active && !run.cleanupStarted && run.ctx.Err() == nil && !s.stagePending && !s.closed(h.State())
 }

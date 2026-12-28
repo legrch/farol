@@ -17,9 +17,9 @@ import (
 // OwnerStop is a Close for an owner stop. OwnerID, ComputerID and Ledger are
 // recorded in the closed origin.
 //
-// Acknowledge builds the Close reply at the edge from the recovery
-// disposition and returns the digest of its exact wire bytes. It runs inside
-// this admitted Close, so the closed slot is never observable without it.
+// Acknowledge records the recovery disposition on the close's receipt and
+// returns the receipt's digest. It runs inside this admitted Close, so the
+// closed slot is never observable without it.
 type CloseCommand struct {
 	OperationID        string
 	Binding            connector.Binding

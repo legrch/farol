@@ -4,14 +4,15 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
-	selftestdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/selftest"
+	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
-// The names below reach the self-test adapter through the connector and the
+// The names below reach the self-test through the connector and the
 // ledger owner this package composes, so the composed tests keep one short
 // form for each operation.
 
@@ -35,15 +36,15 @@ func selfTestIDsV4(run string) (selftestsvc.IDs, bool) {
 }
 
 // selfTest is the self-test over one slot of this connector.
-func (s *computerConnector) selfTest(slot *connectordesktop.Slot) selftestdesktop.Connector {
-	return s.root.selfTest(s.Connector).Over(slot)
+func (s *computerConnector) selfTest(slot *connectordesktop.Slot) selftestsvc.Connector {
+	return ConnectorSelfTest(s.root.held, s.root.root, s.Connector, func() *settingsdesktop.Owner { return s.root.mutations }, func() computercapability.ShellSelection { return s.root.processes })(slot)
 }
 
 // selfTestShell is one shell check beside the connector it was selected on.
 type selfTestShell struct {
 	owner   *computerConnector
-	process selftestdesktop.Process
-	*selftestdesktop.ShellCheck
+	process *selftestsvc.ShellCheck
+	*selftestsvc.ShellCheck
 }
 
 func newSelfTestShell(owner *computerConnector, slot *connectordesktop.Slot, workspace, operation, call, cancelOperation string, kind selftestsvc.ShellKind) (*selfTestShell, error) {
@@ -51,7 +52,7 @@ func newSelfTestShell(owner *computerConnector, slot *connectordesktop.Slot, wor
 	if err != nil {
 		return nil, err
 	}
-	return &selfTestShell{owner: owner, process: check.Process(), ShellCheck: check}, nil
+	return &selfTestShell{owner: owner, process: check, ShellCheck: check}, nil
 }
 
 func (s *selfTestShell) check(ctx context.Context) selftestsvc.CheckShellResult { return s.Check(ctx) }

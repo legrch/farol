@@ -1,48 +1,47 @@
-package selftest
+package workspace
 
 import (
 	"context"
 	"errors"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
-const run = "00000000-0000-4000-8000-000000000001"
+const selfTestRun = "00000000-0000-4000-8000-000000000001"
 
-// nativeDouble is a workspace whose scratch calls record their requests.
-type nativeDouble struct {
+// fixtureNative is a workspace whose scratch calls record their requests.
+type fixtureNative struct {
 	store.Workspace
 	calls []string
 }
 
-func (n *nativeDouble) ReadScratch(_ context.Context, r store.ReadRequest, _ store.ScratchReadBinding) (*store.ReadResponse, error) {
+func (n *fixtureNative) ReadScratch(_ context.Context, r store.ReadRequest, _ store.ScratchReadBinding) (*store.ReadResponse, error) {
 	n.calls = append(n.calls, "read "+r.RelativePath)
 	return &store.ReadResponse{}, nil
 }
-func (n *nativeDouble) ListScratch(_ context.Context, r store.ListRequest, _ store.ScratchReadBinding) (*store.ListResponse, error) {
+func (n *fixtureNative) ListScratch(_ context.Context, r store.ListRequest, _ store.ScratchReadBinding) (*store.ListResponse, error) {
 	n.calls = append(n.calls, "list "+r.RelativePath)
 	return &store.ListResponse{}, nil
 }
-func (n *nativeDouble) SearchScratch(_ context.Context, r store.SearchRequest, _ store.ScratchReadBinding) (*store.SearchResponse, error) {
+func (n *fixtureNative) SearchScratch(_ context.Context, r store.SearchRequest, _ store.ScratchReadBinding) (*store.SearchResponse, error) {
 	n.calls = append(n.calls, "search "+r.RelativePath)
 	return &store.SearchResponse{}, nil
 }
 
 func TestFixtureAdaptersRefuseOtherPathsBeforeTheNative(t *testing.T) {
-	native := &nativeDouble{}
-	binding := store.ScratchReadBinding{RunID: run}
-	leaf := mutation.ScratchPath(run)
+	native := &fixtureNative{}
+	binding := store.ScratchReadBinding{RunID: selfTestRun}
+	leaf := mutation.ScratchPath(selfTestRun)
 	ctx := context.Background()
 	in := func(string) store.Descriptor { return store.Descriptor{WorkspaceID: "work"} }
-	search := &searchListWorkspace{list: native, search: native, workspace: "work", binding: binding}
-	read := &readWorkspace{native: native, workspace: "work", binding: binding}
+	search := &fixtureScan{list: native, search: native, workspace: "work", binding: binding}
+	read := &fixtureRead{native: native, workspace: "work", binding: binding}
 	refused := []error{}
 	_, err := search.Search(ctx, store.SearchRequest{Workspace: in("."), RelativePath: "."})
 	refused = append(refused, err)
@@ -59,8 +58,9 @@ func TestFixtureAdaptersRefuseOtherPathsBeforeTheNative(t *testing.T) {
 	_, err = read.List(ctx, store.ListRequest{Workspace: in(leaf), RelativePath: leaf})
 	refused = append(refused, err)
 	for i, err := range refused {
-		var f *workspacect.Failure
-		if !errors.As(err, &f) || f.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" {
+		// No authority refusal: the contract shows it as WORKSPACE_HELPER_FAILED.
+		var f *authority.Failure
+		if !errors.Is(err, errFixture) || errors.As(err, &f) {
 			t.Fatal(i, err)
 		}
 	}
@@ -94,13 +94,15 @@ func TestFixtureAdaptersRefuseOtherPathsBeforeTheNative(t *testing.T) {
 	}
 }
 
-func TestCheckRefusesBeforeSelectingAContract(t *testing.T) {
+func TestSelfTestRefusesBeforeItsCall(t *testing.T) {
 	execution := connector.Execution{OwnerID: "owner", TaskEpoch: "1", Generation: "2"}
 	selected := 0
-	refuse := authority.Fail("AUTHORITY_CAPABILITY_DENIED", "task-grant")
-	w := Workspace{Execution: func() connector.Execution { return execution }, Native: struct{ store.Workspace }{},
-		Select: func(context.Context, store.Workspace, peer.TaskBinding, authority.Capability, bool) (*workspacect.Contract, error) {
+	refuse := &mutation.SelfTestFailure{}
+	var calls []capability.SelfTestCall
+	w := SelfTest{Execution: func() connector.Execution { return execution }, Native: struct{ store.Workspace }{},
+		Call: func(_ context.Context, call capability.SelfTestCall) (*client.SelfTestCheck, error) {
 			selected++
+			calls = append(calls, call)
 			return nil, refuse
 		}}
 	for _, kind := range []client.SelfTestCheckKind{client.SelfTestRead, client.SelfTestList, client.SelfTestSearch} {
@@ -117,7 +119,7 @@ func TestCheckRefusesBeforeSelectingAContract(t *testing.T) {
 	if selected != 0 {
 		t.Fatal("selected without a bound workspace")
 	}
-	w.Native = &nativeDouble{}
+	w.Native = &fixtureNative{}
 	for _, kind := range []client.SelfTestCheckKind{client.SelfTestRead, client.SelfTestList, client.SelfTestSearch, client.SelfTestBootstrap, client.SelfTestCatalogue} {
 		if !w.Bound(kind) {
 			t.Fatal("bound workspace unbound", kind)
@@ -130,6 +132,17 @@ func TestCheckRefusesBeforeSelectingAContract(t *testing.T) {
 	}
 	if selected != 5 {
 		t.Fatal(selected)
+	}
+	// Each check asks for its own capability over its own workspace; only the
+	// checks without the fixture see the route's.
+	for i, want := range []struct {
+		capability authority.Capability
+		native     bool
+	}{{authority.Read, false}, {authority.List, false}, {authority.Search, false}, {authority.Read, true}, {authority.Read, true}} {
+		call := calls[i]
+		if call.Capability != want.capability || (call.Workspace == w.Native) != want.native || call.Generation != 2 || call.Binding.OwnerID != "owner" || call.Binding.TaskEpoch != 1 {
+			t.Fatal("call", i, call)
+		}
 	}
 	// An execution that does not parse is unknown, as the store's refusal for
 	// a read; nothing is selected.

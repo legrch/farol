@@ -25,7 +25,6 @@ import (
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/command/launch"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
-	selftestdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/selftest"
 	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -354,7 +353,7 @@ func (r *nativeRuntime) typed() (map[string]envelope.Method, error) {
 		bind.Connection(r.connection, state, r.handedOff(), claim),
 		bind.Connector(r.connector.Sessions()),
 		bind.Delivery(r.delivery),
-		bind.SelfTest(r.connector != nil, SelfTestSelection(func() selftestdesktop.Join[*connectordesktop.Slot, connectordesktop.SlotPort] {
+		bind.SelfTest(r.connector != nil, SelfTestSelection(func() func(context.Context) (*selftestsvc.Slot, error) {
 			return r.ingress.selfTest(r.connector)
 		})),
 		bind.Update(r.updater),

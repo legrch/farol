@@ -10,7 +10,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	storeport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/delivery"
 	editsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/edit"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
@@ -131,32 +130,20 @@ func (o *Owner) Edits() *editsvc.Edits {
 		Engine: func() capability.SettingsEngine { return o.Mutation() }})
 }
 
-// Scratch is what the self-test's scratch effects read of one owner, field for
-// field the self-test adapter's owner, which composition converts it to.
-type Scratch struct {
-	Service         *selftestsvc.Service
-	Identity        selftestsvc.Owner
-	Renew           func(context.Context) error
-	Authority       func(context.Context, connector.Publication) (capability.CurrentOwnerApproval, error)
-	Repository      repo.MutationRepository
-	Native          storeport.MutableWorkspace
-	Digester        client.MutationDigester
-	Clock, Fallback port.Clock
-}
-
 // Scratch is the self-test's view of this owner as it is now. A nil owner has
-// the zero value and one without its root has no authority: both refuse.
-func (o *Owner) Scratch() (s Scratch) {
+// the zero value and one without its root has no engines: both refuse.
+func (o *Owner) Scratch() selftestsvc.Scratch {
 	if o == nil {
-		return s
+		return selftestsvc.Scratch{}
 	}
-	s = Scratch{Service: o.SelfTest, Repository: o.Writes.Repository, Native: o.Writes.Native, Digester: o.Writes.Digester, Fallback: o.Fallback}
+	s := selftestsvc.Scratch{Service: o.SelfTest, Repository: o.Writes.Repository, Native: o.Writes.Native}
 	if o.Root == nil {
 		return s
 	}
 	id := o.Identity()
 	s.Identity = selftestsvc.Owner{OwnerID: id.OwnerID, ProfileID: id.ProfileID, ComputerID: id.ComputerID}
-	s.Renew, s.Clock, s.Authority = o.Renew, o.Clock(), o.Authority
+	s.Engines = mutationsvc.SelfTest{OwnerID: id.OwnerID, ProfileID: id.ProfileID, ComputerID: id.ComputerID, Renew: o.Renew, Authority: o.Authority,
+		Repository: o.Writes.Repository, Digester: o.Writes.Digester, Gate: func() mutationsvc.Gate { return &sync.Mutex{} }, Clock: o.Clock(), Fallback: o.Fallback}
 	return s
 }
 

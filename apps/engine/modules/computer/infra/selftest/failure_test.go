@@ -48,3 +48,21 @@ func TestFailureKeepsEveryContractFact(t *testing.T) {
 		t.Fatal("typed nil mutation failure", f)
 	}
 }
+
+// The self-test hands its refusals on as the two contracts' own failures, and a
+// marked mutation error is classified as the contract shows it.
+func TestFailureMapsAMarkedMutationErrorAsItsContract(t *testing.T) {
+	if f := classified(t, Invalid()); f.Unsettled || f.Workspace != nil || f.Mutation == nil || *f.Mutation != (mutation.SelfTestCode{Code: "COMPUTER_INVALID_REQUEST", Retry: "never"}) {
+		t.Fatal("invalid", f)
+	}
+	denied := authority.Fail("AUTHORITY_PATH_DENIED", "task-grant")
+	if f := classified(t, &mutationsvc.Boundary{Err: denied}); f.Unsettled || f.Mutation == nil || f.Mutation.Code != "AUTHORITY_PATH_DENIED" {
+		t.Fatal("marked refusal", f)
+	}
+	if f := classified(t, &mutationsvc.Boundary{}); f.Unsettled || f.Mutation == nil || f.Mutation.Code != "WORKSPACE_MUTATION_OUTCOME_UNKNOWN" {
+		t.Fatal("empty response", f)
+	}
+	if f := classified(t, &mutationsvc.Unsettled{Cause: &mutationsvc.Boundary{Err: denied}}); !f.Unsettled || f.Mutation == nil || f.Mutation.Code != "AUTHORITY_PATH_DENIED" {
+		t.Fatal("unsettled refusal", f)
+	}
+}

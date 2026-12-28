@@ -44,7 +44,7 @@ func TestNativeScratchFileCleanupJoinsJournalAndCustody(t *testing.T) {
 		t.Fatal(err)
 	}
 	created, err := runtime.mutations.createSelfTestScratchForRun(context.Background(), run, id, ws, publication)
-	if err != nil || created == nil || created.Receipt == nil {
+	if err != nil || created == nil || !created.Receipt {
 		t.Fatal("create", created, err)
 	}
 	owner := runtime.mutations.computer
@@ -162,7 +162,7 @@ func TestNativeScratchOwnerPublishesOnceAndObservesAfterReopen(t *testing.T) {
 	}
 	runtime.mutations.fixture().Delete("earlier") // Only the test's synthetic ledger entry.
 	result, err := runtime.mutations.createSelfTestScratch(context.Background(), id, ws, publication)
-	if err != nil || result == nil || result.Phase != string(state.Completed) || result.Publication != "durable" || result.Receipt == nil || !result.Receipt.Directory.Valid() {
+	if err != nil || result == nil || result.Phase != string(state.Completed) || result.Publication != "durable" || !result.Receipt || !result.Directory.Valid() {
 		t.Fatalf("scratch: %#v %v ledger-entries=%d scratch-admitted=%v", result, err, len(runtime.mutations.fixture().Records()), runtime.mutations.fixture().Records()[id] != nil)
 	}
 	if _, err := os.Stat(filepath.Join(workspace, result.Scratch.Leaf)); err != nil {
@@ -178,20 +178,20 @@ func TestNativeScratchOwnerPublishesOnceAndObservesAfterReopen(t *testing.T) {
 		t.Fatal("observation accepted a different generation")
 	}
 	observed, err := runtime.mutations.observeSelfTestScratch(context.Background(), id, ws, result.ComputerGeneration)
-	if err != nil || observed.Phase != result.Phase || observed.Scratch != result.Scratch || observed.Receipt.Directory != result.Receipt.Directory {
+	if err != nil || observed.Phase != result.Phase || observed.Scratch != result.Scratch || observed.Directory != result.Directory {
 		t.Fatalf("original observation: %#v %v", observed, err)
 	}
 	runtime.close(t)
 	next := openNativeComputer(t, runtime.profile, "open", "generation-2")
 	observed, err = next.mutations.observeSelfTestScratch(context.Background(), id, ws, result.ComputerGeneration)
-	if err != nil || observed.Phase != result.Phase || observed.Scratch != result.Scratch || observed.Receipt.Directory != result.Receipt.Directory {
+	if err != nil || observed.Phase != result.Phase || observed.Scratch != result.Scratch || observed.Directory != result.Directory {
 		t.Fatalf("reopened observation: %#v %v", observed, err)
 	}
 	if repeated, err := next.mutations.createSelfTestScratch(context.Background(), id, ws, publication); err == nil || repeated != nil {
 		t.Fatal("reopened runtime repeated the original operation")
 	}
 	after, err := next.mutations.observeSelfTestScratch(context.Background(), id, ws, result.ComputerGeneration)
-	if err != nil || after == nil || after.Scratch != result.Scratch || after.Receipt == nil || after.Receipt.Directory != result.Receipt.Directory {
+	if err != nil || after == nil || after.Scratch != result.Scratch || !after.Receipt || after.Directory != result.Directory {
 		t.Fatalf("original record changed after refused replay: %#v %v", after, err)
 	}
 }
@@ -221,7 +221,7 @@ func TestNativeScratchRetainsWholeRunFenceAfterPublication(t *testing.T) {
 		t.Fatal("whole-run fence ended with staging")
 	}
 	observed, err := runtime.mutations.observeSelfTestScratch(context.Background(), id, ws, result.ComputerGeneration)
-	if err != nil || observed == nil || observed.Scratch != result.Scratch || observed.Receipt == nil || result.Receipt == nil || observed.Receipt.Directory != result.Receipt.Directory {
+	if err != nil || observed == nil || observed.Scratch != result.Scratch || !observed.Receipt || !result.Receipt || observed.Directory != result.Directory {
 		t.Fatal("bound run lost original result", observed, err)
 	}
 }
@@ -238,11 +238,11 @@ func TestNativeScratchRunCleansOnceAndReleasesFence(t *testing.T) {
 		t.Fatal(err)
 	}
 	created, err := runtime.mutations.createSelfTestScratchForRun(context.Background(), run, id, ws, publication)
-	if err != nil || created == nil || created.Phase != "completed" || created.Publication != "durable" || created.Receipt == nil {
+	if err != nil || created == nil || created.Phase != "completed" || created.Publication != "durable" || !created.Receipt {
 		t.Fatalf("create %#v %v", created, err)
 	}
 	custody := runState(run).ScratchCustody
-	if custody == nil || custody.Check(created.Receipt.Directory) != nil {
+	if custody == nil || custody.Check(created.Directory) != nil {
 		t.Fatal("original custody missing")
 	}
 	cleaned, err := runtime.mutations.cleanupSelfTestScratchForRun(context.Background(), run, publication)
@@ -255,14 +255,14 @@ func TestNativeScratchRunCleansOnceAndReleasesFence(t *testing.T) {
 	if runtime.mutations.staging().Run() != nil {
 		t.Fatal("completed cleanup retained run fence")
 	}
-	if custody.Check(created.Receipt.Directory) == nil {
+	if custody.Check(created.Directory) == nil {
 		t.Fatal("completed cleanup leaked original descriptor")
 	}
 	if repeated, err := runtime.mutations.cleanupSelfTestScratchForRun(context.Background(), run, publication); err == nil || repeated != nil {
 		t.Fatal("cleanup repeated")
 	}
 	observed, err := runtime.mutations.observeSelfTestScratch(context.Background(), id, ws, created.ComputerGeneration)
-	if err != nil || observed == nil || observed.Phase != "completed" || observed.Receipt == nil || observed.Receipt.Directory != created.Receipt.Directory {
+	if err != nil || observed == nil || observed.Phase != "completed" || !observed.Receipt || observed.Directory != created.Directory {
 		t.Fatalf("creation history changed %#v %v", observed, err)
 	}
 }
@@ -277,11 +277,11 @@ func TestNativeScratchShutdownClosesHeldDirectoryWithoutDeleting(t *testing.T) {
 		t.Fatal(err)
 	}
 	created, err := runtime.mutations.createSelfTestScratchForRun(context.Background(), run, id, ws, publication)
-	if err != nil || created == nil || created.Receipt == nil {
+	if err != nil || created == nil || !created.Receipt {
 		t.Fatal("create", err)
 	}
 	custody := runState(run).ScratchCustody
-	if custody == nil || custody.Check(created.Receipt.Directory) != nil {
+	if custody == nil || custody.Check(created.Directory) != nil {
 		t.Fatal("missing custody")
 	}
 	runtime.mutations.closeSelfTestStageAdmission()
@@ -289,7 +289,7 @@ func TestNativeScratchShutdownClosesHeldDirectoryWithoutDeleting(t *testing.T) {
 	if err := runtime.mutations.closeSelfTestCustody(); err != nil {
 		t.Fatal(err)
 	}
-	if custody.Check(created.Receipt.Directory) == nil {
+	if custody.Check(created.Directory) == nil {
 		t.Fatal("shutdown retained descriptor")
 	}
 	if _, err := os.Lstat(filepath.Join(workspace, created.Scratch.Leaf)); err != nil {

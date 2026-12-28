@@ -20,9 +20,13 @@ import (
 	execution "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	hostsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/host"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
+	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
+	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
+	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	sessionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
+	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/command/launch"
 	connectionct "github.com/legrch/farol/apps/engine/modules/computer/contracts/connection"
 	publicationct "github.com/legrch/farol/apps/engine/modules/computer/contracts/publication"
@@ -30,10 +34,12 @@ import (
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	nativeboot "github.com/legrch/farol/apps/engine/modules/computer/infra/boot"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
+	selftestinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/selftest"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
@@ -331,4 +337,46 @@ func handoffMethods(handoff *handoffsvc.Run, parts *connectordesktop.Parts) (map
 		Write: func(ctx context.Context) (time.Time, func(context.Context) error, error) {
 			return parts.Lease(ctx, authority.Write)
 		}})))
+}
+
+// selfTest selects the current slot of connector for one self-test request of
+// this root.
+func (s *ComputerIngress) selfTest(connector *connectordesktop.Connector) func(context.Context) (*selftestsvc.Slot, error) {
+	return selftestsvc.Selection(sessionsvc.SelfTests(connector.Service),
+		ConnectorSelfTest(s.held, s.root, connector, func() *settingsdesktop.Owner { return s.mutations }, func() computercapability.ShellSelection { return s.processes }))
+}
+
+// SelfTestBoundary is what every self-test takes from outside the application.
+func SelfTestBoundary() selftestsvc.Boundary {
+	return selftestsvc.Boundary{Valid: envelope.ValidID, Gate: func() selftestsvc.Gate { return &sync.Mutex{} },
+		Invalid: selftestinfra.Invalid, Unavailable: workspacect.StoreUnavailable, Failure: selftestinfra.Failure}
+}
+
+// ConnectorSelfTest is the self-test of a root over one slot of connector.
+// Everything is read from the root when called.
+func ConnectorSelfTest(held rootinfra.Root, root *publication.Service, connector *connectordesktop.Connector, mutations func() *settingsdesktop.Owner,
+	shell func() computercapability.ShellSelection) func(*connectordesktop.Slot) selftestsvc.Connector {
+	return func(slot *connectordesktop.Slot) selftestsvc.Connector {
+		port := connector.SlotPort(slot)
+		confirm := func(ctx context.Context, current connectordomain.Execution) error {
+			return connector.CheckMutationSlot(ctx, slot, current)
+		}
+		return selftestsvc.Connector{Boundary: SelfTestBoundary(), Slot: port, Confirm: confirm, Authority: connector.SettingsCurrent,
+			Scratch:  func() selftestsvc.Scratch { return mutations().Scratch() },
+			Joined:   func() bool { return mutations().Joined(root) },
+			Identity: selftestsvc.IdentityOf(held.Identity),
+			Files:    mutationsvc.SelfTestSlot{Connector: connector.MutationConnector, Slot: port},
+			Commands: processsvc.SelfTest{Connector: connector.ProcessConnector, Slot: port, Confirm: confirm,
+				Launch: func() computercapability.ShellSelection { return connectordesktop.SelectShell(shell()) }},
+			Checks: func() computercapability.SelfTestChecks {
+				native, route := connectordesktop.SlotRoute(slot)
+				return workspacesvc.SelfTest{Execution: port.Execution, Native: native, Call: selftestinfra.Calls(route)}
+			}}
+	}
+}
+
+// SelfTestSelection selects the slot of one self-test request from the self-test
+// that current gives then.
+func SelfTestSelection(current func() func(context.Context) (*selftestsvc.Slot, error)) func(context.Context) (*selftestsvc.Slot, error) {
+	return func(ctx context.Context) (*selftestsvc.Slot, error) { return current()(ctx) }
 }

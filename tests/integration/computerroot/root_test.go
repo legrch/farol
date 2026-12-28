@@ -26,8 +26,9 @@ import (
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
+	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
-	selftestdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/selftest"
 	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
@@ -107,8 +108,12 @@ func (s *ComputerIngress) lateMutations() *settingsdesktop.Owner { return s.muta
 
 func (s *ComputerIngress) lateShell() computercapability.ShellSelection { return s.processes }
 
-func (s *ComputerIngress) selfTest(connector *connectordesktop.Connector) selftestdesktop.Join[*connectordesktop.Slot, connectordesktop.SlotPort] {
+func (s *ComputerIngress) selfTestOver(connector *connectordesktop.Connector) func(*connectordesktop.Slot) selftestsvc.Connector {
 	return container.ConnectorSelfTest(s.shared(), s.root, connector, s.lateMutations, s.lateShell)
+}
+
+func (s *ComputerIngress) selfTest(connector *connectordesktop.Connector) func(context.Context) (*selftestsvc.Slot, error) {
+	return selftestsvc.Selection(session.SelfTests(connector.Service), s.selfTestOver(connector))
 }
 
 func (s *ComputerIngress) Methods() map[string]envelope.Method {

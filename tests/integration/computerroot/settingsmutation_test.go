@@ -24,7 +24,6 @@ import (
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
-	selftestdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/selftest"
 	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -98,8 +97,8 @@ func (s *SettingsMutationIngress) observe(ctx context.Context, in settingsReadin
 
 func (s *SettingsMutationIngress) freezeForRetirement() error { return s.owned().Retire() }
 
-func (s *SettingsMutationIngress) selfTestOwner() selftestdesktop.Owner {
-	return selftestdesktop.Owner(s.owned().Scratch())
+func (s *SettingsMutationIngress) selfTestOwner() selftestsvc.Connector {
+	return selftestsvc.Connector{Boundary: container.SelfTestBoundary(), Scratch: s.owned().Scratch}
 }
 
 func newSettingsDelivery(mutations *SettingsMutationIngress, store delivery.Store) (*delivery.Delivery, error) {

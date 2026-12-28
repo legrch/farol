@@ -22,12 +22,10 @@ import (
 	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	resumesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/resume"
-	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	startsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
-	selftestdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/selftest"
 	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
@@ -38,7 +36,6 @@ import (
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
-	selftestinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/selftest"
 	tunnelinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/tunnel"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/workspace"
 	imagect "github.com/legrch/farol/apps/engine/modules/release/contracts/image"
@@ -124,34 +121,6 @@ func ComputerConnector(ctx context.Context, held rootinfra.Root, root *publicati
 		AuditFilter: processinfra.NewScalarFilter(), Observe: connectordesktop.Observer(processinfra.NewObservationWorkspace), ValidRoot: profile.ValidPath, Digests: connectorinfra.Digest{},
 	})
 	return connector, err
-}
-
-// selfTest is the self-test of this root over the slots of connector.
-func (s *ComputerIngress) selfTest(connector *connectordesktop.Connector) selftestdesktop.Join[*connectordesktop.Slot, connectordesktop.SlotPort] {
-	return ConnectorSelfTest(s.held, s.root, connector, func() *settingsdesktop.Owner { return s.mutations }, func() computercapability.ShellSelection { return s.processes })
-}
-
-// ConnectorSelfTest is the self-test of a root over the slots of connector.
-// Everything is read from the root when called.
-func ConnectorSelfTest(held rootinfra.Root, root *publication.Service, connector *connectordesktop.Connector, mutations func() *settingsdesktop.Owner,
-	shell func() computercapability.ShellSelection) selftestdesktop.Join[*connectordesktop.Slot, connectordesktop.SlotPort] {
-	return selftestdesktop.Join[*connectordesktop.Slot, connectordesktop.SlotPort]{Sessions: connector.Service, Host: connector, Root: &selftestdesktop.Root[*connectordesktop.Slot]{
-		Owner:    func() selftestdesktop.Owner { return selftestdesktop.Owner(mutations().Scratch()) },
-		Joined:   func() bool { return mutations().Joined(root) },
-		Identity: selftestdesktop.IdentityOf(held.Identity),
-		Launch:   func() computercapability.ShellSelection { return connectordesktop.SelectShell(shell()) },
-		Route:    selftestdesktop.Routes(connectordesktop.SlotRoute[*connectordesktop.Slot]),
-		Bridge: selftestdesktop.Bridge{Failure: selftestinfra.Failure, FileRequest: selftestinfra.FileRequest, Outcome: selftestinfra.Outcome,
-			Checks: func(w selftestdesktop.Workspace) selftestdesktop.Checker { return selftestinfra.Workspace(w) },
-			Shell: func(config selftestdesktop.ShellConfig) selftestdesktop.Process {
-				return selftestinfra.NewShell(selftestinfra.ShellConfig(config))
-			}}}}
-}
-
-// SelfTestSelection selects the slot of one self-test request from the self-test
-// that join gives then.
-func SelfTestSelection(join func() selftestdesktop.Join[*connectordesktop.Slot, connectordesktop.SlotPort]) func(context.Context) (*selftestsvc.Slot, error) {
-	return func(ctx context.Context) (*selftestsvc.Slot, error) { return join().Select(ctx) }
 }
 
 // connectionOwners are the owners of the connection's life and of the
