@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"runtime"
 	"strings"
 	"sync/atomic"
@@ -14,7 +13,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
-	browserrpc "github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/browser"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )
@@ -24,10 +22,9 @@ type browserReplyResult struct {
 	err   error
 }
 
-// configured is the exchange of one backend with the codec it has in the engine, so
-// these cases run over the bytes of the page.
+// configured is the exchange of one backend as the engine builds it.
 func configured() Config {
-	return Config{ProfileID: "profile", BackendGeneration: "backend", ValidID: envelope.ValidID, Encode: browserrpc.Encode, Decode: browserrpc.Decode, NewID: envelope.NewID}
+	return Config{ProfileID: "profile", BackendGeneration: "backend", ValidID: envelope.ValidID, NewID: envelope.NewID}
 }
 
 func exchangeFixture(t *testing.T) (*Exchange, context.CancelFunc, bridge.SendCommand) {
@@ -379,8 +376,6 @@ func TestBrowserExchangeClassifiesRefusals(t *testing.T) {
 		{context.Background(), without(func(c *Config) { c.ProfileID = "-profile" })},
 		{context.Background(), without(func(c *Config) { c.BackendGeneration = "généré" })},
 		{context.Background(), without(func(c *Config) { c.ValidID = nil })},
-		{context.Background(), without(func(c *Config) { c.Encode = nil })},
-		{context.Background(), without(func(c *Config) { c.Decode = nil })},
 		{context.Background(), without(func(c *Config) { c.NewID = nil })},
 	} {
 		if b, err := New(c.ctx, c.config); b != nil {
@@ -535,21 +530,21 @@ func TestNoCommandIsQueuedAfterThePipeEnded(t *testing.T) {
 	}
 }
 
-// Whatever the codec says of a reply, the command it answers was handed out.
-func TestACodecProvesNothingAboutTheDelivery(t *testing.T) {
-	config := configured()
-	config.Decode = func(string, []byte) (bridge.Reply, error) {
-		return nil, fmt.Errorf("codec: %w", client.ErrNotHandedOut)
+// Only the exchange proves that a command was not handed out, so no reply that
+// cannot be read may claim it.
+func TestAnUnreadableReplyProvesNothingAboutTheDelivery(t *testing.T) {
+	for _, body := range []string{`{}`, `{`, `[]`} {
+		b, _, command := exchangeFixture(t)
+		done := beginBrowserCall(b, context.Background(), command)
+		call := nextBrowserCall(t, b)
+		refused := complete(b, wire.BrowserReply{CommandId: call.ID, Kind: "send", Body: json.RawMessage(body)})
+		result := awaitBrowserCall(t, done)
+		for _, err := range []error{refused, result.err} {
+			if err == nil || errors.Is(err, client.ErrNotHandedOut) {
+				t.Fatal(body, err)
+			}
+		}
 	}
-	_, _, command := exchangeFixture(t)
-	b, err := New(t.Context(), config)
-	if err != nil {
-		t.Fatal(err)
-	}
-	done := beginBrowserCall(b, context.Background(), command)
-	call := nextBrowserCall(t, b)
-	browserError(t, complete(b, wire.BrowserReply{CommandId: call.ID, Kind: "send", Body: json.RawMessage(`{}`)}), "browser_reply_invalid")
-	browserError(t, awaitBrowserCall(t, done).err, "browser_reply_invalid")
 }
 
 // A runtime that closes is not a pipe that ended.

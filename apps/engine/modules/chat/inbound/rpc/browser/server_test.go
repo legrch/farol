@@ -30,7 +30,7 @@ func exchangeFixture(t *testing.T) (*exchange.Exchange, bridge.SendCommand) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	b, err := exchange.New(ctx, exchange.Config{ProfileID: "profile", BackendGeneration: "backend", ValidID: envelope.ValidID, Encode: Encode, Decode: Decode, NewID: envelope.NewID})
+	b, err := exchange.New(ctx, exchange.Config{ProfileID: "profile", BackendGeneration: "backend", ValidID: envelope.ValidID, NewID: envelope.NewID})
 	if err != nil {
 		t.Fatal(err)
 	}

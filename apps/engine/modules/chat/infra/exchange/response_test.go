@@ -1,4 +1,4 @@
-package browser
+package exchange
 
 import (
 	"encoding/json"
@@ -26,23 +26,23 @@ func TestBrowserExchangeReplyValues(t *testing.T) {
 	}
 	for i, reply := range replies {
 		body := pinnedReplyBytes[i]
-		got, err := Decode(reply.kind, json.RawMessage(body))
+		got, err := decode(reply.kind, json.RawMessage(body))
 		if err != nil || !reflect.DeepEqual(got, reply.want) {
 			t.Fatalf("%s: %v\n%#v", reply.kind, err, got)
 		}
 		padded := json.RawMessage(body + strings.Repeat(" ", ipc.MaxFrameBytes/2))
-		if _, err := Decode(reply.kind, padded); err == nil || err.Error() != "browser_reply_invalid" {
+		if _, err := decode(reply.kind, padded); err == nil || err.Error() != "browser_reply_invalid" {
 			t.Fatal(reply.kind, "oversized reply", err)
 		}
-		if _, err := Decode(reply.kind, json.RawMessage(`{}`)); err == nil {
+		if _, err := decode(reply.kind, json.RawMessage(`{}`)); err == nil {
 			t.Fatal(reply.kind, "empty reply decoded")
 		}
 	}
 	duplicate := strings.Replace(pinnedReplyBytes[5], `"confirmed":true`, `"confirmed":false,"confirmed":true`, 1)
-	if _, err := Decode("dispose", json.RawMessage(duplicate)); err == nil || err.Error() != "browser_reply_invalid" {
+	if _, err := decode("dispose", json.RawMessage(duplicate)); err == nil || err.Error() != "browser_reply_invalid" {
 		t.Fatal("duplicate key", err)
 	}
-	if _, err := Decode("other", json.RawMessage(`{}`)); err == nil || err.Error() != "browser_reply_invalid" {
+	if _, err := decode("other", json.RawMessage(`{}`)); err == nil || err.Error() != "browser_reply_invalid" {
 		t.Fatal("unknown kind", err)
 	}
 }

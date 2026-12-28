@@ -1,6 +1,5 @@
 // Package browser is the typed inbound adapter of the page that the desktop drives:
-// the chat.browser.* methods over the commands that wait for it, and the JSON of
-// those commands and their replies.
+// the chat.browser.* methods over the commands that wait for it.
 package browser
 
 import (

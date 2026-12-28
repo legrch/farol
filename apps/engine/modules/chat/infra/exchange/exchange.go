@@ -1,6 +1,6 @@
 // Package exchange keeps the commands to the page until the desktop asks for them,
-// and brings each reply back to the call that waits for it. It knows the values of
-// the bridge and no wire: its codec spells them.
+// and brings each reply back to the call that waits for it. It spells each command
+// as the JSON the page reads and reads the replies.
 package exchange
 
 import (
@@ -48,18 +48,12 @@ type Config struct {
 	ProfileID, BackendGeneration string
 	// ValidID reports whether the page's wire can name a backend so.
 	ValidID func(string) bool
-	// Encode spells a command as the page reads it, or refuses it. It runs before
-	// the command is queued.
-	Encode func(bridge.Command) (kind string, body []byte, err error)
-	// Decode reads the reply to a command of kind, or refuses it. It runs after
-	// that command is spent.
-	Decode func(kind string, body []byte) (bridge.Reply, error)
 	// NewID names one command. It never gives an ID twice.
 	NewID func() (string, error)
 }
 
 func (c Config) valid() bool {
-	return c.ValidID != nil && c.ValidID(c.ProfileID) && c.ValidID(c.BackendGeneration) && c.Encode != nil && c.Decode != nil && c.NewID != nil
+	return c.ValidID != nil && c.ValidID(c.ProfileID) && c.ValidID(c.BackendGeneration) && c.NewID != nil
 }
 
 // Exchange is transport correlation for one inherited host pipe, not a
@@ -180,7 +174,7 @@ func (b *Exchange) submit(ctx context.Context, command bridge.Command) (*exchang
 	if !ok || lease.Identity.ProfileID != b.config.ProfileID || lease.BackendGeneration != b.config.BackendGeneration {
 		return nil, errExchangeIdentity
 	}
-	kind, body, err := b.config.Encode(command)
+	kind, body, err := encode(command)
 	if err != nil {
 		return nil, err
 	}
@@ -237,12 +231,7 @@ func (b *Exchange) Complete(id, kind string, body []byte) error {
 		if kind != sent.Kind {
 			return nil, errReplyKindMismatch
 		}
-		reply, err := b.config.Decode(kind, body)
-		// Only the exchange proves that a command was not handed out, and this one was.
-		if errors.Is(err, client.ErrNotHandedOut) {
-			return nil, errReplyInvalid
-		}
-		return reply, err
+		return decode(kind, body)
 	})
 	if errors.Is(err, exchange.ErrNotCurrent) {
 		return errReplyNotCurrent

@@ -1,4 +1,4 @@
-package browser
+package exchange
 
 import (
 	"encoding/json"
@@ -22,6 +22,14 @@ func TestBindingMappingKeepsEveryField(t *testing.T) {
 	}
 	if got := fromBinding(toBinding(pinnedBinding())); got != pinnedBinding() {
 		t.Fatalf("%#v", got)
+	}
+}
+
+func TestANumberIsTheDecimalItSpells(t *testing.T) {
+	for value, want := range map[string]uint64{"0": 0, "18446744073709551615": 18446744073709551615, "": 0, "x": 0} {
+		if got := number(value); got != want {
+			t.Fatalf("number(%q) = %d, want %d", value, got, want)
+		}
 	}
 }
 

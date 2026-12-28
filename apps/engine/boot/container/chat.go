@@ -31,7 +31,6 @@ import (
 	domainowner "github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 	contextct "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/continuity"
 	conversation "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
-	browserrpc "github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/browser"
 	browser "github.com/legrch/farol/apps/engine/modules/chat/infra/browser"
 	turnclock "github.com/legrch/farol/apps/engine/modules/chat/infra/clock"
 	chatcodec "github.com/legrch/farol/apps/engine/modules/chat/infra/codec"
@@ -121,7 +120,7 @@ func (a *chatArea) exchange() (*exchange.Exchange, error) {
 // drives, in the bytes of the desktop's calls.
 func BrowserExchange(lifetime context.Context, peer wire.Context) (*exchange.Exchange, error) {
 	return exchange.New(lifetime, exchange.Config{ProfileID: peer.ProfileId, BackendGeneration: peer.BackendGeneration,
-		ValidID: envelope.ValidID, Encode: browserrpc.Encode, Decode: browserrpc.Decode, NewID: envelope.NewID})
+		ValidID: envelope.ValidID, NewID: envelope.NewID})
 }
 
 // physical is Chat's browser over that exchange.
