@@ -91,8 +91,9 @@ func (s *Service) try(holder Holder, command admission.Command) (func(), Held) {
 }
 
 // Reservation is the owner of the authority as the connector key change asks
-// for it, a connector start, and a folder command whose caller holds nothing. Composition sets it
-// before the core serves; without an owner everything is refused.
+// for it, a connector start, and a folder command whose caller holds nothing.
+// Composition sets it before the core serves; without an owner everything is
+// refused, and held.
 type Reservation struct{ Authority *Service }
 
 var (
@@ -150,6 +151,9 @@ func (r Reservation) HoldChange(ctx context.Context) (func(), bool) {
 
 // HoldStart takes the reservation for a connector start.
 func (r Reservation) HoldStart(ctx context.Context) (func(), bool) {
+	if r.Authority == nil {
+		return nil, false
+	}
 	result, err := r.Authority.Hold(ctx, HoldCommand{Holder: ConnectorStart})
 	if err != nil || result.Release == nil {
 		return nil, false
@@ -159,6 +163,9 @@ func (r Reservation) HoldStart(ctx context.Context) (func(), bool) {
 
 // Held reports that somebody holds it now; an owner that cannot say is held.
 func (r Reservation) Held(ctx context.Context) bool {
+	if r.Authority == nil {
+		return true
+	}
 	result, err := r.Authority.Taken(ctx, TakenQuery{})
 	return err != nil || result.Taken
 }

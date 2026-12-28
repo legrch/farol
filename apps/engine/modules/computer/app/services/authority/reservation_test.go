@@ -137,6 +137,9 @@ func TestTheKeyChangeAsksTheOwnerOfTheAuthority(t *testing.T) {
 	if _, held := (Reservation{}).HoldChange(ctx); held {
 		t.Fatal("held without an owner")
 	}
+	if none, held := (Reservation{}).HoldStart(ctx); held || none != nil || !(Reservation{}).Held(ctx) {
+		t.Fatal("a start was let in without an owner")
+	}
 	if none, refused := (Reservation{}).HoldPublication(ctx); none != nil || refused != "AUTHORITY_CHANGE_IN_PROGRESS" {
 		t.Fatal("published without an owner", refused)
 	}
