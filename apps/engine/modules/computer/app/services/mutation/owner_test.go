@@ -100,7 +100,7 @@ func TestOwnerMutationUsesOneEngineAndExactOwnerIdentity(t *testing.T) {
 		t.Fatalf("not one exact owner attempt: %#v", b)
 	}
 	out, err := f.restart(t).Execute(context.Background(), f.request)
-	if err != nil || out.Receipt.AfterSHA256 != strings.Repeat("c", 64) || f.native.calls != 1 || f.store.saves != 1 {
+	if err != nil || out.Receipt.AfterSHA256 != writtenHash || f.native.calls != 1 || f.store.saves != 1 {
 		t.Fatalf("replayed or aliased %#v %v", out, err)
 	}
 }
@@ -229,7 +229,7 @@ func TestOwnerObservationMissingPreparedCorruptAndLaterPeerCompletion(t *testing
 	if err != nil || out.Phase != "outcome_unknown" {
 		t.Fatalf("%#v %v", out, err)
 	}
-	terminal, _ := prepared.Complete(state.Receipt{Operation: state.WriteKind, RelativePath: "note.md", Bytes: 3, AfterSHA256: strings.Repeat("c", 64)})
+	terminal, _ := prepared.Complete(state.Receipt{Operation: state.WriteKind, RelativePath: "note.md", Bytes: 3, AfterSHA256: writtenHash})
 	f.store.record = terminal
 	out, err = f.service.Observe(context.Background(), OwnerObservation{"work", "note.md"})
 	if err != nil || out.Phase != "completed" {
@@ -252,7 +252,7 @@ func TestOwnerMutationPendingCannotDuplicateOrObservePrematurely(t *testing.T) {
 		if err = r.BeforePublish(ctx); err != nil {
 			return nil, err
 		}
-		return &storeport.MutationReceipt{Operation: "write", RelativePath: "note.md", Bytes: 3, AfterSHA256: strings.Repeat("c", 64)}, nil
+		return &storeport.MutationReceipt{Operation: "write", RelativePath: "note.md", Bytes: 3, AfterSHA256: writtenHash}, nil
 	}
 	out, err := f.service.Execute(context.Background(), f.request)
 	if err != nil || out.Phase != "completed" || f.native.calls != 1 || f.store.admissions != 1 || f.store.saves != 1 {
@@ -288,7 +288,7 @@ func TestOwnerMutationEditPreimageAndUncertaintyStayBound(t *testing.T) {
 				if mode == "wrong path" {
 					path = "other.md"
 				}
-				return &storeport.MutationReceipt{Operation: "edit", RelativePath: path, Bytes: 3, Replacements: 1, BeforeSHA256: &before, AfterSHA256: strings.Repeat("c", 64)}, nil
+				return &storeport.MutationReceipt{Operation: "edit", RelativePath: path, Bytes: 3, Replacements: 1, BeforeSHA256: &before, AfterSHA256: writtenHash}, nil
 			}
 			for i := 0; i < 2; i++ {
 				out, err := f.service.Execute(context.Background(), f.request)

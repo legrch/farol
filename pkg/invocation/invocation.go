@@ -273,7 +273,8 @@ func (s Served) Beside() Served {
 }
 
 // Shared serves a read beside the other shared calls of its connection, up to the
-// number the server allows. A call that is not shared waits for them to end.
+// number the server allows. A call that is served alone, or that has an operation
+// ID, waits for them to end; a read served Beside does not.
 func (s Served) Shared() Served {
 	return func(method rpc.Method) envelope.Method {
 		served := s(method)

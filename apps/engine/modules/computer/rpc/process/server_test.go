@@ -165,8 +165,8 @@ func TestACallerThatLeftReachesNoOwner(t *testing.T) {
 	}
 }
 
-// The reads and the cancel are checked before their owner; the start hands its
-// check to the owner, which refuses without a ledger before it asks.
+// The reads and the cancel are checked before their owner. The start hands its
+// check to the owner, which asks it once, before its ledger and any command.
 func TestAStaleSlotAndAnUnownedRootRunNothing(t *testing.T) {
 	for _, name := range []string{"computer.process.read", "computer.process.cancel"} {
 		r := route(t)
@@ -185,8 +185,14 @@ func TestAStaleSlotAndAnUnownedRootRunNothing(t *testing.T) {
 	for name, body := range bodies() {
 		r := route(t)
 		out, err := r.call(t, t.Context(), name, operationOf(name), encoded(t, body))
-		if err != nil || out.Status == "ok" || out.Code == "" || r.built != 1 {
+		if err != nil || out.Status == "ok" || out.Code == "" || r.built != 1 || r.checked != 1 {
 			t.Fatal(name, out, err)
 		}
+	}
+	r := route(t)
+	r.fails = authority.Fail("AUTHORITY_EXPIRED", "task-grant")
+	out, err := r.call(t, t.Context(), "computer.process.start", "operation", encoded(t, startBody()))
+	if err != nil || out.Status != "refused" || out.Code != "AUTHORITY_EXPIRED" || r.built != 1 || r.checked != 1 {
+		t.Fatal("a start over a stale slot", out, err)
 	}
 }
