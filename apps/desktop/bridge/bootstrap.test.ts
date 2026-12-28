@@ -78,7 +78,7 @@ describe("first-import E2E window bootstrap", () => {
   it("is the first main import and depends only on minimal validation and observer modules", () => {
     const main = fs.readFileSync("apps/desktop/boot/run.ts", "utf8");
     expect(
-      main.startsWith('import "../../../apps/desktop/bridge/bootstrap.ts";\n'),
+      main.startsWith('import "../bridge/bootstrap.ts";\n'),
     ).toBe(true);
     const source = fs.readFileSync("apps/desktop/bridge/bootstrap.ts", "utf8");
     const dependencies = [...source.matchAll(/from "([^" ]+)"/gu)].map(
