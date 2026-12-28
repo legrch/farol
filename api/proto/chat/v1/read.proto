@@ -103,9 +103,8 @@ message ReadSubmitted {
   optional string code = 1;
   // The preview is gone.
   bool dropped = 2;
-  // Present when a turn was queued.
+  // Present when a turn was queued. A turn whose message this call did not send
+  // stays queued, or it has ended: its state says which.
   TurnStarted started = 3;
-  // False with a started turn whose message this call did not send: the turn
-  // stays queued, or it has ended. Its state says which.
-  bool sent = 4;
+  reserved 4;
 }

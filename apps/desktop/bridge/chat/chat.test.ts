@@ -61,6 +61,23 @@ describe("Go conversation state projection bridge", () => {
     expect(body).toEqual({ handleId: handle.handleId });
     expect(options?.operationId).toBeUndefined();
   });
+  // The step may be a whole Send, which waits for two steps of the page.
+  it("asks for one progress as an effect and waits for a Send", async () => {
+    const f = fixture((o) => ({
+      ...o,
+      operationId: f.request.mock.calls[0]![2]!.operationId!,
+      data: {},
+    }));
+    expect(await f.bridge.observe("h", "12000")).toEqual({});
+    expect(f.request).toHaveBeenCalledExactlyOnceWith(
+      "chat.conversation.observe",
+      { handleId: "h", deadlineMillis: "12000" },
+      expect.objectContaining({
+        operationId: expect.any(String),
+        timeoutMs: 30_000,
+      }),
+    );
+  });
   it.each([
     "handle",
     "task",

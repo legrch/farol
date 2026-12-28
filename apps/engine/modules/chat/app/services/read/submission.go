@@ -28,14 +28,13 @@ type SubmitCommand struct {
 	Valid           func(peer.ReadCapture) bool
 }
 
-// SubmitResult has the queued turn where Started, and whether its message was
-// sent; one that was not found no free page and stays queued. Otherwise Code
-// says why nothing was queued, and Dropped that the preview is gone.
+// SubmitResult has the queued turn where Started: it was sent, found no free page
+// and stays queued, or has ended, as its state says. Otherwise Code says why
+// nothing was queued, and Dropped that the preview is gone.
 type SubmitResult struct {
 	Code    string
 	Dropped bool
 	Started *Started
-	Sent    bool
 }
 
 // Started is the turn a Send made and the model it was made for.
@@ -96,16 +95,12 @@ func (s *Service) Submit(ctx context.Context, cmd SubmitCommand) (*SubmitResult,
 	if s.parts.Clock.NowMillis()-began > uint64(budget.Milliseconds()) {
 		return result, nil
 	}
-	sent, err := s.parts.Sender.Send(ctx, started.Turn.HandleID)
+	err = s.parts.Sender.Send(ctx, started.Turn.HandleID)
 	// The message was not sent and its turn has ended, which the next question
 	// about the turn answers.
-	if errors.Is(err, client.ErrNotHandedOut) {
-		return result, nil
-	}
-	if err != nil {
+	if err != nil && !errors.Is(err, client.ErrNotHandedOut) {
 		return nil, failure.Wrap(failure.Unknown, rules.ErrUnconfirmed.Code(), err)
 	}
-	result.Sent = sent
 	return result, nil
 }
 

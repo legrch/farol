@@ -840,7 +840,7 @@ func (t askedTurn) Confirm(ctx context.Context, live func() bool) error {
 }
 
 // readIntentPrepare gives the oldest queued turn its page, which is the first
-// half of chat.conversation.dispatch.
+// half of the Send of a turn.
 func readIntentPrepare(f *chatComputerFixture) (string, error) {
 	out, err := f.ingress.Service.Next(context.Background(), turnsvc.NextCommand{DeadlineMillis: uint64(time.Now().Add(10 * time.Second).UnixMilli())})
 	if err != nil {

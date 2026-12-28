@@ -37,7 +37,6 @@ type world struct {
 	said    []string
 	fail    map[string]error
 	busy    bool
-	full    bool
 	file    peer.ReadFile
 	wrong   bool
 	unseen  bool
@@ -139,11 +138,11 @@ func (m models) Resolve(policy client.ModelPolicy, _ client.ModelRequest, _ []cl
 
 type sending struct{ *world }
 
-func (s sending) Send(_ context.Context, handle string) (bool, error) {
+func (s sending) Send(_ context.Context, handle string) error {
 	if handle != "handle" {
 		s.t.Error(handle)
 	}
-	return !s.full, s.say("send")
+	return s.say("send")
 }
 
 func (w *world) NowMillis() uint64 { return w.now }
@@ -231,7 +230,7 @@ func TestACommandDuringAnotherIsRefusedAtOnce(t *testing.T) {
 			t.Error("submit", err)
 		}
 	}
-	if out, err := w.submit(true); err != nil || !out.Sent {
+	if out, err := w.submit(true); err != nil || out.Started == nil {
 		t.Fatal(out, err)
 	}
 	w.heard("judge", "resolve", "choose", "promote", "send")

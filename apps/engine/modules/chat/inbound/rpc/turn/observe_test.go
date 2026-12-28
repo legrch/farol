@@ -9,6 +9,44 @@ import (
 	"github.com/legrch/farol/pkg/envelope"
 )
 
+// The first progress of a queued turn is its whole Send, and another one that comes
+// during it asks the page nothing. Only the next looks at the page.
+func TestAQueuedTurnIsSentByItsFirstProgress(t *testing.T) {
+	f := newChatFixture(t)
+	h, err := f.create(context.Background(), "queued", chatInput(false))
+	if err != nil {
+		t.Fatal(err)
+	}
+	during := 0
+	f.physical.verifyHook = func() {
+		during++
+		step(t, f, "during", *h)
+	}
+	step(t, f, "first", *h)
+	if during != 1 || f.physical.prepares != 1 || f.physical.sends != 1 || f.physical.observes != 0 {
+		t.Fatal(during, f.physical.prepares, f.physical.sends, f.physical.observes)
+	}
+	step(t, f, "second", *h)
+	if f.physical.prepares != 1 || f.physical.sends != 1 || f.physical.observes != 1 {
+		t.Fatal(f.physical.prepares, f.physical.sends, f.physical.observes)
+	}
+}
+
+// A Send whose record was lost may have gone out: every later progress says so too.
+func TestAnUnknownSendIsUnknownToEveryProgress(t *testing.T) {
+	f, h := wired(t)
+	f.journal.fail = "send-settled"
+	for _, operation := range []string{"first", "again"} {
+		out, err := f.call(t, "chat.conversation.observe", operation, wire.ChatAction{HandleId: h.HandleId, DeadlineMillis: soon()})
+		if out != nil || err == nil {
+			t.Fatal(out, err)
+		}
+	}
+	if f.physical.prepares != 1 || f.physical.sends != 1 || f.physical.observes != 0 {
+		t.Fatal(f.physical.prepares, f.physical.sends, f.physical.observes)
+	}
+}
+
 func TestSendAndObserveStepTheExactHandle(t *testing.T) {
 	f, h := wired(t)
 	send(t, f, h)

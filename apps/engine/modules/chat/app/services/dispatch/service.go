@@ -1,6 +1,7 @@
-// Package dispatch owns the order in which a queued turn gets its page and is
-// sent: once. A turn whose Send was asked for is never sent again, whatever came
-// of it, and a turn that found no free page stays queued for a later call.
+// Package dispatch owns what the next page step of a turn is, and the order in
+// which a queued turn gets its page and is sent: once. A turn whose Send was asked
+// for is never sent again, whatever came of it, and a turn that found no free page
+// stays queued for a later call.
 package dispatch
 
 import (
@@ -29,11 +30,13 @@ type Dependencies struct {
 	Clock client.AccountClock
 }
 
-// Service sends the queued turns of one Chat owner.
+// Service drives the turns of one Chat owner to their Send and their end.
 type Service struct {
 	parts Dependencies
 	// busy: a page step is under way.
 	busy bool
+	// sending is the turn whose Send is under way, empty for none.
+	sending string
 	// attempts holds every turn that was given to its Send, and what came of it.
 	attempts map[string]error
 	// reserved holds the turns that have a page and were not sent. Only the step

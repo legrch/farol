@@ -555,11 +555,9 @@ type ReadSubmitted struct {
 	Code *string `protobuf:"bytes,1,opt,name=code,proto3,oneof" json:"code,omitempty"`
 	// The preview is gone.
 	Dropped bool `protobuf:"varint,2,opt,name=dropped,proto3" json:"dropped,omitempty"`
-	// Present when a turn was queued.
-	Started *TurnStarted `protobuf:"bytes,3,opt,name=started,proto3" json:"started,omitempty"`
-	// False with a started turn whose message this call did not send: the turn
-	// stays queued, or it has ended. Its state says which.
-	Sent          bool `protobuf:"varint,4,opt,name=sent,proto3" json:"sent,omitempty"`
+	// Present when a turn was queued. A turn whose message this call did not send
+	// stays queued, or it has ended: its state says which.
+	Started       *TurnStarted `protobuf:"bytes,3,opt,name=started,proto3" json:"started,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -615,13 +613,6 @@ func (x *ReadSubmitted) GetStarted() *TurnStarted {
 	return nil
 }
 
-func (x *ReadSubmitted) GetSent() bool {
-	if x != nil {
-		return x.Sent
-	}
-	return false
-}
-
 var File_chat_v1_read_proto protoreflect.FileDescriptor
 
 const file_chat_v1_read_proto_rawDesc = "" +
@@ -669,13 +660,12 @@ const file_chat_v1_read_proto_rawDesc = "" +
 	"\tconfirmed\x18\x04 \x01(\bR\tconfirmed\x126\n" +
 	"\x06policy\x18\x05 \x01(\v2\x1e.farol.chat.v1.TurnModelPolicyR\x06policy\x12;\n" +
 	"\bprofiles\x18\x06 \x03(\v2\x1f.farol.chat.v1.TurnModelProfileR\bprofiles\x12=\n" +
-	"\trequested\x18\a \x01(\v2\x1f.farol.chat.v1.TurnModelRequestR\trequested\"\x95\x01\n" +
+	"\trequested\x18\a \x01(\v2\x1f.farol.chat.v1.TurnModelRequestR\trequested\"\x87\x01\n" +
 	"\rReadSubmitted\x12\x17\n" +
 	"\x04code\x18\x01 \x01(\tH\x00R\x04code\x88\x01\x01\x12\x18\n" +
 	"\adropped\x18\x02 \x01(\bR\adropped\x124\n" +
-	"\astarted\x18\x03 \x01(\v2\x1a.farol.chat.v1.TurnStartedR\astarted\x12\x12\n" +
-	"\x04sent\x18\x04 \x01(\bR\x04sentB\a\n" +
-	"\x05_code2\x88\x03\n" +
+	"\astarted\x18\x03 \x01(\v2\x1a.farol.chat.v1.TurnStartedR\astartedB\a\n" +
+	"\x05_codeJ\x04\b\x04\x10\x052\x88\x03\n" +
 	"\vReadService\x12]\n" +
 	"\aPrepare\x12\x1a.farol.chat.v1.ReadPrepare\x1a\x1b.farol.chat.v1.ReadPrepared\"\x19\xca\xf3\x18\x15chat.readonly.prepare\x12]\n" +
 	"\aApprove\x12\x1a.farol.chat.v1.ReadApprove\x1a\x1b.farol.chat.v1.ReadApproved\"\x19\xca\xf3\x18\x15chat.readonly.approve\x12^\n" +

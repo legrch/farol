@@ -362,7 +362,7 @@ func TestAnUnsentTurnEndsTogetherWithItsFrame(t *testing.T) {
 			return
 		}
 		ended++
-		if stateErr != nil || resultErr != nil || framesErr != nil || !state.HasResult || result.Code != "NOT_DISPATCHED" {
+		if stateErr != nil || resultErr != nil || framesErr != nil || !state.HasResult || !state.Unsent || result.Code != "NOT_DISPATCHED" {
 			t.Error("neither busy nor ended", state, stateErr, resultErr, framesErr)
 		} else if len(frames) == 0 || frames[len(frames)-1].Kind != stream.Terminal {
 			t.Error("the turn has ended without its frame", frames)

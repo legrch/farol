@@ -19,7 +19,6 @@ import (
 	browserrpc "github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/browser"
 	checkrpc "github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/check"
 	conversationrpc "github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/conversation"
-	dispatchrpc "github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/dispatch"
 	historyrpc "github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/history"
 	operationrpc "github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/operation"
 	readrpc "github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/read"
@@ -61,10 +60,9 @@ func Chat(services ChatServices) invocation.Group {
 			operationrpc.New(services.Operations).Register(server)
 			conversationrpc.New(services.Saved).Register(server)
 			checkrpc.New(services.Checks, operationrpc.Message).Register(server)
-			dispatchrpc.New(services.Sender).Register(server)
 			taskrpc.New(services.Tasks, tasks).Register(server)
 			retirementrpc.New(services.Retirement).Register(server)
-			turnrpc.New(services.Turns).Register(server)
+			turnrpc.New(services.Turns, services.Sender).Register(server)
 			readrpc.New(services.Reads, reads).Register(server)
 			browserrpc.New(services.Browser).Register(server)
 		},
@@ -81,7 +79,6 @@ func Chat(services ChatServices) invocation.Group {
 			chatv1connect.CheckServiceBeginProcedure,
 			chatv1connect.CheckServiceIntentProcedure,
 			chatv1connect.CheckServiceFinishProcedure,
-			chatv1connect.DispatchServiceSendProcedure,
 			chatv1connect.TaskServiceRecoverProcedure,
 			chatv1connect.TaskServiceCurrentProcedure,
 			chatv1connect.TaskServicePrepareProcedure,
@@ -112,10 +109,9 @@ func Chat(services ChatServices) invocation.Group {
 				envelope.When(services.Operations != nil, func() map[string]envelope.Method { return operationrpc.Methods(opened) }),
 				envelope.When(services.Saved != nil, func() map[string]envelope.Method { return conversationrpc.Methods(opened) }),
 				envelope.When(services.Checks != nil, func() map[string]envelope.Method { return checkrpc.Methods(opened) }),
-				envelope.When(services.Sender != nil, func() map[string]envelope.Method { return dispatchrpc.Methods(opened) }),
 				envelope.When(services.Tasks != nil, func() map[string]envelope.Method { return taskrpc.Methods(opened) }),
 				envelope.When(services.Retirement != nil, func() map[string]envelope.Method { return retirementrpc.Methods(opened) }),
-				envelope.When(services.Turns != nil, func() map[string]envelope.Method { return turnrpc.Methods(opened) }),
+				envelope.When(services.Turns != nil && services.Sender != nil, func() map[string]envelope.Method { return turnrpc.Methods(opened) }),
 				envelope.When(services.Reads != nil, func() map[string]envelope.Method { return readrpc.Methods(opened) }),
 				envelope.When(services.Browser != nil, func() map[string]envelope.Method { return browserrpc.Methods(opened, services.Browser) }),
 			}

@@ -37,6 +37,8 @@ type scriptedLive struct {
 	err  error
 	step func(ctx context.Context, call string)
 	sent int
+	// state is what WithConversation shows, under the conversation's own name.
+	state capability.ConversationState
 }
 
 func (l *scriptedLive) run(ctx context.Context, call string) error {
@@ -55,7 +57,9 @@ func (l *scriptedLive) WithConversation(ctx context.Context, inspect func(capabi
 	if err := l.run(ctx, "state"); err != nil {
 		return err
 	}
-	return inspect(capability.ConversationState{ProviderConversationID: l.name})
+	state := l.state
+	state.ProviderConversationID = l.name
+	return inspect(state)
 }
 func (l *scriptedLive) Result(ctx context.Context) (*capability.ConversationResult, error) {
 	if err := l.run(ctx, "result"); err != nil {

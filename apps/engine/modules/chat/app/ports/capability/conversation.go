@@ -39,9 +39,11 @@ type ConversationState struct {
 	Prepared               bool
 	Phase                  string
 	HasResult              bool
-	DeliveryAcknowledged   bool
-	LifecycleSettled       bool
-	Released               bool
+	// Unsent: the turn ended without its message.
+	Unsent               bool
+	DeliveryAcknowledged bool
+	LifecycleSettled     bool
+	Released             bool
 	// FollowReady observes the latest completed, acknowledged, settled and
 	// released turn. It grants no admission or future Send authority.
 	FollowReady bool

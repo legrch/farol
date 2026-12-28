@@ -133,7 +133,7 @@ describe("the client of the read-only ChatGPT task", () => {
     ["discard", {}, 16_000, "CHATGPT_TASK_REQUIRES_REVIEW"],
     [
       "submit",
-      { started, dropped: false, sent: true },
+      { started, dropped: false },
       30_000,
       "CHATGPT_CONVERSATION_REFUSED",
     ],
@@ -171,18 +171,16 @@ describe("the client of the read-only ChatGPT task", () => {
   );
 
   it.each([
-    ["reason", { code: "NO", dropped: true, sent: false }, "done"],
-    ["queued", { started, dropped: false, sent: false }, "done"],
-    ["neither", { dropped: false, sent: false }, "unknown"],
-    ["both", { started, code: "NO", dropped: false, sent: false }, "unknown"],
-    ["sent nothing", { code: "NO", dropped: false, sent: true }, "unknown"],
-    ["dropped turn", { started, dropped: true, sent: true }, "unknown"],
+    ["reason", { code: "NO", dropped: true }, "done"],
+    ["turn", { started, dropped: false }, "done"],
+    ["neither", { dropped: false }, "unknown"],
+    ["both", { started, code: "NO", dropped: false }, "unknown"],
+    ["dropped turn", { started, dropped: true }, "unknown"],
     [
       "another model",
       {
         started: { ...started, selection: { ...selection, modelId: "other" } },
         dropped: false,
-        sent: true,
       },
       "unknown",
     ],

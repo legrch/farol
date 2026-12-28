@@ -26,7 +26,9 @@ service TurnService {
   rpc Create(TurnCreate) returns (TurnHandle) {
     option (farol.method.v1.outer_name) = "chat.conversation.create";
   }
-  // Reads the page of one turn once. It may wait for the page.
+  // Takes the next step of one turn: a queued one gets a page and is sent, a sent
+  // one has its page read once. A repeat sends nothing again, and a turn that found
+  // no free page stays queued. It may wait for the page.
   rpc Observe(TurnObserve) returns (TurnObserved) {
     option (farol.method.v1.outer_name) = "chat.conversation.observe";
   }
@@ -179,6 +181,7 @@ message TurnHandle {
 
 message TurnObserve {
   string handle_id = 1;
+  // Bounds the read of the page. A Send has its own bounds.
   uint64 deadline_millis = 2;
 }
 

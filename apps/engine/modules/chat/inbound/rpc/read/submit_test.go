@@ -37,15 +37,15 @@ func submitted(t *testing.T, owner *owned, body wire.ChatReadonlySubmit) wire.Ch
 
 func TestASendIsTakenWholeAndAnswersItsTurn(t *testing.T) {
 	turn := peer.ReadTurn{HandleID: "handle", Binding: peer.ReadBinding{ProfileID: "p", BackendGeneration: "b", OwnerID: "o", SessionID: "s", TaskID: "t", TaskEpoch: 1, ParticipantID: "a", TurnID: "u", OperationID: "i", TurnGeneration: 2}}
-	owner := &owned{sent: service.SubmitResult{Sent: true, Started: &service.Started{Turn: turn, Capture: captured()}}}
+	owner := &owned{sent: service.SubmitResult{Started: &service.Started{Turn: turn, Capture: captured()}}}
 	answer := submitted(t, owner, sending())
-	if !answer.Sent || answer.Dropped || answer.Code != nil || answer.Started.Handle.HandleId != "handle" || answer.Started.Handle.Binding.TurnGeneration != "2" || answer.Started.Selection.AccountId != key {
+	if answer.Dropped || answer.Code != nil || answer.Started.Handle.HandleId != "handle" || answer.Started.Handle.Binding.TurnGeneration != "2" || answer.Started.Selection.AccountId != key {
 		t.Fatal(answer)
 	}
 	selected := `{"provider":"farol","alias":"chatgpt","accountId":"` + key + `","modelId":"m","effort":"high","mode":"standard","connectorId":"","connectorGrantId":"","toolsEnabled":false}`
 	want := `{"dropped":false,"started":{"handle":{"handleId":"handle","binding":{"profileId":"p","backendGeneration":"b","ownerId":"o","sessionId":"s","taskId":"t","taskEpoch":"1","participantId":"a","turnId":"u","operationId":"i","turnGeneration":"2"}},` +
 		`"selection":` + selected + `,"resolution":{"requestedAlias":"a","requestedExecutor":"e","requestedEffort":"","requestedMode":"","configSHA256":"` + strings.Repeat("c", 64) + `","translationId":"i","resolved":` + selected + `},` +
-		`"required":{"model":false,"effort":false,"mode":false,"connector":false}},"sent":true}`
+		`"required":{"model":false,"effort":false,"mode":false,"connector":false}}}`
 	if out := call(t, owner, "submit", "send", sending()); string(out.Data) != want {
 		t.Fatal(string(out.Data))
 	}
@@ -124,10 +124,10 @@ func TestTheDigestIsThatOfTheWholeModelQuestion(t *testing.T) {
 
 func TestARefusedSendNamesItsReason(t *testing.T) {
 	owner := &owned{sent: service.SubmitResult{Code: "CHATGPT_TASK_PREVIEW_EXPIRED", Dropped: true}}
-	if answer := submitted(t, owner, sending()); answer.Started != nil || answer.Sent || !answer.Dropped || *answer.Code != "CHATGPT_TASK_PREVIEW_EXPIRED" {
+	if answer := submitted(t, owner, sending()); answer.Started != nil || !answer.Dropped || *answer.Code != "CHATGPT_TASK_PREVIEW_EXPIRED" {
 		t.Fatal(answer)
 	}
-	if out := call(t, owner, "submit", "send", sending()); string(out.Data) != `{"code":"CHATGPT_TASK_PREVIEW_EXPIRED","dropped":true,"sent":false}` {
+	if out := call(t, owner, "submit", "send", sending()); string(out.Data) != `{"code":"CHATGPT_TASK_PREVIEW_EXPIRED","dropped":true}` {
 		t.Fatal(string(out.Data))
 	}
 	unread := sending()

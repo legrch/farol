@@ -99,7 +99,7 @@ func TestAReadOnlyTaskIsSentOnceOverTheRealOwners(t *testing.T) {
 	}
 	p.approve()
 	got := p.submit("send")
-	if got.Code != nil || !got.Sent || got.Started == nil || got.Started.Handle.Binding.TaskId != readOnlyTaskID || got.Started.Selection.ModelId != "controlled-model" {
+	if got.Code != nil || got.Started == nil || got.Started.Handle.Binding.TaskId != readOnlyTaskID || got.Started.Selection.ModelId != "controlled-model" {
 		t.Fatal(got)
 	}
 	if p.f.physical.sends != 1 || p.f.count("promote-conversation") != 1 || p.f.count("dispatch") != 1 {
@@ -114,9 +114,11 @@ func TestAReadOnlyTaskIsSentOnceOverTheRealOwners(t *testing.T) {
 	if again := p.asked("send-again"); again.Result == nil || again.Result.Status != "unknown" || again.Result.Code == nil || *again.Result.Code != "CHATGPT_CONVERSATION_UNCONFIRMED" {
 		t.Fatal(again)
 	}
-	dispatched := taskWireTestData[wire.ChatDispatched](t, p.call("chat.conversation.dispatch", "again", chatComputerWireJSON(t, wire.ChatDispatch{HandleId: got.Started.Handle.HandleId})), "ChatDispatched")
-	if !dispatched.Sent || p.f.physical.sends != 1 {
-		t.Fatal(dispatched, p.f.physical.sends)
+	// Its progress only looks at the page.
+	deadline := envelope.Decimal(uint64(time.Now().Add(10 * time.Second).UnixMilli()))
+	taskWireTestData[wire.Empty](t, p.call("chat.conversation.observe", "again", chatComputerWireJSON(t, wire.ChatAction{HandleId: got.Started.Handle.HandleId, DeadlineMillis: deadline})), "Empty")
+	if p.f.physical.prepares != 1 || p.f.physical.sends != 1 || p.f.physical.observes != 1 {
+		t.Fatal(p.f.physical.prepares, p.f.physical.sends, p.f.physical.observes)
 	}
 	discard := p.call("chat.readonly.discard", "discard", chatComputerWireJSON(t, wire.ChatReadonlyDiscard{OperationId: readOnlyTaskID}))
 	if discard.Result == nil || discard.Result.Status != "refused" || discard.Result.Code == nil || *discard.Result.Code != "CHATGPT_CONVERSATION_REFUSED" {
@@ -154,7 +156,7 @@ func TestAReadOnlyTaskOfAnUnsupportedModelIsNotSent(t *testing.T) {
 	if got.Code == nil || *got.Code != "CHATGPT_CONVERSATION_REFUSED" || got.Started != nil || got.Dropped || len(p.f.journal.entries) != writes || p.f.physical.sends != 0 {
 		t.Fatal(got)
 	}
-	if again := p.submit("supported"); again.Code != nil || !again.Sent || p.f.physical.sends != 1 {
+	if again := p.submit("supported"); again.Code != nil || again.Started == nil || p.f.physical.sends != 1 {
 		t.Fatal(again)
 	}
 }
@@ -325,7 +327,10 @@ func TestReadIntentPromotionLetsTheBrowserReplyThatFreesChatBeRead(t *testing.T)
 		}
 		return send("chat.browser.reply", c.CommandId, wire.BrowserReply{CommandId: c.CommandId, Kind: c.Kind, Body: body})
 	}
-	dispatch := send("chat.conversation.dispatch", "dispatch", wire.ChatDispatch{HandleId: earlier.HandleId})
+	progress := func(operation, handle string) string {
+		return send("chat.conversation.observe", operation, wire.ChatAction{HandleId: handle, DeadlineMillis: soon()})
+	}
+	dispatch := progress("dispatch", earlier.HandleId)
 	held := command(next())
 	if held.Kind != "prepare" {
 		t.Fatal("first command", held.Kind)
@@ -338,25 +343,28 @@ func TestReadIntentPromotionLetsTheBrowserReplyThatFreesChatBeRead(t *testing.T)
 		await(answer(command(next())))
 	}
 	var submitted wire.ChatReadonlySubmitted
-	var dispatched wire.ChatDispatched
-	asked := next()
-	if first(promotion, asked) == promotion {
-		// The page takes one step at a time. A turn that came during the earlier
-		// one's stays queued, and the window asks for it again.
-		if err := json.Unmarshal(await(promotion).Data, &submitted); err != nil || submitted.Started == nil || submitted.Sent {
+	started := func() {
+		if err := json.Unmarshal(await(promotion).Data, &submitted); err != nil || submitted.Started == nil {
 			t.Fatal(submitted, err)
 		}
+	}
+	asked := next()
+	queued := first(promotion, asked) == promotion
+	if queued {
+		// The page takes one step at a time. A turn that came during the earlier
+		// one's stays queued, and the window asks for it again.
+		started()
 		await(dispatch)
-		promotion = send("chat.conversation.dispatch", "dispatch-queued", wire.ChatDispatch{HandleId: submitted.Started.Handle.HandleId})
+		promotion = progress("dispatch-queued", submitted.Started.Handle.HandleId)
 	}
 	for await(answer(command(asked))); len(sends) < 2; {
 		await(answer(command(next())))
 	}
-	if err := json.Unmarshal(await(promotion).Data, &submitted); err != nil || submitted.Started == nil || !submitted.Sent {
-		t.Fatal(submitted, err)
+	if await(promotion); !queued {
+		started()
 	}
-	if err := json.Unmarshal(await(dispatch).Data, &dispatched); err != nil || !dispatched.Sent || !slices.Equal(sends, []string{earlier.Binding.OperationId, "readonly-prepare"}) {
-		t.Fatal("the earlier turn went first", dispatched, sends, err)
+	if await(dispatch); !slices.Equal(sends, []string{earlier.Binding.OperationId, "readonly-prepare"}) {
+		t.Fatal("the earlier turn went first", sends)
 	}
 	if computer.rootState().Unknown() || f.count("prepared") != 2 || f.count("promote-conversation") != 1 || f.count("dispatch") != 2 {
 		t.Fatal("poisoned or unqueued", f.count("prepared"), f.count("promote-conversation"))

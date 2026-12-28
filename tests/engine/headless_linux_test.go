@@ -186,9 +186,9 @@ func TestTheEngineIsUsefulWithoutTheDesktop(t *testing.T) {
 }
 
 // The engine's pipe offers a chat send with nothing to carry it out: with no
-// browser peer a dispatch is refused before any effect, soon and for good. The
+// browser peer the turn ends without its message, soon and for good. The
 // engine then retires, leaves cleanly and starts again.
-func TestWithNoBrowserPeerADispatchIsRefused(t *testing.T) {
+func TestWithNoBrowserPeerATurnEndsUnsent(t *testing.T) {
 	t.Parallel()
 	fx := newFixture(t)
 	e := fx.start(t)
@@ -197,11 +197,11 @@ func TestWithNoBrowserPeerADispatchIsRefused(t *testing.T) {
 	turn := p.follows("create", nil)
 	began := time.Now()
 	for _, operation := range []string{"send", "send-again"} {
-		refusedUnsent(t, e.outcome(p.dispatch(turn.HandleId, operation)))
+		p.endsUnsent(turn, p.dispatch(turn.HandleId, operation))
 	}
 	// Well below the engine's own step of twelve seconds.
 	if took := time.Since(began); took > 8*time.Second {
-		t.Fatalf("refused after %s", took)
+		t.Fatalf("ended after %s", took)
 	}
 	e.ok("core.status", wire.Empty{}, "")
 	e.stop(t)

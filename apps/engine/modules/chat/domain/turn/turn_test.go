@@ -239,6 +239,31 @@ func TestKnownResultSurvivesLostDeliveryAndUnknownIsSticky(t *testing.T) {
 	}
 }
 
+// Only a turn whose message is known not to have left says so of its end.
+func TestATurnThatEndedWithoutItsMessageIsUnsent(t *testing.T) {
+	queued, err := New(identity("a"), digest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if queued.Snapshot().Unsent() {
+		t.Fatal("a turn that goes on has ended")
+	}
+	if cancelled, err := queued.Cancel("result"); err != nil || !cancelled.Snapshot().Unsent() {
+		t.Fatal(cancelled, err)
+	}
+	for outcome, unsent := range map[Outcome]bool{Completed: false, Refused: false, UnknownOutcome: false, Failed: true} {
+		sent, b := running(t)
+		sent, err := sent.Delta(b, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ended, err := sent.Finish(b, Result{ID: "result", Outcome: outcome, Code: "CODE"})
+		if err != nil || ended.Snapshot().Unsent() != unsent {
+			t.Fatal(outcome, err)
+		}
+	}
+}
+
 func TestMetadataHasNoContent(t *testing.T) {
 	turn, _ := prepared(t)
 	encoded, err := json.Marshal(turn.Snapshot())

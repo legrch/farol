@@ -116,7 +116,7 @@ func TestNativeCLIChatStreamsBeforeCompletionAndFollowsSameConversation(t *testi
 	}
 	sent := func(outcome wire.Outcome) {
 		t.Helper()
-		if outcome.Status != "ok" || !data[wire.ChatDispatched](t, "ChatDispatched", outcome).Sent {
+		if outcome.Status != "ok" {
 			t.Fatalf("dispatch: %+v", outcome)
 		}
 	}
@@ -166,16 +166,16 @@ func TestNativeCLIChatStreamsBeforeCompletionAndFollowsSameConversation(t *testi
 	}
 }
 
-// A Send whose acceptance is not known is not made again: another dispatch
-// answers, byte for byte, what the first did, which says that the Send was asked
-// for and not that it was accepted.
+// A Send whose acceptance is not known is not made again: another
+// progress answers, byte for byte, what the first did, which says that the step was
+// taken and not that the Send was accepted.
 func TestNativeCLIChatUnknownAcceptanceCannotSendAgain(t *testing.T) {
 	t.Parallel()
 	e := newFixture(t).start(t)
 	p := &page{e: e}
 	turn := p.follows("create", nil)
 	first, _ := p.dispatches(turn, "send", "unknown")
-	again := e.call("chat.conversation.dispatch", wire.ChatDispatch{HandleId: turn.HandleId}, "send-again")
+	again := e.call("chat.conversation.observe", action(turn.HandleId), "send-again")
 	if first.Status != "ok" || again.Status != "ok" || !bytes.Equal(first.Data, again.Data) {
 		t.Fatalf("a repeat answered otherwise: %+v, %+v", first, again)
 	}

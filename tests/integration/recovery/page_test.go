@@ -213,13 +213,13 @@ func (p *page) turn(operation string, previous *string) string {
 		Resolution: wire.BrowserResolution{RequestedAlias: "chatgpt", RequestedExecutor: "browser", RequestedEffort: "low",
 			ConfigSHA256: boot.BuildID, TranslationId: "configured", Resolved: selection}}))
 	handle := created.HandleId
-	if !role.Data[wire.ChatDispatched](t, p.during("chat.conversation.dispatch", operation+"-send", wire.ChatDispatch{HandleId: handle}, "prepare", "verify-send", "send")).Sent {
-		t.Fatal("the message was not sent")
-	}
-	observe := func(kind string) {
+	progress := func(name string, asked ...string) {
 		t.Helper()
-		p.during("chat.conversation.observe", operation+"-"+kind, wire.ChatAction{HandleId: handle, DeadlineMillis: soon(5 * time.Second)}, kind)
+		p.during("chat.conversation.observe", operation+"-"+name, wire.ChatAction{HandleId: handle, DeadlineMillis: soon(5 * time.Second)}, asked...)
 	}
+	observe := func(kind string) { t.Helper(); progress(kind, kind) }
+	// The first progress is the Send, and what follows it looks at the page.
+	progress("send", "prepare", "verify-send", "send")
 	for _, kind := range []string{"accepted", "answer-delta", "completed"} {
 		observe(kind)
 	}

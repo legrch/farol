@@ -171,6 +171,12 @@ type Snapshot struct {
 	LifecycleSettled     bool
 }
 
+// Unsent reports whether the turn ended without its message: it was cancelled
+// before its Send, or its page is known not to have sent it.
+func (s Snapshot) Unsent() bool {
+	return s.HasResult && (s.Result.Outcome == CancelledOutcome || s.Result.Outcome == Failed)
+}
+
 // MaxComputerCalls bounds deduplication state without evicting used call IDs.
 const MaxComputerCalls = 128
 

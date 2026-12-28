@@ -16,8 +16,8 @@ import type {
 // contradicts itself and nothing follows it.
 function submitted(data: unknown): ChatReadonlySubmitted | null {
   const answer = data as ChatReadonlySubmitted;
-  const { started, code, dropped, sent } = answer;
-  if (started === undefined) return code !== undefined && !sent ? answer : null;
+  const { started, code, dropped } = answer;
+  if (started === undefined) return code !== undefined ? answer : null;
   const { selection, resolution } = started;
   return code === undefined &&
     !dropped &&

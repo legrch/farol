@@ -281,6 +281,7 @@ func (c *Conversation) WithConversation(ctx context.Context, inspect func(capabi
 		Binding: h.fixed, ProviderConversationID: c.providerID, Requested: h.target.Selection,
 		Prepared: view.Bound && h.releasedRevision == 0, Phase: string(view.Phase), Evidence: selectionEvidence(h),
 		HasResult:            view.HasResult,
+		Unsent:               view.Unsent(),
 		DeliveryAcknowledged: view.DeliveryAcknowledged, LifecycleSettled: view.LifecycleSettled,
 		Released:    h.releasedRevision != 0,
 		FollowReady: !s.frozen && c.root != nil && c.followable() && followSettled(h, view),

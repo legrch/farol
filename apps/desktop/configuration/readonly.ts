@@ -6,12 +6,11 @@ import {
 } from "../ipc/configuration/contract";
 import { workspaceDeniedPaths } from "./denied";
 import { BridgeError } from "../bridge/errors";
-import type { ChatTaskFacts } from "../bridge/wire";
+import type { ChatStarted, ChatTaskFacts } from "../bridge/wire";
 import { readAccountFailure } from "../chat/commands";
 import { taskFacts } from "../chat/facts";
 import { readonlyReason, taskFailure, taskReason } from "../chat/prepared";
 import { projectReadConversation } from "../chat/projection";
-import type { ReadStart } from "../bridge/chat/conversation";
 import type {
   ConfigurationChatgptPorts,
   ChatgptConfigurationCommand,
@@ -377,7 +376,7 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
             "approved";
           // Go judges the preview, takes the model, queues the turn and sends
           // it, in one command that is sent once.
-          const submit = async (): Promise<ReadStart> => {
+          const submit = async (): Promise<ChatStarted> => {
             const answer = await core.readonlyTask.submit({
               operationId: pending.operationId,
               facts: held,
@@ -397,7 +396,7 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
                 unsent = code;
               throw new BridgeError(status, code);
             }
-            const { started, code, dropped, sent } = answer.value;
+            const { started, code, dropped } = answer.value;
             if (!started) {
               if (dropped && pendingChatGptReadonlyTask() === pending)
                 setPendingChatGptReadonlyTask(null);
@@ -406,7 +405,7 @@ export function createChatgptReadonly(ports: ReadonlyPorts) {
             }
             if (started.handle.binding.taskId !== pending.operationId)
               throw new BridgeError("unknown", "read_chat_owner_crossed");
-            return { started, sent };
+            return started;
           };
           const start = Promise.resolve().then(
             async (): Promise<ProductConfigurationResult> => {

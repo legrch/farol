@@ -43,7 +43,7 @@ func (s *Server) Submit(ctx context.Context, in *chatv1.ReadSubmit) (*chatv1.Rea
 	if err != nil {
 		return nil, err
 	}
-	answer := &chatv1.ReadSubmitted{Dropped: out.Dropped, Sent: out.Sent}
+	answer := &chatv1.ReadSubmitted{Dropped: out.Dropped}
 	if out.Started == nil {
 		answer.Code = &out.Code
 		return answer, nil

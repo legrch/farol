@@ -17,6 +17,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/approval"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/dispatch"
 	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/selection"
 	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
@@ -64,12 +65,12 @@ func newTurns(service *chatlifecycle.Service, peer wire.Context, owner string, c
 	return turnsvc.New(parts)
 }
 
-// served are the methods over turns and what they were opened from, as boot opens
+// served are the methods over turns and their steps, and what they were opened from, as boot opens
 // them.
-func served(t *testing.T, turns *turnsvc.Service) (map[string]rpc.Method, map[string]envelope.Method) {
+func served(t *testing.T, turns *turnsvc.Service, steps Steps) (map[string]rpc.Method, map[string]envelope.Method) {
 	t.Helper()
 	server := connect.NewServer()
-	New(turns).Register(server)
+	New(turns, steps).Register(server)
 	opened, err := rpc.Bind(server, invocation.Name,
 		chatv1connect.TurnServiceStartProcedure, chatv1connect.TurnServiceCreateProcedure, chatv1connect.TurnServiceObserveProcedure,
 		chatv1connect.TurnServiceStateProcedure, chatv1connect.TurnServiceResultProcedure, chatv1connect.TurnServiceEventsProcedure,
@@ -211,6 +212,7 @@ type chatFixture struct {
 	opened   map[string]rpc.Method
 	methods  map[string]envelope.Method
 	turns    *turnsvc.Service
+	sender   *dispatch.Service
 	facade   *conversation.Facade
 	shared   *conversation.Turns
 	journal  *chatJournal
@@ -242,16 +244,6 @@ func (f *chatFixture) get(id string) (held, error) {
 	return held{Turn: turn, turns: f.turns}, nil
 }
 
-// next gives the oldest queued turn a page and names it, as the sender does.
-func (f *chatFixture) next(t *testing.T) string {
-	t.Helper()
-	out, err := f.turns.Next(context.Background(), turnsvc.NextCommand{DeadlineMillis: stepDeadline()})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return out.Handle
-}
-
 func newChatFixture(t *testing.T, choose ...func(*turnsvc.Dependencies)) *chatFixture {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -281,8 +273,12 @@ func newChatFixtureGate(t *testing.T, ctx context.Context, owner domainowner.Gat
 		t.Fatal(err)
 	}
 	facade := conversation.New(service)
-	opened, methods := served(t, turns)
-	return &chatFixture{opened: opened, methods: methods, turns: turns, facade: facade, shared: conversation.NewTurns(facade, turns), journal: journal, physical: physical}
+	sender, err := dispatch.New(dispatch.Dependencies{Gate: gate.New(), Turns: turnsvc.Dispatched{Turns: turns}, Clock: chatClock{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	opened, methods := served(t, turns, sender)
+	return &chatFixture{opened: opened, methods: methods, turns: turns, sender: sender, facade: facade, shared: conversation.NewTurns(facade, turns), journal: journal, physical: physical}
 }
 
 func chatInput(tools bool) wire.ChatCreate {
@@ -692,21 +688,27 @@ func wired(t *testing.T) (*chatFixture, wire.ChatHandle) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if handle := f.next(t); handle != h.HandleId {
-		t.Fatal("prepared another handle", handle)
+	// Its caller leaves once the page is there, so the message still waits.
+	ctx, leave := context.WithCancel(context.Background())
+	defer leave()
+	f.journal.after = func(kind string) {
+		if kind == "prepared" {
+			leave()
+		}
+	}
+	defer func() { f.journal.after = nil }()
+	if out, err := f.sender.Send(ctx, dispatch.SendCommand{Handle: h.HandleId}); err != nil || out.Sent || f.physical.prepares != 1 {
+		t.Fatal(out, err, f.physical.prepares)
 	}
 	return f, *h
 }
 
-// stepDeadline is what the sender of queued turns gives one of its steps.
-func stepDeadline() uint64 { return uint64(time.Now().Add(10 * time.Second).UnixMilli()) }
-
-func soon() string { return envelope.Decimal(stepDeadline()) }
+func soon() string { return envelope.Decimal(uint64(time.Now().Add(10 * time.Second).UnixMilli())) }
 
 func send(t *testing.T, f *chatFixture, h wire.ChatHandle) {
 	t.Helper()
-	if _, err := f.turns.Send(context.Background(), turnsvc.SendCommand{Handle: h.HandleId, DeadlineMillis: stepDeadline()}); err != nil {
-		t.Fatal(err)
+	if out, err := f.sender.Send(context.Background(), dispatch.SendCommand{Handle: h.HandleId}); err != nil || !out.Sent {
+		t.Fatal(out, err)
 	}
 }
 

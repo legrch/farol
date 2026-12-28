@@ -5,6 +5,8 @@ import (
 	"errors"
 	"sync"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 )
 
 // page is a labelled double of the turns' page.
@@ -18,6 +20,22 @@ type page struct {
 	sendErr   error
 	asking    func() // during Next
 	during    func()
+	// at is where every turn stands, and seeErr what a look at its page answers.
+	at       client.TurnStanding
+	standErr error
+	seeErr   error
+}
+
+func (p *page) Stand(ctx context.Context, _ string) (client.TurnStanding, error) {
+	if ctx.Err() != nil {
+		return client.TurnStanding{}, ctx.Err()
+	}
+	return p.at, p.standErr
+}
+
+func (p *page) Observe(_ context.Context, handle string, deadline uint64) error {
+	p.said, p.deadlines = append(p.said, "look "+handle), append(p.deadlines, deadline)
+	return p.seeErr
 }
 
 func (p *page) Next(_ context.Context, deadline uint64) (string, bool, error) {

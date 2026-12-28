@@ -273,7 +273,7 @@ function scene() {
         async (
           _command: unknown,
         ): Promise<LedgerAnswer<ChatReadonlySubmitted>> =>
-          answered({ started: startedTurn, dropped: false, sent: true }),
+          answered({ started: startedTurn, dropped: false }),
       ),
     },
   };
@@ -2346,8 +2346,7 @@ describe("chatgpt.submit-readonly-task", () => {
   });
 
   // What Go answers of a preview it started no turn for.
-  const over = (code: string, dropped: boolean) =>
-    answered({ code, dropped, sent: false });
+  const over = (code: string, dropped: boolean) => answered({ code, dropped });
 
   it.each([
     "CHATGPT_TASK_PREVIEW_EXPIRED",
@@ -2572,7 +2571,6 @@ describe("chatgpt.submit-readonly-task", () => {
             handle: { binding: { taskId: "other" } },
           } as unknown as ChatStarted,
           dropped: false,
-          sent: true,
         }),
       );
       expect(failureOf(await s.run(submit))).toBe(
@@ -2849,8 +2847,8 @@ describe("the saved conversation between a preview and its Send", () => {
       // As Go: a preview made over another record is dropped, not sent.
       s.core.readonlyTask.submit.mockImplementation(async (body) =>
         (body as { saved: boolean }).saved
-          ? answered({ started: startedTurn, dropped: false, sent: true })
-          : answered({ code: flow.expired, dropped: true, sent: false }),
+          ? answered({ started: startedTurn, dropped: false })
+          : answered({ code: flow.expired, dropped: true }),
       );
       flow.pend(s);
       s.state.pendingReadonly &&= {

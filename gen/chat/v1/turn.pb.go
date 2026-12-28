@@ -1175,9 +1175,10 @@ func (x *TurnHandle) GetBinding() *TurnBinding {
 }
 
 type TurnObserve struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	HandleId       string                 `protobuf:"bytes,1,opt,name=handle_id,json=handleId,proto3" json:"handle_id,omitempty"`
-	DeadlineMillis uint64                 `protobuf:"varint,2,opt,name=deadline_millis,json=deadlineMillis,proto3" json:"deadline_millis,omitempty"`
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	HandleId string                 `protobuf:"bytes,1,opt,name=handle_id,json=handleId,proto3" json:"handle_id,omitempty"`
+	// Bounds the read of the page. A Send has its own bounds.
+	DeadlineMillis uint64 `protobuf:"varint,2,opt,name=deadline_millis,json=deadlineMillis,proto3" json:"deadline_millis,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
