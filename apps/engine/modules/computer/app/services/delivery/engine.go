@@ -1,8 +1,4 @@
-// Package edit owns one Settings edit and its observation: the order of the
-// early check, the approval renewal, the bounds, the admission, the validation,
-// the authority and the execution, what settles the ledger record and which
-// answer is disclosed. The ledger and the owner engine stay behind ports.
-package edit
+package delivery
 
 import (
 	"context"
@@ -23,8 +19,8 @@ var (
 	errResultCrossed   = errors.New("settings_mutation_result_crossed")
 )
 
-// Dependencies are the edits' ports.
-type Dependencies struct {
+// EditDependencies are the edits' ports.
+type EditDependencies struct {
 	Ledger repo.SettingsLedger
 	// Renew refreshes the current approval.
 	Renew func(context.Context) error
@@ -42,12 +38,12 @@ type Dependencies struct {
 // Edits is the one owner of the Settings edits over one ledger. Production
 // reaches it only through the delivery, which saves the pending publication
 // first. It holds no state, and one without its ports refuses.
-type Edits struct{ d Dependencies }
+type Edits struct{ d EditDependencies }
 
-var _ capability.EditOutcomes = (*Edits)(nil)
+var _ editor = (*Edits)(nil)
 
-// New returns the owner over d.
-func New(d Dependencies) *Edits { return &Edits{d: d} }
+// NewEdits returns the owner over d.
+func NewEdits(d EditDependencies) *Edits { return &Edits{d: d} }
 
 // open reports a call that may be judged at all.
 func (e *Edits) open(ctx context.Context) bool {

@@ -102,7 +102,7 @@ type attempt struct {
 type Service struct {
 	identity                  Identity
 	store                     Store
-	outcomes                  Outcomes
+	outcomes                  editor
 	clock                     port.Clock
 	gate                      Gate
 	attempts                  map[string]*attempt
@@ -112,7 +112,7 @@ type Service struct {
 
 // New injects all identity, storage, outcome, clock and serialization sources.
 // identity.Generation is ignored; current generation comes from a typed Load.
-func New(identity Identity, store Store, outcomes Outcomes, clock port.Clock, gate Gate) (*Service, error) {
+func New(identity Identity, store Store, outcomes editor, clock port.Clock, gate Gate) (*Service, error) {
 	if !validIdentity(identity) || store == nil || outcomes == nil || clock == nil || gate == nil {
 		return nil, ErrInvalid
 	}

@@ -409,11 +409,11 @@ func TestComposedEditsRefuseWithoutTheDigester(t *testing.T) {
 		t.Fatal(err)
 	}
 	edits := owner.Edits()
-	edit := computercapability.EditInput{Authority: connectordomain.Publication{Fence: "1", StoreRevision: "1", SettingsRevision: "1", Generation: "1",
+	edit := delivery.EditInput{Authority: connectordomain.Publication{Fence: "1", StoreRevision: "1", SettingsRevision: "1", Generation: "1",
 		ApprovalDigest: strings.Repeat("a", 64), PublishOperationID: "publish"}, WorkspaceID: "work",
 		Operation: state.Edit{RelativePath: "note.md", ExpectedSHA256: strings.Repeat("b", 64), Edits: []state.TextEdit{{OldText: "a", NewText: "b"}}}}
 	owner.Writes.Digester = nil
-	out, err := edits.Execute(context.Background(), computercapability.EditSelection{OperationID: "op"}, edit)
+	out, err := edits.Execute(context.Background(), delivery.Selection{OperationID: "op"}, edit)
 	if out != nil || err == nil || err.Error() != "COMPUTER_INVALID_REQUEST (contract)" || renewed != 0 || claimed != 0 {
 		t.Fatal(out, err, renewed, claimed)
 	}

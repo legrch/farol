@@ -289,7 +289,7 @@ The TypeScript bridge bounds only live work. In
 lifetime's publications and receipts and its `Service` owns the attempts; both
 admit at most 4096 Apply operation IDs (`delivery.MaxAttempts`). Beyond
 that they refuse a new Apply and never execute one twice. Removing that lifetime
-cap is separate work. `apps/engine/modules/computer/app/services/edit` makes the edits and reads
+cap is separate work. The same package's `Edits` makes the edits and reads
 their outcomes over the engine in `apps/engine/modules/computer/app/services/mutation`;
 `apps/engine/boot/container/authority.go` only composes them.
 

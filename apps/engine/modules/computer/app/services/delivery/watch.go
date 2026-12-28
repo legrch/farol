@@ -1,9 +1,8 @@
-package edit
+package delivery
 
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -12,7 +11,7 @@ import (
 // Observe reads the outcome of one original edit without repeating it. The
 // record's retained observer answers; without a record a read-only observer
 // rejoins the journal. A durable terminal settles the record.
-func (e *Edits) Observe(ctx context.Context, selected capability.EditSelection, in capability.EditObservation) (*mutation.Outcome, error) {
+func (e *Edits) Observe(ctx context.Context, selected Selection, in Observation) (*mutation.Outcome, error) {
 	operation, generation := selected.OperationID, selected.ComputerGeneration
 	if !e.open(ctx) || !e.d.Valid(operation) || !e.d.Valid(in.WorkspaceID) || !bounded(in.RelativePath, 1, pathBytes) || generation > mutation.MaxSafeInteger {
 		return nil, invalid()

@@ -17,7 +17,7 @@ type DeliveryDependencies struct {
 	Gate        Gate
 	ServiceGate Gate
 	Store       Store
-	Outcomes    Outcomes
+	Outcomes    editor
 	Clock       port.Clock
 	NewID       func() (string, error)
 }

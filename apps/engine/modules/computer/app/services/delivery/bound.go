@@ -1,9 +1,8 @@
-package edit
+package delivery
 
 import (
 	"strconv"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -27,7 +26,7 @@ const (
 // shaped reports an edit whose every part keeps its form and its own bound. It
 // is judged before the ledger is asked; whether the edit makes sense is judged
 // only once the operation ID is admitted.
-func (e *Edits) shaped(operation string, in capability.EditInput) bool {
+func (e *Edits) shaped(operation string, in EditInput) bool {
 	edit := in.Operation
 	if !e.d.Valid(operation) || !e.d.Valid(in.WorkspaceID) || !e.published(in.Authority) || !bounded(edit.RelativePath, 1, pathBytes) ||
 		!mutation.SHA256(edit.ExpectedSHA256) || len(edit.Edits) < 1 || len(edit.Edits) > editTexts {
@@ -55,7 +54,7 @@ func decimal(text string) bool {
 
 // bound judges the encoded size of the whole request, its publication included,
 // and reads the Computer generation it is made for.
-func (e *Edits) bound(in capability.EditInput) (uint64, error) {
+func (e *Edits) bound(in EditInput) (uint64, error) {
 	size, err := e.d.Sizes().RequestSize(client.MutationDigestInput{WorkspaceID: in.WorkspaceID, Operation: in.Operation})
 	if err != nil || size+publicationSize(in.Authority) > requestBytes {
 		return 0, invalid()
@@ -73,7 +72,7 @@ func publicationSize(p connector.Publication) int {
 }
 
 // validate judges the edit itself.
-func validate(in capability.EditInput) error {
+func validate(in EditInput) error {
 	if !mutation.Identifier(in.WorkspaceID, 120) {
 		return invalid()
 	}

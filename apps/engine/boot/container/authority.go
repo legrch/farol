@@ -16,7 +16,6 @@ import (
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	custodysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
 	deliverysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/delivery"
-	editsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/edit"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	hostsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/host"
 	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
@@ -285,9 +284,9 @@ func (o *writeOwner) own() *writeOwner { return cmp.Or(o, &writeOwner{}) }
 
 // Edits is the owner of the edits over this owner's ledger, approval and engine.
 // A nil owner has one that refuses.
-func (o *writeOwner) Edits() *editsvc.Edits {
+func (o *writeOwner) Edits() *deliverysvc.Edits {
 	o = o.own()
-	return editsvc.New(editsvc.Dependencies{Ledger: o.Records, Renew: o.Renew, Valid: envelope.ValidID,
+	return deliverysvc.NewEdits(deliverysvc.EditDependencies{Ledger: o.Records, Renew: o.Renew, Valid: envelope.ValidID,
 		Sizes:  func() computerclient.MutationDigester { return o.Writes.Digester },
 		Engine: func() computercapability.SettingsEngine { return o.Settings() }})
 }

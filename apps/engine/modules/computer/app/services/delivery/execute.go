@@ -1,9 +1,8 @@
-package edit
+package delivery
 
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
@@ -11,7 +10,7 @@ import (
 // Execute makes the one attempt of an operation. Once admitted, the operation
 // ID is consumed whatever follows: a failure before execution settles the record
 // with that refusal, and a failure after execution started is never settled.
-func (e *Edits) Execute(ctx context.Context, selected capability.EditSelection, in capability.EditInput) (*mutation.Outcome, error) {
+func (e *Edits) Execute(ctx context.Context, selected Selection, in EditInput) (*mutation.Outcome, error) {
 	operation, path := selected.OperationID, in.Operation.RelativePath
 	if !e.open(ctx) || e.d.Sizes() == nil || !e.shaped(operation, in) {
 		return nil, invalid()
