@@ -15,18 +15,22 @@ import (
 	"testing"
 	"time"
 
+	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	fences "github.com/legrch/farol/apps/engine/modules/computer/app/services/fence"
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	server "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
-	members "github.com/legrch/farol/apps/engine/modules/computer/desktop/lifecycle"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	files "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/fence"
 	markers "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
+	members "github.com/legrch/farol/apps/engine/modules/computer/rpc/lifecycle"
+	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/invocation"
+	"github.com/legrch/netgex/rpc"
 )
 
 // private makes a directory of this user alone and removes it at the end.
@@ -67,6 +71,15 @@ type product struct {
 	writes        int
 }
 
+// member opens the membership of one connection as boot does.
+func member(membership members.Membership) (map[string]envelope.Method, error) {
+	server := connect.NewServer()
+	members.New(membership).Register(server)
+	opened, err := rpc.Bind(server, invocation.Name, computerv1connect.MemberServiceJoinProcedure,
+		computerv1connect.MemberServiceLeaveProcedure, computerv1connect.MemberServiceObserveProcedure)
+	return members.Methods(opened), err
+}
+
 func compose(t *testing.T) *product {
 	t.Helper()
 	ctx := bounded(t)
@@ -101,9 +114,11 @@ func compose(t *testing.T) *product {
 		}},
 	}
 	binding := wire.ComputerConnectorBinding{BuildId: "build", ProfileId: "profile", BackendGeneration: "backend", RuntimeId: "runtime", ConnectorGeneration: "1"}
-	owners := members.Members{Lifetime: lifetime, Fence: raised, Patience: 20 * time.Millisecond}
+	sessions := members.Sessions(func() *app.Connection {
+		return app.Connect(lifetime, app.ConnectionDependencies{Gate: &sync.Mutex{}, Fence: fences.Borrow(raised), Timers: clock.System{}, Patience: 20 * time.Millisecond})
+	}, member)
 	serving, cancel := context.WithCancel(context.Background())
-	p.listener, err = server.Listen(server.Published(), owners.Session)(serving, binding, methods)
+	p.listener, err = server.Listen(server.Published(), sessions)(serving, binding, methods)
 	if err != nil {
 		cancel()
 		t.Fatal(err)

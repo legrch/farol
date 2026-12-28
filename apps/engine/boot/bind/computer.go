@@ -33,6 +33,7 @@ import (
 	folderrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/folder"
 	hostrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/host"
 	launchrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/launch"
+	memberrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/lifecycle"
 	mutationrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/mutation"
 	processrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/process"
 	selftestrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/selftest"
@@ -310,6 +311,22 @@ func SlotConnector[A any](session *sessionapp.Service[A], slot sessionapp.SlotHa
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{connectorrpc.Methods(opened)}
+		},
+	})
+}
+
+// Member opens the membership of one connection on a registry of its own, which
+// lives as long as the connection.
+func Member(membership memberrpc.Membership) (map[string]envelope.Method, error) {
+	return invocation.Open(invocation.Group{
+		Register: func(server *connect.Server) { memberrpc.New(membership).Register(server) },
+		Procedures: []string{
+			computerv1connect.MemberServiceJoinProcedure,
+			computerv1connect.MemberServiceLeaveProcedure,
+			computerv1connect.MemberServiceObserveProcedure,
+		},
+		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
+			return []map[string]envelope.Method{memberrpc.Methods(opened)}
 		},
 	})
 }

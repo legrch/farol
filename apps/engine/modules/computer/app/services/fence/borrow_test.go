@@ -30,3 +30,39 @@ func TestTheBorrowedHistoryIsTheArchive(t *testing.T) {
 		t.Fatal(interrupted, err)
 	}
 }
+
+// A raise is refused while the borrowed admission lasts, and one that only reads
+// is told why it has to end.
+func TestTheBorrowedAdmissionIsTheAcquisition(t *testing.T) {
+	s, _, _ := fixture(t)
+	summary := RaiseCommand{Operation: domain.Operation{ID: "summary", Task: "task"}}
+	lock, err := Borrow(s).Admit(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Raise(ctx, summary); !errors.Is(err, domain.ErrBusy) {
+		t.Fatal("raised under an admission", err)
+	}
+	if err := lock.Release(); err != nil {
+		t.Fatal(err)
+	}
+	told := make(chan error, 1)
+	reading, err := Borrow(s).Admit(ctx, func(why error) { told <- why })
+	if err != nil {
+		t.Fatal(err)
+	}
+	raised := make(chan error, 1)
+	go func() {
+		_, err := s.Raise(ctx, summary)
+		raised <- err
+	}()
+	if why := <-told; !errors.Is(why, domain.ErrActive) {
+		t.Fatal(why)
+	}
+	if err := errors.Join(reading.Release(), <-raised); err != nil {
+		t.Fatal(err)
+	}
+	if lock, err := Borrow(s).Admit(ctx, nil); lock != nil || !errors.Is(err, domain.ErrActive) {
+		t.Fatal(lock, err)
+	}
+}

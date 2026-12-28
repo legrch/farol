@@ -36,7 +36,6 @@ import (
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/command/launch"
 	fencect "github.com/legrch/farol/apps/engine/modules/computer/contracts/fence"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
-	memberdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	auditrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/audit"
@@ -47,6 +46,7 @@ import (
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
 	stageinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/stage"
 	auditrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/audit"
+	memberrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/assembly"
@@ -117,9 +117,13 @@ func (l launchOwners) fences(string) (client.ContextFences, error) {
 }
 
 // members admits the connections of the connector to the launch root. A launch
-// without a state directory has the owners of no root, which admit none.
-func (l launchOwners) members() memberdesktop.Members {
-	return memberdesktop.Admit(l.lifetime, l.fence)
+// without a state directory has the owners of no root, which admit none. work
+// begins a change or a command, nil where no update is ever asked of these members.
+func (l launchOwners) members(work func() (func(), bool)) socket.Sessions {
+	return memberrpc.Sessions(func() *lifecyclesvc.Connection {
+		return lifecyclesvc.Connect(l.lifetime, lifecyclesvc.ConnectionDependencies{
+			Gate: &sync.Mutex{}, Fence: fencesvc.Borrow(l.fence), Timers: systemclock.System{}, Work: work})
+	}, bind.Member)
 }
 
 // publishedMethods is the modules' closed list of what a connector's socket may serve.
@@ -146,7 +150,7 @@ func LaunchRoot(directory string) (lifecyclesvc.Launch, socket.Sessions, map[str
 		return lifecyclesvc.Launch{}, nil, nil, err
 	}
 	asked, err := invocation.Open(bind.Launch(launch.lifetime, launch.fence, launch.kept))
-	return lifecyclesvc.Launch{Owner: launch.lifetime}, launch.members().Session, asked, err
+	return lifecyclesvc.Launch{Owner: launch.lifetime}, launch.members(nil), asked, err
 }
 
 // ContextFences is the execution fence of one state directory as the context

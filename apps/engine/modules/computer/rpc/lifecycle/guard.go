@@ -1,0 +1,76 @@
+package lifecycle
+
+import (
+	"context"
+	"maps"
+
+	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
+	"github.com/legrch/farol/pkg/envelope"
+)
+
+// classes are the calls that are more to the membership than work inside the
+// fence. A lookup in the operations log is not among them: it finds something
+// out.
+var classes = map[string]app.Class{
+	"operation.log.append":      app.Recording,
+	"operation.log.labels":      app.Recording,
+	"operation.log.flush":       app.Recording,
+	"computer.workspace.search": app.Searching,
+	"computer.workspace.edit":   app.Changing,
+	"computer.workspace.write":  app.Changing,
+	"computer.workspace.remove": app.Changing,
+	"computer.process.start":    app.Changing,
+}
+
+// classOf is the class of the method. What a method says of itself comes before
+// that of a change: one that settles is told of a Stop.
+func classOf(name string, method envelope.Method) app.Class {
+	class := classes[name]
+	if method.Settles && class != app.Recording && class != app.Searching {
+		return app.Settling
+	}
+	return class
+}
+
+// Sessions makes the method set of one connection over the shared one, and what
+// runs once every call of that connection has returned. connect makes the
+// connection's membership, and open opens the methods of its server.
+func Sessions(connect func() *app.Connection, open func(Membership) (map[string]envelope.Method, error)) func(map[string]envelope.Method) (map[string]envelope.Method, func()) {
+	return func(shared map[string]envelope.Method) (map[string]envelope.Method, func()) {
+		member := connect()
+		own, err := open(member)
+		if err != nil {
+			// Nobody could join, so nothing is served.
+			return nil, member.End
+		}
+		methods := maps.Clone(shared)
+		for name, method := range methods {
+			method.Handle = guarded(member, classOf(name, method), method.Handle)
+			methods[name] = method
+		}
+		maps.Copy(methods, own)
+		return methods, member.End
+	}
+}
+
+type handler = func(context.Context, envelope.Request) (*envelope.Outcome, error)
+
+// guarded runs a call as the membership serves its class, and answers what the
+// membership refused.
+func guarded(member *app.Connection, class app.Class, next handler) handler {
+	return func(ctx context.Context, r envelope.Request) (out *envelope.Outcome, failed error) {
+		_, err := member.Serve(ctx, app.ServeCommand{Class: class, Says: r.OperationID != "", Run: func(ctx context.Context, under app.Under) {
+			if under.Stands != nil {
+				ctx = envelope.WithStop(ctx, under.Stands)
+			}
+			if under.Ending != nil {
+				r.Ending = under.Ending
+			}
+			out, failed = next(ctx, r)
+		}})
+		if err != nil {
+			return refusal(err)
+		}
+		return out, failed
+	}
+}

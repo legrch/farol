@@ -1,0 +1,54 @@
+syntax = "proto3";
+
+package farol.computer.v1;
+
+import "method/v1/name.proto";
+
+option go_package = "github.com/legrch/farol/gen/computer/v1;computerv1";
+
+// The membership of one connection in the launch root of its core. A connection
+// joins before anything else, hears of a Stop and leaves when nothing of it is
+// under way. Each connection has a server of its own.
+//
+// api/desktop/v1/schema.json decides which bodies are admitted. A message has
+// the name of its shape there, without "Computer", and the same JSON fields.
+//
+// Joining and leaving run alone. The observation waits, and is served as soon as
+// it arrives, whatever else the connection has under way.
+service MemberService {
+  // The first call of a connection. Until it is answered every other one is
+  // refused.
+  rpc Join(MemberJoin) returns (MemberJoinResponse) {
+    option (farol.method.v1.outer_name) = "computer.member.join";
+  }
+  // The last call of a member. It is refused under the member's own calls.
+  rpc Leave(MemberLeave) returns (MemberLeaveResponse) {
+    option (farol.method.v1.outer_name) = "computer.member.leave";
+  }
+  // Answers a standing Stop, or after a while that there is none. The member
+  // asks again.
+  rpc Observe(MemberObserveRequest) returns (MemberState) {
+    option (farol.method.v1.outer_name) = "computer.member.observe";
+  }
+}
+
+message MemberJoin {
+  // The digest of the launch file that the connection serves.
+  string digest = 1;
+}
+
+message MemberJoinResponse {}
+
+message MemberLeave {
+  // Keeps the member's marker as history.
+  bool effects_unresolved = 1;
+}
+
+message MemberLeaveResponse {}
+
+message MemberObserveRequest {}
+
+message MemberState {
+  // A Stop stands: the member leaves.
+  bool stopping = 1;
+}

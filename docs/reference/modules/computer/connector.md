@@ -1219,8 +1219,10 @@ a member to leave.
 
 The MCP process runs no effect of its own: each one goes over its connector
 connection to the core. That connection is the member.
-[`desktop/lifecycle`](../../../../apps/engine/modules/computer/desktop/lifecycle/session.go)
-states what it may call:
+[`app/services/lifecycle`](../../../../apps/engine/modules/computer/app/services/lifecycle/connection.go)
+decides what it may call, and
+[`rpc/lifecycle`](../../../../apps/engine/modules/computer/rpc/lifecycle/guard.go)
+says which rule each method falls under:
 
 Of the methods that all connections share, the core serves on this socket only
 those that a module publishes for it. `Published` of the module's desktop package

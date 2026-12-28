@@ -50,7 +50,8 @@ var (
 	// ErrRecords: the mutations of an earlier release cannot be read, which says
 	// nothing about them.
 	ErrRecords = failure.New(failure.Unavailable, "COMPUTER_MUTATION_STORE_UNAVAILABLE")
-	// ErrRelease: the effect ran and its admission could not be given up.
+	// ErrRelease: an admission could not be given up, whether its effect ran or
+	// was refused.
 	ErrRelease   = failure.New(failure.Unknown, "COMPUTER_EXECUTION_FENCE_RELEASE_FAILED")
 	codeFiles    = "EXECUTION_FENCE_UNAVAILABLE"
 	codeDoubtful = "EXECUTION_FENCE_UNCONFIRMED"
