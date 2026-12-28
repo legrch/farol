@@ -338,9 +338,9 @@ const serveOwners = new Map([
   ["boot/container/task.go", "TaskProfile"],
 ]);
 const bootLineBudget = 400;
-// ADR-0007: who may call a module. rpc is a described method, desktop a call of the
-// framed wire without one, cli a command of the program, peers a neighbour.
-const inboundKinds = new Set(["rpc", "desktop", "cli", "peers"]);
+// ADR-0007: who may call a module. rpc is a described method, cli a command of the
+// program, peers a neighbour.
+const inboundKinds = new Set(["rpc", "cli", "peers"]);
 // ADR-0001 session protocols keep role-style methods. Exempt exact service
 // package paths only by owner decision; none is listed yet.
 const sessionPackages = new Set([]);
@@ -1847,16 +1847,9 @@ function localRule(from, to, target, source) {
         ? null
         : "GO_LAYER_DIRECTION";
     }
-    if (from.layer === "desktop")
-      return (to.kind === "module" &&
-        ["peers", "app", "domain"].includes(to.layer)) ||
-        (to.kind === "kernel" && ["domain", "app"].includes(to.layer)) ||
-        ["kit", "ipc", "generated", "framed"].includes(to.kind)
-        ? null
-        : "GO_DESKTOP_DEPENDENCY";
     // ADR-0003 command adapter: own contracts/app/domain, kernel domain/app,
     // kits, pkg/ipc, the generated wire and the command kit. Never its own infra,
-    // a desktop or command package, a framed kit, boot or cmd (the module
+    // an rpc or command package, a framed kit, boot or cmd (the module
     // and kernel-infra refusals above already cover another module, boot, cmd
     // and kernel infrastructure).
     if (from.layer === "cli")
@@ -1879,7 +1872,7 @@ function localRule(from, to, target, source) {
         : "GO_RPC_DEPENDENCY";
     // Infrastructure may use stateless kits but never an inbound adapter.
     return ["module", "kernel", "ipc", "generated", "kit"].includes(to.kind) &&
-      !(to.kind === "module" && ["desktop", "cli", "rpc"].includes(to.layer))
+      !(to.kind === "module" && ["cli", "rpc"].includes(to.layer))
       ? null
       : "GO_LAYER_DIRECTION";
   }

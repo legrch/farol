@@ -38,7 +38,7 @@ identities. See [identity cutover](docs/identity-cutover.md).
   APIs, networking, filesystem, ambient clocks, or concrete infrastructure. `apps/engine/boot/`
   composes Go; `src/boot/` composes the remaining TypeScript slices.
 - Every call enters a Go module through `inbound`, one adapter for each kind of
-  caller: `rpc`, `desktop`, `cli` and `peers`
+  caller: `rpc`, `cli` and `peers`. What is a call is described in `api/proto`
   ([ADR-0007](docs/decisions/0007-every-entry-through-inbound.md)).
 - A neighbor is visible only through its Go `inbound/peers`, adapted by the
   consumer's `infra/peers`, or its TypeScript `contract`, adapted by the
@@ -53,8 +53,7 @@ identities. See [identity cutover](docs/identity-cutover.md).
   owner's contract. Every shared package needs at least two real consumers with
   identical semantics and no business type. Shared implementations own no
   mutable cross-consumer singleton state.
-- Go names, test pairing, the shape of `boot`, module desktop adapters and
-  operation shapes follow
+- Go names, test pairing, the shape of `boot` and operation shapes follow
   [ADR-0002](docs/decisions/0002-uniform-names-tests-composition.md); its
   checker rules block per migrated module.
 - Run `task test:core` for generated bindings, Go import enforcement, root Go
