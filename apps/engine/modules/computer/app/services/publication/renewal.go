@@ -27,8 +27,12 @@ func (r *Refusal) Error() string { return r.Cause.Error() }
 func (r *Refusal) Unwrap() error { return r.Cause }
 
 // Uncertain is a failure of an unknown root: whatever its cause says, an earlier
-// or this call's own write has no confirmed outcome.
-type Uncertain struct{ Cause error }
+// or this call's own write has no confirmed outcome. Claimed reports that this
+// call had claimed its own write: without it the call itself changed nothing.
+type Uncertain struct {
+	Cause   error
+	Claimed bool
+}
 
 func (u *Uncertain) Error() string { return u.Cause.Error() }
 
@@ -46,7 +50,7 @@ func (s *Service) disclosed(claimed bool, err error) error {
 	s.state.Lock()
 	defer s.state.Unlock()
 	if s.unknown {
-		return &Uncertain{Cause: err}
+		return &Uncertain{Cause: err, Claimed: claimed}
 	}
 	if claimed || failure.Marked(err) {
 		return err

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 
+	publicationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
@@ -15,18 +16,26 @@ func TestVerificationOutcomeTable(t *testing.T) {
 		err          error
 		status, code string
 	}{
-		"workspace":   {workspacect.StoreUnavailable(), "refused", "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"},
-		"unconfirmed": {authority.Fail("COMPUTER_CONNECTOR_VERIFICATION_UNCONFIRMED", "computer-policy"), "unknown", "COMPUTER_CONNECTOR_VERIFICATION_UNCONFIRMED"},
-		"policy":      {authority.Fail("AUTHORITY_EXPIRED", "task-grant"), "refused", "AUTHORITY_EXPIRED"},
+		"workspace":    {workspacect.StoreUnavailable(), "refused", "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"},
+		"unknown root": {&publicationsvc.Uncertain{Cause: workspacect.StoreUnavailable()}, "refused", "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"},
+		"unconfirmed":  {authority.Fail("COMPUTER_CONNECTOR_VERIFICATION_UNCONFIRMED", "computer-policy"), "unknown", "COMPUTER_CONNECTOR_VERIFICATION_UNCONFIRMED"},
+		"policy":       {authority.Fail("AUTHORITY_EXPIRED", "task-grant"), "refused", "AUTHORITY_EXPIRED"},
 	} {
 		out, err := verificationRefusal(tc.err)
 		if err != nil || out.Status != tc.status || out.Code != tc.code || len(out.Data) != 0 {
 			t.Fatal(name, out, err)
 		}
 	}
-	raw := errors.New("unclassified")
-	if out, err := verificationRefusal(raw); out != nil || err != raw {
-		t.Fatal("an unclassified failure was mapped", out, err)
+	for name, raw := range map[string]error{
+		"unclassified": errors.New("unclassified"),
+		// The renewal in the same call may have been stored: its cause, however
+		// well known, says nothing of that.
+		"uncertain renewal": &publicationsvc.Uncertain{Cause: workspacect.StoreUnavailable(), Claimed: true},
+		"uncertain policy":  &publicationsvc.Uncertain{Cause: authority.Fail("AUTHORITY_EXPIRED", "task-grant"), Claimed: true},
+	} {
+		if out, err := verificationRefusal(raw); out != nil || err != raw {
+			t.Fatal(name, out, err)
+		}
 	}
 	if out, err := verificationRefusal(errRequest); err != nil || out.Code != "invalid_ingress_request" {
 		t.Fatal("request", out, err)

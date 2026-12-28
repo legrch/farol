@@ -637,6 +637,9 @@ func TestRefreshTypesOnlyARefusalThatClaimedNothing(t *testing.T) {
 			if tc.typed && (refusal.Error() != tc.cause.Error() || refusal.Unwrap() != tc.cause) {
 				t.Fatal("cause changed", refusal.Error())
 			}
+			if tc.unknown && uncertain.Claimed != (tc.claimed == 1) {
+				t.Fatal("whose write is not confirmed", uncertain.Claimed)
+			}
 			if tc.unknown && (uncertain.Error() != tc.cause.Error() || uncertain.Unwrap() != tc.cause) {
 				t.Fatal("cause changed", uncertain.Error())
 			}

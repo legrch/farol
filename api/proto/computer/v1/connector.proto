@@ -12,7 +12,9 @@ option go_package = "github.com/legrch/farol/gen/computer/v1;computerv1";
 // The session of the one open connector slot. The desktop's own pipe observes the
 // health, the polling and the verification of whatever slot is current; the socket
 // of a slot verifies and observes that very slot, and no other. No method opens or
-// closes a slot, publishes authority or renews an approval for longer.
+// closes a slot. A verification and its observation may renew the approval, as any
+// use of it does where the owner's consent allows that: no method widens what is
+// approved.
 //
 // api/desktop/v1/schema.json decides which bodies are admitted. A message has
 // the name of its shape there, without "Computer", and the same JSON fields. The

@@ -43,9 +43,21 @@ func (r CatalogueReceipt) Valid() bool {
 	return r.Binding.Valid() && r.Execution.Valid() && ValidDigest(r.ChallengeSHA256) && ValidDigest(r.CallIDSHA256)
 }
 
-// Valid reports a state that may be disclosed.
+// Valid reports a state that may be disclosed: one that has at most one receipt,
+// of the disclosed slot, and the digest exactly where it has one.
 func (s VerificationState) Valid() bool {
-	return s.Binding.Valid() && (s.CheckID == nil || ValidID(*s.CheckID)) &&
-		(s.Receipt == nil || s.Receipt.Valid()) && (s.CatalogueReceipt == nil || s.CatalogueReceipt.Valid()) &&
-		(s.ReceiptSHA256 == nil || ValidDigest(*s.ReceiptSHA256))
+	if !s.Binding.Valid() || s.CheckID != nil && !ValidID(*s.CheckID) {
+		return false
+	}
+	switch {
+	case s.Receipt != nil:
+		return s.CatalogueReceipt == nil && s.Receipt.Valid() && s.Receipt.Binding == s.Binding && s.digested()
+	case s.CatalogueReceipt != nil:
+		return s.CatalogueReceipt.Valid() && s.CatalogueReceipt.Binding == s.Binding && s.digested()
+	}
+	return s.ReceiptSHA256 == nil
+}
+
+func (s VerificationState) digested() bool {
+	return s.ReceiptSHA256 != nil && ValidDigest(*s.ReceiptSHA256)
 }

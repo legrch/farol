@@ -16,7 +16,7 @@
   "api/proto/computer/v1/browse.proto": "5cd5e0d85574ab450fcdf3b1dde32d034476ee1810770a9aa9cac39e50e2a663",
   "api/proto/computer/v1/check.proto": "eaa3929ea21eb2f67c756fdbcbcdd0fe487fff13adc5874770974f66091c7541",
   "api/proto/computer/v1/connection.proto": "8077dbde0a60fb6c6b2ef213352a04a2ee9b8e68d26e34ad412c1ad35652f738",
-  "api/proto/computer/v1/connector.proto": "66b924e95dc85a10c7bd5d1554cd7bfa13b26239a3c3e43d81a1a127e21d4f5b",
+  "api/proto/computer/v1/connector.proto": "61b52fc9283279e3442c24e26d7f45af73dbc132da4e69a2fadfd0c5b76f73b2",
   "api/proto/computer/v1/custody.proto": "e055ab730b7703455ffbd4ce0108757056f1839000fbb319853896e00c84e838",
   "api/proto/computer/v1/evidence.proto": "c10e8290ddbef51ea5e0bad52a9a8a1318eb40399012d42ab91e20a088c8ca3e",
   "api/proto/computer/v1/folder.proto": "29f3468793dba6e6df7063b967b1c5441faf98af8ff0d5588157084d994abcac",

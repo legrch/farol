@@ -12,9 +12,9 @@ import (
 
 // disclose builds the slot's verification state from its owner's current proof
 // and passes it through the lease's final disclosure, which refuses a state
-// that is not within its limits. The state carries no check ID: only an exact
-// matching query for an armed current attempt may echo one, and an earlier one
-// is never exposed.
+// that is not within its limits. The state carries no check ID: ObserveStatus
+// alone decides whether the query for an armed current attempt is answered with
+// one, and an earlier one is never exposed.
 func (s *Service[A]) disclose(ctx context.Context, slot *Slot[A], lease capability.VerificationLease) (connector.VerificationState, error) {
 	owner := s.verificationOwner(slot)
 	if owner == nil {

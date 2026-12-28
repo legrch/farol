@@ -3,6 +3,7 @@ package connector
 import (
 	"errors"
 
+	publicationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/pkg/envelope"
@@ -22,6 +23,12 @@ func refusal(err error) (*envelope.Outcome, error) {
 // reads instead of making it a lost result. A proof that was attempted and not
 // recorded stays unknown, for it cannot be tried again.
 func verificationRefusal(err error) (*envelope.Outcome, error) {
+	// Checked first: a classified cause must not make this call's own renewal known.
+	// A root that was unknown before refused the call before it wrote anything.
+	var uncertain *publicationsvc.Uncertain
+	if errors.As(err, &uncertain) && uncertain.Claimed {
+		return nil, err
+	}
 	var workspace *workspacect.Failure
 	if errors.As(err, &workspace) {
 		return &envelope.Outcome{Status: "refused", Code: workspace.Code}, nil
