@@ -24,12 +24,12 @@ import (
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	browsesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
+	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
-	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
@@ -59,7 +59,7 @@ type ComputerIngress struct {
 	typed               connectordesktop.Typed // the calls of the typed contract
 	// The late parts: trusted composition assigns them after the connector is
 	// built, and the connector reads them when it calls.
-	mutations *settingsdesktop.Owner
+	mutations *SettingsMutationIngress
 	processes computercapability.ShellSelection
 }
 
@@ -104,12 +104,22 @@ func (s *ComputerIngress) freezeForRetirement(ctx context.Context) error {
 	return err
 }
 
-func (s *ComputerIngress) lateMutations() *settingsdesktop.Owner { return s.mutations }
+// lateWriter, lateScratch and lateJoined ask the mutation owner the root has when
+// they are called.
+func (s *ComputerIngress) lateWriter() connectordesktop.Writer {
+	return s.mutations.owned().Writer(mutationsvc.RootOf(s.root))
+}
+
+func (s *ComputerIngress) lateScratch() selftestsvc.Scratch { return s.mutations.owned().Scratch() }
+
+func (s *ComputerIngress) lateJoined() bool {
+	return s.mutations.owned().Joined(mutationsvc.RootOf(s.root))
+}
 
 func (s *ComputerIngress) lateShell() computercapability.ShellSelection { return s.processes }
 
 func (s *ComputerIngress) selfTestOver(connector *connectordesktop.Connector) func(*connectordesktop.Slot) selftestsvc.Connector {
-	return container.ConnectorSelfTest(s.shared(), s.root, connector, s.lateMutations, s.lateShell)
+	return container.ConnectorSelfTest(s.shared(), s.root, connector, s.lateScratch, s.lateJoined, s.lateShell)
 }
 
 func (s *ComputerIngress) selfTest(connector *connectordesktop.Connector) func(context.Context) (*selftestsvc.Slot, error) {
@@ -128,12 +138,18 @@ func (s *ComputerIngress) Methods() map[string]envelope.Method {
 	return methods
 }
 
-// settingsMutations is the mutation owner of computer; no computer has no root.
-func settingsMutations(computer *ComputerIngress, writes computercapability.MutationOwners) (*settingsdesktop.Owner, error) {
-	if computer == nil {
-		computer = &ComputerIngress{}
+// settingsMutations is the view of the mutation owner of computer; no computer
+// has no root.
+func settingsMutations(computer *ComputerIngress, writes computercapability.MutationOwners) (*SettingsMutationIngress, error) {
+	root := computer
+	if root == nil {
+		root = &ComputerIngress{}
 	}
-	return container.SettingsMutations(computer.shared(), computer.root, computer.operations, writes)
+	owner, err := container.SettingsMutations(root.shared(), root.root, root.operations, writes)
+	if err != nil {
+		return nil, err
+	}
+	return &SettingsMutationIngress{writeOwner: owner, Records: owner.Records, computer: computer, held: &owner.Root, dependencies: &owner.Writes, selftest: owner.SelfTest}, nil
 }
 
 func (s *ComputerIngress) settingsAuthority(ctx context.Context, requested wire.ComputerAuthorityPublication) (computercapability.CurrentOwnerApproval, error) {

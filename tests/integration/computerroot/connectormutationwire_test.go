@@ -453,7 +453,7 @@ func TestConnectorMutationWireRefusesUnusableSlotWithStoreUnavailable(t *testing
 		// TestConfirmMutationSlotConfirmsOnlyTheExactLiveSlot ("other slot
 		// with equal state") pins its refusal.
 		{"foreign mutation owner", func(_ *testing.T, s *computerConnector, _ wire.ComputerConnectorOpen, _ *arranged) {
-			s.root.mutations.Root = &ComputerIngress{}
+			s.root.mutations.held.ID = mutationsvc.RootOf(&ComputerIngress{})
 		}},
 		{"no mutation owner", func(_ *testing.T, s *computerConnector, _ wire.ComputerConnectorOpen, _ *arranged) {
 			s.root.mutations = nil

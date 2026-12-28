@@ -53,7 +53,7 @@ type computerConnector struct {
 }
 
 func composeConnector(ctx context.Context, root *ComputerIngress, journal computerrepo.ConnectorJournal, clock port.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error), originalStop computerrepo.OriginalStopValidator, restriction computerrepo.StopRestriction) (*computerConnector, error) {
-	connector, err := container.ComputerConnector(ctx, root.shared(), root.root, root.typed, root.lateMutations, root.lateShell,
+	connector, err := container.ComputerConnector(ctx, root.shared(), root.root, root.typed, root.lateWriter, root.lateShell,
 		func() *delegation.HostRead { return nil }, func() *handoffsvc.Run { return nil }, BuildID, journal, clock, start, originalStop, restriction)
 	if err != nil {
 		return nil, err
@@ -150,7 +150,7 @@ func (s *computerConnector) Methods() map[string]envelope.Method {
 
 // mutations is the root's mutation owner as the connector reads it now.
 func (s *computerConnector) mutations() *SettingsMutationIngress {
-	return viewMutations(s.root.mutations)
+	return s.root.mutations
 }
 
 // connectorEndpoint is the listener a connector serves, as these tests hold it.

@@ -20,13 +20,13 @@ import (
 	custodysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
 	hostservice "github.com/legrch/farol/apps/engine/modules/computer/app/services/host"
 	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
+	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	resumesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/resume"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	startsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
-	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
@@ -89,15 +89,15 @@ func TypedCalls() (connectordesktop.Typed, error) {
 // connector is the one connector of this root. The late parts are read from the
 // root when called.
 func (s *ComputerIngress) connector(ctx context.Context, buildID string, journal computerrepo.ConnectorJournal, clock computerport.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error), originalStop computerrepo.OriginalStopValidator, restriction computerrepo.StopRestriction) (*connectordesktop.Connector, error) {
-	return ComputerConnector(ctx, s.held, s.root, s.typed, func() *settingsdesktop.Owner { return s.mutations }, func() computercapability.ShellSelection { return s.processes },
+	return ComputerConnector(ctx, s.held, s.root, s.typed, func() connectordesktop.Writer { return s.mutations.Writer(mutationsvc.RootOf(s.root)) }, func() computercapability.ShellSelection { return s.processes },
 		func() *delegation.HostRead { return s.codexRead }, func() *handoffsvc.Run { return s.handoff }, buildID, journal, clock, start, originalStop, restriction)
 }
 
 // ComputerConnector composes the one connector of a root. Its admission is
-// constructed here, once per backend lifetime. mutations, shell, codex and handoff
+// constructed here, once per backend lifetime. writer, shell, codex and handoff
 // answer with what the root has when the connector is called.
 func ComputerConnector(ctx context.Context, held rootinfra.Root, root *publication.Service, typed connectordesktop.Typed,
-	mutations func() *settingsdesktop.Owner, shell func() computercapability.ShellSelection, codex func() *delegation.HostRead, handoff func() *handoffsvc.Run,
+	writer func() connectordesktop.Writer, shell func() computercapability.ShellSelection, codex func() *delegation.HostRead, handoff func() *handoffsvc.Run,
 	buildID string, journal computerrepo.ConnectorJournal, clock computerport.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error),
 	originalStop computerrepo.OriginalStopValidator, restriction computerrepo.StopRestriction) (connector *connectordesktop.Connector, err error) {
 	if err := connectordesktop.Owned(root != nil); err != nil {
@@ -112,7 +112,7 @@ func ComputerConnector(ctx context.Context, held rootinfra.Root, root *publicati
 			return status.Generation, status.ApprovalPresent, err
 		},
 		Authority: settingsAuthority(held, root),
-		Writer:    func() connectordesktop.Writer { return connectordesktop.WriterOf(mutations().Writer(root)) },
+		Writer:    writer,
 		Shell:     shell,
 		Reads: func(slot *connectordesktop.Slot) (map[string]envelope.Method, *connectordomain.CodexRead, error) {
 			return codexMethods(connector.Lifetime, root, codex(), handoff(), slot)

@@ -17,6 +17,7 @@ import (
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/delivery"
+	editsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/edit"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	operationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/operation"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
@@ -24,10 +25,10 @@ import (
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
-	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	stageinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/stage"
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peer/publication"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -41,38 +42,38 @@ type settingsMutationOperation = operationsvc.Fields[*mutationsvc.Attempt, *proc
 // taskSelection is the Task selection a publication record carries.
 type taskSelection = publicationpeer.Selection
 
+// writeOwner is the mutation owner a runtime composes, as its neighbours ask it.
+type writeOwner interface {
+	Edits() *editsvc.Edits
+	Scratch() selftestsvc.Scratch
+	Writer(mutationsvc.RootID) connectordesktop.Writer
+	Joined(mutationsvc.RootID) bool
+	Delivery(delivery.Store) (*delivery.Delivery, error)
+	Retire() error
+	StopSelfTest() error
+	JoinSelfTest() error
+	JoinCollectors() error
+}
+
 // SettingsMutationIngress is these composition tests' view of one mutation
-// owner beside its root. dependencies and selftest are the owner's own.
+// owner beside its root. Records, held, dependencies and selftest are the
+// owner's own.
 type SettingsMutationIngress struct {
-	*settingsdesktop.Owner
+	writeOwner
+	*operationsvc.Records[*mutationsvc.Attempt, *processsvc.Attempt, *selftestsvc.Attempt]
 	computer     *ComputerIngress
+	held         *mutationsvc.Root
 	dependencies *computercapability.MutationOwners
 	selftest     *selftestsvc.Service
 }
 
-// viewMutations is the view of owner, nil for none.
-func viewMutations(owner *settingsdesktop.Owner) *SettingsMutationIngress {
-	if owner == nil {
-		return nil
-	}
-	return &SettingsMutationIngress{Owner: owner, dependencies: &owner.Writes, selftest: owner.SelfTest}
-}
-
-func settingsMutationIngress(computer *ComputerIngress, d computercapability.MutationOwners) (*SettingsMutationIngress, error) {
-	owner, err := settingsMutations(computer, d)
-	view := viewMutations(owner)
-	if view != nil {
-		view.computer = computer
-	}
-	return view, err
-}
-
-// owned is the owner under the view, nil for no view.
-func (s *SettingsMutationIngress) owned() *settingsdesktop.Owner {
+// owned is the owner under the view, the nil one for no view.
+func (s *SettingsMutationIngress) owned() writeOwner {
 	if s == nil {
-		return nil
+		absent, _ := container.SettingsMutations(rootinfra.Root{}, nil, nil, computercapability.MutationOwners{})
+		return absent
 	}
-	return s.Owner
+	return s.writeOwner
 }
 
 // edit makes one edit through the owner itself, in the values of a delivery.
@@ -114,7 +115,7 @@ func settingsEditFixture(t *testing.T) (*SettingsMutationIngress, *settingsStore
 	store.approval.Workspaces[0].Access = authority.WriteAccess
 	root.known().Approval = store.approval.Clone()
 	deps, journal, native := chatMutationDependencies()
-	joined, err := settingsMutationIngress(root, deps)
+	joined, err := settingsMutations(root, deps)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,7 +150,7 @@ func TestSettingsMutationExactOwnerOneAttemptAndReadOnlyRejoin(t *testing.T) {
 	for _, same := range []bool{true, false} {
 		reader := s
 		if !same {
-			reader, err = settingsMutationIngress(s.computer, *s.dependencies)
+			reader, err = settingsMutations(s.computer, *s.dependencies)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -493,8 +494,9 @@ func withLedger(s *SettingsMutationIngress, records map[string]*settingsMutation
 	if err != nil {
 		panic(err)
 	}
-	owner.OwnerDependencies = settingsdesktop.OwnerDependencies{Claim: root.claim, Claims: root.operations, Fallback: accessrepo.Clock{}}
-	*s = *viewMutations(owner)
+	*owner.held = mutationsvc.Root{Fallback: accessrepo.Clock{}}
+	owner.computer = nil
+	*s = *owner
 	for id, record := range records {
 		s.fixture().Put(id, record)
 	}
@@ -785,11 +787,11 @@ func TestSettingsMutationCompositionRefusesAnIncompleteOwner(t *testing.T) {
 	} {
 		root, deps := identified(), complete
 		edit(&root, &deps)
-		if out, err := settingsMutationIngress(root, deps); out != nil || !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
+		if out, err := settingsMutations(root, deps); out != nil || !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
 			t.Error(name, out, err)
 		}
 	}
-	if out, err := settingsMutationIngress(identified(), complete); out == nil || err != nil {
+	if out, err := settingsMutations(identified(), complete); out == nil || err != nil {
 		t.Fatal(out, err)
 	}
 	var absent *SettingsMutationIngress

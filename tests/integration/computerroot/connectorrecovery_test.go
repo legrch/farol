@@ -999,7 +999,7 @@ func TestConnectorRecoveryReleasesTheOriginalLedger(t *testing.T) {
 	}
 	original := s.mutations()
 	deps, _, _ := chatMutationDependencies()
-	replacement, err := settingsMutationIngress(s.root, deps)
+	replacement, err := settingsMutations(s.root, deps)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1007,7 +1007,7 @@ func TestConnectorRecoveryReleasesTheOriginalLedger(t *testing.T) {
 	reserved := false
 	s.Dial = func(ctx context.Context, binding wire.ComputerConnectorBinding, methods map[string]envelope.Method) (connectorEndpoint, error) {
 		reserved = ledgerRecoveryReserved(original)
-		s.root.mutations = replacement.Owner
+		s.root.mutations = replacement
 		return start(ctx, binding, methods)
 	}
 	out, err := s.Open(context.Background(), "recovery-swapped", in)
