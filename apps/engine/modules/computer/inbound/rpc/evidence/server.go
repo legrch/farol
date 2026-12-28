@@ -22,17 +22,13 @@ type Publisher interface {
 	Publish(context.Context, service.PublishCommand) (*service.PublishResult, error)
 }
 
-// Where is the server over the publisher of a launch that composed one. Any other
-// launch has a nil server, under which boot publishes nothing.
-func Where(composed bool, publisher func() Publisher) *Server {
+// Where is the server of a launch that composed one. Any other launch has a nil
+// server, under which boot publishes nothing.
+func Where(composed bool, server func() *Server) *Server {
 	if !composed {
 		return nil
 	}
-	held := publisher()
-	if held == nil {
-		return nil
-	}
-	return New(held)
+	return server()
 }
 
 // Server holds the one publisher of reports.

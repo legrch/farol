@@ -121,9 +121,9 @@ func ComputerServer() *dispatch.Service {
 // supportOver is the support report over the connector's log and the settings
 // owner, built when the methods are listed: the settings owner is composed
 // after the connector.
-func (o *owners) supportOver(log *auditsvc.Service) func() evidencerpc.Publisher {
-	return func() evidencerpc.Publisher {
-		return evidencesvc.New(evidencesvc.Dependencies{Log: evidencerpc.Log{Service: log},
-			Settings: evidencerpc.Settings{Owner: o.settings}, Files: evidencerepo.File{}, Timers: systemclock.System{}})
+func (o *owners) supportOver(log *auditsvc.Service) func() *evidencerpc.Server {
+	return func() *evidencerpc.Server {
+		return evidencerpc.New(evidencesvc.New(evidencesvc.Dependencies{Log: evidencerpc.Log{Service: log},
+			Settings: evidencerpc.Settings{Owner: o.settings}, Files: evidencerepo.File{}, Timers: systemclock.System{}}))
 	}
 }

@@ -1181,11 +1181,51 @@ function localImports({ dependencies }, describe) {
   );
 }
 
+const typeWords = new Set(["chan", "func", "interface", "map", "struct"]);
+
+// The types of one parameter or result list, without the names in it: a list
+// names all of its values or none, and `a, b T` spells one type for both.
+function listed(tokens, start, end) {
+  const items = [];
+  let depth = 0;
+  let from = start;
+  for (let k = start; k <= end; k++) {
+    if (k === end || (!depth && tokens[k].value === ",")) {
+      if (k > from) items.push([from, k]);
+      from = k + 1;
+    } else if (tokens[k].kind === "punctuation") {
+      if (openers.has(tokens[k].value)) depth++;
+      else if (closers.has(tokens[k].value)) depth--;
+    }
+  }
+  const names = ([at, to]) => {
+    const next = tokens[at + 1]?.value;
+    return (
+      to - at > 1 &&
+      tokens[at].kind === "identifier" &&
+      !typeWords.has(tokens[at].value) &&
+      (next !== "." || tokens[at + 2].value === ".") &&
+      (next !== "[" || closing(tokens, at + 1) !== to - 1)
+    );
+  };
+  if (!items.some(names)) return items;
+  return items.filter(names).map(([at, to]) => [at + 1, to]);
+}
+
+// The types a signature answers, in parentheses or bare.
+function answered(tokens, start, end) {
+  if (tokens[start]?.value === "(" && closing(tokens, start) === end - 1)
+    return listed(tokens, start + 1, end - 1);
+  return end > start ? [[start, end]] : [];
+}
+
 // Publishing: walk what a caller can reach from the declarations of one package
 // that `start` names, following its own unexported types. An unexported
 // interface a parameter takes is the private interface the ADR asks for. Every
-// qualified name of an import that `forbidden` refuses goes to `report`.
-function publishedTypes(files, start, forbidden, report) {
+// qualified name of an import that `forbidden` refuses goes to `report`. With
+// `answers` a method gives only its results, and one of an exported type is a
+// start of its own.
+function publishedTypes(files, start, forbidden, report, answers = false) {
   const types = new Map();
   const methods = new Map();
   const functions = [];
@@ -1214,8 +1254,13 @@ function publishedTypes(files, start, forbidden, report) {
       while (k < open && file.tokens[k].value !== "[") k++;
       walk(file, k, open, false);
     }
-    walk(file, ...fn.params, false);
-    walk(file, ...fn.results, true);
+    for (const type of listed(file.tokens, ...fn.params))
+      walk(file, ...type, false);
+    resultsOf({ file, fn });
+  }
+  function resultsOf({ file, fn }) {
+    for (const type of answered(file.tokens, ...fn.results))
+      walk(file, ...type, true);
   }
   function follow(name, handedOut) {
     const key = `${name} ${handedOut}`;
@@ -1229,8 +1274,9 @@ function publishedTypes(files, start, forbidden, report) {
       return;
     followed.add(key);
     walk(type.file, type.from, type.end, handedOut);
+    if (answers && exported(name)) return;
     for (const method of methods.get(name) ?? [])
-      if (exported(method.fn.name)) signatureOf(method);
+      if (exported(method.fn.name)) (answers ? resultsOf : signatureOf)(method);
   }
   function walk(file, start, end, handedOut) {
     const { tokens, imported } = file;
@@ -1245,6 +1291,15 @@ function publishedTypes(files, start, forbidden, report) {
         for (const spec of statements(tokens, k + 2, close))
           (value === "struct" ? field : member)(file, ...spec, handedOut);
         k = close;
+      } else if (value === "func" && tokens[k + 1]?.value === "(") {
+        const close = closing(tokens, k + 1);
+        for (const type of listed(tokens, k + 2, close))
+          walk(file, ...type, handedOut);
+        k = close;
+        if (tokens[k + 1]?.value !== "(") continue;
+        k = closing(tokens, k + 1);
+        for (const type of listed(tokens, close + 2, k))
+          walk(file, ...type, handedOut);
       } else if (tokens[k + 1]?.value === "." && imported.has(value)) {
         const target = imported.get(value);
         if (forbidden(target)) report(file.name, target, tokens[k + 2].value);
@@ -1254,17 +1309,19 @@ function publishedTypes(files, start, forbidden, report) {
     }
   }
   // An embedded field promotes what it holds whatever its own name is.
-  function field(file, start, end, handedOut) {
-    const { tokens } = file;
-    if (tokens[end - 1].kind === "string") end--;
-    if (
+  function embeds(tokens, start, end) {
+    return (
       tokens[start].value === "*" ||
       end - start === 1 ||
       tokens[start + 1].value === "." ||
       (tokens[start + 1].value === "[" &&
         closing(tokens, start + 1) === end - 1)
-    )
-      return walk(file, start, end, handedOut);
+    );
+  }
+  function field(file, start, end, handedOut) {
+    const { tokens } = file;
+    if (tokens[end - 1].kind === "string") end--;
+    if (embeds(tokens, start, end)) return walk(file, start, end, handedOut);
     let k = start;
     let shown = exported(tokens[k].value);
     while (tokens[k + 1]?.value === ",") {
@@ -1278,8 +1335,10 @@ function publishedTypes(files, start, forbidden, report) {
     if (tokens[start + 1]?.value !== "(") walk(file, start, end, handedOut);
     else if (exported(tokens[start].value)) {
       const close = closing(tokens, start + 1);
-      walk(file, start + 2, close, false);
-      walk(file, close + 1, end, true);
+      for (const type of listed(tokens, start + 2, close))
+        walk(file, ...type, false);
+      for (const type of answered(tokens, close + 1, end))
+        walk(file, ...type, true);
     }
   }
   // Without a declared type the initializer decides it. A value that starts
@@ -1306,7 +1365,52 @@ function publishedTypes(files, start, forbidden, report) {
       else if (closers.has(value)) depth = Math.max(0, depth - 1);
     }
   }
-  start({ types, functions, follow, signatureOf, walk, initializers });
+  // Every start of what an adapter answers, each walked afresh: its exported
+  // functions and values, the exported methods of its exported types, and what
+  // such a type embeds or renames, whose methods it has as its own.
+  function answersOf(root) {
+    const at = (name, run) => {
+      followed.clear();
+      root(name);
+      run();
+    };
+    for (const entry of functions) at(entry.fn.name, () => resultsOf(entry));
+    shownValues(files, (name, file, type, [start, end]) =>
+      at(name, () => {
+        const { tokens } = file;
+        if (type) return walk(file, ...type, true);
+        if (tokens[start].value !== "func")
+          return initializers(file, start, end);
+        const open = closing(tokens, start + 1) + 1;
+        const { body, next } = signature(tokens, open);
+        for (const range of answered(tokens, open, body === -1 ? next : body))
+          walk(file, ...range, true);
+      }),
+    );
+    for (const [name, { file, from, end }] of types) {
+      if (!exported(name)) continue;
+      const { tokens } = file;
+      for (const method of methods.get(name) ?? [])
+        if (exported(method.fn.name))
+          at(`${name}.${method.fn.name}`, () => resultsOf(method));
+      if (tokens[from - 1].value === "=")
+        at(name, () => walk(file, from, end, true));
+      else if (tokens[from].value === "struct")
+        for (let [k, to] of statements(tokens, from + 2, end - 1)) {
+          if (tokens[to - 1].kind === "string") to--;
+          if (embeds(tokens, k, to)) at(name, () => walk(file, k, to, true));
+        }
+    }
+  }
+  start({
+    types,
+    functions,
+    follow,
+    signatureOf,
+    walk,
+    initializers,
+    answersOf,
+  });
 }
 
 // Everything a contract package exports.
@@ -1316,21 +1420,28 @@ function contractRoots(
 ) {
   for (const name of types.keys()) if (exported(name)) follow(name, true);
   for (const root of functions) signatureOf(root);
+  shownValues(files, (_name, file, type, values) => {
+    if (type) walk(file, ...type, true);
+    else initializers(file, ...values);
+  });
+}
+
+// Each exported variable and constant: its declared type, or else what sets it.
+function shownValues(files, use) {
   for (const file of files)
     for (const keyword of ["var", "const"])
       for (const [start, end] of specs(file.tokens, keyword)) {
         const { tokens } = file;
         let k = start;
-        let shown = exported(tokens[k].value);
+        let shown = exported(tokens[k].value) && tokens[k].value;
         while (tokens[k + 1]?.value === ",") {
           k += 2;
-          shown ||= exported(tokens[k].value);
+          shown ||= exported(tokens[k].value) && tokens[k].value;
         }
         let to = k + 1;
         while (to < end && tokens[to].value !== "=") to++;
-        if (!shown) continue;
-        if (to > k + 1) walk(file, k + 1, to, true);
-        else initializers(file, to + 1, end);
+        if (shown)
+          use(shown, file, to > k + 1 ? [k + 1, to] : null, [to + 1, end]);
       }
 }
 
@@ -1420,9 +1531,10 @@ function portValueReports(sources, report) {
     }
 }
 
-// ADR-0007: what a function of an adapter answers is the adapter's own or the
-// generated contract's, at any depth of its own package. What a constructor is
-// given is composition's, so only the results are read.
+// ADR-0007: what a function or a method of an adapter answers is the adapter's
+// own or the generated contract's, at any depth of its own package. What a
+// constructor is given is composition's, so only the results are read. A row
+// names the function, so an old one admits no second.
 function inboundValueReports(sources, report) {
   const packages = new Map();
   for (const source of sources) {
@@ -1436,22 +1548,22 @@ function inboundValueReports(sources, report) {
   }
   for (const files of packages.values()) {
     const seen = new Set();
+    let root;
     publishedTypes(
       files,
-      ({ functions, walk }) => {
-        for (const { file, fn } of functions) walk(file, ...fn.results, true);
-      },
+      ({ answersOf }) => answersOf((name) => (root = name)),
       (target) => target.own,
       (file, { directory }, type) => {
-        const value = `${path.posix.basename(directory)}.${type}`;
-        if (seen.has(`${file} ${directory} ${type}`)) return;
-        seen.add(`${file} ${directory} ${type}`);
+        const key = `${file} ${root} ${directory} ${type}`;
+        if (seen.has(key)) return;
+        seen.add(key);
         report(
           "GO_INBOUND_VALUE",
           file,
-          `answers ${value}: an adapter gives out only its own responses`,
+          `${root} answers ${path.posix.basename(directory)}.${type}: an adapter gives out only its own responses`,
         );
       },
+      true,
     );
   }
 }
