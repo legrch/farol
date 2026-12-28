@@ -11,6 +11,7 @@ const goFolders = [
   "pkg/server",
   "pkg/socket",
   "apps/engine/modules/computer/desktop/connector",
+  "apps/engine/modules/computer/rpc/connector",
   ...["workspace", "mutation", "process"].map(
     (name) => `apps/engine/modules/computer/contracts/${name}`,
   ),

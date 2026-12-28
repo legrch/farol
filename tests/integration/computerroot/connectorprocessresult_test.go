@@ -249,7 +249,7 @@ func TestConnectorProcessReadWaitsForOriginalPublication(t *testing.T) {
 				access.clock.now = selected.Deadline().Add(-20 * time.Millisecond)
 			}
 			record, snapshot := processSnapshot(s, start.OperationID)
-			guard := processsvc.Guard(s.ProcessConnector(), selected, start.OperationID, record.Process)
+			guard := processsvc.Guard(s.Commands().Connector(), selected, start.OperationID, record.Process)
 			contract, _ := processct.New(snapshot.Service)
 			observer, err := contract.ConnectorObserver(guard, child)
 			if err != nil {

@@ -333,7 +333,8 @@ func (r *nativeRuntime) freezeForRetirement(ctx context.Context) (repo.CleanReti
 	if _, err := r.settingsDelivery.FreezeForRetirement(ctx, delivery.FreezeForRetirementCommand{}); err != nil {
 		return nil, err
 	}
-	if err := r.connector.DrainProcesses(ctx); err != nil {
+	commands := r.connector.Commands()
+	if err := commands.DrainProcesses(ctx); err != nil {
 		return nil, err
 	}
 	if err := r.mutations.Retire(); err != nil {

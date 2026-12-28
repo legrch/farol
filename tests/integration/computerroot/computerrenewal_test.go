@@ -17,6 +17,7 @@ import (
 	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -222,7 +223,7 @@ func TestComputerRenewalNewRequestsAcrossTwelveTwentyFourSeventyTwoHours(t *test
 		}
 		// The current slot still carries the binding and execution of the
 		// independently kept wire Open result.
-		if slot := connectorSlotHandle(t, s); connectordesktop.BindingToWire(slot.Binding()) != out.Endpoint.Binding || connectordesktop.ExecutionToWire(slot.Execution()) != out.Execution ||
+		if slot := connectorSlotHandle(t, s); connectorinfra.BindingToWire(slot.Binding()) != out.Endpoint.Binding || connectorinfra.ExecutionToWire(slot.Execution()) != out.Execution ||
 			s.root.receipt() != receipt || !reflect.DeepEqual(s.root.known().Approval, original) {
 			t.Fatal("renewal replaced host, participant or original publication")
 		}

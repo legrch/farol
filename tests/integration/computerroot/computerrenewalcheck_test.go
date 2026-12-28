@@ -12,9 +12,9 @@ import (
 	"time"
 
 	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
-	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	check "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 )
 
@@ -86,7 +86,7 @@ func TestACheckClaimedPastTheApprovalRenewsOnlyStandingAccess(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() { _ = attempts.Close() })
-			owner := connectorsvc.NewConnectionCheckOwner(attempts, s, connectordesktop.Digest{},
+			owner := connectorsvc.NewConnectionCheckOwner(attempts, s, connectorinfra.Digest{},
 				connectorsvc.ConnectionCheckScope{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"})
 			ready := newCheckReadyFixture(t, challenge)
 			owner.Judges(connectorsvc.CheckReadiness{Records: ready, Process: ready, Claims: ready, BuildID: "build"})

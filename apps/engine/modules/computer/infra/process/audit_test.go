@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
-	"github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
+	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 )
 
 func TestScalarFilterMasksSyntheticCredentialsAndRetainsDiagnostics(t *testing.T) {
@@ -87,7 +87,7 @@ func TestProductionAuditFilterSyntheticCorpus(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			data := []byte(test.value)
-			result := processsvc.ProjectAudit(processsvc.AuditInput{Stdout: data, OutputDrained: true, StdoutNext: uint64(len(data)), StdoutBytes: uint64(len(data))}, filter, connector.AuditCodec{}).Stdout
+			result := processsvc.ProjectAudit(processsvc.AuditInput{Stdout: data, OutputDrained: true, StdoutNext: uint64(len(data)), StdoutBytes: uint64(len(data))}, filter, connectorinfra.AuditCodec{}).Stdout
 			if result.State != test.state || result.Text != test.want {
 				t.Fatalf("unexpected projection: %#v", result)
 			}

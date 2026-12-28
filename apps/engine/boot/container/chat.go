@@ -50,6 +50,7 @@ import (
 	intentpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peer/intent"
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
+	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/workspace"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/registry"
 	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -230,7 +231,7 @@ func readOnlyTask(state func(func(string) error) error, prepared *chattask.Servi
 	err = state(func(string) error {
 		owned, err = chatread.New(chatread.Dependencies{
 			Gate: gate.New(), Tasks: readTasks{prepared}, Models: selection.Resolver{Digests: intent.SHA256{}}, Sender: turnSender{chat.Sender},
-			Intents: readintents.New(intentct.New(computer.intents), computer.route.Read, envelope.NewID),
+			Intents: readintents.New(intentct.New(computer.intents), workspacerpc.ReadOver(computer.route.Selected), envelope.NewID),
 			Clock:   systemclock.System{}, NewID: envelope.NewID,
 		})
 		return err

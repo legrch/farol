@@ -323,3 +323,11 @@ func (s *Service) ConnectorObserver(_ context.Context, q ConnectorObserverQuery)
 	}
 	return &ConnectorObserverResult{Observer: observer}, nil
 }
+
+// ObserveOver observes the physical workspace of one original seal through the
+// native observer open builds over that workspace's identity.
+func ObserveOver[W ObservationWorkspace](open func(ObservedWorkspace) (W, error)) func(Seal) (ObservationWorkspace, error) {
+	return func(seal Seal) (ObservationWorkspace, error) {
+		return open(ObservedWorkspace{WorkspaceID: seal.WorkspaceID, Root: seal.Root, RootIdentity: seal.RootIdentity})
+	}
+}

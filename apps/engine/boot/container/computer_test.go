@@ -23,6 +23,7 @@ import (
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
+	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/workspace"
 	deliverysvc "github.com/legrch/farol/apps/engine/modules/release/app/services/delivery"
 	updatesvc "github.com/legrch/farol/apps/engine/modules/release/app/services/update"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
@@ -35,28 +36,28 @@ import (
 // ComputerForChat takes the actual admitted handle's published facade and the
 // already qualified native state owner. The immutable seal comes from its
 // original admission, never decoded startup metadata or request correlation.
-func ComputerForChat(store *accessrepo.Store, current *chatct.Current, seal executionsvc.Ceiling, native *filesystem.Workspace) (*connectordesktop.Route, error) {
+func ComputerForChat(store *accessrepo.Store, current *chatct.Current, seal executionsvc.Ceiling, native *filesystem.Workspace) (*executionsvc.Route, error) {
 	if err := connectordesktop.Owned(store != nil, current != nil, native != nil); err != nil {
 		return nil, err
 	}
 	peer, err := admissionpeer.NewChat(current)
 	if err != nil {
-		return nil, connectordesktop.RouteFailure(err)
+		return nil, workspacerpc.RouteFailure(err)
 	}
-	return connectordesktop.NewRoute(store, peer, seal, native, accessrepo.Clock{})
+	return executionsvc.NewRoute(store, peer, seal, native, accessrepo.Clock{})
 }
 
 // ComputerForTask selects the exact delegated task facade once, independently
 // of every desktop request. Boot keeps this route for that owner's lifetime.
-func ComputerForTask(store *accessrepo.Store, current *taskct.Contract, seal executionsvc.Ceiling, native *filesystem.Workspace) (*connectordesktop.Route, error) {
+func ComputerForTask(store *accessrepo.Store, current *taskct.Contract, seal executionsvc.Ceiling, native *filesystem.Workspace) (*executionsvc.Route, error) {
 	if err := connectordesktop.Owned(store != nil, current != nil, native != nil); err != nil {
 		return nil, err
 	}
 	peer, err := admissionpeer.NewTask(current)
 	if err != nil {
-		return nil, connectordesktop.RouteFailure(err)
+		return nil, workspacerpc.RouteFailure(err)
 	}
-	return connectordesktop.NewRoute(store, peer, seal, native, accessrepo.Clock{})
+	return executionsvc.NewRoute(store, peer, seal, native, accessrepo.Clock{})
 }
 
 // Aggregate port doubles only: real Computer policy/leases and transport run,
@@ -96,7 +97,7 @@ func (w *computerWorkspaceFixture) Inspect(ctx context.Context, r computerstore.
 }
 
 // typedCalls are the calls a composed root opens on the typed contract.
-func typedCalls() connectordesktop.Typed {
+func typedCalls() workspacerpc.Typed {
 	typed, err := TypedCalls()
 	if err != nil {
 		panic(err)
@@ -161,7 +162,7 @@ func TestComputerCompositionRefusesMissingOwnersExactly(t *testing.T) {
 		}
 	}
 	routes["connector root"] = func() (bool, error) {
-		out, err := ComputerConnector(context.Background(), rootinfra.Root{}, nil, connectordesktop.Typed{}, nil, nil, nil, nil, "", nil, nil, nil, nil, nil)
+		out, err := ComputerConnector(context.Background(), rootinfra.Root{}, nil, workspacerpc.Typed{}, nil, nil, nil, nil, "", nil, nil, nil, nil, nil)
 		return out != nil, err
 	}
 	for name, compose := range routes {

@@ -35,7 +35,6 @@ import (
 	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/command/launch"
 	fencect "github.com/legrch/farol/apps/engine/modules/computer/contracts/fence"
-	connectordesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	auditrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/audit"
@@ -46,6 +45,7 @@ import (
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
 	stageinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/stage"
 	auditrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/audit"
+	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/connector"
 	memberrpc "github.com/legrch/farol/apps/engine/modules/computer/rpc/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -128,7 +128,7 @@ func (l launchOwners) members(work func() (func(), bool)) socket.Sessions {
 
 // publishedMethods is the modules' closed list of what a connector's socket may serve.
 func publishedMethods() (socket.Published, error) {
-	return socket.Publish(connectordesktop.Published(), auditrpc.Published(), delegation.Published())
+	return socket.Publish(connectorrpc.Published(), auditrpc.Published(), delegation.Published())
 }
 
 // DialConnector starts connector endpoints whose every connection is a member.
@@ -137,7 +137,7 @@ func DialConnector(members socket.Sessions) (func(context.Context, wire.Computer
 	if err != nil {
 		return nil, err
 	}
-	return connectordesktop.Listen(published, members), nil
+	return connectorrpc.Listen(published, members), nil
 }
 
 // LaunchRoot is the launch root of one state directory as a composition that
