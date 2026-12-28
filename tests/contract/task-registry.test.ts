@@ -1,5 +1,11 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import {
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -17,7 +23,7 @@ import {
 import { liveTaskRecordSchemas } from "../../apps/desktop/task/record.ts";
 import { activationObligations } from "../../apps/desktop/update/obligations.ts";
 import { ProductTaskSchema } from "../../apps/desktop/ipc/task/task.ts";
-import { fakeRegistry } from "../support/tasks.ts";
+import { fakeRegistry, TestRegistry } from "../support/tasks.ts";
 
 // The desktop's registry client against the real Go service, its file and its
 // lease, over the real frames and launch arguments. The peer is the
@@ -395,4 +401,77 @@ describe("the desktop tests' fake registry", () => {
     expect(report.unreadable).toEqual([]);
     expect(report.obligations).toEqual(["TASK_RUNNING:1"]);
   }, 60_000);
+
+  it.each([
+    ["an idle one's Agent", ["completed"]],
+    ["running turns and Agents together", ["running", "completed", "running"]],
+  ] as const)(
+    "opens %s of an earlier version as the Go service does",
+    async (name, lifecycles) => {
+      const state = join(directory, `agents-${name.length}`);
+      execFileSync("mkdir", ["-m", "700", state]);
+      const made = await launch(state);
+      try {
+        const bridge = new TaskRegistryBridge(made);
+        done(await bridge.open());
+        for (const _ of lifecycles) done(await bridge.admit());
+      } finally {
+        await made.close();
+      }
+      const file = join(state, "live-tasks", "live-tasks.json");
+      const record = JSON.parse(readFileSync(file, "utf8")) as {
+        revision: number;
+        tasks: Record<string, unknown>[];
+      };
+      const agents = [
+        {
+          phase: "completed",
+          parentDelivery: "pending",
+          resultAvailable: true,
+        },
+        {
+          phase: "running",
+          parentDelivery: "not_applicable",
+          resultAvailable: false,
+          observation: "unavailable",
+        },
+        {
+          phase: "completed",
+          parentDelivery: "acknowledged",
+          resultAvailable: true,
+        },
+      ];
+      record.tasks.forEach((task, index) => {
+        task.lifecycle = lifecycles[index];
+        task.agent = {
+          ...agents[index],
+          workspaceId: "00000000-0000-4000-8000-000000000001",
+          workspaceEnforcement: "verified",
+        };
+      });
+      writeFileSync(file, JSON.stringify(record));
+
+      const registry = new TestRegistry();
+      registry.restore({
+        revision: record.revision,
+        tasks: record.tasks.map(({ conversationUrl: _url, ...task }) =>
+          ProductTaskSchema.parse(task),
+        ),
+      });
+      const fake = fakeRegistry({ registry, closed: true });
+      done(await fake.open());
+
+      const client = await launch(state);
+      try {
+        const bridge = new TaskRegistryBridge(client);
+        done(await bridge.open());
+        expect(fake.state).toEqual(bridge.state);
+        expect(bridge.state!.revision).toBe(record.revision + 1);
+        expect(bridge.state!.tasks[0]!.agent?.phase).toBe("outcome_unknown");
+      } finally {
+        await client.close();
+      }
+    },
+    60_000,
+  );
 });

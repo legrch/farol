@@ -242,6 +242,22 @@ export function judge(
   };
 }
 
+type Agent = NonNullable<ProductTask["agent"]>;
+
+// An Agent of an earlier version that runs, or whose result nobody took.
+const owes = (agent: ProductTask["agent"]): boolean =>
+  agent?.phase === "running" ||
+  (agent?.phase === "completed" && agent.parentDelivery !== "acknowledged");
+
+// What Go leaves of one: which it was and where it ran.
+const abandoned = ({ observation: _observation, ...agent }: Agent): Agent => ({
+  ...agent,
+  phase: "outcome_unknown",
+  parentDelivery: "not_applicable",
+  workspaceEnforcement: "not_applicable",
+  resultAvailable: false,
+});
+
 // As the wire carries a task: a cleared summary is left out.
 const wired = (task: ProductTask): ProductTask => {
   const { agent, context, ...rest } = task;
@@ -438,9 +454,16 @@ export function fakeRegistry(options: FakeOptions = {}): FakeRegistry {
         const draft = copy(registry.held) as Draft;
         let reconciled = false;
         draft.tasks = draft.tasks.map((task) => {
-          if (task.lifecycle !== "running") return task;
+          const owing = owes(task.agent);
+          if (task.lifecycle !== "running" && !owing) return task;
           reconciled = true;
-          return { ...task, lifecycle: "outcome_unknown" };
+          return {
+            ...task,
+            ...(task.lifecycle === "running"
+              ? { lifecycle: "outcome_unknown" as const }
+              : {}),
+            ...(owing ? { agent: abandoned(task.agent!) } : {}),
+          };
         });
         if (reconciled) {
           draft.revision += 1;
