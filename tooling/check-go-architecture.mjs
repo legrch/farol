@@ -1819,17 +1819,49 @@ function selected(tokens, alias) {
 // new one or a variable. An adapter takes the request of its caller, and passing
 // that one on is no call of its own.
 function makesRequest(tokens, alias) {
-  return tokens.some(
-    (token, i) =>
-      token.kind === "identifier" &&
-      token.value === alias &&
-      tokens[i - 1]?.value !== "." &&
-      tokens[i + 1]?.value === "." &&
-      tokens[i + 2]?.value === "Request" &&
-      (tokens[i + 3]?.value === "{" ||
-        (tokens[i - 1]?.value === "(" && tokens[i - 2]?.value === "new") ||
-        tokens[i - 2]?.value === "var"),
-  );
+  const at = (i) => tokens[i]?.value;
+  return tokens.some((token, i) => {
+    if (
+      token.kind !== "identifier" ||
+      token.value !== alias ||
+      at(i - 1) === "." ||
+      at(i + 1) !== "." ||
+      at(i + 2) !== "Request"
+    )
+      return false;
+    if (at(i - 1) === "(" && at(i - 2) === "new") return true;
+    if (at(i + 3) === "{") return !isResult(tokens, i);
+    return isVariable(tokens, i);
+  });
+}
+
+// Whether the type at i is the result of a function whose body follows it: only
+// there does a type stand behind a closed list of parameters.
+function isResult(tokens, i) {
+  let before = i - 1;
+  while (["*", "]"].includes(tokens[before]?.value)) {
+    if (tokens[before].value === "]")
+      while (before > 0 && tokens[before].value !== "[") before--;
+    before--;
+  }
+  return tokens[before]?.value === ")";
+}
+
+// Whether the type at i is that of a declared variable, alone, beside others or in
+// a group.
+function isVariable(tokens, i) {
+  let before = i - 1;
+  if (tokens[before]?.kind !== "identifier") return false;
+  while (tokens[before - 1]?.value === ",") before -= 2;
+  if (tokens[before - 1]?.value === "var") return true;
+  // Back to the bracket that holds it: a group of variables opens behind var.
+  for (let depth = 0; before >= 0; before--) {
+    const { value } = tokens[before];
+    if ([")", "}", "]"].includes(value)) depth++;
+    else if (["(", "{", "["].includes(value) && depth-- === 0)
+      return value === "(" && tokens[before - 1]?.value === "var";
+  }
+  return false;
 }
 
 function localRule(from, to, target, source) {

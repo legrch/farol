@@ -1031,12 +1031,22 @@ describe("the executable root Go architecture boundary", () => {
       ["var all = []envelope.Request{{}}"],
       ["func f() { r := new(envelope.Request); _ = r }"],
       ["func f() { var r envelope.Request; _ = r }"],
+      ["func f() { var a, b envelope.Request; _, _ = a, b }"],
+      [
+        "func f(m envelope.Method) { var (\n n int\n r envelope.Request\n)\n r.Body = nil; m.Handle(nil, r) }",
+      ],
+      ["func f(n int) { if (n > 0) { g(&envelope.Request{}) } }"],
       ["func f(m Method) { m.Handle(nil, Request{}) }", "."],
     ] as const)
       denied(asked(body, alias), "GO_INBOUND_CALL", file);
-    const passes =
-      "func f(m envelope.Method) envelope.Method { return envelope.Method{Handle: func(c any, r envelope.Request) error { return m.Handle(c, r) }} }";
-    expect(asked(passes).status).toBe(0);
+    for (const passes of [
+      "func f(m envelope.Method) envelope.Method { return envelope.Method{Handle: func(c any, r envelope.Request) error { return m.Handle(c, r) }} }",
+      "func f(r envelope.Request) envelope.Request { return r }",
+      "func f(r *envelope.Request) *envelope.Request { return r }",
+      "func f(r []envelope.Request) []envelope.Request { return r }",
+      "var (\n f func(r envelope.Request) error\n n int\n)",
+    ])
+      expect(asked(passes).status, passes).toBe(0);
     // A test calls the method as its peer does, and the server makes the request.
     const made = `package fixture\nimport "${prefix}pkg/envelope"\nvar r = envelope.Request{}\n`;
     for (const name of [`${from}/lookup_test.go`, "pkg/server/server.go"])
