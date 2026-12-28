@@ -28,7 +28,7 @@ func TestBrowserExchangeAccountSnapshotRoundTrip(t *testing.T) {
 	}
 	for _, present := range []bool{true, false} {
 		t.Run(map[bool]string{true: "observed", false: "unqualified"}[present], func(t *testing.T) {
-			b, _, command := exchangeFixture(t)
+			b, command := exchangeFixture(t)
 			verify := bridge.VerifySendCommand{Binding: command.Binding, Requested: command.Verification.Pinned, Required: command.Verification.Required, IntentDigest: command.IntentDigest, DeadlineMillis: command.DeadlineMillis}
 			done := beginBrowserCall(b, context.Background(), verify)
 			call := nextBrowserCall(t, b)
@@ -44,7 +44,7 @@ func TestBrowserExchangeAccountSnapshotRoundTrip(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := b.complete(wire.BrowserReply{CommandId: call.CommandId, Kind: call.Kind, Body: encoded}); err != nil {
+			if err := b.Complete(call.ID, call.Kind, encoded); err != nil {
 				t.Fatal(err)
 			}
 			result := awaitBrowserCall(t, done)
@@ -80,7 +80,7 @@ func TestBrowserExchangeAccountSnapshotRoundTrip(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := b.complete(wire.BrowserReply{CommandId: call.CommandId, Kind: call.Kind, Body: encoded}); err != nil {
+			if err := b.Complete(call.ID, call.Kind, encoded); err != nil {
 				t.Fatal(err)
 			}
 			if result := awaitBrowserCall(t, done); result.err != nil {

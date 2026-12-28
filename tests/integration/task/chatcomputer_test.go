@@ -366,12 +366,12 @@ func chatComputerWireConnect(t *testing.T, f *chatComputerFixture, computer *Com
 func chatComputerWireServe(t *testing.T, f *chatComputerFixture, computer *ComputerIngress) *taskWireTestPeer {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	browser, err := browserdesktop.New(ctx, f.ingress.Peer())
+	browser, err := container.BrowserExchange(ctx, f.ingress.Peer())
 	if err != nil {
 		cancel()
 		t.Fatal(err)
 	}
-	methods, err := envelope.Merge(computer.Methods(), browser.Methods(), chatMethods(t, f.ingress))
+	methods, err := envelope.Merge(computer.Methods(), browserdesktop.Methods(browser), chatMethods(t, f.ingress))
 	if err != nil {
 		cancel()
 		t.Fatal(err)

@@ -1,7 +1,7 @@
-// Package browser is the Chat desktop adapter of the browser capability: the
-// reciprocal exchange over the inherited host pipe, its wire mapping and the
-// methods the desktop polls and answers.
-package browser
+// Package exchange keeps the commands to the page until the desktop asks for them,
+// and brings each reply back to the call that waits for it. It knows the values of
+// the bridge and no wire: its codec spells them.
+package exchange
 
 import (
 	"context"
@@ -9,10 +9,9 @@ import (
 	"sync"
 	"time"
 
+	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
-	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/exchange"
 )
 
@@ -23,6 +22,7 @@ var (
 	errExchangeIdentity     = errors.New("browser_exchange_identity")
 	errExchangeQuiesced     = errors.New("browser_exchange_quiesced")
 	errExchangeSaturated    = errors.New("browser_exchange_saturated")
+	errReplyInvalid         = errors.New("browser_reply_invalid")
 	errReplyKindMismatch    = errors.New("browser_reply_kind_mismatch")
 	errReplyNotCurrent      = errors.New("browser_reply_not_current")
 )
@@ -43,6 +43,24 @@ type unsent struct{ error }
 func (e unsent) Unwrap() error      { return e.error }
 func (unsent) Is(target error) bool { return target == client.ErrNotHandedOut }
 
+// Config is one backend's exchange as composition builds it.
+type Config struct {
+	// The one backend whose commands are taken.
+	ProfileID, BackendGeneration string
+	// Encode spells a command as the page reads it, or refuses it. It runs before
+	// the command is queued.
+	Encode func(bridge.Command) (kind string, body []byte, err error)
+	// Decode reads the reply to a command of kind, or refuses it. It runs after
+	// that command is spent.
+	Decode func(kind string, body []byte) (bridge.Reply, error)
+	// NewID names one command. It never gives an ID twice.
+	NewID func() (string, error)
+}
+
+func (c Config) valid() bool {
+	return opaque.Valid(c.ProfileID) && opaque.Valid(c.BackendGeneration) && c.Encode != nil && c.Decode != nil && c.NewID != nil
+}
+
 // Exchange is transport correlation for one inherited host pipe, not a
 // scheduler or turn owner. It retains at most eight one-shot reciprocal calls.
 // Memory is bounded by those live calls only: a settled call leaves the queue
@@ -50,9 +68,9 @@ func (unsent) Is(target error) bool { return target == client.ErrNotHandedOut }
 // refused without a lifetime history. Chat owns all admission, intent, queue,
 // result and retry policy.
 type Exchange struct {
-	ctx   context.Context
-	peer  wire.Context
-	queue *exchange.Queue[bridge.Reply]
+	ctx    context.Context
+	config Config
+	queue  *exchange.Queue[bridge.Reply]
 	// pipe bounds the queue: it ends with ctx, or ahead of it with the pipe to
 	// the desktop.
 	pipe context.Context
@@ -62,10 +80,14 @@ type Exchange struct {
 	attach   sync.Once
 }
 
-var _ client.Exchange = (*Exchange)(nil)
+var (
+	_ client.Exchange = (*Exchange)(nil)
+	_ client.Mailbox  = (*Exchange)(nil)
+)
 
-func New(ctx context.Context, peer wire.Context) (*Exchange, error) {
-	if ctx == nil || ctx.Err() != nil || !envelope.ValidID(peer.ProfileId) || !envelope.ValidID(peer.BackendGeneration) {
+// New returns the exchange of one backend, which lives as long as ctx.
+func New(ctx context.Context, config Config) (*Exchange, error) {
+	if ctx == nil || ctx.Err() != nil || !config.valid() {
 		return nil, errExchangeInvalid
 	}
 	pipe, end := context.WithCancel(ctx)
@@ -74,7 +96,7 @@ func New(ctx context.Context, peer wire.Context) (*Exchange, error) {
 		end()
 		return nil, errExchangeInvalid
 	}
-	return &Exchange{ctx: ctx, peer: peer, queue: queue, pipe: pipe, end: end, attached: make(chan struct{})}, nil
+	return &Exchange{ctx: ctx, config: config, queue: queue, pipe: pipe, end: end, attached: make(chan struct{})}, nil
 }
 
 // Disconnect is the end of the pipe to the desktop. Every wait for the page ends
@@ -146,22 +168,22 @@ func (b *Exchange) submit(ctx context.Context, command bridge.Command) (*exchang
 	if ctx == nil || ctx.Err() != nil || b.ctx.Err() != nil {
 		return nil, errExchangeUnavailable
 	}
-	lease, ok := commandLease(command)
-	if !ok || lease.Identity.ProfileID != b.peer.ProfileId || lease.BackendGeneration != b.peer.BackendGeneration {
+	lease, deadline, ok := bounds(command)
+	if !ok || lease.Identity.ProfileID != b.config.ProfileID || lease.BackendGeneration != b.config.BackendGeneration {
 		return nil, errExchangeIdentity
 	}
-	kind, body, deadline, err := encodeCommand(command)
+	kind, body, err := b.config.Encode(command)
 	if err != nil {
 		return nil, err
 	}
-	until, err := Deadline(deadline)
+	until, err := instant(deadline)
 	if err != nil {
 		return nil, err
 	}
 	if b.gone() {
 		return nil, client.ErrPageGone
 	}
-	id, err := envelope.NewID()
+	id, err := b.config.NewID()
 	if err != nil {
 		return nil, err
 	}
@@ -182,8 +204,10 @@ func submitError(err error) error {
 	return errExchangeUnavailable
 }
 
-func (b *Exchange) next(ctx context.Context, deadline uint64) (*wire.BrowserCommand, error) {
-	until, err := Deadline(deadline)
+// Next hands out the oldest command that still can run, once. The first call says
+// that a desktop drives the page.
+func (b *Exchange) Next(ctx context.Context, deadlineMillis uint64) (*client.Handout, error) {
+	until, err := instant(deadlineMillis)
 	if err != nil {
 		return nil, err
 	}
@@ -192,18 +216,18 @@ func (b *Exchange) next(ctx context.Context, deadline uint64) (*wire.BrowserComm
 	if err != nil || command == nil {
 		return nil, err
 	}
-	return &wire.BrowserCommand{CommandId: command.ID, Kind: command.Kind, Body: command.Body}, nil
+	return &client.Handout{ID: command.ID, Kind: command.Kind, Body: command.Body}, nil
 }
 
-func (b *Exchange) complete(reply wire.BrowserReply) error {
-	// The queue consumes the call before this parses. A malformed or crossed
-	// reply cannot be corrected by another Send, another completion or a later
-	// request with the same call ID.
-	err := b.queue.Complete(reply.CommandId, func(sent exchange.Command) (bridge.Reply, error) {
-		if reply.Kind != sent.Kind {
+// Complete brings the reply to a command. The queue consumes the call before this
+// reads the reply: a malformed or crossed one cannot be corrected by another Send,
+// another completion or a later request with the same call ID.
+func (b *Exchange) Complete(id, kind string, body []byte) error {
+	err := b.queue.Complete(id, func(sent exchange.Command) (bridge.Reply, error) {
+		if kind != sent.Kind {
 			return nil, errReplyKindMismatch
 		}
-		return decodeReply(reply.Kind, reply.Body)
+		return b.config.Decode(kind, body)
 	})
 	if errors.Is(err, exchange.ErrNotCurrent) {
 		return errReplyNotCurrent
@@ -211,9 +235,9 @@ func (b *Exchange) complete(reply wire.BrowserReply) error {
 	return err
 }
 
-// discard spends the delivered command an unreadable reply names, so that no
+// Discard spends the delivered command an unreadable reply names, so that no
 // later reply can answer it. It reports whether there was such a command.
-func (b *Exchange) discard(id string) bool {
+func (b *Exchange) Discard(id string) bool {
 	err := b.queue.Complete(id, func(exchange.Command) (bridge.Reply, error) {
 		return nil, errReplyInvalid
 	})

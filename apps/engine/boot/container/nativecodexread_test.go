@@ -18,7 +18,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	chathandoff "github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
 	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
-	browserdesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
@@ -527,7 +526,7 @@ func nativeReadEmptyRetirement(t *testing.T, f *nativeCodexReadFixture) (*native
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.run.browser, err = browserdesktop.New(ctx, peer)
+	f.run.browser, err = BrowserExchange(ctx, peer)
 	if err != nil {
 		t.Fatal(err)
 	}

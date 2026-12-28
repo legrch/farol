@@ -32,6 +32,7 @@ import (
 	browser "github.com/legrch/farol/apps/engine/modules/chat/infra/browser"
 	turnclock "github.com/legrch/farol/apps/engine/modules/chat/infra/clock"
 	chatcodec "github.com/legrch/farol/apps/engine/modules/chat/infra/codec"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/exchange"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/intent"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/model"
@@ -73,7 +74,7 @@ type chatArea struct {
 
 	sessions    assembly.Once[*chatsession.Service]
 	retirements assembly.Once[*chathandoff.Retirement]
-	exchanges   assembly.Lazy[*browserdesktop.Exchange]
+	exchanges   assembly.Lazy[*exchange.Exchange]
 	physicals   assembly.Lazy[*browser.Adapter]
 	ingresses   assembly.Lazy[*ChatIngress]
 }
@@ -109,8 +110,15 @@ func (r *nativeRuntime) freshSessionMethods() map[string]envelope.Method {
 }
 
 // exchange is the host's half of the browser.
-func (a *chatArea) exchange() (*browserdesktop.Exchange, error) {
-	return a.exchanges.Get(func() (*browserdesktop.Exchange, error) { return browserdesktop.New(a.lifetime, a.peer) })
+func (a *chatArea) exchange() (*exchange.Exchange, error) {
+	return a.exchanges.Get(func() (*exchange.Exchange, error) { return BrowserExchange(a.lifetime, a.peer) })
+}
+
+// BrowserExchange is the exchange of one backend with the page that its desktop
+// drives, in the bytes of the desktop's calls.
+func BrowserExchange(lifetime context.Context, peer wire.Context) (*exchange.Exchange, error) {
+	return exchange.New(lifetime, exchange.Config{ProfileID: peer.ProfileId, BackendGeneration: peer.BackendGeneration,
+		Encode: browserdesktop.Encode, Decode: browserdesktop.Decode, NewID: envelope.NewID})
 }
 
 // physical is Chat's browser over that exchange.

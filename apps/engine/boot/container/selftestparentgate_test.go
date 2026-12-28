@@ -18,7 +18,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	chathistory "github.com/legrch/farol/apps/engine/modules/chat/app/services/history"
 	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
-	browserdesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/browser"
 	domainjournal "github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/browser"
@@ -512,7 +511,7 @@ func TestRuntimeCloseRunsEveryStepAndJoinsTheFailuresInCloseOrder(t *testing.T) 
 func TestIncompleteRuntimeOffersNoMethods(t *testing.T) {
 	chat := newChatComputerFixture(t)
 	computer, _, _, _ := chat.computer(t)
-	exchange, err := browserdesktop.New(context.Background(), chat.ingress.Peer())
+	exchange, err := BrowserExchange(context.Background(), chat.ingress.Peer())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -538,7 +537,7 @@ func TestIncompleteRuntimeOffersNoMethods(t *testing.T) {
 func TestRuntimeCloseRefusesNewWorkFromItsStartAndAnotherCallerWaits(t *testing.T) {
 	chat := newChatComputerFixture(t)
 	computer, _, _, _ := chat.computer(t)
-	exchange, err := browserdesktop.New(context.Background(), chat.ingress.Peer())
+	exchange, err := BrowserExchange(context.Background(), chat.ingress.Peer())
 	if err != nil {
 		t.Fatal(err)
 	}

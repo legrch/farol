@@ -12,7 +12,9 @@ import (
 
 var errReplyInvalid = errors.New("browser_reply_invalid")
 
-func decodeReply(kind string, raw json.RawMessage) (bridge.Reply, error) {
+// Decode reads the reply to a command of kind. Only the exact shape of that kind,
+// in half a frame at most, is one.
+func Decode(kind string, raw []byte) (bridge.Reply, error) {
 	if len(raw) > ipc.MaxFrameBytes/2 || ipc.ValidateJSON(raw) != nil {
 		return nil, errReplyInvalid
 	}

@@ -156,7 +156,7 @@ func compose(ctx context.Context, scenario string) (*desktopserver.Server, *stat
 	}
 	s := newState(scenario)
 	scope := journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}
-	exchange, err := browserdesktop.New(ctx, wire.Context{ProfileId: scope.ProfileID, BackendGeneration: scope.BackendGeneration})
+	exchange, err := container.BrowserExchange(ctx, wire.Context{ProfileId: scope.ProfileID, BackendGeneration: scope.BackendGeneration})
 	if err != nil {
 		return nil, nil, err
 	}
@@ -185,7 +185,7 @@ func compose(ctx context.Context, scenario string) (*desktopserver.Server, *stat
 		return nil, nil, err
 	}
 	if scenario == "reciprocal" {
-		for name, method := range exchange.Methods() {
+		for name, method := range browserdesktop.Methods(exchange) {
 			methods[name] = method
 		}
 	}

@@ -12,7 +12,6 @@ import (
 
 	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
-	browserdesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/browser"
 	turndesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	rules "github.com/legrch/farol/apps/engine/modules/chat/domain/read"
@@ -169,7 +168,7 @@ func TestReadIntentPromotionLetsTheBrowserReplyThatFreesChatBeRead(t *testing.T)
 	defer cancel()
 	scope := journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}
 	peer := wire.Context{ProfileId: scope.ProfileID, BackendGeneration: scope.BackendGeneration}
-	exchange, err := browserdesktop.New(ctx, peer)
+	exchange, err := BrowserExchange(ctx, peer)
 	if err != nil {
 		t.Fatal(err)
 	}

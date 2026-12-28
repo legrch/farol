@@ -16,7 +16,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	conversation "github.com/legrch/farol/apps/engine/modules/chat/contracts/conversation"
-	browserdesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/browser"
 	turndesktop "github.com/legrch/farol/apps/engine/modules/chat/desktop/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
@@ -349,7 +348,7 @@ func chatComputerWireConnectOwned(t *testing.T, f *chatComputerFixture, computer
 func chatComputerWireServe(t *testing.T, f *chatComputerFixture, served owners) *taskWireTestPeer {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	browser, err := browserdesktop.New(ctx, f.ingress.Peer())
+	browser, err := BrowserExchange(ctx, f.ingress.Peer())
 	if err != nil {
 		cancel()
 		t.Fatal(err)
