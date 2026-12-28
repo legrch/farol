@@ -57,8 +57,9 @@ func TestAChoiceOfAClientIsJudgedAroundItsProbe(t *testing.T) {
 	} {
 		s := serve(t)
 		*s.judge = row.judge
-		if got := s.probe(picked); got.Refused != row.code || got.Job != 0 || len(s.owner.said()) != 0 {
-			t.Errorf("%s: %+v after %v", name, got, s.owner.said())
+		// It binds the backend to no host either: a start may still name another.
+		if got := s.probe(picked); got.Refused != row.code || got.Job != 0 || len(s.owner.said()) != 0 || s.builds != 0 {
+			t.Errorf("%s: %+v after %v, %d owners", name, got, s.owner.said(), s.builds)
 		}
 	}
 	s := serve(t)

@@ -106,6 +106,7 @@ func TestProbeRefuses(t *testing.T) {
 		"prefix":        {answer: incompatible("prefix 0.0.14+build\n"), want: "TUNNEL_CLIENT_INCOMPATIBLE", asked: 1},
 		"two lines":     {answer: incompatible("0.0.14+build\nunexpected\n"), want: "TUNNEL_CLIENT_INCOMPATIBLE", asked: 1},
 		"other build":   {answer: incompatible("0.0.14+build (git sha: 1234567)\n"), want: "TUNNEL_CLIENT_INCOMPATIBLE", asked: 1},
+		"long version":  {answer: reviewed("1.0.0-" + strings.Repeat("a", 251)), want: "TUNNEL_CLIENT_INCOMPATIBLE", asked: 1},
 		"both streams":  {answer: func([]string) (string, string, error) { return "1.0.0", "1.0.0", nil }, want: "TUNNEL_CLIENT_INCOMPATIBLE", asked: 1},
 		"missing flags": {answer: incompatible("1.0.0"), want: "TUNNEL_CLIENT_INCOMPATIBLE", asked: 2},
 		"failed":        {answer: func([]string) (string, string, error) { return "", "", errors.New("exit 1") }, want: "TUNNEL_CLIENT_PROBE_FAILED", asked: 1},
@@ -119,6 +120,30 @@ func TestProbeRefuses(t *testing.T) {
 		if got != nil || err == nil || err.Error() != c.want || len(p.asked) != c.asked {
 			t.Error(name, got, err, len(p.asked))
 		}
+	}
+}
+
+// The longest version is one that an answer and the settings still hold.
+func TestProbeTakesTheLongestVersion(t *testing.T) {
+	longest := "1.0.0-" + strings.Repeat("a", 250)
+	p := newProbed(t, reviewed(longest))
+	if got, err := p.supervisor.Probe(context.Background(), client.TunnelSelection{Path: p.selected}); err != nil || got.Version != longest {
+		t.Fatal(got, err)
+	}
+}
+
+// A link may lead to a name that no message can spell. Another name would be
+// saved for it, so it is refused before anything runs.
+func TestProbeRefusesANameNoMessageSpells(t *testing.T) {
+	p := newProbed(t, reviewed(reviewedVersion))
+	unspelled := filepath.Join(filepath.Dir(p.target), "client-\xff")
+	if err := os.Rename(p.target, unspelled); err != nil {
+		t.Skip("this file system holds no such name:", err)
+	}
+	must(t, os.Remove(p.selected))
+	must(t, os.Symlink(unspelled, p.selected))
+	if got, err := p.supervisor.Probe(context.Background(), client.TunnelSelection{Path: p.selected}); got != nil || err == nil || err.Error() != "TUNNEL_CLIENT_SELECTION_INVALID" || len(p.asked) != 0 {
+		t.Fatal(got, err, p.asked)
 	}
 }
 

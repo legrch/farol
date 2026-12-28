@@ -13,13 +13,15 @@ type Snapshot struct {
 	Stops, Revision uint64
 }
 
-func (s *Service) snapshot(owner client.Tunnel) Snapshot {
+// snapshot is the state of the owner there is now. A caller that waited may not
+// bring the one it saw before: its older state would get the newer number.
+func (s *Service) snapshot() Snapshot {
 	s.snapshots.lock()
 	defer s.snapshots.unlock()
 	s.revision++
 	// The count first: a state read after a Stop must not carry an older one.
 	s.mutex.lock()
-	state := Snapshot{Stops: s.stops, Revision: s.revision}
+	state, owner := Snapshot{Stops: s.stops, Revision: s.revision}, s.owner
 	s.mutex.unlock()
 	if owner != nil {
 		state.TunnelState = owner.State()

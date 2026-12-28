@@ -43,7 +43,7 @@ func (s *Service) Check(ctx context.Context, query CheckQuery) (*CheckResult, er
 	if ready {
 		answer.Polling = owner.Polling(ctx)
 	}
-	answer.State = s.snapshot(owner)
+	answer.State = s.snapshot()
 	answer.Ready, answer.Verdict = sampled(answer.State, query.Runtime, ready)
 	sample := connector.HealthSample{Runtime: query.Runtime, Seen: seen(answer.State), Ready: answer.Ready}
 	if answer.Polling != nil {

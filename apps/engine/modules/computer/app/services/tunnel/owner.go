@@ -23,6 +23,20 @@ func (s *Service) Owner(_ context.Context, command OwnerCommand) (*OwnerResult, 
 	return &OwnerResult{Tunnel: owner}, nil
 }
 
+// fits is the code that refuses host, empty for the host of the owner there is and
+// for any host before there is one. It builds nothing.
+func (s *Service) fits(host Host) string {
+	s.mutex.lock()
+	defer s.mutex.unlock()
+	switch {
+	case s.shut:
+		return withdrawn
+	case s.owner != nil && s.host != host:
+		return unusable
+	}
+	return ""
+}
+
 // use answers the owner of this host, and builds it for the first one.
 func (s *Service) use(host Host) (client.Tunnel, string) {
 	s.mutex.lock()

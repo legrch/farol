@@ -42,14 +42,18 @@ type Done struct {
 }
 
 // Probe asks a file for its version, for the choice of a new client. The choice is
-// judged before the file is run and again after it.
+// judged before the file is run and again after it. A refused one binds the
+// backend to no host.
 func (s *Service) Probe(ctx context.Context, command ProbeCommand) (*ProbeResult, error) {
-	owner, code := s.use(command.Host)
-	if code != "" {
+	if code := s.fits(command.Host); code != "" {
 		return &ProbeResult{Refused: code}, nil
 	}
 	judge := s.judged()
 	if code := chosen(ctx, judge, false); code != "" {
+		return &ProbeResult{Refused: code}, nil
+	}
+	owner, code := s.use(command.Host)
+	if code != "" {
 		return &ProbeResult{Refused: code}, nil
 	}
 	return s.job(func(ctx context.Context) Done {

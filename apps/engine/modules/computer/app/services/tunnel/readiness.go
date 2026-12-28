@@ -28,7 +28,7 @@ func (s *Service) Sample(ctx context.Context, query SampleQuery) (*SampleResult,
 	if ctx.Err() != nil {
 		return &SampleResult{}, nil
 	}
-	_, verdict := sampled(s.snapshot(owner), query.Runtime, ready)
+	_, verdict := sampled(s.snapshot(), query.Runtime, ready)
 	return &SampleResult{Verdict: verdict, Taken: true}, nil
 }
 

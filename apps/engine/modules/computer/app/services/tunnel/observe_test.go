@@ -3,6 +3,7 @@ package tunnel
 import (
 	"slices"
 	"testing"
+	"testing/synctest"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
@@ -20,6 +21,24 @@ func TestReportsCross(t *testing.T) {
 			t.Fatal(got.Report, got.Done)
 		}
 	}
+}
+
+// A wait that began before there was an owner ends with the state there is then.
+func TestAWaitAnswersNoStateFromBeforeIt(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := serve(t)
+		waited := make(chan *ObserveResult, 1)
+		go func() { waited <- s.observe(ObserveQuery{Next: true, Health: true}) }()
+		synctest.Wait()
+		s.owner.state = client.TunnelState{Running: true, RuntimeGeneration: "run"}
+		s.owner.health = &client.TunnelHealth{RuntimeGeneration: "run"}
+		s.owned()
+		told := s.observe(ObserveQuery{})
+		s.report(client.TunnelReport{Event: "started"})
+		if got := <-waited; !told.State.Running || !got.State.Running || got.State.Revision <= told.State.Revision || got.Health != s.owner.health || got.Report == nil {
+			t.Fatal(told.State, got)
+		}
+	})
 }
 
 // A read asks the owner for what the caller named and for nothing else.

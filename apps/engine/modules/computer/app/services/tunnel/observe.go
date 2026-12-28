@@ -26,18 +26,18 @@ type ObserveResult struct {
 
 // Observe answers the state, with what the caller asked for.
 func (s *Service) Observe(ctx context.Context, query ObserveQuery) (*ObserveResult, error) {
-	owner := s.held()
 	var answer ObserveResult
 	if query.Next {
 		next := s.queue.take(ctx, nextWait)
 		answer.Done, answer.Report = next.done, next.report
 	}
+	owner := s.held()
 	if owner != nil && query.Health {
 		answer.Health = owner.Health(ctx)
 	}
 	if owner != nil && query.Polling {
 		answer.Polling = owner.Polling(ctx)
 	}
-	answer.State = s.snapshot(owner)
+	answer.State = s.snapshot()
 	return &answer, nil
 }
