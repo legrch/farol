@@ -1,6 +1,9 @@
 import { useMemo } from "react";
-import { StoredReplies } from "../../../apps/desktop/renderer/recovery/archive";
-import type { RendererFacade, WindowSnapshot } from "./contract";
+import type {
+  RendererFacade,
+  WindowSnapshot,
+} from "../../../../../src/ui/renderer/contract";
+import { StoredReplies, type ArchiveReads } from "./archive";
 
 const busyObservation = (_value: boolean) => {};
 
@@ -19,21 +22,13 @@ export function RetiredReplies({
     context?.profileId,
     context?.backendGeneration,
   ]);
-  const api = useMemo(
-    () => ({
-      read: async (request: unknown) => {
-        const query = request as
-          | { kind: "archive-list"; after: string }
-          | { kind: "archive-read"; key: string; digest: string };
-        const data = await (query.kind === "archive-list"
-          ? facade.listRetiredReplies?.(query.after)
-          : facade.readRetiredReply?.(query.key, query.digest));
-        if (!data) throw new Error("RETIRED_REPLY_UNAVAILABLE");
-        return { status: "ok", data };
-      },
-    }),
-    [facade],
-  );
+  const api = useMemo<ArchiveReads>(() => {
+    const absent = () => Promise.reject(new Error("RETIRED_REPLY_UNAVAILABLE"));
+    return {
+      list: (after) => facade.listRetiredReplies?.(after) ?? absent(),
+      read: (key, digest) => facade.readRetiredReply?.(key, digest) ?? absent(),
+    };
+  }, [facade]);
   return (
     <StoredReplies
       key={key}

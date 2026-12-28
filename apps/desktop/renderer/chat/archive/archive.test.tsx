@@ -23,28 +23,32 @@ const entry = (digit: string) => ({
   bytes: 4,
 });
 const list = (entries = [entry("1")], next = "") => ({
-  status: "ok",
-  data: {
-    kind: "archive-list",
-    observation: "stored_unconfirmed",
-    after: "",
-    entries,
-    next,
-    unresolved: false,
-  },
+  kind: "archive-list" as const,
+  observation: "stored_unconfirmed" as const,
+  after: "",
+  entries,
+  next,
+  unresolved: false,
 });
 const copy = (summary = entry("1"), text = "text") => ({
-  status: "ok",
-  data: {
-    kind: "archive-read",
-    observation: "stored_unconfirmed",
-    summary,
-    text,
-  },
+  kind: "archive-read" as const,
+  observation: "stored_unconfirmed" as const,
+  summary,
+  text,
 });
 
-async function mount(replies: unknown[], available = true) {
-  const read = vi.fn(async () => replies.shift());
+async function mount(
+  page: ReturnType<typeof list> | Error = list(),
+  reply = copy(),
+  available = true,
+) {
+  const reads = {
+    list: vi.fn(async (_after: string) => {
+      if (page instanceof Error) throw page;
+      return page;
+    }),
+    read: vi.fn(async (_key: string, _digest: string) => reply),
+  };
   const checked = vi.fn();
   const host = document.createElement("div");
   document.body.append(host);
@@ -52,7 +56,7 @@ async function mount(replies: unknown[], available = true) {
   await act(async () =>
     root.render(
       <StoredReplies
-        api={{ read }}
+        api={reads}
         available={available}
         starting={false}
         otherBusy={false}
@@ -69,18 +73,16 @@ async function mount(replies: unknown[], available = true) {
     if (!button) throw new Error(`missing ${label}`);
     await act(async () => button.click());
   };
-  return { read, checked, host, click };
+  return { reads, checked, host, click };
 }
 
 describe("stored replies", () => {
   it("lists once, then opens exactly the selected copy", async () => {
-    const f = await mount([list(), copy()]);
+    const f = await mount();
     await f.click("Load stored replies");
     await f.click("Open stored reply 1");
-    expect(f.read.mock.calls).toEqual([
-      [{ kind: "archive-list", after: "" }],
-      [{ kind: "archive-read", key: "1".repeat(64), digest: "f".repeat(64) }],
-    ]);
+    expect(f.reads.list.mock.calls).toEqual([[""]]);
+    expect(f.reads.read.mock.calls).toEqual([["1".repeat(64), "f".repeat(64)]]);
     expect(f.host.querySelector("pre")?.textContent).toBe("text");
     expect(f.checked).toHaveBeenLastCalledWith("inspected");
   });
@@ -89,7 +91,7 @@ describe("stored replies", () => {
     ["another reply", copy(entry("2"))],
     ["a different length", copy(entry("1"), "longer text")],
   ])("pauses the reader on %s instead of showing it", async (_n, reply) => {
-    const f = await mount([list(), reply]);
+    const f = await mount(list(), reply);
     await f.click("Load stored replies");
     await f.click("Open stored reply 1");
     expect(f.host.querySelector("pre")).toBeNull();
@@ -103,24 +105,20 @@ describe("stored replies", () => {
   it.each([
     ["rows out of order", list([entry("2"), entry("1")])],
     ["a short page with a cursor", list([entry("1")], "1".repeat(64))],
-  ])("rejects %s", async (_name, reply) => {
-    const f = await mount([reply]);
+    ["a read that failed", new Error("RETIRED_REPLY_CROSSED")],
+  ])("rejects %s", async (_name, page) => {
+    const f = await mount(page);
     await f.click("Load stored replies");
     expect(f.host.querySelectorAll("li")).toHaveLength(0);
+    expect(f.host.querySelector('[role="alert"]')).not.toBeNull();
     expect(f.checked).toHaveBeenLastCalledWith("unknown");
-  });
-
-  it("keeps a refusal as a refusal", async () => {
-    const f = await mount([{ status: "refused" }]);
-    await f.click("Load stored replies");
-    expect(f.checked).toHaveBeenLastCalledWith("refused");
-    expect(f.read).toHaveBeenCalledTimes(1);
+    expect(f.reads.list).toHaveBeenCalledTimes(1);
   });
 
   it("does not read while unavailable", async () => {
-    const f = await mount([list()], false);
+    const f = await mount(list(), copy(), false);
     await f.click("Load stored replies");
-    expect(f.read).not.toHaveBeenCalled();
+    expect(f.reads.list).not.toHaveBeenCalled();
     expect(f.host.textContent).toContain("unavailable for this recovery");
   });
 });

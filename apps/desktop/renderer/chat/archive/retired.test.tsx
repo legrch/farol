@@ -2,13 +2,17 @@ import { act, useSyncExternalStore } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RetiredReplies } from "./retired";
-import { WindowController } from "./controller";
+import { WindowController } from "../../../../../src/ui/renderer/controller";
 import {
   storedPage,
   storedReply,
   storedSummary,
-} from "../../../tests/fixtures/recovery-archive";
-import { bootstrap, deferred, fixture } from "../../../tests/renderer/fixture";
+} from "../../../../../tests/fixtures/recovery-archive";
+import {
+  bootstrap,
+  deferred,
+  fixture,
+} from "../../../../../tests/renderer/fixture";
 
 // DOM/controller evidence only, not Electron/Go/native filesystem acceptance.
 (

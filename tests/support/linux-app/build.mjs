@@ -143,7 +143,7 @@ export async function buildLinuxApp(root = repository) {
             "src/ui/renderer/shell.css",
             "src/ui/renderer/home.css",
             "src/ui/renderer/setup.css",
-            "apps/desktop/renderer/recovery/view.css",
+            "apps/desktop/renderer/chat/archive/archive.css",
           ].map(read),
         )
       ).flatMap((bytes) => [bytes, Buffer.from("\n")]),

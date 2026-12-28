@@ -9,7 +9,7 @@
 > afterwards. Sections below that describe them, the recovery `state`/`read`/Quit
 > API and the stored-reply reader of that window are historical. Still live:
 > independent fresh admission, the stored-reply archive reader
-> (`apps/desktop/recovery/archive.ts`, `apps/desktop/renderer/recovery/archive.tsx`)
+> (`apps/desktop/recovery/archive.ts`, `apps/desktop/renderer/chat/archive/archive.tsx`)
 > mounted in the Chat conversations sheet, which no control has opened since
 > `75afaab42`.
 >

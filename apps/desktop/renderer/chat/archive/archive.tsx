@@ -1,24 +1,16 @@
 import type { Ref } from "react";
 import { useEffect, useRef, useState, useImperativeHandle } from "react";
-import {
-  RecoveryReadResultSchema,
-  type RecoveryArchiveEntry,
-  type RecoveryReadResult,
-  type StartupRecoveryAPI,
-} from "../../ipc/chat/archive";
+import type { RecoveryArchiveEntry } from "../../../ipc/chat/archive";
+import type { ArchivePage } from "./list";
+import { appendPage, checkCopy } from "./model";
+import type { ArchiveCopy } from "./read";
 
-type Reply = Extract<
-  Extract<RecoveryReadResult, { status: "ok" }>["data"],
-  { kind: "archive-read" }
->;
-type Phase =
-  | "idle"
-  | "loading"
-  | "reading"
-  | "ready"
-  | "refused"
-  | "unavailable"
-  | "unknown";
+/** The two operations, already bound to the session that reads. */
+export type ArchiveReads = Readonly<{
+  list(after: string): Promise<ArchivePage>;
+  read(key: string, digest: string): Promise<ArchiveCopy>;
+}>;
+type Phase = "idle" | "loading" | "reading" | "ready" | "unknown";
 export function StoredReplies({
   api,
   available,
@@ -29,7 +21,7 @@ export function StoredReplies({
   checkRef,
   onChecked,
 }: {
-  api: Pick<StartupRecoveryAPI, "read">;
+  api: ArchiveReads;
   available: boolean;
   starting: boolean;
   otherBusy: boolean;
@@ -42,7 +34,7 @@ export function StoredReplies({
   const [next, setNext] = useState("");
   const [loaded, setLoaded] = useState(false);
   const [unresolved, setUnresolved] = useState(false);
-  const [reply, setReply] = useState<Reply | null>(null);
+  const [reply, setReply] = useState<ArchiveCopy | null>(null);
   const [phase, setPhase] = useState<Phase>("idle");
   const epoch = useRef(0),
     pending = useRef(false);
@@ -52,8 +44,7 @@ export function StoredReplies({
       epoch.current = current + 1;
     };
   }, [api]);
-  const failed =
-    phase === "unknown" || phase === "unavailable" || phase === "refused";
+  const failed = phase === "unknown";
   const busy = phase === "loading" || phase === "reading";
   const disabled = !available || busy || otherBusy || failed;
   const perform = async (selected?: RecoveryArchiveEntry) => {
@@ -70,55 +61,16 @@ export function StoredReplies({
     setPhase(selected ? "reading" : "loading");
     const after = loaded ? next : "";
     try {
-      const result = RecoveryReadResultSchema.parse(
-        await api.read(
-          selected
-            ? {
-                kind: "archive-read",
-                key: selected.key,
-                digest: selected.digest,
-              }
-            : { kind: "archive-list", after },
-        ),
-      );
-      if (epoch.current !== current) return;
-      if (result.status !== "ok") {
-        setPhase(result.status);
-        onChecked?.(result.status);
-        return;
-      }
       if (selected) {
-        if (result.data.kind !== "archive-read")
-          throw Error("crossed_stored_reply");
-        const actual = result.data.summary;
-        if (
-          (Object.keys(selected) as (keyof RecoveryArchiveEntry)[]).some(
-            (key) => selected[key] !== actual[key],
-          ) ||
-          new TextEncoder().encode(result.data.text).length !== actual.bytes
-        )
-          throw Error("crossed_stored_reply");
-        setReply(result.data);
+        const copy = await api.read(selected.key, selected.digest);
+        if (epoch.current !== current) return;
+        setReply(checkCopy(selected, copy));
       } else {
-        if (result.data.kind !== "archive-list" || result.data.after !== after)
-          throw Error("crossed_stored_page");
-        let previous = after;
-        for (const entry of result.data.entries) {
-          if (
-            entry.key <= previous ||
-            rows.some((row) => row.key === entry.key)
-          )
-            throw Error("crossed_stored_page");
-          previous = entry.key;
-        }
-        if (
-          result.data.next !== "" &&
-          (result.data.entries.length !== 32 || result.data.next !== previous)
-        )
-          throw Error("crossed_stored_cursor");
-        setRows([...rows, ...result.data.entries]);
-        setNext(result.data.next);
-        setUnresolved(unresolved || result.data.unresolved);
+        const page = await api.list(after);
+        if (epoch.current !== current) return;
+        setRows(appendPage(rows, page));
+        setNext(page.next);
+        setUnresolved(unresolved || page.unresolved);
         setLoaded(true);
       }
       setPhase("ready");
@@ -135,7 +87,7 @@ export function StoredReplies({
   };
   useImperativeHandle(checkRef, () => ({
     check: () => {
-      if (failed) onChecked?.(phase as "refused" | "unavailable" | "unknown");
+      if (failed) onChecked?.("unknown");
       else if (!available) onChecked?.("unavailable");
       else if (loaded) onChecked?.("inspected");
       else void perform();
