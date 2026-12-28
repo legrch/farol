@@ -25,6 +25,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	auditsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
@@ -37,7 +38,6 @@ import (
 	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	owner "github.com/legrch/farol/apps/engine/modules/task/app/services/registry"
-	desktopadapter "github.com/legrch/farol/apps/engine/modules/task/desktop/registry"
 	stored "github.com/legrch/farol/apps/engine/modules/task/domain/registry"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/id"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/lease"
@@ -45,6 +45,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/invocation"
 	"github.com/legrch/farol/pkg/lifetime"
 	desktopserver "github.com/legrch/farol/pkg/server"
 )
@@ -193,7 +194,11 @@ func compose(ctx context.Context, profile, directory string, set settings, diagn
 	if err != nil {
 		return nil, nil, err
 	}
-	methods, err := envelope.Merge(desktopadapter.Methods(tasks), held(documents, set.faults), held(logged, set.faults))
+	live, err := invocation.Open(bind.Registry(tasks))
+	if err != nil {
+		return nil, nil, err
+	}
+	methods, err := envelope.Merge(live, held(documents, set.faults), held(logged, set.faults))
 	if err != nil {
 		return nil, nil, err
 	}

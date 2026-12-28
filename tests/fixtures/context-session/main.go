@@ -23,18 +23,19 @@ import (
 	"sync"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/boot/container"
 	contextct "github.com/legrch/farol/apps/engine/modules/chat/contracts/continuity"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 	store "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session"
 	registry "github.com/legrch/farol/apps/engine/modules/task/app/services/registry"
-	taskregistry "github.com/legrch/farol/apps/engine/modules/task/desktop/registry"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/lease"
 	contextpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peer/continuity"
 	registryrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/registry"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/invocation"
 	"github.com/legrch/farol/pkg/lifetime"
 	desktopserver "github.com/legrch/farol/pkg/server"
 )
@@ -191,7 +192,11 @@ func compose(profile, directory string) (*desktopserver.Server, lifetime.Step, e
 			return nil, nil, err
 		}
 	}
-	methods, ended := taskregistry.Methods(tasks), func() {}
+	methods, err := invocation.Open(bind.Registry(tasks))
+	if err != nil {
+		return nil, nil, err
+	}
+	ended := func() {}
 	if directory != "" {
 		if ended, err = member(directory, methods); err != nil {
 			return nil, nil, err

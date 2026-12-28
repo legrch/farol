@@ -44,7 +44,7 @@ func keeping(t *testing.T, kept *contexts) host {
 	}
 	service := owner.New(owner.Dependencies{Repository: repository, Lease: held, Clock: clock.System{}, IDs: id.Random{},
 		Log: silent{}, Gate: &sync.Mutex{}, Contexts: kept})
-	h := host{t, service, Methods(service)}
+	h := host{t, service, methods(t, service)}
 	t.Cleanup(h.stop)
 	return h
 }
@@ -60,28 +60,9 @@ func TestRecoverAnswersTheStateWithTheContexts(t *testing.T) {
 	if len(state.Tasks) != 1 || state.Tasks[0].TaskId != task || state.Tasks[0].Context == nil || state.Tasks[0].Context.Epoch != "2" {
 		t.Fatalf("%+v", state)
 	}
+	id, turn := h.first()
+	h.exact("task.context.recover", `{}`, `{"revision":"2","tasks":[{"taskId":"`+id+`","sessionId":"`+state.Tasks[0].SessionId+`","turnId":"`+turn+
+		`","label":"ChatGPT task 1","requestedModel":"Account default","requestedMode":"Account default","hasComputer":false,"pinned":false,"lifecycle":"idle","context":{"epoch":"2","phase":"active"}}]}`)
 	kept.err = errors.New("no store")
 	h.refused("task.context.recover", `{}`, "TASK_STATE_UNAVAILABLE")
-}
-
-func TestDeleteSaysWhetherTheContextIsGone(t *testing.T) {
-	kept := &contexts{}
-	h := keeping(t, kept)
-	h.ok("task.registry.open", `{}`, "TaskRegistryState", &wire.TaskRegistryState{})
-	task := h.admit()
-	h.refused("task.context.delete", `{"taskId":"`+task+`"}`, "TASK_OPERATION_IN_PROGRESS")
-	for _, want := range []string{"deleted", "failed"} {
-		var got wire.TaskContextDeletion
-		h.ok("task.context.delete", `{"taskId":"gone"}`, "TaskContextDeletion", &got)
-		if got.Status != want {
-			t.Fatal(got.Status, want)
-		}
-		kept.err = errors.New("disk")
-	}
-	for _, body := range []string{`{}`, `{"taskId":""}`, `{"taskId":"gone","unknown":1}`} {
-		h.refused("task.context.delete", body, "invalid_ingress_request")
-	}
-	if out := h.call("task.context.delete", "", `{"taskId":"gone"}`); out.Code != "invalid_ingress_request" {
-		t.Fatal(out.Code)
-	}
 }

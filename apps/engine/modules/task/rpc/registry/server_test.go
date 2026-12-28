@@ -3,20 +3,29 @@ package registry
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 
+	"connectrpc.com/connect/v2"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	owner "github.com/legrch/farol/apps/engine/modules/task/app/services/registry"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/id"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/lease"
 	registryrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/registry"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/gen/task/v1/taskv1connect"
 	"github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/invocation"
+	"github.com/legrch/netgex/rpc"
 )
 
 var requestShapes = map[string]string{
@@ -40,6 +49,24 @@ type host struct {
 	methods map[string]envelope.Method
 }
 
+// methods opens the server as boot does.
+func methods(t *testing.T, service *owner.Service) map[string]envelope.Method {
+	t.Helper()
+	server := connect.NewServer()
+	New(service).Register(server)
+	opened, err := rpc.Bind(server, invocation.Name,
+		taskv1connect.RegistryServiceOpenProcedure, taskv1connect.RegistryServiceReadProcedure,
+		taskv1connect.RegistryServiceAdmitProcedure, taskv1connect.RegistryServiceCancelProcedure,
+		taskv1connect.RegistryServiceCancelledProcedure, taskv1connect.RegistryServiceObserveProcedure,
+		taskv1connect.RegistryServiceEditProcedure, taskv1connect.RegistryServiceCloseProcedure,
+		taskv1connect.RegistryServiceDrainProcedure, taskv1connect.RegistryServiceStepsProcedure,
+		taskv1connect.RegistryServiceRecoverContextsProcedure, taskv1connect.RegistryServiceDeleteContextProcedure)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return Methods(opened)
+}
+
 // stop ends the service, as the end of the run does.
 func (h host) stop() {
 	h.t.Helper()
@@ -50,6 +77,11 @@ func (h host) stop() {
 
 func serve(t *testing.T, directory string) host {
 	t.Helper()
+	return serveWith(t, directory, id.Random{})
+}
+
+func serveWith(t *testing.T, directory string, ids client.IDs) host {
+	t.Helper()
 	repository, err := registryrepo.New(filepath.Join(directory, "live-tasks"))
 	if err != nil {
 		t.Fatal(err)
@@ -59,10 +91,10 @@ func serve(t *testing.T, directory string) host {
 		t.Fatal(err)
 	}
 	service := owner.New(owner.Dependencies{
-		Repository: repository, Lease: held, Clock: clock.System{}, IDs: id.Random{}, Log: silent{},
+		Repository: repository, Lease: held, Clock: clock.System{}, IDs: ids, Log: silent{},
 		Gate: &sync.Mutex{},
 	})
-	h := host{t, service, Methods(service)}
+	h := host{t, service, methods(t, service)}
 	t.Cleanup(h.stop)
 	return h
 }
@@ -290,4 +322,51 @@ func TestAfterDrainNewWorkIsRefusedAndResultsAreTaken(t *testing.T) {
 	if got := h.read(); !slices.Equal([]string{got.Tasks[0].Lifecycle}, []string{"cancelled"}) {
 		t.Fatalf("%+v", got)
 	}
+}
+
+// counted names the tasks and tickets in turn, so that an answer can be said
+// whole.
+type counted struct{ next int }
+
+func (c *counted) New() (string, error) {
+	c.next++
+	return fmt.Sprintf("00000000-0000-4000-8000-%012d", c.next), nil
+}
+
+// exact requires the whole answer of a call, byte by byte.
+func (h host) exact(method, body, want string) {
+	h.t.Helper()
+	if out := h.send(method, body); out.Status != "ok" || string(out.Data) != want {
+		h.t.Fatal(method, out.Status, out.Code, string(out.Data), "want", want)
+	}
+}
+
+func TestACallerThatLeftReachesNoOwner(t *testing.T) {
+	h := opened(t)
+	h.admit()
+	before := h.read()
+	left, leave := context.WithCancel(t.Context())
+	leave()
+	for method, body := range everyMethod() {
+		operation := "operation"
+		if reads(method) {
+			operation = ""
+		}
+		out, err := h.methods[method].Handle(left, envelope.Request{OperationID: operation, Body: json.RawMessage(h.of(body))})
+		if out != nil || !errors.Is(err, context.Canceled) {
+			t.Fatal(method, out, err)
+		}
+	}
+	// Neither a change nor a drain: the same tasks, and new work is still taken.
+	if after := h.read(); !reflect.DeepEqual(after, before) {
+		t.Fatalf("%+v", after)
+	}
+	h.admit()
+}
+
+// everyMethod is valid with the two of the contexts.
+func everyMethod() map[string]string {
+	all := maps.Clone(valid)
+	all["task.context.recover"], all["task.context.delete"] = `{}`, `{"taskId":"gone"}`
+	return all
 }

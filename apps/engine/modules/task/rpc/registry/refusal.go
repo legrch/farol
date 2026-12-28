@@ -9,6 +9,9 @@ import (
 	"github.com/legrch/farol/pkg/envelope"
 )
 
+// errRequest is an admitted body that has no meaning.
+var errRequest = errors.New("registry_request_refused")
+
 // codes are the words of the domain's refusals on the wire. A code a caller of
 // the desktop app already sees keeps its spelling.
 var codes = []struct {
@@ -35,6 +38,9 @@ var codes = []struct {
 // been stored. Any other failure stays an error, which the server reports as
 // unknown.
 func refusal(err error) (*envelope.Outcome, error) {
+	if errors.Is(err, errRequest) {
+		return envelope.InvalidRequest()
+	}
 	var own *failure.Error
 	if errors.As(err, &own) {
 		status := "refused"

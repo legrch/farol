@@ -33,6 +33,9 @@ func TestARefusalKeepsItsCodeAndCertainty(t *testing.T) {
 			t.Fatal(c.err, out, err)
 		}
 	}
+	if out, err := refusal(fmt.Errorf("wrapped: %w", errRequest)); err != nil || out.Status != "refused" || out.Code != "invalid_ingress_request" {
+		t.Fatal(out, err)
+	}
 	// Anything else is left to the server, which reports it as unknown.
 	other := errors.New("other")
 	if out, err := refusal(other); out != nil || !errors.Is(err, other) {
