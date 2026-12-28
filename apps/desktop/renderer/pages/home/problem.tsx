@@ -1,6 +1,6 @@
 // The one thing that needs its owner, with the way to it.
 import type { RendererFacade } from "../../../../../src/ui/renderer/contract";
-import type { Problem } from "./model";
+import type { Problem } from "./kinds";
 
 export function ProblemCard({
   problem,

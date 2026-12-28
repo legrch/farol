@@ -1,6 +1,6 @@
 // The connection's status, with its details.
 import type { RendererFacade } from "../../../../../src/ui/renderer/contract";
-import type { Status } from "./model";
+import type { Status } from "./kinds";
 
 export function StatusCard({
   status,

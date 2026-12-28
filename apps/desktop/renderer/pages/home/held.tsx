@@ -1,6 +1,6 @@
 // The notice of a saved change that something holds.
 import { KEEP_SETTINGS } from "../../computer/settings/held";
-import type { Held } from "./model";
+import type { Held } from "./kinds";
 
 export function HeldCard({ held, onKeep }: { held: Held; onKeep: () => void }) {
   return (

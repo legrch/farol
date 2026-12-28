@@ -1,0 +1,71 @@
+// Fixed window states, for the tests of what Home says of them.
+import type { Intent, WindowSnapshot } from "../../src/ui/renderer/contract";
+import { homeView } from "../../apps/desktop/renderer/pages/home/model";
+import { initial } from "../../apps/desktop/renderer/snapshot";
+import { unavailableConnectionStatus } from "../../apps/desktop/renderer/status";
+import { buildId, readySettings } from "./setup-fixture";
+
+const binding = { documentGeneration: 0, sequence: 1 };
+
+// A finished setup whose connection is live.
+export function finished(over: Partial<WindowSnapshot> = {}): WindowSnapshot {
+  const settings = readySettings(true);
+  settings.setup.journey.dismissed = true;
+  return {
+    ...initial,
+    status: "current",
+    runtime: "ready",
+    buildId,
+    connectionRuntime: "running",
+    configuration: { status: "ready", settings },
+    connectionStatus: {
+      ...unavailableConnectionStatus,
+      revision: 1,
+      state: "recent_transport",
+      validUntilMillis: Date.now() + 60_000,
+      attention: false,
+    },
+    signInObservation: {
+      observationId: "fixture",
+      buildId,
+      counter: 1,
+      pending: false,
+      state: "authenticated",
+      binding,
+    },
+    setupSignInCheck: { buildId, binding },
+    ...over,
+  };
+}
+// A finished setup its owner disconnected.
+export function disconnected(): WindowSnapshot {
+  const value = finished({
+    connectionRuntime: "stopped",
+    connectionStatus: {
+      ...unavailableConnectionStatus,
+      revision: 1,
+      state: "stopped",
+      validUntilMillis: Date.now() + 60_000,
+    },
+  });
+  if (value.configuration?.status !== "ready") throw Error("no settings");
+  value.configuration.settings.connectors.secureMcp.runtime = null;
+  value.configuration.settings.connectors.secureMcp.attachment = null;
+  value.configuration.settings.setup.connect.verified = null;
+  return value;
+}
+export const view = (
+  snapshot: WindowSnapshot,
+  {
+    checking = false,
+    connectionPending = false,
+    local = [] as readonly Intent[],
+  } = {},
+) =>
+  homeView(snapshot, local, {
+    checking,
+    connectionPending,
+    recent: [],
+    keepResult: "",
+  });
+export const cardOf = (...args: Parameters<typeof view>) => view(...args).card;

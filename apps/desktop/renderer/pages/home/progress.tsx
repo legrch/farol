@@ -1,7 +1,7 @@
 // What Farol is doing now about the connection, and that it takes long.
 import { useEffect, useState } from "react";
 import type { RendererFacade } from "../../../../../src/ui/renderer/contract";
-import type { Progress } from "./model";
+import type { Progress } from "./kinds";
 
 export function ConnectionProgress({
   progress,
