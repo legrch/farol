@@ -7,7 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
 )
 
-// facts is what the desktop reads of one revision of its settings. Field names
+// facts is what the rules read of one revision of the settings. Field names
 // are the ones the file stores.
 type facts struct {
 	Revision uint64 `json:"revision"`

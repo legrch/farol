@@ -52,6 +52,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/policy"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	store "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 	systemclock "github.com/legrch/farol/pkg/clock"
@@ -317,9 +318,20 @@ func (d *desktop) rule() settings.Change {
 	if d.step.C == "" {
 		return func(*document.Object) (*document.Object, error) { return nil, errSynthetic }
 	}
-	change, err := policy.Change([]byte(d.step.C))
+	return ruled(d.t, d.step.C)
+}
+
+// ruled is the change of one recorded command by the rule it names.
+func ruled(t *testing.T, command string) settings.Change {
+	t.Helper()
+	value, err := document.Decode([]byte(command))
+	read, _ := value.(*document.Object)
+	if err != nil || read == nil {
+		t.Fatal(command, err)
+	}
+	change, err := rules.Change(read.Text("kind"), read.Text("now"), read.At("input"))
 	if err != nil {
-		d.t.Fatal(err)
+		t.Fatal(command, err)
 	}
 	return change
 }

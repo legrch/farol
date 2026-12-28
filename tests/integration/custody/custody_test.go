@@ -26,9 +26,9 @@ import (
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
 	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	adapter "github.com/legrch/farol/apps/engine/modules/computer/desktop/custody"
-	"github.com/legrch/farol/apps/engine/modules/computer/desktop/policy"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/policy"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	files "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/custody"
 	store "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
@@ -276,9 +276,7 @@ func (d *desktop) write() {
 			general, _ := value.(*document.Object)
 			command.Edit = settings.General(general)
 		} else {
-			change, err := policy.Change([]byte(w.C))
-			must(d.t, err)
-			command.Rule, command.SkipUnchanged = change, strings.Contains(w.C, `"kind":"commands"`)
+			command.Rule, command.SkipUnchanged = ruled(d.t, w.C), strings.Contains(w.C, `"kind":"commands"`)
 		}
 		result, err := d.owner.Change(context.Background(), command)
 		must(d.t, err)
@@ -286,6 +284,21 @@ func (d *desktop) write() {
 			d.t.Fatal("the other write was not made", result.Code)
 		}
 	}
+}
+
+// ruled is the change of one recorded command by the rule it names.
+func ruled(t *testing.T, command string) settings.Change {
+	t.Helper()
+	value, err := document.Decode([]byte(command))
+	read, _ := value.(*document.Object)
+	if err != nil || read == nil {
+		t.Fatal(command, err)
+	}
+	change, err := rules.Change(read.Text("kind"), read.Text("now"), read.At("input"))
+	if err != nil {
+		t.Fatal(command, err)
+	}
+	return change
 }
 
 var buildID = strings.Repeat("a", 64)

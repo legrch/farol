@@ -8,6 +8,7 @@ import (
 
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/policy"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -58,6 +59,40 @@ func TestCommandRefusesBeforeTheOwner(t *testing.T) {
 	} {
 		if run, err := Command(Asked{Kind: row.kind, Input: []byte(row.input)}); err == nil || run != nil {
 			t.Errorf("%s %s was read", row.kind, row.input)
+		}
+	}
+}
+
+// The raw text of an input enters here alone. A member that it repeats is one
+// member, with its last value, as the desktop's own reader has it, and anything
+// after the input makes it none: the rules behind it are given what a document
+// spells.
+func TestTheRawInputIsReadOnce(t *testing.T) {
+	change, err := Decided(Asked{Kind: "rename", Input: []byte(`{"name":"First","name":"Last"} `)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	next, err := change(kept(t, ""))
+	if err != nil || next.Text("computer.name") != "Last" {
+		t.Fatal(next.Text("computer.name"), err)
+	}
+	for _, input := range []string{`{"name":"First"}x`, `{"name":"First"} {}`, `{"name":"First"},`, `{"name":"a\ud83d"}`} {
+		if run, err := Command(Asked{Kind: "rename", Input: []byte(input)}); err == nil || run != nil {
+			t.Error(input, "was read")
+		}
+	}
+}
+
+// Every kind that a rule decides has its rule, and no edit of the write has one.
+func TestEveryRuledKindHasItsRule(t *testing.T) {
+	for kind := range ruled {
+		if !policy.Known(kind) {
+			t.Error("no rule for", kind)
+		}
+	}
+	for kind := range edits {
+		if policy.Known(kind) {
+			t.Error("two ways to make", kind)
 		}
 	}
 }

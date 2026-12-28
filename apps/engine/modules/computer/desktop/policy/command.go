@@ -1,13 +1,21 @@
+// Package policy is the Computer desktop adapter of the saved settings: the
+// commands the desktop sends for the one document Go owns, and the document as
+// the desktop follows it.
 package policy
 
 import (
 	"context"
 	"encoding/json"
+	"errors"
 
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/policy"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
+
+// errInput is an input that is no change. Nobody was asked for it.
+var errInput = errors.New("SETTINGS_POLICY_REQUEST_INVALID")
 
 // One change of the document as the desktop asks for it: a kind of a closed
 // set, the values it measured, its clock and, where the change was decided over
@@ -139,12 +147,8 @@ func Command(asked Asked) (Run, error) {
 	}
 	var command service.ChangeCommand
 	if isRule {
-		raw, err := json.Marshal(change{Kind: asked.Kind, Now: asked.Now, Input: document.Compact(input)})
-		if err != nil {
+		if command.Rule, err = policy.Change(asked.Kind, asked.Now, input); err != nil {
 			return nil, errInput
-		}
-		if command.Rule, err = Change(raw); err != nil {
-			return nil, err
 		}
 		if option != nil {
 			option(&command)

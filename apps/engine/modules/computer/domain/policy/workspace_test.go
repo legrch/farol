@@ -10,9 +10,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
-// The desktop rows through the adapter's own decoding and spelling. The rows
+// The desktop rows through the table's own decoding and spelling. The rows
 // where Go answers otherwise on purpose are replayed by the domain.
-func TestSettingsRowsThroughTheAdapter(t *testing.T) {
+func TestSettingsRowsThroughTheTable(t *testing.T) {
 	var table struct {
 		Cases []struct {
 			Name    string         `json:"name"`

@@ -26,7 +26,7 @@ The approval rows in `tests/fixtures/computer-approval-cases.json` and the
 settings rows in `tests/fixtures/computer-settings-cases.json` were recorded while
 TypeScript still decided and are frozen; only the
 guidance text of an unknown outcome has changed since. The
-domain tests replay both, and `desktop/policy` replays the settings and connector
+domain tests replay both, and `domain/policy` replays the settings and connector
 rows of every kind it knows through its own decoding and spelling. `load`, `apply`,
 `retain` and `invalidate` are steps of those rules: no command names them.
 
