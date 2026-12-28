@@ -1,0 +1,39 @@
+.settings-layout {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+  min-height: 100%;
+}
+.settings-sections {
+  border-right: 1px solid var(--line);
+  padding: 24px 12px;
+}
+.settings-sections button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  background: transparent;
+  text-align: left;
+  margin-bottom: 4px;
+}
+.settings-sections button[aria-current="page"] {
+  background: var(--tint);
+  color: var(--accent);
+}
+@media (max-width: 850px) {
+  .settings-layout {
+    display: block;
+  }
+  .settings-sections {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 14px 20px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .settings-sections button {
+    width: auto;
+    margin: 0;
+  }
+}
