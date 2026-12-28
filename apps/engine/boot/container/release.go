@@ -8,7 +8,6 @@ package container
 import (
 	"context"
 	"errors"
-	"maps"
 	"os"
 	"time"
 
@@ -36,12 +35,12 @@ import (
 	updaterapp "github.com/legrch/farol/apps/engine/modules/release/app/services/updater"
 	"github.com/legrch/farol/apps/engine/modules/release/app/services/verify"
 	"github.com/legrch/farol/apps/engine/modules/release/app/services/wait"
+	worksvc "github.com/legrch/farol/apps/engine/modules/release/app/services/work"
 	installcommand "github.com/legrch/farol/apps/engine/modules/release/command/install"
 	"github.com/legrch/farol/apps/engine/modules/release/command/launcher"
 	slotcommand "github.com/legrch/farol/apps/engine/modules/release/command/slot"
 	updatercommand "github.com/legrch/farol/apps/engine/modules/release/command/updater"
 	imagect "github.com/legrch/farol/apps/engine/modules/release/contracts/image"
-	deliverydesktop "github.com/legrch/farol/apps/engine/modules/release/desktop/delivery"
 	updatedesktop "github.com/legrch/farol/apps/engine/modules/release/desktop/update"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/signature"
 	updaterdomain "github.com/legrch/farol/apps/engine/modules/release/domain/updater"
@@ -58,6 +57,7 @@ import (
 	updaternative "github.com/legrch/farol/apps/engine/modules/release/infra/native/updater"
 	verificationnative "github.com/legrch/farol/apps/engine/modules/release/infra/native/verification"
 	deliveryrepo "github.com/legrch/farol/apps/engine/modules/release/infra/repos/delivery"
+	deliveryrpc "github.com/legrch/farol/apps/engine/modules/release/rpc/delivery"
 	registryrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/registry"
 	"github.com/legrch/farol/pkg/assembly"
 	"github.com/legrch/farol/pkg/envelope"
@@ -68,16 +68,18 @@ import (
 type releaseArea struct {
 	updaterService assembly.Once[*updaterapp.Service]
 	updateAdapter  assembly.Once[*updatedesktop.Adapter]
-	bringing       assembly.Once[*deliverydesktop.Adapter]
+	bringing       assembly.Once[*deliverysvc.Service]
 	// helpers is the launcher's side of a helper's life; only serve has one.
 	helpers *desktoplauncher.Channel
 }
 
 // updateOwners is what serve keeps of updates from its first step on. helpers is
-// how the desktop launcher keeps an installer helper alive.
+// how the desktop launcher keeps an installer helper alive. updates and delivery,
+// the typed server of its work, are there together or not at all.
 type updateOwners struct {
-	updates *installedUpdates
-	helpers *desktoplauncher.Channel
+	updates  *installedUpdates
+	delivery *deliveryrpc.Server
+	helpers  *desktoplauncher.Channel
 }
 
 // inheritedOwners takes the launcher's pipes over before serve starts any child:
@@ -236,12 +238,11 @@ func (a *releaseArea) updates() *updatedesktop.Adapter {
 	})
 }
 
-// delivery is the owner of an update from its release to the offer to restart, and
-// the one that removes the images of earlier versions.
+// delivery is the owner of an update from its release to the offer to restart.
 // Its extractions are cleaned only when the desktop asks, by this one core: serve
 // holds the claim of the profile.
-func (a *releaseArea) delivery() *deliverydesktop.Adapter {
-	return a.bringing.Get(func() *deliverydesktop.Adapter {
+func (a *releaseArea) delivery() *deliverysvc.Service {
+	return a.bringing.Get(func() *deliverysvc.Service {
 		image := verificationnative.NewImage(treenative.Measurer{}, signature.Pinned())
 		service := composeDelivery(image, hostclient.New())
 		service.Live = deliverysvc.Live{
@@ -249,7 +250,7 @@ func (a *releaseArea) delivery() *deliverydesktop.Adapter {
 			Protocols: protocol.Binder{Parser: input.NewRequests(inputnative.JSONDecoder{}), Codec: protocolnative.JSONCodec{}},
 			Encode:    inputnative.EncodeLive, Account: updaternative.Account{}, Lifetime: a.helpers, Clock: updaternative.Clock{},
 		}
-		return deliverydesktop.New(service, sweepsvc.New(sweepnative.New()))
+		return service
 	})
 }
 
@@ -328,28 +329,31 @@ func composeDelivery(image interface {
 	})
 }
 
-// installedUpdates is what serve keeps of updates: the updater, and the owner of
-// what it brings in.
+// installedUpdates is what serve keeps of updates: the updater, and what runs the
+// work of the owner of what it brings in and of the one that removes the images of
+// earlier versions.
 type installedUpdates struct {
-	updater  *updatedesktop.Adapter
-	delivery *deliverydesktop.Adapter
+	updater *updatedesktop.Adapter
+	work    *worksvc.Service
 }
 
-func (a *releaseArea) installed() *installedUpdates {
-	return &installedUpdates{updater: a.updates(), delivery: a.delivery()}
+func (a *releaseArea) installed() updateOwners {
+	works := worksvc.New(worksvc.Dependencies{Gate: updaternative.Gates{}.Gate(), Timers: updaternative.Clock{}, NewID: envelope.NewID})
+	return updateOwners{helpers: a.helpers, updates: &installedUpdates{updater: a.updates(), work: works},
+		delivery: deliveryrpc.New(works, a.delivery(), sweepsvc.New(sweepnative.New()))}
 }
 
 func (u *installedUpdates) methods() map[string]envelope.Method {
-	all := u.updater.Methods()
-	maps.Copy(all, u.delivery.Methods())
-	return all
+	return u.updater.Methods()
 }
 
 // shutdown ends the updater first, so that it asks for nothing more, and then
 // stops what was being brought in: no child of it outlives the core but an
 // installer helper, which goes on.
 func (u *installedUpdates) shutdown() error {
-	return errors.Join(u.updater.Shutdown(), u.delivery.Shutdown())
+	ended := u.updater.Shutdown()
+	_, err := u.work.Close(context.Background(), worksvc.CloseCommand{})
+	return errors.Join(ended, err)
 }
 
 func (a *releaseArea) closedHelper() updatercommand.Dependencies {

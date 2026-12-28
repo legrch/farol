@@ -374,6 +374,7 @@ func (r *nativeRuntime) typed() (map[string]envelope.Method, error) {
 		bind.Custody(r.custody, state, claim),
 		bind.Folders(r.folders, state, r.folderAdmissions, claim),
 		bind.Connection(r.connection, state, r.handedOff(), claim),
+		bind.Delivery(r.delivery),
 		bind.Support(evidencerpc.Where(r.document != nil && r.support != nil, r.support), claim),
 	)
 }

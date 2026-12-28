@@ -53,6 +53,13 @@ func TestAnUpdateIsBroughtIn(t *testing.T) {
 	}
 }
 
+func TestABeginAnswersTheNameOfItsWork(t *testing.T) {
+	d := newWorld().desktop(t)
+	if out := d.call("begin", map[string]any{"kind": "settle", "root": root, "body": starting}); out.Status != "ok" || string(out.Data) != `{"work":"w1"}` {
+		t.Errorf("%+v %s", out, out.Data)
+	}
+}
+
 func same(t *testing.T, got json.RawMessage, want string) bool {
 	t.Helper()
 	var a, b any
@@ -84,7 +91,7 @@ func TestABodyThatIsNotOfItsKindStartsNothing(t *testing.T) {
 		"a relative path":     {"kind": "sweep", "root": root, "body": map[string]any{"codexConfig": "config.toml", "buildId": digest}},
 		"reclaim with a tool": {"kind": "reclaim", "root": root, "body": map[string]any{"handle": "/h", "manifest": manifest, "image": image}},
 	} {
-		if out := d.call("begin", body); out.Status != "refused" || d.last != nil || d.aside != nil {
+		if out := d.call("begin", body); out.Status != "refused" || out.Code != "invalid_ingress_request" || d.begun != 0 {
 			t.Errorf("%s: %+v", name, out)
 		}
 	}

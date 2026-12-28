@@ -1,0 +1,73 @@
+syntax = "proto3";
+
+package farol.release.v1;
+
+import "method/v1/name.proto";
+
+option go_package = "github.com/legrch/farol/gen/release/v1;releasev1";
+
+// The work that brings an update in, and the one that removes the images of
+// earlier versions. It can last longer than a request may, so one call begins it
+// and others follow it.
+//
+// api/desktop/v1/schema.json decides which bodies are admitted. A field here
+// has the JSON name it has there.
+service DeliveryService {
+  // Begins one piece of work and names it. A refusal began nothing. After a lost
+  // answer the work may run: it is never begun again.
+  rpc Begin(DeliveryBegin) returns (DeliveryBegun) {
+    option (farol.method.v1.outer_name) = "release.delivery.begin";
+  }
+  // Reads where a work is, once it ended or moved on, and at the latest at the
+  // deadline. It changes nothing about the work.
+  rpc Wait(DeliveryWait) returns (DeliveryState) {
+    option (farol.method.v1.outer_name) = "release.delivery.wait";
+  }
+  // Gives up what is on the network, or the sweep, for good.
+  rpc Cancel(DeliveryCancel) returns (DeliveryCancelled) {
+    option (farol.method.v1.outer_name) = "release.delivery.cancel";
+  }
+}
+
+message DeliveryBegin {
+  string kind = 1;
+  // The update root of the profile.
+  string root = 2;
+  // One JSON object in the shape of the kind.
+  bytes body = 3;
+}
+
+message DeliveryBegun {
+  string work = 1;
+}
+
+message DeliveryWait {
+  string work = 1;
+  // How long this call may wait. It never cancels the work.
+  uint64 deadline_millis = 2;
+}
+
+message DeliveryState {
+  // running, done or failed.
+  string state = 1;
+  // What a download does. Other work has none.
+  optional string stage = 2;
+  // There with a stage.
+  optional uint64 received_bytes = 3;
+  // Why it failed. The next three are there only then.
+  optional string code = 4;
+  optional string reason = 5;
+  // What is on disk was not established.
+  optional bool unknown = 6;
+  optional uint64 retry_at = 7;
+  // One JSON object in the shape of the kind, once it is done.
+  optional bytes result = 8;
+}
+
+message DeliveryCancel {
+  // Ends the sweep under way and every later one. Without it the search and the
+  // transfer end.
+  optional string kind = 1;
+}
+
+message DeliveryCancelled {}

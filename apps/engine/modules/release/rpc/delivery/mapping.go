@@ -3,7 +3,6 @@ package delivery
 import (
 	"encoding/json"
 	"path"
-	"strconv"
 	"strings"
 	"unicode"
 
@@ -12,7 +11,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
 )
 
@@ -20,15 +18,11 @@ import (
 // cleaned.
 const rootName = "installed-updates"
 
-func rooted(root string) bool {
-	return path.IsAbs(root) && path.Clean(root) == root && path.Base(root) == rootName
-}
+func rooted(root string) bool { return clean(root) && path.Base(root) == rootName }
 
-func refused(code string) (*envelope.Outcome, error) {
-	return &envelope.Outcome{Status: "refused", Code: code}, nil
-}
+func clean(name string) bool { return path.IsAbs(name) && path.Clean(name) == name }
 
-func decode(shape string, raw json.RawMessage, value any) bool {
+func decode(shape string, raw []byte, value any) bool {
 	return ipc.ValidateJSON(raw) == nil && wire.Validate(shape, raw) == nil && json.Unmarshal(raw, value) == nil
 }
 
@@ -51,7 +45,7 @@ func imageOf(i wire.ReleaseDeliveryImage) delivery.Image {
 	return delivery.Image{Extractor: i.Extractor, Verifier: i.Verifier, Node: i.Node, App: text(i.App), Digest: text(i.Digest), Slot: text(i.Slot)}
 }
 
-func foundOf(candidate *selection.Candidate) (any, error) {
+func foundOf(candidate *selection.Candidate) (wire.ReleaseDeliveryFound, error) {
 	if candidate == nil {
 		return wire.ReleaseDeliveryFound{}, nil
 	}
@@ -82,33 +76,4 @@ func sweptOf(swept *sweep.NextResult) wire.ReleaseDeliverySwept {
 		out.Kept = append(out.Kept, strings.ToValidUTF8(line[:min(len(line), keptBytes)], ""))
 	}
 	return out
-}
-
-// stateOf is where the work is. The caller holds the adapter's lock.
-func stateOf(w *work) wire.ReleaseDeliveryState {
-	out := wire.ReleaseDeliveryState{State: "running", Stage: some(w.stage)}
-	if w.stage != "" {
-		received := strconv.FormatInt(w.received, 10)
-		out.ReceivedBytes = &received
-	}
-	switch {
-	case w.failure != nil:
-		code := string(w.failure.Code)
-		out.State, out.Code, out.Reason, out.Unknown = "failed", &code, some(w.failure.Reason), &w.failure.Unknown
-		if w.failure.RetryAt > 0 {
-			at := strconv.FormatInt(w.failure.RetryAt, 10)
-			out.RetryAt = &at
-		}
-	case w.over:
-		out.State, out.Result = "done", w.result
-	}
-	return out
-}
-
-func answered(value any) (*envelope.Outcome, error) {
-	data, err := json.Marshal(value)
-	if err != nil {
-		return nil, err
-	}
-	return &envelope.Outcome{Status: "ok", Data: data}, nil
 }

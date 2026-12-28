@@ -185,8 +185,11 @@ whose helper never started, before the installation was replaced. The producer i
 engine. It has ended only when `ps` knows no such process: another engine at work,
 even a second one over the same profile, keeps its download.
 
-`desktop/delivery` serves it as `release.delivery.begin`, `wait` and `cancel`,
-because a download outlives the fifteen seconds of a request. `begin` names one
+`services/work` runs the commands of both owners, because a download outlives the
+fifteen seconds of a request. It knows which work is on the network, that a `sweep`
+runs beside the others, and what the end of the engine stops. `rpc/delivery` serves it
+as `release.delivery.begin`, `wait` and `cancel` under
+[its contract](../../../../api/proto/release/v1/delivery.proto). `begin` names one
 work and its body and answers its identity; a second work while one runs is refused
 `update_delivery_busy`. Only a `sweep` runs beside another work. `wait` answers the state when the work ended, when its
 progress moved, or at its deadline, and changes nothing. `cancel` ends the `sweep` if it says so, or else what is on

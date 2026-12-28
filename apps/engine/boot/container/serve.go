@@ -258,7 +258,7 @@ func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*
 			return err
 		}
 		// wire: the installed updater. Nothing runs until the host opens it.
-		r.updates = (&releaseArea{helpers: r.helpers}).installed()
+		r.updateOwners = (&releaseArea{helpers: r.helpers}).installed()
 		// verify: a fresh session still holds its claim.
 		return r.fresh.Reverify()
 	})

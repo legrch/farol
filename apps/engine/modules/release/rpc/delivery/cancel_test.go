@@ -2,10 +2,12 @@ package delivery
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"testing/synctest"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/release/app/services/work"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/download"
 	"github.com/legrch/farol/apps/engine/modules/release/domain/selection"
@@ -109,8 +111,8 @@ func TestCancelOfASweepEndsWithItsRequest(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
 		began := time.Now()
-		if out, err := d.endSweep(ctx); err != nil || out.Code != "update_delivery_busy" || time.Since(began) != 0 {
-			t.Error(out, err)
+		if _, err := d.works.Cancel(ctx, work.CancelCommand{Sweep: true}); !errors.Is(err, work.ErrBusy) || time.Since(began) != 0 {
+			t.Error(err)
 		}
 		close(release)
 		synctest.Wait()
@@ -119,7 +121,7 @@ func TestCancelOfASweepEndsWithItsRequest(t *testing.T) {
 
 func TestCancelWithoutASweepAnswersAtOnce(t *testing.T) {
 	d := newWorld().desktop(t)
-	if out := d.call("cancel", map[string]any{"kind": "sweep"}); out.Status != "ok" {
+	if out := d.call("cancel", map[string]any{"kind": "sweep"}); out.Status != "ok" || string(out.Data) != "{}" {
 		t.Errorf("%+v", out)
 	}
 	if out := d.call("begin", map[string]any{"kind": "sweep", "root": root, "body": sweeping}); out.Code != "update_delivery_busy" {
