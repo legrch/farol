@@ -1,5 +1,6 @@
 import { ConnectionTestButton } from "../../../apps/desktop/renderer/computer/check/probe";
-import { fullCheckNotSent } from "../../../apps/desktop/renderer/fullcheck";
+import { useFullCheck } from "../../../apps/desktop/renderer/computer/check/full";
+import { FullCheckMenu } from "../../../apps/desktop/renderer/computer/check/menu";
 import { ChatBrowser } from "../../../apps/desktop/renderer/browser";
 import { PageNoticeBar } from "../../../apps/desktop/renderer/notice";
 import { Activity } from "../../../apps/desktop/renderer/computer/activity/activity";
@@ -21,7 +22,7 @@ import { unresolvedActions } from "../../../apps/desktop/renderer/actions";
 import { connectionPresentation } from "../../../apps/desktop/renderer/computer/connection/model";
 import { TaskEditor } from "./task";
 import { Home } from "../../../apps/desktop/renderer/pages/home/home";
-import { DeepTestPrompt } from "./deep";
+import { DeepTestPrompt } from "../../../apps/desktop/renderer/computer/check/deep";
 import { Setup } from "../../../apps/desktop/renderer/pages/setup/setup";
 import { ChatDirect } from "../../../apps/desktop/renderer/chat/direct/direct";
 import { ChatReadonly } from "../../../apps/desktop/renderer/chat/readonly/page";
@@ -43,49 +44,12 @@ export function Shell() {
   const { snapshot, facade } = useRenderer();
   const state = snapshot;
   const destination = state.destination;
-  const deepTestIntent = Object.values(state.intents)
-    .filter((intent) => intent.id.startsWith("deep-test:run:"))
-    .at(-1);
+  const fullCheck = useFullCheck(facade, state);
   const [activityFilter, setActivityFilter] = useState<ActivityFilter>("all");
   const stage = useRef<HTMLElement>(null);
   const frame = useRef<HTMLDivElement>(null);
   useEffect(() => keepFocus(frame.current!), []);
   const deepTestMenuItem = useRef<HTMLButtonElement>(null);
-  const deepTestBusy = useRef(false);
-  // A Full check refused over an earlier task's unread result: reading it and
-  // saying so is the owner's one step. Kept for that refusal only.
-  const [earlierResult, setEarlierResult] = useState<{
-    refusal: string;
-    state: "clearing" | "cleared" | "kept";
-  } | null>(null);
-  const earlier =
-    earlierResult?.refusal === deepTestIntent?.id ? earlierResult : null;
-  const unreadResult =
-    deepTestIntent?.state === "refused" &&
-    deepTestIntent.code === "CHATGPT_TASK_RESULT_UNREAD";
-  const clearEarlierResult = async (refusal: string) => {
-    setEarlierResult({ refusal, state: "clearing" });
-    let cleared = false;
-    try {
-      const read = await facade.configure(
-        { kind: "chatgpt.recover-task-result" },
-        `chat-task:recover:${crypto.randomUUID()}`,
-      );
-      if (read.state === "applied" && read.retainedTask) {
-        const acknowledged = await facade.configure(
-          {
-            kind: "chatgpt.ack-task-result",
-            operationId: read.retainedTask,
-          },
-          `chat-task:ack:${read.retainedTask}`,
-        );
-        cleared = acknowledged.state === "applied";
-      }
-    } catch {
-      // Neither call is repeated by itself.
-    }
-    setEarlierResult({ refusal, state: cleared ? "cleared" : "kept" });
-  };
   const activityHeading = useRef<HTMLHeadingElement>(null);
   const preferenceLoaded = useRef(false);
   const scrollPositions = useRef(
@@ -319,32 +283,8 @@ export function Shell() {
             <ConnectionTestButton
               facade={facade}
               toolbar
-              manualFeedback={
-                !deepTestIntent
-                  ? ""
-                  : deepTestIntent.state === "pending"
-                    ? "Preparing Full check…"
-                    : deepTestIntent.state === "unknown"
-                      ? "Could not confirm whether the Full check was sent. Check this chat; you can run it again."
-                      : earlier?.state === "cleared"
-                        ? "The earlier result is cleared. Choose Full check again."
-                        : earlier?.state === "kept"
-                          ? "The earlier result could not be cleared. Quit and reopen Farol, then choose Full check again."
-                          : deepTestIntent.state === "refused"
-                            ? fullCheckNotSent(deepTestIntent.code)
-                            : "Full check sent. View ChatGPT."
-              }
-              manualStep={
-                unreadResult && (!earlier || earlier.state === "clearing")
-                  ? {
-                      label: "Clear earlier result",
-                      run: () => {
-                        if (!earlier)
-                          void clearEarlierResult(deepTestIntent.id);
-                      },
-                    }
-                  : undefined
-              }
+              manualFeedback={fullCheck.said}
+              manualStep={fullCheck.step}
             />
           )}
         {destination.area === "chatgpt" && destination.taskId && !down && (
@@ -610,45 +550,13 @@ export function Shell() {
           initialFocus={deepTestMenuItem}
           onClose={() => facade.overlay("none")}
         >
-          <button
-            ref={deepTestMenuItem}
-            disabled={
-              state.status !== "current" || Boolean(deepTestIntent?.inFlight)
-            }
-            onClick={() => {
-              if (deepTestBusy.current) return;
-              deepTestBusy.current = true;
-              const operationId = crypto.randomUUID();
-              const taskId = state.destination.taskId;
-              facade.overlay("none");
-              void facade
-                .configure(
-                  { kind: "chatgpt.run-deep-test", operationId, taskId },
-                  `deep-test:run:${operationId}`,
-                )
-                .then((result) => {
-                  // The toolbar now says how it ended, so the retained result
-                  // is delivered. Left unacknowledged it would hold back an
-                  // update until the owner found it.
-                  if (!result.deepTestRetained) return;
-                  void facade
-                    .configure(
-                      { kind: "chatgpt.ack-deep-test", operationId },
-                      `deep-test:ack:${operationId}`,
-                    )
-                    .catch(() => undefined);
-                })
-                .catch(() => facade.markDeepTestUnconfirmed(operationId))
-                .finally(() => {
-                  deepTestBusy.current = false;
-                });
-            }}
-          >
-            Full check
-          </button>
-          <button disabled={down} onClick={() => facade.overlay("deep-test")}>
-            Previous check results
-          </button>
+          <FullCheckMenu
+            snapshot={state}
+            facade={facade}
+            intent={fullCheck.intent}
+            run={fullCheck.run}
+            first={deepTestMenuItem}
+          />
         </Overlay>
       )}
       {state.overlay === "deep-test" && (
