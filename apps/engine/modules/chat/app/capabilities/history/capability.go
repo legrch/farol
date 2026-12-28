@@ -14,7 +14,7 @@ var (
 	errAuthorityUnavailable = errors.New("chat_history_authority_unavailable")
 )
 
-// Authority is the Chat history read authority. The inherited Desktop pipe has
+// Capability is the Chat history read authority. The inherited Desktop pipe has
 // one trusted selected profile owner. This authority authorizes only that
 // owner's retained local Chat content in this exact live backend. It is not a
 // Computer/workspace lease, provider account approval, disclosure grant, or
@@ -24,9 +24,9 @@ var (
 // The injected Gate serializes admission, inspection and Close; no concrete
 // synchronization belongs to app.
 //
-// Authority is a handle: every copy shares one state, so closing any copy
+// Capability is a handle: every copy shares one state, so closing any copy
 // revokes all of them and every lease they issued.
-type Authority struct{ state *state }
+type Capability struct{ state *state }
 type state struct {
 	gate     owner.Gate
 	lifetime context.Context
@@ -34,20 +34,19 @@ type state struct {
 	qualify  func() error
 	closed   bool
 }
-type lease struct{ owner *state }
 
 // New pins scope to the backend lifetime. The qualify callback is the
 // adapter's physical qualification of the profile root; New runs it once and
 // every admission and inspection runs it again. The gate is dedicated to this
 // authority.
-func New(lifetime context.Context, scope capability.HistoryReadScope, gate owner.Gate, qualify func() error) (*Authority, error) {
+func New(lifetime context.Context, scope capability.HistoryReadScope, gate owner.Gate, qualify func() error) (*Capability, error) {
 	if lifetime == nil || lifetime.Err() != nil || !id.Valid(scope.ProfileID) || !id.Valid(scope.BackendGeneration) || !id.Valid(scope.OwnerID) || gate == nil || qualify == nil {
 		return nil, errAuthorityInvalid
 	}
 	if err := qualify(); err != nil {
 		return nil, err
 	}
-	return &Authority{state: &state{gate: gate, lifetime: lifetime, scope: scope, qualify: qualify}}, nil
+	return &Capability{state: &state{gate: gate, lifetime: lifetime, scope: scope, qualify: qualify}}, nil
 }
 
 func (a *state) current(ctx context.Context) error {
@@ -64,44 +63,5 @@ func (a *state) current(ctx context.Context) error {
 	}
 	return nil
 }
-func (h *Authority) AdmitHistoryRead(ctx context.Context) (capability.HistoryReadLease, error) {
-	if h == nil || h.state == nil {
-		return nil, errAuthorityUnavailable
-	}
-	a := h.state
-	a.gate.Lock()
-	defer a.gate.Unlock()
-	if err := a.current(ctx); err != nil {
-		return nil, err
-	}
-	return &lease{owner: a}, nil
-}
-func (l *lease) WithCurrent(ctx context.Context, inspect func(capability.HistoryReadScope) error) error {
-	if l == nil || l.owner == nil || inspect == nil {
-		return errAuthorityInvalid
-	}
-	a := l.owner
-	a.gate.Lock()
-	defer a.gate.Unlock()
-	if err := a.current(ctx); err != nil {
-		return err
-	}
-	if err := inspect(a.scope); err != nil {
-		return err
-	}
-	return a.current(ctx)
-}
 
-// Close revokes the authority for good. It is idempotent and nil-safe.
-func (h *Authority) Close() {
-	if h == nil || h.state == nil {
-		return
-	}
-	a := h.state
-	a.gate.Lock()
-	a.closed = true
-	a.gate.Unlock()
-}
-
-var _ capability.HistoryReadAuthority = (*Authority)(nil)
-var _ capability.HistoryReadLease = (*lease)(nil)
+var _ capability.HistoryReadAuthority = (*Capability)(nil)

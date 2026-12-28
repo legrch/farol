@@ -4,12 +4,12 @@ import (
 	"context"
 	"errors"
 
+	chathistory "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/history"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	chatarchive "github.com/legrch/farol/apps/engine/modules/chat/app/services/archive"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/check"
 	chatsaved "github.com/legrch/farol/apps/engine/modules/chat/app/services/conversation"
 	chathandoff "github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
-	chathistory "github.com/legrch/farol/apps/engine/modules/chat/app/services/history"
 	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	chatoperation "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
 	chatread "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
@@ -91,7 +91,7 @@ type owners struct {
 	fresh                    *fresh.Session
 	session                  *chatsession.Service
 	historicalProcessUnknown bool
-	historyAuthority         *chathistory.Authority
+	historyAuthority         *chathistory.Capability
 	history                  *chathandoff.HistoryReader
 	retiredArchive           *chatarchive.Service
 	codexRead                *selection.Service
