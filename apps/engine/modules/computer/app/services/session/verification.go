@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
@@ -21,11 +20,10 @@ type ObserveVerificationQuery struct {
 	CheckID *string
 }
 
-// ObserveVerificationResult is the disclosed state the slot's edge built and
-// the check ID the observation reports, nil when none.
+// ObserveVerificationResult is the disclosed state with the check ID the
+// observation reports, nil when none.
 type ObserveVerificationResult struct {
-	Disclosure client.VerificationDisclosure
-	CheckID    *string
+	State connector.VerificationState
 }
 
 // ObserveVerification discloses the current slot's verification under one
@@ -48,7 +46,7 @@ func (s *Service[A]) ObserveVerification(ctx context.Context, q ObserveVerificat
 	if err != nil {
 		return nil, err
 	}
-	disclosure, err := s.verifier.Disclose(ctx, slot.attachment, lease, slot.opened.Endpoint.Binding, slot.opened.Execution)
+	state, err := s.disclose(ctx, slot, lease)
 	if err != nil {
 		return nil, err
 	}
@@ -56,7 +54,8 @@ func (s *Service[A]) ObserveVerification(ctx context.Context, q ObserveVerificat
 	if acknowledge {
 		slot.statusCheckID = slot.expectedStatusCheckID
 	}
-	return &ObserveVerificationResult{Disclosure: disclosure, CheckID: echo}, nil
+	state.CheckID = echo
+	return &ObserveVerificationResult{State: state}, nil
 }
 
 // VerifyCommand runs the slot's one original verification. Slot is the
@@ -71,9 +70,9 @@ type VerifyCommand struct {
 	CallID      string
 }
 
-// VerifyResult is the disclosed state the slot's edge built.
+// VerifyResult is the disclosed state.
 type VerifyResult struct {
-	Disclosure client.VerificationDisclosure
+	State connector.VerificationState
 }
 
 // Verify proves the slot once: it renews the approval, preflights the
@@ -127,7 +126,7 @@ func (s *Service[A]) Verify(ctx context.Context, cmd VerifyCommand) (*VerifyResu
 		if previous.Catalogue != cmd.Catalogue || previous.WorkspaceID != cmd.WorkspaceID || previous.ChallengeDigest != digest {
 			return nil, s.unavailable()
 		}
-		return s.disclose(ctx, slot, lease)
+		return s.verified(ctx, slot, lease)
 	}
 	inspected, err := s.verifier.InspectVerification(ctx, slot.attachment, lease, capability.VerificationInspection{Execution: slot.opened.Execution,
 		WorkspaceID: cmd.WorkspaceID, CallID: cmd.CallID, Catalogue: cmd.Catalogue})
@@ -141,15 +140,14 @@ func (s *Service[A]) Verify(ctx context.Context, cmd VerifyCommand) (*VerifyResu
 	if err = owner.RecordVerification(ctx, digest, observed); err != nil {
 		return nil, err
 	}
-	return s.disclose(ctx, slot, lease)
+	return s.verified(ctx, slot, lease)
 }
 
-// disclose has the slot's edge build and disclose its verification state
-// under lease.
-func (s *Service[A]) disclose(ctx context.Context, slot *Slot[A], lease capability.VerificationLease) (*VerifyResult, error) {
-	disclosure, err := s.verifier.Disclose(ctx, slot.attachment, lease, slot.opened.Endpoint.Binding, slot.opened.Execution)
+// verified is the state of a verification that has its proof.
+func (s *Service[A]) verified(ctx context.Context, slot *Slot[A], lease capability.VerificationLease) (*VerifyResult, error) {
+	state, err := s.disclose(ctx, slot, lease)
 	if err != nil {
 		return nil, err
 	}
-	return &VerifyResult{Disclosure: disclosure}, nil
+	return &VerifyResult{State: state}, nil
 }

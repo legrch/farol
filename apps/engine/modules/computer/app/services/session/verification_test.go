@@ -9,6 +9,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 // observe arms the current slot's status expectation and observes it.
@@ -26,18 +27,18 @@ func TestObserveVerificationDisclosesUnderOneCatalogueLeaseThenAcknowledges(t *t
 		out, err = c.observe(c.slot(), nil)
 		return err
 	})
-	if err != nil || out.Disclosure != disclosureDouble("state of runtime turn-1") || out.CheckID == nil || *out.CheckID != testCheck || c.slot().statusCheckID != testCheck {
+	if err != nil || out.State.Binding != c.binding || out.State.Receipt == nil && out.State.CatalogueReceipt == nil || disclosedTurn(out.State) != "turn-1" || out.State.CheckID == nil || *out.State.CheckID != testCheck || c.slot().statusCheckID != testCheck {
 		t.Fatal(out, err)
 	}
-	requireCalls(t, c.calls.take(), "admit first catalogue=true held=true", "disclose first turn runtime held=true")
+	requireCalls(t, c.calls.take(), "admit first catalogue=true held=true", "proof held=true", "disclose first participant held=true")
 	// The host observation echoes the acknowledged ID it asks for and
 	// changes nothing.
 	id := testCheck
-	if out, err = c.observe(nil, &id); err != nil || out.CheckID == nil || *out.CheckID != testCheck {
+	if out, err = c.observe(nil, &id); err != nil || out.State.CheckID == nil || *out.State.CheckID != testCheck {
 		t.Fatal("host echo", out, err)
 	}
 	c.slot().statusCheckID = ""
-	if out, err = c.observe(nil, &id); err != nil || out.CheckID != nil || c.slot().statusCheckID != "" {
+	if out, err = c.observe(nil, &id); err != nil || out.State.CheckID != nil || c.slot().statusCheckID != "" {
 		t.Fatal("host acknowledged", out, err)
 	}
 }
@@ -89,8 +90,8 @@ func TestObserveVerificationAcknowledgesOnlyTheArmedCheck(t *testing.T) {
 				t.Fatal(err)
 			}
 			echo := ""
-			if out.CheckID != nil {
-				echo = *out.CheckID
+			if out.State.CheckID != nil {
+				echo = *out.State.CheckID
 			}
 			if echo != row.echo || slot.statusCheckID != row.after || slot.statusSendRecorded != row.send ||
 				slot.expectedStatusCheckID != row.expected || slot.checkParentID != testParent {
@@ -137,7 +138,7 @@ func TestObserveVerificationRefusesBeforeAnyEffectAndAcknowledgesNothingOnFailur
 	}{
 		{"lease refused", func(c *checkHarness) { c.verifier.admitErr = errors.New("lease") }, []string{"admit first catalogue=true held=true"}},
 		{"disclosure failed", func(c *checkHarness) { c.verifier.discloseErr = errors.New("disclosure") },
-			[]string{"admit first catalogue=true held=true", "disclose first turn runtime held=true"}},
+			[]string{"admit first catalogue=true held=true", "proof held=true", "disclose first participant held=true"}},
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			c := newCheckHarness(t, true)
@@ -169,9 +170,17 @@ func TestObserveVerificationOfAClosedSlotIsRefusedAfterReopen(t *testing.T) {
 		t.Fatal(out, err)
 	}
 	requireCalls(t, c.calls.take())
-	if out, err := c.observe(current, &id); err != nil || out.CheckID == nil || current.statusCheckID != testCheck {
+	if out, err := c.observe(current, &id); err != nil || out.State.CheckID == nil || current.statusCheckID != testCheck {
 		t.Fatal("the new slot's own socket", out, err)
 	}
+}
+
+// disclosedTurn is the turn whose receipt is disclosed.
+func disclosedTurn(state connector.VerificationState) string {
+	if state.CatalogueReceipt != nil {
+		return state.CatalogueReceipt.Execution.TurnID
+	}
+	return state.Receipt.Execution.TurnID
 }
 
 func (c *checkHarness) verify(handle SlotHandle, catalogue bool, workspace, call string) (*VerifyResult, error) {
@@ -194,23 +203,23 @@ func TestVerifyRunsTheWholeSequenceUnderTheAdmission(t *testing.T) {
 			out, err = c.verify(c.slot(), catalogue, workspace, "call")
 			return err
 		})
-		if err != nil || out.Disclosure != disclosureDouble("state of runtime turn-1") {
+		if err != nil || out.State.Binding != c.binding || out.State.Receipt == nil && out.State.CatalogueReceipt == nil || disclosedTurn(out.State) != "turn-1" {
 			t.Fatal(catalogue, out, err)
 		}
 		requireCalls(t, c.calls.take(), "refresh first held=true", "challenge held=true", "proof held=true", begin,
 			fmt.Sprintf("admit first catalogue=%v held=true", catalogue),
 			fmt.Sprintf("inspect first turn %s call catalogue=%v turn=turn-1 held=true", workspace, catalogue),
-			recorded, "disclose first turn runtime held=true")
+			recorded, "proof held=true", "disclose first participant held=true")
 		want := capability.ConnectorVerification{Host: c.slot().host, Binding: peer.TaskBinding{ParticipantID: "participant", TurnID: "turn"},
 			ChallengeDigest: sha256.Sum256([]byte("challenge")), WorkspaceID: workspace, CallID: "call", Catalogue: catalogue}
 		if *c.owner.proof != want {
 			t.Fatalf("recorded %+v", *c.owner.proof)
 		}
-		if out, err = c.verify(c.slot(), catalogue, workspace, "later"); err != nil || out.Disclosure == nil {
+		if out, err = c.verify(c.slot(), catalogue, workspace, "later"); err != nil || out.State.ReceiptSHA256 == nil {
 			t.Fatal("repeat", err)
 		}
 		requireCalls(t, c.calls.take(), "refresh first held=true", "challenge held=true", "proof held=true",
-			fmt.Sprintf("admit first catalogue=%v held=true", catalogue), "disclose first turn runtime held=true")
+			fmt.Sprintf("admit first catalogue=%v held=true", catalogue), "proof held=true", "disclose first participant held=true")
 	}
 }
 
@@ -248,10 +257,10 @@ func TestVerifyRefusesBeforeAnyEffectOrStopsAtTheFailingStep(t *testing.T) {
 			[]string{"refresh first held=true", "challenge held=true", "proof held=true", "begin work call held=true", "admit first catalogue=false held=true"}},
 		{"inspection", func(c *checkHarness) { c.verifier.inspectErr = failed }, failed,
 			[]string{"refresh first held=true", "challenge held=true", "proof held=true", "begin work call held=true", "admit first catalogue=false held=true",
-				"inspect first turn work call catalogue=false turn= held=true"}},
+				"inspect first turn work call catalogue=false turn=turn held=true"}},
 		{"disclosure", func(c *checkHarness) { c.verifier.discloseErr = failed }, failed,
 			[]string{"refresh first held=true", "challenge held=true", "proof held=true", "begin work call held=true", "admit first catalogue=false held=true",
-				"inspect first turn work call catalogue=false turn= held=true", "record work call held=true", "disclose first turn runtime held=true"}},
+				"inspect first turn work call catalogue=false turn=turn held=true", "record work call held=true", "proof held=true", "disclose first participant held=true"}},
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			c := newCheckHarness(t, false)
@@ -298,7 +307,7 @@ func TestVerifyOfAClosedSlotIsRefusedAfterReopen(t *testing.T) {
 		t.Fatal(out, err)
 	}
 	requireCalls(t, c.calls.take())
-	if out, err := c.verify(current, false, "work", "call"); err != nil || out.Disclosure == nil {
+	if out, err := c.verify(current, false, "work", "call"); err != nil || out.State.ReceiptSHA256 == nil {
 		t.Fatal("the new slot's own verification", err)
 	}
 }

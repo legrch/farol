@@ -44,7 +44,7 @@ func connectorDependencies(t *testing.T) Dependencies {
 		Journal: connectorJournalStub{}, Clock: connectorClockStub{}, Admission: connectorAdmission{},
 		Dial:      routeDial,
 		Observe:   func(processsvc.Seal) (processsvc.ObservationWorkspace, error) { return nil, errors.New("no workspace") },
-		ValidRoot: func(string) bool { return true }}
+		ValidRoot: func(string) bool { return true }, Digests: digestDouble{}}
 }
 
 func TestNewRefusesAnIncompleteComposition(t *testing.T) {
@@ -70,6 +70,7 @@ func TestNewRefusesAnIncompleteComposition(t *testing.T) {
 		"dial":         func(d *Dependencies) { d.Dial = nil },
 		"observe":      func(d *Dependencies) { d.Observe = nil },
 		"root":         func(d *Dependencies) { d.ValidRoot = nil },
+		"digests":      func(d *Dependencies) { d.Digests = nil },
 		"admission":    func(d *Dependencies) { d.Admission = nil },
 	} {
 		d := connectorDependencies(t)
@@ -138,3 +139,6 @@ type connectorOpenAdmission struct{}
 
 func (*connectorOpenAdmission) Enter(ctx context.Context) error { return ctx.Err() }
 func (*connectorOpenAdmission) Leave()                          {}
+
+// digestDouble stands for the digests; nothing here takes one.
+type digestDouble struct{ capability.ConnectorDigester }

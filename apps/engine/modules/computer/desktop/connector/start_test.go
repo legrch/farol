@@ -184,7 +184,7 @@ func started(t *testing.T) (*StartSession, *starting) {
 	var clock port.Clock = p
 	service, err := session.New(session.Dependencies[struct{}]{Lifetime: lifetime, Cancel: cancel, Admission: &connectorOpenAdmission{},
 		Clock: clock, Timers: &fake.Timers{}, Root: p, OriginalStop: p, Restriction: p, Unavailable: func() error { return errors.New("unavailable") },
-		Settings: p, Gate: p, Home: p, IDs: p, Codec: p, Parts: p, Journal: p, Observer: p})
+		Settings: p, Gate: p, Home: p, IDs: p, Codec: p, Parts: p, Journal: p, Observer: p, Digests: digestDouble{}})
 	if err != nil {
 		t.Fatal(err)
 	}

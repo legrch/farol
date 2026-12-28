@@ -74,6 +74,8 @@ type Dependencies struct {
 	Observe func(processsvc.Seal) (processsvc.ObservationWorkspace, error)
 	// ValidRoot accepts a lifecycle root.
 	ValidRoot func(string) bool
+	// Digests makes the digests of the session's evidence.
+	Digests capability.ConnectorDigester
 }
 
 // Connector implements the ports of the one connector session of a backend
@@ -99,7 +101,7 @@ func New(ctx context.Context, d Dependencies) (*Connector, error) {
 	var err error
 	c.Service, err = session.New(session.Dependencies[*Parts]{Lifetime: d.Lifetime, Cancel: d.Cancel, Admission: d.Admission, Clock: d.Clock,
 		Timers: systemclock.System{}, Root: c, OriginalStop: d.OriginalStop, Restriction: d.Restriction, Unavailable: workspacect.StoreUnavailable,
-		Settings: c, Gate: Gate{Publications: d.Publications}, Home: c, IDs: IDs{}, Codec: Codec{LifecycleRoot: d.ValidRoot}, Parts: c, Journal: c, Observer: c, Checks: c, Verifier: c})
+		Settings: c, Gate: Gate{Publications: d.Publications}, Home: c, IDs: IDs{}, Codec: Codec{LifecycleRoot: d.ValidRoot}, Parts: c, Journal: c, Observer: c, Checks: c, Verifier: c, Digests: d.Digests})
 	if err != nil {
 		d.Cancel()
 		return nil, workspacect.StoreUnavailable()

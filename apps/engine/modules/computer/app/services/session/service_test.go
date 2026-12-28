@@ -148,6 +148,7 @@ type harness struct {
 	transport *transportDouble
 	ports     *openPorts
 	observer  *observerDouble
+	digests   *digesterDouble
 	lifetime  context.Context
 	service   *Service[parts]
 	binding   connector.Binding
@@ -163,6 +164,7 @@ func newHarness(t *testing.T) *harness {
 	h.transport = &transportDouble{calls: c, endpoint: connector.Endpoint{Binding: h.binding, SocketPath: "/fixture.sock", Token: "token"}}
 	h.ports = newOpenPorts(c, h.clock.now)
 	h.observer = &observerDouble{calls: c, admission: h.admission}
+	h.digests = &digesterDouble{}
 	lifetime, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	h.lifetime = lifetime
@@ -179,7 +181,7 @@ func newHarness(t *testing.T) *harness {
 func (h *harness) dependencies(lifetime context.Context, cancel context.CancelFunc) Dependencies[parts] {
 	return Dependencies[parts]{Lifetime: lifetime, Cancel: cancel, Admission: h.admission, Clock: h.clock, Timers: h.ports.timers, Root: h.root,
 		OriginalStop: h.stop, Restriction: h.stop, Unavailable: func() error { return errUnavailable },
-		Settings: h.ports, Gate: h.ports, Home: h.ports, IDs: h.ports, Codec: h.ports, Parts: h.ports, Journal: h.ports, Observer: h.observer}
+		Settings: h.ports, Gate: h.ports, Home: h.ports, IDs: h.ports, Codec: h.ports, Parts: h.ports, Journal: h.ports, Observer: h.observer, Digests: h.digests}
 }
 
 // copyCurrent returns a distinct slot with the current slot's state, which no
@@ -270,6 +272,7 @@ func TestNewRefusesMissingDependencies(t *testing.T) {
 		"parts":       func(d *Dependencies[parts]) { d.Parts = nil },
 		"journal":     func(d *Dependencies[parts]) { d.Journal = nil },
 		"observer":    func(d *Dependencies[parts]) { d.Observer = nil },
+		"digests":     func(d *Dependencies[parts]) { d.Digests = nil },
 	} {
 		d := complete
 		clear(&d)

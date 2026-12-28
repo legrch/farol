@@ -31,6 +31,7 @@ import (
 	settingsdesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/settings"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
+	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 	recoverypeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peer/continuity"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/peer/image"
 	processinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/process"
@@ -120,7 +121,7 @@ func ComputerConnector(ctx context.Context, held rootinfra.Root, root *publicati
 			return codexMethods(connector.Lifetime, root, codex(), handoff(), slot)
 		},
 		Typed: typed, Mutations: bind.SlotMutation, Processes: bind.SlotProcess, Journal: journal, Clock: clock, Dial: start, Admission: admission.New(), OriginalStop: originalStop, Restriction: restriction,
-		AuditFilter: processinfra.NewScalarFilter(), Observe: connectordesktop.Observer(processinfra.NewObservationWorkspace), ValidRoot: profile.ValidPath,
+		AuditFilter: processinfra.NewScalarFilter(), Observe: connectordesktop.Observer(processinfra.NewObservationWorkspace), ValidRoot: profile.ValidPath, Digests: connectorinfra.Digest{},
 	})
 	return connector, err
 }

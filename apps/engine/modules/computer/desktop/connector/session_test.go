@@ -89,7 +89,7 @@ func TestSessionVerificationObservationIsBoundToItsSlot(t *testing.T) {
 	var got []session.SlotHandle
 	a := Session{ObserveVerification: func(_ context.Context, q session.ObserveVerificationQuery) (*session.ObserveVerificationResult, error) {
 		got = append(got, q.Slot)
-		return &session.ObserveVerificationResult{Disclosure: Disclosure{state: &wire.ComputerConnectorVerificationState{}}}, nil
+		return &session.ObserveVerificationResult{State: domain.VerificationState{}}, nil
 	}}
 	slot := slotHandle{name: "published"}
 	body := sessionJSON(t, "ComputerConnectorVerificationQuery", wire.ComputerConnectorVerificationQuery{Binding: sessionBinding})

@@ -190,7 +190,7 @@ func (idleConnector) Starting() bool { return false }
 func TestStartedDocumentWithdrawalWaitsForTheAdmission(t *testing.T) {
 	ctx := context.Background()
 	ingress, store, directory, _ := writtenRoot(t)
-	runtime := &nativeRuntime{}
+	runtime := &nativeRuntime{connector: &connectordesktop.Connector{}}
 	runtime.ingress, runtime.store, runtime.reserving = ingress, store, unconnected
 	area := &settingsArea{launch: NativeLaunch{ComputerID: writtenComputer, SettingsMutations: true}, stores: &storageArea{buildID: strings.Repeat("c", 64)}}
 	if err := runtime.startDocument(ctx, area, directory("state")); err != nil {
@@ -475,7 +475,7 @@ func TestARemovedFolderEndsAReadUnderWayAtOnce(t *testing.T) {
 func TestTheSettingsAreServedAfterTheRootClosed(t *testing.T) {
 	ctx := context.Background()
 	ingress, store, directory, _ := writtenRoot(t)
-	runtime := &nativeRuntime{}
+	runtime := &nativeRuntime{connector: &connectordesktop.Connector{}}
 	runtime.ingress, runtime.store, runtime.reserving = ingress, store, unconnected
 	runtime.desktopFacts = hostservice.New(hostservice.Dependencies{})
 	area := &settingsArea{launch: NativeLaunch{ComputerID: writtenComputer, SettingsMutations: true}, stores: &storageArea{buildID: strings.Repeat("c", 64)}}
@@ -562,7 +562,7 @@ func TestAnEstablishedProfileWithoutItsDocumentIsNotGivenADefault(t *testing.T) 
 	area := &settingsArea{launch: NativeLaunch{ComputerID: writtenComputer, SettingsMutations: true}, stores: &storageArea{buildID: strings.Repeat("c", 64)}}
 	start := func() *nativeRuntime {
 		t.Helper()
-		runtime := &nativeRuntime{}
+		runtime := &nativeRuntime{connector: &connectordesktop.Connector{}}
 		runtime.ingress, runtime.store, runtime.reserving = ingress, store, unconnected
 		if err := runtime.startDocument(ctx, area, state); err != nil {
 			t.Fatal(err)
