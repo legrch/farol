@@ -16,7 +16,7 @@ import { PanelBoundary } from "./boundary";
 import { Settings, useSetupIntents } from "./settings";
 import type { WindowSnapshot } from "./contract";
 import { unresolvedActions } from "../../../apps/desktop/renderer/actions";
-import { connectionPresentation } from "../../../apps/desktop/renderer/connection-presentation";
+import { connectionPresentation } from "../../../apps/desktop/renderer/computer/connection/model";
 import { TaskEditor } from "./task";
 import { Home } from "./home";
 import { DeepTestPrompt } from "./deep";

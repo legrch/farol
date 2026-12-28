@@ -5,7 +5,7 @@ import { engineDown } from "../../pkg/ipc/runtime";
 import { connectorAppTested } from "../../pkg/product-settings/connector-app-selection";
 import { Settings, retainedSetupIntents, useSetupIntents } from "./settings";
 import { setupChecklist } from "./setup-navigation";
-import { connectionPresentation } from "../../../apps/desktop/renderer/connection-presentation";
+import { connectionPresentation } from "../../../apps/desktop/renderer/computer/connection/model";
 import { signInPresentation } from "./sign-in-presentation";
 import { adjacentSetupSection, visibleSetupSection } from "./setup-checklist";
 import type { SetupSection } from "./setup-checklist";

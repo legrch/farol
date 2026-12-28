@@ -301,6 +301,7 @@ await Promise.all([
     readBuildInput("apps/desktop/renderer/chat/archive/archive.css"),
     readBuildInput("apps/desktop/renderer/computer/activity/activity.css"),
     readBuildInput("apps/desktop/renderer/computer/folder/folder.css"),
+    readBuildInput("apps/desktop/renderer/computer/connection/connection.css"),
     readBuildInput("apps/desktop/renderer/computer/check/check.css"),
   ]).then((parts) =>
     fs.writeFile(

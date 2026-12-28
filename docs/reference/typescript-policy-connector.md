@@ -79,7 +79,7 @@ they cannot drift apart.
 `computer.run-git-head`, `connector.select-client`,
 `connector.select-discovered-client` and `connector.configure`, with the Chat's
 attachment, reset, sidebar and verification-return commands, are removed as
-commands, apart from the moves above. `connection.tsx` still checks its form with
+commands, apart from the moves above. `computer/connection/connection.tsx` still checks its form with
 the shape of `connector.configure`, though it never sends it.
 
 ## Waiting for a decision

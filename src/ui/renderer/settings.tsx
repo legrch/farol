@@ -1,6 +1,6 @@
 import { UnresolvedActionsContent } from "../../../apps/desktop/renderer/unresolved";
 import { folderRefusal, setupStepCheck } from "./setup-gate";
-import { connectionPresentation } from "../../../apps/desktop/renderer/connection-presentation";
+import { connectionPresentation } from "../../../apps/desktop/renderer/computer/connection/model";
 import { connectionWords } from "../../../apps/desktop/renderer/tone";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -37,7 +37,7 @@ import {
 export { retainedSetupIntents, useSetupIntents, useSettingsAttention };
 import type { Intent, WindowSnapshot } from "./contract";
 import { engineDown } from "../../pkg/ipc/runtime";
-import { Connection } from "../../../apps/desktop/renderer/connection";
+import { Connection } from "../../../apps/desktop/renderer/computer/connection/connection";
 import { General, SupportGroup } from "../../../apps/desktop/renderer/general";
 import { AppearancePage } from "../../../apps/desktop/renderer/appearance";
 import { Shortcuts } from "../../../apps/desktop/renderer/shortcuts";

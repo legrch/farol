@@ -6,7 +6,7 @@ import {
   refusalAnswered,
 } from "./command-eligibility";
 import { computerSetup } from "./computer-setup";
-import { connectionPresentation } from "../../../apps/desktop/renderer/connection-presentation";
+import { connectionPresentation } from "../../../apps/desktop/renderer/computer/connection/model";
 import { setupChecklist } from "./setup-navigation";
 import {
   busyPingRefusal,
