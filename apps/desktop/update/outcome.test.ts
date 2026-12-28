@@ -6,7 +6,6 @@ import {
   releaseChannel,
   skippedPreferences,
   stagingUnknown,
-  transportUnknown,
 } from "./outcome";
 import { UpdatePreferences } from "./record";
 
@@ -32,15 +31,6 @@ describe("closed outcomes", () => {
     expect(releaseChannel("github-stable")).toBe("stable");
     expect(releaseChannel("github-owner-beta")).toBe("owner-beta");
     expect(releaseChannel("local-preview-only")).toBe("owner-beta");
-  });
-});
-
-describe("transportUnknown", () => {
-  it("is true only for a failure that says it is unknown", () => {
-    expect(transportUnknown({ ok: false, certainty: "unknown" })).toBe(true);
-    expect(transportUnknown({ ok: false, certainty: "known" })).toBe(false);
-    expect(transportUnknown({ ok: false })).toBe(false);
-    expect(transportUnknown({ ok: true, certainty: "unknown" })).toBe(false);
   });
 });
 

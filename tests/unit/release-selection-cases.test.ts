@@ -1,13 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { adoptionChannel } from "../../apps/desktop/update/adoption";
 import { Retained } from "../../apps/desktop/update/record";
-import {
-  increasingRelease,
-  retainedBuildRelation,
-  retainedReadyReclaimable,
-} from "../../apps/desktop/update/stage";
+import { increasingRelease } from "../../apps/desktop/update/stage";
 import {
   findGithubReleaseManifest,
   parseGithubReleaseManifest,
@@ -206,36 +201,6 @@ const refused = (found: { code: string; retryAt?: number }) => ({
   ...(found.retryAt === undefined ? {} : { retryAt: found.retryAt }),
 });
 
-/** What startup decides about a ready record, in the order it decides. */
-function readmitted(row: (typeof table.records)[number]) {
-  const { running, json: retained } = row;
-  const manifest = parseRetainedGithubReleaseManifest(retained);
-  if (!manifest.ok) return { code: "UPDATE_RETAINED_MANIFEST_INVALID" };
-  const order = compareReleaseVersions(manifest.value.version, running.version);
-  const superseded = retainedReadyReclaimable({
-    fromReady: true,
-    retained,
-    hasDownloadIntent: row.downloading,
-    repository: manifest.value.repository,
-    channel: manifest.value.channel,
-    expectedChannel: adoptionChannel(running),
-    relation: retainedBuildRelation({
-      order,
-      manifest: manifest.value,
-      running,
-      installedDigest: running.artifact,
-    }),
-  });
-  if (superseded) return { superseded: true };
-  return increasingRelease(
-    order,
-    manifest.value.buildVersion,
-    running.buildVersion,
-  )
-    ? { offered: true }
-    : { code: "UPDATE_RETAINED_VERSION_MISMATCH" };
-}
-
 describe("the shared rules that choose an update", () => {
   it.each(table.versions)("orders $left and $right", (row) => {
     expect(compareReleaseVersions(row.left, row.right)).toBe(row.order);
@@ -293,7 +258,17 @@ describe("the shared rules that choose an update", () => {
     expect(transport.left).toEqual([]);
   });
 
-  it.each(table.records)("record: $name", (row) => {
-    expect(readmitted(row)).toEqual(row.expect);
+  // Go decides whether a kept package is offered. The desktop asks the same of
+  // the order alone once more, before a restart begins.
+  it.each(table.records)("record: $name", ({ running, json, expect: said }) => {
+    const manifest = parseRetainedGithubReleaseManifest(json);
+    expect(
+      manifest.ok &&
+        increasingRelease(
+          compareReleaseVersions(manifest.value.version, running.version),
+          manifest.value.buildVersion,
+          running.buildVersion,
+        ),
+    ).toBe("offered" in said);
   });
 });

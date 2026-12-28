@@ -261,13 +261,12 @@ describe("release update codes", () => {
         given.add(match[1]!);
     }
   }
-  // The two templates expand a closed union of the release domain.
+  // The template expands a closed union of the release domain.
   const union = source("src/modules/release/domain/github.ts")
     .split("export type GithubReleaseErrorCode =")[1]!
     .split(";")[0]!
     .match(/[a-z_]+/gu)!;
   for (const word of union) {
-    given.add(`UPDATE_${word.toUpperCase()}`);
     // adoption.ts turns a newer format into the mismatch refusal.
     if (word !== "release_format_newer")
       given.add(`UPDATE_ADOPTION_${word.toUpperCase()}`);
@@ -291,10 +290,7 @@ describe("release update codes", () => {
   });
 
   it("lists every code a port file gives", () => {
-    expect([...templates].sort()).toStrictEqual([
-      "UPDATE_",
-      "UPDATE_ADOPTION_",
-    ]);
+    expect([...templates]).toStrictEqual(["UPDATE_ADOPTION_"]);
     const known = new Set([
       ...shared.ports,
       ...shared.table,

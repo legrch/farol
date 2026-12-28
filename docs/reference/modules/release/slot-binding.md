@@ -22,8 +22,7 @@ attestation, pipe/child lifetime ownership and correlation with the existing
 update admission. The host selects its independently compiled core declaration;
 it never trusts a digest freshly measured from the executable. The existing
 installed execution snapshot supplies an accepted private immutable image.
-Explicit supervisory composition can supply its separately verified controller
-resources. The same core executable verifier checks native format, platform,
+The same core executable verifier checks native format, platform,
 size, digest and physical path before launch and after the original child closes.
 The image owner must retain immutability through that lifetime.
 

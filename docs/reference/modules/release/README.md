@@ -15,8 +15,7 @@ Native capabilities of this module are selected by Go-aware desktop builds:
   it from the package that is to be installed, with Farol open or closed. The order
   of its steps is `domain/updater/closed.go`; what it does and answers is in
   [Prepared external transition](../../../installed-update-runtime.md#prepared-external-transition).
-  The JavaScript entry `tooling/supervised-update.mjs` (the supervised route below)
-  is still present and leaves after a first real replacement on a Mac.
+  It has not replaced an installed Farol on a Mac yet.
 
 In the installed app the Go
 [state machine](#updater-state-machine) in `domain/update` and its owner,
@@ -25,8 +24,7 @@ or recover. The desktop asks through the
 [`release.update.*` methods](#desktop-methods) and its
 [driver](#desktop-driver) performs the effects through the same ports, records,
 verifier, helper and lease as before. Without a started core there are no
-updates; only the supervised route still lets the TypeScript `app/installed.ts`
-decide ([who decides](#who-decides)). Package, installation and release acceptance of
+updates ([who decides](#who-decides)). Package, installation and release acceptance of
 this switch and of the helper switch are still open.
 
 The module began as additive preparation from accepted base
@@ -72,8 +70,7 @@ saved. `Search` names one document after another and is given each answer, so it
 does no request; `Readmit` judges a record that its reader decoded. The install swap
 reads its manifest through the same rules and narrows them.
 
-The app searches with these rules. The supervised route, which runs while the app
-is closed and has no core, searches for nothing. The first start of an installed
+The app searches with these rules. The first start of an installed
 release looks its own manifest up through
 `src/modules/release/app/github-release.ts`, and the desktop reads the saved
 manifest of a kept package itself. One
@@ -120,8 +117,7 @@ names have ended. One that holds nothing, not even a lease, goes at once. A leas
 that announces a child without naming it stays, whatever its age. Everything that stays is reported with its cause, and a cleanup that did
 not see everything says so.
 
-The desktop's own verifier serves only the supervised route, which cleans nothing
-up. Go replays a
+No route uses the desktop's own verifier any more; only tests do. Go replays a
 [table of extractions](../../../../tests/fixtures/release-extraction-cases.json):
 the text of a lease, what a cleanup does with each folder, and which packages are
 taken. The desktop replays the leases and the packages. No real package and no real content verifier runs in it.
@@ -160,9 +156,7 @@ asks again with it, once. The desktop shows the answer and judges no record. A `
 answer names the digest of the record it admitted, and `retain` that of the one it wrote:
 a Restart writes over no other.
 [Its table of folders](../../../../tests/fixtures/update-settle-table.json) is played
-by Go and, for the route whose app is closed, by the desktop's own recovery:
-`recoverFromRecords` with `startupSettlement` serves nothing else. `decision.ts`
-also tells the startup guard, before there is an engine, whether to wait for a helper,
+by Go; the desktop has no recovery of its own. `decision.ts` tells the startup guard, before there is an engine, whether to wait for a helper,
 and whether a restart that names none can only be ended by the engine.
 
 The records and folders keep their form, so an older Farol reads what this one
@@ -170,7 +164,7 @@ left and the other way round. One record is an exception: while a restart is bei
 prepared or is under way, `ready.json` has `stagedIdentity`, and an older Farol
 refuses that record as a whole. It keeps running, but offers no update until a Farol
 that knows the field has settled the record. That can happen after a manual downgrade,
-and after a supervised update of an older installation whose controller died, or
+and after an older installation was updated from outside and the controller died, or
 whose helper never started, before the installation was replaced. The producer in `download-pending.json` is the
 engine. It has ended only when `ps` knows no such process: another engine at work,
 even a second one over the same profile, keeps its download.
@@ -444,8 +438,8 @@ limit too.
 Records, verifier, helper, lease and packaged entries are shared with older
 builds.
 
-The supervised route (`createSupervisedInstalledUpdateRuntime`) runs with the app
-closed, so it has no core to ask, and alone gives the effects to the class.
+The class `InstalledUpdater` in `app/installed.ts` decides nowhere any more. Tests
+still give it the effects, to try them without a core.
 
 **Quit.** Preparation asks the owner while the core lives. In Quit's collection
 the core closes only after the updater's close, and its own close first waits
@@ -576,12 +570,12 @@ See the [native boundary](native.md) and [first-install/adoption contract](adopt
 
 ## Current parity seams
 
-| Current owner/source                                                | Prepared destination and remaining deletion exit                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `src/modules/release/app/installed.ts`                              | `domain/update` + `app/services/update` decide in the app. The class leaves when the supervised route does, or asks a core too.                                                                                                                                                                                                                                                                                                                                                |
-| `apps/desktop/update/runtime.ts`                                    | Search, download, extraction, verification, their records and the settlement of a start moved to `services/delivery`; the recovery here serves the supervised route only; the import of a selected archive stays here for the supervised route. The hand-off, work-admission and crash adapters remain pending. Current ready/download/restore/receipt schemas, durable write windows and same-child evidence must pass physical disposable parity before removing this slice. |
-| `resources/native/update_helper.py`                                 | Go install/exchange/restore implementation is selected by the desktop (no Python fallback); this file is no longer dispatched and leaves the package only under the [bridge rule](../../../installed-update-helper.md#retiring-the-python-helper-bridge-rule). Preserve no-follow descriptors, exact accepted pair, lease, normal Quit ACK, atomic swap and one-shot launch journal; native/package parity precedes deletion.                                                  |
-| `src/modules/release/app/github-release.ts` + domain release policy | The app uses `domain/selection`; this file looks up the manifest of the running release for its adoption, reads kept manifests and judges a package. It leaves with adoption and the supervised route.                                                                                                                                                                                                                                                                         |
+| Current owner/source                                                | Prepared destination and remaining deletion exit                                                                                                                                                                                                                                                                                                                                                                              |
+| ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/modules/release/app/installed.ts`                              | `domain/update` + `app/services/update` decide in the app. No route of the app or of a tool builds the class any more; it leaves with the tests that do.                                                                                                                                                                                                                                                                      |
+| `apps/desktop/update/runtime.ts`                                    | Search, download, extraction, verification, their records and the settlement of a start moved to `services/delivery`. The hand-off, work-admission and crash adapters remain pending. Current ready/download/restore/receipt schemas, durable write windows and same-child evidence must pass physical disposable parity before removing this slice.                                                                          |
+| `resources/native/update_helper.py`                                 | Go install/exchange/restore implementation is selected by the desktop (no Python fallback); this file is no longer dispatched and leaves the package only under the [bridge rule](../../../installed-update-helper.md#retiring-the-python-helper-bridge-rule). Preserve no-follow descriptors, exact accepted pair, lease, normal Quit ACK, atomic swap and one-shot launch journal; native/package parity precedes deletion. |
+| `src/modules/release/app/github-release.ts` + domain release policy | The app uses `domain/selection`; this file looks up the manifest of the running release for its adoption, reads kept manifests and judges a package. It leaves with adoption.                                                                                                                                                                                                                                                 |
 
 Preparation's policy doubles correspond to existing
 `tests/unit/installed-updater.test.ts` intentions.

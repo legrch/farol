@@ -174,7 +174,6 @@ export const fileSeconds = Object.freeze({
   "tests/integration/product-configuration.test.ts": 36,
   "tests/integration/promote-preview-cli.test.mjs": 6,
   "tests/integration/secure-mcp-connector-process-group.test.ts": 8,
-  "tests/integration/supervised-update-backup.test.mjs": 15,
   "tests/integration/support-export.test.ts": 24,
   "tests/renderer/window-actions.test.tsx": 15,
   "tests/tooling/cloud-run.test.mjs": 24,

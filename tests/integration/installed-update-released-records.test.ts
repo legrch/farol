@@ -1,10 +1,11 @@
-// What installed Farol v0.5.29 to v0.5.34 left on disk, given to the present
-// code: each record is read as those versions read it, or refused with a closed
-// code, and a damaged one never reads as "nothing happened".
+// The choices that installed Farol v0.5.29 to v0.5.34 left on disk, given to the
+// present code: each is read as those versions read it, or refused with a closed
+// code, and a damaged one never reads as consent.
 //
-// The records are in tests/fixtures/update-released-records.json. Real here: the
-// record files, their readers and the recovery. Doubled: the process table, the
-// measured builds, the engine that judges archives and leftovers, and the helper. This says nothing about a real helper or a real `ps`.
+// The records are in tests/fixtures/update-released-records.json. The records of
+// a download, a restart and a restore are Go's to read: settled_test.go in
+// apps/engine/modules/release/infra/repos/delivery plays them. Real here: the
+// record files and their readers. Doubled: the measured builds and the engine.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs/promises";
 import { createHash } from "node:crypto";
@@ -16,7 +17,6 @@ import {
 } from "../../src/pkg/build-info/identity";
 import { InstalledUpdater } from "../../src/modules/release/app/installed";
 import corpus from "../fixtures/update-released-records.json";
-import table from "../fixtures/update-settle-table.json";
 
 const mocks = vi.hoisted(() => ({
   discover: vi.fn(),
@@ -59,9 +59,7 @@ import {
   composeInstalledUpdates,
   type InstalledUpdateRuntimeOptions,
 } from "../../apps/desktop/update/runtime";
-import { installedSlotBindingBytes } from "../../src/modules/release/infra/native/helper";
 import { decidedPorts } from "../support/decided-ports";
-import { recoverWithoutEngine } from "../support/engineless";
 import { scriptedDelivery } from "../support/scripted-delivery";
 
 type Name = keyof typeof corpus.records;
@@ -105,9 +103,6 @@ const operation = {
   source: installedBuild("source"),
   target: installedBuild("target"),
 };
-const HELPER = corpus.parts["<helper>"];
-const PRODUCER = corpus.parts["<producer>"];
-const REUSED = "Tue Dec  1 08:00:00 2026";
 
 let root: string;
 let slot: string;
@@ -132,9 +127,7 @@ const exists = (name: string) =>
 
 function filled(value: unknown): unknown {
   if (typeof value === "string") {
-    const part =
-      (corpus.parts as Record<string, unknown>)[value] ??
-      (table.parts as Record<string, unknown>)[value];
+    const part = (corpus.parts as Record<string, unknown>)[value];
     if (part !== undefined) return filled(part);
     if (!/^<.+>$/u.test(value)) return value;
     const word = words[value];
@@ -154,30 +147,8 @@ const put = (name: string, content: string) =>
 const write = (name: string, record: Name) => put(file(name), text(record));
 const read = (name: string) => fs.readFile(name, "utf8");
 
-/** The folder of a download, which its record names by inode. */
-async function downloaded() {
-  await fs.mkdir(stage(), { mode: 0o700 });
-  await fs.writeFile(path.join(stage(), "part"), "bytes");
-  const seen = await fs.lstat(stage(), { bigint: true });
-  words["<dev>"] = String(seen.dev);
-  words["<ino>"] = String(seen.ino);
-  words["<birthtimeNs>"] = String(seen.birthtimeNs);
-}
-/** The folder of an operation with its slot binding, and a copy if asked. */
-async function operated(copy = false) {
-  await fs.mkdir(operationRoot(), { mode: 0o700 });
-  await fs.writeFile(
-    path.join(operationRoot(), "slot-binding.json"),
-    installedSlotBindingBytes(operation, "legacy"),
-    { mode: 0o600 },
-  );
-  if (copy) await fs.mkdir(path.join(operationRoot(), "staged.app"));
-}
-const journal = () => path.join(operationRoot(), "journal.json");
-
 type Ports = Parameters<Parameters<typeof composeInstalledUpdates>[1]>[0];
-/** Without an engine this is what the supervised route recovers. */
-async function launch(engine = true) {
+async function launch() {
   let ports: Ports | undefined;
   const options: InstalledUpdateRuntimeOptions = {
     directory: path.join(slot, "Contents/Resources/app"),
@@ -195,8 +166,6 @@ async function launch(engine = true) {
     },
     copyApp: async () => undefined,
     physicalFiles: fs,
-    removeDirectory: (directory: string, force: boolean) =>
-      fs.rm(directory, { recursive: true, force }),
     acquireAdmission: async () => ({
       ok: true as const,
       release: async () => undefined,
@@ -210,45 +179,18 @@ async function launch(engine = true) {
       ports = given;
       return new InstalledUpdater(decidedPorts(given));
     },
-    undefined,
-    engine
-      ? scriptedDelivery(updates, {
-          find: mocks.discover,
-          download: mocks.download,
-          verify: mocks.verify,
-          discard: mocks.discardPackage,
-          reclaim: mocks.reclaimArchive,
-          cancel: () => undefined,
-          recover: recoverWithoutEngine(options),
-        }).core
-      : undefined,
+    scriptedDelivery(updates, {
+      find: mocks.discover,
+      download: mocks.download,
+      verify: mocks.verify,
+      discard: mocks.discardPackage,
+      reclaim: mocks.reclaimArchive,
+      cancel: () => undefined,
+    }).core,
   );
   if (!updater || !ports) throw new Error("no updater was composed");
   return { updater, ports };
 }
-/** One launch of Farol, up to the end of its recovery, on the route that has no
- * engine. Go reads the same records in the table below. */
-async function recovered() {
-  const { updater } = await launch(false);
-  await updater.initialize();
-  const view = updater.snapshot();
-  await updater.close();
-  return view;
-}
-/** No update effect was started, asked for or repeated. */
-function nothingStarted() {
-  expect(mocks.verify).not.toHaveBeenCalled();
-  expect(mocks.helper).not.toHaveBeenCalled();
-  expect(mocks.download).not.toHaveBeenCalled();
-  expect(mocks.discover).not.toHaveBeenCalled();
-  expect(mocks.reclaimArchive).not.toHaveBeenCalled();
-}
-const blocked = (code: string) => ({
-  phase: "failed",
-  code,
-  recoveryRequired: true,
-});
-
 beforeEach(async () => {
   vi.resetAllMocks();
   side = "source";
@@ -352,196 +294,6 @@ beforeEach(async () => {
 afterEach(async () => {
   vi.restoreAllMocks();
   await fs.rm(root, { recursive: true, force: true });
-});
-
-describe("a downloaded update that a released version left ready", () => {
-  it.each([
-    ["ready", undefined],
-    ["ready with notes", "A clearer Setup."],
-    ["ready, helper refused", undefined],
-  ] as const)(
-    "offers it again after one verification: %s",
-    async (name, notes) => {
-      await downloaded();
-      await write("ready.json", name);
-      const view = await recovered();
-      expect(view).toMatchObject({ phase: "ready", version: "0.5.35" });
-      expect("notes" in view ? view.notes : undefined).toBe(notes);
-      expect(mocks.verify).toHaveBeenCalledTimes(1);
-      expect(mocks.verify.mock.calls[0]![0]).toBe(words["<handle>"]);
-      expect(await read(file("ready.json"))).toBe(text(name));
-      expect(mocks.helper).not.toHaveBeenCalled();
-    },
-  );
-
-  it.each([
-    "ready, copy being prepared",
-    "ready, helper refused, copy still there",
-  ] as const)(
-    "preserves an unfinished copy without ownership evidence: %s",
-    async (name) => {
-      await downloaded();
-      await operated(true);
-      await write("ready.json", name);
-      const stage = path.join(operationRoot(), "staged.app");
-      await put(path.join(stage, "sentinel"), "foreign");
-      expect(await recovered()).toMatchObject({
-        phase: "failed",
-        code: "UPDATE_PREPARATION_UNRECONCILED",
-        recoveryRequired: true,
-      });
-      expect(await read(path.join(stage, "sentinel"))).toBe("foreign");
-      expect(await read(file("ready.json"))).toBe(text(name));
-      expect(mocks.verify).not.toHaveBeenCalled();
-      expect(mocks.helper).not.toHaveBeenCalled();
-    },
-  );
-});
-
-describe("an operation that a released version handed to its helper", () => {
-  it.each(["ready, helper without its start", "ready, helper named"] as const)(
-    "is settled by what is installed once the helper is gone: %s",
-    async (name) => {
-      await downloaded();
-      await operated();
-      await write("ready.json", name);
-      await put(journal(), text("journal, prepared"));
-      expect(await recovered()).toMatchObject({
-        phase: "failed",
-        code: "UPDATE_ROLLED_BACK",
-        recoveryRequired: false,
-      });
-      expect(await exists(file("ready.json"))).toBe(false);
-      const receipt = JSON.parse(await read(file("last-update.json")));
-      expect(receipt).toMatchObject({
-        operation,
-        phase: "rolled_back",
-        runningBuildId: builds.source.buildId,
-      });
-      // What the released version kept with the update is kept with its receipt.
-      expect(receipt.notes).toBe(
-        (corpus.records[name] as { notes?: string }).notes,
-      );
-      expect(mocks.verify).not.toHaveBeenCalled();
-      expect(mocks.helper).not.toHaveBeenCalled();
-    },
-  );
-
-  it("is completed when the new release is installed and runs", async () => {
-    side = "target";
-    await downloaded();
-    await operated();
-    await write("ready.json", "ready, helper named");
-    await put(journal(), text("journal, completed"));
-    expect(await recovered()).toMatchObject({ phase: "idle" });
-    expect(await exists(file("ready.json"))).toBe(false);
-    expect(JSON.parse(await read(file("last-update.json")))).toMatchObject({
-      phase: "completed",
-      notes: "A clearer Setup.",
-      runningBuildId: builds.target.buildId,
-    });
-    expect(mocks.helper).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    ["receipt, completed", "journal, completed", "target"],
-    ["receipt, rolled back", null, "source"],
-  ] as const)(
-    "is left as settled, byte for byte: %s",
-    async (name, phase, installed) => {
-      side = installed;
-      await downloaded();
-      await operated();
-      await write("last-update.json", name);
-      if (phase) await put(journal(), text(phase));
-      for (let start = 0; start < 2; start++) {
-        expect(await recovered()).toMatchObject({ phase: "idle" });
-        expect(await read(file("last-update.json"))).toBe(text(name));
-      }
-      nothingStarted();
-    },
-  );
-});
-
-describe("the restore of an earlier release that a released version began", () => {
-  beforeEach(async () => {
-    side = "target";
-    await downloaded();
-    await operated();
-    await write("last-update.json", "receipt, completed");
-    await put(journal(), text("journal, completed"));
-  });
-
-  it.each([
-    "restore, helper without its start",
-    "restore, helper named",
-  ] as const)(
-    "is closed as not done once its helper is gone: %s",
-    async (name) => {
-      await write("restore-pending.json", name);
-      expect(await recovered()).toMatchObject({ phase: "idle" });
-      expect(await exists(file("restore-pending.json"))).toBe(false);
-      expect(
-        JSON.parse(await read(path.join(operationRoot(), "restore-exit.json"))),
-      ).toMatchObject({
-        schema: "farol.update-refusal/1",
-        code: "helper_exited_without_journal_change",
-      });
-      nothingStarted();
-    },
-  );
-
-  it("is closed when its helper was never started", async () => {
-    await write("restore-pending.json", "restore, never started");
-    expect(await recovered()).toMatchObject({ phase: "idle" });
-    expect(await exists(file("restore-pending.json"))).toBe(false);
-    expect(await read(file("last-update.json"))).toBe(
-      text("receipt, completed"),
-    );
-    nothingStarted();
-  });
-
-  // Today's behaviour, not a wish: see the window of the helper below.
-  it("stays blocked when no record names its helper", async () => {
-    await write("restore-pending.json", "restore, helper wanted");
-    for (let start = 0; start < 2; start++)
-      expect(await recovered()).toMatchObject(
-        blocked("UPDATE_HELPER_EXIT_UNCONFIRMED"),
-      );
-    expect(await read(file("restore-pending.json"))).toBe(
-      text("restore, helper wanted"),
-    );
-    nothingStarted();
-  });
-});
-
-describe("a download that a released version did not finish", () => {
-  it("stays when its record names no producer", async () => {
-    const name = "download of an older version, no producer";
-    await write("download-pending.json", name);
-    expect(await recovered()).toMatchObject(
-      blocked("UPDATE_STAGING_OUTCOME_UNKNOWN"),
-    );
-    expect(await read(file("download-pending.json"))).toBe(text(name));
-    nothingStarted();
-  });
-
-  it.each([
-    ["the producer itself", PRODUCER.processStart],
-    ["another program with its number", REUSED],
-  ])("stays while the pid belongs to %s", async (_name, start) => {
-    processes.set(PRODUCER.pid, start);
-    await downloaded();
-    await write("download-pending.json", "download, transferring");
-    expect(await recovered()).toMatchObject(
-      blocked("UPDATE_STAGING_OUTCOME_UNKNOWN"),
-    );
-    expect(await exists(path.join(stage(), "part"))).toBe(true);
-    expect(await read(file("download-pending.json"))).toBe(
-      text("download, transferring"),
-    );
-    nothingStarted();
-  });
 });
 
 describe("the choices that a released version saved", () => {
@@ -657,101 +409,6 @@ const damages: readonly (readonly [string, (whole: string) => string])[] = [
 ];
 
 describe("a damaged record of a released version", () => {
-  // The syntax is refused by the one reader of records, the content by the
-  // schema of each; both name a code and keep the fence.
-  const cases: readonly Readonly<{
-    file: string;
-    record: Name;
-    codes: readonly string[];
-    arrange?: () => Promise<void>;
-  }>[] = [
-    {
-      file: "ready.json",
-      record: "ready",
-      codes: ["UPDATE_RECORD_INVALID", "UPDATE_RECOVERY_UNAVAILABLE"],
-    },
-    {
-      file: "ready.json",
-      record: "ready, helper named",
-      codes: ["UPDATE_RECORD_INVALID", "UPDATE_RECOVERY_UNAVAILABLE"],
-      arrange: () => operated(),
-    },
-    {
-      file: "last-update.json",
-      record: "receipt, rolled back",
-      codes: ["UPDATE_RECORD_INVALID", "UPDATE_RECOVERY_UNAVAILABLE"],
-      arrange: () => operated(),
-    },
-    {
-      file: "download-pending.json",
-      record: "download, transferring",
-      codes: ["UPDATE_RECORD_INVALID", "UPDATE_RECOVERY_UNAVAILABLE"],
-    },
-    {
-      file: "restore-pending.json",
-      record: "restore, helper named",
-      codes: ["UPDATE_RECORD_INVALID"],
-      arrange: () => operated(),
-    },
-    {
-      file: "package-cleanup-pending.json",
-      record: "cleanup of an archive",
-      codes: ["UPDATE_RECORD_INVALID", "UPDATE_STAGING_OUTCOME_UNKNOWN"],
-    },
-    {
-      file: `${operationId}/journal.json`,
-      record: "journal, prepared",
-      codes: ["UPDATE_OPERATION_JOURNAL_INVALID"],
-      arrange: async () => {
-        await operated();
-        await write("ready.json", "ready, helper named");
-      },
-    },
-  ];
-  for (const { file: name, record, codes, arrange } of cases)
-    it.each(damages)(
-      `blocks and is kept: ${name} (${record}), %s`,
-      async (_name, damage) => {
-        await downloaded();
-        await arrange?.();
-        const damaged = damage(text(record));
-        expect(damaged).not.toBe(text(record));
-        await put(file(name), damaged);
-        for (let start = 0; start < 2; start++) {
-          const { updater } = await launch(false);
-          await updater.initialize();
-          await updater.check(true);
-          const view = updater.snapshot();
-          expect(view).toMatchObject({
-            phase: "failed",
-            recoveryRequired: true,
-          });
-          expect(codes).toContain("code" in view ? view.code : null);
-          await updater.close();
-        }
-        expect(await read(file(name))).toBe(damaged);
-        expect(await exists(path.join(stage(), "part"))).toBe(true);
-        nothingStarted();
-      },
-    );
-
-  it.each(damages)(
-    "blocks an operation whose slot binding is %s",
-    async (_name, damage) => {
-      await downloaded();
-      await operated();
-      await write("ready.json", "ready, helper named");
-      const binding = path.join(operationRoot(), "slot-binding.json");
-      const damaged = damage(await read(binding));
-      await put(binding, damaged);
-      expect(await recovered()).toMatchObject(
-        blocked("UPDATE_SLOT_BINDING_UNCONFIRMED"),
-      );
-      expect(await read(binding)).toBe(damaged);
-      nothingStarted();
-    },
-  );
-
   it.each(damages)(
     "gives no consent and offers no release from choices that are %s",
     async (_name, damage) => {
@@ -824,218 +481,4 @@ describe("a damaged record of a released version", () => {
       await updater.close();
     },
   );
-});
-
-// The window in which a killed update stays blocked for ever. These pin what
-// happens today, so that a decision to change it is seen here. The other one, an
-// extraction whose child nobody named, is judged by Go.
-describe("the window of the helper: UPDATE_HELPER_EXIT_UNCONFIRMED", () => {
-  beforeEach(async () => {
-    await downloaded();
-    await operated(true);
-  });
-
-  // Every process is gone, as after a restart of the Mac, and no journal was
-  // written: the request was never sent. The present code does not conclude it.
-  it("is not left when no record names the helper", async () => {
-    await write("ready.json", "ready, helper wanted");
-    for (let start = 0; start < 3; start++)
-      expect(await recovered()).toMatchObject(
-        blocked("UPDATE_HELPER_EXIT_UNCONFIRMED"),
-      );
-    expect(await read(file("ready.json"))).toBe(text("ready, helper wanted"));
-    expect(await exists(path.join(operationRoot(), "staged.app"))).toBe(true);
-    nothingStarted();
-  });
-
-  it.each([
-    ["ready, helper without its start", HELPER.processStart],
-    ["ready, helper without its start", REUSED],
-    ["ready, helper named", HELPER.processStart],
-    ["ready, helper named", REUSED],
-  ] as const)(
-    "is left only when the pid is free: %s, ps says %s",
-    async (name, start) => {
-      processes.set(HELPER.pid, start);
-      await write("ready.json", name);
-      expect(await recovered()).toMatchObject(
-        blocked("UPDATE_HELPER_EXIT_UNCONFIRMED"),
-      );
-      expect(await read(file("ready.json"))).toBe(text(name));
-      processes.clear();
-      expect(await recovered()).toMatchObject({
-        code: "UPDATE_ROLLED_BACK",
-        recoveryRequired: false,
-      });
-      nothingStartedButTheArchive();
-    },
-  );
-  function nothingStartedButTheArchive() {
-    expect(mocks.verify).not.toHaveBeenCalled();
-    expect(mocks.helper).not.toHaveBeenCalled();
-    expect(mocks.reclaimArchive).toHaveBeenCalledTimes(1);
-  }
-});
-
-// Go plays the table as well, in apps/engine/modules/release/infra/repos/delivery:
-// it is what the app asks. This is the route whose app is closed.
-describe("a start of the table", () => {
-  type Row = Readonly<{
-    name: string;
-    files: Record<string, string | Readonly<{ raw: string }>>;
-    after: Record<string, string | null>;
-    answer: string;
-    runs?: Side;
-    slot?: Side | "nothing";
-    helper?: string;
-    producer?: string;
-    accepted?: boolean;
-    closed?: Readonly<{ answer: string; after: Row["after"] }>;
-    verify?: string;
-    discard?: string;
-    reclaim?: string;
-    each?: string[];
-  }>;
-  const rows = (table.rows as Row[]).flatMap((row) =>
-    (row.each ?? [""]).map((phase) => ({
-      ...row,
-      ...row.closed,
-      phase,
-      name: row.name.replace("<phase>", phase),
-    })),
-  );
-  const earlierId = "5".repeat(32);
-  const located = (name: string) =>
-    file(
-      name
-        .replace(/^operation/u, operationId)
-        .replace(/^earlier/u, earlierId)
-        .replace(/^download\//u, `download-${downloadId}/`),
-    );
-  const recorded = (name: string, phase: string) => {
-    const known = { ...corpus.records, ...table.records } as Record<
-      string,
-      unknown
-    >;
-    const record = known[name] ?? known[name.replace(phase, "<phase>")];
-    if (!record) throw new Error(`no record ${name}`);
-    words["<phase>"] = phase;
-    return `${JSON.stringify(filled(record))}\n`;
-  };
-  /** Every file with its text and every folder, by its path. */
-  const seen = async () => {
-    const found = new Map<string, string>();
-    for (const entry of await fs.readdir(updates, {
-      recursive: true,
-      withFileTypes: true,
-    })) {
-      const at = path.join(entry.parentPath, entry.name);
-      if (entry.isDirectory()) found.set(`${at}/`, "");
-      else found.set(at, await read(at));
-    }
-    return found;
-  };
-
-  it.each(rows)("$name", async (row) => {
-    side = row.runs ?? "source";
-    held = row.slot;
-    Object.assign(words, {
-      "<earlierId>": earlierId,
-      "<earlierBuildId>": "4".repeat(64),
-      "<earlierDigest>": "3".repeat(64),
-      "<now>": "<now>",
-    });
-    const accepted = `${slot}.receipt.json`;
-    if (row.accepted === false) await fs.unlink(accepted);
-    else if (side !== "source") {
-      const { digest } = installedBuild(side);
-      const { version, sourceCommit, sourceTreeDigest } = builds[side];
-      const receipt = JSON.parse(await read(accepted));
-      Object.assign(receipt, { version, sourceCommit, sourceTreeDigest });
-      receipt.artifactSha256 = receipt.verifiedDestinationSha256 = digest;
-      await put(accepted, JSON.stringify(receipt));
-    }
-    if (row.helper === "alive") processes.set(HELPER.pid, HELPER.processStart);
-    if (row.helper === "unknown") processes.set(HELPER.pid, REUSED);
-    if (row.producer) processes.set(PRODUCER.pid, PRODUCER.processStart);
-    if (row.discard)
-      mocks.discardPackage.mockRejectedValue(new Error("it stays"));
-    if (row.reclaim)
-      mocks.reclaimArchive.mockResolvedValue({
-        ok: false,
-        kind: "private_state",
-        certainty: "known",
-      });
-    if (row.verify)
-      mocks.verify.mockResolvedValue({
-        ok: false,
-        kind: "private_state",
-        certainty: row.verify === "unknown" ? "unknown" : "known",
-        ...(row.verify.includes("_") ? { reason: row.verify } : {}),
-      });
-    await downloaded();
-    for (const [name, record] of Object.entries(row.files)) {
-      const at = located(name);
-      await fs.mkdir(path.dirname(at), { recursive: true, mode: 0o700 });
-      if (name.endsWith("/")) await fs.mkdir(at, { mode: 0o700 });
-      else
-        await put(
-          at,
-          typeof record === "string" ? recorded(record, row.phase) : record.raw,
-        );
-    }
-    const before = await seen();
-
-    // Only the engine may retire the prior producer's verifying intent.
-    // The standalone reader must preserve the pair for that next start.
-    const committedPair =
-      row.answer === "ready" && "download-pending.json" in row.files;
-    if (committedPair) {
-      const standalone = await launch(false);
-      expect(await standalone.ports.recover()).toMatchObject({
-        ok: false,
-        code: "UPDATE_STAGING_OUTCOME_UNKNOWN",
-      });
-      expect(await seen()).toEqual(before);
-      expect(mocks.helper).not.toHaveBeenCalled();
-      expect(mocks.download).not.toHaveBeenCalled();
-      await standalone.updater.close();
-    }
-    const { ports } = await launch(committedPair);
-    const answer = await ports.recover().catch(() => ({
-      ok: false as const,
-      code: "UPDATE_RECOVERY_UNAVAILABLE",
-      recoveryRequired: true,
-    }));
-    expect(
-      !answer.ok ? answer.code : answer.update === null ? "idle" : "ready",
-    ).toBe(row.answer);
-    if (!answer.ok)
-      expect(answer.recoveryRequired !== false).toBe(
-        !["UPDATE_ROLLED_BACK", "UPDATE_DOWNLOAD_INTERRUPTED"].includes(
-          answer.code,
-        ),
-      );
-
-    const now = await seen();
-    for (const name of Object.keys(row.after).filter((at) => at.endsWith("/")))
-      for (const at of before.keys())
-        if (at.startsWith(located(name))) before.delete(at);
-    for (const [name, record] of Object.entries(row.after)) {
-      const at = located(name);
-      if (record === null) {
-        before.delete(at);
-        continue;
-      }
-      const observed = /"observedAt":"([^"]+)"/u.exec(now.get(at) ?? "")?.[1];
-      before.set(
-        at,
-        recorded(record, row.phase).replace("<now>", observed ?? "no time"),
-      );
-    }
-    expect(Object.fromEntries(now)).toEqual(Object.fromEntries(before));
-    expect(mocks.helper).not.toHaveBeenCalled();
-    expect(mocks.download).not.toHaveBeenCalled();
-    expect(mocks.discover).not.toHaveBeenCalled();
-  });
 });

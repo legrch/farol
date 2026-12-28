@@ -482,15 +482,15 @@ nothing records them again.
 Farol has no command that removes the key: the owner replaces it here or revokes
 it at OpenAI. Where a copy may be once it is replaced:
 
-| Place                                                      | Holds the key                                                                                                                                                              |
-| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The key file                                               | the new one; the rename leaves no old one                                                                                                                                  |
-| `.control-plane-api-key.<uuid>.tmp` beside it              | only after an engine died in a store, until the next look or the next key; one that cannot be removed stays, is tried again each time, and no answer calls the key removed |
-| The tunnel client's profile and arguments                  | never: they name the file                                                                                                                                                  |
-| Settings, claims, journals, logs, the support file         | never                                                                                                                                                                      |
-| An installed update, its predecessor and its records       | never: they hold the app and not the profile                                                                                                                               |
-| The [preserved pair](../../../installed-update-runtime.md) | on purpose: the maintainer's supervised update copies the whole profile, with the key of that day. A key replaced later is still in it, so revoke that one at OpenAI       |
-| A backup of the Mac that the owner makes                   | as of its day; not Farol's                                                                                                                                                 |
+| Place                                                      | Holds the key                                                                                                                                                                  |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| The key file                                               | the new one; the rename leaves no old one                                                                                                                                      |
+| `.control-plane-api-key.<uuid>.tmp` beside it              | only after an engine died in a store, until the next look or the next key; one that cannot be removed stays, is tried again each time, and no answer calls the key removed     |
+| The tunnel client's profile and arguments                  | never: they name the file                                                                                                                                                      |
+| Settings, claims, journals, logs, the support file         | never                                                                                                                                                                          |
+| An installed update, its predecessor and its records       | never: they hold the app and not the profile                                                                                                                                   |
+| The [preserved pair](../../../installed-update-runtime.md) | on purpose: the maintainer's update from outside the app copies the whole profile, with the key of that day. A key replaced later is still in it, so revoke that one at OpenAI |
+| A backup of the Mac that the owner makes                   | as of its day; not Farol's                                                                                                                                                     |
 
 The block that an earlier version wrote into the owner's Codex `config.toml`
 carries the token of its model endpoint: a backup Farol makes

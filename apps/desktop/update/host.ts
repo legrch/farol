@@ -237,8 +237,6 @@ export function createInstalledUpdateHost(host: InstalledUpdateHostPorts) {
             verbatimSymlinks: true,
             preserveTimestamps: true,
           }),
-        removeDirectory: (directory, force) =>
-          host.physicalFiles.rm(directory, { recursive: true, force }),
         publish: publishInstalledUpdate,
         quit: () => host.quit(),
         canStartNormalQuitEffect: () =>

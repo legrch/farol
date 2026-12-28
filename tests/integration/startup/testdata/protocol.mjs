@@ -2,7 +2,66 @@
 // Descriptor ownership and installed execution require separate evidence.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { closedUpdateContract as contract } from "../../../../tooling/supervised-update-contract.mjs";
+
+// What the engine and the helper that it starts say to each other. Request and
+// reply fields are in the order of their producer.
+const contract = {
+  helper: "run-owned-release-helper",
+  helperRequest: "farol.installed-update/1",
+  helperRequestLimit: 8192,
+  helperFrameLimit: 4096,
+  helperRequestFields: [
+    "action",
+    "drain",
+    "home",
+    "installLocation",
+    "leaseIdentity",
+    "operationId",
+    "pid",
+    "predecessor",
+    "processStart",
+    "relaunch",
+    "schema",
+    "source",
+    "stagedIdentity",
+    "target",
+    "waitSeconds",
+  ],
+  // Nested key sets are compared sorted, whoever wrote them.
+  helperBuildFields: ["buildId", "digest", "version"],
+  drainFields: ["acceptedSource", "acceptedTarget", "status"],
+  predecessorFields: ["kind", "lastQuitSha256", "startedAt", "stateIdentity"],
+  identityFields: ["device", "inode"],
+  stagedFields: ["birthtimeNs", "device", "inode"],
+  handoff: "farol.installed-update-handoff/1",
+  ready: "closed_predecessor_ready",
+  handoffFields: [
+    "schema",
+    "phase",
+    "operationId",
+    "action",
+    "source",
+    "target",
+    "pid",
+    "processStart",
+    "predecessor",
+    "leaseIdentity",
+  ],
+  continuation: "farol.installed-update-continue/1",
+  continuationFields: [
+    "schema",
+    "operationId",
+    "action",
+    "source",
+    "target",
+    "pid",
+    "processStart",
+    "predecessor",
+    "leaseIdentity",
+  ],
+  terminal: "verified",
+  terminalFields: ["phase", "operationId"],
+};
 
 function verify(exchange) {
   assert.deepEqual(Object.keys(exchange).sort(), [
@@ -13,15 +72,6 @@ function verify(exchange) {
     "terminal",
   ]);
   assert.equal(exchange.helper, contract.helper);
-  assert.deepEqual(contract.helperRoles, [
-    "request",
-    "ack",
-    "promotion-lease",
-    "continuation",
-    "profile-lifetime",
-    "computer-drain",
-    "applications-slot",
-  ]);
 
   function frame(raw, fields, limit = contract.helperFrameLimit) {
     assert.equal(typeof raw, "string");

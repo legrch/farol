@@ -1933,14 +1933,6 @@
   ],
   "update-records": [
     {
-      "why": "The optional publish callback receives the temporary filename after record serialization and sync. It is never a field or value in the saved record.",
-      "added": ["publish"]
-    },
-    {
-      "why": "expectedDigest is an in-memory precondition for replacing ready.json. A mismatch raises UPDATE_ORIGINAL_READY_CHANGED before rename. Neither name is written into the record.",
-      "added": ["UPDATE_ORIGINAL_READY_CHANGED", "expectedDigest"]
-    },
-    {
       "why": "Only an unfinished ready record written by the new source carries stagedIdentity. Automatic rollback restores that same source, which reads it. Existing operations from the previous source retain their old format and settled receipts never carry it. A manual downgrade before settlement blocks the old reader without authorizing removal. The two decimal bounds validate existing file identity values.",
       "added": ["0", "18446744073709551615", "stagedIdentity"]
     },
@@ -1978,6 +1970,40 @@
     {
       "why": "Names of parameters of the function that cleared the marker of a Quit, which Go does now. The marker is still written and read, with every member it had.",
       "gone": ["extractionsGone", "marker", "rootIdentity"]
+    },
+    {
+      "why": "The records of an unfinished and of an interrupted download, of a refused helper and of the end of an old restore. The engine alone reads and writes them, in apps/engine/modules/release/infra/repos/delivery, with every member and value of the release, so the desktop holds no second form of them.",
+      "gone": [
+        "archiveSha256",
+        "download",
+        "downloading",
+        "farol.interrupted-download/1",
+        "farol.update-download-intent/1",
+        "farol.update-refusal/1",
+        "helper_exited_without_journal_change",
+        "identity",
+        "outcome",
+        "producer",
+        "producer-ended-stage-removed",
+        "verifying"
+      ]
+    },
+    {
+      "why": "The desktop no longer checks what may lie in the folder of an operation or settles it: the names of the two entries, of parameters and of a kind of value. The engine asks for both files by the same names.",
+      "gone": [
+        "bindingFile",
+        "helper.log.jsonl",
+        "metadata",
+        "name",
+        "observeBytes",
+        "retained",
+        "staged.app",
+        "string"
+      ]
+    },
+    {
+      "why": "A member of a Quit's marker, which the desktop still writes, by a shorthand that this comparison does not count. Only the engine reads the marker now.",
+      "gone": ["operationRoot"]
     }
   ]
 }

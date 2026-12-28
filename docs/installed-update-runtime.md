@@ -22,9 +22,8 @@ maintenance callers.
 
 Ordinary Desktop updates select the slot from the exact attested running
 `Contents/Resources/app` directory. They do not probe for another copy, normalize
-arbitrary paths, trust `HOME`, or fall back after an observation failure. A trusted
-standalone controller can explicitly supply `installedResourcesDirectory`; omission
-retains its legacy selection. Native updater requests carry the closed
+arbitrary paths, trust `HOME`, or fall back after an observation failure.
+Native updater requests carry the closed
 `installLocation` enum (`shared` or `legacy`); omission remains legacy-compatible.
 The helper mutates and relaunches that same slot. Each modern operation has an
 immutable private `installed-updates/<operationId>/slot-binding.json` record,
@@ -32,8 +31,7 @@ using `farol.installed-operation-slot/1`. Its canonical ASCII JSON bytes bind th
 operation ID, `installLocation`, and exact source/target build pair. The engine
 creates a fresh private directory and publishes the binding through its held
 descriptor before recording preparation. Even a matching directory from an
-earlier attempt blocks allocation. The supervised local archive route uses
-the standalone Go publisher. Both use atomic no-overwrite placement. Every explicit-slot
+earlier attempt blocks allocation. The placement is atomic and overwrites nothing. Every explicit-slot
 helper request verifies it before handoff, journal writes and mutation fences.
 Runtime journal/recovery/relaunch readback also verifies the exact slot binding.
 Missing, noncanonical, displaced, unsafe or differently bound records stay fenced
@@ -254,8 +252,7 @@ edits, changed grants, unknown connection outcomes and selected Codex routes
 continue to exclude automatic resume. Historical completion is not live proof;
 fresh readiness must be established. No Send or verification challenge is replayed.
 
-Electron's ASAR filesystem must not reinterpret release bytes. The supervised local archive copy
-port uses Electron's `original-fs`, and trusted verifier/readback subprocesses use
+Electron's ASAR filesystem must not reinterpret release bytes. The port that copies an application uses Electron's `original-fs`, and trusted verifier/readback subprocesses use
 `ELECTRON_RUN_AS_NODE=1` plus `ELECTRON_NO_ASAR=1`. The ordinary application keeps
 its normal filesystem semantics.
 
@@ -279,8 +276,7 @@ present, keeps the pre-adoption behaviour for that evidence and is never adopted
 over. Writing at the first check belongs to the ordinary desktop runtime in the user
 slot only. The shared `/Applications/Farol.app` slot adopts once, at startup (below),
 and its runtime only reads a valid record; it never looks up a release or writes one
-itself. The supervised runtime neither looks up a release, nor writes, nor
-reads `adopted-baseline.json`, and behaves exactly as before adoption existed.
+itself.
 
 Adoption runs these steps and writes nothing unless all of them pass:
 
@@ -461,21 +457,13 @@ directly, not through Python. The package includes its Go and Unicode dependency
 notices. The React/Go Dev's external Computer file route now uses Go. The install/swap
 helper is the attested Go `farol-backend` too. For an ordinary update the engine
 qualifies its own executable in the execution image and spawns
-`run-live-release-helper`. Only the maintainer's supervised controller still goes
-through the desktop's launcher: `selectUpdateHelper` picks the helper from the
-verified execution image and spawns `run-closed-release-helper` under a
-transferred promotion lease, or `run-live-release-helper` without one. A build without the compiled Go core refuses
+`run-live-release-helper`; `apply-closed-release` starts `run-owned-release-helper`
+and hands it the locks it holds. A build without the compiled Go core refuses
 apply and restore with `UPDATE_HELPER_GO_CORE_REQUIRED` before any admission, copy,
 binding or process and must be updated by hand; a Go capability that fails to qualify
 refuses with the existing not-started outcome. Neither ever falls back to Python, and slot-binding publication has no Python path
 either. `update_helper.py` stays in the tree and package under the
-[bridge rule](installed-update-helper.md#retiring-the-python-helper-bridge-rule). The
-supervised maintainer controller uses the accepted target package's own Go declaration
-and build identity exactly as the full package verifier checked the bundled binary
-against them, captured once by the resource observation inside its tree-digest
-fences (`captureSupervisedUpdateResources().goCore`); every later observation must
-verify the same value, and nothing re-reads them from the package path. It refuses
-before the predecessor quits when there is none. These source changes do not
+[bridge rule](installed-update-helper.md#retiring-the-python-helper-bridge-rule). These source changes do not
 replace the installed 0.1.11 app.
 
 A pre-readiness refusal is retryable only after that same helper's classified
@@ -516,7 +504,7 @@ intent and blocks another download.
 
 The ready record is committed before retention disposes the extraction, so a crash at that boundary still identifies the exact archive. For a Restart through the engine, Go records the preparation and the verified bundle's device, inode and birth time in `stagedIdentity` before moving it. The exclusive rename uses the held extraction and operation directories, syncs both parents and measures the staged tree through its pinned descriptor. A conflicting destination, cross-device move or uncertain result never falls back to copying. The archive stays available for a fresh verification after confirmed cancellation.
 
-The desktop receives no extraction path. It reads the exact preparation by digest, preserves the temporary identity through dispatch and confirmed refusal, and omits it from settled receipts. A manual downgrade during an unfinished operation leaves the older reader blocked until this version reconciles the evidence. For supervised local archives the controller calls `place-verified-update`. Go checks the ready digest, binding, extraction lease and staged identity under the update claim, then moves the bundle exclusively between the held directories. Recovery of that preparation requires the installed source, an exact slot binding, no helper identity and no journal. Cancellation during a live restart allows only the binding and an optional `staged.app`. Startup also accepts the helper log. Farol re-verifies the retained archive before offering it again. Dispatch is a separate durable transition. An uncertain dispatch stays fenced.
+The desktop receives no extraction path. It reads the exact preparation by digest, preserves the temporary identity through dispatch and confirmed refusal, and omits it from settled receipts. A manual downgrade during an unfinished operation leaves the older reader blocked until this version reconciles the evidence. Recovery of that preparation requires the installed source, an exact slot binding, no helper identity and no journal. Cancellation during a live restart allows only the binding and an optional `staged.app`. Startup also accepts the helper log. Farol re-verifies the retained archive before offering it again. Dispatch is a separate durable transition. An uncertain dispatch stays fenced.
 
 Desktop captures the private execution image before preparation. A failure at
 that step cannot leave a dispatch record waiting for a helper that never ran.
@@ -557,15 +545,7 @@ refusal before any change, and the engine recorded the refusal, made the
 operation a preparation again and reclaimed the witnessed copy. Only that answer
 releases admission. `unknown`, and an answer that never came, keep it; nothing
 is launched a second time, and the next start settles what the records say. The
-code beside an outcome is for the message and decides nothing. The supervised
-importer has no engine and still starts its helper itself.
-
-The supervised importer records the verified bundle identity before calling
-the attested Go command `place-verified-update`. Under the profile claim the
-command checks the ready digest, binding, extraction lease and bundle, then
-moves only the bundle between held directories without replacing a target.
-It checks the contents again after the move. A conflict or missing reply
-blocks dispatch and preserves evidence. Recovery can clear an absent copy,
+code beside an outcome is for the message and decides nothing. Recovery can clear an absent copy,
 but an existing copy requires the original durable identity even at startup.
 A helper that provably never started leaves a preparation, not a dispatch, so
 the next start can end it without waiting for a reboot.
@@ -777,9 +757,8 @@ of the engine that is inside the package to be installed:
 <package>/…/farol-backend apply-closed-release --input <absolute JSON file> --sha256 <its digest>
 ```
 
-It has not replaced an installed Farol on a Mac yet. Until it has,
-`tooling/supervised-update.mjs` and the controller behind it stay in the tree;
-they are described [below](#the-javascript-entry) and are to be removed then.
+It has not replaced an installed Farol on a Mac yet, and it is the only way to replace
+one from outside: the controller in JavaScript that came before it is deleted.
 
 The command works on macOS, with Farol open or closed, and never starts Farol
 afterwards. The build ID compiled into it must be the one of the selected
@@ -870,76 +849,21 @@ Farol has settled it. A recovery folder without room for the pair is refused as
 `UPDATE_DISK_FULL` before the Quit. If the room is gone only later, the outcome is
 `unknown` with that code.
 
-### The JavaScript entry
+### The preserved pair
 
-`tooling/supervised-update.mjs` is the entry that the command replaces. It is
-composed with the existing installed updater and has been compiled and exercised
-with `--help` outside the checkout only. Its launch adapter for a Go child
-(`tooling/supervised-update-launch.mjs`) speaks a descriptor protocol that the
-engine no longer has; the controller never used it.
+Before the exchange the command copies the closed app and profile into a private
+folder below `recoveryParent`. It keeps file bytes, POSIX modes and literal symlinks
+under bounded inventory, identity and readback checks. A capacity estimate precedes
+the copy; it reserves no disk space. A receipt alone proves neither a completed copy
+nor permission to restore. Partial copies and uncertain writes stay. The copy holds
+the profile's connector key and model token on purpose, since a restored profile
+needs them: nothing changes it later, and a key replaced since then has to be revoked
+at OpenAI. ACLs, extended attributes, timestamps and the recovery of a real installed
+profile are not qualified by the tests.
 
-One private, hash-bound selection names the exact source, target, manifest and
-local archive. The controller attests resources without executing candidate code,
-checks the measured predecessor and existing obligations, acquires the existing
-promotion lease, and requests one ordinary Quit. Only the exact predecessor's
-confirmed exit and fresh drained receipt permit preservation and staging.
-An uncertain Quit, pending update intent or changed identity refuses progression.
-
-The existing controller allows replacement only with explicit `replaceReady`
-consent for the observed record digest and build ID. Before Quit it checks the
-retained record and canonical archive name, rejects a repeated build, archive
-or artifact digest, and verifies the selected local archive again. It reads
-and hashes the retained archive in its private directory. Both immediately
-before Quit and before preservation it checks the lease, the original offer
-and the identity and metadata of that archive.
-Go checks the bytes of both archives under the delivery claim at publication.
-It holds both folders and files across the exchange, rejects reused download
-IDs or handles and verifies the records before retiring the displaced record.
-
-A lost final sync after retirement leaves the outcome unknown. A fresh start
-can verify the published candidate and settle its matching pending record
-without publishing again. A remaining exchange or retirement witness makes
-every ordinary command refuse. Only the engine's startup settlement recovers a
-single one that it recognises, and preserves the evidence of any other; see "A
-retirement or an exchange that was cut off". `apply-closed-release` requires the
-absence of an existing offer.
-
-The preservation adapter copies the closed app and profile into a private root.
-It retains file bytes, POSIX modes and literal symlinks under bounded inventory,
-identity and readback checks. A capacity estimate precedes copying; it reserves
-no disk space. The private `preservation.json` identifies the source build,
-closed lifetime and pair digests without an entry inventory or profile contents.
-Receipt presence alone proves neither completed capture nor permission to restore.
-Partial copies and uncertain writes stay retained. The copy holds the profile's
-connector key and model token on purpose, since a restored profile needs them:
-nothing changes it later, and a key replaced since then has to be revoked at
-OpenAI. ACLs, extended attributes,
-timestamps and real installed-profile recovery are not qualified by these tests.
-
-The existing updater imports the selected archive, retains its ready intent and
-launches the same helper under the inherited lease. The controller retains the
-original child before metadata recording and observes its actual terminal result;
-an applying view, exit without protocol completion or lost observation is not
-success. Supervised apply selects `relaunch:false`. Only a successful original
-helper exit at `verified`, followed by a matching measured target slot, returns
-`verified_closed`. The controller also rechecks the original closed lifetime,
-absent run marker, state-root identity and unchanged Quit receipt after the swap.
-That observation does not prevent a later independent app launch.
-`launch_requested` and `completed` are outside this closed
-transition and remain unknown to this controller. Ordinary installed updates
-retain their existing relaunch behavior.
-
-The target stays closed until recovery and state compatibility are separately
-qualified. The CLI does not launch it or automatically roll back an uncertain
-operation. This route does not yet implement supervised restore. The preserved
-profile cannot be blindly restored over updater journals or the promotion-lease
-inode; application startup and external Computer require their own checks.
-
-Reporting failures cannot interrupt the updater's drain. The controller settles
-the current step, records reporting loss and stops before the next effect where
-possible. Once apply starts, it continues observing the original operation.
-Final CLI reporting loss returns exit 3 without changing a known lifecycle
-terminal or launching a replacement operation.
+Nothing restores the pair by itself, and it cannot be blindly restored over the
+updater's journals or the promotion-lease inode: application startup and the external
+Computer require their own checks.
 
 ## Extraction leases and startup reclaim
 
@@ -950,8 +874,7 @@ crash) left it behind, and the cleanup marker `package-cleanup-pending.json`
 never named it. The marker's handle names the downloaded archive, not the
 extraction.
 
-The engine is the owner in the app (`infra/native/verification`), and the desktop's
-own process in the supervised route; both follow this section.
+The engine is the owner (`infra/native/verification`).
 
 **Lease.** Immediately after `mkdtemp` and before anything is extracted, the
 verifier writes `lease.json` (mode 0600) into the extraction. It holds the
@@ -968,8 +891,7 @@ of a clock change) is recorded without an instant and reads as `unknown`.
 
 **Reclaim.** At every launch, before the updater reports its state, the
 primary desktop process has its engine reclaim abandoned extractions. The single-instance
-lock is taken before the host builds the update runtime, and a supervised
-controller never reclaims. The scan covers the update root and each
+lock is taken before the host builds the update runtime. The scan covers the update root and each
 `download-<32 hex>` directory, each checked by `lstat` as a real directory
 owned by the current user. An entry is removed only if all of this holds:
 
@@ -1061,7 +983,7 @@ after the error stays in it, `kept` included, so a kept extraction is never lost
 because a later one could not be looked at. An incomplete report is never
 `complete`, so the marker stays; it authorizes no stage removal, exactly as a
 pass that did not run at all; and it fences Ready recovery like a kept
-extraction. A pass that rejects outright (outside a supervised controller) is
+extraction. A pass that rejects outright is
 treated as an incomplete one with no root and no scanned parent. The fence is
 recomputed at every launch, so it falls when a later pass completes.
 Reconciling an interrupted download scans again before it removes the stage, and
@@ -1101,9 +1023,7 @@ settlement, from the same report; and only then the existing
 `UPDATE_STAGING_OUTCOME_UNKNOWN` refusal, if the marker still stands.
 
 The desktop reads no record for this. It gives the slot and the build that runs,
-and, when the engine asks, the accepted source, and shows the answer. Behind a closed
-app the standalone supervisor leaves a present staged bundle for engine
-recovery. It cannot remove a copy or settle the cleanup marker itself.
+and, when the engine asks, the accepted source, and shows the answer.
 
 **A restart that did not begin.** `ready.json` names an operation, and the helper it
 names has ended, the source is in the slot, and the operation's folder holds neither
@@ -1146,8 +1066,7 @@ needs no new durable record: it is recomputed at every launch from the lease, so
 it falls only when a later reclaim removes the extraction, or by hand as above.
 An extraction the reclaim did remove (every named child ended) does not fence.
 A pass that an error cut short (`incomplete`, see A partial scan) fences as well,
-even when it kept nothing: it may have missed the extraction that matters. A
-supervised controller never reclaims and so never raises this fence.
+even when it kept nothing: it may have missed the extraction that matters.
 
 **Marker settlement.** The marker's content is untrusted. It is cleared only
 from the reclaim result of the same startup pass, and only after the update
@@ -1237,14 +1156,7 @@ stage or did not cover it), `UPDATE_DOWNLOAD_STAGE_CHANGED` and
 `UPDATE_DOWNLOAD_STAGE_DISPLACED`. A live or unobservable producer still reports
 `UPDATE_STAGING_OUTCOME_UNKNOWN`.
 
-The engine does all this (`services/delivery`, `Reconcile`). The supervised
-controller runs without one and never judges an extraction, so its own
-`removeDownloadStage` removes less: a stage that this very lifetime allocated,
-after its own known import or verification failure or a failed Ready write whose
-absence is confirmed, when no child of that call can still be writing; and an
-empty stage whose identity was never recorded. It does the same tombstone rename
-and identity comparison. Any other stage, and every leftover tombstone, stays
-with its intent for the next ordinary start. The one window left is between the tombstone's last identity comparison and the
+The engine does all this (`services/delivery`, `Reconcile`). The one window left is between the tombstone's last identity comparison and the
 removal call on its Farol-private name: a process of the same user that can win
 that race can already write the stage itself, so same-user tampering is outside
 this design, like the residual path window of the reclaim's own removals.
@@ -1254,7 +1166,7 @@ a private name, checking it there and only then removing it. The private name sa
 which record it was: `.retiring-record-download-pending-<id>`,
 `.retiring-record-ready-<id>`, `.retiring-record-restore-pending-<id>`,
 `.retiring-record-ready-exchange-<id>` or `.retiring-record-retiring-interrupted-<id>`,
-where the ID is 32 lowercase hexadecimal digits. The supervised route also uses
+where the ID is 32 lowercase hexadecimal digits. Farol also used
 `.retiring-interrupted` for the intent of an interrupted download, and
 `.ready-exchange` while one offer replaces another. Every command refuses with
 `UPDATE_RECOVERY_UNAVAILABLE` while any of these names is there. The claim of the
@@ -1278,13 +1190,12 @@ nothing has their name and the record can still be read as an offer or a repair.
 Everything else stays fenced and untouched: more than one of these names, a name
 without a known origin (older builds wrote `.retiring-record-<id>`), an occupied
 origin, a file that is not a private regular file of this user with one link, and an
-exchange in any other state. The route without an engine and the supervised
-controller recover none of these names.
+exchange in any other state.
 
-**An offer beside an unfinished replacement.** Only the supervised controller
-downloads while an offer is there: the updater of the window refuses a download
-as long as it has an offer or an unresolved recovery. If the controller ends before
-it publishes the new offer, the earlier `ready.json` is left beside the intent of
+**An offer beside an unfinished replacement.** The updater refuses a
+download as long as it has an offer or an unresolved recovery. The external controller
+of earlier versions could bring in another package beside an offer. If it ended before
+it published the new one, the earlier `ready.json` is left beside the intent of
 another download. The startup settlement of the engine ends that download by the
 proofs above, in every phase, records it in `last-interrupted-download.json`, and
 offers the earlier update again. It does so only if:
@@ -1298,8 +1209,7 @@ The intent is retired only while `ready.json` still has the content that was
 admitted. The folder and the record of the earlier offer are not changed, and no
 download is repeated. Otherwise both records stay and the start reports
 `UPDATE_STAGING_OUTCOME_UNKNOWN`, or the reason the stage was kept. The live
-`Reconcile` command still refuses beside any offer, and so does the route without
-an engine.
+`Reconcile` command still refuses beside any offer.
 
 **Installs that are already fenced.** The fix runs inside the new build, so an
 install that is already fenced by an older build cannot receive it through the

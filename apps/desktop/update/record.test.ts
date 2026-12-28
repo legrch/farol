@@ -7,8 +7,6 @@ import {
   ClosedRepairJournal,
   ClosedRepairReceipt,
   Digest,
-  DownloadIntent,
-  DownloadStage,
   InstallOnQuitPreferences,
   InstallOnQuitUnconfirmed,
   Journal,
@@ -266,49 +264,6 @@ describe("record schemas", () => {
     expect(accepts(SavedReceipt, { ...saved, runningBuildId: "x" })).toBe(
       false,
     );
-  });
-
-  it("parses download stages and intents", () => {
-    const stage = {
-      id: "f".repeat(32),
-      producer: { pid: 2, processStart: "p" },
-    };
-    expect(accepts(DownloadStage, stage)).toBe(true);
-    expect(
-      accepts(DownloadStage, {
-        ...stage,
-        phase: "verifying",
-        identity: { dev: "1", ino: "2", birthtimeNs: "3" },
-      }),
-    ).toBe(true);
-    expect(accepts(DownloadStage, { ...stage, phase: "done" })).toBe(false);
-    expect(
-      accepts(DownloadStage, {
-        ...stage,
-        identity: { dev: "1", ino: "2", birthtimeNs: "-3" },
-      }),
-    ).toBe(false);
-    expect(
-      accepts(DownloadStage, {
-        ...stage,
-        identity: { dev: "9".repeat(31), ino: "2", birthtimeNs: "3" },
-      }),
-    ).toBe(false);
-    expect(
-      accepts(DownloadStage, {
-        ...stage,
-        producer: { pid: 2, processStart: "" },
-      }),
-    ).toBe(false);
-    const intent = {
-      schema: "farol.update-download-intent/1",
-      buildId: d("a"),
-      archiveSha256: d("b"),
-    };
-    expect(accepts(DownloadIntent, intent)).toBe(true);
-    expect(accepts(DownloadIntent, { ...intent, download: stage })).toBe(true);
-    expect(accepts(DownloadIntent, { ...intent, extra: 1 })).toBe(false);
-    expect(accepts(DownloadIntent, { ...intent, buildId: "x" })).toBe(false);
   });
 
   it("parses restore intents", () => {
