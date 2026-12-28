@@ -28,8 +28,8 @@ import (
 	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
 	"github.com/legrch/farol/apps/engine/modules/task/contracts/thread"
-	taskpublication "github.com/legrch/farol/apps/engine/modules/task/desktop/publication"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peer/publication"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -55,7 +55,7 @@ type ComputerIngress struct {
 	clock               computerport.Clock
 	peer                wire.Context
 	ownerID, computerID string
-	taskCurrentSource   taskpublication.Resolver
+	taskCurrentSource   publicationpeer.Resolver
 }
 
 // withClaims gives a literal root its services over its own gates.

@@ -360,7 +360,7 @@ answers `task.ErrUnsupported`.
 The host probe reads the message witness and the interrupt witness beside the
 handoff one and saves neither. The desktop states them with the record of the
 host, and a launch that may control tasks puts them into the publications of the
-same executable (`TaskCurrentSourceFacts.controls`), where `Published` binds
+same executable (`contracts/source`, `Facts.Controls`), where `Published` binds
 them to the selection. A witness that was not measured over the published
 handoff schema is left out, and the publication stands. That an installed Codex
 gives the ID back is established by its schema only, not by a recorded run.

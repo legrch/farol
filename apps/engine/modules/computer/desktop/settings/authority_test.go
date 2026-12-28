@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	publicationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
@@ -49,6 +50,13 @@ type publisherClock struct{}
 
 func (publisherClock) Now() time.Time { return time.UnixMilli(1700000000000) }
 
+// carrierFunc answers as the owner of the tasks.
+type carrierFunc func(*peer.DocumentFacts, authority.Approval) (any, error)
+
+func (f carrierFunc) Carry(_ context.Context, facts *peer.DocumentFacts, approval authority.Approval) (any, error) {
+	return f(facts, approval)
+}
+
 func publisherRoot(t *testing.T, store repo.PublicationStore) *publicationsvc.Service {
 	t.Helper()
 	root, err := publicationsvc.New(publicationsvc.Dependencies{Effects: &sync.Mutex{}, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{}, State: &sync.Mutex{},
@@ -76,20 +84,21 @@ func TestPublisherPreparesInOrderAndPublishesTheSelection(t *testing.T) {
 	selected, refused := &selection{"task"}, errors.New("selection refused")
 	calls, answer := 0, error(nil)
 	p := Publisher{OwnerID: "owner", ComputerID: "computer", Root: root,
-		Select: func(_ context.Context, in wire.ComputerAuthorityPublishRequest, a authority.Approval) (any, error) {
+		Tasks: carrierFunc(func(facts *peer.DocumentFacts, a authority.Approval) (any, error) {
 			calls++
-			if in.SettingsRevision != "8" || a.OwnerID != "owner" || a.Generation != 7 {
-				t.Fatal("selection over another request", in.SettingsRevision, a.OwnerID, a.Generation)
+			if facts == nil || string(facts.Snapshot) != "{}" || facts.NowMillis != 5 || facts.Controls.ExecutableSHA256 != strings.Repeat("a", 64) || a.OwnerID != "owner" || a.Generation != 7 {
+				t.Fatal("selection over another request", facts, a.OwnerID, a.Generation)
 			}
 			return selected, answer
-		}}
+		})}
 	withdrawn, err := p.Deactivate(ctx, "withdraw")
 	if err != nil || *withdrawn != (wire.ComputerAuthorityDeactivateResponse{Fence: "1", StoreRevision: "4"}) {
 		t.Fatal(withdrawn, err)
 	}
 	consent := true
 	request := wire.ComputerAuthorityPublishRequest{Fence: "1", ExpectedStoreRevision: "4", SettingsRevision: "8", RenewableOwnerConsent: &consent,
-		Approval: json.RawMessage(approvalFixture)}
+		Approval:            json.RawMessage(approvalFixture),
+		TaskCurrentSettings: &wire.TaskCurrentSourceFacts{Snapshot: "{}", NowMillis: "5", Controls: &wire.TaskSourceControls{ExecutableSha256: strings.Repeat("a", 64)}}}
 	invalid := request
 	invalid.Fence, invalid.Approval = "", json.RawMessage(`{}`)
 	if out, err := p.Publish(ctx, "invalid", invalid); out != nil || !reflect.DeepEqual(err, workspacect.StoreUnavailable()) || calls != 0 {
@@ -128,10 +137,10 @@ func TestPublisherPublishesADerivedApproval(t *testing.T) {
 	root := publisherRoot(t, store)
 	calls := 0
 	p := Publisher{OwnerID: "owner", ComputerID: "computer", Root: root,
-		Select: func(context.Context, wire.ComputerAuthorityPublishRequest, authority.Approval) (any, error) {
+		Tasks: carrierFunc(func(*peer.DocumentFacts, authority.Approval) (any, error) {
 			calls++
 			return nil, nil
-		}}
+		})}
 	if _, err := p.Deactivate(ctx, "withdraw"); err != nil {
 		t.Fatal(err)
 	}
@@ -175,9 +184,7 @@ func TestSourceNeedsItsPartsBeforeThePublication(t *testing.T) {
 		t.Fatal("unpublished receipt", lease, err)
 	}
 	p := Publisher{OwnerID: "owner", ComputerID: "computer", Root: root,
-		Select: func(context.Context, wire.ComputerAuthorityPublishRequest, authority.Approval) (any, error) {
-			return nil, nil
-		}}
+		Tasks: carrierFunc(func(*peer.DocumentFacts, authority.Approval) (any, error) { return nil, nil })}
 	if _, err := p.Deactivate(ctx, "withdraw"); err != nil {
 		t.Fatal(err)
 	}
@@ -194,14 +201,14 @@ func TestSourceNeedsItsPartsBeforeThePublication(t *testing.T) {
 }
 
 func TestComposableNeedsIdentityAndParts(t *testing.T) {
-	peer := wire.Context{ProfileId: "profile", BackendGeneration: "backend"}
-	if err := Composable(peer, "owner", "computer", true, true); err != nil {
+	backend := wire.Context{ProfileId: "profile", BackendGeneration: "backend"}
+	if err := Composable(backend, "owner", "computer", true, true); err != nil {
 		t.Fatal(err)
 	}
 	for name, err := range map[string]error{
-		"part":     Composable(peer, "owner", "computer", true, false),
-		"owner":    Composable(peer, "", "computer"),
-		"computer": Composable(peer, "owner", ""),
+		"part":     Composable(backend, "owner", "computer", true, false),
+		"owner":    Composable(backend, "", "computer"),
+		"computer": Composable(backend, "owner", ""),
 		"peer":     Composable(wire.Context{ProfileId: "profile"}, "owner", "computer"),
 	} {
 		if !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {

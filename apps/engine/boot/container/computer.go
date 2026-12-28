@@ -37,7 +37,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/desktop/delegation"
-	taskpublication "github.com/legrch/farol/apps/engine/modules/task/desktop/publication"
+	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peer/publication"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/assembly"
 	systemclock "github.com/legrch/farol/pkg/clock"
@@ -76,7 +76,7 @@ type ComputerIngress struct {
 	operations          *operationsvc.Service // claim set of this lifetime over the state lock
 	route               *connectordesktop.Holder
 	typed               connectordesktop.Typed // the calls of the typed contract
-	taskCurrentSource   taskpublication.Resolver
+	taskCurrentSource   publicationpeer.Resolver
 	// The late parts: trusted composition assigns them after the connector is
 	// built, and the connector reads them when it calls.
 	mutations *settingsdesktop.Owner

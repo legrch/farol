@@ -38,7 +38,7 @@ func query() JoinQuery {
 
 func TestJoinReturnsOwnedExactValues(t *testing.T) {
 	in := query()
-	out, err := New().Join(context.Background(), in)
+	out, err := New(nil).Join(context.Background(), in)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +62,7 @@ func TestJoinReturnsOwnedExactValues(t *testing.T) {
 }
 
 func TestJoinWithoutTaskMetadataIsEmpty(t *testing.T) {
-	out, err := New().Join(context.Background(), JoinQuery{})
+	out, err := New(nil).Join(context.Background(), JoinQuery{})
 	if err != nil || out == nil || out.Selection != nil || out.Read != nil {
 		t.Fatal(out, err)
 	}
@@ -131,7 +131,7 @@ func TestJoinRefusesEachBrokenFact(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			q := query()
 			change(&q)
-			if out, err := New().Join(context.Background(), q); !errors.Is(err, task.ErrUnavailable) || out != nil {
+			if out, err := New(nil).Join(context.Background(), q); !errors.Is(err, task.ErrUnavailable) || out != nil {
 				t.Fatal("broken fact joined", out, err)
 			}
 		})
@@ -150,7 +150,7 @@ func TestJoinAcceptsItsBoundaries(t *testing.T) {
 	q.Grant.Workspaces = append(q.Grant.Workspaces, peer.TaskGrantWorkspace{WorkspaceID: "other"})
 	q.Grant.Excluded = []string{"other"}
 	q.Read = &peer.TaskPublicationRead{ThreadID: strings.Repeat("A", 120), TurnID: "AZaz09_-"}
-	out, err := New().Join(context.Background(), q)
+	out, err := New(nil).Join(context.Background(), q)
 	if err != nil || out.Selection.Followup != nil || out.Selection.GrantedAt != granted || out.Selection.Access != "read" || *out.Read != *q.Read {
 		t.Fatal("boundary query refused", out, err)
 	}

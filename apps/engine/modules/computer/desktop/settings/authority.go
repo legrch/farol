@@ -7,11 +7,13 @@ import (
 	"strconv"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	publicationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/contracts/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )
@@ -22,10 +24,8 @@ var errPublicationUnknown = errors.New("COMPUTER_PUBLICATION_UNKNOWN")
 type Publisher struct {
 	OwnerID, ComputerID string
 	Root                *publicationsvc.Service
-	// Select derives what the publication carries for another owner from the
-	// request and its parsed approval. Composition supplies it: the value
-	// spans two modules.
-	Select func(context.Context, wire.ComputerAuthorityPublishRequest, authority.Approval) (any, error)
+	// Tasks derives what the publication carries for the owner of the tasks.
+	Tasks peer.DocumentCarrier
 }
 
 // Deactivate withdraws the fence under operation.
@@ -84,7 +84,7 @@ func (p Publisher) Approved(ctx context.Context, operation string, approval auth
 // It reports whether that publication still carried it.
 func (p Publisher) Amend(ctx context.Context, served connector.Publication, in wire.ComputerAuthorityPublishRequest) (bool, error) {
 	out, err := p.Root.Amend(ctx, publicationsvc.AmendCommand{Publication: served, Select: func(ctx context.Context, approval authority.Approval) (any, error) {
-		return p.Select(ctx, in, approval)
+		return p.carried(ctx, in, approval)
 	}})
 	if err != nil {
 		return false, err
@@ -94,13 +94,39 @@ func (p Publisher) Amend(ctx context.Context, served connector.Publication, in w
 
 // selected joins an approval with what the publication carries for Task.
 func (p Publisher) selected(ctx context.Context, in wire.ComputerAuthorityPublishRequest, approval authority.Approval) (*publicationsvc.Prepared, error) {
-	selected, err := p.Select(ctx, in, approval)
+	selected, err := p.carried(ctx, in, approval)
 	if err != nil {
 		return nil, err
 	}
 	return &publicationsvc.Prepared{Approval: approval, Task: selected, Fence: in.Fence,
 		ExpectedRevision: in.ExpectedStoreRevision, SettingsRevision: in.SettingsRevision,
 		Renewable: in.RenewableOwnerConsent != nil && *in.RenewableOwnerConsent}, nil
+}
+
+// carried reads the request's facts for the owner of the tasks.
+func (p Publisher) carried(ctx context.Context, in wire.ComputerAuthorityPublishRequest, approval authority.Approval) (any, error) {
+	facts := in.TaskCurrentSettings
+	if facts == nil {
+		return p.Tasks.Carry(ctx, nil, approval)
+	}
+	now, err := strconv.ParseInt(facts.NowMillis, 10, 64)
+	if err != nil {
+		return nil, workspacect.StoreUnavailable()
+	}
+	return p.Tasks.Carry(ctx, &peer.DocumentFacts{Snapshot: []byte(facts.Snapshot), NowMillis: now, Controls: controlsFromWire(facts.Controls)}, approval)
+}
+
+func controlsFromWire(in *wire.TaskSourceControls) *settings.Controls {
+	if in == nil {
+		return nil
+	}
+	control := func(q *wire.TaskSourceControl) *settings.Control {
+		if q == nil {
+			return nil
+		}
+		return &settings.Control{Kind: q.Kind, Protocol: q.Protocol, BaseSchemaSHA256: q.BaseSchemaSha256, SchemaSHA256: q.SchemaSha256}
+	}
+	return &settings.Controls{ExecutableSHA256: in.ExecutableSha256, Message: control(in.Message), Interrupt: control(in.Interrupt), MessageLacking: in.MessageLacking != nil && *in.MessageLacking}
 }
 
 // prepare validates and parses one publication request under the effects
@@ -163,8 +189,8 @@ func publicationToWire(p connector.Publication) wire.ComputerAuthorityPublicatio
 
 // Composable refuses a root composition without an identified owner, Computer
 // and backend context, or without one of its concrete parts.
-func Composable(peer wire.Context, ownerID, computerID string, present ...bool) error {
-	if slices.Contains(present, false) || !envelope.ValidID(ownerID) || !envelope.ValidID(computerID) || envelope.ValidateValue("Context", peer) != nil {
+func Composable(context wire.Context, ownerID, computerID string, present ...bool) error {
+	if slices.Contains(present, false) || !envelope.ValidID(ownerID) || !envelope.ValidID(computerID) || envelope.ValidateValue("Context", context) != nil {
 		return workspacect.StoreUnavailable()
 	}
 	return nil

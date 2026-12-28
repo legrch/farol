@@ -18,10 +18,10 @@ import (
 	storeport "github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	controlct "github.com/legrch/farol/apps/engine/modules/task/contracts/control"
+	sourcect "github.com/legrch/farol/apps/engine/modules/task/contracts/source"
 	"github.com/legrch/farol/apps/engine/modules/task/contracts/thread"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
-	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
 type taskReadVerifier struct {
@@ -92,7 +92,7 @@ func (p *TaskProfile) SelectPublishedCodexRead(ctx context.Context, input Publis
 func newTaskReadSourceFixture(t *testing.T) *taskReadSourceFixture {
 	t.Helper()
 	p := newTaskPublicationFixture(t)
-	if err := publishTaskReadMetadata(t, p, &p.metadata, &wire.TaskCodexReadSelection{ThreadId: "thread-exact", TurnId: "turn-1"}); err != nil {
+	if err := publishTaskReadMetadata(t, p, &p.metadata, &sourcect.ReadReference{ThreadID: "thread-exact", TurnID: "turn-1"}); err != nil {
 		t.Fatal(err)
 	}
 	f := &taskReadSourceFixture{publication: p, verifier: &taskReadVerifier{pipe: p.f.task.pipe}}
@@ -398,7 +398,7 @@ func TestTaskReadSourceOriginalPublicationAndHostInputsRemainSealed(t *testing.T
 		}
 	}
 	// Identical republishing and duplicate callbacks cannot rebind the client.
-	if err := publishTaskReadMetadata(t, p, &p.metadata, &wire.TaskCodexReadSelection{ThreadId: "thread-exact", TurnId: "turn-1"}); err != nil {
+	if err := publishTaskReadMetadata(t, p, &p.metadata, &sourcect.ReadReference{ThreadID: "thread-exact", TurnID: "turn-1"}); err != nil {
 		t.Fatal(err)
 	}
 	duplicate := f.input

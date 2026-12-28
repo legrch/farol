@@ -19,6 +19,7 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	browsesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
@@ -241,9 +242,7 @@ func compose(t *testing.T) *composed {
 		Unavailable: workspacect.StoreUnavailable, PublicationUnknown: settingsdesktop.PublicationUnknown})
 	must(t, err)
 	publisher := settingsdesktop.Publisher{OwnerID: scope.OwnerID, ComputerID: composedComputer, Root: c.root,
-		Select: func(context.Context, wire.ComputerAuthorityPublishRequest, authority.Approval) (any, error) {
-			return nil, nil
-		}}
+		Tasks: noTasks{}}
 
 	d := &desktop{t: t}
 	var reservation authoritysvc.Reservation
@@ -616,4 +615,11 @@ func TestARemovalTheDiskRefusedIsNotServedAgain(t *testing.T) {
 			t.Fatal("the folder is handed out again")
 		}
 	}
+}
+
+// noTasks is an owner of the tasks that no publication carries anything for.
+type noTasks struct{}
+
+func (noTasks) Carry(context.Context, *peer.DocumentFacts, authority.Approval) (any, error) {
+	return nil, nil
 }

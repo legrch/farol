@@ -27,7 +27,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/intent"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/result"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
-	policydesktop "github.com/legrch/farol/apps/engine/modules/computer/desktop/policy"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
@@ -316,7 +315,7 @@ func TestNativeLaunchWithoutACodexReadComposesNoHandoff(t *testing.T) {
 	}
 	saved, _ := chosen.(*document.Object)
 	wanted, err := r.settings.Unproven(t.Context(), settingssvc.UnprovenQuery{Document: saved})
-	if err != nil || wanted.Codex != nil || policydesktop.Measured(r.settings)() != nil {
+	if err != nil || wanted.Codex != nil || (settingssvc.Measurements{Settings: r.settings}).Last() != nil {
 		t.Fatal("a measurement is asked for", wanted, err)
 	}
 	if err := r.closeCodexRead(); err != nil {

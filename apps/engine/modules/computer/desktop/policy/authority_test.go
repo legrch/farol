@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -166,14 +165,6 @@ func TestAnAmendmentTellsTheServingPublication(t *testing.T) {
 		last.TaskCurrentSettings.Controls == nil || last.TaskCurrentSettings.Controls.ExecutableSha256 != "x" ||
 		!strings.HasPrefix(last.TaskCurrentSettings.Snapshot, `{"status":"parsed"`) {
 		t.Fatalf("told %+v %+v", named, last)
-	}
-}
-
-// The owner of the tasks reads the last measurement on the wire, in a launch without
-// settings too.
-func TestTheOwnerOfTheTasksReadsTheMeasurement(t *testing.T) {
-	if Measured(nil)() != nil || Measured(service.New(service.Dependencies{}))() != nil {
-		t.Fatal("something was invented")
 	}
 }
 

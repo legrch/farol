@@ -5,8 +5,10 @@ import (
 	"context"
 
 	approvalct "github.com/legrch/farol/apps/engine/modules/computer/contracts/approval"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	controlct "github.com/legrch/farol/apps/engine/modules/task/contracts/control"
+	sourcect "github.com/legrch/farol/apps/engine/modules/task/contracts/source"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	approvalpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peer/approval"
 )
@@ -27,15 +29,41 @@ func Selected(carried any) Selection {
 	return *cmp.Or(selection, &Selection{})
 }
 
-// Carry builds what one publication carries for Task: the request's saved facts
-// joined under the grant of the approval published with them. A refusal carries
-// nothing.
-func Carry[F any](ctx context.Context, join func(context.Context, F, peer.TaskGrant) (*peer.TaskPublication, *peer.TaskPublicationRead, error), facts F, approval approvalct.Response) (any, error) {
-	joined, read, err := join(ctx, facts, approvalpeer.Grant(approval))
+// Carrier builds what a publication of Computer carries for Task.
+type Carrier struct {
+	Join capability.TaskPublicationJoin
+}
+
+// Carry joins the publication's facts under the grant of the approval published
+// with them. A refusal carries nothing; nil facts carry an empty selection.
+func (c Carrier) Carry(ctx context.Context, facts *sourcect.Facts, approval approvalct.Response) (any, error) {
+	joined, read, err := c.Join.Joined(ctx, said(facts), approvalpeer.Grant(approval))
 	if err != nil {
 		return nil, err
 	}
 	return &Selection{Codex: codexclient.Published(joined), Read: read}, nil
+}
+
+func said(facts *sourcect.Facts) *peer.TaskPublicationFacts {
+	if facts == nil {
+		return nil
+	}
+	return &peer.TaskPublicationFacts{Snapshot: facts.Settings, NowMillis: facts.NowMillis, Controls: controls(facts.Controls)}
+}
+
+func controls(in *sourcect.Controls) *peer.TaskPublicationControls {
+	if in == nil {
+		return nil
+	}
+	return &peer.TaskPublicationControls{ExecutableSHA256: in.ExecutableSHA256, Message: control(in.Message), Interrupt: control(in.Interrupt), MessageLacking: in.MessageLacking}
+}
+
+func control(in *sourcect.Control) *peer.TaskPublicationControl {
+	if in == nil {
+		return nil
+	}
+	out := peer.TaskPublicationControl(*in)
+	return &out
 }
 
 // Named is what a publication names for the selected read of a connector slot,

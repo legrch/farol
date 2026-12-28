@@ -26,9 +26,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
+	publicationsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/publication"
 	controlct "github.com/legrch/farol/apps/engine/modules/task/contracts/control"
 	sourcect "github.com/legrch/farol/apps/engine/modules/task/contracts/source"
-	taskpublication "github.com/legrch/farol/apps/engine/modules/task/desktop/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	approvalpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peer/approval"
@@ -61,7 +61,7 @@ type taskPublicationFixture struct {
 	selector *TaskSelector
 	ingress  *ComputerIngress
 	store    *taskPublicationStore
-	metadata wire.TaskCodexSource
+	metadata sourcect.CodexSource
 	input    PublishedCodexTaskSource
 	approval json.RawMessage
 	sequence int
@@ -77,15 +77,15 @@ func newTaskPublicationFixture(t *testing.T) *taskPublicationFixture {
 	p := &taskPublicationFixture{f: f, ingress: i, store: &taskPublicationStore{chatComputerStore: store}}
 	i.store = p.store
 	i.setKnown(nil)
-	root := func(r task.Root) wire.TaskSourceRoot {
-		return wire.TaskSourceRoot{Path: r.Path, Device: r.Device, Inode: r.Inode, GitCommonDirectory: r.GitCommonDirectory}
+	root := func(r task.Root) sourcect.Root {
+		return sourcect.Root{Path: r.Path, Device: r.Device, Inode: r.Inode, GitCommonDirectory: r.GitCommonDirectory}
 	}
 	effort := x.Binding.Effort
-	p.metadata = wire.TaskCodexSource{ProjectId: x.Binding.ProjectID, WorkspaceId: x.Binding.WorkspaceID, Project: root(x.Binding.Project), Writer: root(x.Binding.Writer), ModelAlias: x.Binding.ModelAlias, Model: x.Binding.Model, Effort: &effort, ConfigDigest: x.Binding.ConfigDigest,
-		ExecutablePath: x.ExecutablePath, ExecutableSha256: x.ExecutableSHA256, Protocol: x.Protocol, BaseSchemaSha256: strings.Repeat("e", 64), HandoffSchemaSha256: x.SchemaSHA256,
-		Followup:   &wire.TaskSourceFollowup{Kind: codexclient.FollowupSchemaKind, Protocol: x.Protocol, BaseSchemaSha256: x.SchemaSHA256, SchemaSha256: strings.Repeat("d", 64)},
+	p.metadata = sourcect.CodexSource{ProjectID: x.Binding.ProjectID, WorkspaceID: x.Binding.WorkspaceID, Project: root(x.Binding.Project), Writer: root(x.Binding.Writer), ModelAlias: x.Binding.ModelAlias, Model: x.Binding.Model, Effort: &effort, ConfigDigest: x.Binding.ConfigDigest,
+		ExecutablePath: x.ExecutablePath, ExecutableSHA256: x.ExecutableSHA256, Protocol: x.Protocol, BaseSchemaSHA256: strings.Repeat("e", 64), HandoffSchemaSHA256: x.SchemaSHA256,
+		Followup:   &sourcect.Followup{Kind: codexclient.FollowupSchemaKind, Protocol: x.Protocol, BaseSchemaSHA256: x.SchemaSHA256, SchemaSHA256: strings.Repeat("d", 64)},
 		SocketPath: x.SocketPath, ExpectedCodexHome: x.ExpectedCodexHome, Sandbox: x.Sandbox, ApprovalPolicy: x.ApprovalPolicy, GrantedAt: x.GrantedAt.Format(time.RFC3339Nano), ExpiresAt: x.ExpiresAt.Format(time.RFC3339Nano),
-		HostGeneration: "3", ComputerGeneration: "7", GrantHostGeneration: "3", GrantComputerGeneration: "7", VerifiedWorkspaceId: x.Binding.WorkspaceID, VerifiedComputerGeneration: "7", Access: "write", ProjectBoundCreateStatus: true}
+		HostGeneration: "3", ComputerGeneration: "7", GrantHostGeneration: "3", GrantComputerGeneration: "7", VerifiedWorkspaceID: x.Binding.WorkspaceID, VerifiedComputerGeneration: "7", Access: "write", ProjectBoundCreateStatus: true}
 	var err error
 	p.approval, err = json.Marshal(map[string]any{"ownerId": "owner", "computerId": "computer", "generation": 7, "workspaces": []any{map[string]any{"workspaceId": x.Binding.WorkspaceID, "root": x.Binding.Writer.Path, "access": "write", "rootIdentity": map[string]string{"device": x.Binding.Writer.Device, "inode": x.Binding.Writer.Inode}, "gitHistoryApproved": true, "shellVerified": false, "gitMetadata": map[string]string{"gitDirectory": x.Binding.Writer.Path + "/.git", "commonDirectory": x.Binding.Writer.GitCommonDirectory}}}, "excludedPaths": []any{}, "capabilities": []string{"workspace.list", "workspace.read", "workspace.write"}, "network": "none", "commands": "none", "expiresAt": x.ExpiresAt.Add(time.Hour).UnixMilli()})
 	if err != nil {
@@ -112,25 +112,43 @@ func (f fixtureTaskSource) Resolve(context.Context, sourcect.Request) (*sourcect
 	return f.result, nil
 }
 
-func (p *taskPublicationFixture) sourceFacts(t *testing.T, source *wire.TaskCodexSource, read *wire.TaskCodexReadSelection) *wire.TaskCurrentSourceFacts {
-	t.Helper()
-	status := "absent"
+// sourceAnswer is the owner's answer over copies of a source and a read.
+func sourceAnswer(source *sourcect.CodexSource, read *sourcect.ReadReference) *sourcect.Response {
+	answer := &sourcect.Response{Status: "absent"}
 	if source != nil || read != nil {
-		status = "available"
+		answer.Status = "available"
 	}
-	raw, err := json.Marshal(map[string]any{"status": status, "source": source, "read": read})
-	if err != nil {
-		t.Fatal(err)
+	if source != nil {
+		copied := *source
+		if copied.Effort != nil {
+			copied.Effort = new(*copied.Effort)
+		}
+		if copied.Followup != nil {
+			copied.Followup = new(*copied.Followup)
+		}
+		answer.Source = &copied
 	}
-	var result sourcect.Response
-	if err := json.Unmarshal(raw, &result); err != nil {
-		t.Fatal(err)
+	if read != nil {
+		answer.Read = new(*read)
 	}
-	p.ingress.taskCurrentSource = fixtureTaskSource{&result}
+	return answer
+}
+
+// derivedPair is what a publication carries of a source and its read under one
+// approval.
+func derivedPair(p *taskPublicationFixture, source *sourcect.CodexSource, read *sourcect.ReadReference, approval authority.Approval) (*peer.TaskPublication, *peer.TaskPublicationRead, error) {
+	owner := publicationpeer.Sources{Owner: fixtureTaskSource{sourceAnswer(source, read)}}
+	profile := publicationsvc.Profile{Publication: publicationsvc.New(owner), ProfileID: p.ingress.peer.ProfileId}
+	return profile.Joined(context.Background(), &peer.TaskPublicationFacts{Snapshot: []byte("{}")}, publishedGrant(approval))
+}
+
+func (p *taskPublicationFixture) sourceFacts(t *testing.T, source *sourcect.CodexSource, read *sourcect.ReadReference) *wire.TaskCurrentSourceFacts {
+	t.Helper()
+	p.ingress.taskCurrentSource = fixtureTaskSource{sourceAnswer(source, read)}
 	return &wire.TaskCurrentSourceFacts{Snapshot: "{}", NowMillis: "0"}
 }
 
-func (p *taskPublicationFixture) publish(t *testing.T, m *wire.TaskCodexSource) *wire.ComputerAuthorityPublication {
+func (p *taskPublicationFixture) publish(t *testing.T, m *sourcect.CodexSource) *wire.ComputerAuthorityPublication {
 	t.Helper()
 	p.sequence++
 	d, err := p.ingress.Deactivate(context.Background(), fmt.Sprintf("withdraw-%d", p.sequence))
@@ -300,7 +318,7 @@ func TestTaskPublicationIsCurrentBeforeAndAfterActualComputerAdmission(t *testin
 	if err != nil || p.ingress.rootState().Active() {
 		t.Fatal(err)
 	}
-	_, err = p.ingress.Admit(context.Background(), "admit-computer", readIntentAdmission{Publication: *receipt, SessionId: "second-session", TaskId: "second-task", TurnId: "second-turn", WorkspaceIds: []string{p.metadata.WorkspaceId}})
+	_, err = p.ingress.Admit(context.Background(), "admit-computer", readIntentAdmission{Publication: *receipt, SessionId: "second-session", TaskId: "second-task", TurnId: "second-turn", WorkspaceIds: []string{p.metadata.WorkspaceID}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -335,7 +353,7 @@ func TestTaskPublicationRejectsMissingChangedRestrictedAndUnknownSource(t *testi
 			case "restricted":
 				var raw map[string]any
 				_ = json.Unmarshal(p.approval, &raw)
-				raw["excludedPaths"] = []any{map[string]any{"workspaceId": p.metadata.WorkspaceId, "path": p.metadata.Writer.Path + "/secret"}}
+				raw["excludedPaths"] = []any{map[string]any{"workspaceId": p.metadata.WorkspaceID, "path": p.metadata.Writer.Path + "/secret"}}
 				p.approval, _ = json.Marshal(raw)
 				d, e := p.ingress.Deactivate(context.Background(), "restricted-withdraw")
 				if e != nil {
@@ -374,7 +392,7 @@ func TestTaskPublicationCopiesCallerMetadataAndPoisonsUnknownCommit(t *testing.T
 		t.Fatal(err)
 	}
 	*p.metadata.Effort = "different"
-	p.metadata.Followup.SchemaSha256 = strings.Repeat("f", 64)
+	p.metadata.Followup.SchemaSHA256 = strings.Repeat("f", 64)
 	after, err := p.read()
 	if err != nil || before != after {
 		t.Fatal("caller mutated retained source", err)
@@ -588,7 +606,7 @@ func TestRootPublicationSerializesAdmitBehindPublish(t *testing.T) {
 	}()
 	<-store.entered
 	admit := func(operation, turn string, receipt wire.ComputerAuthorityPublication) (*computerpeer.IntentReceipt, error) {
-		return p.ingress.Admit(ctx, operation, readIntentAdmission{Publication: receipt, SessionId: "session-" + turn, TaskId: "task-" + turn, TurnId: turn, WorkspaceIds: []string{p.metadata.WorkspaceId}})
+		return p.ingress.Admit(ctx, operation, readIntentAdmission{Publication: receipt, SessionId: "session-" + turn, TaskId: "task-" + turn, TurnId: turn, WorkspaceIds: []string{p.metadata.WorkspaceID}})
 	}
 	type admitted struct {
 		out *computerpeer.IntentReceipt
@@ -632,7 +650,7 @@ func TestRootAdmissionIsNotCrossedByTheDocumentsWithdrawal(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			p := newTaskPublicationFixture(t)
 			admit := func(turn string, receipt wire.ComputerAuthorityPublication) (*computerpeer.IntentReceipt, error) {
-				return p.ingress.Admit(ctx, "admit-"+turn, readIntentAdmission{Publication: receipt, SessionId: "session-" + turn, TaskId: "task-" + turn, TurnId: turn, WorkspaceIds: []string{p.metadata.WorkspaceId}})
+				return p.ingress.Admit(ctx, "admit-"+turn, readIntentAdmission{Publication: receipt, SessionId: "session-" + turn, TaskId: "task-" + turn, TurnId: turn, WorkspaceIds: []string{p.metadata.WorkspaceID}})
 			}
 			receipt := p.publish(t, nil)
 			done := make(chan error, 1)
@@ -748,7 +766,7 @@ func TestRootAdmissionCrossedAfterTheParticipantIsUnknown(t *testing.T) {
 		}
 	}
 	request := func(turn string) readIntentAdmission {
-		return readIntentAdmission{Publication: *receipt, SessionId: "session-" + turn, TaskId: "task-" + turn, TurnId: turn, WorkspaceIds: []string{p.metadata.WorkspaceId}}
+		return readIntentAdmission{Publication: *receipt, SessionId: "session-" + turn, TaskId: "task-" + turn, TurnId: turn, WorkspaceIds: []string{p.metadata.WorkspaceID}}
 	}
 	out, err := p.ingress.Admit(ctx, "admit-crossed", request("crossed"))
 	if err == nil || err.Error() != "COMPUTER_ADMISSION_UNKNOWN" || out != nil || withdrawals != 1 || p.store.admits != 1 {
@@ -846,11 +864,11 @@ func TestPublicationRefusesAtEachPreparationStep(t *testing.T) {
 		}, want: task.ErrUnavailable},
 		"codex selection": {edit: func(t *testing.T, p *taskPublicationFixture, r *wire.ComputerAuthorityPublishRequest) {
 			source := p.metadata
-			source.VerifiedWorkspaceId = "other"
+			source.VerifiedWorkspaceID = "other"
 			r.TaskCurrentSettings = p.sourceFacts(t, &source, nil)
 		}, want: task.ErrUnavailable, resolved: true},
 		"codex read": {edit: func(t *testing.T, p *taskPublicationFixture, r *wire.ComputerAuthorityPublishRequest) {
-			r.TaskCurrentSettings = p.sourceFacts(t, &p.metadata, &wire.TaskCodexReadSelection{ThreadId: "thread id", TurnId: "turn"})
+			r.TaskCurrentSettings = p.sourceFacts(t, &p.metadata, &sourcect.ReadReference{ThreadID: "thread id", TurnID: "turn"})
 		}, want: task.ErrUnavailable, resolved: true},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -887,8 +905,8 @@ func TestPublicationRefusesAtEachPreparationStep(t *testing.T) {
 
 // publishedJoin is the one call the join pins below make, so their expectations
 // stay fixed when the join changes its owner.
-func publishedJoin(p *taskPublicationFixture, m *wire.TaskCodexSource, approval authority.Approval) (*codexclient.AuthoritySnapshot, error) {
-	joined, _, err := taskpublication.Join(context.Background(), m, nil, p.ingress.peer.ProfileId, publishedGrant(approval))
+func publishedJoin(p *taskPublicationFixture, m *sourcect.CodexSource, approval authority.Approval) (*codexclient.AuthoritySnapshot, error) {
+	joined, _, err := derivedPair(p, m, nil, approval)
 	return codexclient.Published(joined), err
 }
 
@@ -901,7 +919,7 @@ func publishedApproval(t *testing.T, p *taskPublicationFixture) authority.Approv
 	return approval
 }
 
-func copyPublished(m wire.TaskCodexSource) wire.TaskCodexSource {
+func copyPublished(m sourcect.CodexSource) sourcect.CodexSource {
 	effort, followup := *m.Effort, *m.Followup
 	m.Effort, m.Followup = &effort, &followup
 	return m
@@ -920,23 +938,23 @@ func TestTaskPublicationJoinMapsEveryFieldIntoTheSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 	selection := codexclient.Selection{
-		Binding: task.Binding{Provider: task.Codex, ProfileID: p.ingress.peer.ProfileId, ProjectID: m.ProjectId, WorkspaceID: m.WorkspaceId,
+		Binding: task.Binding{Provider: task.Codex, ProfileID: p.ingress.peer.ProfileId, ProjectID: m.ProjectID, WorkspaceID: m.WorkspaceID,
 			Project:    task.Root{Path: m.Project.Path, Device: m.Project.Device, Inode: m.Project.Inode, GitCommonDirectory: m.Project.GitCommonDirectory},
 			Writer:     task.Root{Path: m.Writer.Path, Device: m.Writer.Device, Inode: m.Writer.Inode, GitCommonDirectory: m.Writer.GitCommonDirectory},
 			ModelAlias: m.ModelAlias, Model: m.Model, Effort: *m.Effort, ConfigDigest: m.ConfigDigest},
-		ExecutablePath: m.ExecutablePath, ExecutableSHA256: m.ExecutableSha256, SocketPath: m.SocketPath, ExpectedCodexHome: m.ExpectedCodexHome,
-		Protocol: m.Protocol, SchemaSHA256: m.HandoffSchemaSha256, Sandbox: m.Sandbox, ApprovalPolicy: m.ApprovalPolicy,
+		ExecutablePath: m.ExecutablePath, ExecutableSHA256: m.ExecutableSHA256, SocketPath: m.SocketPath, ExpectedCodexHome: m.ExpectedCodexHome,
+		Protocol: m.Protocol, SchemaSHA256: m.HandoffSchemaSHA256, Sandbox: m.Sandbox, ApprovalPolicy: m.ApprovalPolicy,
 		GrantedAt: granted.UTC(), ExpiresAt: expires.UTC(),
 	}
 	want := codexclient.AuthoritySnapshot{
 		State: codexclient.AuthorityReady, Selection: selection,
 		HostGeneration: 3, ComputerGeneration: 7, GrantHostGeneration: 3, GrantComputerGeneration: 7,
 		Approved: true, Access: codexclient.WorkspaceWrite,
-		VerifiedWorkspaceID: m.VerifiedWorkspaceId, VerifiedComputerGeneration: 7,
-		Handoff: codexclient.HandoffQualification{ExecutablePath: m.ExecutablePath, ExecutableSHA256: m.ExecutableSha256,
-			Protocol: m.Protocol, SchemaSHA256: m.HandoffSchemaSha256, HostGeneration: 3, ProjectBoundCreateStatus: true},
+		VerifiedWorkspaceID: m.VerifiedWorkspaceID, VerifiedComputerGeneration: 7,
+		Handoff: codexclient.HandoffQualification{ExecutablePath: m.ExecutablePath, ExecutableSHA256: m.ExecutableSHA256,
+			Protocol: m.Protocol, SchemaSHA256: m.HandoffSchemaSHA256, HostGeneration: 3, ProjectBoundCreateStatus: true},
 		Followup: codexclient.FollowupQualification{Selection: selection, Witness: codexclient.FollowupSchemaWitness{
-			Kind: m.Followup.Kind, Protocol: m.Followup.Protocol, BaseSchemaSHA256: m.Followup.BaseSchemaSha256, SchemaSHA256: m.Followup.SchemaSha256}},
+			Kind: m.Followup.Kind, Protocol: m.Followup.Protocol, BaseSchemaSHA256: m.Followup.BaseSchemaSHA256, SchemaSHA256: m.Followup.SchemaSHA256}},
 	}
 	got, err := publishedJoin(p, &m, approval)
 	if err != nil || got == nil || *got != want {
@@ -953,47 +971,47 @@ func TestTaskPublicationJoinMapsEveryFieldIntoTheSnapshot(t *testing.T) {
 }
 
 func TestTaskPublicationJoinRefusesEachBrokenFact(t *testing.T) {
-	type edit = func(*wire.TaskCodexSource, *authority.Approval)
-	source := func(f func(*wire.TaskCodexSource)) edit {
-		return func(m *wire.TaskCodexSource, _ *authority.Approval) { f(m) }
+	type edit = func(*sourcect.CodexSource, *authority.Approval)
+	source := func(f func(*sourcect.CodexSource)) edit {
+		return func(m *sourcect.CodexSource, _ *authority.Approval) { f(m) }
 	}
 	approved := func(f func(*authority.Approval)) edit {
-		return func(_ *wire.TaskCodexSource, a *authority.Approval) { f(a) }
+		return func(_ *sourcect.CodexSource, a *authority.Approval) { f(a) }
 	}
 	instant := func(x time.Time) string { return x.Format(time.RFC3339Nano) }
-	granted := func(m *wire.TaskCodexSource) time.Time {
+	granted := func(m *sourcect.CodexSource) time.Time {
 		x, _ := time.Parse(time.RFC3339Nano, m.GrantedAt)
 		return x
 	}
 	cases := map[string]edit{
-		"invalid wire value":     source(func(m *wire.TaskCodexSource) { m.ProjectId = "" }),
-		"unbound create status":  source(func(m *wire.TaskCodexSource) { m.ProjectBoundCreateStatus = false }),
-		"base is handoff schema": source(func(m *wire.TaskCodexSource) { m.BaseSchemaSha256 = m.HandoffSchemaSha256 }),
-		"zero host generation":   source(func(m *wire.TaskCodexSource) { m.HostGeneration, m.GrantHostGeneration = "0", "0" }),
-		"unsafe host generation": source(func(m *wire.TaskCodexSource) {
+		"invalid wire value":     source(func(m *sourcect.CodexSource) { m.ProjectID = "" }),
+		"unbound create status":  source(func(m *sourcect.CodexSource) { m.ProjectBoundCreateStatus = false }),
+		"base is handoff schema": source(func(m *sourcect.CodexSource) { m.BaseSchemaSHA256 = m.HandoffSchemaSHA256 }),
+		"zero host generation":   source(func(m *sourcect.CodexSource) { m.HostGeneration, m.GrantHostGeneration = "0", "0" }),
+		"unsafe host generation": source(func(m *sourcect.CodexSource) {
 			m.HostGeneration, m.GrantHostGeneration = "9007199254740992", "9007199254740992"
 		}),
-		"text host generation":   source(func(m *wire.TaskCodexSource) { m.HostGeneration, m.GrantHostGeneration = "x", "x" }),
-		"crossed host grant":     source(func(m *wire.TaskCodexSource) { m.GrantHostGeneration = "4" }),
-		"crossed computer grant": source(func(m *wire.TaskCodexSource) { m.GrantComputerGeneration = "8" }),
-		"crossed verified":       source(func(m *wire.TaskCodexSource) { m.VerifiedComputerGeneration = "8" }),
+		"text host generation":   source(func(m *sourcect.CodexSource) { m.HostGeneration, m.GrantHostGeneration = "x", "x" }),
+		"crossed host grant":     source(func(m *sourcect.CodexSource) { m.GrantHostGeneration = "4" }),
+		"crossed computer grant": source(func(m *sourcect.CodexSource) { m.GrantComputerGeneration = "8" }),
+		"crossed verified":       source(func(m *sourcect.CodexSource) { m.VerifiedComputerGeneration = "8" }),
 		"crossed approval":       approved(func(a *authority.Approval) { a.Generation = 8 }),
-		"unverified workspace":   source(func(m *wire.TaskCodexSource) { m.VerifiedWorkspaceId = "other" }),
-		"crossed git directory":  source(func(m *wire.TaskCodexSource) { m.Project.GitCommonDirectory = "/other/.git" }),
-		"relative project":       source(func(m *wire.TaskCodexSource) { m.Project.Path = "relative" }),
-		"root executable":        source(func(m *wire.TaskCodexSource) { m.ExecutablePath = "/" }),
-		"unclean socket":         source(func(m *wire.TaskCodexSource) { m.SocketPath = "/a/../socket" }),
-		"trailing home":          source(func(m *wire.TaskCodexSource) { m.ExpectedCodexHome += "/" }),
-		"empty home segment":     source(func(m *wire.TaskCodexSource) { m.ExpectedCodexHome = "/a//home" }),
-		"dot socket segment":     source(func(m *wire.TaskCodexSource) { m.SocketPath = "/a/./socket" }),
-		"nul socket":             source(func(m *wire.TaskCodexSource) { m.SocketPath = "/a\x00b" }),
-		"long socket":            source(func(m *wire.TaskCodexSource) { m.SocketPath = "/" + strings.Repeat("a", 4096) }),
-		"unparsed grant":         source(func(m *wire.TaskCodexSource) { m.GrantedAt = "yesterday" }),
-		"unparsed expiry":        source(func(m *wire.TaskCodexSource) { m.ExpiresAt = "tomorrow" }),
-		"sub-millisecond grant":  source(func(m *wire.TaskCodexSource) { m.GrantedAt = instant(granted(m).Add(time.Microsecond)) }),
-		"sub-millisecond expiry": source(func(m *wire.TaskCodexSource) { m.ExpiresAt = instant(granted(m).Add(time.Hour + time.Microsecond)) }),
-		"expiry at grant":        source(func(m *wire.TaskCodexSource) { m.ExpiresAt = m.GrantedAt }),
-		"grant beyond twelve hours": func(m *wire.TaskCodexSource, a *authority.Approval) {
+		"unverified workspace":   source(func(m *sourcect.CodexSource) { m.VerifiedWorkspaceID = "other" }),
+		"crossed git directory":  source(func(m *sourcect.CodexSource) { m.Project.GitCommonDirectory = "/other/.git" }),
+		"relative project":       source(func(m *sourcect.CodexSource) { m.Project.Path = "relative" }),
+		"root executable":        source(func(m *sourcect.CodexSource) { m.ExecutablePath = "/" }),
+		"unclean socket":         source(func(m *sourcect.CodexSource) { m.SocketPath = "/a/../socket" }),
+		"trailing home":          source(func(m *sourcect.CodexSource) { m.ExpectedCodexHome += "/" }),
+		"empty home segment":     source(func(m *sourcect.CodexSource) { m.ExpectedCodexHome = "/a//home" }),
+		"dot socket segment":     source(func(m *sourcect.CodexSource) { m.SocketPath = "/a/./socket" }),
+		"nul socket":             source(func(m *sourcect.CodexSource) { m.SocketPath = "/a\x00b" }),
+		"long socket":            source(func(m *sourcect.CodexSource) { m.SocketPath = "/" + strings.Repeat("a", 4096) }),
+		"unparsed grant":         source(func(m *sourcect.CodexSource) { m.GrantedAt = "yesterday" }),
+		"unparsed expiry":        source(func(m *sourcect.CodexSource) { m.ExpiresAt = "tomorrow" }),
+		"sub-millisecond grant":  source(func(m *sourcect.CodexSource) { m.GrantedAt = instant(granted(m).Add(time.Microsecond)) }),
+		"sub-millisecond expiry": source(func(m *sourcect.CodexSource) { m.ExpiresAt = instant(granted(m).Add(time.Hour + time.Microsecond)) }),
+		"expiry at grant":        source(func(m *sourcect.CodexSource) { m.ExpiresAt = m.GrantedAt }),
+		"grant beyond twelve hours": func(m *sourcect.CodexSource, a *authority.Approval) {
 			m.ExpiresAt = instant(granted(m).Add(12*time.Hour + time.Millisecond))
 			a.ExpiresAt = granted(m).Add(24 * time.Hour)
 		},
@@ -1001,23 +1019,23 @@ func TestTaskPublicationJoinRefusesEachBrokenFact(t *testing.T) {
 		"unapproved workspace":   approved(func(a *authority.Approval) { a.Workspaces[0].WorkspaceID = "other" }),
 		"second workspace match": approved(func(a *authority.Approval) { a.Workspaces = append(a.Workspaces, a.Workspaces[0]) }),
 		"other writer root":      approved(func(a *authority.Approval) { a.Workspaces[0].Root = "/other/writer" }),
-		"long writer device":     source(func(m *wire.TaskCodexSource) { m.Writer.Device = strings.Repeat("1", 21) }),
-		"long writer inode":      source(func(m *wire.TaskCodexSource) { m.Writer.Inode = strings.Repeat("1", 21) }),
+		"long writer device":     source(func(m *sourcect.CodexSource) { m.Writer.Device = strings.Repeat("1", 21) }),
+		"long writer inode":      source(func(m *sourcect.CodexSource) { m.Writer.Inode = strings.Repeat("1", 21) }),
 		"no git metadata":        approved(func(a *authority.Approval) { a.Workspaces[0].GitMetadata = nil }),
 		"other git metadata":     approved(func(a *authority.Approval) { a.Workspaces[0].GitMetadata.CommonDirectory = "/other/.git" }),
 		"no history approval":    approved(func(a *authority.Approval) { a.Workspaces[0].GitHistoryApproved = false }),
 		"other access":           approved(func(a *authority.Approval) { a.Workspaces[0].Access = authority.ReadAccess }),
-		"write sandbox without write access": func(m *wire.TaskCodexSource, a *authority.Approval) {
+		"write sandbox without write access": func(m *sourcect.CodexSource, a *authority.Approval) {
 			m.Access, m.Sandbox = "read", "workspace-write"
 			a.Workspaces[0].Access = authority.ReadAccess
 		},
 		"excluded path": approved(func(a *authority.Approval) {
 			a.ExcludedPaths = []authority.Exclusion{{WorkspaceID: a.Workspaces[0].WorkspaceID, Path: a.Workspaces[0].Root + "/secret"}}
 		}),
-		"followup protocol":       source(func(m *wire.TaskCodexSource) { m.Followup.Protocol = "codex-app-server/v3" }),
-		"followup base":           source(func(m *wire.TaskCodexSource) { m.Followup.BaseSchemaSha256 = strings.Repeat("a", 64) }),
-		"followup is handoff":     source(func(m *wire.TaskCodexSource) { m.Followup.SchemaSha256 = m.HandoffSchemaSha256 }),
-		"followup is base schema": source(func(m *wire.TaskCodexSource) { m.Followup.SchemaSha256 = m.BaseSchemaSha256 }),
+		"followup protocol":       source(func(m *sourcect.CodexSource) { m.Followup.Protocol = "codex-app-server/v3" }),
+		"followup base":           source(func(m *sourcect.CodexSource) { m.Followup.BaseSchemaSHA256 = strings.Repeat("a", 64) }),
+		"followup is handoff":     source(func(m *sourcect.CodexSource) { m.Followup.SchemaSHA256 = m.HandoffSchemaSHA256 }),
+		"followup is base schema": source(func(m *sourcect.CodexSource) { m.Followup.SchemaSHA256 = m.BaseSchemaSHA256 }),
 	}
 	p := newTaskPublicationFixture(t)
 	for name, change := range cases {

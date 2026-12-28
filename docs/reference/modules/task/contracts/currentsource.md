@@ -7,18 +7,21 @@ activate Task lifecycle or register Task tools.
 
 The call graph is the settings writer's publication of the saved document
 (`computer/desktop/policy`) → Computer's in-process publisher, with no wire
-method of its own → the Task desktop adapter
-`apps/engine/modules/task/desktop/publication` → current-settings decoder and existing
-configured-model policy owner → the Task publication join. The Task app uses a
-consumer-owned model resolver, which `app/services/policy` answers in its own
-package. There is no application-service import of a sibling service
-and no second selection engine.
+method of its own → `computer/infra/peer/policy`, which gives Task the facts
+(`contracts/source`) and Computer's projection of the approval
+(`computer/contracts/approval`) → `infra/peer/publication` → the Task publication
+service → current-settings decoder and existing configured-model policy owner.
+The Task app uses a consumer-owned model resolver, which `app/services/policy`
+answers in its own package. There is no application-service import of a sibling
+service and no second selection engine.
 
-`app/services/publication` owns that join over its own source and grant values.
-`boot` hands Computer's published approval (`computer/contracts/approval`) to
-`infra/peer/publication`, which maps it to the grant, has the desktop adapter
-derive and join, and shapes the result with `infra/clients/codex` into the
-selection the Computer publication carries.
+`app/services/publication` owns the derivation and the join over its own source
+and grant values: it refuses a source or a measurement with a value of another
+form, adds what was measured beside the saved facts and joins the source with the
+grant. `infra/peer/publication` maps the approval to that grant, asks the source's
+owner through its contract, and shapes the result with `infra/clients/codex` into
+the selection the Computer publication carries. No value of it passes through the
+desktop's wire.
 
 The same peer reads that selection back through
 `computer/contracts/publication`. One visit under the root's fence and state

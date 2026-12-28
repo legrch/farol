@@ -1,6 +1,6 @@
-// Package publication joins a transported Task source with the Computer
-// approval of the same publication. It is pure: no IO, ambient clock, host
-// qualification or Task admission.
+// Package publication derives the Task source of one Computer publication from
+// its saved facts and joins it with the approval published with them. It is
+// pure: no IO, ambient clock, host qualification or Task admission.
 package publication
 
 import (
@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -36,9 +37,13 @@ type JoinResult struct {
 	Read      *peer.TaskPublicationRead
 }
 
-type Service struct{}
+// Service joins over the owner of the saved source.
+type Service struct {
+	sources capability.TaskPublicationSources
+}
 
-func New() *Service { return &Service{} }
+// New joins what sources derives. Without one every derivation is refused.
+func New(sources capability.TaskPublicationSources) *Service { return &Service{sources: sources} }
 
 // Join issues no Task admission or physical qualification. The selected metadata
 // is tied to this SAME Computer publication; restricted native scopes which the
@@ -126,8 +131,8 @@ func join(profile string, in peer.TaskPublicationSource, grant peer.TaskGrant) (
 		out.Followup = &witness
 	}
 	out.Measured = in.Measured
-	out.Message = covering(in, in.Message, "codex-message-schema/v1")
-	out.Interrupt = covering(in, in.Interrupt, "codex-interrupt-schema/v1")
+	out.Message = covering(in, in.Message, messageKind)
+	out.Interrupt = covering(in, in.Interrupt, interruptKind)
 	return out, nil
 }
 

@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -73,21 +72,6 @@ func Controls(measured *settings.Controls) *wire.TaskSourceControls {
 		controls.MessageLacking = &measured.MessageLacking
 	}
 	return controls
-}
-
-// Measured answers the last measurement that owner holds, for the owner of the
-// tasks: nil before the first, and in a launch without that owner.
-func Measured(owner *service.Service) func() *wire.TaskSourceControls {
-	return func() *wire.TaskSourceControls {
-		if owner == nil {
-			return nil
-		}
-		held, err := owner.Held(context.Background(), service.HeldQuery{})
-		if err != nil {
-			return nil
-		}
-		return Controls(held.Controls)
-	}
 }
 
 func control(proven *settings.Control) *wire.TaskSourceControl {
