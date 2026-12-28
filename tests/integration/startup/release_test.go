@@ -19,13 +19,16 @@ import (
 	"github.com/legrch/farol/tests/support/role"
 )
 
-// endingTunnel is a tunnel owner that only closes, with the given outcome.
+// endingTunnel is a tunnel owner that confirms any file and closes with the given
+// outcome.
 type endingTunnel struct {
 	computerclient.Tunnel
 	outcome error
 }
 
 func (e endingTunnel) Shutdown() error { return e.outcome }
+
+func (endingTunnel) Verify(context.Context, tunnel.Executable) error { return nil }
 
 // The next core takes the profile's store and then settles what this run left
 // unknown, so a close that cannot confirm the client's end keeps the store for
@@ -39,13 +42,18 @@ func TestReleaseKeepsTheStoreOverAClientNotKnownToHaveEnded(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			tunnel := tunnelsvc.New(func(tunnelsvc.Host, func(tunnel.Report)) (computerclient.Tunnel, error) {
+			service := tunnelsvc.New(func(tunnelsvc.Host, func(tunnel.Report)) (computerclient.Tunnel, error) {
 				return endingTunnel{outcome: ended}, nil
 			}, clock.System{})
-			if _, err := tunnel.Owner(context.Background(), tunnelsvc.OwnerCommand{Host: tunnelsvc.Host{Root: "/root", Home: "/home", Temp: "/temp"}}); err != nil {
+			// The first call of a start builds the owner.
+			start := tunnelsvc.Client{Service: func() *tunnelsvc.Service { return service },
+				Host: func() (tunnelsvc.Host, bool) {
+					return tunnelsvc.Host{Root: "/root", Home: "/home", Temp: "/temp"}, true
+				}}
+			if err := start.Verify(context.Background(), tunnel.Executable{}); err != nil {
 				t.Fatal(errors.Join(err, runtime.Close()))
 			}
-			runtime.Connect(tunnel)
+			runtime.Connect(service)
 			if err := runtime.Close(); !errors.Is(err, ended) {
 				t.Fatal(err)
 			}
