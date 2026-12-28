@@ -12,9 +12,9 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 )
 
-// Read is the publication one request body asks for, decoded by the wire's own
+// read is the publication one request body asks for, decoded by the wire's own
 // shape; nothing else is a request.
-func Read(raw []byte) (service.PublishCommand, bool) {
+func read(raw []byte) (service.PublishCommand, bool) {
 	var body wire.SupportExportRequest
 	if ipc.ValidateJSON(raw) != nil || wire.Validate(exporting.Request, raw) != nil || json.Unmarshal(raw, &body) != nil {
 		return service.PublishCommand{}, false

@@ -98,7 +98,7 @@ type owners struct {
 	handoff                  *handoffsvc.Run
 	liveTasks                *registry.Service
 	operations               *chatoperation.Service
-	support                  func() evidencerpc.Publisher // the support report over the connector's log
+	support                  func() *evidencerpc.Server // the support report over the connector's log
 	savedChat                *chatsaved.Service
 	prepared                 *chattask.Service
 	checks                   *check.Service

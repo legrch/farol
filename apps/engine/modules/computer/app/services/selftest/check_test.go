@@ -61,7 +61,7 @@ func (p *processDouble) Read(context.Context) (*selftest.ShellRead, error) {
 		return p.firstRead, nil
 	}
 	if reads <= p.running {
-		return &selftest.ShellRead{Handle: "handle", State: selftest.ProcessRunning}, nil
+		return &selftest.ShellRead{Handle: "handle", State: process.Running}, nil
 	}
 	return p.final, nil
 }
@@ -76,21 +76,21 @@ func (p *processDouble) Cancel(context.Context) (*selftest.ShellCancelled, error
 	if p.cancelled != nil {
 		return p.cancelled, nil
 	}
-	return &selftest.ShellCancelled{Status: selftest.CancelRequested}, nil
+	return &selftest.ShellCancelled{Status: process.CancelStatusRequested}, nil
 }
 
 // confirmed is a confirmed terminal read with stdout, no stderr and exit 0.
 func confirmed(stdout string) *selftest.ShellRead {
 	zero := 0
-	return &selftest.ShellRead{Handle: "handle", State: selftest.ProcessExited, RootState: selftest.RootExited, Supervisor: selftest.SupervisorExited, RootWaited: true, ExitCode: &zero,
-		GroupCleanup: selftest.CleanupConfirmed, DescendantCleanup: selftest.CleanupConfirmed, OutputDrained: true,
+	return &selftest.ShellRead{Handle: "handle", State: process.Exited, RootState: process.RootExited, Supervisor: process.SupervisorExited, RootWaited: true, ExitCode: &zero,
+		GroupCleanup: process.CleanupConfirmed, DescendantCleanup: process.CleanupConfirmed, OutputDrained: true,
 		StdoutBase64: base64.StdEncoding.EncodeToString([]byte(stdout)), StdoutNext: uint64(len(stdout)), StdoutBytes: uint64(len(stdout))}
 }
 
 // cancelledRead is a confirmed terminal read of a cancelled process.
 func cancelledRead() *selftest.ShellRead {
 	out := confirmed("")
-	out.ExitCode, out.CancelRequested, out.ExitSignal, out.State = nil, true, 15, selftest.ProcessTerminal
+	out.ExitCode, out.CancelRequested, out.ExitSignal, out.State = nil, true, 15, process.Terminal
 	return out
 }
 
@@ -112,19 +112,19 @@ func TestCheckShellPassesOnlyConfirmedOutput(t *testing.T) {
 		"git mismatch":   {ShellGitVersion, confirmed("unexpected output\n"), "fail", "SELF_TEST_OUTPUT_MISMATCH"},
 		"unconfirmed": {ShellQuick, func() *selftest.ShellRead {
 			r := confirmed("farol self-test\n")
-			r.GroupCleanup = selftest.CleanupPending
+			r.GroupCleanup = process.CleanupPending
 			return r
 		}(), "unknown", "PROCESS_OUTCOME_UNKNOWN"},
 		"undrained":      {ShellQuick, func() *selftest.ShellRead { r := confirmed("farol self-test\n"); r.OutputDrained = false; return r }(), "unknown", "PROCESS_OUTCOME_UNKNOWN"},
 		"timed out":      {ShellQuick, func() *selftest.ShellRead { r := confirmed("farol self-test\n"); r.TimedOut = true; return r }(), "unknown", "PROCESS_OUTCOME_UNKNOWN"},
 		"stderr":         {ShellQuick, func() *selftest.ShellRead { r := confirmed("farol self-test\n"); r.StderrBytes = 1; return r }(), "fail", "SELF_TEST_OUTPUT_MISMATCH"},
 		"crossed handle": {ShellQuick, func() *selftest.ShellRead { r := confirmed("farol self-test\n"); r.Handle = "other"; return r }(), "unknown", "PROCESS_OUTCOME_UNKNOWN"},
-		"unknown state":  {ShellQuick, &selftest.ShellRead{Handle: "handle", State: selftest.ProcessUnknown}, "unknown", "PROCESS_OUTCOME_UNKNOWN"},
+		"unknown state":  {ShellQuick, &selftest.ShellRead{Handle: "handle", State: process.Unknown}, "unknown", "PROCESS_OUTCOME_UNKNOWN"},
 		"missing read":   {ShellQuick, nil, "unknown", "PROCESS_OUTCOME_UNKNOWN"},
 		"exit code":      {ShellQuick, func() *selftest.ShellRead { r := confirmed("farol self-test\n"); one := 1; r.ExitCode = &one; return r }(), "fail", "SELF_TEST_OUTPUT_MISMATCH"},
 		"supervisor alive": {ShellQuick, func() *selftest.ShellRead {
 			r := confirmed("farol self-test\n")
-			r.Supervisor = selftest.SupervisorRunning
+			r.Supervisor = process.SupervisorRunning
 			return r
 		}(), "unknown", "PROCESS_OUTCOME_UNKNOWN"},
 	} {
@@ -133,7 +133,7 @@ func TestCheckShellPassesOnlyConfirmedOutput(t *testing.T) {
 		if out.Status != c.status || out.Code != c.code || out.Operation != "check" || out.Handle != "handle" || p.starts != 1 || p.cancels != 0 {
 			t.Fatal(name, out)
 		}
-		if c.final != nil && c.final.Handle == "handle" && c.final.State != selftest.ProcessUnknown && (out.Supervisor != c.final.Supervisor || out.DescendantCleanup != c.final.DescendantCleanup || out.GroupCleanup != c.final.GroupCleanup || out.RootWaited != c.final.RootWaited || out.OutputDrained != c.final.OutputDrained) {
+		if c.final != nil && c.final.Handle == "handle" && c.final.State != process.Unknown && (out.Supervisor != c.final.Supervisor || out.DescendantCleanup != c.final.DescendantCleanup || out.GroupCleanup != c.final.GroupCleanup || out.RootWaited != c.final.RootWaited || out.OutputDrained != c.final.OutputDrained) {
 			t.Fatal(name, "terminal facts not recorded", out)
 		}
 	}
@@ -153,11 +153,11 @@ func TestCheckShellCancelsOnlyARunningProcessOnce(t *testing.T) {
 	if out := h.check(context.Background(), p, ShellCancel); out.Status != "fail" || out.Code != "SELF_TEST_PROCESS_NOT_RUNNING" || out.CancelOperation != "" || p.cancels != 0 {
 		t.Fatal("ended process cancelled", out)
 	}
-	p = &processDouble{firstRead: &selftest.ShellRead{Handle: "handle", State: selftest.ProcessExited, RootState: selftest.RootRunning}}
+	p = &processDouble{firstRead: &selftest.ShellRead{Handle: "handle", State: process.Exited, RootState: process.RootRunning}}
 	if out := h.check(context.Background(), p, ShellCancel); out.Status != "unknown" || out.Code != "PROCESS_OUTCOME_UNKNOWN" || p.cancels != 0 {
 		t.Fatal("unconfirmed end before cancel", out)
 	}
-	p = &processDouble{running: 1, cancelled: &selftest.ShellCancelled{Status: selftest.CancelAlreadyTerminal}}
+	p = &processDouble{running: 1, cancelled: &selftest.ShellCancelled{Status: process.CancelStatusAlreadyTerminal}}
 	if out := h.check(context.Background(), p, ShellCancel); out.Status != "unknown" || out.Code != "PROCESS_OUTCOME_UNKNOWN" || p.cancels != 1 || p.reads != 1 {
 		t.Fatal("unrequested cancellation", out)
 	}

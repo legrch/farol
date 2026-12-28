@@ -87,12 +87,20 @@ func spent(t *testing.T, methods map[string]envelope.Method, operation string, r
 	}
 }
 
-func TestOnlyAComposedLaunchHasAPublisher(t *testing.T) {
-	if got := Where(false, nil); got != nil {
-		t.Fatal(got)
+func TestOnlyAComposedLaunchHasAServer(t *testing.T) {
+	for name, got := range map[string]*Server{"not composed": Where(false, nil), "no server": Where(true, func() *Server { return nil })} {
+		if got != nil {
+			t.Fatal(name, got)
+		}
+		// Its procedure is bound all the same.
+		server := connect.NewServer()
+		got.Register(server)
+		if _, err := rpc.Bind(server, invocation.Name, computerv1connect.EvidenceServiceExportProcedure); err != nil {
+			t.Fatal(name, err)
+		}
 	}
-	p := &publisher{}
-	if got := Where(true, func() Publisher { return p }); got != Publisher(p) {
+	held := New(&publisher{})
+	if got := Where(true, func() *Server { return held }); got != held {
 		t.Fatal(got)
 	}
 }

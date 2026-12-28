@@ -51,14 +51,13 @@ type Service struct{ deps Dependencies }
 // New returns the service over its ports.
 func New(deps Dependencies) *Service { return &Service{deps: deps} }
 
-// StartCommand names what the engine serves and where its diagnostics go.
+// StartCommand names what the engine serves.
 type StartCommand struct {
 	StateDirectory, Home string
 	// Connect starts the connector that the profile has saved. Tunnel is the path
 	// of the tunnel client to save and run in place of its own, empty for that.
-	Connect     bool
-	Tunnel      string
-	Diagnostics client.Diagnostics
+	Connect bool
+	Tunnel  string
 }
 
 // StartResult is one serving engine.
@@ -67,12 +66,24 @@ type StartResult struct {
 	ProfileID, BuildID string
 }
 
+// Host starts the engines of one caller, whose diagnostics go to one writer.
+type Host struct {
+	s           *Service
+	diagnostics client.Diagnostics
+}
+
+// For binds where the diagnostics of the engines go.
+func For(s *Service, diagnostics client.Diagnostics) Host {
+	return Host{s: s, diagnostics: diagnostics}
+}
+
 // Start starts an engine and waits until it serves. Ending ctx gives the start
 // up: the engine is then asked nothing more, its input ends and it is waited
 // for, and Start answers no result and, where the engine left cleanly, no
 // failure. An engine that serves is not left without the connector it was
 // started for: it is ended in order, and Start fails with the start's code.
-func (s *Service) Start(ctx context.Context, command StartCommand) (*StartResult, error) {
+func (h Host) Start(ctx context.Context, command StartCommand) (*StartResult, error) {
+	s := h.s
 	if ctx.Err() != nil {
 		return nil, nil
 	}
@@ -84,7 +95,7 @@ func (s *Service) Start(ctx context.Context, command StartCommand) (*StartResult
 		}
 		facts.Tunnel = named
 	}
-	engine, err := s.deps.Engines.Start(client.EngineLaunch{StateDirectory: command.StateDirectory, Home: command.Home, Diagnostics: command.Diagnostics})
+	engine, err := s.deps.Engines.Start(client.EngineLaunch{StateDirectory: command.StateDirectory, Home: command.Home, Diagnostics: h.diagnostics})
 	if err != nil {
 		return nil, failure.Wrap(failure.Unavailable, CodeNotStarted, err)
 	}

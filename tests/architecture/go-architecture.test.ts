@@ -1743,6 +1743,7 @@ const migrationCodes = [
   "GO_ERROR_INLINE",
   "GO_CONTRACT_SERVICE",
   "GO_PORT_VALUE",
+  "GO_INBOUND_VALUE",
   "GO_TRANSPORT_ROOT",
   "GO_ROLE_FILE",
   "GO_KERNEL_COPY",
@@ -2011,6 +2012,15 @@ const migratedFloor: Record<string, string[]> = {
     "transport",
   ],
   GO_PORT_VALUE: ["boot", "cmd", "command", "gen", "pkg", "transport"],
+  GO_INBOUND_VALUE: [
+    "boot",
+    "cmd",
+    "command",
+    "gen",
+    "pkg",
+    "release",
+    "transport",
+  ],
 };
 type Row = Finding & { amount?: number };
 type Enforcement = {
@@ -4302,6 +4312,123 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
         "GO_PORT_VALUE",
       ),
     ).toEqual([]);
+  });
+
+  // One adapter package beside the application and the domain it may import.
+  const answers = (root: string, value: string) =>
+    `${root} answers ${value}: an adapter gives out only its own responses`;
+  const answerFindings = (body: string, layer = "rpc", imported = turn) =>
+    inChat(
+      {
+        [`apps/engine/modules/chat/inbound/${layer}/start/server.go`]: `package start\nimport "${prefix}${imported}"\n${body}\n`,
+        [`${turn}/policy.go`]: "package turn\ntype Turn struct{}\n",
+        [`${scenario}/start.go`]: "package start\ntype Service struct{}\n",
+      },
+      "GO_INBOUND_VALUE",
+    );
+
+  it.each([
+    ["a result", "Read", "func Read() turn.Turn { return turn.Turn{} }"],
+    [
+      "a pointer beside an error",
+      "Read",
+      "func Read() (*turn.Turn, error) { return nil, nil }",
+    ],
+    [
+      "a named result",
+      "Read",
+      "func Read() (held turn.Turn, err error) { return }",
+    ],
+    [
+      "a func that answers it",
+      "Read",
+      "func Read() func() turn.Turn { return nil }",
+    ],
+    [
+      "a list that answers it",
+      "Read",
+      "func Read() (held [2]turn.Turn, _ map[string]int) { return }",
+    ],
+    [
+      "a field of what it answers",
+      "Read",
+      "type Reply struct{ Turn turn.Turn }\nfunc Read() Reply { return Reply{} }",
+    ],
+    [
+      "a named result whose type holds it",
+      "Read",
+      "type held struct{ Turn turn.Turn }\nfunc Read() (count held) { return }",
+    ],
+    [
+      "a method of a private type it answers",
+      "New",
+      "type server struct{}\nfunc (*server) Turn() turn.Turn { return turn.Turn{} }\nfunc New() *server { return nil }",
+    ],
+    [
+      "a method of a type nobody constructs",
+      "Reader.Read",
+      "type Reader struct{}\nfunc (Reader) Read() turn.Turn { return turn.Turn{} }",
+    ],
+    [
+      "a pointer method of a type nobody constructs",
+      "Reader.Read",
+      "type Reader struct{}\nfunc (*Reader) Read() turn.Turn { return turn.Turn{} }",
+    ],
+    [
+      "a method that a type embeds",
+      "Reader",
+      "type reader struct{}\nfunc (reader) Read() turn.Turn { return turn.Turn{} }\ntype Reader struct{ reader }",
+    ],
+    ["a type that embeds it", "Reader", "type Reader struct{ *turn.Turn }"],
+    ["another name of it", "Turn", "type Turn = turn.Turn"],
+    [
+      "a variable",
+      "Read",
+      "var Read = func() turn.Turn { return turn.Turn{} }",
+    ],
+  ])("GO_INBOUND_VALUE refuses %s", (_name, root, body) => {
+    expect(answerFindings(body)).toEqual([answers(root, "turn.Turn")]);
+    expect(answerFindings(body, "cli")).toEqual([answers(root, "turn.Turn")]);
+  });
+
+  it.each([
+    [
+      "what a constructor is given and keeps",
+      "type Server struct{ held turn.Turn }\nfunc New(held turn.Turn) *Server { return &Server{held} }",
+    ],
+    [
+      "what a method is given",
+      "type Server struct{}\nfunc (*Server) Take(held turn.Turn) error { return nil }",
+    ],
+    ["an unexported function", "func read() turn.Turn { return turn.Turn{} }"],
+    [
+      "an interface of the consumer",
+      "type Owner interface{ Turn() turn.Turn }\ntype Server struct{ owner Owner }\nfunc New(owner Owner) *Server { return &Server{owner} }",
+    ],
+    [
+      "a result that has the name of a type",
+      "type held struct{ Turn turn.Turn }\nfunc Count() (held int) { return 0 }\nfunc Each() func(held, other int) (held int) { return nil }",
+    ],
+  ])("GO_INBOUND_VALUE allows %s", (_name, body) => {
+    expect(answerFindings(body)).toEqual([]);
+  });
+
+  it("GO_INBOUND_VALUE counts a service of the application too", () => {
+    expect(
+      answerFindings(
+        "func Owner() *start.Service { return nil }",
+        "rpc",
+        scenario,
+      ),
+    ).toEqual([answers("Owner", "start.Service")]);
+  });
+
+  it("GO_INBOUND_VALUE finds a second export of a type beside the first", () => {
+    const held =
+      "type held struct{ Turn turn.Turn }\nfunc Read() held { return held{} }";
+    expect(
+      answerFindings(`${held}\nfunc Again() held { return held{} }`),
+    ).toEqual([answers("Again", "turn.Turn"), answers("Read", "turn.Turn")]);
   });
 
   describe("GO_UNREACHED_PACKAGE", () => {

@@ -92,8 +92,7 @@ func openNativeComputer(t *testing.T, binding profile.Binding, mode, generation 
 	stage, err := stageinfra.New(qualified)
 	check(err)
 	baseline := journal.StagingBaseline(ctx, mutationrepo.SettledSelection{OwnerID: nativeOwner, ProfileID: binding.ProfileID, ComputerID: nativeComputerID})
-	_, err = c.mutations.selftest.Configure(ctx, selftestsvc.ConfigureCommand{Baseline: baseline, Owner: stage, Lifetime: ctx})
-	check(err)
+	selftestsvc.Bind(c.mutations.selftest, baseline, stage, ctx)
 	closers = append(closers, c.mutations.JoinSelfTest, stage.Close, c.mutations.StopSelfTest)
 	return c
 }

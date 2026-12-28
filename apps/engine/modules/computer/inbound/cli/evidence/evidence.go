@@ -10,7 +10,6 @@ import (
 	"io"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/evidence"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/pkg/limit"
@@ -28,12 +27,11 @@ const (
 	codeUnknown = "SUPPORT_EXPORT_OUTCOME_UNKNOWN"
 )
 
-// Dependencies are the decoding of the request and the writing of the report.
+// Dependencies are the writing of the report.
 type Dependencies struct {
-	// Read is the publication one request body asks for, as the desktop's own
-	// pipe reads it.
-	Read    func([]byte) (service.PublishCommand, bool)
-	Publish func(context.Context, service.PublishCommand) (*service.PublishResult, error)
+	// Export writes the report one request body asks for, as the desktop's own
+	// pipe reads it. It reports false for a body that is no request.
+	Export func(context.Context, []byte) (wire.SupportExportResponse, bool, error)
 }
 
 // refusal is the line of a command without a receipt.
@@ -66,11 +64,10 @@ func publish(d Dependencies, in io.Reader) (wire.SupportExportResponse, string) 
 	if err != nil {
 		return wire.SupportExportResponse{}, codeFailed
 	}
-	command, ok := d.Read(raw)
-	if !ok {
+	receipt, request, err := d.Export(context.Background(), raw)
+	if !request {
 		return wire.SupportExportResponse{}, codeFailed
 	}
-	result, err := d.Publish(context.Background(), command)
 	if err != nil {
 		var coded *failure.Error
 		if failure.Of(err) == failure.Refused && errors.As(err, &coded) {
@@ -78,5 +75,5 @@ func publish(d Dependencies, in io.Reader) (wire.SupportExportResponse, string) 
 		}
 		return wire.SupportExportResponse{}, codeUnknown
 	}
-	return wire.SupportExportResponse{FileName: result.FileName, Bytes: result.Bytes, Sha256: result.SHA256}, ""
+	return receipt, ""
 }

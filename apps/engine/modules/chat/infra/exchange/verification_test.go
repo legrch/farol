@@ -1,4 +1,4 @@
-package browser
+package exchange
 
 import (
 	"context"
@@ -18,7 +18,7 @@ func pinnedVerification() bridge.Verification {
 // Exercises both mailbox directions using the shared external snapshot bytes.
 // No pipe, browser, provider or admission is involved at this pure layer.
 func TestBrowserExchangeAccountSnapshotRoundTrip(t *testing.T) {
-	raw, err := os.ReadFile("../../../../../../../api/desktop/v1/fixtures/browser-account-observation.json")
+	raw, err := os.ReadFile("../../../../../../api/desktop/v1/fixtures/browser-account-observation.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -28,7 +28,7 @@ func TestBrowserExchangeAccountSnapshotRoundTrip(t *testing.T) {
 	}
 	for _, present := range []bool{true, false} {
 		t.Run(map[bool]string{true: "observed", false: "unqualified"}[present], func(t *testing.T) {
-			b, command := exchangeFixture(t)
+			b, _, command := exchangeFixture(t)
 			verify := bridge.VerifySendCommand{Binding: command.Binding, Requested: command.Verification.Pinned, Required: command.Verification.Required, IntentDigest: command.IntentDigest, DeadlineMillis: command.DeadlineMillis}
 			done := beginBrowserCall(b, context.Background(), verify)
 			call := nextBrowserCall(t, b)

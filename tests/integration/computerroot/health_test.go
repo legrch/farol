@@ -14,7 +14,6 @@ import (
 	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
@@ -52,18 +51,18 @@ func healthTestDecimal(value uint64) string { return strconv.FormatUint(value, 1
 
 func healthString(value string) *string { return &value }
 
-// healthSnapshot is the adapter's snapshot conversion, exercised directly
-// without the closed wire schema.
-func healthSnapshot(input *wire.ComputerConnectorHealthSnapshot) (*connection.Sample, error) {
-	raw, err := json.Marshal(input)
+// healthDirect asks the adapter for a health read without the closed wire schema,
+// so only its own conversion of the request can refuse it.
+func healthDirect(s *computerConnector, query wire.ComputerConnectorHealthRequest) (*computerv1.ConnectorHealthState, error) {
+	raw, err := json.Marshal(query)
 	if err != nil {
 		return nil, err
 	}
-	message := new(computerv1.ConnectorHealthSnapshot)
+	message := new(computerv1.ComputerConnectorHealthRequest)
 	if err := protojson.Unmarshal(raw, message); err != nil {
 		return nil, err
 	}
-	return connectorrpc.Snapshot(message)
+	return connectorrpc.New(s.Service, nil).Health(context.Background(), message)
 }
 
 func healthTestStatus(value uint32) *uint32 { return &value }
@@ -395,9 +394,9 @@ func TestHealthRejectsMalformedBoundaryAndOptionalConversions(t *testing.T) {
 			out, err := healthCall(t, s, context.Background(), query, "")
 			healthRefused(t, out, err)
 			// Conversion failures must also remain failures before observation when
-			// the converter is exercised directly, without the closed wire schema.
+			// the adapter is asked directly, without the closed wire schema.
 			if test.name != "negative seconds" && test.name != "exponent seconds" {
-				if got, err := healthSnapshot(query.Snapshot); got != nil || err == nil {
+				if got, err := healthDirect(s, query); got != nil || err == nil {
 					t.Fatal("invalid nested conversion was silently dropped", got, err)
 				}
 			}

@@ -91,7 +91,7 @@ func (s selected) Cancel(ctx context.Context, handle string) (*selftest.ShellCan
 	if stopped == nil {
 		return nil, nil
 	}
-	return &selftest.ShellCancelled{Status: selftest.CancelStatus(stopped.Status)}, nil
+	return &selftest.ShellCancelled{Status: stopped.Status}, nil
 }
 
 // shellFailure classifies a process error as the connector process outcome
@@ -119,8 +119,8 @@ func shellRead(out *OutputResult) *selftest.ShellRead {
 		exit := *o.ExitCode
 		code = &exit
 	}
-	return &selftest.ShellRead{Handle: o.Handle, State: selftest.ProcessState(out.State), RootState: selftest.RootState(o.Root), Supervisor: selftest.SupervisorState(o.Supervisor),
-		RootWaited: o.Waited, ExitCode: code, ExitSignal: o.ExitSignal, GroupCleanup: selftest.Cleanup(o.GroupCleanup), DescendantCleanup: selftest.Cleanup(o.DescendantCleanup),
+	return &selftest.ShellRead{Handle: o.Handle, State: out.State, RootState: o.Root, Supervisor: o.Supervisor,
+		RootWaited: o.Waited, ExitCode: code, ExitSignal: o.ExitSignal, GroupCleanup: o.GroupCleanup, DescendantCleanup: o.DescendantCleanup,
 		StdoutBase64: base64.StdEncoding.EncodeToString(o.Stdout), StderrBase64: base64.StdEncoding.EncodeToString(o.Stderr), StdoutOffset: o.StdoutOffset, StderrOffset: o.StderrOffset, StdoutNext: o.StdoutNext, StderrNext: o.StderrNext,
 		StdoutBytes: o.StdoutBytes, StderrBytes: o.StderrBytes, OutputLimitReached: o.OutputLimitReached, OutputDrained: o.OutputDrained, CancelRequested: o.CancelRequested,
 		TimedOut: o.TimedOut, AuthorityLost: o.AuthorityLost}

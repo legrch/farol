@@ -13,6 +13,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	domainread "github.com/legrch/farol/apps/engine/modules/chat/domain/read"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
+	domainturn "github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	computer "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/intent"
 	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 )
@@ -120,7 +121,7 @@ func (p *Peer) Promote(ctx context.Context, operation string, receipt peer.ReadR
 		busy := errors.As(err, &refused) && refused.Kind() == failure.Refused && refused.Code() == busyCode
 		return domainread.Turn{}, busy, err
 	}
-	return domainread.Turn{HandleID: out.HandleID, Binding: domainread.Binding(out.Binding)}, false, nil
+	return domainread.Turn{HandleID: out.HandleID, Binding: domainturn.TurnBinding(out.Binding)}, false, nil
 }
 
 func (p *Peer) Withdraw(ctx context.Context, operation string, receipt peer.ReadReceipt) error {

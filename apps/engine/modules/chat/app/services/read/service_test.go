@@ -15,6 +15,7 @@ import (
 	rules "github.com/legrch/farol/apps/engine/modules/chat/domain/read"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
+	domainturn "github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
 const id = "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90"
@@ -23,7 +24,7 @@ var (
 	ctx     = context.Background()
 	receipt = peer.ReadReceipt{TaskID: id, OperationID: "admission"}
 	capture = selection.Capture{Selection: selection.Selection{ModelID: "model"}}
-	turn    = rules.Turn{HandleID: "handle", Binding: rules.Binding{TurnID: "turn"}}
+	turn    = rules.Turn{HandleID: "handle", Binding: domainturn.TurnBinding{TurnID: "turn"}}
 	until   = time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
 	errLost = errors.New("lost")
 	no      = failure.New(failure.Refused, "read_intent_no")

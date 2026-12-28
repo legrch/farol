@@ -119,9 +119,9 @@ func TestStagedScratchExecuteCancellationReachesOriginalLease(t *testing.T) {
 // admitted scratch attempt over native, as the scratch creation selects it.
 func stagedWorkspaceFor(t *testing.T, ledger *SettingsMutationIngress, id string, native selftestsvc.StagedNative, hold bool) selftestsvc.StagedWorkspace {
 	t.Helper()
-	out, err := ledger.selftest.StageWorkspace(context.Background(), selftestsvc.StageWorkspaceCommand{OperationID: id, Native: native, Hold: hold, Unavailable: workspacect.StoreUnavailable})
+	out, err := selftestsvc.StageOver(ledger.selftest, id, native, hold, workspacect.StoreUnavailable)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return out.Workspace
+	return out
 }

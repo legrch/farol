@@ -1,7 +1,6 @@
 package selftest
 
 import (
-	"context"
 	"errors"
 	"strconv"
 )
@@ -23,32 +22,24 @@ type registry struct {
 	entries map[string]*Execution
 }
 
-// SelectExecutionCommand offers Execution as the original durable parent of
-// its operation.
-type SelectExecutionCommand struct{ Execution *Execution }
-
-// SelectExecutionResult is the operation's retained durable parent.
-type SelectExecutionResult struct{ Execution *Execution }
-
-// SelectExecution retains Execution as the original durable parent of its
-// operation, or returns the parent already retained when its binding is
-// identical. It refuses another binding with ErrConflict, and with
-// ErrUnavailable an execution without a parent, one another service state
-// built, or a new operation once 256 are retained.
-func (v *Service) SelectExecution(_ context.Context, cmd SelectExecutionCommand) (*SelectExecutionResult, error) {
-	selected := cmd.Execution
-	if selected == nil || selected.e == nil || selected.e.v == nil || selected.e.v.s != v.s {
+// Select retains x as the original durable parent of its operation, or
+// returns the parent already retained when its binding is identical. It
+// refuses another binding with ErrConflict, and with ErrUnavailable an
+// execution without a parent, one another service state built, or a new
+// operation once 256 are retained.
+func Select(v *Service, x *Execution) (*Execution, error) {
+	if x == nil || x.e == nil || x.e.v == nil || x.e.v.s != v.s {
 		return nil, ErrUnavailable
 	}
 	r := v.s.registry
-	operation := selected.e.binding.Identity.OperationID
+	operation := x.e.binding.Identity.OperationID
 	r.gate.Lock()
 	defer r.gate.Unlock()
 	if existing := r.entries[operation]; existing != nil {
-		if existing.e.binding != selected.e.binding {
+		if existing.e.binding != x.e.binding {
 			return nil, ErrConflict
 		}
-		return &SelectExecutionResult{Execution: existing}, nil
+		return existing, nil
 	}
 	if len(r.entries) >= registryCapacity {
 		return nil, ErrUnavailable
@@ -56,8 +47,8 @@ func (v *Service) SelectExecution(_ context.Context, cmd SelectExecutionCommand)
 	if r.entries == nil {
 		r.entries = make(map[string]*Execution)
 	}
-	r.entries[operation] = selected
-	return &SelectExecutionResult{Execution: selected}, nil
+	r.entries[operation] = x
+	return x, nil
 }
 
 // reservedExecution returns only the parent this process's original

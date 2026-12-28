@@ -244,9 +244,7 @@ func TestAPreviewsPublicationAndAStartNeverCross(t *testing.T) {
 	ctx := context.Background()
 	a := composed(t)
 	served := &approval{}
-	if _, err := a.saved.Attach(ctx, owner.AttachCommand{Authority: served}); err != nil {
-		t.Fatal(err)
-	}
+	owner.Attach(a.saved, served)
 	methods, err := invocation.Open(bind.Settings(a.saved, settingsrpc.Claims()))
 	if err != nil {
 		t.Fatal(err)

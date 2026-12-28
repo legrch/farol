@@ -7,6 +7,7 @@ import (
 	"unicode/utf16"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
 // ContextLimit bounds the text of the file, in the UTF-16 units the preview
@@ -84,13 +85,5 @@ type Publication struct {
 // Turn is the queued turn of a promoted preview. It is not sent.
 type Turn struct {
 	HandleID string
-	Binding  Binding
-}
-
-// Binding is the identity of a promoted turn.
-type Binding struct {
-	ProfileID, BackendGeneration, OwnerID, SessionID, TaskID string
-	TaskEpoch                                                uint64
-	ParticipantID, TurnID, OperationID                       string
-	TurnGeneration                                           uint64
+	Binding  turn.TurnBinding
 }

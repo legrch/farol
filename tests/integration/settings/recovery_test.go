@@ -248,8 +248,8 @@ func compose(t *testing.T) *composed {
 		Publication: func(ctx context.Context) (func(), string) { return reservation.HoldPublication(ctx) },
 		Now:         func() time.Time { return time.Now().Add(c.later) }})
 	answered(c.owner.Initialize(ctx, service.InitializeCommand{}))
-	answered(c.owner.Attach(ctx, service.AttachCommand{Authority: publicationsvc.NewDocuments(publicationsvc.DocumentDependencies{Root: c.root,
-		Gate: &sync.Mutex{}, Tasks: noTasks{c.file}, NewID: envelope.NewID, Now: time.Now})}))
+	service.Attach(c.owner, publicationsvc.NewDocuments(publicationsvc.DocumentDependencies{Root: c.root,
+		Gate: &sync.Mutex{}, Tasks: noTasks{c.file}, NewID: envelope.NewID, Now: time.Now}))
 
 	records := service.Folders{Settings: c.owner}
 	measured, err := folderrepo.Roots{}.Identity(work)

@@ -70,10 +70,10 @@ func (s *seconds) of(text string) float64 {
 	return value
 }
 
-// Snapshot is what the desktop read of the client's health, each supplied part of
+// snapshot is what the desktop read of the client's health, each supplied part of
 // it before anything is observed, also a detail that can contribute nothing good.
 // One that cannot be told is an invalid request: no part is left out for it.
-func Snapshot(in *computerv1.ConnectorHealthSnapshot) (*connection.Sample, error) {
+func snapshot(in *computerv1.ConnectorHealthSnapshot) (*connection.Sample, error) {
 	if in == nil {
 		return nil, nil
 	}

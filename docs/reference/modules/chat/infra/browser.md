@@ -9,11 +9,11 @@ Exchange interface in `apps/engine/modules/chat/app/ports/client`:
 
 Command and Reply are sealed interfaces with exactly six value variants;
 `domain/bridge` is the complete field contract. `apps/engine/modules/chat/infra/exchange`
-implements the interface: it keeps at most eight live one-shot calls and holds no
-JSON. The typed adapter `apps/engine/modules/chat/inbound/rpc/browser` maps fields explicitly
-to/from canonical generated DTOs behind a type switch; boot gives that codec to the
-exchange, which refuses what cannot be encoded before it is queued. The same adapter
-serves `chat.browser.next` and `chat.browser.reply`
+implements the interface: it keeps at most eight live one-shot calls and maps fields
+explicitly to/from canonical generated DTOs behind a type switch, so what cannot be
+encoded is refused before it is queued. The typed adapter
+`apps/engine/modules/chat/inbound/rpc/browser` serves `chat.browser.next` and
+`chat.browser.reply`
 ([contract](../../../../../api/proto/chat/v1/browser.proto)) over the port
 `client.Mailbox`. A reply that cannot be read, or that answers another command than
 its call names, still spends the delivered command its operation ID names. Do not

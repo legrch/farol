@@ -44,7 +44,7 @@ func TestSetPlanAndRegisteredFixtures(t *testing.T) {
 	if Registered(h.v) != 0 {
 		t.Fatal("empty registry")
 	}
-	if _, err := h.selectExecution(x); err != nil || Registered(h.v) != 1 {
+	if _, err := Select(h.v, x); err != nil || Registered(h.v) != 1 {
 		t.Fatal("registry fixture", err)
 	}
 }

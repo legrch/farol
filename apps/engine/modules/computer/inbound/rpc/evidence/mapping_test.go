@@ -32,7 +32,7 @@ func body(change func(map[string]any)) []byte {
 // The desktop alone knows what ended and why, where the updater and the tunnel
 // stand and what Farol runs on. A core that is gone left none of it in the log.
 func TestTheReportSaysWhatEndedAndWhatItRunsOn(t *testing.T) {
-	cmd, ok := Read(body(func(in map[string]any) {
+	cmd, ok := read(body(func(in map[string]any) {
 		in["osVersion"] = "15.1.0"
 		in["engineSha256"] = strings.Repeat("d", 64)
 		in["update"] = map[string]any{"phase": "failed", "code": "UPDATE_NETWORK_FAILURE"}
@@ -75,7 +75,7 @@ func TestPlantedFactsAreNoRequest(t *testing.T) {
 		"update": map[string]any{"phase": "failed", "code": canary},
 		"tunnel": map[string]any{"current": true, "running": false, "unresolved": false, "signal": canary},
 	} {
-		if _, ok := Read(body(func(in map[string]any) { in[key] = value })); ok {
+		if _, ok := read(body(func(in map[string]any) { in[key] = value })); ok {
 			t.Error(key)
 		}
 	}

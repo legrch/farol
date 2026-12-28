@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/evidence"
+	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/ipc"
 )
 
@@ -25,15 +25,15 @@ func (broken) Close() error              { return nil }
 // owners reads "target" bodies as a publication to that target and answers it.
 func owners(err error, seen *[]string) Dependencies {
 	return Dependencies{
-		Read: func(raw []byte) (service.PublishCommand, bool) {
-			return service.PublishCommand{Target: string(raw)}, string(raw) != "invalid"
-		},
-		Publish: func(_ context.Context, cmd service.PublishCommand) (*service.PublishResult, error) {
-			*seen = append(*seen, cmd.Target)
-			if err != nil {
-				return nil, err
+		Export: func(_ context.Context, raw []byte) (wire.SupportExportResponse, bool, error) {
+			if string(raw) == "invalid" {
+				return wire.SupportExportResponse{}, false, nil
 			}
-			return &service.PublishResult{FileName: "support.json", Bytes: 7, SHA256: "digest"}, nil
+			*seen = append(*seen, string(raw))
+			if err != nil {
+				return wire.SupportExportResponse{}, true, err
+			}
+			return wire.SupportExportResponse{FileName: "support.json", Bytes: 7, Sha256: "digest"}, true, nil
 		},
 	}
 }

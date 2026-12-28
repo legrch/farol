@@ -20,21 +20,18 @@ type Dependencies struct {
 	WithTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
 }
 
-// Service starts sessions.
+// Service opens sessions.
 type Service struct{ dependencies Dependencies }
 
 // New returns a service over its dependencies.
 func New(dependencies Dependencies) *Service { return &Service{dependencies: dependencies} }
 
-// StartCommand names the launch file the engine published.
-type StartCommand struct{ File string }
+// OpenCommand names the launch file the engine published.
+type OpenCommand struct{ File string }
 
-// StartResult is a session that has joined.
-type StartResult struct{ Session *Session }
-
-// Start loads the launch file, opens the one connection, joins and opens the
-// tools. A failure leaves nothing behind.
-func (s *Service) Start(ctx context.Context, command StartCommand) (*StartResult, error) {
+// Open loads the launch file, opens the one connection, joins and opens the
+// tools. It answers a session that has joined. A failure leaves nothing behind.
+func Open(ctx context.Context, s *Service, command OpenCommand) (*Session, error) {
 	launch, err := s.dependencies.Entry.Load(command.File)
 	if err != nil {
 		return nil, err
@@ -69,5 +66,5 @@ func (s *Service) Start(ctx context.Context, command StartCommand) (*StartResult
 	case <-asked:
 	case <-session.watched:
 	}
-	return &StartResult{Session: session}, nil
+	return session, nil
 }

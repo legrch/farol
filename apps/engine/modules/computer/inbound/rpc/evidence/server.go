@@ -22,13 +22,13 @@ type Publisher interface {
 	Publish(context.Context, service.PublishCommand) (*service.PublishResult, error)
 }
 
-// Where is the publisher of a launch that composed one. Any other launch has a
-// nil interface, under which boot publishes nothing.
-func Where(composed bool, publisher func() Publisher) Publisher {
+// Where is the server of a launch that composed one. Any other launch has a nil
+// server, under which boot publishes nothing.
+func Where(composed bool, server func() *Server) *Server {
 	if !composed {
 		return nil
 	}
-	return publisher()
+	return server()
 }
 
 // Server holds the one publisher of reports.
@@ -38,7 +38,8 @@ type Server struct{ publisher Publisher }
 func New(publisher Publisher) *Server { return &Server{publisher} }
 
 // Register puts the method on server. That publishes none: boot lists the
-// procedures it opens.
+// procedures it opens. A nil Server registers too, for those procedures are
+// bound also where no method of them is served.
 func (s *Server) Register(server *connect.Server) {
 	computerv1connect.RegisterEvidenceServiceHandler(server, s)
 }

@@ -103,8 +103,8 @@ func TestAPublicationCarriesTheProofsNobodyAskedFor(t *testing.T) {
 		Delivery: true, WithTimeout: context.WithTimeout, NewID: func() string { return composedComputer }, Now: time.Now,
 		Codex: probepeer.Codex{Task: probect.New(probesvc.New(probesvc.Dependencies{Probe: client}))}})
 	answered(next.Initialize(t.Context(), service.InitializeCommand{}))
-	answered(next.Attach(t.Context(), service.AttachCommand{Authority: publicationsvc.NewDocuments(publicationsvc.DocumentDependencies{Root: c.root,
-		Gate: &sync.Mutex{}, Tasks: tasks, NewID: envelope.NewID, Now: time.Now})}))
+	service.Attach(next, publicationsvc.NewDocuments(publicationsvc.DocumentDependencies{Root: c.root,
+		Gate: &sync.Mutex{}, Tasks: tasks, NewID: envelope.NewID, Now: time.Now}))
 	answered(next.Enable(t.Context(), service.EnableCommand{On: true}))
 	published := answered(next.Publish(t.Context(), service.PublishCommand{}))
 	if published.Status != service.Done || published.Served.Kind != settings.ServedGranted {

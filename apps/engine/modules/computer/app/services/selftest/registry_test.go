@@ -23,21 +23,13 @@ func executionFor(t *testing.T, h *harness, operation, workspace string, origin 
 	return out
 }
 
-func (h *harness) selectExecution(x *Execution) (*Execution, error) {
-	out, err := h.v.SelectExecution(context.Background(), SelectExecutionCommand{Execution: x})
-	if err != nil {
-		return nil, err
-	}
-	return out.Execution, nil
-}
-
-func TestSelectExecutionRetainsTheOriginalOwner(t *testing.T) {
+func TestSelectRetainsTheOriginalOwner(t *testing.T) {
 	h := newHarness(t, context.Background())
 	results := make(chan *Execution, 12)
 	var wg sync.WaitGroup
 	for range 12 {
 		wg.Go(func() {
-			out, err := h.selectExecution(executionFor(t, h, original, "work", "origin"))
+			out, err := Select(h.v, executionFor(t, h, original, "work", "origin"))
 			if err != nil {
 				t.Error(err)
 			}
@@ -55,26 +47,26 @@ func TestSelectExecutionRetainsTheOriginalOwner(t *testing.T) {
 			t.Fatal("new owner for same operation")
 		}
 	}
-	if out, err := h.selectExecution(executionFor(t, h, original, "other", "origin")); out != nil || !errors.Is(err, ErrConflict) {
+	if out, err := Select(h.v, executionFor(t, h, original, "other", "origin")); out != nil || !errors.Is(err, ErrConflict) {
 		t.Fatal("original rebound", err)
 	}
-	if out, err := h.selectExecution(nil); out != nil || !errors.Is(err, ErrUnavailable) {
+	if out, err := Select(h.v, nil); out != nil || !errors.Is(err, ErrUnavailable) {
 		t.Fatal("missing execution retained", err)
 	}
 }
 
-func TestSelectExecutionIsBounded(t *testing.T) {
+func TestSelectIsBounded(t *testing.T) {
 	h := newHarness(t, context.Background())
 	operation := func(n int) string { return fmt.Sprintf("00000000-0000-4000-8000-%012d", n) }
 	for n := range registryCapacity {
-		if _, err := h.selectExecution(executionFor(t, h, operation(n), "work", "origin")); err != nil {
+		if _, err := Select(h.v, executionFor(t, h, operation(n), "work", "origin")); err != nil {
 			t.Fatal("selection refused below the bound", n, err)
 		}
 	}
-	if out, err := h.selectExecution(executionFor(t, h, operation(registryCapacity), "work", "origin")); out != nil || !errors.Is(err, ErrUnavailable) {
+	if out, err := Select(h.v, executionFor(t, h, operation(registryCapacity), "work", "origin")); out != nil || !errors.Is(err, ErrUnavailable) {
 		t.Fatal("selection past the bound", err)
 	}
-	if out, err := h.selectExecution(executionFor(t, h, operation(0), "work", "origin")); err != nil || out == nil {
+	if out, err := Select(h.v, executionFor(t, h, operation(0), "work", "origin")); err != nil || out == nil {
 		t.Fatal("retained owner refused at the bound", err)
 	}
 	if Registered(h.v) != registryCapacity {
@@ -84,7 +76,7 @@ func TestSelectExecutionIsBounded(t *testing.T) {
 
 func TestReservedExecutionReturnsOnlyTheOriginalSelection(t *testing.T) {
 	h := newHarness(t, context.Background())
-	selected, err := h.selectExecution(executionFor(t, h, original, "work", "origin"))
+	selected, err := Select(h.v, executionFor(t, h, original, "work", "origin"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +101,7 @@ func TestReservedExecutionReturnsOnlyTheOriginalSelection(t *testing.T) {
 		}
 	}
 	planless, _ := h.v.newExecution(durableParent{binding: mutation.SelfTestBinding{Identity: mutation.Identity{OperationID: other}, WorkspaceID: "work", ComputerGeneration: 7}, origin: "origin"})
-	if _, err := h.selectExecution(planless); err != nil {
+	if _, err := Select(h.v, planless); err != nil {
 		t.Fatal(err)
 	}
 	if out, err := h.v.reservedExecution(other, "work", "7", "origin"); out != nil || !errors.Is(err, ErrUnavailable) {
@@ -125,7 +117,7 @@ func TestRegistryIsSharedByStateCopies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	selected, err := h.selectExecution(executionFor(t, h, original, "work", "origin"))
+	selected, err := Select(h.v, executionFor(t, h, original, "work", "origin"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,16 +129,16 @@ func TestRegistryIsSharedByStateCopies(t *testing.T) {
 // An execution another service state built is neither registered nor
 // recovered here, while services sharing one State select and recover the
 // same original.
-func TestSelectExecutionRefusesAForeignExecution(t *testing.T) {
+func TestSelectRefusesAForeignExecution(t *testing.T) {
 	h, other := newHarness(t, context.Background()), newHarness(t, context.Background())
 	foreign := executionFor(t, other, original, "work", "origin")
-	if out, err := h.v.SelectExecution(context.Background(), SelectExecutionCommand{Execution: foreign}); out != nil || !errors.Is(err, ErrUnavailable) {
+	if out, err := Select(h.v, foreign); out != nil || !errors.Is(err, ErrUnavailable) {
 		t.Fatal("a foreign execution was registered", out, err)
 	}
 	if out, err := h.v.reservedExecution(original, "work", "7", "origin"); out != nil || !errors.Is(err, ErrUnavailable) {
 		t.Fatal("a foreign execution was recovered", out, err)
 	}
-	if out, err := h.v.SelectExecution(context.Background(), SelectExecutionCommand{Execution: &Execution{e: &execution{binding: testBinding(4)}}}); out != nil || !errors.Is(err, ErrUnavailable) {
+	if out, err := Select(h.v, &Execution{e: &execution{binding: testBinding(4)}}); out != nil || !errors.Is(err, ErrUnavailable) {
 		t.Fatal("an execution without a service was registered", out, err)
 	}
 	copied := State{s: h.v.s}
@@ -155,8 +147,8 @@ func TestSelectExecutionRefusesAForeignExecution(t *testing.T) {
 		t.Fatal(err)
 	}
 	own := executionFor(t, h, original, "work", "origin")
-	selected, err := shared.SelectExecution(context.Background(), SelectExecutionCommand{Execution: own})
-	if err != nil || selected.Execution != own {
+	selected, err := Select(shared, own)
+	if err != nil || selected != own {
 		t.Fatal("a service sharing the State refused its execution", err)
 	}
 	if out, err := h.v.reservedExecution(original, "work", "7", "origin"); err != nil || out != own {

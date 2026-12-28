@@ -58,20 +58,19 @@ func New(service *run.Service) command.Command {
 		if !ok {
 			return fail(2, codeArguments)
 		}
-		start.Diagnostics = diagnostics
 		// Each signal asks for the end once; again it ends the host, and the
 		// engine leaves as its input ends.
 		signalled, ask := context.WithCancel(context.Background())
 		defer ask()
 		defer once(syscall.SIGINT, ask)()
 		defer once(syscall.SIGTERM, ask)()
-		return host(service, start, signalled, out, fail)
+		return host(run.For(service, diagnostics), start, signalled, out, fail)
 	}}
 }
 
 // host runs one engine until signalled ends or the engine leaves.
-func host(service *run.Service, start run.StartCommand, signalled context.Context, out io.Writer, fail func(int, string) int) int {
-	started, err := service.Start(signalled, start)
+func host(engines run.Host, start run.StartCommand, signalled context.Context, out io.Writer, fail func(int, string) int) int {
+	started, err := engines.Start(signalled, start)
 	if err != nil {
 		return fail(1, word(err))
 	}

@@ -156,11 +156,11 @@ func (s *SettingsMutationIngress) beginSelfTestStageForWorkspace(ctx context.Con
 }
 
 func (s *SettingsMutationIngress) beginSelfTestStageBound(ctx context.Context, operation, workspace string) (*selftestsvc.Stage, error) {
-	out, err := s.selftest.BeginStage(ctx, selftestsvc.BeginStageCommand{OperationID: operation, Workspace: workspace})
+	lease, err := selftestsvc.Reserve(ctx, s.selftest, operation, workspace)
 	if err != nil {
 		return nil, workspacect.StoreUnavailable()
 	}
-	return out.Stage, nil
+	return lease, nil
 }
 
 // withSelfTestStage is the synchronous fixture of the gate tests.

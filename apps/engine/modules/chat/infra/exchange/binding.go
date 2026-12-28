@@ -1,11 +1,10 @@
-package browser
+package exchange
 
 import (
 	"strconv"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/pkg/envelope"
 )
 
 // Explicit consumer-owned value mapping. Private Chat structs never become wire
@@ -30,7 +29,7 @@ func fromIdentity(v wire.BrowserIdentity) bridge.Identity {
 		TaskID:         v.TaskId,
 		TurnID:         v.TurnId,
 		OperationID:    v.OperationId,
-		TurnGeneration: envelope.Uint(v.TurnGeneration),
+		TurnGeneration: number(v.TurnGeneration),
 	}
 }
 
@@ -48,7 +47,7 @@ func fromLease(v wire.BrowserLease) bridge.Lease {
 		Identity:          fromIdentity(v.Identity),
 		BackendGeneration: v.BackendGeneration,
 		SlotOrdinal:       uint8(v.SlotOrdinal),
-		SlotGeneration:    envelope.Uint(v.SlotGeneration),
+		SlotGeneration:    number(v.SlotGeneration),
 	}
 }
 
@@ -68,8 +67,14 @@ func fromBinding(v wire.BrowserBinding) bridge.Binding {
 		ProviderState:      v.ProviderState,
 		Lease:              fromLease(v.Lease),
 		ViewID:             v.ViewId,
-		ViewGeneration:     envelope.Uint(v.ViewGeneration),
-		DocumentGeneration: envelope.Uint(v.DocumentGeneration),
+		ViewGeneration:     number(v.ViewGeneration),
+		DocumentGeneration: number(v.DocumentGeneration),
 		ConversationID:     v.ConversationId,
 	}
+}
+
+// number reads a decimal the wire schema already validated: validate first.
+func number(value string) uint64 {
+	parsed, _ := strconv.ParseUint(value, 10, 64)
+	return parsed
 }

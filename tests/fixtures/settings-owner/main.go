@@ -99,9 +99,7 @@ func change(ctx context.Context, root string, in asked) (answer, error) {
 	}
 	owner := service.New(service.Dependencies{Documents: file, History: alone{}, Tasks: alone{}, Models: alone{},
 		NewID: func() string { return "" }, WithTimeout: context.WithTimeout})
-	if _, err := owner.Attach(ctx, service.AttachCommand{Authority: alone{}}); err != nil {
-		return answer{}, err
-	}
+	service.Attach(owner, alone{})
 	if _, err := owner.Initialize(ctx, service.InitializeCommand{}); err != nil {
 		return answer{}, err
 	}

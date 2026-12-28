@@ -10,15 +10,15 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 )
 
-func TestBeginStageAdmitsTheOriginalAttemptOnce(t *testing.T) {
+func TestReserveAdmitsTheOriginalAttemptOnce(t *testing.T) {
 	h := newHarness(t, context.Background())
 	a := h.admit(t, nil, original)
-	out, err := h.v.BeginStage(context.Background(), BeginStageCommand{OperationID: original, Workspace: "work"})
+	out, err := Reserve(context.Background(), h.v, original, "work")
 	if err != nil || !a.st.attempted {
 		t.Fatal("original attempt refused", err)
 	}
-	lease := out.Stage
-	if again, err := h.v.BeginStage(context.Background(), BeginStageCommand{OperationID: original, Workspace: "work"}); again != nil || !errors.Is(err, ErrUnavailable) {
+	lease := out
+	if again, err := Reserve(context.Background(), h.v, original, "work"); again != nil || !errors.Is(err, ErrUnavailable) {
 		t.Fatal("stage admitted while one is pending")
 	}
 	if err := lease.Run(func(context.Context, int, port.Root) error { return nil }); err != nil || h.owner.runs != 1 {
@@ -32,44 +32,47 @@ func TestBeginStageAdmitsTheOriginalAttemptOnce(t *testing.T) {
 	if h.v.s.stagePending || h.v.s.stageDone != nil {
 		t.Fatal("release kept the stage")
 	}
-	if again, err := h.v.BeginStage(context.Background(), BeginStageCommand{OperationID: original, Workspace: "work"}); again != nil || !errors.Is(err, ErrUnavailable) {
+	if again, err := Reserve(context.Background(), h.v, original, "work"); again != nil || !errors.Is(err, ErrUnavailable) {
 		t.Fatal("original attempt staged twice")
 	}
 }
 
-func TestBeginStageRefusesWhatIsNotTheOriginalAttempt(t *testing.T) {
-	for name, edit := range map[string]func(*harness) BeginStageCommand{
-		"no record": func(*harness) BeginStageCommand { return BeginStageCommand{OperationID: original} },
-		"foreign":   func(*harness) BeginStageCommand { return BeginStageCommand{OperationID: original, Workspace: "other"} },
-		"settled": func(h *harness) BeginStageCommand {
+func TestReserveRefusesWhatIsNotTheOriginalAttempt(t *testing.T) {
+	type reservation struct{ operation, workspace string }
+	for name, edit := range map[string]func(*harness) reservation{
+		"no operation":  func(*harness) reservation { return reservation{} },
+		"bad workspace": func(*harness) reservation { return reservation{original, "a/b"} },
+		"no record":     func(*harness) reservation { return reservation{operation: original} },
+		"foreign":       func(*harness) reservation { return reservation{original, "other"} },
+		"settled": func(h *harness) reservation {
 			h.l.records[original].pending = false
-			return BeginStageCommand{OperationID: original}
+			return reservation{operation: original}
 		},
-		"with a process": func(h *harness) BeginStageCommand {
+		"with a process": func(h *harness) reservation {
 			h.l.records[original].process = &ledger.Process{}
-			return BeginStageCommand{OperationID: original}
+			return reservation{operation: original}
 		},
-		"wrong path": func(h *harness) BeginStageCommand {
+		"wrong path": func(h *harness) reservation {
 			h.l.records[original].attempt.path = "wrong"
-			return BeginStageCommand{OperationID: original}
+			return reservation{operation: original}
 		},
-		"unsettled prior": func(h *harness) BeginStageCommand {
+		"unsettled prior": func(h *harness) reservation {
 			h.l.records[other] = &recordDouble{pending: true}
-			return BeginStageCommand{OperationID: original}
+			return reservation{operation: original}
 		},
-		"admission closed": func(h *harness) BeginStageCommand {
+		"admission closed": func(h *harness) reservation {
 			_, _ = h.v.CloseStageAdmission(context.Background(), CloseStageAdmissionCommand{})
-			return BeginStageCommand{OperationID: original}
+			return reservation{operation: original}
 		},
-		"stage held": func(h *harness) BeginStageCommand {
+		"stage held": func(h *harness) reservation {
 			h.v.s.stagePending = true
-			return BeginStageCommand{OperationID: original}
+			return reservation{operation: original}
 		},
-		"lifetime ended": func(h *harness) BeginStageCommand {
+		"lifetime ended": func(h *harness) reservation {
 			ended, cancel := context.WithCancel(context.Background())
 			cancel()
 			h.configure(true, h.owner, ended)
-			return BeginStageCommand{OperationID: original}
+			return reservation{operation: original}
 		},
 	} {
 		h := newHarness(t, context.Background())
@@ -78,7 +81,7 @@ func TestBeginStageRefusesWhatIsNotTheOriginalAttempt(t *testing.T) {
 		}
 		cmd := edit(h)
 		pending := h.v.s.stagePending
-		if lease, err := h.v.BeginStage(context.Background(), cmd); lease != nil || !errors.Is(err, ErrUnavailable) || h.v.s.stagePending != pending {
+		if lease, err := Reserve(context.Background(), h.v, cmd.operation, cmd.workspace); lease != nil || !errors.Is(err, ErrUnavailable) || h.v.s.stagePending != pending {
 			t.Fatal("stage admitted", name)
 		}
 		if r := h.l.records[original]; r != nil && r.attempt != nil && r.attempt.st.attempted {
@@ -91,11 +94,11 @@ func TestWaitStageJoinsTheHeldStageAndEveryPendingAttempt(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := newHarness(t, context.Background())
 		a := h.admit(t, nil, original)
-		out, err := h.v.BeginStage(context.Background(), BeginStageCommand{OperationID: original})
+		out, err := Reserve(context.Background(), h.v, original, "")
 		if err != nil {
 			t.Fatal(err)
 		}
-		lease := out.Stage
+		lease := out
 		_, _ = h.v.CloseStageAdmission(context.Background(), CloseStageAdmissionCommand{})
 		waited := make(chan struct{})
 		go func() { _, _ = h.v.WaitStage(context.Background(), WaitStageCommand{}); close(waited) }()
@@ -120,7 +123,7 @@ func TestWaitStageJoinsTheHeldStageAndEveryPendingAttempt(t *testing.T) {
 	})
 }
 
-func TestBeginStageOfARunRequiresItsOwnLiveRun(t *testing.T) {
+func TestReserveOfARunRequiresItsOwnLiveRun(t *testing.T) {
 	h := newHarness(t, context.Background())
 	run := h.begin(t)
 	call, err := h.v.beginScratch(context.Background(), run, original, "work")
@@ -128,17 +131,17 @@ func TestBeginStageOfARunRequiresItsOwnLiveRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.admit(t, run, original)
-	out, err := h.v.BeginStage(context.Background(), BeginStageCommand{OperationID: original, Workspace: "work"})
+	out, err := Reserve(context.Background(), h.v, original, "work")
 	if err != nil {
 		t.Fatal("run's own attempt refused", err)
 	}
-	out.Stage.Release()
+	out.Release()
 	call.End()
 
 	h = newHarness(t, context.Background())
 	h.begin(t)
 	h.l.records[other] = &recordDouble{attempt: h.attempt(other), pending: true}
-	if lease, err := h.v.BeginStage(context.Background(), BeginStageCommand{OperationID: other}); lease != nil || !errors.Is(err, ErrUnavailable) {
+	if lease, err := Reserve(context.Background(), h.v, other, ""); lease != nil || !errors.Is(err, ErrUnavailable) {
 		t.Fatal("standalone attempt staged beside a run")
 	}
 }
@@ -153,11 +156,11 @@ func TestStageReleaseJoinsARunningUse(t *testing.T) {
 			<-release
 			return use(ctx, 1, port.Root{})
 		}), context.Background())
-		out, err := h.v.BeginStage(context.Background(), BeginStageCommand{OperationID: original})
+		out, err := Reserve(context.Background(), h.v, original, "")
 		if err != nil {
 			t.Fatal(err)
 		}
-		lease := out.Stage
+		lease := out
 		go func() { _ = lease.Run(func(context.Context, int, port.Root) error { return nil }) }()
 		<-entered
 		lease.Cancel()
@@ -188,20 +191,20 @@ func TestStageReleaseJoinsARunningUse(t *testing.T) {
 func TestStageCopiesShareOneLease(t *testing.T) {
 	h := newHarness(t, context.Background())
 	h.admit(t, nil, original)
-	out, err := h.v.BeginStage(context.Background(), BeginStageCommand{OperationID: original})
+	out, err := Reserve(context.Background(), h.v, original, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	copied := *out.Stage
+	copied := *out
 	use := func(context.Context, int, port.Root) error { return nil }
-	if err := out.Stage.Run(use); err != nil {
+	if err := out.Run(use); err != nil {
 		t.Fatal(err)
 	}
 	if err := copied.Run(use); !errors.Is(err, ErrUnavailable) || h.owner.runs != 1 {
 		t.Fatal("a copy ran the lease again", err, h.owner.runs)
 	}
 	copied.Release()
-	out.Stage.Release()
+	out.Release()
 	if h.v.s.stagePending || h.v.s.stageDone != nil {
 		t.Fatal("stage kept after release")
 	}
@@ -221,5 +224,24 @@ func TestStopAdmissionClosesTheStageBeforeItSignalsTheParent(t *testing.T) {
 	}
 	if h.parentBegin("next", func() {}) {
 		t.Fatal("parent admitted after the stop")
+	}
+}
+
+func TestReserveRefusesAnEndedCallAndAMissingGate(t *testing.T) {
+	h := newHarness(t, context.Background())
+	a := h.admit(t, nil, original)
+	ended, cancel := context.WithCancel(context.Background())
+	cancel()
+	for name, ctx := range map[string]context.Context{"ended": ended, "missing": nil} {
+		if lease, err := Reserve(ctx, h.v, original, "work"); lease != nil || !errors.Is(err, ErrUnavailable) {
+			t.Fatal("stage admitted for a call", name)
+		}
+	}
+	h.v.gate = func() Gate { return nil }
+	if lease, err := Reserve(context.Background(), h.v, original, "work"); lease != nil || !errors.Is(err, ErrUnavailable) {
+		t.Fatal("stage admitted without a gate")
+	}
+	if a.st.attempted || h.v.s.stagePending {
+		t.Fatal("a refused reservation consumed the attempt")
 	}
 }

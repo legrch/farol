@@ -174,7 +174,7 @@ func withStaging(s *SettingsMutationIngress, baseline bool, owner *stageinfra.Ow
 	if owner != nil {
 		o = owner
 	}
-	_, _ = s.selftest.Configure(context.Background(), selftestsvc.ConfigureCommand{Baseline: baseline, Owner: o, Lifetime: lifetime})
+	selftestsvc.Bind(s.selftest, baseline, o, lifetime)
 	return s
 }
 

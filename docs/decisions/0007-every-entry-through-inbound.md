@@ -79,6 +79,13 @@ refuses an adapter that makes a request of the envelope kit: what one adapter
 asks of another part of its module is a typed function, not a method called
 with JSON.
 
+Nothing of `domain` or `app` leaves through an adapter: what an exported function
+or method of `inbound/rpc` or `inbound/cli` answers is its own type or the
+generated contract's. `GO_INBOUND_VALUE` follows the results, with the exported
+fields and methods of what they hold, and names the function in each row. A constructor may be given the services it calls. The
+baseline lists what is not moved yet, most of it the composition of the
+connector.
+
 ## Consequences
 
 - The move changes no behavior, wire format, command or stored data.

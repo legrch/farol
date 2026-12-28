@@ -17,27 +17,15 @@ type StagedNative interface {
 	CreateStagedScratch(context.Context, store.MutationRequest, int, port.Root) (*store.MutationReceipt, error)
 }
 
-// StageWorkspaceCommand selects the staged workspace of OperationID's
-// already admitted scratch attempt over Native. Hold keeps the created
-// directory's custody for the run; Unavailable is the workspace store's
-// refusal.
-type StageWorkspaceCommand struct {
-	OperationID string
-	Native      StagedNative
-	Hold        bool
-	Unavailable func() error
-}
-
-// StageWorkspaceResult is the staged workspace.
-type StageWorkspaceResult struct{ Workspace StagedWorkspace }
-
-// StageWorkspace returns the private composition of one already selected
-// scratch creation. It performs no effect.
-func (v *Service) StageWorkspace(_ context.Context, cmd StageWorkspaceCommand) (*StageWorkspaceResult, error) {
-	if cmd.Native == nil || cmd.Unavailable == nil {
-		return nil, ErrUnavailable
+// StageOver returns the private composition of one already selected scratch
+// creation: the staged workspace of operation's already admitted attempt over
+// native. hold keeps the created directory's custody for the run;
+// unavailable is the workspace store's refusal. It performs no effect.
+func StageOver(v *Service, operation string, native StagedNative, hold bool, unavailable func() error) (StagedWorkspace, error) {
+	if native == nil || unavailable == nil {
+		return StagedWorkspace{}, ErrUnavailable
 	}
-	return &StageWorkspaceResult{Workspace: StagedWorkspace{w: &stagedWorkspace{v: v, operation: cmd.OperationID, native: cmd.Native, hold: cmd.Hold, unavailable: cmd.Unavailable}}}, nil
+	return StagedWorkspace{w: &stagedWorkspace{v: v, operation: operation, native: native, hold: hold, unavailable: unavailable}}, nil
 }
 
 // StagedWorkspace stages the original scratch creation of one admitted
@@ -86,12 +74,12 @@ func (w StagedWorkspace) BeginStage(ctx context.Context, request store.MutationR
 	if request.Workspace.WorkspaceID == "" {
 		return nil, w.refusal()
 	}
-	out, err := s.v.BeginStage(ctx, BeginStageCommand{OperationID: s.operation, Workspace: request.Workspace.WorkspaceID})
+	lease, err := Reserve(ctx, s.v, s.operation, request.Workspace.WorkspaceID)
 	if err != nil {
 		return nil, w.refusal()
 	}
 	request.HoldScratchDirectory = s.hold
-	return &stagedAttempt{lease: out.Stage, request: request, parent: w}, nil
+	return &stagedAttempt{lease: lease, request: request, parent: w}, nil
 }
 
 // TakeCustody returns the created directory's custody, nil for none, and

@@ -45,8 +45,8 @@ type ShellProcess interface {
 // creates no execution authority. A timeout after Start is always unknown.
 type CheckShellResult struct {
 	Status, Code, Operation, Handle, CancelOperation string
-	Supervisor                                       selftest.SupervisorState
-	GroupCleanup, DescendantCleanup                  selftest.Cleanup
+	Supervisor                                       process.SupervisorState
+	GroupCleanup, DescendantCleanup                  process.Cleanup
 	RootWaited, OutputDrained                        bool
 }
 
@@ -89,13 +89,13 @@ func (v *Service) checkShell(ctx context.Context, s ShellProcess, kind ShellKind
 		if err != nil {
 			return classify(err)
 		}
-		if read == nil || read.Handle != start.Handle || read.State == selftest.ProcessUnknown {
+		if read == nil || read.Handle != start.Handle || read.State == process.Unknown {
 			result.Code = "PROCESS_OUTCOME_UNKNOWN"
 			return result
 		}
-		if read.State != selftest.ProcessRunning {
+		if read.State != process.Running {
 			recordTerminal(read)
-			if (read.State != selftest.ProcessTerminal && read.State != selftest.ProcessExited) || read.RootState != selftest.RootExited || read.Supervisor != selftest.SupervisorExited || !read.RootWaited || read.GroupCleanup != selftest.CleanupConfirmed {
+			if (read.State != process.Terminal && read.State != process.Exited) || read.RootState != process.RootExited || read.Supervisor != process.SupervisorExited || !read.RootWaited || read.GroupCleanup != process.CleanupConfirmed {
 				result.Code = "PROCESS_OUTCOME_UNKNOWN"
 				return result
 			}
@@ -107,7 +107,7 @@ func (v *Service) checkShell(ctx context.Context, s ShellProcess, kind ShellKind
 		if err != nil {
 			return classify(err)
 		}
-		if ack == nil || ack.Status != selftest.CancelRequested {
+		if ack == nil || ack.Status != process.CancelStatusRequested {
 			result.Code = "PROCESS_OUTCOME_UNKNOWN"
 			return result
 		}
@@ -117,13 +117,13 @@ func (v *Service) checkShell(ctx context.Context, s ShellProcess, kind ShellKind
 		if err != nil {
 			return classify(err)
 		}
-		if out == nil || out.Handle != start.Handle || out.State == selftest.ProcessUnknown {
+		if out == nil || out.Handle != start.Handle || out.State == process.Unknown {
 			result.Code = "PROCESS_OUTCOME_UNKNOWN"
 			return result
 		}
-		if out.State != selftest.ProcessRunning {
+		if out.State != process.Running {
 			recordTerminal(out)
-			if (out.State != selftest.ProcessTerminal && out.State != selftest.ProcessExited) || out.RootState != selftest.RootExited || out.Supervisor != selftest.SupervisorExited || !out.RootWaited || out.GroupCleanup != selftest.CleanupConfirmed || !out.OutputDrained || out.OutputLimitReached || out.AuthorityLost || out.TimedOut {
+			if (out.State != process.Terminal && out.State != process.Exited) || out.RootState != process.RootExited || out.Supervisor != process.SupervisorExited || !out.RootWaited || out.GroupCleanup != process.CleanupConfirmed || !out.OutputDrained || out.OutputLimitReached || out.AuthorityLost || out.TimedOut {
 				result.Code = "PROCESS_OUTCOME_UNKNOWN"
 				return result
 			}

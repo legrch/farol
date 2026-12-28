@@ -316,11 +316,10 @@ func newWorld(t *testing.T) *world {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx := context.Background()
-	if _, err = service.Attach(ctx, intentsvc.AttachCommand{Chat: chatFake{w, "attached"}}); err != nil {
+	if err = intentsvc.Attach(service, chatFake{w, "attached"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = service.Share(ctx, intentsvc.ShareCommand{Chat: chatFake{w, "shared"}}); err != nil {
+	if err = intentsvc.Share(service, chatFake{w, "shared"}); err != nil {
 		t.Fatal(err)
 	}
 	w.service = service
@@ -411,13 +410,13 @@ func TestNewRefusesAMissingDependency(t *testing.T) {
 func TestSharedChatIsInstalledOnceBeforeTheFirstPreview(t *testing.T) {
 	ctx := context.Background()
 	w := newWorld(t)
-	if _, err := w.service.Share(ctx, intentsvc.ShareCommand{Chat: chatFake{w, "second"}}); !errors.Is(err, errUnavailable) {
+	if err := intentsvc.Share(w.service, chatFake{w, "second"}); !errors.Is(err, errUnavailable) {
 		t.Fatal("shared Chat replaced", err)
 	}
-	if _, err := w.service.Share(ctx, intentsvc.ShareCommand{}); !errors.Is(err, errUnavailable) {
+	if err := intentsvc.Share(w.service, nil); !errors.Is(err, errUnavailable) {
 		t.Fatal("missing Chat shared", err)
 	}
-	if _, err := w.service.Attach(ctx, intentsvc.AttachCommand{}); !errors.Is(err, errUnavailable) {
+	if err := intentsvc.Attach(w.service, nil); !errors.Is(err, errUnavailable) {
 		t.Fatal("missing Chat attached", err)
 	}
 	if _, err := w.service.Admit(ctx, admitCommand("admit")); err != nil || w.logged("shared-admit") != 1 || w.logged("attached-admit") != 0 {
@@ -434,7 +433,7 @@ func TestSharedChatIsInstalledOnceBeforeTheFirstPreview(t *testing.T) {
 	// no longer be shared.
 	w.unknown, w.active = false, false
 	w.revision = 4
-	if _, err = late.Attach(ctx, intentsvc.AttachCommand{Chat: chatFake{w, "attached"}}); err != nil {
+	if err = intentsvc.Attach(late, chatFake{w, "attached"}); err != nil {
 		t.Fatal(err)
 	}
 	out, err := late.Admit(ctx, admitCommand("late"))
@@ -444,7 +443,7 @@ func TestSharedChatIsInstalledOnceBeforeTheFirstPreview(t *testing.T) {
 	if _, err = late.Withdraw(ctx, intentsvc.WithdrawCommand{OperationID: "w", Receipt: out.Receipt}); outcome(err) != "read_intent_unavailable" {
 		t.Fatal(err)
 	}
-	if _, err = late.Share(ctx, intentsvc.ShareCommand{Chat: chatFake{w, "shared"}}); !errors.Is(err, errUnavailable) {
+	if err = intentsvc.Share(late, chatFake{w, "shared"}); !errors.Is(err, errUnavailable) {
 		t.Fatal("Chat shared after a preview", err)
 	}
 }

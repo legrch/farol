@@ -51,7 +51,7 @@ func New(service *dispatch.Service) command.Command {
 			_, _ = io.WriteString(diagnostics, wordsUnstarted)
 			return 1
 		}
-		started, err := service.Start(context.Background(), dispatch.StartCommand{File: args[1]})
+		session, err := dispatch.Open(context.Background(), service, dispatch.OpenCommand{File: args[1]})
 		if err != nil {
 			_, _ = io.WriteString(diagnostics, wordsUnstarted)
 			return 1
@@ -60,7 +60,7 @@ func New(service *dispatch.Service) command.Command {
 		ended := make(chan struct{}, 2)
 		defer once(syscall.SIGINT, ended)()
 		defer once(syscall.SIGTERM, ended)()
-		return serve(started.Session, ended, in, out, diagnostics)
+		return serve(session, ended, in, out, diagnostics)
 	}}
 }
 

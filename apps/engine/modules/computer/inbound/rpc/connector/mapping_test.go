@@ -74,7 +74,7 @@ func healthSnapshot(input *wire.ComputerConnectorHealthSnapshot) (*connection.Sa
 	if err != nil {
 		return nil, err
 	}
-	return Snapshot(message)
+	return snapshot(message)
 }
 
 func TestHealthMapsAllDetachedSnapshotFields(t *testing.T) {
@@ -110,7 +110,7 @@ func TestHealthMapsAllDetachedSnapshotFields(t *testing.T) {
 		t.Fatalf("snapshot mapping = %+v, %v; want %+v", got, err, want)
 	}
 	message := snapshotMessage(t, input)
-	if got, err = Snapshot(message); err != nil || !reflect.DeepEqual(got, want) {
+	if got, err = snapshot(message); err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatal(got, err)
 	}
 	poll2, delivery2 := message.ControlPlane, message.ResponseDelivery
