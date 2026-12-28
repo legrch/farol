@@ -3,6 +3,7 @@ package mutation
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"testing"
 	"time"
@@ -114,10 +115,27 @@ func TestRootIsReadWhenCalled(t *testing.T) {
 	}
 }
 
+// The self-test and its engines work for one owner, though the root's identity
+// changes between two reads.
+func TestEnginesAreOfOneIdentity(t *testing.T) {
+	r, reads := completeRoot(), 0
+	r.Identity = func() repo.PublicationIdentity {
+		reads++
+		return repo.PublicationIdentity{ProfileID: "profile", OwnerID: fmt.Sprint("owner-", reads), ComputerID: "computer"}
+	}
+	id, engines := r.Engines()
+	if own, ok := engines.(SelfTest); !ok || own.OwnerID != id.OwnerID || id.OwnerID != "owner-1" {
+		t.Fatal(id, engines)
+	}
+}
+
 // An owner that lost its root has no engines, identity or clock.
 func TestRootlessOwnerHoldsNothing(t *testing.T) {
 	r := Root{Writes: completeRoot().Writes}
-	if id, clock := r.Held(); r.Engines() != nil || !reflect.DeepEqual(id, repo.PublicationIdentity{}) || clock != nil {
+	if id, engines := r.Engines(); engines != nil || !reflect.DeepEqual(id, repo.PublicationIdentity{}) {
+		t.Fatal(id, engines)
+	}
+	if id, clock := r.Held(); !reflect.DeepEqual(id, repo.PublicationIdentity{}) || clock != nil {
 		t.Fatal(id, clock)
 	}
 }

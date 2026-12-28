@@ -31,11 +31,11 @@ type ExecuteResult struct {
 	Failure                                  *Failure
 }
 
-// Failure is a recorded failure. Retry says whether it may be tried again, and
-// the engine only ever says that it never may.
+// Failure is a recorded failure. It says nothing of another try: none is ever
+// allowed.
 type Failure struct {
-	Code, Source, Retry string
-	Directory           state.DirectoryIdentity
+	Code, Source string
+	Directory    state.DirectoryIdentity
 }
 
 func (s *Service) Execute(ctx context.Context, cmd ExecuteCommand) (*ExecuteResult, error) {
@@ -263,11 +263,11 @@ func resultOf(record *state.State, publication string) *attemptResult {
 		out.Receipt = &Receipt{Operation: string(receipt.Operation), RelativePath: receipt.RelativePath, Bytes: receipt.Bytes, Replacements: receipt.Replacements, BeforeSHA256: cloneHash(receipt.BeforeSHA256), AfterSHA256: receipt.AfterSHA256, Directory: receipt.Directory}
 	}
 	if failure := record.Failure(); failure != nil {
-		out.Failure = &Failure{Code: failure.Code, Source: failure.Source, Retry: "never", Directory: failure.Directory}
+		out.Failure = &Failure{Code: failure.Code, Source: failure.Source, Directory: failure.Directory}
 	}
 	if record.Phase() == state.Prepared {
 		out.Phase = string(state.OutcomeUnknown)
-		out.Failure = &Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store", Retry: "never"}
+		out.Failure = &Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store"}
 	}
 	return out
 }
