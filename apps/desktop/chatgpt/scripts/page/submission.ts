@@ -147,7 +147,7 @@ export function activateTaskScript(
       requireTemporaryInstant
         ? `if (new URL(location.href).searchParams.get("temporary-chat") !== "true" ||
       // Exactly one model control, showing Instant. The ordinary task routes
-      // refuse a page without one; the connection check does not use this.
+      // refuse a page without one.
       ((models) => models.length !== 1 ||
         !new RegExp(${JSON.stringify(instantModelLabelPattern.source)}, "iu").test((models[0].innerText || "").trim()))(
         [...document.querySelectorAll("button")].filter((button) =>

@@ -83,8 +83,6 @@ function fixture(
     configurationFailure: failure,
     directChatStart: () => null,
     goReadonlyConversation: () => null,
-    deepTestAcknowledgements: new Map(),
-    deepTestRequests: new Map(),
     readonlyAccountCommands: {},
     lostChat: { answer: () => null },
     operationLedger: createOperationLedger(() => null),

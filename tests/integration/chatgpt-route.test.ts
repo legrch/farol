@@ -9061,10 +9061,10 @@ it("permits only observation of an ordinary pending document, never failed or pr
   Reflect.get(candidate, "options").requireAppForManualMessages = false;
 });
 
-// The connection check asks this before it navigates anywhere. It fails closed:
+// Ping asks this before it navigates anywhere. It fails closed:
 // whatever the page does not plainly answer "clean" counts as a draft, because
 // the owner's unsent text must never be left behind by a navigation.
-describe("reading the composer before the connection check navigates", () => {
+describe("reading the composer before Ping navigates", () => {
   function routeAnswering(
     answer: (script: string, gesture?: boolean) => Promise<unknown>,
   ) {

@@ -337,8 +337,6 @@ function submitting() {
     }),
   );
   const { configureProductObserved } = createConfigurationObserved({
-    deepTestAcknowledgements: new Map(),
-    deepTestRequests: new Map(),
     configureNewProductRequest: (value) =>
       readonly.configureReadonly(value as never),
     configurationFailure: base.failure,

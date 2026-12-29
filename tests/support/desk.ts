@@ -356,8 +356,6 @@ export async function launch(mac: Machine) {
     selectedVisibleTestPlacement: () => ({ bounds: {} }),
     createManagedChatGptRoute: () => page(),
     readonlyAccountCommands: {},
-    deepTestAcknowledgements: new Map(),
-    deepTestRequests: new Map(),
   } as unknown as Parameters<typeof startDesktop>[1];
   const core = (): DesktopGoCore => cells.desk.goCore.get()!;
   const settings = (): ProductSettings => {
@@ -375,7 +373,6 @@ export async function launch(mac: Machine) {
       dispose: none,
       composerHoldsContent: async () => false,
       openTemporaryChat: nothing,
-      captureConnectionCheckDocument: () => null,
       runReadonlyTask: async (
         _prompt: string,
         _files: unknown,

@@ -16,8 +16,8 @@ import {
 
 // What the ChatGPT route says about the conversation it holds: which address
 // it reports and retains, how a running task is cancelled, what the window is
-// titled, how the route is reset, and how a connection check pins the exact
-// document it observed. The route keeps the window, the load slot, the entry
+// titled, how the route is reset, and how a turn pins the exact document it
+// observed. The route keeps the window, the load slot, the entry
 // address, the title and the document generation, and writes every one of
 // them; here they are read through a port at the point the original code read
 // them, and written only through a setter port. A cancellation that cannot
@@ -579,7 +579,7 @@ export function createRouteReset(
   };
 }
 
-// Pinning a document for a connection check ------------------------------------
+// Pinning the document a turn works on ----------------------------------------
 
 type ManualTargetContents = Readonly<{
   id: number;

@@ -120,8 +120,8 @@ export const focusInstantPowerSliderScript = `(() => {
   return { ready: true, atMinimum: current === minimum };
 })()`;
 
-// Native sendInputEvent requires an active BrowserWindow. Connection checks
-// also run in background views, so address the page's own keyboard handlers.
+// Native sendInputEvent requires an active BrowserWindow. Turns also run in
+// background views, so address the page's own keyboard handlers.
 // Neither acknowledgement is model proof: the caller rereads the slider and
 // visible Instant label on the original document before preparing any message.
 export const lowerInstantPowerSliderScript = `(() => {

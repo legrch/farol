@@ -1277,8 +1277,7 @@ describe("choosing Personalized", () => {
     expect(h.reports.at(-1)).toMatchObject({ reason: "identity_lost" });
   });
 
-  // The ordinary task routes never send without confirming Instant. Only the
-  // connection check's own preparer (ping.ts) goes on without a model control.
+  // The temporary routes never send without confirming Instant.
   it("refuses CHATGPT_INSTANT_MODEL_REQUIRED when no model control is found at all", async () => {
     const noChip = {
       ...temporaryProfile,
