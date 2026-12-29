@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/check"
 )
 
 func TestConfirmCheckReturnsTheCorrelationOfTheAcknowledgedCheck(t *testing.T) {
@@ -20,10 +20,10 @@ func TestConfirmCheckReturnsTheCorrelationOfTheAcknowledgedCheck(t *testing.T) {
 		var out *ConfirmCheckResult
 		err := c.waits(func() error {
 			var err error
-			out, err = c.service.ConfirmCheck(context.Background(), ConfirmCheckQuery{ParentID: testParent, Scope: c.scope(connector.Status, testCheck)})
+			out, err = c.service.ConfirmCheck(context.Background(), ConfirmCheckQuery{ParentID: testParent, Scope: c.scope(check.Status, testCheck)})
 			return err
 		})
-		want, _ := connector.CheckCorrelation(testParent, digestOf("scope"), testCheck, c.proofDigest(), c.binding.RuntimeID)
+		want, _ := check.CheckCorrelation(testParent, digestOf("scope"), testCheck, c.proofDigest(), c.binding.RuntimeID)
 		if err != nil || out.Digest != want || c.state() != before {
 			t.Fatal(out, err)
 		}
@@ -33,19 +33,19 @@ func TestConfirmCheckReturnsTheCorrelationOfTheAcknowledgedCheck(t *testing.T) {
 		c := newCheckHarness(t, false)
 		c.arm(testParent, "")
 		c.prove()
-		out, err := c.service.ConfirmCheck(context.Background(), ConfirmCheckQuery{ParentID: testParent, Scope: c.scope(connector.Bootstrap, "")})
-		want, _ := connector.CheckCorrelation(testParent, digestOf("scope"), "", c.proofDigest(), c.binding.RuntimeID)
+		out, err := c.service.ConfirmCheck(context.Background(), ConfirmCheckQuery{ParentID: testParent, Scope: c.scope(check.Bootstrap, "")})
+		want, _ := check.CheckCorrelation(testParent, digestOf("scope"), "", c.proofDigest(), c.binding.RuntimeID)
 		if err != nil || out.Digest != want {
 			t.Fatal(out, err)
 		}
 	})
 	t.Run("before the admission", func(t *testing.T) {
 		c := newCheckHarness(t, true)
-		for name, change := range map[string]func(*connector.Scope){
-			"invalid scope":      func(s *connector.Scope) { s.Model = "other" },
-			"no document digest": func(s *connector.Scope) { s.DocumentDigest = "" },
+		for name, change := range map[string]func(*check.Scope){
+			"invalid scope":      func(s *check.Scope) { s.Model = "other" },
+			"no document digest": func(s *check.Scope) { s.DocumentDigest = "" },
 		} {
-			scope := c.scope(connector.Status, testCheck)
+			scope := c.scope(check.Status, testCheck)
 			change(&scope)
 			if err := c.unadmitted(func() error {
 				_, err := c.service.ConfirmCheck(context.Background(), ConfirmCheckQuery{ParentID: testParent, Scope: scope})
@@ -78,13 +78,13 @@ func TestConfirmCheckReturnsTheCorrelationOfTheAcknowledgedCheck(t *testing.T) {
 		{"other workspace", func(_ *checkHarness, q *ConfirmCheckQuery) { q.Scope.WorkspaceID = "other" }, storeOnly},
 		{"other attachment", func(_ *checkHarness, q *ConfirmCheckQuery) { q.Scope.AttachmentDigest = digestOf("other") }, storeOnly},
 		{"other check", func(_ *checkHarness, q *ConfirmCheckQuery) { q.Scope.CheckID = testOther }, storeOnly},
-		{"bootstrap scope of the armed status check", func(c *checkHarness, q *ConfirmCheckQuery) { q.Scope = c.scope(connector.Bootstrap, "") }, storeOnly},
+		{"bootstrap scope of the armed status check", func(c *checkHarness, q *ConfirmCheckQuery) { q.Scope = c.scope(check.Bootstrap, "") }, storeOnly},
 		{"not acknowledged", func(c *checkHarness, _ *ConfirmCheckQuery) { c.slot().statusCheckID = "" }, both},
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			c := newCheckHarness(t, true)
 			confirmed(c)
-			q := ConfirmCheckQuery{ParentID: testParent, Scope: c.scope(connector.Status, testCheck)}
+			q := ConfirmCheckQuery{ParentID: testParent, Scope: c.scope(check.Status, testCheck)}
 			row.prepare(c, &q)
 			before := c.state()
 			if out, err := c.service.ConfirmCheck(context.Background(), q); !errors.Is(err, errUnavailable) || out != nil || c.state() != before {
@@ -101,7 +101,7 @@ func TestConfirmCheckReturnsTheCorrelationOfTheAcknowledgedCheck(t *testing.T) {
 		t.Run("armed scope "+row.field, func(t *testing.T) {
 			c := newCheckHarness(t, true)
 			confirmed(c)
-			q := ConfirmCheckQuery{ParentID: testParent, Scope: c.scope(connector.Status, testCheck)}
+			q := ConfirmCheckQuery{ParentID: testParent, Scope: c.scope(check.Status, testCheck)}
 			row.vary(&q.Scope)
 			before, armed := c.state(), c.slot().checkScope
 			if out, err := c.service.ConfirmCheck(context.Background(), q); !errors.Is(err, errUnavailable) || out != nil || c.state() != before || c.slot().checkScope != armed {
@@ -121,7 +121,7 @@ func TestConfirmCheckReturnsTheCorrelationOfTheAcknowledgedCheck(t *testing.T) {
 		c := newCheckHarness(t, true)
 		c.arm(testParent, testCheck)
 		before, armed := c.state(), c.slot().checkScope
-		if out, err := c.service.ConfirmCheck(context.Background(), ConfirmCheckQuery{ParentID: testParent, Scope: c.scope(connector.Bootstrap, "")}); !errors.Is(err, errUnavailable) || out != nil || c.state() != before || c.slot().checkScope != armed {
+		if out, err := c.service.ConfirmCheck(context.Background(), ConfirmCheckQuery{ParentID: testParent, Scope: c.scope(check.Bootstrap, "")}); !errors.Is(err, errUnavailable) || out != nil || c.state() != before || c.slot().checkScope != armed {
 			t.Fatal("a Bootstrap confirmation of an armed Status check", out, err, c.state())
 		}
 		requireCalls(t, c.calls.take(), storeOnly...)
@@ -133,7 +133,7 @@ func TestConfirmCheckReturnsTheCorrelationOfTheAcknowledgedCheck(t *testing.T) {
 // requests naming the closed slot's endpoint are refused and change nothing.
 func TestCheckRequestsNamingAClosedSlotAreRefusedAfterReopen(t *testing.T) {
 	c := newCheckHarness(t, true)
-	old := c.scope(connector.Status, testCheck)
+	old := c.scope(check.Status, testCheck)
 	c.arm(testParent, testCheck)
 	if _, err := c.close("close", nil); err != nil {
 		t.Fatal(err)
@@ -160,7 +160,7 @@ func TestCheckRequestsNamingAClosedSlotAreRefusedAfterReopen(t *testing.T) {
 	if c.state() != before {
 		t.Fatal("a closed slot's request changed the new slot", c.state())
 	}
-	current := c.scope(connector.Status, testCheck)
+	current := c.scope(check.Status, testCheck)
 	if out, err := c.service.ConfirmCheck(context.Background(), ConfirmCheckQuery{ParentID: testParent, Scope: current}); err != nil || out.Digest == "" {
 		t.Fatal("the new slot's own confirmation", err)
 	}

@@ -7,6 +7,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -40,7 +41,7 @@ func (s *Service) Claim(ctx context.Context, command ClaimCommand) (*ClaimResult
 // binding the consent was asked over.
 type Separate struct {
 	Scope   connector.SeparateScope
-	Binding connector.Binding
+	Binding wire.Binding
 }
 
 func (s *Service) claim(ctx context.Context, command ClaimCommand) Outcome {

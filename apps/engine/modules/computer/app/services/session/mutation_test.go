@@ -5,10 +5,10 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
-var mutationExecution = connector.Execution{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "participant", TurnID: "turn", Generation: "1"}
+var mutationExecution = wire.Execution{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "participant", TurnID: "turn", Generation: "1"}
 
 func (a *leaveHook) Leave() {
 	a.Admission.Leave()
@@ -24,7 +24,7 @@ func (p *homeProbe) Composition() client.ConnectorComposition {
 }
 
 // openedWith installs a started slot that reports execution, as Open leaves it.
-func (h *harness) openedWith(name string, execution connector.Execution) *Slot[parts] {
+func (h *harness) openedWith(name string, execution wire.Execution) *Slot[parts] {
 	h.t.Helper()
 	slot := h.open(name)
 	slot.opened.Execution = execution

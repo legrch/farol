@@ -6,6 +6,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 // SlotHome is the root of a slot as the connector operations ask it, in narrow
@@ -51,11 +52,11 @@ func (p SlotPort[A]) Attached() bool {
 	return p.slot != nil && p.home != nil && p.home.Routed(p.slot.Attachment())
 }
 
-func (p SlotPort[A]) Host() connector.Host               { return p.slot.Host() }
-func (p SlotPort[A]) Publication() connector.Publication { return p.slot.Publication() }
-func (p SlotPort[A]) Execution() connector.Execution     { return p.slot.Execution() }
-func (p SlotPort[A]) Binding() connector.Binding         { return p.slot.Binding() }
-func (p SlotPort[A]) Sealed() authority.Approval         { return p.home.Sealed(p.slot.Attachment()) }
+func (p SlotPort[A]) Host() connector.Host          { return p.slot.Host() }
+func (p SlotPort[A]) Publication() wire.Publication { return p.slot.Publication() }
+func (p SlotPort[A]) Execution() wire.Execution     { return p.slot.Execution() }
+func (p SlotPort[A]) Binding() wire.Binding         { return p.slot.Binding() }
+func (p SlotPort[A]) Sealed() authority.Approval    { return p.home.Sealed(p.slot.Attachment()) }
 
 // Routed reports a slot of a root whose route can admit.
 func (p SlotPort[A]) Routed() bool {

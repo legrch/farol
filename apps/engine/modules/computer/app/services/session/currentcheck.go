@@ -5,7 +5,7 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 // CurrentCheckQuery asks for the current slot's connection-check binding.
@@ -18,7 +18,7 @@ type CurrentCheckQuery struct{}
 // proof, so this slot will never hold one.
 // Cached Settings or renderer state cannot mint it.
 type CurrentCheckResult struct {
-	Binding            connector.Binding
+	Binding            wire.Binding
 	ComputerGeneration string
 	ChallengeDigest    string
 	ProofCurrent       bool

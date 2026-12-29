@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 func TestPublishedIsOnlyTheRecordInForceAtTheGeneration(t *testing.T) {
@@ -46,7 +46,7 @@ func TestPublishedIsOnlyTheRecordInForceAtTheGeneration(t *testing.T) {
 			t.Error(name, out, err)
 		}
 		found, asOne := Borrow(h.svc).Acknowledged(asked, generation)
-		if found != (connector.Publication{}) || asOne == nil || asOne.Error() != err.Error() || h.ownerReads != 0 {
+		if found != (wire.Publication{}) || asOne == nil || asOne.Error() != err.Error() || h.ownerReads != 0 {
 			t.Error(name, found, asOne)
 		}
 	}

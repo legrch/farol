@@ -6,35 +6,35 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/check"
 )
 
 func TestRecordCheckSendRecordsOnlyTheArmedCheckOfTheBoundParent(t *testing.T) {
 	c := newCheckHarness(t, true)
 	c.arm(testParent, testCheck)
 	before, armed := c.state(), c.slot().checkScope
-	if armed != c.scope(connector.Status, testCheck) {
+	if armed != c.scope(check.Status, testCheck) {
 		t.Fatal("the armed scope is not kept", armed)
 	}
 	if err := c.unadmitted(func() error {
-		_, err := c.service.RecordCheckSend(context.Background(), RecordCheckSendCommand{Scope: connector.Scope{Mode: connector.Bootstrap}})
+		_, err := c.service.RecordCheckSend(context.Background(), RecordCheckSendCommand{Scope: check.Scope{Mode: check.Bootstrap}})
 		return err
 	}); err != nil || c.state() != before || c.slot().checkScope != armed {
 		t.Fatal("bootstrap", err)
 	}
-	invalid := c.scope(connector.Status, testCheck)
+	invalid := c.scope(check.Status, testCheck)
 	invalid.Model = "other"
 	for name, cmd := range map[string]RecordCheckSendCommand{
 		"invalid scope": {ParentID: testParent, Scope: invalid},
-		"no parent":     {Scope: c.scope(connector.Status, testCheck)},
+		"no parent":     {Scope: c.scope(check.Status, testCheck)},
 	} {
 		if err := c.unadmitted(func() error { _, err := c.service.RecordCheckSend(context.Background(), cmd); return err }); !errors.Is(err, errUnavailable) || c.slot().checkScope != armed {
 			t.Fatal(name, err)
 		}
 	}
 	for name, cmd := range map[string]RecordCheckSendCommand{
-		"other parent": {ParentID: "other", Scope: c.scope(connector.Status, testCheck)},
-		"other check":  {ParentID: testParent, Scope: c.scope(connector.Status, testOther)},
+		"other parent": {ParentID: "other", Scope: c.scope(check.Status, testCheck)},
+		"other check":  {ParentID: testParent, Scope: c.scope(check.Status, testOther)},
 	} {
 		if _, err := c.service.RecordCheckSend(context.Background(), cmd); !errors.Is(err, errUnavailable) || c.state() != before || c.slot().checkScope != armed {
 			t.Fatal(name, err, c.state())
@@ -45,13 +45,13 @@ func TestRecordCheckSendRecordsOnlyTheArmedCheckOfTheBoundParent(t *testing.T) {
 		"startup uncertain": func(s *Slot[parts], v bool) { s.startupUncertain = v },
 	} {
 		mark(c.slot(), true)
-		_, err := c.service.RecordCheckSend(context.Background(), RecordCheckSendCommand{ParentID: testParent, Scope: c.scope(connector.Status, testCheck)})
+		_, err := c.service.RecordCheckSend(context.Background(), RecordCheckSendCommand{ParentID: testParent, Scope: c.scope(check.Status, testCheck)})
 		mark(c.slot(), false)
 		if !errors.Is(err, errUnavailable) || c.state() != before || c.slot().checkScope != armed {
 			t.Fatal(name, err)
 		}
 	}
-	scope := c.scope(connector.Status, testCheck)
+	scope := c.scope(check.Status, testCheck)
 	err := c.waits(func() error {
 		_, err := c.service.RecordCheckSend(context.Background(), RecordCheckSendCommand{ParentID: testParent, Scope: scope})
 		return err
@@ -82,7 +82,7 @@ func TestRecordCheckSendRefusesAScopeOtherThanTheArmedOne(t *testing.T) {
 	for _, row := range rows {
 		covered[row.field] = true
 	}
-	fields := reflect.TypeFor[connector.Scope]()
+	fields := reflect.TypeFor[check.Scope]()
 	for i := range fields.NumField() {
 		if !covered[fields.Field(i).Name] {
 			t.Fatal("scope field not varied", fields.Field(i).Name)
@@ -92,9 +92,9 @@ func TestRecordCheckSendRefusesAScopeOtherThanTheArmedOne(t *testing.T) {
 		t.Run(row.field, func(t *testing.T) {
 			c := newCheckHarness(t, true)
 			c.arm(testParent, testCheck)
-			scope := c.scope(connector.Status, testCheck)
+			scope := c.scope(check.Status, testCheck)
 			row.vary(&scope)
-			if !connector.ValidScope(scope) || scope == c.scope(connector.Status, testCheck) {
+			if !check.ValidScope(scope) || scope == c.scope(check.Status, testCheck) {
 				t.Fatalf("the row does not vary one field of a valid scope: %+v", scope)
 			}
 			before, armed := c.state(), c.slot().checkScope
@@ -109,7 +109,7 @@ func TestRecordCheckSendRefusesAScopeOtherThanTheArmedOne(t *testing.T) {
 	t.Run("exact armed scope", func(t *testing.T) {
 		c := newCheckHarness(t, true)
 		c.arm(testParent, testCheck)
-		if _, err := c.service.RecordCheckSend(context.Background(), RecordCheckSendCommand{ParentID: testParent, Scope: c.scope(connector.Status, testCheck)}); err != nil {
+		if _, err := c.service.RecordCheckSend(context.Background(), RecordCheckSendCommand{ParentID: testParent, Scope: c.scope(check.Status, testCheck)}); err != nil {
 			t.Fatal(err)
 		}
 		if out, err := c.observe(c.slot(), nil); err != nil || out.State.CheckID == nil || *out.State.CheckID != testCheck ||

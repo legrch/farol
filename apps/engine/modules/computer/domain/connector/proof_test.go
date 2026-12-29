@@ -1,6 +1,8 @@
 package connector
 
 import (
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/check"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"strings"
 	"testing"
 	"time"
@@ -40,7 +42,7 @@ func TestAProofAnswersTheScopeOfItsWorkspaceAndChallenge(t *testing.T) {
 		"upper-case digest": {"work", strings.ToUpper(digest), false, false},
 		"empty digest":      {"work", "", false, false},
 	} {
-		scope := Scope{WorkspaceID: tc.workspace, ChallengeDigest: tc.digest}
+		scope := check.Scope{WorkspaceID: tc.workspace, ChallengeDigest: tc.digest}
 		if got := proof.Answers(scope); got != tc.answers {
 			t.Fatal(name, "answers", got)
 		}
@@ -69,7 +71,7 @@ func TestClaimRecordsKeepTheDesktopsMemberOrder(t *testing.T) {
 		`"binding":{"buildId":"b","profileId":"p","backendGeneration":"g","runtimeId":"i","connectorGeneration":"2"},` +
 		`"predecessorOutcome":"unknown"}` + "\n"
 	got := string(ClaimRecord(digest, at, &SeparateClaim{AttemptID: "id", Expected: scope,
-		Binding: Binding{BuildID: "b", ProfileID: "p", BackendGeneration: "g", RuntimeID: "i", ConnectorGeneration: "2"}}))
+		Binding: wire.Binding{BuildID: "b", ProfileID: "p", BackendGeneration: "g", RuntimeID: "i", ConnectorGeneration: "2"}}))
 	if got != separate {
 		t.Errorf("separate claim\n%s", got)
 	}

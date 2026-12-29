@@ -5,6 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 // Close closes the session within its own bound, so that a second close does not
@@ -81,7 +82,7 @@ func (s *Starts) close(ctx context.Context, order capability.CloseOrder) (connec
 // acknowledged asks one close within its bound and answers its receipt. The
 // session retains the receipt's digest as part of the close itself, so it is
 // taken before the session answers.
-func (s *Starts) acknowledged(ctx context.Context, operation string, current connector.Binding, order capability.CloseOrder) (connector.CloseReceipt, string, error) {
+func (s *Starts) acknowledged(ctx context.Context, operation string, current wire.Binding, order capability.CloseOrder) (connector.CloseReceipt, string, error) {
 	id := s.Home.Identity()
 	receipt, digest := connector.CloseReceipt{Binding: current}, ""
 	byOwner := order.Ended == connector.EndedByOwner

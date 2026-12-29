@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 // PollingQuery asks for the polling observation of the slot Binding names. The
@@ -12,7 +12,7 @@ import (
 // samples. The samples are numeric helper reports only, never credentials,
 // raw labels, URLs or an authority claim; nil means unobserved.
 type PollingQuery struct {
-	Binding                           connector.Binding
+	Binding                           wire.Binding
 	Cycles, Errors, LastSuccessMillis *uint64
 }
 

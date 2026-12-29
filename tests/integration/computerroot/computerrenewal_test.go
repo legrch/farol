@@ -15,7 +15,7 @@ import (
 	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
@@ -759,7 +759,7 @@ func TestComputerRenewalSlotAndOwnerRefreshNameDifferentScopes(t *testing.T) {
 			parts := connectorSlotHandle(t, s).Attachment()
 			other := *parts.Renewal
 			if attached == "foreign-publication" {
-				other.Publication = connectordomain.Publication{}
+				other.Publication = connectorwire.Publication{}
 			}
 			if _, err := publication.For(s.root.root, &other).AttachRenewal(context.Background(), publication.AttachRenewalCommand{}); err != nil {
 				t.Fatal(err)

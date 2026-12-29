@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 // The Settings authority needs a native workspace before it judges the
@@ -19,7 +19,7 @@ func TestSourceNeedsItsNativeBeforeThePublication(t *testing.T) {
 	if lease, err := unmounted.Approval(t.Context(), leasePublication); lease != nil || err != errUnavailable {
 		t.Fatal("native", lease, err)
 	}
-	if lease, err := complete.Approval(t.Context(), connector.Publication{Fence: "1"}); lease != nil || !errors.As(err, &refusal) {
+	if lease, err := complete.Approval(t.Context(), wire.Publication{Fence: "1"}); lease != nil || !errors.As(err, &refusal) {
 		t.Fatal("unpublished receipt", lease, err)
 	}
 	if lease, err := complete.Approval(t.Context(), leasePublication); lease == nil || err != nil {

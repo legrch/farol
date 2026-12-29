@@ -36,6 +36,7 @@ import (
 	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -261,8 +262,8 @@ func (d *bench) Claim() (func(), bool) {
 // The connector of a row's desktop: the tunnel owner and the session owner
 // under the real owner of the connector's stops.
 
-func (d *bench) Binding() (connector.Binding, bool) {
-	return connector.Binding{BuildID: buildID, ProfileID: "profile", BackendGeneration: "backend",
+func (d *bench) Binding() (connectorwire.Binding, bool) {
+	return connectorwire.Binding{BuildID: buildID, ProfileID: "profile", BackendGeneration: "backend",
 		RuntimeID: "runtime", ConnectorGeneration: cmp.Or(d.generation, "1")}, d.plan.Binding != "none"
 }
 func (d *bench) close() (connector.Closure, error) {
@@ -286,7 +287,7 @@ func (d *bench) close() (connector.Closure, error) {
 	sum := sha256.Sum256(raw)
 	// "open" is a close that answered that it did not close.
 	return connector.Closure{Closed: d.plan.Closure != "open", OperationID: id("c1"), Digest: hex.EncodeToString(sum[:]),
-		Binding: connector.Binding{BackendGeneration: reply.Binding.BackendGeneration, RuntimeID: reply.Binding.RuntimeId}}, nil
+		Binding: connectorwire.Binding{BackendGeneration: reply.Binding.BackendGeneration, RuntimeID: reply.Binding.RuntimeId}}, nil
 }
 
 type tunnel struct {
@@ -305,7 +306,7 @@ type session struct {
 	d *bench
 }
 
-func (s session) Binding() (connector.Binding, bool)           { return s.d.Binding() }
+func (s session) Binding() (connectorwire.Binding, bool)       { return s.d.Binding() }
 func (session) LimitReached(context.Context) (time.Time, bool) { return time.Time{}, false }
 func (s session) Last() connector.Session {
 	binding, open := s.Binding()

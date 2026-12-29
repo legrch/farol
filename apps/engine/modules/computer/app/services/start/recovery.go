@@ -6,12 +6,13 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
 // Transport is one admitted tunnel runtime as it was captured.
 type Transport struct {
-	Binding                                 connector.Binding
+	Binding                                 wire.Binding
 	Revision                                uint64
 	ComputerGeneration, ConnectorGeneration uint64
 	RuntimeGeneration                       string

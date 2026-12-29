@@ -12,7 +12,7 @@ import (
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
@@ -57,11 +57,11 @@ func (r *rig) selected() func(context.Context) (*selftestsvc.Slot, error) {
 				r.calls = append(r.calls, "history")
 				return r.history, r.listErr
 			},
-			Select: func(_ context.Context, workspace, operation string, publication domain.Publication) (*selftestsvc.Execution, error) {
+			Select: func(_ context.Context, workspace, operation string, publication connectorwire.Publication) (*selftestsvc.Execution, error) {
 				r.calls = append(r.calls, fmt.Sprintf("select %s %s %s", workspace, operation, publication.Generation))
 				return r.execution, r.selectErr
 			},
-			Reserved: func(workspace, operation string, publication domain.Publication) (*selftestsvc.Execution, error) {
+			Reserved: func(workspace, operation string, publication connectorwire.Publication) (*selftestsvc.Execution, error) {
 				r.calls = append(r.calls, fmt.Sprintf("reserved %s %s %s", workspace, operation, publication.Generation))
 				return r.execution, r.selectErr
 			},

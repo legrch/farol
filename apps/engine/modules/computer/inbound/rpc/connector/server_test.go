@@ -12,7 +12,7 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -53,8 +53,8 @@ func requireInvalid(t *testing.T, name string, out *envelope.Outcome, err error)
 // slotHandle is a connector socket's own slot.
 type slotHandle struct{ name string }
 
-func (slotHandle) Binding() domain.Binding     { return domain.Binding{} }
-func (slotHandle) Execution() domain.Execution { return domain.Execution{} }
+func (slotHandle) Binding() connectorwire.Binding     { return connectorwire.Binding{} }
+func (slotHandle) Execution() connectorwire.Execution { return connectorwire.Execution{} }
 
 // registry lists each method's name and Concurrent flag.
 func registry(methods map[string]envelope.Method) []string {

@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 // Guard is the host guard of one connector slot: the negative authority its
@@ -14,7 +15,7 @@ type Guard struct {
 	root        *Service
 	lifetime    context.Context
 	host        connector.Host
-	publication connector.Publication
+	publication wire.Publication
 	fence       uint64
 	closed      bool // guarded by gate
 }
@@ -22,7 +23,7 @@ type Guard struct {
 // NewGuard binds one slot's guard to this root: gate is the slot's own,
 // lifetime the backend's, and host, publication and fence are exactly what the
 // slot's Open selected.
-func NewGuard(root *Service, gate Gate, lifetime context.Context, host connector.Host, publication connector.Publication, fence uint64) *Guard {
+func NewGuard(root *Service, gate Gate, lifetime context.Context, host connector.Host, publication wire.Publication, fence uint64) *Guard {
 	return &Guard{gate: gate, root: root, lifetime: lifetime, host: host, publication: publication, fence: fence}
 }
 

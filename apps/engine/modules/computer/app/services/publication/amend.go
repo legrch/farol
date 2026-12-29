@@ -5,13 +5,13 @@ import (
 	"strconv"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 // AmendCommand derives again what one publication carries for another owner,
 // from the approval it was published with.
 type AmendCommand struct {
-	Publication connector.Publication
+	Publication wire.Publication
 	Select      func(context.Context, authority.Approval) (any, error)
 }
 

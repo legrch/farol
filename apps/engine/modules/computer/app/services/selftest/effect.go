@@ -6,7 +6,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 )
@@ -29,7 +29,7 @@ func (o Scratch) rooted() bool { return o.Service != nil && o.Engines != nil }
 // owner-selected operation ID, never a path, and wires the service's scratch
 // creation to the staged native workspace and the ordinary owner engine
 // under the current approval.
-func (c Connector) CreateScratch(ctx context.Context, run *Run, operation, workspace string, publication connector.Publication) (*selftest.Scratch, error) {
+func (c Connector) CreateScratch(ctx context.Context, run *Run, operation, workspace string, publication wire.Publication) (*selftest.Scratch, error) {
 	o := c.scratch()
 	if !o.rooted() {
 		return nil, c.invalid()
@@ -58,7 +58,7 @@ func (c Connector) ObserveScratch(ctx context.Context, operation, workspace stri
 
 // CleanupScratch wires the service's cleanup of run to the native removals,
 // the repository and the ordinary owner engine under the current approval.
-func (c Connector) CleanupScratch(ctx context.Context, run *Run, publication connector.Publication) (*selftest.Removal, error) {
+func (c Connector) CleanupScratch(ctx context.Context, run *Run, publication wire.Publication) (*selftest.Removal, error) {
 	o := c.scratch()
 	if !o.rooted() {
 		return nil, c.unavailable()

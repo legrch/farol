@@ -8,6 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 // consumeRecovery consumes the closed origin for one recovery Open. A
@@ -35,7 +36,7 @@ func (s *Service[A]) consumeRecovery(cmd OpenCommand) (*Closed[A], error) {
 }
 
 // currentApproval copies the approval behind the publication under its hold.
-func (s *Service[A]) currentApproval(ctx context.Context, publication connector.Publication) (authority.Approval, error) {
+func (s *Service[A]) currentApproval(ctx context.Context, publication wire.Publication) (authority.Approval, error) {
 	var approval authority.Approval
 	err := s.settings.WithApproval(ctx, publication, func(value *authority.Approval) error {
 		if value == nil {
@@ -151,7 +152,7 @@ func (s *Service[A]) start(ctx context.Context, cmd OpenCommand, origin *Closed[
 		return connector.Opened{}, err
 	}
 	host := slot.host
-	binding := connector.Binding{BuildID: host.BuildID, ProfileID: host.ProfileID, BackendGeneration: host.BackendGeneration, RuntimeID: host.RuntimeID,
+	binding := wire.Binding{BuildID: host.BuildID, ProfileID: host.ProfileID, BackendGeneration: host.BackendGeneration, RuntimeID: host.RuntimeID,
 		ConnectorGeneration: cmd.ConnectorGeneration}
 	if err = s.checkRecovery(ctx, origin); err != nil {
 		return connector.Opened{}, err
@@ -167,7 +168,7 @@ func (s *Service[A]) start(ctx context.Context, cmd OpenCommand, origin *Closed[
 		return connector.Opened{}, s.unavailable()
 	}
 	slot.opened = connector.Opened{Endpoint: endpoint, AdmissionOperationID: cmd.OperationID, CodexRead: codexRead,
-		Execution: connector.Execution{OwnerID: launch.Approval.OwnerID, SessionID: launch.Admission.SessionID, TaskID: launch.Admission.TaskID,
+		Execution: wire.Execution{OwnerID: launch.Approval.OwnerID, SessionID: launch.Admission.SessionID, TaskID: launch.Admission.TaskID,
 			TaskEpoch: "1", ParticipantID: launch.Participant.ParticipantID, TurnID: launch.TurnCorrelation, Generation: "1"}}
 	if cmd.LifecycleRoot != nil {
 		if err = s.checkRecovery(ctx, origin); err != nil {

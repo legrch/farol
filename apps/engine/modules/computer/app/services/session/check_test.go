@@ -12,6 +12,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/check"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/pkg/fake"
 )
@@ -103,16 +105,16 @@ func (d *digesterDouble) of(value any) (string, error) {
 	return hex.EncodeToString(sum[:]), err
 }
 
-func (d *digesterDouble) ReceiptDigest(r connector.VerificationReceipt) (string, error) {
+func (d *digesterDouble) ReceiptDigest(r wire.VerificationReceipt) (string, error) {
 	return d.of(r)
 }
 
-func (d *digesterDouble) CatalogueReceiptDigest(r connector.CatalogueReceipt) (string, error) {
+func (d *digesterDouble) CatalogueReceiptDigest(r wire.CatalogueReceipt) (string, error) {
 	return d.of(r)
 }
 
 // checkExecution is what the checked slot runs for.
-var checkExecution = connector.Execution{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "participant", TurnID: "turn", Generation: "1"}
+var checkExecution = wire.Execution{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "participant", TurnID: "turn", Generation: "1"}
 
 func (v *verifierDouble) VerificationOwner(parts) capability.VerificationOwner {
 	if v.owner == nil {
@@ -229,13 +231,13 @@ func (c *checkHarness) proofDigest() string {
 }
 
 // scope is a valid scope of mode naming the current slot's endpoint.
-func (c *checkHarness) scope(mode connector.Mode, checkID string) connector.Scope {
+func (c *checkHarness) scope(mode check.Mode, checkID string) check.Scope {
 	c.t.Helper()
 	b := c.binding
-	scope := connector.Scope{Mode: mode, ScopeDigest: digestOf("scope"), BuildID: b.BuildID, BackendGeneration: b.BackendGeneration, RuntimeID: b.RuntimeID,
+	scope := check.Scope{Mode: mode, ScopeDigest: digestOf("scope"), BuildID: b.BuildID, BackendGeneration: b.BackendGeneration, RuntimeID: b.RuntimeID,
 		ConnectorGeneration: b.ConnectorGeneration, ComputerGeneration: "3", TunnelID: "tunnel", AppName: "app", WorkspaceID: "work",
 		ChallengeDigest: digestOf("challenge"), Model: "temporary-instant", PromptDigest: digestOf("prompt"), DocumentDigest: digestOf("document")}
-	if mode == connector.Status {
+	if mode == check.Status {
 		scope.CheckID, scope.AttachmentDigest = checkID, digestOf("none")
 		if c.owner.proof != nil {
 			scope.AttachmentDigest = c.proofDigest()
@@ -243,7 +245,7 @@ func (c *checkHarness) scope(mode connector.Mode, checkID string) connector.Scop
 	} else {
 		scope.Challenge = "challenge"
 	}
-	if !connector.ValidScope(scope) {
+	if !check.ValidScope(scope) {
 		c.t.Fatalf("invalid scope %+v", scope)
 	}
 	return scope
@@ -259,9 +261,9 @@ func (c *checkHarness) state() string {
 
 func (c *checkHarness) arm(parent, checkID string) {
 	c.t.Helper()
-	mode := connector.Status
+	mode := check.Status
 	if checkID == "" {
-		mode = connector.Bootstrap
+		mode = check.Bootstrap
 	}
 	if _, err := c.service.ArmCheck(context.Background(), ArmCheckCommand{ParentID: parent, CheckID: checkID, Scope: c.scope(mode, checkID)}); err != nil {
 		c.t.Fatal(err)
@@ -302,23 +304,23 @@ func (c *checkHarness) waits(call func() error) error {
 // Status scope, and another check ID has its own rows.
 var scopeVariations = []struct {
 	field string
-	vary  func(*connector.Scope)
+	vary  func(*check.Scope)
 }{
-	{"ScopeDigest", func(s *connector.Scope) { s.ScopeDigest = digestOf("other scope") }},
-	{"BuildID", func(s *connector.Scope) { s.BuildID = digestOf("other build") }},
-	{"BackendGeneration", func(s *connector.Scope) { s.BackendGeneration = "other" }},
-	{"RuntimeID", func(s *connector.Scope) { s.RuntimeID = "other" }},
-	{"ConnectorGeneration", func(s *connector.Scope) { s.ConnectorGeneration = "other" }},
-	{"ComputerGeneration", func(s *connector.Scope) { s.ComputerGeneration = "4" }},
-	{"TunnelID", func(s *connector.Scope) { s.TunnelID = "other" }},
-	{"AppName", func(s *connector.Scope) { s.AppName = "other" }},
-	{"WorkspaceID", func(s *connector.Scope) { s.WorkspaceID = "other" }},
-	{"WorkspaceID", func(s *connector.Scope) { s.WorkspaceID = "" }},
-	{"ChallengeDigest", func(s *connector.Scope) { s.ChallengeDigest = digestOf("other challenge") }},
-	{"AttachmentDigest", func(s *connector.Scope) { s.AttachmentDigest = digestOf("other attachment") }},
-	{"PromptDigest", func(s *connector.Scope) { s.PromptDigest = digestOf("other prompt") }},
-	{"DocumentDigest", func(s *connector.Scope) { s.DocumentDigest = digestOf("other document") }},
-	{"DocumentDigest", func(s *connector.Scope) { s.DocumentDigest = "" }},
+	{"ScopeDigest", func(s *check.Scope) { s.ScopeDigest = digestOf("other scope") }},
+	{"BuildID", func(s *check.Scope) { s.BuildID = digestOf("other build") }},
+	{"BackendGeneration", func(s *check.Scope) { s.BackendGeneration = "other" }},
+	{"RuntimeID", func(s *check.Scope) { s.RuntimeID = "other" }},
+	{"ConnectorGeneration", func(s *check.Scope) { s.ConnectorGeneration = "other" }},
+	{"ComputerGeneration", func(s *check.Scope) { s.ComputerGeneration = "4" }},
+	{"TunnelID", func(s *check.Scope) { s.TunnelID = "other" }},
+	{"AppName", func(s *check.Scope) { s.AppName = "other" }},
+	{"WorkspaceID", func(s *check.Scope) { s.WorkspaceID = "other" }},
+	{"WorkspaceID", func(s *check.Scope) { s.WorkspaceID = "" }},
+	{"ChallengeDigest", func(s *check.Scope) { s.ChallengeDigest = digestOf("other challenge") }},
+	{"AttachmentDigest", func(s *check.Scope) { s.AttachmentDigest = digestOf("other attachment") }},
+	{"PromptDigest", func(s *check.Scope) { s.PromptDigest = digestOf("other prompt") }},
+	{"DocumentDigest", func(s *check.Scope) { s.DocumentDigest = digestOf("other document") }},
+	{"DocumentDigest", func(s *check.Scope) { s.DocumentDigest = "" }},
 }
 
 func TestNewKeepsTheCheckPorts(t *testing.T) {

@@ -6,11 +6,11 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 // LeaseQuery names the receipt one Settings call reads under.
-type LeaseQuery struct{ Publication connector.Publication }
+type LeaseQuery struct{ Publication wire.Publication }
 
 // LeaseResult is the lease of the current publication.
 type LeaseResult struct{ Lease *Lease }

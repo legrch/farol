@@ -13,7 +13,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	storeport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
@@ -25,17 +25,17 @@ func settingsEngine() settings {
 // its refusal comes back as it is.
 func TestSettingsOpensUnderTheRequestedPublication(t *testing.T) {
 	refusal := errors.New("refused")
-	want := connector.Publication{Fence: "2", Generation: "3"}
-	var asked connector.Publication
+	want := wire.Publication{Fence: "2", Generation: "3"}
+	var asked wire.Publication
 	m := settingsEngine()
-	m.Authority = func(_ context.Context, publication connector.Publication) (capability.CurrentOwnerApproval, error) {
+	m.Authority = func(_ context.Context, publication wire.Publication) (capability.CurrentOwnerApproval, error) {
 		asked = publication
 		return nil, refusal
 	}
 	if out, err := m.Open(context.Background(), "op", 3, want); out != nil || err != refusal || asked != want {
 		t.Fatal(out, err, asked)
 	}
-	m.Authority = func(context.Context, connector.Publication) (capability.CurrentOwnerApproval, error) { return nil, nil }
+	m.Authority = func(context.Context, wire.Publication) (capability.CurrentOwnerApproval, error) { return nil, nil }
 	if out, err := m.Open(context.Background(), "op", 3, want); out != nil || err == nil {
 		t.Fatal("an engine without an approval", out, err)
 	}
@@ -83,10 +83,10 @@ func TestSettingsMakesTheExactEditAndObservesWithoutAWriteLease(t *testing.T) {
 	}
 	m := settingsEngine()
 	m.Repository, m.Native, m.Digester, m.Clock = f.store, f.native, ownerDigest{}, f.clock
-	m.Authority = func(context.Context, connector.Publication) (capability.CurrentOwnerApproval, error) {
+	m.Authority = func(context.Context, wire.Publication) (capability.CurrentOwnerApproval, error) {
 		return f.source, nil
 	}
-	execution, err := m.Open(context.Background(), "owner-operation", 7, connector.Publication{})
+	execution, err := m.Open(context.Background(), "owner-operation", 7, wire.Publication{})
 	if err != nil {
 		t.Fatal(err)
 	}

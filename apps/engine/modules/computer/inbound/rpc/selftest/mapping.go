@@ -4,7 +4,7 @@ import (
 	"strconv"
 	"strings"
 
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -32,8 +32,8 @@ func fits(shape string, message proto.Message) bool {
 }
 
 // publication is the connector publication a request selects under.
-func publication(p *computerv1.AuthorityPublication) domain.Publication {
-	return domain.Publication{Fence: p.GetFence(), StoreRevision: p.GetStoreRevision(), SettingsRevision: p.GetSettingsRevision(), Generation: p.GetGeneration(), ApprovalDigest: p.GetApprovalDigest(), PublishOperationID: p.GetPublishOperationId()}
+func publication(p *computerv1.AuthorityPublication) connectorwire.Publication {
+	return connectorwire.Publication{Fence: p.GetFence(), StoreRevision: p.GetStoreRevision(), SettingsRevision: p.GetSettingsRevision(), Generation: p.GetGeneration(), ApprovalDigest: p.GetApprovalDigest(), PublishOperationID: p.GetPublishOperationId()}
 }
 
 // selection is the wire selection of one listed self-test binding.

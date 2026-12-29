@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 // Proof observes the slot under its own binding. A slot that changed between
@@ -45,7 +45,7 @@ var _ capability.VerificationProofs = Proofs{}
 
 // proven is the one proof a state holds, nil where it holds none or two. A
 // catalogue proof is over no folder.
-func proven(state connector.VerificationState) *capability.VerificationProof {
+func proven(state wire.VerificationState) *capability.VerificationProof {
 	digest := ""
 	if state.ReceiptSHA256 != nil {
 		digest = *state.ReceiptSHA256

@@ -5,6 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 // ObserveCommand takes one look at the transport, with what follows from it.
@@ -59,7 +60,7 @@ func (s *Service) Observe(ctx context.Context, _ ObserveCommand) (*ObserveResult
 // Report is the content-free account of one recovery the supervision made. Code
 // is recovered or the refusal that ended it.
 type Report struct {
-	Binding                                 connector.Binding
+	Binding                                 wire.Binding
 	ComputerGeneration, ConnectorGeneration uint64
 	Code, Disposition                       string
 }

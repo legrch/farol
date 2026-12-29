@@ -51,6 +51,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 // Gate is one non-recursive lock. TryLock takes it only when it is free and
@@ -112,7 +113,7 @@ type Dependencies struct {
 // selection and hands it back. The Service keeps the record; every reader
 // gets a shallow copy.
 type Known struct {
-	Publication  connector.Publication
+	Publication  wire.Publication
 	Approval     authority.Approval
 	Task         any
 	Renewable    bool
@@ -142,7 +143,7 @@ func (k *Known) Carried() any {
 // its execution ceiling. Its pointer identity is the attached renewal.
 type Renewal struct {
 	Owner       peer.CurrentTaskAdmission
-	Publication connector.Publication
+	Publication wire.Publication
 	Host        connector.Host
 	Seal        connector.ExecutionCeiling
 }

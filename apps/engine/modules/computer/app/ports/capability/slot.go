@@ -5,6 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 // Slot is one live connector slot as the connector mutation and process
@@ -14,9 +15,9 @@ import (
 // incarnation exactly when they are equal.
 type Slot interface {
 	Host() connector.Host
-	Publication() connector.Publication
-	Execution() connector.Execution
-	Binding() connector.Binding
+	Publication() wire.Publication
+	Execution() wire.Execution
+	Binding() wire.Binding
 	// Sealed is the slot's own approval ceiling, kept only to explain a
 	// refusal its route already made; it never admits or widens anything.
 	Sealed() authority.Approval

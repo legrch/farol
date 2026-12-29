@@ -8,6 +8,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/check"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 // Slot is the one connector slot of this backend lifetime. It is not endpoint
@@ -22,7 +24,7 @@ import (
 type Slot[A any] struct {
 	guard            capability.ConnectorRevocation
 	host             connector.Host
-	publication      connector.Publication
+	publication      wire.Publication
 	owner            capability.ConnectorOwner
 	transport        client.ConnectorTransport
 	opened           connector.Opened
@@ -34,12 +36,12 @@ type Slot[A any] struct {
 	renewalCancel    context.CancelFunc
 	renewalDone      chan struct{}
 
-	statusCheckID         string          // Socket-only read acknowledgement; never attachment authority.
-	expectedStatusCheckID string          // Only a first durable C8 dispatch can arm it.
-	statusSendRecorded    bool            // Durable Send acknowledgement for the armed status check.
-	checkParentID         string          // exact original C8 UUID of the check armed in this slot
-	checkScope            connector.Scope // exact scope the check was armed with
-	challengeDigest       string          // original constructor challenge, not caller input
+	statusCheckID         string      // Socket-only read acknowledgement; never attachment authority.
+	expectedStatusCheckID string      // Only a first durable C8 dispatch can arm it.
+	statusSendRecorded    bool        // Durable Send acknowledgement for the armed status check.
+	checkParentID         string      // exact original C8 UUID of the check armed in this slot
+	checkScope            check.Scope // exact scope the check was armed with
+	challengeDigest       string      // original constructor challenge, not caller input
 
 	// Known only after a successful Open; a clean ordinary Close retains it.
 	participant *Participant
@@ -50,7 +52,7 @@ type Slot[A any] struct {
 type slotSpec[A any] struct {
 	Guard           capability.ConnectorRevocation
 	Host            connector.Host
-	Publication     connector.Publication
+	Publication     wire.Publication
 	Owner           capability.ConnectorOwner
 	ChallengeDigest string
 	Attachment      A
@@ -68,7 +70,7 @@ type slotSpec[A any] struct {
 // backend lifetime and a new participant.
 type Participant struct {
 	Generation  string
-	Publication connector.Publication
+	Publication wire.Publication
 	Admission   authority.Admission
 	Identity    authority.ParticipantAdmission
 	Seal        authority.Participant
@@ -83,8 +85,8 @@ type Participant struct {
 // ledger the Close named; Retired is set with OwnerStopped by an acknowledged
 // owner stop.
 type Closed[A any] struct {
-	Binding      connector.Binding
-	Publication  connector.Publication
+	Binding      wire.Binding
+	Publication  wire.Publication
 	OwnerID      string
 	ComputerID   string
 	Ledger       repo.ConnectorLedger
@@ -113,7 +115,7 @@ func (s *Service[A]) install(spec slotSpec[A]) *Slot[A] {
 func (s *Slot[A]) Host() connector.Host { return s.host }
 
 // Publication is the authority publication the slot's guard is bound to.
-func (s *Slot[A]) Publication() connector.Publication { return s.publication }
+func (s *Slot[A]) Publication() wire.Publication { return s.publication }
 
 // Opened is everything the slot's Open has reported so far. It copies the
 // whole value, so only a holder of the admission may call it before Open has
@@ -122,11 +124,11 @@ func (s *Slot[A]) Opened() connector.Opened { return s.opened }
 
 // Binding is the binding of the slot's endpoint. Open writes it before the
 // endpoint is reachable and never after.
-func (s *Slot[A]) Binding() connector.Binding { return s.opened.Endpoint.Binding }
+func (s *Slot[A]) Binding() wire.Binding { return s.opened.Endpoint.Binding }
 
 // Execution is the execution the slot's Open reported. Open writes it before
 // the endpoint is reachable and never after.
-func (s *Slot[A]) Execution() connector.Execution { return s.opened.Execution }
+func (s *Slot[A]) Execution() wire.Execution { return s.opened.Execution }
 
 // Attachment returns the parts the Service never inspects. It is set once,
 // when the slot is installed; a pointer attachment lets its owner write single

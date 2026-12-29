@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	check "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	connectorcheck "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/check"
 )
 
 // predecessorAccepts is a faithful copy of how the retained predecessor image
@@ -101,7 +102,7 @@ func supersedeAfterIntent(t *testing.T, s *Store, n int) {
 	if _, first, err := s.ClaimConnectionCheck(ctx, req); err != nil || !first {
 		t.Fatal("claim", n, err)
 	}
-	if _, _, err := s.PrepareConnectionCheck(ctx, req.OperationID, checkScope(check.Status)); err != nil {
+	if _, _, err := s.PrepareConnectionCheck(ctx, req.OperationID, checkScope(connectorcheck.Status)); err != nil {
 		t.Fatal("prepare", n, err)
 	}
 	if _, permit, err := s.AdvanceConnectionCheck(ctx, req.OperationID, check.DispatchIntent, nil); err != nil || !permit {
@@ -185,9 +186,9 @@ func writePredecessorJournal(t *testing.T, s *Store, entries ...check.Entry) []b
 	return raw
 }
 func verifiedEntry(n int) check.Entry {
-	s := checkScope(check.Status)
+	s := checkScope(connectorcheck.Status)
 	s.CheckID = checkRequest(1000 + n).OperationID
-	s.PromptDigest = checkHash(check.Prompt(s))
+	s.PromptDigest = checkHash(connectorcheck.Prompt(s))
 	return check.Entry{Request: checkRequest(n), Phase: check.Verified, Scope: &s,
 		Receipt: &check.Receipt{CheckID: s.CheckID, Kind: "status", Digest: checkHash("receipt")}}
 }

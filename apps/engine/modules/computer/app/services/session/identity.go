@@ -3,7 +3,7 @@ package session
 import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 // SlotHandle names one slot by identity. A *Slot is a stable identity for the
@@ -15,8 +15,8 @@ import (
 // the slot itself, and it goes when the mutation, process and self-test
 // families take their own operations (P8, P9).
 type SlotHandle interface {
-	Binding() connector.Binding
-	Execution() connector.Execution
+	Binding() wire.Binding
+	Execution() wire.Execution
 }
 
 var _ SlotHandle = (*Slot[struct{}])(nil)

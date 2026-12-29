@@ -12,7 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -200,7 +200,7 @@ func (w *world) Served() settings.Served {
 	if !w.served {
 		return settings.Served{Kind: settings.ServedNone}
 	}
-	return settings.Served{Kind: settings.ServedGranted, Publication: &connector.Publication{Fence: strconv.Itoa(w.publications)}}
+	return settings.Served{Kind: settings.ServedGranted, Publication: &wire.Publication{Fence: strconv.Itoa(w.publications)}}
 }
 
 func (w *world) Publish(_ context.Context, d *document.Object, measured *settings.Controls) (bool, error) {

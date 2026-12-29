@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 func TestBorrowedReadsTheRootUnderTheCallersGates(t *testing.T) {
@@ -17,7 +17,7 @@ func TestBorrowedReadsTheRootUnderTheCallersGates(t *testing.T) {
 	if _, _, ok := root.Known(); ok || root.Unknown() || root.Retiring() {
 		t.Fatal("empty root")
 	}
-	h.svc.known = &Known{Publication: connector.Publication{Fence: "4"}, Approval: authority.Approval{OwnerID: "owner", Capabilities: []authority.Capability{authority.Read}}}
+	h.svc.known = &Known{Publication: wire.Publication{Fence: "4"}, Approval: authority.Approval{OwnerID: "owner", Capabilities: []authority.Capability{authority.Read}}}
 	h.svc.unknown, h.svc.retiring = true, true
 	publication, approval, ok := root.Known()
 	unknown, retiring := root.Unknown(), root.Retiring()

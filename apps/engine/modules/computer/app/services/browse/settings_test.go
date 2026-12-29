@@ -10,7 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 // settingsProbe is one root that records what a listing asks of it.
@@ -34,7 +34,7 @@ func (p *settingsProbe) settings() *Settings {
 			return p.native
 		},
 		Renew: func(context.Context) error { p.calls = append(p.calls, "renew"); return p.renew },
-		Lease: func(_ context.Context, publication connector.Publication) (capability.CurrentOwnerApproval, error) {
+		Lease: func(_ context.Context, publication wire.Publication) (capability.CurrentOwnerApproval, error) {
 			p.calls = append(p.calls, "lease "+publication.PublishOperationID)
 			return p.service.current, p.lease
 		},
@@ -43,7 +43,7 @@ func (p *settingsProbe) settings() *Settings {
 
 func TestSettingsReadUnderTheRenewedPublication(t *testing.T) {
 	cause := errors.New("cause")
-	held := SettingsListQuery{Publication: connector.Publication{PublishOperationID: "publish"}, ListQuery: request()}
+	held := SettingsListQuery{Publication: wire.Publication{PublishOperationID: "publish"}, ListQuery: request()}
 	for name, test := range map[string]struct {
 		change func(*settingsProbe, *SettingsListQuery)
 		calls  []string

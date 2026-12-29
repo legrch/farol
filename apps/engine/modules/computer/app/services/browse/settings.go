@@ -6,7 +6,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 // SettingsDependencies are the parts of one root as it holds them when a call
@@ -18,7 +18,7 @@ type SettingsDependencies struct {
 	// unknown.
 	Renew func(context.Context) error
 	// Lease takes the approval of exactly one publication.
-	Lease func(context.Context, connector.Publication) (capability.CurrentOwnerApproval, error)
+	Lease func(context.Context, wire.Publication) (capability.CurrentOwnerApproval, error)
 	Clock func() port.Clock
 }
 
@@ -32,7 +32,7 @@ func NewSettings(d SettingsDependencies) *Settings { return &Settings{d: d} }
 // SettingsListQuery reads one approved directory under the publication its
 // caller holds.
 type SettingsListQuery struct {
-	Publication connector.Publication
+	Publication wire.Publication
 	ListQuery
 }
 

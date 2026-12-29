@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 // CloseCommand closes the current slot. The caller has already validated the
@@ -19,7 +19,7 @@ import (
 // closed slot is never observable without it.
 type CloseCommand struct {
 	OperationID        string
-	Binding            connector.Binding
+	Binding            wire.Binding
 	OriginalStopParent string
 	Ordinary           bool
 	OwnerStop          bool
@@ -96,7 +96,7 @@ func (s *Service[A]) Close(ctx context.Context, cmd CloseCommand) (*CloseResult,
 // shaped reports a command within the limits of the values it names. No parent
 // is an ordinary command.
 func (c CloseCommand) shaped() bool {
-	return c.Binding.Valid() && (c.OriginalStopParent == "" || connector.ValidID(c.OriginalStopParent))
+	return c.Binding.Valid() && (c.OriginalStopParent == "" || wire.ValidID(c.OriginalStopParent))
 }
 
 // retire removes the files of a slot's closed endpoint where nothing reads them

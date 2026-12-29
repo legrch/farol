@@ -1,6 +1,9 @@
 package client
 
-import "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+import (
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/check"
+)
 
 // ConnectionCheckBinding is the Go owner's observation of the current slot for
 // one connection check: its runtime, challenge and proof identity.
@@ -18,7 +21,7 @@ type ConnectionCheckBinding struct {
 // independently supplies runtime, proof and challenge identity. The renderer
 // cannot choose mode or a status nonce.
 type ConnectionCheckSelection struct {
-	Mode               connector.Mode
+	Mode               check.Mode
 	AppName            string
 	Model              string
 	TunnelID           string

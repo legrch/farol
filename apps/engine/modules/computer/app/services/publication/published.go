@@ -4,14 +4,14 @@ import (
 	"context"
 	"strconv"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 // PublishedQuery names the Computer generation a publication is asked for.
 type PublishedQuery struct{ Generation uint64 }
 
 // PublishedResult is the receipt of the publication in force at it.
-type PublishedResult struct{ Publication connector.Publication }
+type PublishedResult struct{ Publication wire.Publication }
 
 // Published answers the receipt of the publication in force now, only where it
 // is of the queried Computer generation. A record whose fence was advanced was
@@ -21,7 +21,7 @@ func (s *Service) Published(ctx context.Context, q PublishedQuery) (*PublishedRe
 	if ctx == nil || ctx.Err() != nil {
 		return nil, s.disclosed(false, s.unavailable())
 	}
-	var found connector.Publication
+	var found wire.Publication
 	_, err := s.WithCurrent(ctx, WithCurrentQuery{Inspect: func(held Current) error {
 		p := held.Known
 		if held.Unknown || held.Exhausted || p == nil || p.Publication.Fence != strconv.FormatUint(held.Revision, 10) ||

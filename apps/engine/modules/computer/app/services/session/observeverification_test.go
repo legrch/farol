@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 // observe arms the current slot's status expectation and observes it.
@@ -172,7 +172,7 @@ func TestObserveVerificationOfAClosedSlotIsRefusedAfterReopen(t *testing.T) {
 }
 
 // disclosedTurn is the turn whose receipt is disclosed.
-func disclosedTurn(state connector.VerificationState) string {
+func disclosedTurn(state wire.VerificationState) string {
 	if state.CatalogueReceipt != nil {
 		return state.CatalogueReceipt.Execution.TurnID
 	}

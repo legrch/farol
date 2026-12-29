@@ -30,6 +30,7 @@ import (
 	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -120,7 +121,7 @@ type desktop struct {
 	closed, running            bool
 	observing, resumable       bool
 	slotHeld, reservationHeld  bool
-	binding                    *connector.Binding
+	binding                    *wire.Binding
 	stops                      int
 }
 
@@ -342,14 +343,14 @@ func (s session) Open(_ context.Context, request capability.OpenRequest) (capabi
 	default:
 		return capability.Opened{}, &connector.OpenError{Code: how}
 	}
-	d.binding = &connector.Binding{BuildID: buildID, ProfileID: "profile", BackendGeneration: "successor",
+	d.binding = &wire.Binding{BuildID: buildID, ProfileID: "profile", BackendGeneration: "successor",
 		RuntimeID: request.RuntimeID, ConnectorGeneration: "1"}
 	return capability.Opened{LaunchFile: "/controlled/launch/computer-go-launch.json", LaunchSHA256: buildID}, nil
 }
 
-func (s session) Binding() (connector.Binding, bool) {
+func (s session) Binding() (wire.Binding, bool) {
 	if s.d.binding == nil {
-		return connector.Binding{}, false
+		return wire.Binding{}, false
 	}
 	return *s.d.binding, true
 }
@@ -536,7 +537,7 @@ func open(t *testing.T, script row, text string) *desktop {
 		Connectors struct{ SecureMcp struct{ Generation uint64 } }
 	}
 	must(t, json.Unmarshal([]byte(text), &held))
-	d.binding = &connector.Binding{BuildID: buildID, ProfileID: "profile", BackendGeneration: "backend",
+	d.binding = &wire.Binding{BuildID: buildID, ProfileID: "profile", BackendGeneration: "backend",
 		RuntimeID:           "00000000-0000-4000-8000-000000000999",
 		ConnectorGeneration: fmt.Sprint(held.Connectors.SecureMcp.Generation)}
 	return d

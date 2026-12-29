@@ -18,6 +18,7 @@ import (
 	client "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	checksvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/check"
 	check "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	connectorcheck "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/check"
 	checkrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/check"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
@@ -72,7 +73,7 @@ func TestExistingAttachmentCheckUsesDurableOwnerAndExactStatusID(t *testing.T) {
 		t.Fatal("existing proof", err)
 	}
 	prepared, prompt, err := owner.Prepare(ctx, id, client.ConnectionCheckSelection{
-		Mode: check.Status, AppName: "Farol", Model: "temporary-instant", TunnelID: "tunnel",
+		Mode: connectorcheck.Status, AppName: "Farol", Model: "temporary-instant", TunnelID: "tunnel",
 		WorkspaceID: "work", ChallengeDigest: current.ChallengeDigest,
 		ComputerGeneration: current.ComputerGeneration, DocumentDigest: strings.Repeat("d", 64),
 	})
@@ -130,7 +131,7 @@ func TestExistingAttachmentCheckUsesDurableOwnerAndExactStatusID(t *testing.T) {
 	// The owner may repeat the check as often as they like.
 	again := "7f1d2a3b-4c5d-4e6f-8a9b-0c1d2e3f4a5b"
 	selection := client.ConnectionCheckSelection{
-		Mode: check.Status, AppName: "Farol", Model: "temporary-instant", TunnelID: "tunnel",
+		Mode: connectorcheck.Status, AppName: "Farol", Model: "temporary-instant", TunnelID: "tunnel",
 		WorkspaceID: "work", ChallengeDigest: current.ChallengeDigest,
 		ComputerGeneration: current.ComputerGeneration, DocumentDigest: strings.Repeat("d", 64),
 	}
@@ -185,7 +186,7 @@ func TestConnectorSocketRegistersBoundReadOnlyVerificationObservation(t *testing
 	}
 	// The original Go owner arms a fresh status check on this slot.
 	f.recordProof()
-	if err := s.ArmOriginalStatusCheck(context.Background(), checkParent, checkID, f.scope(check.Status, checkID)); err != nil {
+	if err := s.ArmOriginalStatusCheck(context.Background(), checkParent, checkID, f.scope(connectorcheck.Status, checkID)); err != nil {
 		t.Fatal(err)
 	}
 	armedID := checkID
@@ -219,10 +220,10 @@ func TestConnectorSocketRegistersBoundReadOnlyVerificationObservation(t *testing
 		t.Fatal("unarmed nonce was acknowledged")
 	}
 	// The old original is retired and a fresh original owner arms the next.
-	if err := s.RetireOriginalConnectionCheck(context.Background(), checkParent, f.scope(check.Status, checkID)); err != nil {
+	if err := s.RetireOriginalConnectionCheck(context.Background(), checkParent, f.scope(connectorcheck.Status, checkID)); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ArmOriginalStatusCheck(context.Background(), checkOtherParent, checkOtherID, f.scope(check.Status, checkOtherID)); err != nil {
+	if err := s.ArmOriginalStatusCheck(context.Background(), checkOtherParent, checkOtherID, f.scope(connectorcheck.Status, checkOtherID)); err != nil {
 		t.Fatal(err)
 	}
 	out, err = verificationInvoke(t, method, checkedQuery)
@@ -338,7 +339,7 @@ func TestArgumentFreeStatusCallCountsOnlyAfterThisChecksSend(t *testing.T) {
 		t.Fatal("existing proof", err)
 	}
 	selection := client.ConnectionCheckSelection{
-		Mode: check.Status, AppName: "Farol", Model: "temporary-instant", TunnelID: "tunnel",
+		Mode: connectorcheck.Status, AppName: "Farol", Model: "temporary-instant", TunnelID: "tunnel",
 		WorkspaceID: "work", ChallengeDigest: current.ChallengeDigest,
 		ComputerGeneration: current.ComputerGeneration, DocumentDigest: strings.Repeat("d", 64),
 	}
@@ -444,7 +445,7 @@ func TestUnrecordedStatusSendEndsTheCheckUnknownWithAReason(t *testing.T) {
 		t.Fatal("claim", first, err)
 	}
 	if _, _, err = owner.Prepare(ctx, id, client.ConnectionCheckSelection{
-		Mode: check.Status, AppName: "Farol", Model: "temporary-instant", TunnelID: "tunnel",
+		Mode: connectorcheck.Status, AppName: "Farol", Model: "temporary-instant", TunnelID: "tunnel",
 		WorkspaceID: "work", ChallengeDigest: current.ChallengeDigest,
 		ComputerGeneration: current.ComputerGeneration, DocumentDigest: strings.Repeat("d", 64),
 	}); err != nil {
@@ -457,7 +458,7 @@ func TestUnrecordedStatusSendEndsTheCheckUnknownWithAReason(t *testing.T) {
 	// record this check's Send. The test now proves the refusal for a slot
 	// that moved on; the closing-slot refusal it reached before is pinned by
 	// the session test TestRecordCheckSendRecordsOnlyTheArmedCheckOfTheBoundParent.
-	if err := s.ArmOriginalStatusCheck(ctx, checkOtherParent, checkOtherID, f.scope(check.Status, checkOtherID)); err != nil {
+	if err := s.ArmOriginalStatusCheck(ctx, checkOtherParent, checkOtherID, f.scope(connectorcheck.Status, checkOtherID)); err != nil {
 		t.Fatal(err)
 	}
 	// The explicit host-pipe advance carries the recorded Send to the real owner
@@ -572,7 +573,7 @@ func TestOldSocketAfterCloseAndOpenCannotConfirmTheNewSlotStatus(t *testing.T) {
 		t.Fatal("claim", first, err)
 	}
 	prepared, _, err := owner.Prepare(ctx, id, client.ConnectionCheckSelection{
-		Mode: check.Status, AppName: "Farol", Model: "temporary-instant", TunnelID: "tunnel",
+		Mode: connectorcheck.Status, AppName: "Farol", Model: "temporary-instant", TunnelID: "tunnel",
 		WorkspaceID: "work", ChallengeDigest: current.ChallengeDigest,
 		ComputerGeneration: current.ComputerGeneration, DocumentDigest: strings.Repeat("d", 64),
 	})
@@ -701,15 +702,15 @@ const (
 func TestArmOriginalStatusCheckRefusesOrReplacesTheSlotCheck(t *testing.T) {
 	for _, row := range []struct {
 		name    string
-		prepare func(scope *check.Scope, parent *string)
+		prepare func(scope *connectorcheck.Scope, parent *string)
 	}{
-		{"invalid scope", func(scope *check.Scope, _ *string) { scope.Model = "other" }},
-		{"no document digest", func(scope *check.Scope, _ *string) { scope.DocumentDigest = "" }},
-		{"no parent", func(_ *check.Scope, parent *string) { *parent = "" }},
+		{"invalid scope", func(scope *connectorcheck.Scope, _ *string) { scope.Model = "other" }},
+		{"no document digest", func(scope *connectorcheck.Scope, _ *string) { scope.DocumentDigest = "" }},
+		{"no parent", func(_ *connectorcheck.Scope, parent *string) { *parent = "" }},
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			f := newCheckNativeFixture(t, true)
-			scope, parent := f.scope(check.Status, checkID), checkParent
+			scope, parent := f.scope(connectorcheck.Status, checkID), checkParent
 			row.prepare(&scope, &parent)
 			before := f.observed()
 			err := f.unadmitted(func(ctx context.Context) error { return f.s.ArmOriginalStatusCheck(ctx, parent, checkID, scope) })
@@ -725,36 +726,40 @@ func TestArmOriginalStatusCheckRefusesOrReplacesTheSlotCheck(t *testing.T) {
 	for _, row := range []struct {
 		name     string
 		verified bool
-		mode     check.Mode
+		mode     connectorcheck.Mode
 		want     string
 		reads    int
-		prepare  func(f *checkNativeFixture, scope *check.Scope, id *string)
+		prepare  func(f *checkNativeFixture, scope *connectorcheck.Scope, id *string)
 	}{
-		{"status failure", true, check.Status, "unavailable", 1, func(f *checkNativeFixture, _ *check.Scope, _ *string) { f.status.err = errors.New("status") }},
-		{"approval absent", true, check.Status, "unavailable", 1, func(f *checkNativeFixture, _ *check.Scope, _ *string) { f.status.absent = true }},
-		{"other computer generation", true, check.Status, "unavailable", 1, func(_ *checkNativeFixture, scope *check.Scope, _ *string) { scope.ComputerGeneration = "4" }},
-		{"no slot", true, check.Status, "unavailable", 1, func(f *checkNativeFixture, _ *check.Scope, _ *string) { f.close() }},
-		{"closing", true, check.Status, "unavailable", 1, func(f *checkNativeFixture, _ *check.Scope, _ *string) { f.closeFails() }},
-		{"startup uncertain", true, check.Status, "unavailable", 1, func(f *checkNativeFixture, scope *check.Scope, _ *string) {
+		{"status failure", true, connectorcheck.Status, "unavailable", 1, func(f *checkNativeFixture, _ *connectorcheck.Scope, _ *string) { f.status.err = errors.New("status") }},
+		{"approval absent", true, connectorcheck.Status, "unavailable", 1, func(f *checkNativeFixture, _ *connectorcheck.Scope, _ *string) { f.status.absent = true }},
+		{"other computer generation", true, connectorcheck.Status, "unavailable", 1, func(_ *checkNativeFixture, scope *connectorcheck.Scope, _ *string) { scope.ComputerGeneration = "4" }},
+		{"no slot", true, connectorcheck.Status, "unavailable", 1, func(f *checkNativeFixture, _ *connectorcheck.Scope, _ *string) { f.close() }},
+		{"closing", true, connectorcheck.Status, "unavailable", 1, func(f *checkNativeFixture, _ *connectorcheck.Scope, _ *string) { f.closeFails() }},
+		{"startup uncertain", true, connectorcheck.Status, "unavailable", 1, func(f *checkNativeFixture, scope *connectorcheck.Scope, _ *string) {
 			f.uncertain()
-			*scope = f.scope(check.Status, checkID)
+			*scope = f.scope(connectorcheck.Status, checkID)
 		}},
-		{"argument check ID differs from the scope", true, check.Status, "unavailable", 1, func(_ *checkNativeFixture, _ *check.Scope, id *string) { *id = checkOtherID }},
-		{"other challenge", true, check.Status, "unavailable", 1, func(_ *checkNativeFixture, scope *check.Scope, _ *string) { scope.ChallengeDigest = hash("other") }},
-		{"other build", true, check.Status, "unavailable", 1, func(_ *checkNativeFixture, scope *check.Scope, _ *string) { scope.BuildID = hash("other") }},
-		{"other backend generation", true, check.Status, "unavailable", 1, func(_ *checkNativeFixture, scope *check.Scope, _ *string) { scope.BackendGeneration = "other" }},
-		{"other runtime", true, check.Status, "unavailable", 1, func(_ *checkNativeFixture, scope *check.Scope, _ *string) { scope.RuntimeID = "other" }},
-		{"other connector generation", true, check.Status, "unavailable", 1, func(_ *checkNativeFixture, scope *check.Scope, _ *string) { scope.ConnectorGeneration = "7" }},
-		{"status without proof", false, check.Status, "unavailable", 1, func(*checkNativeFixture, *check.Scope, *string) {}},
-		{"other attachment", true, check.Status, "unavailable", 1, func(_ *checkNativeFixture, scope *check.Scope, _ *string) { scope.AttachmentDigest = hash("other") }},
-		{"other workspace", true, check.Status, "unavailable", 1, func(_ *checkNativeFixture, scope *check.Scope, _ *string) { scope.WorkspaceID = "other" }},
-		{"pending proof", false, check.Status, "authority COMPUTER_CONNECTOR_VERIFICATION_UNCONFIRMED connector-owner", 1, func(f *checkNativeFixture, _ *check.Scope, _ *string) { f.pend() }},
-		{"bootstrap with proof", true, check.Bootstrap, "unavailable", 1, func(*checkNativeFixture, *check.Scope, *string) {}},
+		{"argument check ID differs from the scope", true, connectorcheck.Status, "unavailable", 1, func(_ *checkNativeFixture, _ *connectorcheck.Scope, id *string) { *id = checkOtherID }},
+		{"other challenge", true, connectorcheck.Status, "unavailable", 1, func(_ *checkNativeFixture, scope *connectorcheck.Scope, _ *string) {
+			scope.ChallengeDigest = hash("other")
+		}},
+		{"other build", true, connectorcheck.Status, "unavailable", 1, func(_ *checkNativeFixture, scope *connectorcheck.Scope, _ *string) { scope.BuildID = hash("other") }},
+		{"other backend generation", true, connectorcheck.Status, "unavailable", 1, func(_ *checkNativeFixture, scope *connectorcheck.Scope, _ *string) { scope.BackendGeneration = "other" }},
+		{"other runtime", true, connectorcheck.Status, "unavailable", 1, func(_ *checkNativeFixture, scope *connectorcheck.Scope, _ *string) { scope.RuntimeID = "other" }},
+		{"other connector generation", true, connectorcheck.Status, "unavailable", 1, func(_ *checkNativeFixture, scope *connectorcheck.Scope, _ *string) { scope.ConnectorGeneration = "7" }},
+		{"status without proof", false, connectorcheck.Status, "unavailable", 1, func(*checkNativeFixture, *connectorcheck.Scope, *string) {}},
+		{"other attachment", true, connectorcheck.Status, "unavailable", 1, func(_ *checkNativeFixture, scope *connectorcheck.Scope, _ *string) {
+			scope.AttachmentDigest = hash("other")
+		}},
+		{"other workspace", true, connectorcheck.Status, "unavailable", 1, func(_ *checkNativeFixture, scope *connectorcheck.Scope, _ *string) { scope.WorkspaceID = "other" }},
+		{"pending proof", false, connectorcheck.Status, "authority COMPUTER_CONNECTOR_VERIFICATION_UNCONFIRMED connector-owner", 1, func(f *checkNativeFixture, _ *connectorcheck.Scope, _ *string) { f.pend() }},
+		{"bootstrap with proof", true, connectorcheck.Bootstrap, "unavailable", 1, func(*checkNativeFixture, *connectorcheck.Scope, *string) {}},
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			f := newCheckNativeFixture(t, row.verified)
 			id := checkID
-			if row.mode == check.Bootstrap {
+			if row.mode == connectorcheck.Bootstrap {
 				id = ""
 			}
 			scope := f.scope(row.mode, id)
@@ -768,11 +773,11 @@ func TestArmOriginalStatusCheckRefusesOrReplacesTheSlotCheck(t *testing.T) {
 	}
 	t.Run("same parent again", func(t *testing.T) {
 		f := newCheckNativeFixture(t, true)
-		if err := f.s.ArmOriginalStatusCheck(context.Background(), checkParent, checkID, f.scope(check.Status, checkID)); err != nil {
+		if err := f.s.ArmOriginalStatusCheck(context.Background(), checkParent, checkID, f.scope(connectorcheck.Status, checkID)); err != nil {
 			t.Fatal(err)
 		}
 		before := f.observed()
-		err := f.s.ArmOriginalStatusCheck(context.Background(), checkParent, checkOtherID, f.scope(check.Status, checkOtherID))
+		err := f.s.ArmOriginalStatusCheck(context.Background(), checkParent, checkOtherID, f.scope(connectorcheck.Status, checkOtherID))
 		if checkClass(err) != "unavailable" || f.observed() != before {
 			t.Fatal(checkClass(err), f.observed())
 		}
@@ -786,7 +791,7 @@ func TestArmOriginalStatusCheckRefusesOrReplacesTheSlotCheck(t *testing.T) {
 		held := -1
 		f.status.onStatus = func() { held = connectorAdmissionHeld(f.s) }
 		err := f.admitted("arm", func(ctx context.Context) error {
-			return f.s.ArmOriginalStatusCheck(ctx, checkOtherParent, checkOtherID, f.scope(check.Status, checkOtherID))
+			return f.s.ArmOriginalStatusCheck(ctx, checkOtherParent, checkOtherID, f.scope(connectorcheck.Status, checkOtherID))
 		})
 		// Only the new parent is bound and its check is not acknowledged, so
 		// no confirmation is accepted; the slot expects exactly that check,
@@ -794,10 +799,10 @@ func TestArmOriginalStatusCheckRefusesOrReplacesTheSlotCheck(t *testing.T) {
 		if got := f.observed(); err != nil || held != 1 || got != (checkObserved{}) {
 			t.Fatal(err, held, got)
 		}
-		if err := f.s.RecordOriginalStatusSend(context.Background(), checkParent, f.scope(check.Status, checkID)); checkClass(err) != "unavailable" {
+		if err := f.s.RecordOriginalStatusSend(context.Background(), checkParent, f.scope(connectorcheck.Status, checkID)); checkClass(err) != "unavailable" {
 			t.Fatal("the replaced check is still armed", checkClass(err))
 		}
-		if err := f.s.RecordOriginalStatusSend(context.Background(), checkOtherParent, f.scope(check.Status, checkOtherID)); err != nil {
+		if err := f.s.RecordOriginalStatusSend(context.Background(), checkOtherParent, f.scope(connectorcheck.Status, checkOtherID)); err != nil {
 			t.Fatal("the new check is not armed", err)
 		}
 	})
@@ -809,22 +814,22 @@ func TestArmOriginalStatusCheckRefusesOrReplacesTheSlotCheck(t *testing.T) {
 	// its parent and arms no status expectation.
 	t.Run("bootstrap binds the parent without a status expectation", func(t *testing.T) {
 		f := newCheckNativeFixture(t, false)
-		if err := f.s.ArmOriginalStatusCheck(context.Background(), checkParent, "", f.scope(check.Bootstrap, "")); err != nil {
+		if err := f.s.ArmOriginalStatusCheck(context.Background(), checkParent, "", f.scope(connectorcheck.Bootstrap, "")); err != nil {
 			t.Fatal(err)
 		}
-		if err := f.s.RecordOriginalStatusSend(context.Background(), checkParent, f.scope(check.Status, checkID)); checkClass(err) != "unavailable" {
+		if err := f.s.RecordOriginalStatusSend(context.Background(), checkParent, f.scope(connectorcheck.Status, checkID)); checkClass(err) != "unavailable" {
 			t.Fatal("a Bootstrap arm expects a status check", checkClass(err))
 		}
 		err := f.admitted("arm", func(ctx context.Context) error {
-			return f.s.ArmOriginalStatusCheck(ctx, checkOtherParent, "", f.scope(check.Bootstrap, ""))
+			return f.s.ArmOriginalStatusCheck(ctx, checkOtherParent, "", f.scope(connectorcheck.Bootstrap, ""))
 		})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := f.s.RetireOriginalConnectionCheck(context.Background(), checkParent, f.scope(check.Bootstrap, "")); checkClass(err) != "unavailable" {
+		if err := f.s.RetireOriginalConnectionCheck(context.Background(), checkParent, f.scope(connectorcheck.Bootstrap, "")); checkClass(err) != "unavailable" {
 			t.Fatal("the replaced parent is still bound", checkClass(err))
 		}
-		if err := f.s.RetireOriginalConnectionCheck(context.Background(), checkOtherParent, f.scope(check.Bootstrap, "")); err != nil {
+		if err := f.s.RetireOriginalConnectionCheck(context.Background(), checkOtherParent, f.scope(connectorcheck.Bootstrap, "")); err != nil {
 			t.Fatal("the new parent is not bound", err)
 		}
 	})
@@ -839,19 +844,19 @@ func TestArmOriginalStatusCheckRefusesOrReplacesTheSlotCheck(t *testing.T) {
 func TestRecordOriginalStatusSendRecordsOnlyTheArmedCheck(t *testing.T) {
 	t.Run("before the admission", func(t *testing.T) {
 		f := newCheckNativeFixture(t, true)
-		if err := f.s.ArmOriginalStatusCheck(context.Background(), checkParent, checkID, f.scope(check.Status, checkID)); err != nil {
+		if err := f.s.ArmOriginalStatusCheck(context.Background(), checkParent, checkID, f.scope(connectorcheck.Status, checkID)); err != nil {
 			t.Fatal(err)
 		}
 		before := f.observed()
-		invalid := f.scope(check.Status, checkID)
+		invalid := f.scope(connectorcheck.Status, checkID)
 		invalid.Model = "other"
 		for _, row := range []struct {
 			name, parent, want string
-			scope              check.Scope
+			scope              connectorcheck.Scope
 		}{
-			{"bootstrap", "", "ok", check.Scope{Mode: check.Bootstrap}},
+			{"bootstrap", "", "ok", connectorcheck.Scope{Mode: connectorcheck.Bootstrap}},
 			{"invalid scope", checkParent, "unavailable", invalid},
-			{"no parent", "", "unavailable", f.scope(check.Status, checkID)},
+			{"no parent", "", "unavailable", f.scope(connectorcheck.Status, checkID)},
 		} {
 			err := f.unadmitted(func(ctx context.Context) error { return f.s.RecordOriginalStatusSend(ctx, row.parent, row.scope) })
 			if checkClass(err) != row.want || f.observed() != before {
@@ -861,16 +866,16 @@ func TestRecordOriginalStatusSendRecordsOnlyTheArmedCheck(t *testing.T) {
 	})
 	for _, row := range []struct {
 		name    string
-		prepare func(f *checkNativeFixture, scope *check.Scope, parent *string)
+		prepare func(f *checkNativeFixture, scope *connectorcheck.Scope, parent *string)
 	}{
-		{"no slot", func(f *checkNativeFixture, _ *check.Scope, _ *string) { f.close() }},
-		{"closing", func(f *checkNativeFixture, _ *check.Scope, _ *string) { f.closeFails() }},
-		{"other parent", func(_ *checkNativeFixture, _ *check.Scope, parent *string) { *parent = checkOtherParent }},
-		{"other check", func(_ *checkNativeFixture, scope *check.Scope, _ *string) { scope.CheckID = checkOtherID }},
+		{"no slot", func(f *checkNativeFixture, _ *connectorcheck.Scope, _ *string) { f.close() }},
+		{"closing", func(f *checkNativeFixture, _ *connectorcheck.Scope, _ *string) { f.closeFails() }},
+		{"other parent", func(_ *checkNativeFixture, _ *connectorcheck.Scope, parent *string) { *parent = checkOtherParent }},
+		{"other check", func(_ *checkNativeFixture, scope *connectorcheck.Scope, _ *string) { scope.CheckID = checkOtherID }},
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			f := newCheckNativeFixture(t, true)
-			scope := f.scope(check.Status, checkID)
+			scope := f.scope(connectorcheck.Status, checkID)
 			if err := f.s.ArmOriginalStatusCheck(context.Background(), checkParent, checkID, scope); err != nil {
 				t.Fatal(err)
 			}
@@ -885,7 +890,7 @@ func TestRecordOriginalStatusSendRecordsOnlyTheArmedCheck(t *testing.T) {
 	}
 	t.Run("records the send", func(t *testing.T) {
 		f := newCheckNativeFixture(t, true)
-		scope := f.scope(check.Status, checkID)
+		scope := f.scope(connectorcheck.Status, checkID)
 		if err := f.s.ArmOriginalStatusCheck(context.Background(), checkParent, checkID, scope); err != nil {
 			t.Fatal(err)
 		}
@@ -912,7 +917,7 @@ func TestRecordOriginalStatusSendRecordsOnlyTheArmedCheck(t *testing.T) {
 func TestConfirmOriginalConnectionCheckReturnsTheCorrelationDigest(t *testing.T) {
 	t.Run("status", func(t *testing.T) {
 		f := newCheckNativeFixture(t, true)
-		scope := f.scope(check.Status, checkID)
+		scope := f.scope(connectorcheck.Status, checkID)
 		f.armed(checkParent, checkID)
 		before := f.observed()
 		held := -1
@@ -929,7 +934,7 @@ func TestConfirmOriginalConnectionCheckReturnsTheCorrelationDigest(t *testing.T)
 	})
 	t.Run("bootstrap", func(t *testing.T) {
 		f := newCheckNativeFixture(t, false)
-		scope := f.scope(check.Bootstrap, "")
+		scope := f.scope(connectorcheck.Bootstrap, "")
 		if err := f.s.ArmOriginalStatusCheck(context.Background(), checkParent, "", scope); err != nil {
 			t.Fatal(err)
 		}
@@ -942,14 +947,14 @@ func TestConfirmOriginalConnectionCheckReturnsTheCorrelationDigest(t *testing.T)
 	})
 	for _, row := range []struct {
 		name    string
-		prepare func(scope *check.Scope)
+		prepare func(scope *connectorcheck.Scope)
 	}{
-		{"invalid scope", func(scope *check.Scope) { scope.Model = "other" }},
-		{"no document digest", func(scope *check.Scope) { scope.DocumentDigest = "" }},
+		{"invalid scope", func(scope *connectorcheck.Scope) { scope.Model = "other" }},
+		{"no document digest", func(scope *connectorcheck.Scope) { scope.DocumentDigest = "" }},
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			f := newCheckNativeFixture(t, true)
-			scope := f.scope(check.Status, checkID)
+			scope := f.scope(connectorcheck.Status, checkID)
 			f.armed(checkParent, checkID)
 			row.prepare(&scope)
 			reads := f.status.reads
@@ -971,49 +976,59 @@ func TestConfirmOriginalConnectionCheckReturnsTheCorrelationDigest(t *testing.T)
 	for _, row := range []struct {
 		name    string
 		reads   int
-		prepare func(f *checkNativeFixture, scope *check.Scope, parent *string)
+		prepare func(f *checkNativeFixture, scope *connectorcheck.Scope, parent *string)
 	}{
-		{"status failure", 1, func(f *checkNativeFixture, _ *check.Scope, _ *string) { f.status.err = errors.New("status") }},
-		{"approval absent", 1, func(f *checkNativeFixture, _ *check.Scope, _ *string) { f.status.absent = true }},
-		{"other computer generation", 1, func(_ *checkNativeFixture, scope *check.Scope, _ *string) { scope.ComputerGeneration = "4" }},
-		{"no slot", 1, func(f *checkNativeFixture, _ *check.Scope, _ *string) { f.close() }},
-		{"closing", 1, func(f *checkNativeFixture, _ *check.Scope, _ *string) { f.closeFails() }},
-		{"startup uncertain", 1, func(f *checkNativeFixture, scope *check.Scope, _ *string) {
+		{"status failure", 1, func(f *checkNativeFixture, _ *connectorcheck.Scope, _ *string) { f.status.err = errors.New("status") }},
+		{"approval absent", 1, func(f *checkNativeFixture, _ *connectorcheck.Scope, _ *string) { f.status.absent = true }},
+		{"other computer generation", 1, func(_ *checkNativeFixture, scope *connectorcheck.Scope, _ *string) { scope.ComputerGeneration = "4" }},
+		{"no slot", 1, func(f *checkNativeFixture, _ *connectorcheck.Scope, _ *string) { f.close() }},
+		{"closing", 1, func(f *checkNativeFixture, _ *connectorcheck.Scope, _ *string) { f.closeFails() }},
+		{"startup uncertain", 1, func(f *checkNativeFixture, scope *connectorcheck.Scope, _ *string) {
 			f.uncertain()
-			*scope = f.scope(check.Status, checkID)
+			*scope = f.scope(connectorcheck.Status, checkID)
 		}},
-		{"other parent", 1, func(_ *checkNativeFixture, _ *check.Scope, parent *string) { *parent = checkOtherParent }},
-		{"other challenge", 1, func(_ *checkNativeFixture, scope *check.Scope, _ *string) { scope.ChallengeDigest = hash("other") }},
-		{"other build", 1, func(_ *checkNativeFixture, scope *check.Scope, _ *string) { scope.BuildID = hash("other") }},
-		{"other backend generation", 1, func(_ *checkNativeFixture, scope *check.Scope, _ *string) { scope.BackendGeneration = "other" }},
-		{"other runtime", 1, func(_ *checkNativeFixture, scope *check.Scope, _ *string) { scope.RuntimeID = "other" }},
-		{"other connector generation", 1, func(_ *checkNativeFixture, scope *check.Scope, _ *string) { scope.ConnectorGeneration = "7" }},
-		{"other workspace", 1, func(_ *checkNativeFixture, scope *check.Scope, _ *string) { scope.WorkspaceID = "other" }},
-		{"other attachment", 1, func(_ *checkNativeFixture, scope *check.Scope, _ *string) { scope.AttachmentDigest = hash("other") }},
-		{"other check", 1, func(_ *checkNativeFixture, scope *check.Scope, _ *string) { scope.CheckID = checkOtherID }},
+		{"other parent", 1, func(_ *checkNativeFixture, _ *connectorcheck.Scope, parent *string) { *parent = checkOtherParent }},
+		{"other challenge", 1, func(_ *checkNativeFixture, scope *connectorcheck.Scope, _ *string) {
+			scope.ChallengeDigest = hash("other")
+		}},
+		{"other build", 1, func(_ *checkNativeFixture, scope *connectorcheck.Scope, _ *string) { scope.BuildID = hash("other") }},
+		{"other backend generation", 1, func(_ *checkNativeFixture, scope *connectorcheck.Scope, _ *string) { scope.BackendGeneration = "other" }},
+		{"other runtime", 1, func(_ *checkNativeFixture, scope *connectorcheck.Scope, _ *string) { scope.RuntimeID = "other" }},
+		{"other connector generation", 1, func(_ *checkNativeFixture, scope *connectorcheck.Scope, _ *string) { scope.ConnectorGeneration = "7" }},
+		{"other workspace", 1, func(_ *checkNativeFixture, scope *connectorcheck.Scope, _ *string) { scope.WorkspaceID = "other" }},
+		{"other attachment", 1, func(_ *checkNativeFixture, scope *connectorcheck.Scope, _ *string) {
+			scope.AttachmentDigest = hash("other")
+		}},
+		{"other check", 1, func(_ *checkNativeFixture, scope *connectorcheck.Scope, _ *string) { scope.CheckID = checkOtherID }},
 		// B-CONFIRM-SCOPE: the confirmation names the exact armed scope.
-		{"other scope digest", 1, func(_ *checkNativeFixture, scope *check.Scope, _ *string) { scope.ScopeDigest = hash("other") }},
-		{"other tunnel", 1, func(_ *checkNativeFixture, scope *check.Scope, _ *string) { scope.TunnelID = "other" }},
-		{"other app", 1, func(_ *checkNativeFixture, scope *check.Scope, _ *string) { scope.AppName = "other" }},
-		{"other prompt", 1, func(_ *checkNativeFixture, scope *check.Scope, _ *string) { scope.PromptDigest = hash("other") }},
-		{"other document", 1, func(_ *checkNativeFixture, scope *check.Scope, _ *string) { scope.DocumentDigest = hash("other") }},
-		{"bootstrap scope of the armed status check", 1, func(f *checkNativeFixture, scope *check.Scope, _ *string) { *scope = f.scope(check.Bootstrap, "") }},
-		{"not acknowledged", 1, func(f *checkNativeFixture, _ *check.Scope, _ *string) {
+		{"other scope digest", 1, func(_ *checkNativeFixture, scope *connectorcheck.Scope, _ *string) { scope.ScopeDigest = hash("other") }},
+		{"other tunnel", 1, func(_ *checkNativeFixture, scope *connectorcheck.Scope, _ *string) { scope.TunnelID = "other" }},
+		{"other app", 1, func(_ *checkNativeFixture, scope *connectorcheck.Scope, _ *string) { scope.AppName = "other" }},
+		{"other prompt", 1, func(_ *checkNativeFixture, scope *connectorcheck.Scope, _ *string) {
+			scope.PromptDigest = hash("other")
+		}},
+		{"other document", 1, func(_ *checkNativeFixture, scope *connectorcheck.Scope, _ *string) {
+			scope.DocumentDigest = hash("other")
+		}},
+		{"bootstrap scope of the armed status check", 1, func(f *checkNativeFixture, scope *connectorcheck.Scope, _ *string) {
+			*scope = f.scope(connectorcheck.Bootstrap, "")
+		}},
+		{"not acknowledged", 1, func(f *checkNativeFixture, _ *connectorcheck.Scope, _ *string) {
 			// The same check armed again is unacknowledged and unsent. Its
 			// Store read is the fixture's own.
 			reads := f.status.reads
 			defer func() { f.status.reads = reads }()
-			if err := f.s.RetireOriginalConnectionCheck(context.Background(), checkParent, f.scope(check.Status, checkID)); err != nil {
+			if err := f.s.RetireOriginalConnectionCheck(context.Background(), checkParent, f.scope(connectorcheck.Status, checkID)); err != nil {
 				f.t.Fatal(err)
 			}
-			if err := f.s.ArmOriginalStatusCheck(context.Background(), checkParent, checkID, f.scope(check.Status, checkID)); err != nil {
+			if err := f.s.ArmOriginalStatusCheck(context.Background(), checkParent, checkID, f.scope(connectorcheck.Status, checkID)); err != nil {
 				f.t.Fatal(err)
 			}
 		}},
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			f := newCheckNativeFixture(t, true)
-			scope := f.scope(check.Status, checkID)
+			scope := f.scope(connectorcheck.Status, checkID)
 			f.armed(checkParent, checkID)
 			reads := f.status.reads
 			parent := checkParent
@@ -1030,18 +1045,18 @@ func TestConfirmOriginalConnectionCheckReturnsTheCorrelationDigest(t *testing.T)
 	// endpoint, workspace and challenge, and is still refused.
 	t.Run("bootstrap scope before acknowledgement", func(t *testing.T) {
 		f := newCheckNativeFixture(t, true)
-		if err := f.s.ArmOriginalStatusCheck(context.Background(), checkParent, checkID, f.scope(check.Status, checkID)); err != nil {
+		if err := f.s.ArmOriginalStatusCheck(context.Background(), checkParent, checkID, f.scope(connectorcheck.Status, checkID)); err != nil {
 			t.Fatal(err)
 		}
 		before := f.observed()
-		digest, err := f.s.ConfirmOriginalConnectionCheck(context.Background(), checkParent, f.scope(check.Bootstrap, ""))
+		digest, err := f.s.ConfirmOriginalConnectionCheck(context.Background(), checkParent, f.scope(connectorcheck.Bootstrap, ""))
 		if checkClass(err) != "unavailable" || digest != "" || f.observed() != before {
 			t.Fatal("a Bootstrap confirmation of an armed Status check", checkClass(err), digest, f.observed())
 		}
 	})
 	t.Run("no proof", func(t *testing.T) {
 		f := newCheckNativeFixture(t, false)
-		scope := f.scope(check.Bootstrap, "")
+		scope := f.scope(connectorcheck.Bootstrap, "")
 		if err := f.s.ArmOriginalStatusCheck(context.Background(), checkParent, "", scope); err != nil {
 			t.Fatal(err)
 		}
@@ -1054,7 +1069,7 @@ func TestConfirmOriginalConnectionCheckReturnsTheCorrelationDigest(t *testing.T)
 		// The armed Bootstrap scope passes the slot check, so the pending
 		// proof is what refuses.
 		f := newCheckNativeFixture(t, false)
-		scope := f.scope(check.Bootstrap, "")
+		scope := f.scope(connectorcheck.Bootstrap, "")
 		if err := f.s.ArmOriginalStatusCheck(context.Background(), checkParent, "", scope); err != nil {
 			t.Fatal(err)
 		}
@@ -1073,7 +1088,7 @@ func TestConfirmOriginalConnectionCheckReturnsTheCorrelationDigest(t *testing.T)
 // generation.
 func TestRetireOriginalConnectionCheckClearsOnlyTheMatchingCheck(t *testing.T) {
 	// Retiring clears the check, so the same Retire is refused again.
-	retiredAgain := func(f *checkNativeFixture, parent string, scope check.Scope) bool {
+	retiredAgain := func(f *checkNativeFixture, parent string, scope connectorcheck.Scope) bool {
 		return checkClass(f.s.RetireOriginalConnectionCheck(context.Background(), parent, scope)) == "unavailable"
 	}
 	t.Run("an empty request waits for the admission", func(t *testing.T) {
@@ -1081,7 +1096,7 @@ func TestRetireOriginalConnectionCheckClearsOnlyTheMatchingCheck(t *testing.T) {
 		f.armed(checkParent, checkID)
 		before := f.observed()
 		err := f.admitted("retire", func(ctx context.Context) error {
-			return f.s.RetireOriginalConnectionCheck(ctx, "", check.Scope{})
+			return f.s.RetireOriginalConnectionCheck(ctx, "", connectorcheck.Scope{})
 		})
 		if checkClass(err) != "unavailable" || f.observed() != before {
 			t.Fatal(checkClass(err), f.observed())
@@ -1089,23 +1104,23 @@ func TestRetireOriginalConnectionCheckClearsOnlyTheMatchingCheck(t *testing.T) {
 	})
 	for _, row := range []struct {
 		name, want string
-		prepare    func(f *checkNativeFixture, scope *check.Scope, parent *string)
+		prepare    func(f *checkNativeFixture, scope *connectorcheck.Scope, parent *string)
 	}{
-		{"no slot", "unavailable", func(f *checkNativeFixture, _ *check.Scope, _ *string) { f.close() }},
-		{"other parent", "unavailable", func(_ *checkNativeFixture, _ *check.Scope, parent *string) { *parent = checkOtherParent }},
-		{"other runtime", "unavailable", func(_ *checkNativeFixture, scope *check.Scope, _ *string) { scope.RuntimeID = "other" }},
-		{"other backend generation", "unavailable", func(_ *checkNativeFixture, scope *check.Scope, _ *string) { scope.BackendGeneration = "other" }},
-		{"other check", "unavailable", func(_ *checkNativeFixture, scope *check.Scope, _ *string) { scope.CheckID = checkOtherID }},
-		{"other build", "ok", func(_ *checkNativeFixture, scope *check.Scope, _ *string) { scope.BuildID = "other" }},
-		{"other connector generation", "ok", func(_ *checkNativeFixture, scope *check.Scope, _ *string) { scope.ConnectorGeneration = "7" }},
-		{"closing", "ok", func(f *checkNativeFixture, _ *check.Scope, _ *string) { f.closeFails() }},
+		{"no slot", "unavailable", func(f *checkNativeFixture, _ *connectorcheck.Scope, _ *string) { f.close() }},
+		{"other parent", "unavailable", func(_ *checkNativeFixture, _ *connectorcheck.Scope, parent *string) { *parent = checkOtherParent }},
+		{"other runtime", "unavailable", func(_ *checkNativeFixture, scope *connectorcheck.Scope, _ *string) { scope.RuntimeID = "other" }},
+		{"other backend generation", "unavailable", func(_ *checkNativeFixture, scope *connectorcheck.Scope, _ *string) { scope.BackendGeneration = "other" }},
+		{"other check", "unavailable", func(_ *checkNativeFixture, scope *connectorcheck.Scope, _ *string) { scope.CheckID = checkOtherID }},
+		{"other build", "ok", func(_ *checkNativeFixture, scope *connectorcheck.Scope, _ *string) { scope.BuildID = "other" }},
+		{"other connector generation", "ok", func(_ *checkNativeFixture, scope *connectorcheck.Scope, _ *string) { scope.ConnectorGeneration = "7" }},
+		{"closing", "ok", func(f *checkNativeFixture, _ *connectorcheck.Scope, _ *string) { f.closeFails() }},
 		// No host sequence arms a check on a startup-uncertain slot: the
 		// session test TestRetireCheckClearsTheMatchingCheckEvenOfAClosingSlot
 		// ("startup uncertain") pins that Retire still clears one.
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			f := newCheckNativeFixture(t, true)
-			scope := f.scope(check.Status, checkID)
+			scope := f.scope(connectorcheck.Status, checkID)
 			f.armed(checkParent, checkID)
 			reads := f.status.reads
 			parent := checkParent
@@ -1126,7 +1141,7 @@ func TestRetireOriginalConnectionCheckClearsOnlyTheMatchingCheck(t *testing.T) {
 	}
 	t.Run("bootstrap", func(t *testing.T) {
 		f := newCheckNativeFixture(t, false)
-		scope := f.scope(check.Bootstrap, "")
+		scope := f.scope(connectorcheck.Bootstrap, "")
 		if err := f.s.ArmOriginalStatusCheck(context.Background(), checkParent, "", scope); err != nil {
 			t.Fatal(err)
 		}
@@ -1141,7 +1156,7 @@ func TestRetireOriginalConnectionCheckClearsOnlyTheMatchingCheck(t *testing.T) {
 // refused and leave the new slot's armed check as it was.
 func TestConnectionCheckRequestsForAClosedSlotAreRefusedAfterReopen(t *testing.T) {
 	f := newCheckNativeFixture(t, true)
-	old := f.scope(check.Status, checkID)
+	old := f.scope(connectorcheck.Status, checkID)
 	f.armed(checkParent, checkID)
 	f.close()
 	in := f.input
@@ -1149,7 +1164,7 @@ func TestConnectionCheckRequestsForAClosedSlotAreRefusedAfterReopen(t *testing.T
 	opened := connectorOpen(t, f.s, "reopen", in)
 	f.opened = opened
 	f.verify()
-	if err := f.s.ArmOriginalStatusCheck(context.Background(), checkOtherParent, checkOtherID, f.scope(check.Status, checkOtherID)); err != nil {
+	if err := f.s.ArmOriginalStatusCheck(context.Background(), checkOtherParent, checkOtherID, f.scope(connectorcheck.Status, checkOtherID)); err != nil {
 		t.Fatal(err)
 	}
 	before := f.observed()
@@ -1177,14 +1192,14 @@ func TestConnectionCheckRequestsForAClosedSlotAreRefusedAfterReopen(t *testing.T
 // own Send record still succeeds.
 func TestRecordOriginalStatusSendNamingAClosedSlotIsRefusedAfterReopen(t *testing.T) {
 	f := newCheckNativeFixture(t, true)
-	old := f.scope(check.Status, checkID)
+	old := f.scope(connectorcheck.Status, checkID)
 	f.armed(checkParent, checkID)
 	f.close()
 	in := f.input
 	in.RuntimeId = "runtime-b"
 	f.opened = connectorOpen(t, f.s, "reopen", in)
 	f.verify()
-	current := f.scope(check.Status, checkID)
+	current := f.scope(connectorcheck.Status, checkID)
 	if current.RuntimeID == old.RuntimeID {
 		t.Fatal("the reopened slot kept the closed slot's runtime")
 	}
@@ -1239,7 +1254,7 @@ func TestASettlementRetiresTheSlotCheckOnlyAfterVerifiedIsPublished(t *testing.T
 			t.Fatal(err)
 		}
 		prepared, _, err := owner.Prepare(ctx, id, client.ConnectionCheckSelection{
-			Mode: check.Status, AppName: "Farol", Model: "temporary-instant", TunnelID: "tunnel",
+			Mode: connectorcheck.Status, AppName: "Farol", Model: "temporary-instant", TunnelID: "tunnel",
 			WorkspaceID: "work", ChallengeDigest: current.ChallengeDigest,
 			ComputerGeneration: current.ComputerGeneration, DocumentDigest: strings.Repeat("d", 64),
 		})

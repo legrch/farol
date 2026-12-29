@@ -8,6 +8,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 // errStopUnconfirmed answers a halt which did not end confirmed.
@@ -29,7 +30,7 @@ type Connector struct {
 	Tunnel  interface{ State() tunnel.State }
 	Slot    capability.StartSlot
 	Session interface {
-		Binding() (connector.Binding, bool)
+		Binding() (wire.Binding, bool)
 	}
 	Starts Starts
 	// Ended hears that a stop was confirmed, and whether it ended a live connector:
@@ -70,7 +71,7 @@ func (c Connector) Claim() (func(), bool) { return c.Slot.Claim() }
 func (c Connector) EndChecks() { c.Slot.EndChecks() }
 
 // Binding is the open session's.
-func (c Connector) Binding() (connector.Binding, bool) { return c.Session.Binding() }
+func (c Connector) Binding() (wire.Binding, bool) { return c.Session.Binding() }
 
 // Halt asks the start owner for its halt under the original stop.
 func (c Connector) Halt(ctx context.Context, halt capability.OriginalHalt) (capability.Halted, error) {

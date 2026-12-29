@@ -7,14 +7,14 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 // IntentRoot is the root publication state as read intents use it. The
 // composition root owns its gates; each method names what the caller holds.
 type IntentRoot interface {
 	// Known is the published record; the caller holds the root state gate.
-	Known() (connector.Publication, authority.Approval, bool)
+	Known() (wire.Publication, authority.Approval, bool)
 	// Unknown is the root's uncertainty; the caller holds the root state gate.
 	Unknown() bool
 	// Retiring is the root's retirement; the caller holds the effects gate.

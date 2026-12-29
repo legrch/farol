@@ -8,7 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 )
@@ -21,7 +21,7 @@ type SelfTest struct {
 	// Renew refreshes the current approval; Authority resolves the settings
 	// authority of a publication.
 	Renew      func(context.Context) error
-	Authority  func(context.Context, connector.Publication) (capability.CurrentOwnerApproval, error)
+	Authority  func(context.Context, wire.Publication) (capability.CurrentOwnerApproval, error)
 	Repository repo.ScratchRepository
 	Digester   client.MutationDigester
 	// Gate gives each engine a lock of its own.
@@ -37,7 +37,7 @@ func (o SelfTest) selection(operation string, generation uint64) OwnerSelection 
 }
 
 // Authorize renews the approval before it reads the authority of publication.
-func (o SelfTest) Authorize(ctx context.Context, operation string, publication connector.Publication) (capability.SelfTestEngines, error) {
+func (o SelfTest) Authorize(ctx context.Context, operation string, publication wire.Publication) (capability.SelfTestEngines, error) {
 	if err := o.Renew(ctx); err != nil {
 		return nil, err
 	}

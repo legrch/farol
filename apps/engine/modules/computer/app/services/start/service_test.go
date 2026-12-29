@@ -20,6 +20,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -78,7 +79,7 @@ type world struct {
 	configured client.TunnelMCP
 	// shared: a check holds the slot, which is then taken but not held alone.
 	shared  bool
-	binding *connector.Binding
+	binding *wire.Binding
 	// held: a client, or what it started, holds the client's lock.
 	held       bool
 	ended      connector.Session
@@ -96,7 +97,7 @@ type world struct {
 func newWorld(t *testing.T, name string) (*world, *Service) {
 	t.Helper()
 	w := &world{document: recorded(t, name), answers: map[string]string{}, hooks: map[string]func(){}}
-	w.binding = &connector.Binding{BuildID: build, ProfileID: "profile", BackendGeneration: "backend",
+	w.binding = &wire.Binding{BuildID: build, ProfileID: "profile", BackendGeneration: "backend",
 		RuntimeID: "runtime", ConnectorGeneration: "1"}
 	return w, w.service()
 }
@@ -365,16 +366,16 @@ func (s sessions) Open(ctx context.Context, request capability.OpenRequest) (cap
 	if ctx.Err() != nil {
 		return capability.Opened{}, ctx.Err()
 	}
-	s.w.binding = &connector.Binding{BuildID: build, ProfileID: "profile", BackendGeneration: "successor",
+	s.w.binding = &wire.Binding{BuildID: build, ProfileID: "profile", BackendGeneration: "successor",
 		RuntimeID: request.RuntimeID, ConnectorGeneration: "1"}
 	return capability.Opened{LaunchFile: "/launch", LaunchSHA256: build}, nil
 }
 
-func (s sessions) Binding() (connector.Binding, bool) {
+func (s sessions) Binding() (wire.Binding, bool) {
 	s.w.mu.Lock()
 	defer s.w.mu.Unlock()
 	if s.w.binding == nil {
-		return connector.Binding{}, false
+		return wire.Binding{}, false
 	}
 	return *s.w.binding, true
 }

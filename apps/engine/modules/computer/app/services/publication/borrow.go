@@ -6,7 +6,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 // Borrow returns the view of s.
@@ -29,20 +29,20 @@ func (b borrowed) held(q HeldQuery) HeldResult {
 
 // Known copies the record's identity and published approval; the caller holds
 // the root state gate.
-func (b borrowed) Known() (connector.Publication, authority.Approval, bool) {
+func (b borrowed) Known() (wire.Publication, authority.Approval, bool) {
 	known := b.held(HeldQuery{State: true, Known: true}).Known
 	if known == nil {
-		return connector.Publication{}, authority.Approval{}, false
+		return wire.Publication{}, authority.Approval{}, false
 	}
 	return known.Publication, known.Approval, true
 }
 
 // Acknowledged answers the publication in force at one Computer generation, for
 // an open: a look, which the session's own lease checks again.
-func (b borrowed) Acknowledged(ctx context.Context, generation uint64) (connector.Publication, error) {
+func (b borrowed) Acknowledged(ctx context.Context, generation uint64) (wire.Publication, error) {
 	found, err := b.s.Published(ctx, PublishedQuery{Generation: generation})
 	if err != nil {
-		return connector.Publication{}, err
+		return wire.Publication{}, err
 	}
 	return found.Publication, nil
 }

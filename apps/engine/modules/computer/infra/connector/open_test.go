@@ -16,6 +16,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/ipc"
@@ -39,7 +40,7 @@ func listen(t *testing.T) (net.Listener, domain.Endpoint) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = listener.Close() })
-	return listener, domain.Endpoint{SocketPath: path, Token: secret, Binding: domain.Binding{BuildID: "build", ProfileID: "profile",
+	return listener, domain.Endpoint{SocketPath: path, Token: secret, Binding: connectorwire.Binding{BuildID: "build", ProfileID: "profile",
 		BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "1"}}
 }
 

@@ -9,6 +9,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 )
 
@@ -33,7 +34,7 @@ func TestTheConnectionIsAnsweredByTheStartOwner(t *testing.T) {
 	if _, free := slot.Claim(); !free {
 		t.Fatal("a new slot is held")
 	}
-	last := connector.Session{Binding: connector.Binding{RuntimeID: "r"}, Open: true}
+	last := connector.Session{Binding: wire.Binding{RuntimeID: "r"}, Open: true}
 	starts := Connection{Owner: New(Dependencies{Slot: slot, Session: lastSession{last: last}, Tunnel: quietTunnel{state: tunnel.State{Running: true, RuntimeGeneration: "r"}}})}
 	if held := starts.State(); held != (connector.Process{Running: true, Runtime: "r", Session: last}) {
 		t.Fatalf("%+v", held)

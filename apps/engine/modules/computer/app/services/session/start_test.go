@@ -20,6 +20,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -85,13 +86,13 @@ func (p *starting) WithdrawConnector(context.Context, string) error {
 
 func (p *starting) StopRestricted(context.Context) (bool, error) { return false, nil }
 
-func (p *starting) SettingsCurrent(context.Context, connector.Publication) error {
+func (p *starting) SettingsCurrent(context.Context, connectorwire.Publication) error {
 	return p.settingsErr
 }
 
 func (p *starting) RefreshApproval(context.Context) error { return p.refreshErr }
 
-func (p *starting) WithApproval(_ context.Context, _ connector.Publication, inspect func(*authority.Approval) error) error {
+func (p *starting) WithApproval(_ context.Context, _ connectorwire.Publication, inspect func(*authority.Approval) error) error {
 	return inspect(&authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3, FilePolicy: authority.RootScopedFiles,
 		Workspaces:   []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/w", Access: authority.WriteAccess}},
 		Capabilities: []authority.Capability{authority.List, authority.Read, authority.Write}, Network: authority.NoNetwork,
@@ -120,7 +121,7 @@ func (p *starting) EncodeLaunch(connector.Opened, string, string) ([]byte, error
 	return []byte("launch"), nil
 }
 
-func (p *starting) Guard(connector.Host, connector.Publication, uint64) (struct{}, capability.ConnectorRevocation) {
+func (p *starting) Guard(connector.Host, connectorwire.Publication, uint64) (struct{}, capability.ConnectorRevocation) {
 	return struct{}{}, p
 }
 
@@ -132,7 +133,7 @@ func (p *starting) Route(struct{}, *Slot[struct{}], connector.ExecutionCeiling) 
 	return nil, nil
 }
 
-func (p *starting) Start(_ context.Context, _ struct{}, binding connector.Binding) (client.ConnectorTransport, error) {
+func (p *starting) Start(_ context.Context, _ struct{}, binding connectorwire.Binding) (client.ConnectorTransport, error) {
 	return &startingTransport{p: p, binding: binding}, nil
 }
 
@@ -177,7 +178,7 @@ func (settledLedger) ReleaseRecovery() {}
 
 type startingTransport struct {
 	p       *starting
-	binding connector.Binding
+	binding connectorwire.Binding
 	// asked: the one close was asked, and every later call observes it.
 	asked bool
 }
@@ -240,11 +241,11 @@ func started(t *testing.T) (*Starts, *starting) {
 	})
 	closes := 0
 	return &Starts{Sessions: service, Home: p, LifecycleRoot: "/profile/launch",
-		Publication: func(_ context.Context, generation uint64) (connector.Publication, error) {
+		Publication: func(_ context.Context, generation uint64) (connectorwire.Publication, error) {
 			if generation != 3 {
 				t.Error("the publication of another generation", generation)
 			}
-			return connector.Publication{Fence: "9", StoreRevision: "4", SettingsRevision: "8", Generation: "3",
+			return connectorwire.Publication{Fence: "9", StoreRevision: "4", SettingsRevision: "8", Generation: "3",
 				ApprovalDigest: strings.Repeat("a", 64), PublishOperationID: "publication"}, p.publicationErr
 		},
 		NewID:   func() string { closes++; return "close-" + strings.Repeat("x", closes) },
@@ -476,8 +477,8 @@ func TestAPublicationThatDoesNotAnswerSendsNoOpen(t *testing.T) {
 		ctx := context.Background()
 		s, p := started(t)
 		published := s.Publication
-		s.Publication = func(ctx context.Context, _ uint64) (connector.Publication, error) {
-			return connector.Publication{}, unending(ctx)
+		s.Publication = func(ctx context.Context, _ uint64) (connectorwire.Publication, error) {
+			return connectorwire.Publication{}, unending(ctx)
 		}
 		began := time.Now()
 		_, err := s.Open(ctx, startRequest("open", "first"))
@@ -511,7 +512,7 @@ func (h *heldSessions) Open(_ context.Context, command OpenCommand) (*OpenResult
 	}
 	file, digest := "/launch.json", strings.Repeat("d", 64)
 	return &OpenResult{Opened: connector.Opened{LaunchFile: &file, LaunchSHA256: &digest,
-		Endpoint: connector.Endpoint{SocketPath: "/open.sock", Token: strings.Repeat("A", 43), Binding: connector.Binding{
+		Endpoint: connector.Endpoint{SocketPath: "/open.sock", Token: strings.Repeat("A", 43), Binding: connectorwire.Binding{
 			BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: command.RuntimeID,
 			ConnectorGeneration: command.ConnectorGeneration}}}}, nil
 }
@@ -605,7 +606,7 @@ func TestTheLimitQuestionIsBounded(t *testing.T) {
 }
 
 // openedAs is a slot opened under a binding, with its launch contract.
-func openedAs(binding connector.Binding) *OpenResult {
+func openedAs(binding connectorwire.Binding) *OpenResult {
 	file, digest := "/launch.json", strings.Repeat("d", 64)
 	return &OpenResult{Opened: connector.Opened{LaunchFile: &file, LaunchSHA256: &digest,
 		Endpoint: connector.Endpoint{SocketPath: "/open.sock", Token: strings.Repeat("A", 43), Binding: binding}}}
@@ -616,7 +617,7 @@ func openedAs(binding connector.Binding) *OpenResult {
 func TestAnOpenHandsTheSessionEveryField(t *testing.T) {
 	ctx := context.Background()
 	s, _ := started(t)
-	from := connector.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "before", ConnectorGeneration: "9007199254740993"}
+	from := connectorwire.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "before", ConnectorGeneration: "9007199254740993"}
 	sessions := &startSessions{open: openedAs(from), onClose: func(cmd CloseCommand) error {
 		_, err := cmd.Acknowledge("settled")
 		return err
@@ -658,11 +659,11 @@ var limits = []string{"", "a", "0", "01", "7", "-1", "9007199254740991", "900719
 // refuses it.
 func TestACommandHasTheShapeOfItsWire(t *testing.T) {
 	challenge, root, parent := strings.Repeat("c", 64), "/profile/launch", "parent"
-	from := connector.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "before", ConnectorGeneration: "7"}
-	open := OpenCommand{Publication: connector.Publication{Fence: "9", StoreRevision: "4", SettingsRevision: "8", Generation: "3",
+	from := connectorwire.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "before", ConnectorGeneration: "7"}
+	open := OpenCommand{Publication: connectorwire.Publication{Fence: "9", StoreRevision: "4", SettingsRevision: "8", Generation: "3",
 		ApprovalDigest: strings.Repeat("a", 64), PublishOperationID: "publication"}, RuntimeID: "runtime", ConnectorGeneration: "7",
 		LaunchDigest: strings.Repeat("b", 64)}
-	bindingOf := func(b connector.Binding) wire.ComputerConnectorBinding {
+	bindingOf := func(b connectorwire.Binding) wire.ComputerConnectorBinding {
 		return wire.ComputerConnectorBinding{BuildId: b.BuildID, ProfileId: b.ProfileID, BackendGeneration: b.BackendGeneration,
 			RuntimeId: b.RuntimeID, ConnectorGeneration: b.ConnectorGeneration}
 	}

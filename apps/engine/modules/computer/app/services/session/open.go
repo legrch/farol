@@ -6,6 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 // OpenCommand opens the backend lifetime's connector slot. The caller has
@@ -16,13 +17,13 @@ import (
 // recovery Open replaces.
 type OpenCommand struct {
 	OperationID         string
-	Publication         connector.Publication
+	Publication         wire.Publication
 	RuntimeID           string
 	ConnectorGeneration string
 	LaunchDigest        string
 	Challenge           *string
 	LifecycleRoot       *string
-	RecoveryFrom        *connector.Binding
+	RecoveryFrom        *wire.Binding
 }
 
 // OpenResult is what the opened slot reports.
@@ -68,7 +69,7 @@ const (
 // shaped reports a command within the limits of the values it names. A
 // lifecycle root has none: the codec judges it.
 func (c OpenCommand) shaped() bool {
-	return c.Publication.Valid() && connector.ValidID(c.RuntimeID) && connector.ValidDecimal(c.ConnectorGeneration) &&
+	return c.Publication.Valid() && wire.ValidID(c.RuntimeID) && wire.ValidDecimal(c.ConnectorGeneration) &&
 		connector.ValidDigest(c.LaunchDigest) && (c.Challenge == nil || connector.ValidDigest(*c.Challenge)) &&
 		(c.RecoveryFrom == nil || c.RecoveryFrom.Valid())
 }

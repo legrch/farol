@@ -9,7 +9,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 type selection struct{ name string }
@@ -38,7 +38,7 @@ func TestPublishInstallsTheAcknowledgedRecord(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := connector.Publication{Fence: "1", StoreRevision: "5", SettingsRevision: "9", Generation: "3", ApprovalDigest: "digest-3", PublishOperationID: "op"}
+	want := wire.Publication{Fence: "1", StoreRevision: "5", SettingsRevision: "9", Generation: "3", ApprovalDigest: "digest-3", PublishOperationID: "op"}
 	approval := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3}
 	known := h.svc.known
 	if out.Publication != want || known == nil || known.Publication != want || !reflect.DeepEqual(known.Approval, approval) ||
@@ -82,7 +82,7 @@ func TestPublishRefusesBeforeTheClaim(t *testing.T) {
 		"revision":             {prepare: edit(func(p *Prepared) { p.ExpectedRevision = "-1" }), want: syntax, called: true},
 		"not withdrawn":        {prepare: edit(func(p *Prepared) { p.Fence = "2" }), want: unavailable, called: true},
 		"active":               {edit: func(h *harness) { h.svc.active = true }, want: unavailable, called: true},
-		"republished": {edit: func(h *harness) { h.svc.known = &Known{Publication: connector.Publication{Fence: "1"}} },
+		"republished": {edit: func(h *harness) { h.svc.known = &Known{Publication: wire.Publication{Fence: "1"}} },
 			want: unavailable, called: true},
 		"claim": {edit: func(h *harness) { h.refuse = errStatus }, want: func(err error) bool { return errors.Is(err, errStatus) }, called: true},
 	} {

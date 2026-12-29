@@ -3,11 +3,12 @@ package connector
 import (
 	"encoding/json"
 	"errors"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/check"
 	"reflect"
 	"testing"
 )
 
-func preparedJournal(t *testing.T, mode Mode) (Journal, Entry) {
+func preparedJournal(t *testing.T, mode check.Mode) (Journal, Entry) {
 	t.Helper()
 	j, first, err := (Journal{Entries: []Entry{}}).Begin(testRequest(1))
 	if err != nil || !first {
@@ -24,7 +25,7 @@ func preparedJournal(t *testing.T, mode Mode) (Journal, Entry) {
 	return j, e
 }
 func TestOriginalDispatchPhasesAreMonotonicAndUnknownCannotReplay(t *testing.T) {
-	for _, mode := range []Mode{Bootstrap, Status} {
+	for _, mode := range []check.Mode{check.Bootstrap, check.Status} {
 		t.Run(string(mode), func(t *testing.T) {
 			j, e := preparedJournal(t, mode)
 			e.Phase = DispatchIntent
@@ -67,7 +68,7 @@ func TestOriginalDispatchPhasesAreMonotonicAndUnknownCannotReplay(t *testing.T) 
 	}
 }
 func TestCorrelatedReceiptCanConfirmLostSendAckButCannotChangeScope(t *testing.T) {
-	j, e := preparedJournal(t, Status)
+	j, e := preparedJournal(t, check.Status)
 	e.Phase = DispatchIntent
 	j, _ = j.Advance(e.Request.OperationID, e)
 	confirmed := e
@@ -112,7 +113,7 @@ func TestRepeatedChecksKeepEveryAttemptAndNeverRefuse(t *testing.T) {
 			// Even attempts reach dispatch intent; the next click settles
 			// them as unknown. Odd ones stay claimed and settle as refused.
 			e, _ := j.Find(testRequest(n).OperationID)
-			s := testScope(Status)
+			s := testScope(check.Status)
 			e.Scope, e.Phase = &s, Prepared
 			if j, err = j.Advance(e.Request.OperationID, e); err != nil {
 				t.Fatal(err)
@@ -141,7 +142,7 @@ func TestRepeatedChecksKeepEveryAttemptAndNeverRefuse(t *testing.T) {
 	}
 }
 func TestImportKeepsPredecessorAttemptsAndRefusesADifferentAttempt(t *testing.T) {
-	ours, e := preparedJournal(t, Status)
+	ours, e := preparedJournal(t, check.Status)
 	e.Phase = DispatchIntent
 	ours, err := ours.Advance(e.Request.OperationID, e)
 	if err != nil {
@@ -179,9 +180,9 @@ func TestImportKeepsPredecessorAttemptsAndRefusesADifferentAttempt(t *testing.T)
 // document digest are omitted.
 func TestCheckJournalGoldenBytes(t *testing.T) {
 	request := Request{OperationID: "operation", Fingerprint: "fingerprint", ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"}
-	scope := Scope{Mode: Bootstrap, ScopeDigest: "scope", BuildID: "build", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "18446744073709551615", ComputerGeneration: "2", TunnelID: "tunnel", AppName: "a<b>&c\u2028ж", WorkspaceID: "work", ChallengeDigest: "challenge-digest", Challenge: "<&>", AttachmentDigest: "", CheckID: "", Model: "temporary-instant", PromptDigest: "prompt", DocumentDigest: "document"}
+	scope := check.Scope{Mode: check.Bootstrap, ScopeDigest: "scope", BuildID: "build", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "18446744073709551615", ComputerGeneration: "2", TunnelID: "tunnel", AppName: "a<b>&c\u2028ж", WorkspaceID: "work", ChallengeDigest: "challenge-digest", Challenge: "<&>", AttachmentDigest: "", CheckID: "", Model: "temporary-instant", PromptDigest: "prompt", DocumentDigest: "document"}
 	older := scope
-	older.Mode, older.Challenge, older.DocumentDigest, older.CheckID, older.AttachmentDigest = Status, "", "", "check", "attachment"
+	older.Mode, older.Challenge, older.DocumentDigest, older.CheckID, older.AttachmentDigest = check.Status, "", "", "check", "attachment"
 	for _, tc := range []struct {
 		name  string
 		value Journal

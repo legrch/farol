@@ -16,6 +16,7 @@ import (
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -28,12 +29,12 @@ const private = "fixture-private-command"
 
 type slotStub struct{}
 
-func (slotStub) Host() domain.Host               { return domain.Host{} }
-func (slotStub) Publication() domain.Publication { return domain.Publication{} }
-func (slotStub) Execution() domain.Execution {
-	return domain.Execution{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "participant", TurnID: "turn", Generation: "2"}
+func (slotStub) Host() domain.Host                      { return domain.Host{} }
+func (slotStub) Publication() connectorwire.Publication { return connectorwire.Publication{} }
+func (slotStub) Execution() connectorwire.Execution {
+	return connectorwire.Execution{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "participant", TurnID: "turn", Generation: "2"}
 }
-func (slotStub) Binding() domain.Binding                         { return domain.Binding{} }
+func (slotStub) Binding() connectorwire.Binding                  { return connectorwire.Binding{} }
 func (slotStub) Sealed() authority.Approval                      { return authority.Approval{} }
 func (slotStub) Routed() bool                                    { return false }
 func (slotStub) Ready() bool                                     { return false }
@@ -59,7 +60,7 @@ func route(t *testing.T) *routed {
 	New(func() *service.Connector {
 		r.built++
 		return service.NewConnector(service.ConnectorDependencies{Valid: envelope.ValidID})
-	}, slotStub{}, func(context.Context, domain.Execution) error {
+	}, slotStub{}, func(context.Context, connectorwire.Execution) error {
 		r.checked++
 		return r.fails
 	}, func(context.Context, capability.Execution, process.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {

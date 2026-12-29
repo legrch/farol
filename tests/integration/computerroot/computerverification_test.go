@@ -16,6 +16,7 @@ import (
 	checksvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/check"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	check "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	connectorcheck "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/check"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -384,17 +385,17 @@ func (f *checkNativeFixture) proofDigest() string {
 // scope is a valid check scope of mode for the current slot. A Status scope
 // names checkID and the current proof; a Bootstrap scope carries the visible
 // challenge and no check ID.
-func (f *checkNativeFixture) scope(mode check.Mode, checkID string) check.Scope {
+func (f *checkNativeFixture) scope(mode connectorcheck.Mode, checkID string) connectorcheck.Scope {
 	f.t.Helper()
 	hash := func(value string) string {
 		sum := sha256.Sum256([]byte(value))
 		return hex.EncodeToString(sum[:])
 	}
 	b := connectorEndpointOf(f.t, f.s).opened(f.t).Endpoint.Binding
-	scope := check.Scope{Mode: mode, ScopeDigest: hash("scope"), BuildID: b.BuildID, BackendGeneration: b.BackendGeneration, RuntimeID: b.RuntimeID,
+	scope := connectorcheck.Scope{Mode: mode, ScopeDigest: hash("scope"), BuildID: b.BuildID, BackendGeneration: b.BackendGeneration, RuntimeID: b.RuntimeID,
 		ConnectorGeneration: b.ConnectorGeneration, ComputerGeneration: "3", TunnelID: "tunnel", AppName: "app", WorkspaceID: "work",
 		ChallengeDigest: hash("visible-challenge"), Model: "temporary-instant", PromptDigest: hash("prompt"), DocumentDigest: hash("document")}
-	if mode == check.Status {
+	if mode == connectorcheck.Status {
 		scope.CheckID, scope.AttachmentDigest = checkID, f.proofDigest()
 		if scope.AttachmentDigest == "" {
 			scope.AttachmentDigest = hash("no proof")
@@ -402,7 +403,7 @@ func (f *checkNativeFixture) scope(mode check.Mode, checkID string) check.Scope 
 	} else {
 		scope.Challenge = "visible-challenge"
 	}
-	if !check.ValidScope(scope) {
+	if !connectorcheck.ValidScope(scope) {
 		f.t.Fatalf("fixture scope is not valid: %+v", scope)
 	}
 	return scope
@@ -434,11 +435,11 @@ func (f *checkNativeFixture) observed() checkObserved {
 	var out checkObserved
 	for _, parent := range []string{checkParent, checkOtherParent} {
 		for _, id := range []string{checkID, checkOtherID} {
-			if _, err := f.s.ConfirmOriginalConnectionCheck(context.Background(), parent, f.scope(check.Status, id)); err == nil {
+			if _, err := f.s.ConfirmOriginalConnectionCheck(context.Background(), parent, f.scope(connectorcheck.Status, id)); err == nil {
 				out.status, out.statusID = parent, id
 			}
 		}
-		if _, err := f.s.ConfirmOriginalConnectionCheck(context.Background(), parent, f.scope(check.Bootstrap, "")); err == nil {
+		if _, err := f.s.ConfirmOriginalConnectionCheck(context.Background(), parent, f.scope(connectorcheck.Bootstrap, "")); err == nil {
 			out.bootstrap = parent
 		}
 	}
@@ -535,7 +536,7 @@ func (f *checkNativeFixture) close() {
 // slot's own socket with its exact ID.
 func (f *checkNativeFixture) armed(parent, id string) {
 	f.t.Helper()
-	scope := f.scope(check.Status, id)
+	scope := f.scope(connectorcheck.Status, id)
 	if err := f.s.ArmOriginalStatusCheck(context.Background(), parent, id, scope); err != nil {
 		f.t.Fatal(err)
 	}
@@ -551,7 +552,7 @@ func (f *checkNativeFixture) armed(parent, id string) {
 
 // checkCorrelation is the confirmation digest, written out field by field so
 // a change of its names, order or inputs fails.
-func checkCorrelation(parent string, scope check.Scope, proof string) string {
+func checkCorrelation(parent string, scope connectorcheck.Scope, proof string) string {
 	raw := fmt.Sprintf(`{"parentOperationId":%q,"scopeDigest":%q,"checkId":%q,"goProofDigest":%q,"runtimeId":%q}`, parent, scope.ScopeDigest, scope.CheckID, proof, scope.RuntimeID)
 	sum := sha256.Sum256([]byte(raw))
 	return hex.EncodeToString(sum[:])
@@ -688,11 +689,11 @@ func TestVerificationObservationAcknowledgesOnlyTheArmedCheck(t *testing.T) {
 		t.Run(row.name, func(t *testing.T) {
 			f := newCheckNativeFixture(t, row.expected != "")
 			if row.expected == "" {
-				if err := f.s.ArmOriginalStatusCheck(context.Background(), checkParent, "", f.scope(check.Bootstrap, "")); err != nil {
+				if err := f.s.ArmOriginalStatusCheck(context.Background(), checkParent, "", f.scope(connectorcheck.Bootstrap, "")); err != nil {
 					t.Fatal(err)
 				}
 				f.verify()
-			} else if err := f.s.ArmOriginalStatusCheck(context.Background(), checkParent, row.expected, f.scope(check.Status, row.expected)); err != nil {
+			} else if err := f.s.ArmOriginalStatusCheck(context.Background(), checkParent, row.expected, f.scope(connectorcheck.Status, row.expected)); err != nil {
 				t.Fatal(err)
 			}
 			if row.ack != "" {
@@ -703,7 +704,7 @@ func TestVerificationObservationAcknowledgesOnlyTheArmedCheck(t *testing.T) {
 				}
 			}
 			if row.send {
-				if err := f.s.RecordOriginalStatusSend(context.Background(), checkParent, f.scope(check.Status, row.expected)); err != nil {
+				if err := f.s.RecordOriginalStatusSend(context.Background(), checkParent, f.scope(connectorcheck.Status, row.expected)); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -853,7 +854,7 @@ func TestVerificationRefusesAnotherOrUnsettledSlotBeforeAnyEffect(t *testing.T) 
 		f.close()
 		f.opened = connectorOpen(t, f.s, "reopen", f.input)
 		f.verify()
-		if err := f.s.ArmOriginalStatusCheck(context.Background(), checkParent, checkID, f.scope(check.Status, checkID)); err != nil {
+		if err := f.s.ArmOriginalStatusCheck(context.Background(), checkParent, checkID, f.scope(connectorcheck.Status, checkID)); err != nil {
 			t.Fatal(err)
 		}
 		id := checkID

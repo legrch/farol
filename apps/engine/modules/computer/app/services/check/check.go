@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	check "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	connectorcheck "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/check"
 )
 
 // Existing Access Store owns durable attempts. This pure app service selects the
@@ -16,7 +17,7 @@ import (
 // filesystem implementation and cannot Send while an owner lock is held.
 type Store interface {
 	ClaimConnectionCheck(context.Context, check.Request) (check.Entry, bool, error)
-	PrepareConnectionCheck(context.Context, string, check.Scope) (check.Entry, string, error)
+	PrepareConnectionCheck(context.Context, string, connectorcheck.Scope) (check.Entry, string, error)
 	AdvanceConnectionCheck(context.Context, string, check.Phase, *check.Receipt) (check.Entry, bool, error)
 	CheckStatus(context.Context, string) (check.Entry, bool, error)
 }
@@ -189,7 +190,7 @@ func (o *Owner) Prepare(ctx context.Context, id string, selected client.Connecti
 	}
 	selected.WorkspaceID = folderOf(held)
 	switch selected.Mode {
-	case check.Status:
+	case connectorcheck.Status:
 		if !current.ProofCurrent || current.ProofDigest == "" ||
 			(selected.AttachmentDigest != "" && selected.AttachmentDigest != current.ProofDigest) ||
 			selected.Challenge != "" ||
@@ -199,7 +200,7 @@ func (o *Owner) Prepare(ctx context.Context, id string, selected client.Connecti
 		// Never take the current Go proof digest from Settings or renderer.
 		// The exact original native verifier is the source of this field.
 		selected.AttachmentDigest = current.ProofDigest
-	case check.Bootstrap:
+	case connectorcheck.Bootstrap:
 		if current.ProofCurrent || selected.AttachmentDigest != "" ||
 			selected.Challenge == "" {
 			return check.Entry{}, "", check.ErrRefused
@@ -215,7 +216,7 @@ func (o *Owner) Prepare(ctx context.Context, id string, selected client.Connecti
 	if err != nil {
 		return check.Entry{}, "", check.ErrRefused
 	}
-	prepared, prompt, err := o.store.PrepareConnectionCheck(ctx, id, check.Scope{
+	prepared, prompt, err := o.store.PrepareConnectionCheck(ctx, id, connectorcheck.Scope{
 		Mode:        selected.Mode,
 		ScopeDigest: digest,
 		BuildID:     current.BuildID, BackendGeneration: current.BackendGeneration,

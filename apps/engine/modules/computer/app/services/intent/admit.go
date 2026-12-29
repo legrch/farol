@@ -8,7 +8,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 )
 
@@ -16,7 +16,7 @@ import (
 // the whole request.
 type AdmitCommand struct {
 	OperationID               string
-	Publication               connector.Publication
+	Publication               wire.Publication
 	SessionID, TaskID, TurnID string
 	WorkspaceIDs              []string
 	Digest                    string

@@ -5,7 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 // Source is the Settings authority of one root's current publication, as the
@@ -17,7 +17,7 @@ type Source struct {
 
 // Approval takes the Settings lease of the requested publication. It needs a
 // native workspace: without one it refuses before it judges the publication.
-func (s Source) Approval(ctx context.Context, requested connector.Publication) (capability.CurrentOwnerApproval, error) {
+func (s Source) Approval(ctx context.Context, requested wire.Publication) (capability.CurrentOwnerApproval, error) {
 	if s.Native == nil {
 		return nil, s.Root.unavailable()
 	}

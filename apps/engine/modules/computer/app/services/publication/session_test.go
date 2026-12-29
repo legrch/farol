@@ -13,7 +13,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	systemclock "github.com/legrch/farol/pkg/clock"
 )
 
@@ -69,14 +69,14 @@ type slotParts struct{ publication.Renewals }
 
 func slotSession(root *publication.Service) publication.Session[*slotParts] {
 	return publication.Session[*slotParts]{Publications: root, Slot: func(p *slotParts) *publication.Renewals { return &p.Renewals },
-		Authority: func(context.Context, domain.Publication) (capability.CurrentOwnerApproval, error) {
+		Authority: func(context.Context, wire.Publication) (capability.CurrentOwnerApproval, error) {
 			return nil, errors.New("foreign publication")
 		}}
 }
 
 func TestAPublicationWithoutAuthorityIsRefused(t *testing.T) {
 	s := slotSession(nil)
-	if s.SettingsCurrent(context.Background(), domain.Publication{}) == nil || s.WithApproval(context.Background(), domain.Publication{}, nil) == nil {
+	if s.SettingsCurrent(context.Background(), wire.Publication{}) == nil || s.WithApproval(context.Background(), wire.Publication{}, nil) == nil {
 		t.Fatal("a publication without authority was accepted")
 	}
 }

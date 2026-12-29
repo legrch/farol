@@ -7,7 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 // RootID is a composing root as itself. It holds the root's pointer, so it
@@ -32,7 +32,7 @@ type Root struct {
 	// Renew refreshes the current approval; Authority resolves the settings
 	// authority of a publication.
 	Renew     func(context.Context) error
-	Authority func(context.Context, connector.Publication) (capability.CurrentOwnerApproval, error)
+	Authority func(context.Context, wire.Publication) (capability.CurrentOwnerApproval, error)
 	// Clock is the root's; Fallback serves a root without one.
 	Clock    func() port.Clock
 	Fallback port.Clock

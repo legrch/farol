@@ -14,7 +14,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 )
 
@@ -69,7 +69,7 @@ func (c *Contract) Admit(ctx context.Context, request AdmitRequest) (*AdmitRespo
 	if c == nil || c.owner == nil {
 		return nil, errAbsent
 	}
-	out, err := c.owner.Admit(ctx, app.AdmitCommand{OperationID: request.OperationID, Publication: connector.Publication(request.Publication),
+	out, err := c.owner.Admit(ctx, app.AdmitCommand{OperationID: request.OperationID, Publication: wire.Publication(request.Publication),
 		SessionID: request.SessionID, TaskID: request.TaskID, TurnID: request.TurnID, WorkspaceIDs: []string{request.WorkspaceID}, Digest: request.Digest})
 	if err != nil {
 		return nil, classified(err)

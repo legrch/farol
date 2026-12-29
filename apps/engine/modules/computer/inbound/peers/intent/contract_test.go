@@ -8,7 +8,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 )
 
@@ -91,7 +91,7 @@ func every(c *Contract) map[string]func() error {
 func TestEveryCallReachesTheOwnerWhole(t *testing.T) {
 	owner := &recorded{}
 	want := map[string]any{
-		"admit":    app.AdmitCommand{OperationID: "a", Publication: connector.Publication{Fence: "7"}, SessionID: "s", TaskID: "t", TurnID: "u", WorkspaceIDs: []string{"w"}, Digest: "d"},
+		"admit":    app.AdmitCommand{OperationID: "a", Publication: wire.Publication{Fence: "7"}, SessionID: "s", TaskID: "t", TurnID: "u", WorkspaceIDs: []string{"w"}, Digest: "d"},
 		"approve":  app.ApproveCommand{OperationID: "b", Receipt: held, Approval: app.Approval{ConfirmedPrincipalKey: "key", State: "observed", Source: "page", PrincipalKey: "key", ObservedAtMillis: "1", ExpiresAtMillis: "20"}},
 		"resolve":  app.ResolveCommand{OperationID: "c", Receipt: held, Digest: [32]byte{1}},
 		"promote":  app.PromoteCommand{OperationID: "d", Receipt: held, Promotion: domain.Promotion{Selection: port.Selection, Resolution: port.Resolution, Required: port.Required, Prompt: "prompt"}},

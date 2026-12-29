@@ -3,13 +3,13 @@ package session
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/check"
 )
 
 // ConfirmCheckQuery asks for the Go-side receipt of one original check.
 type ConfirmCheckQuery struct {
 	ParentID string
-	Scope    connector.Scope
+	Scope    check.Scope
 }
 
 // ConfirmCheckResult is the correlation digest of the confirmed check.
@@ -24,7 +24,7 @@ type ConfirmCheckResult struct {
 // the original sealed proof. It changes nothing.
 func (s *Service[A]) ConfirmCheck(ctx context.Context, q ConfirmCheckQuery) (*ConfirmCheckResult, error) {
 	scope := q.Scope
-	if !connector.ValidScope(scope) || scope.DocumentDigest == "" {
+	if !check.ValidScope(scope) || scope.DocumentDigest == "" {
 		return nil, s.unavailable()
 	}
 	if err := s.enter(ctx); err != nil {
@@ -60,16 +60,16 @@ func (s *Service[A]) ConfirmCheck(ctx context.Context, q ConfirmCheckQuery) (*Co
 		return nil, s.unavailable()
 	}
 	switch scope.Mode {
-	case connector.Status:
+	case check.Status:
 		if digest != scope.AttachmentDigest || scope.CheckID == "" ||
 			scope.CheckID != slot.expectedStatusCheckID || scope.CheckID != slot.statusCheckID {
 			return nil, s.unavailable()
 		}
-	case connector.Bootstrap:
+	case check.Bootstrap:
 	default:
 		return nil, s.unavailable()
 	}
-	correlation, err := connector.CheckCorrelation(q.ParentID, scope.ScopeDigest, scope.CheckID, digest, slot.opened.Endpoint.Binding.RuntimeID)
+	correlation, err := check.CheckCorrelation(q.ParentID, scope.ScopeDigest, scope.CheckID, digest, slot.opened.Endpoint.Binding.RuntimeID)
 	if err != nil {
 		return nil, s.unavailable()
 	}

@@ -5,6 +5,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/check"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
@@ -64,7 +66,7 @@ type VerificationLease interface {
 // workspace subtree of WorkspaceID, or the explicitly empty catalogue, for
 // the slot's execution and the caller's call ID.
 type VerificationInspection struct {
-	Execution   connector.Execution
+	Execution   wire.Execution
 	WorkspaceID string
 	CallID      string
 	Catalogue   bool
@@ -90,8 +92,8 @@ type ConnectorVerifier[A any] interface {
 // field: a receipt's is disclosed beside it, and a proof's names that proof in
 // a connection check's scope and receipt.
 type ConnectorDigester interface {
-	ReceiptDigest(connector.VerificationReceipt) (string, error)
-	CatalogueReceiptDigest(connector.CatalogueReceipt) (string, error)
+	ReceiptDigest(wire.VerificationReceipt) (string, error)
+	CatalogueReceiptDigest(wire.CatalogueReceipt) (string, error)
 	ProofDigest(connector.ConnectorVerification) (string, error)
 }
 
@@ -106,10 +108,10 @@ type CloseDigester interface {
 // the check that owner has recorded.
 type ConnectionCheckNative interface {
 	CurrentConnectionCheck(context.Context) (client.ConnectionCheckBinding, error)
-	ArmOriginalStatusCheck(context.Context, string, string, connector.Scope) error
-	RecordOriginalStatusSend(context.Context, string, connector.Scope) error
-	ConfirmOriginalConnectionCheck(context.Context, string, connector.Scope) (string, error)
-	RetireOriginalConnectionCheck(context.Context, string, connector.Scope) error
+	ArmOriginalStatusCheck(context.Context, string, string, check.Scope) error
+	RecordOriginalStatusSend(context.Context, string, check.Scope) error
+	ConfirmOriginalConnectionCheck(context.Context, string, check.Scope) (string, error)
+	RetireOriginalConnectionCheck(context.Context, string, check.Scope) error
 }
 
 // CheckSlot is the connector's slot as a check or a verification claims it for

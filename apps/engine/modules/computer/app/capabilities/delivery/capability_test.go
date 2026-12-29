@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"testing"
 
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 // The same pure storage and outcome fixtures as the tests of the owner of the attempts; no
@@ -71,7 +71,7 @@ func (f *deliveryUnderTest) ack(id string, p Pending) error {
 	return err
 }
 func applyCommand(id string) ApplyCommand {
-	return ApplyCommand{OperationID: fixtureID(id), Publication: connector.Publication{Fence: "2", StoreRevision: "3", SettingsRevision: "4", Generation: "7", ApprovalDigest: "digest", PublishOperationID: "publish"},
+	return ApplyCommand{OperationID: fixtureID(id), Publication: wire.Publication{Fence: "2", StoreRevision: "3", SettingsRevision: "4", Generation: "7", ApprovalDigest: "digest", PublishOperationID: "publish"},
 		WorkspaceID: request().WorkspaceID, Operation: request().Operation}
 }
 func retained(s Identity) Pending {

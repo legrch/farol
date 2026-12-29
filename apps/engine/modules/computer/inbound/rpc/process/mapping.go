@@ -6,19 +6,19 @@ import (
 	"strconv"
 
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	processct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"google.golang.org/protobuf/encoding/protojson"
 )
 
-func execution(in *computerv1.ConnectorExecution) domain.Execution {
-	return domain.Execution{OwnerID: in.GetOwnerId(), SessionID: in.GetSessionId(), TaskID: in.GetTaskId(), TaskEpoch: in.GetTaskEpoch(),
+func execution(in *computerv1.ConnectorExecution) connectorwire.Execution {
+	return connectorwire.Execution{OwnerID: in.GetOwnerId(), SessionID: in.GetSessionId(), TaskID: in.GetTaskId(), TaskEpoch: in.GetTaskEpoch(),
 		ParticipantID: in.GetParticipantId(), TurnID: in.GetTurnId(), Generation: in.GetGeneration()}
 }
 
-func executionMessage(held domain.Execution) *computerv1.ConnectorExecution {
+func executionMessage(held connectorwire.Execution) *computerv1.ConnectorExecution {
 	return &computerv1.ConnectorExecution{OwnerId: held.OwnerID, SessionId: held.SessionID, TaskId: held.TaskID, TaskEpoch: held.TaskEpoch,
 		ParticipantId: held.ParticipantID, TurnId: held.TurnID, Generation: held.Generation}
 }
@@ -33,7 +33,7 @@ func mustOffset(value string) uint64 { n, _ := offset(value); return n }
 // ProcessResult is one read's answer under the slot's current execution. A
 // window that does not match the request, or a value outside the wire's bounds, is
 // an unknown outcome. Whether the facts allow the state is the service's answer.
-func ProcessResult(current domain.Execution, in *computerv1.ConnectorProcessRead, out *processct.ReadResponse) (*computerv1.ConnectorProcessResult, error) {
+func ProcessResult(current connectorwire.Execution, in *computerv1.ConnectorProcessRead, out *processct.ReadResponse) (*computerv1.ConnectorProcessResult, error) {
 	invalid := func() (*computerv1.ConnectorProcessResult, error) { return nil, unknown() }
 	if out == nil || out.Handle != in.GetHandle() || out.StdoutOffset != mustOffset(in.GetStdoutOffset()) || out.StderrOffset != mustOffset(in.GetStderrOffset()) ||
 		out.StdoutBytes > service.MaximumOutput || out.StderrBytes > service.MaximumOutput || out.StdoutBytes+out.StderrBytes > service.MaximumOutput || out.ExitSignal < 0 || out.ExitSignal > 128 {

@@ -33,33 +33,8 @@ type Request struct {
 	ComputerID  string `json:"computerId"`
 }
 
-type (
-	Scope = check.Scope
-	Mode  = check.Mode
-)
-
-const (
-	Bootstrap = check.Bootstrap
-	Status    = check.Status
-)
-
 func ValidRequest(r Request) bool {
 	return check.ValidOperationID(r.OperationID) && digest.Valid(r.Fingerprint) &&
 		check.ValidIdentity(r.ProfileID) && check.ValidIdentity(r.OwnerID) &&
 		check.ValidIdentity(r.ComputerID)
-}
-
-func ValidScope(scope Scope) bool { return check.ValidScope(scope) }
-
-// Prompt selects the one tool for the recorded check.
-func Prompt(scope Scope) string { return check.Prompt(scope) }
-
-// CheckCorrelation binds a receipt to the original check and runtime.
-func CheckCorrelation(parentID, scopeDigest, checkID, proofDigest, runtimeID string) (string, error) {
-	return check.CheckCorrelation(parentID, scopeDigest, checkID, proofDigest, runtimeID)
-}
-
-// ObserveStatus acknowledges an armed status check or echoes its confirmed ID.
-func ObserveStatus(expected, acknowledged string, sendRecorded, socket bool, query *string) (acknowledge bool, echo *string) {
-	return check.ObserveStatus(expected, acknowledged, sendRecorded, socket, query)
 }

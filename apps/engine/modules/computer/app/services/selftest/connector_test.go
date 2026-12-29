@@ -10,33 +10,34 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 // slotFake is one connector slot with settable presence facts.
 type slotFake struct {
 	present, guarded, attached bool
-	publication                connector.Publication
-	execution                  connector.Execution
+	publication                wire.Publication
+	execution                  wire.Execution
 }
 
-func (s *slotFake) Present() bool                      { return s.present }
-func (s *slotFake) Guarded() bool                      { return s.guarded }
-func (s *slotFake) Attached() bool                     { return s.attached }
-func (s *slotFake) Publication() connector.Publication { return s.publication }
-func (s *slotFake) Execution() connector.Execution     { return s.execution }
-func (s *slotFake) Binding() connector.Binding         { return connector.Binding{} }
-func (s *slotFake) Host() connector.Host               { return connector.Host{} }
-func (s *slotFake) Sealed() authority.Approval         { return authority.Approval{} }
-func (s *slotFake) Routed() bool                       { return s.attached }
-func (s *slotFake) Ready() bool                        { return s.present }
+func (s *slotFake) Present() bool                 { return s.present }
+func (s *slotFake) Guarded() bool                 { return s.guarded }
+func (s *slotFake) Attached() bool                { return s.attached }
+func (s *slotFake) Publication() wire.Publication { return s.publication }
+func (s *slotFake) Execution() wire.Execution     { return s.execution }
+func (s *slotFake) Binding() wire.Binding         { return wire.Binding{} }
+func (s *slotFake) Host() connector.Host          { return connector.Host{} }
+func (s *slotFake) Sealed() authority.Approval    { return authority.Approval{} }
+func (s *slotFake) Routed() bool                  { return s.attached }
+func (s *slotFake) Ready() bool                   { return s.present }
 func (s *slotFake) Admit(context.Context, authority.Capability) (capability.Execution, error) {
 	return nil, nil
 }
 func (s *slotFake) Current(context.Context, func(bool) error) error { return nil }
 
 func guardedSlot() *slotFake {
-	return &slotFake{present: true, guarded: true, attached: true, publication: connector.Publication{Generation: "3"}, execution: connector.Execution{TaskEpoch: "7"}}
+	return &slotFake{present: true, guarded: true, attached: true, publication: wire.Publication{Generation: "3"}, execution: wire.Execution{TaskEpoch: "7"}}
 }
 
 func invalidFailure(err error) bool     { return err == errInvalid }
@@ -85,7 +86,7 @@ func TestReservedJudgesTheSlotBeforeTheOwner(t *testing.T) {
 	for name, slot := range map[string]*slotFake{
 		"absent":    {publication: publication, guarded: true},
 		"unguarded": {publication: publication, present: true},
-		"replaced":  {publication: connector.Publication{Generation: "4"}, present: true, guarded: true},
+		"replaced":  {publication: wire.Publication{Generation: "4"}, present: true, guarded: true},
 	} {
 		if out, err := (Connector{Boundary: boundary(), Slot: slot}).Reserved("work", "op", publication); out != nil || !invalidFailure(err) {
 			t.Fatal(name, out, err)
@@ -99,16 +100,16 @@ func TestReservedJudgesTheSlotBeforeTheOwner(t *testing.T) {
 func TestOpeningIsReadyOnlyOnTheExactJoinedSlot(t *testing.T) {
 	slot := guardedSlot()
 	publication := slot.publication
-	var confirmed []connector.Execution
-	var authorized []connector.Publication
+	var confirmed []wire.Execution
+	var authorized []wire.Publication
 	joined := true
 	c := Connector{Boundary: boundary(), Slot: slot, Joined: func() bool { return joined },
 		Identity: func() Owner { return Owner{OwnerID: "owner"} },
-		Confirm: func(_ context.Context, e connector.Execution) error {
+		Confirm: func(_ context.Context, e wire.Execution) error {
 			confirmed = append(confirmed, e)
 			return nil
 		},
-		Authority: func(_ context.Context, p connector.Publication) error {
+		Authority: func(_ context.Context, p wire.Publication) error {
 			authorized = append(authorized, p)
 			return nil
 		}}
@@ -129,7 +130,7 @@ func TestOpeningIsReadyOnlyOnTheExactJoinedSlot(t *testing.T) {
 		"not joined": func() { joined = false },
 		"unguarded":  func() { joined, slot.guarded = true, false },
 		"absent":     func() { slot.guarded, slot.present = true, false },
-		"replaced":   func() { slot.present, slot.publication = true, connector.Publication{Generation: "4"} },
+		"replaced":   func() { slot.present, slot.publication = true, wire.Publication{Generation: "4"} },
 	} {
 		slot.present, slot.guarded, slot.publication, joined = true, true, publication, true
 		change()
@@ -141,7 +142,7 @@ func TestOpeningIsReadyOnlyOnTheExactJoinedSlot(t *testing.T) {
 
 // A composition that forgot the boundary refuses, never panics.
 func TestConnectorWithoutItsBoundaryRefuses(t *testing.T) {
-	if out, err := (Connector{}).Open(context.Background(), "work", "op", connector.Publication{}); out != nil || err != ErrUnavailable {
+	if out, err := (Connector{}).Open(context.Background(), "work", "op", wire.Publication{}); out != nil || err != ErrUnavailable {
 		t.Fatal("open", out, err)
 	}
 	if out, err := (Connector{}).Markers(context.Background(), "work"); out != nil || err != ErrUnavailable {

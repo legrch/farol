@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 )
@@ -18,7 +18,7 @@ type enginesDouble struct {
 	err   error
 }
 
-func (e *enginesDouble) Authorize(_ context.Context, operation string, publication connector.Publication) (capability.SelfTestEngines, error) {
+func (e *enginesDouble) Authorize(_ context.Context, operation string, publication wire.Publication) (capability.SelfTestEngines, error) {
 	e.asked = append(e.asked, "authorize "+operation+" "+publication.Generation)
 	return nil, e.err
 }
@@ -34,7 +34,7 @@ func rootless() []Connector {
 
 func TestConnectorWithoutARootRefusesScratch(t *testing.T) {
 	for _, c := range rootless() {
-		if out, err := c.CreateScratch(context.Background(), nil, "op", "work", connector.Publication{}); out != nil || !invalidFailure(err) {
+		if out, err := c.CreateScratch(context.Background(), nil, "op", "work", wire.Publication{}); out != nil || !invalidFailure(err) {
 			t.Fatal("create", out, err)
 		}
 		if out, err := c.ObserveScratch(context.Background(), "op", "work", 3); out != nil || !invalidFailure(err) {
@@ -45,7 +45,7 @@ func TestConnectorWithoutARootRefusesScratch(t *testing.T) {
 
 func TestCleanupWithoutARootIsUnavailable(t *testing.T) {
 	for _, c := range rootless() {
-		if out, err := c.CleanupScratch(context.Background(), nil, connector.Publication{}); out != nil || !unavailableFailure(err) {
+		if out, err := c.CleanupScratch(context.Background(), nil, wire.Publication{}); out != nil || !unavailableFailure(err) {
 			t.Fatal(out, err)
 		}
 	}
@@ -60,7 +60,7 @@ func TestScratchEffectsAskTheOwnerOfTheMutations(t *testing.T) {
 	c := Connector{Boundary: boundary(), Scratch: func() Scratch {
 		return Scratch{Service: h.v, Engines: engines, Native: &stagedNativeDouble{}}
 	}}
-	if out, err := c.CreateScratch(context.Background(), nil, original, "work", connector.Publication{Generation: "3"}); out != nil || err != cause {
+	if out, err := c.CreateScratch(context.Background(), nil, original, "work", wire.Publication{Generation: "3"}); out != nil || err != cause {
 		t.Fatal("create", out, err)
 	}
 	if out, err := c.ObserveScratch(context.Background(), other, "work", 3); out != nil || err != cause {

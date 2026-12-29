@@ -8,11 +8,11 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 func verifyQuery(r CatalogueQuery, workspaceID string) capability.VerificationInspection {
-	return capability.VerificationInspection{Execution: connector.Execution{OwnerID: r.OwnerID, SessionID: r.SessionID, TaskID: r.TaskID,
+	return capability.VerificationInspection{Execution: wire.Execution{OwnerID: r.OwnerID, SessionID: r.SessionID, TaskID: r.TaskID,
 		TaskEpoch: strconv.FormatUint(r.TaskEpoch, 10), ParticipantID: r.ParticipantID, TurnID: r.TurnID, Generation: strconv.FormatUint(r.Generation, 10)}, WorkspaceID: workspaceID, CallID: r.CallID,
 		Catalogue: workspaceID == ""}
 }
@@ -50,11 +50,11 @@ func TestVerifyKeepsTheInspectionFailure(t *testing.T) {
 	}
 	expectFailure(t, err, "WORKSPACE_RACE_DETECTED", "native-workspace")
 	n.lists = nil
-	for name, crossed := range map[string]func(*connector.Execution){
-		"malformed epoch":        func(e *connector.Execution) { e.TaskEpoch = "x" },
-		"malformed generation":   func(e *connector.Execution) { e.Generation = "x" },
-		"overflowing generation": func(e *connector.Execution) { e.Generation = "18446744073709551616" },
-		"another turn":           func(e *connector.Execution) { e.TurnID = "other" },
+	for name, crossed := range map[string]func(*wire.Execution){
+		"malformed epoch":        func(e *wire.Execution) { e.TaskEpoch = "x" },
+		"malformed generation":   func(e *wire.Execution) { e.Generation = "x" },
+		"overflowing generation": func(e *wire.Execution) { e.Generation = "18446744073709551616" },
+		"another turn":           func(e *wire.Execution) { e.TurnID = "other" },
 	} {
 		for _, workspaceID := range []string{"work", ""} {
 			query := verifyQuery(r, workspaceID)

@@ -9,6 +9,7 @@ import (
 	"os"
 
 	check "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	connectorcheck "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/check"
 )
 
 // The existing Store's lifetime mutex/flock is the only owner of original
@@ -212,7 +213,7 @@ func checkUUID() (string, error) {
 	}
 	return string(out), nil
 }
-func (s *Store) PrepareConnectionCheck(ctx context.Context, id string, scope check.Scope) (check.Entry, string, error) {
+func (s *Store) PrepareConnectionCheck(ctx context.Context, id string, scope connectorcheck.Scope) (check.Entry, string, error) {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	if err := s.checkStorage(ctx); err != nil {
@@ -222,7 +223,7 @@ func (s *Store) PrepareConnectionCheck(ctx context.Context, id string, scope che
 	if !ok || s.activeCheckID != id || old.Phase != check.Claimed {
 		return check.Entry{}, "", check.ErrRefused
 	}
-	if scope.Mode == check.Status {
+	if scope.Mode == connectorcheck.Status {
 		if scope.CheckID != "" || scope.Challenge != "" {
 			return check.Entry{}, "", check.ErrRefused
 		}
@@ -235,13 +236,13 @@ func (s *Store) PrepareConnectionCheck(ctx context.Context, id string, scope che
 		return check.Entry{}, "", check.ErrRefused
 	}
 	scope.PromptDigest = "" // ALWAYS derived by Go, never accepted from a caller
-	prompt := check.Prompt(scope)
+	prompt := connectorcheck.Prompt(scope)
 	if prompt == "" {
 		return check.Entry{}, "", check.ErrRefused
 	}
 	sum := sha256.Sum256([]byte(prompt))
 	scope.PromptDigest = hex.EncodeToString(sum[:])
-	if !check.ValidScope(scope) || scope.DocumentDigest == "" {
+	if !connectorcheck.ValidScope(scope) || scope.DocumentDigest == "" {
 		return check.Entry{}, "", check.ErrRefused
 	}
 	next := old
@@ -287,7 +288,7 @@ func (s *Store) AdvanceConnectionCheck(ctx context.Context, id string, phase che
 		}
 		// The exclusive legacy-compatible challenge fuse precedes dispatch WAL.
 		// A partial fuse or lost acknowledgement cannot be replayed or erased.
-		if old.Scope.Mode == check.Bootstrap {
+		if old.Scope.Mode == connectorcheck.Bootstrap {
 			if err = s.disk.publishConnectionCheckFuse(old); err != nil {
 				s.activeCheckID = ""
 				s.poisoned = true

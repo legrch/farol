@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
@@ -50,7 +50,7 @@ func NewEntry(dependencies Dependencies) *Entry { return &Entry{dependencies: de
 type Journal struct {
 	deps    Dependencies
 	member  client.Member
-	binding connector.Binding
+	binding wire.Binding
 	// writer names this process in the log.
 	writer string
 	ctx    context.Context
@@ -70,7 +70,7 @@ type Journal struct {
 }
 
 // Open starts the log of a connection and asks for the names of the workspaces.
-func (e *Entry) Open(ctx context.Context, member client.Member, binding connector.Binding) (client.MemberJournal, error) {
+func (e *Entry) Open(ctx context.Context, member client.Member, binding wire.Binding) (client.MemberJournal, error) {
 	id, err := e.dependencies.IDs.NewID()
 	if err != nil {
 		return nil, err

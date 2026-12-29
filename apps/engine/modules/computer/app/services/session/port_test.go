@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 var _ capability.Slot = SlotPort[parts]{}
@@ -99,8 +100,8 @@ func TestSlotPortReadsItsFactsInOrder(t *testing.T) {
 func TestSlotPortAsksItsRootOfItsOwnSlot(t *testing.T) {
 	refused := errors.New("refused")
 	host := hostOf("runtime")
-	slot := &Slot[parts]{host: host, publication: connector.Publication{Fence: "1"}, attachment: parts{"first"},
-		opened: connector.Opened{Execution: connector.Execution{OwnerID: "owner"}, Endpoint: connector.Endpoint{Binding: connector.Binding{RuntimeID: "runtime"}}}}
+	slot := &Slot[parts]{host: host, publication: wire.Publication{Fence: "1"}, attachment: parts{"first"},
+		opened: connector.Opened{Execution: wire.Execution{OwnerID: "owner"}, Endpoint: connector.Endpoint{Binding: wire.Binding{RuntimeID: "runtime"}}}}
 	var kind authority.Capability = "read"
 	home := &SlotHome[parts]{
 		Sealed: func(p parts) authority.Approval { return authority.Approval{OwnerID: p.name} },

@@ -10,6 +10,7 @@ import (
 
 	checksvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/check"
 	check "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	connectorcheck "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/check"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
@@ -180,7 +181,7 @@ func TestNothingIsPreparedOverAVerificationThatGaveNoProof(t *testing.T) {
 	const challenge = "visible"
 	sum := sha256.Sum256([]byte(challenge))
 	selected := statusSelection()
-	selected.Mode, selected.Challenge, selected.ChallengeDigest = check.Bootstrap, challenge, hex.EncodeToString(sum[:])
+	selected.Mode, selected.Challenge, selected.ChallengeDigest = connectorcheck.Bootstrap, challenge, hex.EncodeToString(sum[:])
 	for unconfirmed, want := range map[bool]check.Phase{true: check.Claimed, false: check.Prepared} {
 		owner, store, native, _, _ := judging(t)
 		taken(t, owner, claiming)

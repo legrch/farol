@@ -6,7 +6,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
@@ -71,7 +71,7 @@ type SelfTestEngines func(ctx context.Context, generation uint64, native store.M
 type SelfTestScratches interface {
 	// Authorize refreshes the current approval and resolves the settings
 	// authority of publication, then answers the engines of operation under it.
-	Authorize(ctx context.Context, operation string, publication connector.Publication) (SelfTestEngines, error)
+	Authorize(ctx context.Context, operation string, publication wire.Publication) (SelfTestEngines, error)
 	// Observe reads the stored record of operation alone, for one no engine of
 	// this runtime created.
 	Observe(ctx context.Context, operation string, generation uint64, workspace, path string) (*selftest.Scratch, error)

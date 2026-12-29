@@ -6,7 +6,7 @@ import (
 	"strconv"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 // DeliveryDependencies are selected by trusted composition. Gate serializes
@@ -35,7 +35,7 @@ type Capability struct {
 	owner                    *owner
 	initialAttempted, frozen bool
 	initialErr               error
-	publications             map[string]connector.Publication
+	publications             map[string]wire.Publication
 	receipts                 map[string]*Receipt
 	receiptIDs               map[string]string
 }
@@ -45,7 +45,7 @@ func New(d DeliveryDependencies) (*Capability, error) {
 	if d.Gate == nil || d.ServiceGate == nil || d.Store == nil || d.Outcomes == nil || d.Clock == nil || d.NewID == nil {
 		return nil, ErrInvalid
 	}
-	return &Capability{dependencies: d, publications: make(map[string]connector.Publication), receipts: make(map[string]*Receipt), receiptIDs: make(map[string]string)}, nil
+	return &Capability{dependencies: d, publications: make(map[string]wire.Publication), receipts: make(map[string]*Receipt), receiptIDs: make(map[string]string)}, nil
 }
 
 // Offer is what Apply and Observe disclose. While the outcome is only prepared

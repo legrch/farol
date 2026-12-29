@@ -27,6 +27,7 @@ import (
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
 	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/policy"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -408,7 +409,7 @@ func (d *desktop) run(ctx context.Context) (string, service.Status) {
 					ConnectorGeneration: asked.ConnectorGeneration, ComputerGeneration: asked.ComputerGeneration,
 					RuntimeGeneration: asked.RuntimeGeneration, ChallengeSHA256: asked.ChallengeSHA256,
 					BuildID: asked.BuildID, WorkspaceID: asked.WorkspaceID},
-				Binding: connector.Binding{BuildID: asked.BuildID, ProfileID: "profile", BackendGeneration: "backend",
+				Binding: wire.Binding{BuildID: asked.BuildID, ProfileID: "profile", BackendGeneration: "backend",
 					RuntimeID: "runtime", ConnectorGeneration: strconv.FormatUint(asked.ConnectorGeneration, 10)},
 			}
 		}

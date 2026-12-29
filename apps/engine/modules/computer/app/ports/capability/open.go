@@ -7,6 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 // ConnectorSettings is the standing Settings consent a connector Open joins.
@@ -17,9 +18,9 @@ import (
 // rechecks the publication and runs inspect under the hold of its current
 // approval, nil when that was withdrawn (see CurrentOwnerApproval).
 type ConnectorSettings interface {
-	SettingsCurrent(context.Context, connector.Publication) error
+	SettingsCurrent(context.Context, wire.Publication) error
 	RefreshApproval(context.Context) error
-	WithApproval(context.Context, connector.Publication, func(*authority.Approval) error) error
+	WithApproval(context.Context, wire.Publication, func(*authority.Approval) error) error
 }
 
 // PublicationGate serializes connector publication IO with the root's other
@@ -55,10 +56,10 @@ type ConnectorParticipant interface {
 // failed start is still returned. AttachRenewal makes the slot's renewal the
 // root's current one, and Renew makes one bounded renewal attempt.
 type ConnectorParts[A, S any] interface {
-	Guard(host connector.Host, publication connector.Publication, fence uint64) (A, ConnectorRevocation)
+	Guard(host connector.Host, publication wire.Publication, fence uint64) (A, ConnectorRevocation)
 	Owner(A, repo.ConnectorLaunch) (ConnectorParticipant, error)
 	Route(A, S, connector.ExecutionCeiling) (*connector.CodexRead, error)
-	Start(context.Context, A, connector.Binding) (client.ConnectorTransport, error)
+	Start(context.Context, A, wire.Binding) (client.ConnectorTransport, error)
 	AttachRenewal(A)
 	Renew(context.Context, A) error
 }

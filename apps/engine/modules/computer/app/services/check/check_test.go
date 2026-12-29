@@ -11,6 +11,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	checksvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/check"
 	check "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	connectorcheck "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/check"
 )
 
 var ctx = context.Background()
@@ -76,10 +77,10 @@ func (d *checkStoreDouble) ClaimConnectionCheck(_ context.Context, request check
 	entry, _ := next.Find(request.OperationID)
 	return entry, first, nil
 }
-func (d *checkStoreDouble) PrepareConnectionCheck(_ context.Context, id string, scope check.Scope) (check.Entry, string, error) {
-	prompt := check.Prompt(scope)
+func (d *checkStoreDouble) PrepareConnectionCheck(_ context.Context, id string, scope connectorcheck.Scope) (check.Entry, string, error) {
+	prompt := connectorcheck.Prompt(scope)
 	scope.PromptDigest = checkDigest
-	if scope.Mode == check.Status {
+	if scope.Mode == connectorcheck.Status {
 		scope.CheckID = checkCall
 	}
 	d.mu.Lock()
@@ -141,20 +142,20 @@ type checkNativeDouble struct {
 func (d *checkNativeDouble) CurrentConnectionCheck(context.Context) (client.ConnectionCheckBinding, error) {
 	return d.binding, d.silent
 }
-func (d *checkNativeDouble) ArmOriginalStatusCheck(context.Context, string, string, check.Scope) error {
+func (d *checkNativeDouble) ArmOriginalStatusCheck(context.Context, string, string, connectorcheck.Scope) error {
 	d.armed++
 	if d.arming != nil {
 		d.arming()
 	}
 	return d.armErr
 }
-func (d *checkNativeDouble) RecordOriginalStatusSend(context.Context, string, check.Scope) error {
+func (d *checkNativeDouble) RecordOriginalStatusSend(context.Context, string, connectorcheck.Scope) error {
 	if d.sending != nil {
 		d.sending()
 	}
 	return d.sendErr
 }
-func (d *checkNativeDouble) ConfirmOriginalConnectionCheck(ctx context.Context, _ string, _ check.Scope) (string, error) {
+func (d *checkNativeDouble) ConfirmOriginalConnectionCheck(ctx context.Context, _ string, _ connectorcheck.Scope) (string, error) {
 	// The answer is fixed before confirming lets the test change the next one.
 	d.asks++
 	digest, err := d.digest, d.confirmErr
@@ -163,7 +164,7 @@ func (d *checkNativeDouble) ConfirmOriginalConnectionCheck(ctx context.Context, 
 	}
 	return digest, err
 }
-func (d *checkNativeDouble) RetireOriginalConnectionCheck(context.Context, string, check.Scope) error {
+func (d *checkNativeDouble) RetireOriginalConnectionCheck(context.Context, string, connectorcheck.Scope) error {
 	d.retired++
 	if d.retiring != nil {
 		d.retiring()
@@ -201,7 +202,7 @@ func armedCheck(t *testing.T) (*checksvc.Owner, *checkStoreDouble, *checkNativeD
 }
 
 func statusSelection() client.ConnectionCheckSelection {
-	return client.ConnectionCheckSelection{Mode: check.Status, AppName: "app", Model: "temporary-instant", TunnelID: "tunnel", WorkspaceID: "work", ChallengeDigest: checkDigest, ComputerGeneration: "1", DocumentDigest: checkDigest}
+	return client.ConnectionCheckSelection{Mode: connectorcheck.Status, AppName: "app", Model: "temporary-instant", TunnelID: "tunnel", WorkspaceID: "work", ChallengeDigest: checkDigest, ComputerGeneration: "1", DocumentDigest: checkDigest}
 }
 
 func TestConnectionCheckPrepareTakesTheProofFromTheNativeOwner(t *testing.T) {

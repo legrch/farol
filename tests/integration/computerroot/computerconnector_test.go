@@ -34,6 +34,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/check"
 	mutationstate "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
@@ -116,19 +117,19 @@ func (s *computerConnector) CurrentConnectionCheck(ctx context.Context) (compute
 	return session.Checks{Sessions: s.Service}.CurrentConnectionCheck(ctx)
 }
 
-func (s *computerConnector) ArmOriginalStatusCheck(ctx context.Context, parentID, checkID string, scope connectordomain.Scope) error {
+func (s *computerConnector) ArmOriginalStatusCheck(ctx context.Context, parentID, checkID string, scope check.Scope) error {
 	return session.Checks{Sessions: s.Service}.ArmOriginalStatusCheck(ctx, parentID, checkID, scope)
 }
 
-func (s *computerConnector) RecordOriginalStatusSend(ctx context.Context, parentID string, scope connectordomain.Scope) error {
+func (s *computerConnector) RecordOriginalStatusSend(ctx context.Context, parentID string, scope check.Scope) error {
 	return session.Checks{Sessions: s.Service}.RecordOriginalStatusSend(ctx, parentID, scope)
 }
 
-func (s *computerConnector) ConfirmOriginalConnectionCheck(ctx context.Context, parentID string, scope connectordomain.Scope) (string, error) {
+func (s *computerConnector) ConfirmOriginalConnectionCheck(ctx context.Context, parentID string, scope check.Scope) (string, error) {
 	return session.Checks{Sessions: s.Service}.ConfirmOriginalConnectionCheck(ctx, parentID, scope)
 }
 
-func (s *computerConnector) RetireOriginalConnectionCheck(ctx context.Context, parentID string, scope connectordomain.Scope) error {
+func (s *computerConnector) RetireOriginalConnectionCheck(ctx context.Context, parentID string, scope check.Scope) error {
 	return session.Checks{Sessions: s.Service}.RetireOriginalConnectionCheck(ctx, parentID, scope)
 }
 
@@ -1153,10 +1154,10 @@ func TestComputerConnectorAdmissionSerializesConnectionCheckEntryPoints(t *testi
 	}
 	b := opened.Endpoint.Binding
 	const parent, checkID = "check-parent", "11111111-1111-4111-8111-111111111111"
-	scope := connectordomain.Scope{Mode: connectordomain.Status, ScopeDigest: hash("scope"), BuildID: b.BuildId, BackendGeneration: b.BackendGeneration, RuntimeID: b.RuntimeId,
+	scope := check.Scope{Mode: check.Status, ScopeDigest: hash("scope"), BuildID: b.BuildId, BackendGeneration: b.BackendGeneration, RuntimeID: b.RuntimeId,
 		ConnectorGeneration: b.ConnectorGeneration, ComputerGeneration: strconv.FormatUint(status.Generation, 10), TunnelID: "tunnel", AppName: "app", WorkspaceID: "work",
 		ChallengeDigest: challenge, AttachmentDigest: hash(string(raw)), CheckID: checkID, Model: "temporary-instant", PromptDigest: hash("prompt"), DocumentDigest: hash("document")}
-	if !connectordomain.ValidScope(scope) {
+	if !check.ValidScope(scope) {
 		t.Fatal("fixture scope is not valid")
 	}
 	// state is what the ports see and whether the check confirms; Confirm

@@ -3,7 +3,7 @@ package session
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 // CurrentStopBindingQuery asks for the active original connector.
@@ -11,7 +11,7 @@ type CurrentStopBindingQuery struct{}
 
 // CurrentStopBindingResult is the binding of the active original connector.
 type CurrentStopBindingResult struct {
-	Binding connector.Binding
+	Binding wire.Binding
 }
 
 // CurrentStopBinding captures the active original connector before C7

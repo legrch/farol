@@ -6,6 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -46,12 +47,12 @@ type FolderVerification struct {
 type FolderPublication interface {
 	// Published is the receipt of the publication in force at the generation. It
 	// renews nothing.
-	Published(ctx context.Context, generation uint64) (connector.Publication, error)
+	Published(ctx context.Context, generation uint64) (wire.Publication, error)
 	// Renew refreshes the owner approval.
 	Renew(context.Context) error
 	// Lease takes the approval of exactly that publication, so it reads nothing
 	// once the publication is withdrawn or replaced.
-	Lease(context.Context, connector.Publication) (CurrentOwnerApproval, error)
+	Lease(context.Context, wire.Publication) (CurrentOwnerApproval, error)
 }
 
 // FolderConnector says whether the connector process is running.

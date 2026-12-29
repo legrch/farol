@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	check "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	connectorcheck "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/check"
 	"golang.org/x/sys/unix"
 )
 
@@ -51,16 +52,16 @@ func checkFixture(t *testing.T) stateFixture {
 func checkRequest(n int) check.Request {
 	return check.Request{OperationID: fmt.Sprintf("00000000-0000-4000-8000-%012d", n), Fingerprint: checkHash("command"), ProfileID: testBinding.ProfileID, OwnerID: testBinding.OwnerID, ComputerID: testBinding.ComputerID}
 }
-func checkScope(mode check.Mode) check.Scope {
-	s := check.Scope{Mode: mode, ScopeDigest: checkHash("scope"), BuildID: checkHash("build"), BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "1", ComputerGeneration: "1", TunnelID: "tunnel", AppName: "Farol Dev", WorkspaceID: "work", ChallengeDigest: checkHash("challenge"), Model: "temporary-instant", DocumentDigest: checkHash("document")}
-	if mode == check.Status {
+func checkScope(mode connectorcheck.Mode) connectorcheck.Scope {
+	s := connectorcheck.Scope{Mode: mode, ScopeDigest: checkHash("scope"), BuildID: checkHash("build"), BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "1", ComputerGeneration: "1", TunnelID: "tunnel", AppName: "Farol Dev", WorkspaceID: "work", ChallengeDigest: checkHash("challenge"), Model: "temporary-instant", DocumentDigest: checkHash("document")}
+	if mode == connectorcheck.Status {
 		s.AttachmentDigest = checkHash("proof")
 	} else {
 		s.Challenge = "challenge"
 	}
 	return s
 }
-func prepareCheck(t *testing.T, f stateFixture, mode check.Mode) check.Entry {
+func prepareCheck(t *testing.T, f stateFixture, mode connectorcheck.Mode) check.Entry {
 	t.Helper()
 	ctx := context.Background()
 	req := checkRequest(1)
@@ -76,12 +77,12 @@ func prepareCheck(t *testing.T, f stateFixture, mode check.Mode) check.Entry {
 	if err != nil || e.Scope == nil {
 		t.Fatal("prepare", err)
 	}
-	if e.Scope.PromptDigest != checkHash(prompt) || prompt != check.Prompt(*e.Scope) {
+	if e.Scope.PromptDigest != checkHash(prompt) || prompt != connectorcheck.Prompt(*e.Scope) {
 		t.Fatal("prompt not original Go document")
 	}
 	// The nonce stays in Go; the prompt asks for an argument-free call that a
 	// cached ChatGPT tool schema can still accept.
-	if mode == check.Status && (e.Scope.CheckID == "" || strings.Contains(prompt, e.Scope.CheckID)) {
+	if mode == connectorcheck.Status && (e.Scope.CheckID == "" || strings.Contains(prompt, e.Scope.CheckID)) {
 		t.Fatal("Go nonce absent or leaked into prompt")
 	}
 	return e
@@ -92,7 +93,7 @@ func fusePath(f stateFixture, challenge string) string {
 
 func TestConnectionCheckBootstrapFuseAndIntentAreDurableBeforeOnePermit(t *testing.T) {
 	f := checkFixture(t)
-	e := prepareCheck(t, f, check.Bootstrap)
+	e := prepareCheck(t, f, connectorcheck.Bootstrap)
 	ctx := context.Background()
 	sent, first, err := f.store.AdvanceConnectionCheck(ctx, e.Request.OperationID, check.DispatchIntent, nil)
 	if err != nil || !first || sent.Phase != check.DispatchIntent {
@@ -152,7 +153,7 @@ func TestConnectionCheckLegacyAndPartialFusesAreImmutableConsumedFences(t *testi
 	for _, raw := range []string{`{"schema":1}`, `{"schema":2,"predecessorOutcome":"unknown"}`, `{"schema":`, ""} {
 		t.Run(fmt.Sprintf("bytes-%d", len(raw)), func(t *testing.T) {
 			f := checkFixture(t)
-			e := prepareCheck(t, f, check.Bootstrap)
+			e := prepareCheck(t, f, connectorcheck.Bootstrap)
 			p := fusePath(f, e.Scope.ChallengeDigest)
 			if err := os.WriteFile(p, []byte(raw), 0600); err != nil {
 				t.Fatal(err)
@@ -175,7 +176,7 @@ func TestConnectionCheckLegacyAndPartialFusesAreImmutableConsumedFences(t *testi
 
 func TestConnectionCheckFuseDirectorySyncUncertaintyNeverPermitsDispatchOrReclaim(t *testing.T) {
 	f := checkFixture(t)
-	e := prepareCheck(t, f, check.Bootstrap)
+	e := prepareCheck(t, f, connectorcheck.Bootstrap)
 	p := fusePath(f, e.Scope.ChallengeDigest)
 	var attempts unix.Stat_t
 	if err := unix.Stat(filepath.Dir(p), &attempts); err != nil {

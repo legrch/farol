@@ -7,7 +7,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
 
@@ -89,7 +89,7 @@ func (e Folders) open(ctx context.Context) error {
 // renews the approval and takes the lease of this receipt itself, so a
 // withdrawal after the look is refused there. A refusal here is before anything
 // is saved or sent.
-func (e Folders) published(ctx context.Context, generation uint64) (connector.Publication, error) {
+func (e Folders) published(ctx context.Context, generation uint64) (wire.Publication, error) {
 	found, err := e.Publication.Published(ctx, generation)
 	var refusal *rules.Failure
 	if errors.As(err, &refusal) && !refusal.Unknown {

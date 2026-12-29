@@ -11,6 +11,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/check"
+	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
@@ -36,7 +38,7 @@ func sumOf(text string) string {
 func TestACloseIsDigestedAsTheWireSpellsIt(t *testing.T) {
 	settled := "settled"
 	for _, build := range []string{"build", escaped} {
-		binding := domain.Binding{BuildID: build, ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "9007199254740993"}
+		binding := connectorwire.Binding{BuildID: build, ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "9007199254740993"}
 		wireBinding := wire.ComputerConnectorBinding{BuildId: build, ProfileId: "profile", BackendGeneration: "backend", RuntimeId: "runtime", ConnectorGeneration: "9007199254740993"}
 		for _, tc := range []struct {
 			receipt domain.CloseReceipt
@@ -55,7 +57,7 @@ func TestACloseIsDigestedAsTheWireSpellsIt(t *testing.T) {
 		}
 	}
 	reply := `{"recovery":"settled","binding":{"buildId":"build","profileId":"profile","backendGeneration":"backend","runtimeId":"runtime","connectorGeneration":"9007199254740993"},"closed":true}`
-	got, err := (Digest{}).CloseDigest(domain.CloseReceipt{Recovery: settled, Binding: domain.Binding{BuildID: "build", ProfileID: "profile",
+	got, err := (Digest{}).CloseDigest(domain.CloseReceipt{Recovery: settled, Binding: connectorwire.Binding{BuildID: "build", ProfileID: "profile",
 		BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "9007199254740993"}})
 	if err != nil || got != sumOf(reply) {
 		t.Fatal(got, err)
@@ -64,21 +66,21 @@ func TestACloseIsDigestedAsTheWireSpellsIt(t *testing.T) {
 
 // A receipt's record is the generated wire's, byte for byte.
 func TestAReceiptIsDigestedAsTheWireSpellsIt(t *testing.T) {
-	binding := domain.Binding{BuildID: escaped, ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "18446744073709551615"}
-	execution := domain.Execution{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "2", ParticipantID: "participant", TurnID: "turn", Generation: "3"}
+	binding := connectorwire.Binding{BuildID: escaped, ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "18446744073709551615"}
+	execution := connectorwire.Execution{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "2", ParticipantID: "participant", TurnID: "turn", Generation: "3"}
 	wireExecution := wire.ComputerConnectorExecution{OwnerId: "owner", SessionId: "session", TaskId: "task", TaskEpoch: "2", ParticipantId: "participant", TurnId: "turn", Generation: "3"}
-	receipt := domain.VerificationReceipt{Binding: binding, Execution: execution, ChallengeSHA256: "challenge", WorkspaceID: "work", CallIDSHA256: "call", EntryCount: 4294967295, Truncated: true}
-	catalogue := domain.CatalogueReceipt{Binding: binding, Execution: execution, ChallengeSHA256: "challenge", CallIDSHA256: "call", WorkspaceCount: 4294967295}
+	receipt := connectorwire.VerificationReceipt{Binding: binding, Execution: execution, ChallengeSHA256: "challenge", WorkspaceID: "work", CallIDSHA256: "call", EntryCount: 4294967295, Truncated: true}
+	catalogue := connectorwire.CatalogueReceipt{Binding: binding, Execution: execution, ChallengeSHA256: "challenge", CallIDSHA256: "call", WorkspaceCount: 4294967295}
 	for _, test := range []struct {
 		record, wire any
 		digest       func() (string, error)
 	}{
 		{receiptOf(receipt), wire.ComputerConnectorVerificationReceipt{Binding: BindingToWire(binding), Execution: wireExecution, ChallengeSha256: "challenge",
 			WorkspaceId: "work", CallIdSha256: "call", EntryCount: 4294967295, Truncated: true}, func() (string, error) { return Digest{}.ReceiptDigest(receipt) }},
-		{receiptOf(domain.VerificationReceipt{}), wire.ComputerConnectorVerificationReceipt{}, func() (string, error) { return Digest{}.ReceiptDigest(domain.VerificationReceipt{}) }},
+		{receiptOf(connectorwire.VerificationReceipt{}), wire.ComputerConnectorVerificationReceipt{}, func() (string, error) { return Digest{}.ReceiptDigest(connectorwire.VerificationReceipt{}) }},
 		{catalogueReceiptOf(catalogue), wire.ComputerConnectorCatalogueVerificationReceipt{Binding: BindingToWire(binding), Execution: wireExecution, ChallengeSha256: "challenge",
 			CallIdSha256: "call", WorkspaceCount: 4294967295}, func() (string, error) { return Digest{}.CatalogueReceiptDigest(catalogue) }},
-		{catalogueReceiptOf(domain.CatalogueReceipt{}), wire.ComputerConnectorCatalogueVerificationReceipt{}, func() (string, error) { return Digest{}.CatalogueReceiptDigest(domain.CatalogueReceipt{}) }},
+		{catalogueReceiptOf(connectorwire.CatalogueReceipt{}), wire.ComputerConnectorCatalogueVerificationReceipt{}, func() (string, error) { return Digest{}.CatalogueReceiptDigest(connectorwire.CatalogueReceipt{}) }},
 	} {
 		want := text(t, test.wire)
 		if got := text(t, test.record); got != want {
@@ -153,7 +155,7 @@ func TestConnectionCheckScopeDigestInputBytes(t *testing.T) {
 	d, a := strings.Repeat("d", 64), strings.Repeat("a", 64)
 	input := client.ConnectionCheckScopeInput{
 		Request:  domain.Request{OperationID: "00000000-0000-4000-8000-000000000001", Fingerprint: d, ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"},
-		Selected: client.ConnectionCheckSelection{Mode: domain.Status, AppName: "a<b>&c\u2028ж", Model: "temporary-instant", TunnelID: "tunnel", WorkspaceID: "work", ChallengeDigest: d, AttachmentDigest: a, ComputerGeneration: "1", DocumentDigest: d},
+		Selected: client.ConnectionCheckSelection{Mode: check.Status, AppName: "a<b>&c\u2028ж", Model: "temporary-instant", TunnelID: "tunnel", WorkspaceID: "work", ChallengeDigest: d, AttachmentDigest: a, ComputerGeneration: "1", DocumentDigest: d},
 		Native:   client.ConnectionCheckBinding{BuildID: d, BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "1", ComputerGeneration: "1", ChallengeDigest: d, ProofDigest: a, ProofWorkspaceID: "work", ProofCurrent: true},
 	}
 	digests := func(in client.ConnectionCheckScopeInput, want string) {

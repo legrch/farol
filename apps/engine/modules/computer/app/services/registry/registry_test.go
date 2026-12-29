@@ -22,6 +22,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/catalogue"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	shapes "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 )
@@ -252,7 +253,7 @@ type log struct {
 	closed  bool
 }
 
-func (j journal) Open(context.Context, client.Member, connector.Binding) (client.MemberJournal, error) {
+func (j journal) Open(context.Context, client.Member, wire.Binding) (client.MemberJournal, error) {
 	return j, nil
 }
 
@@ -357,8 +358,8 @@ func open(t testing.TB, capabilities []string, exchanges []exchange) session {
 	e := &engine{t: t, binder: &binder{map[string]string{}, map[string]string{}}, capabilities: capabilities, exchanges: exchanges}
 	sum := sha256.Sum256([]byte("synthetic-challenge"))
 	launch := client.MemberLaunch{ChallengeSHA256: hex.EncodeToString(sum[:]), Opened: connector.Opened{
-		Endpoint:  connector.Endpoint{Binding: connector.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "1"}},
-		Execution: connector.Execution{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "participant", TurnID: "turn", Generation: "1"},
+		Endpoint:  connector.Endpoint{Binding: wire.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "1"}},
+		Execution: wire.Execution{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "participant", TurnID: "turn", Generation: "1"},
 	}}
 	if slices.Contains(capabilities, "task.codex.selected.read") {
 		launch.Opened.CodexRead = selected()

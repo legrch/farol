@@ -3,6 +3,8 @@ package connector
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/check"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"slices"
 	"time"
 
@@ -173,7 +175,7 @@ type ConnectorVerification struct {
 
 // Answers reports a proof of the scope's workspace and challenge. A scope's
 // attachment digest is made through a port, so its owner compares that itself.
-func (v ConnectorVerification) Answers(scope Scope) bool {
+func (v ConnectorVerification) Answers(scope check.Scope) bool {
 	return v.WorkspaceID == scope.WorkspaceID && v.Challenged(scope.ChallengeDigest)
 }
 
@@ -195,7 +197,7 @@ func ClaimName(challengeSHA256 string) string { return "app-verification-" + cha
 type SeparateClaim struct {
 	AttemptID string
 	Expected  SeparateScope
-	Binding   Binding
+	Binding   wire.Binding
 }
 
 // ClaimRecord is the bytes of a claim: schema 1, or schema 2 for a separate

@@ -25,7 +25,7 @@ import (
 	sessionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
 	evidencerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/evidence"
@@ -196,8 +196,8 @@ func SettingsSource(held rootinfra.Root, root *publication.Service) publication.
 }
 
 // settingsAuthority reads those parts at every call.
-func settingsAuthority(held rootinfra.Root, root *publication.Service) func(context.Context, connector.Publication) (computercapability.CurrentOwnerApproval, error) {
-	return func(ctx context.Context, requested connector.Publication) (computercapability.CurrentOwnerApproval, error) {
+func settingsAuthority(held rootinfra.Root, root *publication.Service) func(context.Context, connectorwire.Publication) (computercapability.CurrentOwnerApproval, error) {
+	return func(ctx context.Context, requested connectorwire.Publication) (computercapability.CurrentOwnerApproval, error) {
 		return SettingsSource(held, root).Approval(ctx, requested)
 	}
 }

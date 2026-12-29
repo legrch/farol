@@ -15,6 +15,7 @@ import (
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )
@@ -75,7 +76,7 @@ func TestSlotPortsAnswerFromTheirRootAndParts(t *testing.T) {
 	original := *parts
 	defer func() { *parts = original }()
 
-	foreign, _ := connectorComposition(t).composed(t).Guard(connectordomain.Host{}, connectordomain.Publication{}, 1)
+	foreign, _ := connectorComposition(t).composed(t).Guard(connectordomain.Host{}, connectorwire.Publication{}, 1)
 	parts.Guard = foreign.Guard
 	if !port.Guarded() || port.Ready() {
 		t.Fatal("guard of another root")
@@ -119,12 +120,12 @@ func TestGuardAndStartUseTheSlotParts(t *testing.T) {
 		}
 		return nil, dialled
 	}
-	parts, guard := c.Guard(connectordomain.Host{}, connectordomain.Publication{}, 1)
+	parts, guard := c.Guard(connectordomain.Host{}, connectorwire.Publication{}, 1)
 	if parts.Guard == nil || guard != computercapability.ConnectorRevocation(parts.Guard) || !parts.Guard.Joins(in.root) {
 		t.Fatal("guard of another root")
 	}
 	parts.Methods = map[string]envelope.Method{"one": {}}
-	if _, err := c.Start(context.Background(), parts, connectordomain.Binding{RuntimeID: "runtime", ConnectorGeneration: "1"}); err != dialled || bound.RuntimeId != "runtime" {
+	if _, err := c.Start(context.Background(), parts, connectorwire.Binding{RuntimeID: "runtime", ConnectorGeneration: "1"}); err != dialled || bound.RuntimeId != "runtime" {
 		t.Fatal("start", err, bound)
 	}
 }

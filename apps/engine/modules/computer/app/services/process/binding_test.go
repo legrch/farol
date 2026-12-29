@@ -12,6 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -142,13 +143,13 @@ type slotDouble struct {
 
 func (s slotDouble) Host() connector.Host { return s.host }
 
-func (s slotDouble) Publication() connector.Publication {
-	return connector.Publication{Generation: "4"}
+func (s slotDouble) Publication() wire.Publication {
+	return wire.Publication{Generation: "4"}
 }
 
-func (s slotDouble) Execution() connector.Execution { return connector.Execution{Generation: "7"} }
+func (s slotDouble) Execution() wire.Execution { return wire.Execution{Generation: "7"} }
 
-func (s slotDouble) Binding() connector.Binding { return connector.Binding{} }
+func (s slotDouble) Binding() wire.Binding { return wire.Binding{} }
 
 func (s slotDouble) Sealed() authority.Approval { return authority.Approval{} }
 

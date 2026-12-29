@@ -21,7 +21,7 @@ import (
 	sessionapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	settingsapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	tunnelapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	auditrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/audit"
 	authorityrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/authority"
 	browserpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/browse"
@@ -333,7 +333,7 @@ func Member(membership memberrpc.Membership) (map[string]envelope.Method, error)
 }
 
 // Mutation is the writes of one connector slot.
-func Mutation(owner func() *mutationsvc.Connector, slot capability.Slot, check func(context.Context, connector.Execution) error) invocation.Group {
+func Mutation(owner func() *mutationsvc.Connector, slot capability.Slot, check func(context.Context, wire.Execution) error) invocation.Group {
 	return invocation.Group{
 		Register: func(server *connect.Server) { mutationrpc.New(owner, slot, check).Register(server) },
 		Procedures: []string{
@@ -350,12 +350,12 @@ func Mutation(owner func() *mutationsvc.Connector, slot capability.Slot, check f
 
 // SlotMutation opens the writes of one slot on a registry of their own, which
 // lives as long as the slot.
-func SlotMutation(owner func() *mutationsvc.Connector, slot capability.Slot, check func(context.Context, connector.Execution) error) (map[string]envelope.Method, error) {
+func SlotMutation(owner func() *mutationsvc.Connector, slot capability.Slot, check func(context.Context, wire.Execution) error) (map[string]envelope.Method, error) {
 	return invocation.Open(Mutation(owner, slot, check))
 }
 
 // Process is the commands of one connector slot over its selected shell.
-func Process(owner func() *processsvc.Connector, slot capability.Slot, check func(context.Context, connector.Execution) error, selected capability.ShellSelection) invocation.Group {
+func Process(owner func() *processsvc.Connector, slot capability.Slot, check func(context.Context, wire.Execution) error, selected capability.ShellSelection) invocation.Group {
 	return invocation.Group{
 		Register: func(server *connect.Server) { processrpc.New(owner, slot, check, selected).Register(server) },
 		Procedures: []string{
@@ -371,6 +371,6 @@ func Process(owner func() *processsvc.Connector, slot capability.Slot, check fun
 
 // SlotProcess opens the commands of one slot on a registry of their own, which
 // lives as long as the slot.
-func SlotProcess(owner func() *processsvc.Connector, slot capability.Slot, check func(context.Context, connector.Execution) error, selected capability.ShellSelection) (map[string]envelope.Method, error) {
+func SlotProcess(owner func() *processsvc.Connector, slot capability.Slot, check func(context.Context, wire.Execution) error, selected capability.ShellSelection) (map[string]envelope.Method, error) {
 	return invocation.Open(Process(owner, slot, check, selected))
 }

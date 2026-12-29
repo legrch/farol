@@ -22,7 +22,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
@@ -244,7 +244,7 @@ func ownerDependencies(t *testing.T) ownerInputs {
 			return authority.PublicationIdentity{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"}
 		},
 		Renew: func(context.Context) error { return nil },
-		Authority: func(context.Context, connectordomain.Publication) (computercapability.CurrentOwnerApproval, error) {
+		Authority: func(context.Context, connectorwire.Publication) (computercapability.CurrentOwnerApproval, error) {
 			return nil, errors.New("authority")
 		},
 		Clock: func() port.Clock { return nil }, Fallback: ownerClock{time.Unix(1, 0)}, Writes: ownerWrites()},
@@ -347,8 +347,8 @@ func TestOwnerReadsItsRootWhenCalled(t *testing.T) {
 		return authority.PublicationIdentity{ProfileID: "profile", OwnerID: name, ComputerID: "computer"}
 	}
 	d.Clock = func() port.Clock { return clock }
-	var requested connectordomain.Publication
-	d.Authority = func(_ context.Context, publication connectordomain.Publication) (computercapability.CurrentOwnerApproval, error) {
+	var requested connectorwire.Publication
+	d.Authority = func(_ context.Context, publication connectorwire.Publication) (computercapability.CurrentOwnerApproval, error) {
 		requested = publication
 		return nil, nil
 	}
@@ -370,11 +370,11 @@ func TestOwnerReadsItsRootWhenCalled(t *testing.T) {
 		scratch.Repository != d.Writes.Repository || scratch.Native != d.Writes.Scratch || engines.Digester != d.Writes.Digester {
 		t.Fatal("scratch", scratch)
 	}
-	want := connectordomain.Publication{Fence: "1", StoreRevision: "2", SettingsRevision: "3", Generation: "4", ApprovalDigest: "5", PublishOperationID: "6"}
+	want := connectorwire.Publication{Fence: "1", StoreRevision: "2", SettingsRevision: "3", Generation: "4", ApprovalDigest: "5", PublishOperationID: "6"}
 	if _, err := engines.Authority(context.Background(), want); err != nil || requested != want {
 		t.Fatal("authority", requested, err)
 	}
-	requested = connectordomain.Publication{}
+	requested = connectorwire.Publication{}
 	if _, err := m.Authority(context.Background(), want); err != nil || requested != want {
 		t.Fatal("authority of an edit", requested, err)
 	}
@@ -408,7 +408,7 @@ func TestComposedEditsRefuseWithoutTheDigester(t *testing.T) {
 		t.Fatal(err)
 	}
 	edits := owner.Edits()
-	edit := delivery.EditInput{Authority: connectordomain.Publication{Fence: "1", StoreRevision: "1", SettingsRevision: "1", Generation: "1",
+	edit := delivery.EditInput{Authority: connectorwire.Publication{Fence: "1", StoreRevision: "1", SettingsRevision: "1", Generation: "1",
 		ApprovalDigest: strings.Repeat("a", 64), PublishOperationID: "publish"}, WorkspaceID: "work",
 		Operation: state.Edit{RelativePath: "note.md", ExpectedSHA256: strings.Repeat("b", 64), Edits: []state.TextEdit{{OldText: "a", NewText: "b"}}}}
 	owner.Writes.Digester = nil

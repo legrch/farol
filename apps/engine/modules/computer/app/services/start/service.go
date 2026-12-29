@@ -46,6 +46,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -159,7 +160,7 @@ type Service struct {
 	lost bool
 	// spent is the session which a start left open over a client that is gone.
 	// Only the attempt under way reads and writes it.
-	spent connector.Binding
+	spent wire.Binding
 	// gaveUp says that the last lost connector was not started again, having
 	// been lost too often. A start or a Stop asked since speaks for itself.
 	gaveUp bool
