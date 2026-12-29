@@ -3,7 +3,10 @@ import type {
   ProductTaskContext,
   ProductTasksState,
 } from "../ipc/task/task";
-import type { TaskRegistryCommand } from "../bridge/wire";
+import type {
+  TaskRegistryCancellation,
+  TaskRegistryCommand,
+} from "../bridge/wire";
 
 // The one owner of the live tasks: every change of a task goes through it. It is
 // the Go registry, behind `remote.ts`, which orders the commands to its client
@@ -78,7 +81,9 @@ export interface TaskOwner {
   /** What a command about a held task is sent with. */
   ref(taskId: string): TaskRef | null;
   conversationUrl(taskId: string): string | null;
-  open(): Promise<RegistryAnswer<ProductTasksState>>;
+  open(
+    cancellations?: readonly TaskRegistryCancellation[],
+  ): Promise<RegistryAnswer<ProductTasksState>>;
   read(): Promise<RegistryAnswer<ProductTasksState>>;
   /** What the desktop does for a command, in order; it changes nothing. */
   steps(query: TaskQuery): Promise<RegistryAnswer<readonly string[]>>;

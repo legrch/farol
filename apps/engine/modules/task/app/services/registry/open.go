@@ -7,17 +7,17 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/registry"
 )
 
-type OpenCommand struct{}
+type OpenCommand struct{ Cancellations []registry.Cancellation }
 
 type OpenResult struct{ State }
 
 // Open takes the ownership of the stored tasks and takes them into this run, the
-// first and only step that may create anything. A turn the file holds as running
-// is unknown now, and so is an Agent it holds as owing a result; that is saved
+// first and only step that may create anything. A running turn without a page
+// result is unknown, and so is an Agent that owes a result. That is saved
 // before it is answered, and when it cannot be, the service does not open, and
 // gives the ownership up. A refused Open may be tried again. A second Open
 // answers the current state.
-func (s *Service) Open(ctx context.Context, _ OpenCommand) (*OpenResult, error) {
+func (s *Service) Open(ctx context.Context, cmd OpenCommand) (*OpenResult, error) {
 	s.parts.Gate.Lock()
 	defer s.parts.Gate.Unlock()
 	switch {
@@ -33,7 +33,7 @@ func (s *Service) Open(ctx context.Context, _ OpenCommand) (*OpenResult, error) 
 		return nil, ErrUnready
 	}
 	s.held = held
-	state, err := s.load(ctx)
+	state, err := s.load(ctx, cmd.Cancellations)
 	if err != nil {
 		s.held = nil
 		s.giveUp(held)
@@ -45,7 +45,7 @@ func (s *Service) Open(ctx context.Context, _ OpenCommand) (*OpenResult, error) 
 }
 
 // load restores the owned file. What it returns is durably stored.
-func (s *Service) load(ctx context.Context) (registry.Registry, error) {
+func (s *Service) load(ctx context.Context, results []registry.Cancellation) (registry.Registry, error) {
 	var state registry.Registry
 	loaded, found, err := s.held.Load(ctx)
 	// A stored identity that could only be answered as another one is as
@@ -55,7 +55,7 @@ func (s *Service) load(ctx context.Context) (registry.Registry, error) {
 	}
 	s.stored = nil
 	if found {
-		if state, err = state.Restore(loaded); err != nil {
+		if state, err = state.Restore(loaded, results...); err != nil {
 			return state, ErrUnready
 		}
 		s.stored = &loaded

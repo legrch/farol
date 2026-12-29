@@ -2,7 +2,12 @@ import type { ProductTaskLifecycle } from "../ipc/task/task";
 import type { TaskCancelResult, TaskFact, TaskRef } from "./owner";
 
 export type Report =
-  | { kind: "cancelled"; ticket: string; result: TaskCancelResult }
+  | {
+      kind: "cancelled";
+      task: TaskRef;
+      ticket: string;
+      result: TaskCancelResult;
+    }
   | {
       kind: "activity";
       task: TaskRef;
@@ -77,6 +82,30 @@ export function createOutbox() {
 
   return {
     owe,
+    cancellations() {
+      return [...owed.values()].flatMap((list) =>
+        list.flatMap(({ report }) =>
+          report.kind === "cancelled"
+            ? [{ ...report.task, result: report.result }]
+            : [],
+        ),
+      );
+    },
+    // Spend the result before routes are rebuilt, even if the answer was lost.
+    // Earlier activity cannot overwrite what the page just settled.
+    handedOver(unknown: boolean) {
+      for (const [id, list] of owed) {
+        const at = list.findIndex(({ report }) => report.kind === "cancelled");
+        if (at < 0) continue;
+        if (unknown) lost.add(id);
+        keep(
+          id,
+          list.filter(
+            ({ report }, index) => index > at || report.kind === "conversation",
+          ),
+        );
+      }
+    },
     takeOver,
     doubted,
     get shownSteps() {

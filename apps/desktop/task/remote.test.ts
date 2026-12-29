@@ -1055,6 +1055,62 @@ describe("opening", () => {
       };
     }
 
+    it.each(["cancelled", "outcome_unknown"] as const)(
+      "hands an unsent %s to the next engine once",
+      async (result) => {
+        const h = await engines();
+        const ref = h.ref("task-1");
+        value(await h.owner.observe(ref, { activity: "running" }));
+        const { ticket } = value(await h.owner.cancel(ref));
+        value(await h.owner.observe(ref, { activity: "idle" }));
+        const next = h.successor();
+        await expect(h.owner.cancelled(ticket, result)).resolves.toEqual(
+          unavailable,
+        );
+        const open = vi.spyOn(next, "open");
+        value(await h.owner.open());
+        expect(open.mock.calls[0]).toEqual([[{ ...ref, result }]]);
+        expect(h.lifecycle(ref.taskId)).toBe(result);
+        expect(next.sent).toEqual(["open"]);
+        value(await h.owner.open());
+        expect(next.sent).toEqual(["open", "open"]);
+        expect(open.mock.calls[1]?.length).toBe(0);
+      },
+    );
+
+    it("keeps the result through a refused Open and spends it on a lost answer", async () => {
+      const h = await engines();
+      const ref = h.ref("task-1");
+      value(await h.owner.observe(ref, { activity: "running" }));
+      const { ticket } = value(await h.owner.cancel(ref));
+      const next = h.successor();
+      await h.owner.cancelled(ticket, "cancelled");
+      const open = vi.spyOn(next, "open");
+      h.disk.full = true;
+      expect((await h.owner.open()).status).toBe("refused");
+      h.disk.full = false;
+      next.loseNext();
+      expect((await h.owner.open()).status).toBe("unknown");
+      expect(open.mock.calls[1]).toEqual([[{ ...ref, result: "cancelled" }]]);
+      const last = vi.spyOn(h.successor(), "open");
+      value(await h.owner.open());
+      expect(last.mock.calls).toEqual([[]]);
+      expect(h.lifecycle(ref.taskId)).toBe("cancelled");
+    });
+
+    it("settles the page without replaying activity that preceded its cancel", async () => {
+      const h = await engines();
+      const ref = h.ref("task-1");
+      value(await h.owner.observe(ref, { activity: "running" }));
+      const { ticket } = value(await h.owner.cancel(ref));
+      const next = h.successor();
+      await h.owner.observe(ref, { activity: "running" });
+      await h.owner.cancelled(ticket, "cancelled");
+      value(await h.owner.open());
+      expect(h.lifecycle(ref.taskId)).toBe("cancelled");
+      expect(next.sent).toEqual(["open"]);
+    });
+
     it("keeps the pages and the selection, and saves again", async () => {
       const h = await engines();
       value(await h.owner.observe(h.ref("task-1"), { activity: "running" }));

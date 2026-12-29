@@ -76,7 +76,14 @@ export function createRemoteTaskOwner(
   const opening = createOpening(ports, {
     sealed,
     shownRevision: () => view()?.revision ?? 0,
-    ask: (go) => ask(() => go.open()),
+    ask: async (go) => {
+      const results = go === source() ? [] : outbox.cancellations();
+      if (!results.length) return ask(() => go.open());
+      const answer = await ask(() => go.open(results));
+      if (answer.status === "done" || answer.status === "unknown")
+        outbox.handedOver(answer.status === "unknown");
+      return answer;
+    },
     unavailable: UNAVAILABLE,
     takeOver,
   });
@@ -84,7 +91,7 @@ export function createRemoteTaskOwner(
   const recovery = createRecovery(() => ports.registry(), opening.doubt);
   // Each task's latest Cancel ticket until its result is answered, to know
   // what that result is about. Go keeps one per task as well.
-  const tickets = new Map<string, string>();
+  const tickets = new Map<string, { ticket: string; task: TaskRef }>();
   let tail: Promise<unknown> = Promise.resolve();
 
   return {
@@ -123,18 +130,24 @@ export function createRemoteTaskOwner(
         { taskId: task.taskId },
         async (answer) => {
           if (answer.status === "done") {
-            tickets.set(task.taskId, answer.value.ticket);
+            tickets.set(task.taskId, {
+              ticket: answer.value.ticket,
+              task: { ...task },
+            });
           }
         },
       ),
     cancelled: (ticket, result) => {
       // Known once the ticket was answered, which the caller waited for.
-      const taskId = [...tickets].find(([, latest]) => latest === ticket)?.[0];
+      const task = [...tickets.values()].find(
+        (latest) => latest.ticket === ticket,
+      )?.task;
+      const taskId = task?.taskId;
       return command(
         (go) => go.cancelled(ticket, result),
-        { taskId, report: { kind: "cancelled", ticket, result } },
+        { taskId, report: task && { kind: "cancelled", task, ticket, result } },
         async () => {
-          if (taskId !== undefined && tickets.get(taskId) === ticket) {
+          if (taskId !== undefined && tickets.get(taskId)?.ticket === ticket) {
             tickets.delete(taskId);
           }
         },

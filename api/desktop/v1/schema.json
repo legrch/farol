@@ -6173,6 +6173,27 @@
         }
       }
     },
+    "TaskRegistryOpen": {
+      "type": "object",
+      "fields": {
+        "cancellations": {
+          "type": "TaskRegistryCancellation[]",
+          "optional": true,
+          "maxItems": 5
+        }
+      }
+    },
+    "TaskRegistryCancellation": {
+      "type": "object",
+      "fields": {
+        "taskId": { "type": "string", "minBytes": 1, "maxBytes": 480 },
+        "turnId": { "type": "string", "minBytes": 1, "maxBytes": 480 },
+        "result": {
+          "type": "string",
+          "values": ["cancelled", "outcome_unknown"]
+        }
+      }
+    },
     "TaskRegistryRef": {
       "type": "object",
       "fields": {

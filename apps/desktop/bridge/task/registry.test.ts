@@ -169,8 +169,11 @@ const commands: readonly Readonly<{
   {
     name: "open",
     method: "open",
-    run: (o) => o.bridge.open(),
-    body: {},
+    run: (o) =>
+      o.bridge.open([{ taskId: "a", turnId: "turn-a", result: "cancelled" }]),
+    body: {
+      cancellations: [{ taskId: "a", turnId: "turn-a", result: "cancelled" }],
+    },
     reply: state(10, wire("a"), wire("b")),
   },
   {
