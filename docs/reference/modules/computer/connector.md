@@ -952,12 +952,12 @@ A start never runs a check inside itself. It asks the tunnel client's doctor and
 publishes a challenge, and no check's owner. The resume gives its two holds back
 before it checks a folder, so that check claims the slot as any other.
 
-| Claimed by                        | Held                          | Refused with                |
-| --------------------------------- | ----------------------------- | --------------------------- |
-| `custody.Claim`, of the app check | For the command               | `CHATGPT_TASK_IN_PROGRESS`  |
-| `custody.Attach`, of the proof    | For the command               | `CONNECTOR_ALREADY_RUNNING` |
-| `custody.Confirm`, of the proof   | For the record, not the wait  | Unknown, as each refusal    |
-| `folder.Verify`                   | For the command               | `CONNECTOR_STOP_REQUIRED`   |
+| Claimed by                        | Held                         | Refused with                |
+| --------------------------------- | ---------------------------- | --------------------------- |
+| `custody.Claim`, of the app check | For the command              | `CHATGPT_TASK_IN_PROGRESS`  |
+| `custody.Attach`, of the proof    | For the command              | `CONNECTOR_ALREADY_RUNNING` |
+| `custody.Confirm`, of the proof   | For the record, not the wait | Unknown, as each refusal    |
+| `folder.Verify`                   | For the command              | `CONNECTOR_STOP_REQUIRED`   |
 
 While a check holds the slot, a start answers `CONNECTOR_ALREADY_RUNNING`, the
 resume waits, the supervision neither records nor recovers, a change of the key

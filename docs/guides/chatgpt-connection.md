@@ -26,9 +26,13 @@ Farol checks the exact selection and retains the attempt. If the check becomes u
 
 Use [Troubleshooting](troubleshooting.md) for a mismatch and [Recovery](recovery.md) for an unknown result. Review [Workspace access](folder-access.md) before asking ChatGPT to read project files.
 
-## Manual tests in ChatGPT
+## Ping
 
-The ChatGPT toolbar offers **Ping** and, under **More checks**, **Full check** and **Previous check results**. **Ping** sends one short message in a temporary chat using Instant and says whether ChatGPT reached this Mac; like the Setup test, a confirmed Ping can record the check for the current settings. **Full check** asks in the current chat. Farol checks the selected app and the existing draft before requesting one Send; **Send requested** confirms the click acknowledgement, while the response and its diagnostic findings appear in ChatGPT. A Full check does not itself change the verified Setup receipt or connection status; a real connection change remains visible. If Send cannot be confirmed, check the chat before starting a new check.
+**Ping** in the ChatGPT toolbar (**Test in ChatGPT** on the Setup page of a finished setup) sends one plain message, as if you typed it yourself. Farol shows the ChatGPT home page, opens a new ordinary chat, selects the app chosen in Setup, types `farol test` and clicks Send once. It does not wait for the answer or judge it, records nothing and does not change the Setup check or the connection status.
+
+- **Sent. Look at the answer in ChatGPT.** The click was made.
+- **Not known whether the message was sent.** Look in ChatGPT before you ping again. Farol never sends again by itself.
+- **Nothing was sent**, with the reason: for example, the composer already holds a draft, or the app could not be selected.
 
 **Activity** shows requests by default. Select **System** to inspect background connection observations or **All** to see both. A terminal process record displays its exit separately from the fact that the observation was recorded; expand the entry for its details.
 

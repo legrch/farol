@@ -315,7 +315,7 @@ steps that take it, so one owner writes the ledger at a time.
 acknowledge; a launch without a state directory has none of them. What is
 prepared, sent and retained is written in process, in the shared journal by the
 prepared task's owner.
-`apps/desktop/chat/task/ledger.ts` is the one caller of both in the app:
+`apps/desktop/chat/task/ledger.ts` is the one caller of it in the app:
 
 - a Send follows only a granted answer to the call that stored its intent; any
   other answer that is not a plain refusal drops the preview and is reported as

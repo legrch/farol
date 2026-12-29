@@ -10,6 +10,7 @@ const causes: Readonly<Record<string, string>> = {
   CHATGPT_ROUTE_UNAVAILABLE: "the ChatGPT page did not open.",
   CHATGPT_PAGE_UNREACHABLE: "the ChatGPT page did not open.",
   CHATGPT_SIGN_IN_REQUIRED: "ChatGPT is signed out.",
+  SETTINGS_UNAVAILABLE: "Farol could not read its settings.",
   CONNECTOR_APP_TARGET_REQUIRED: "no ChatGPT app is chosen in Setup.",
   CHATGPT_APP_SELECTION_MISSING: "the app chosen in Setup was not found.",
   CHATGPT_APP_SELECTION_AMBIGUOUS: "the app selection was ambiguous.",
