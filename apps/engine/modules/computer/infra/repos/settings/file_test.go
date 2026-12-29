@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -414,5 +415,51 @@ func TestSavedComputer(t *testing.T) {
 		if kept, err := os.ReadFile(path); err != nil || !bytes.Equal(kept, raw) || len(listed()) != 1 {
 			t.Fatal(err, listed())
 		}
+	}
+}
+
+func TestExistingDetectsReplacementAndModification(t *testing.T) {
+	for _, action := range []string{"stable", "replace", "rewrite"} {
+		t.Run(action, func(t *testing.T) {
+			root, file, first := folder(t)
+			raw := document.File(first)
+			if err := os.Mkdir(root, 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(file.path(), raw, 0600); err != nil {
+				t.Fatal(err)
+			}
+			other := bytes.Replace(raw, []byte(first.Text("computer.computerId")), []byte("00000000-0000-4000-8000-000000000002"), 1)
+			if len(raw) != len(other) || bytes.Equal(raw, other) {
+				t.Fatal("expected a different document of the same size")
+			}
+			file.afterRead = func() {
+				switch action {
+				case "replace":
+					next := filepath.Join(root, "next")
+					if err := os.WriteFile(next, other, 0600); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.Rename(next, file.path()); err != nil {
+						t.Fatal(err)
+					}
+				case "rewrite":
+					if err := os.WriteFile(file.path(), other, 0600); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.Chtimes(file.path(), time.Time{}, time.Unix(1, 0)); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			got, err := file.Existing()
+			if action == "stable" {
+				if err != nil || got == nil || !bytes.Equal(document.File(got), raw) {
+					t.Fatal(got, err)
+				}
+			} else if got != nil || !errors.Is(err, settings.Unsafe) {
+				t.Fatal(got, err)
+			}
+		})
 	}
 }

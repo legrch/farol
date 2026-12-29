@@ -4,7 +4,11 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"syscall"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/pkg/profile"
 )
 
 // application records what a host asks of one opened application.
@@ -94,5 +98,31 @@ func TestOfferAsksOnlyAReadyApplication(t *testing.T) {
 	a := &application{}
 	if offered, err := Offer(a, func(*application) bool { return true }, methods); offered != "native" || err != nil {
 		t.Fatal(offered, err)
+	}
+}
+
+func TestHostReportsUnknownBeforeContention(t *testing.T) {
+	busy := syscall.EWOULDBLOCK
+	cleanup := profile.Fail(profile.CleanupUnknown)
+	for _, tc := range []struct {
+		mode  string
+		cause error
+		want  string
+	}{
+		{"normal", busy, "PROFILE_IN_USE"},
+		{"fresh", busy, "FRESH_SESSION_CLAIM_BUSY"},
+		{"fresh", errors.Join(busy, cleanup), "PROFILE_CLEANUP_UNKNOWN"},
+		{"normal", errors.Join(profile.Fail(profile.Invalid), busy, cleanup), "PROFILE_CLEANUP_UNKNOWN"},
+		{"fresh", errors.Join(busy, failure.New(failure.Unknown, "unknown")), "STARTUP_UNCONFIRMED"},
+	} {
+		launch := checkedLaunch()
+		launch.StartupMode = tc.mode
+		err := Host(context.Background(), &launch, "generation", func(context.Context, testLaunch, string) (*application, error) {
+			return nil, tc.cause
+		}, func(string) error { t.Fatal("served"); return nil })
+		var rejected *openingFailure
+		if !errors.As(err, &rejected) || rejected.code != tc.want {
+			t.Error(tc.mode, err, rejected)
+		}
 	}
 }

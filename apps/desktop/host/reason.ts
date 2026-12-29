@@ -1,3 +1,4 @@
+import { settingsRefusal } from "../bridge/handshake";
 import type { Dialog } from "electron";
 import type { DesktopAdmission } from "./admission";
 import type { DesktopEnvironment } from "./settings";
@@ -27,6 +28,15 @@ const BRIDGE_FAILURE_CODES = new Set([
   "core_host_build_mismatch",
   "core_host_artifact_mismatch",
   "native_profile_storage_invalid",
+  "PROFILE_IN_USE",
+  "PROFILE_BINDING_INVALID",
+  "PROFILE_ROOT_REFUSED",
+  "PROFILE_ROOT_UNAVAILABLE",
+  "PROFILE_NATIVE_UNSUPPORTED",
+  "PROFILE_CLEANUP_UNKNOWN",
+  "PROFILE_PATH_REFUSED",
+  "FRESH_SESSION_CLAIM_BUSY",
+  "STARTUP_UNCONFIRMED",
   "invalid_core_artifact",
   "core_artifact_changed",
   "invalid_computer_publication",
@@ -178,6 +188,10 @@ const DISK_FAILURE_CODES: Readonly<Record<string, string>> = {
 
 export function desktopStartupFailureCode(error: unknown): string {
   if (error instanceof BridgeError) {
+    if (error.state === "refused" && settingsRefusal(error.code))
+      return error.code;
+    if (error.code === "SETTINGS_COMPUTER_MISMATCH")
+      return "GO_CORE_NATIVE_PROFILE_STORAGE_INVALID";
     if (error.code === PROFILE_NEWER_THAN_BUILD_CODE) return error.code;
     // A disk the engine could not write is answered by its errno name.
     const disk = DISK_FAILURE_CODES[error.code];

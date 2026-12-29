@@ -1,11 +1,9 @@
 import {
-  chmod,
   mkdtemp,
   readdir,
   readFile,
   realpath,
   rm,
-  writeFile,
   stat,
 } from "node:fs/promises";
 import os from "node:os";
@@ -48,6 +46,7 @@ function ports(
     },
     stateRoot: root,
     compiledGoCore: {},
+    checkSettings: async () => {},
     desktopAdmission: { quitInProgress: false },
     primaryInstanceLock: () => true,
     runtimeStopping: () => false,
@@ -139,26 +138,26 @@ describe("startup admission", () => {
     expect(next.freshStartup()).toBe(true);
   });
 
-  it.each([
-    ["corrupt", "{", 0o600, "SETTINGS_CORRUPT"],
-    ["of another shape", '{"schema":2}', 0o600, "SETTINGS_CORRUPT"],
-    ["readable by others", "{}", 0o644, "SETTINGS_UNSAFE"],
-  ])(
-    "refuses an unclean predecessor whose document is %s",
-    async (_name, text, mode, error) => {
-      const root = await stateRoot();
-      await crashed(root);
-      const left = await readFile(marker(root), "utf8");
-      await writeFile(path.join(root, "config.json"), text, { mode });
-      await chmod(path.join(root, "config.json"), mode);
-      const log: string[] = [];
-      const host = createStartup(ports(root, {}, log));
-
-      await expect(host.admit(async () => true)).rejects.toThrow(error);
-
-      // No history move and no new marker.
-      expect(log).toEqual(["stage:before-ready", "ready", "stage:ready"]);
-      await expect(readFile(marker(root), "utf8")).resolves.toBe(left);
-    },
-  );
+  it("keeps the previous history and marker when Go refuses the settings", async () => {
+    const root = await stateRoot();
+    await crashed(root);
+    const left = await readFile(marker(root), "utf8");
+    const log: string[] = [];
+    const host = createStartup(
+      ports(
+        root,
+        {
+          checkSettings: async () => {
+            throw new Error("SETTINGS_CORRUPT");
+          },
+        },
+        log,
+      ),
+    );
+    await expect(host.admit(async () => true)).rejects.toThrow(
+      "SETTINGS_CORRUPT",
+    );
+    expect(log).toEqual(["stage:before-ready", "ready", "stage:ready"]);
+    await expect(readFile(marker(root), "utf8")).resolves.toBe(left);
+  });
 });

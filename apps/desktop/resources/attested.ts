@@ -107,7 +107,11 @@ export class AttestedCore {
     private readonly expected: TrustedCoreExpectation,
   ) {}
   // Caller retains a native selection when artifact validation refuses before spawnCore.
-  start(timeoutMs = 2000, native?: NativeCoreLaunch): Promise<Client> {
+  start(
+    timeoutMs = 2000,
+    native?: NativeCoreLaunch,
+    checkSettings?: string,
+  ): Promise<Client> {
     if (this.consumed)
       return Promise.reject(new BridgeError("refused", "core_start_consumed"));
     this.consumed = true;
@@ -124,12 +128,21 @@ export class AttestedCore {
       const childLaunchId = native?.childLaunchId;
       // spawnCore alone performs the one handshake and any owned-child cleanup.
       // Propagate its original rejection, including cleanup unknown, unchanged.
+      const args: [
+        native?: NativeCoreLaunch | undefined,
+        checkSettings?: string,
+      ] =
+        checkSettings !== undefined
+          ? [native, checkSettings]
+          : native
+            ? [native]
+            : [];
       return spawnCore(
         executable,
         expected.profileId,
         expected.build.buildId,
         timeoutMs,
-        ...(native ? ([native] as const) : []),
+        ...args,
       ).then((client) => {
         this.child = client;
         if (

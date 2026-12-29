@@ -22,9 +22,9 @@ import {
 import { launchSettings } from "../../apps/desktop/core/launch";
 import type { ChatTaskPage } from "../../apps/desktop/bridge/wire";
 import {
-  ProductConfigurationService,
+  OwnerConfigurationService as ProductConfigurationService,
   ProductSettingsStore,
-} from "../../apps/desktop/configuration/product";
+} from "../support/settings";
 import type { ChatGptTaskJournalRecord } from "../../apps/desktop/chatgpt/record";
 import type { BuildIdentity } from "../../apps/desktop/ipc/shell/identity";
 import { scriptedChatgptPorts } from "../support/chatgpt-configuration-ports";

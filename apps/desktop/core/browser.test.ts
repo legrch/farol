@@ -158,9 +158,16 @@ describe("core chat browser", () => {
     expect(typeof connection.withdraw).toBe("function");
   });
 
-  it("builds the driver without a profile: the store, no translations, no origin", () => {
+  it("builds the driver without a profile: the store, no translations, no origin", async () => {
     const f = fixture();
-    f.browser(context);
+    const connection = f.browser(context);
+    expect(f.driverDeps).toHaveLength(0);
+    await expect(
+      connection.driver.prepare({
+        ...prepare({ mode: "new-saved", id: "" }),
+        deadlineMillis: String(Date.now() + 10000),
+      }),
+    ).rejects.toThrow("chat_browser_translation_unqualified");
     expect(f.driverDeps).toHaveLength(1);
     const deps = f.driverDeps[0]!;
     expect(deps.operations).toBe(operations);
@@ -168,10 +175,17 @@ describe("core chat browser", () => {
     expect("e2eOrigin" in deps).toBe(false);
   });
 
-  it("builds the driver from the profile read at driver creation", () => {
+  it("builds the driver from the profile read at driver creation", async () => {
     const f = fixture();
+    const connection = f.browser(context);
+    expect(f.driverDeps).toHaveLength(0);
     f.state.profile = profile;
-    f.browser(context);
+    await expect(
+      connection.driver.prepare({
+        ...prepare({ mode: "new-saved", id: "" }),
+        deadlineMillis: String(Date.now() + 10000),
+      }),
+    ).rejects.toThrow("chat_browser_translation_unqualified");
     const deps = f.driverDeps[0]!;
     expect(deps.translations).toBe(profile!.snapshot.translations);
     expect(deps.e2eOrigin).toBe("http://127.0.0.1:34567");

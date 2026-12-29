@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { afterEach, expect, it } from "vitest";
-import { ProductSettingsStore } from "../../apps/desktop/configuration/product";
+import { ProductSettingsStore } from "../support/settings";
 import { RuledConfigurationService as ProductConfigurationService } from "../support/rules";
 import { profileParent } from "../support/settings";
 

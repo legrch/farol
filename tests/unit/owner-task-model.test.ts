@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { ProductSettingsStore } from "../../apps/desktop/configuration/product";
+import { ProductSettingsStore } from "../support/settings";
 import { firstSettings } from "../support/first-run";
 import { resolveOwnerTaskModel } from "../fixtures/owner-task-model";
 import { taskPolicy } from "../fixtures/task-policy";

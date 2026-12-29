@@ -44,6 +44,7 @@ export async function spawnCore(
   buildId: string,
   timeoutMs = 2000,
   native?: NativeCoreLaunch,
+  checkSettings?: string,
 ): Promise<Client> {
   const codexRead = native ? copyNativeCodexReadLaunch(native) : undefined;
   refuseInvalidStartup(native);
@@ -66,6 +67,10 @@ export async function spawnCore(
     refuseInvalidNative(native);
     args.push(...nativeArguments(native));
   } else args.push("--profile", profileId);
+  if (checkSettings !== undefined) {
+    if (native) throw new BridgeError("refused", "invalid_native_launch");
+    args.push("--check-settings", checkSettings);
+  }
   args.push(...startupArguments(native, codexRead));
   const shellMetadata = copyShellMetadata(native);
   if (shellMetadata) args.push("--shell-support-fd", "3");

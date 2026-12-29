@@ -337,3 +337,21 @@ func TestAnEngineThatCannotBeStarted(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestStartKeepsTheHandshakeOutcome(t *testing.T) {
+	for reason, kind := range map[string]failure.Kind{
+		"FRESH_SESSION_CLAIM_BUSY": failure.Refused,
+		"ENGINE_UNAVAILABLE":       failure.Unavailable,
+		"STARTUP_UNCONFIRMED":      failure.Unknown,
+		"PROFILE_CLEANUP_UNKNOWN":  failure.Unknown,
+	} {
+		engine := newScripted()
+		engine.greet = func(context.Context) error { return failure.New(kind, reason) }
+		service, _ := connecting(engine)
+		started, err := For(service, nil).Start(context.Background(), StartCommand{})
+		var result *failure.Error
+		if started != nil || !errors.As(err, &result) || result.Kind() != kind || result.Code() != reason || failure.Of(err) != kind {
+			t.Error(reason, err, failure.Of(err))
+		}
+	}
+}

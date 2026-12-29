@@ -26,13 +26,13 @@ import {
   standIn,
 } from "../support/connect.ts";
 import {
+  ProductSettingsStore,
   approving,
   openSettingsCore,
   OwnerConfigurationService,
   tellCore,
   type SettingsCore,
 } from "../support/settings.ts";
-import { ProductSettingsStore } from "../../apps/desktop/configuration/product.ts";
 import type { BuildIdentity } from "../../apps/desktop/ipc/shell/identity.ts";
 import { OperationsStore } from "../../apps/desktop/operations/store.ts";
 
@@ -218,7 +218,7 @@ export async function run(input: {
       ...(process.platform === "linux" ? { parent: temporary } : {}),
     });
     diagnostics.step("SETTINGS_INITIALIZE");
-    let configuration = new OwnerConfigurationService(
+    const configuration = new OwnerConfigurationService(
       new ProductSettingsStore({ root: stateRoot }),
       { homeDirectory: home },
     );
@@ -227,7 +227,6 @@ export async function run(input: {
       BUDGETS.initialize,
       "WITNESS_PHASE_UNKNOWN",
       async () => {
-        await configuration.initialize();
         configuration.attachDocuments(approving(seed!.documents));
         assert.equal((await seed!.documents.publish()).status, "done");
       },
@@ -289,13 +288,9 @@ export async function run(input: {
       );
     }
     diagnostics.step("SETTINGS_CORE_CLOSE");
+    const saved = settings();
     await seed.close();
     seed = undefined;
-    configuration = new OwnerConfigurationService(
-      new ProductSettingsStore({ root: stateRoot }),
-      { homeDirectory: home },
-    );
-    await configuration.initialize();
     const forbidden = async (): Promise<never> => {
       providerCalls++;
       throw new Error("PROVIDER_FORBIDDEN");
@@ -343,8 +338,8 @@ export async function run(input: {
           build: input.build,
           stateRoot,
           home,
-          settings,
-          computerId: () => settings().computer.computerId,
+          settings: () => saved,
+          computerId: () => saved.computer.computerId,
           browser: () => ({ driver, withdraw: () => undefined }),
         });
         go.start = "returned";
@@ -353,7 +348,7 @@ export async function run(input: {
     );
     diagnostics.step("HOST_FACTS");
     // The settings owner asks its changes of the host's core, as main does.
-    configuration.attachDocuments(approving(host.documents));
+    await configuration.replaceDocuments(approving(host.documents));
     // No desktop runs here to push what it knows.
     await tellCore(
       host.operationsLink as unknown as Pick<Client, "request">,

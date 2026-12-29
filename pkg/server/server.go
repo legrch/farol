@@ -32,6 +32,7 @@ type Config struct {
 	// ProfileMutations says in the handshake that the served profile takes
 	// mutations.
 	ProfileMutations bool
+	SavedSettings    bool
 }
 type Server struct {
 	config    Config
@@ -273,6 +274,9 @@ func (s *Server) handshake(req wire.Request) wire.Response {
 		}
 	}
 	identity := wire.Identity{ProtocolMajor: wire.ProtocolMajor, ProtocolMinor: wire.ProtocolMinor, BuildId: s.config.BuildID, ProfileId: s.config.ProfileID, BackendGeneration: s.config.Generation, Capabilities: caps, MaxFrameBytes: ipc.MaxFrameBytes}
+	if s.config.SavedSettings {
+		identity.SavedSettings = &s.config.SavedSettings
+	}
 	if s.config.ProfileMutations {
 		identity.ProfileMutations = &s.config.ProfileMutations
 	}

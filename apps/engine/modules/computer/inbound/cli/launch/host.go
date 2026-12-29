@@ -25,12 +25,16 @@ func Host[R Read, S, M any, A Application[M]](ctx context.Context, launch *Launc
 	}
 	application, err := open(ctx, *launch, generation)
 	if err != nil {
-		return err
+		code := refusalCode(err)
+		if code == "PROFILE_IN_USE" && launch.StartupMode == "fresh" {
+			code = "FRESH_SESSION_CLAIM_BUSY"
+		}
+		return &openingFailure{cause: err, code: code}
 	}
 	defer func() { result = errors.Join(result, application.Close()) }()
 	methods, err := application.Methods()
 	if err != nil {
-		return err
+		return Unconfirmed(err)
 	}
 	return serve(methods)
 }

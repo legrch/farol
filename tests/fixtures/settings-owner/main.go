@@ -111,6 +111,27 @@ func change(ctx context.Context, root string, in asked) (answer, error) {
 }
 
 func serve(ctx context.Context, args []string, input io.Reader, output io.Writer) error {
+	if len(args) == 2 && args[1] == "inspect" {
+		if _, err := os.Lstat(args[0]); errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		file, err := store.Open(args[0])
+		if err != nil {
+			return err
+		}
+		saved, err := file.Existing()
+		if errors.Is(err, settings.TooLarge) {
+			return settings.Corrupt
+		}
+		if err != nil {
+			return err
+		}
+		if saved == nil {
+			return nil
+		}
+		_, err = output.Write(document.File(saved))
+		return err
+	}
 	if len(args) != 1 {
 		return errors.New("one state folder")
 	}

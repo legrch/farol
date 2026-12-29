@@ -23,14 +23,11 @@ import type {
 import type { TaskSelectionRequest } from "../bridge/task/settings";
 import type {
   MutationResult,
-  ProductSettingsStoreOptions,
   SetupSignIn,
   ProductConfigurationDependencies,
 } from "./settings/input";
-import { ProductSettingsStore } from "./settings/store";
 
-export { ProductSettingsStore };
-export type { ProductSettingsStoreOptions, ProductConfigurationDependencies };
+export type { ProductConfigurationDependencies };
 
 // The desktop's view of the settings document. Go is its only writer and the
 // only judge of it: each method here asks for one change and shows the answer.
@@ -42,16 +39,6 @@ export type SettingsLink = Pick<
   SettingsDocuments,
   "change" | "follow" | "custody" | "settled" | "refresh"
 >;
-
-/** What the file held when this process read it, before its engine ran. */
-export type LaunchState =
-  | Readonly<{ kind: "absent" }>
-  | Readonly<{ kind: "saved"; settings: ProductSettings }>
-  | Readonly<{ kind: "fault"; code: SnapshotFault }>;
-type SnapshotFault = Extract<
-  ProductConfigurationSnapshot,
-  { status: "error" }
->["error"];
 
 type Refused = Extract<MutationResult, { ok: false }>["error"];
 type CustodyRefused = Extract<
@@ -151,8 +138,7 @@ export class ProductConfigurationService {
   private link: SettingsLink | undefined;
   // The last document Go answered, replaced whole and never edited.
   private held: ProductSettings | null = null;
-  private fault = settingsError(null);
-  private read: LaunchState = { kind: "fault", code: this.fault.error };
+  private fault = settingsError(new Error("SETTINGS_NOT_FOUND"));
   // What this core says of a reduction it saved over a withdrawal that failed.
   private accessHeld:
     | NonNullable<SettingsDocumentState["held"]>
@@ -163,10 +149,7 @@ export class ProductConfigurationService {
   private readonly turn = new AsyncLocalStorage<true>();
   private tail: Promise<unknown> = Promise.resolve();
 
-  constructor(
-    private readonly store: ProductSettingsStore,
-    dependencies: ProductConfigurationDependencies = {},
-  ) {
+  constructor(dependencies: ProductConfigurationDependencies = {}) {
     this.now = dependencies.now ?? (() => new Date().toISOString());
     this.taskModelPolicy = dependencies.taskModelPolicy;
   }
@@ -199,28 +182,10 @@ export class ProductConfigurationService {
     );
   }
 
-  // What the core is started from: the saved document, read without creating,
-  // repairing or migrating anything. Where there is none, Go says whether this
-  // is a first run, whose document it makes, or a lost one.
-  async initialize(): Promise<void> {
-    if (this.link) return;
-    let saved: ProductSettings | null = null;
-    try {
-      saved = await this.store.loadExisting();
-    } catch (error) {
-      this.held = null;
-      this.fault = settingsError(error);
-      this.read = { kind: "fault", code: this.fault.error };
-      return;
-    }
-    this.held = saved;
-    this.fault = settingsError(new Error("SETTINGS_NOT_FOUND"));
-    this.read = saved ? { kind: "saved", settings: saved } : { kind: "absent" };
-  }
-
-  /** What `initialize` found; it does not follow what Go shows later. */
-  launch(): LaunchState {
-    return this.read;
+  /** A refused start leaves the recovery window without a document link. */
+  refused(error: Error): void {
+    if (this.link) throw error;
+    this.fault = settingsError(error);
   }
 
   snapshot(): ProductConfigurationSnapshot {
@@ -358,7 +323,7 @@ export class ProductConfigurationService {
   }
 
   // Go's state, parsed once at this boundary.
-  private show(
+  protected show(
     state: Pick<
       SettingsDocumentState,
       "document" | "error" | "held" | "withheld" | "accessStays"

@@ -182,7 +182,12 @@ func (e *engine) Greet(ctx context.Context) (client.EngineIdentity, error) {
 		return none, err
 	}
 	if response.Error != nil {
-		return none, failure.New(failure.Refused, response.Error.Message)
+		kind := failure.Refused
+		switch response.Error.Message {
+		case "STARTUP_UNCONFIRMED", string(profile.CleanupUnknown):
+			kind = failure.Unknown
+		}
+		return none, failure.New(kind, response.Error.Message)
 	}
 	var identity wire.Identity
 	if response.Result == nil || response.Result.Status != "ok" || wire.Validate("Identity", response.Result.Data) != nil ||

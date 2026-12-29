@@ -20,7 +20,7 @@ import {
   RequestNotSentError,
 } from "./errors.ts";
 import { ExpiredCalls } from "./expired.ts";
-import { qualifyHandshake } from "./handshake.ts";
+import { qualifyHandshake, startupCode } from "./handshake.ts";
 import {
   laneOf,
   reservedRequestId,
@@ -157,11 +157,19 @@ export class PendingCalls {
         this.settle(wireId, pending);
         pending.reject(diagnosticExpired(verdict.original));
         return;
-      case "fault":
+      case "fault": {
         this.settle(wireId, pending);
-        pending.reject(new BridgeError("refused", verdict.code));
+        const code = pending.handshake
+          ? startupCode(response.error?.code === -32001 ? verdict.code : "")
+          : verdict.code;
+        const unknown =
+          pending.handshake &&
+          (code === "PROFILE_CLEANUP_UNKNOWN" ||
+            code === "STARTUP_UNCONFIRMED");
+        pending.reject(new BridgeError(unknown ? "unknown" : "refused", code));
         if (pending.handshake) this.connection.fail("handshake_refused");
         return;
+      }
       case "answer":
         this.accept(wireId, pending, verdict.result);
     }

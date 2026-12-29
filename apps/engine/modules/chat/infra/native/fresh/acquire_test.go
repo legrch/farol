@@ -77,7 +77,7 @@ func allFree(t *testing.T, root profile.Root, names ...string) {
 func acquireRefused(t *testing.T, root profile.Root, generation string) {
 	t.Helper()
 	s, err := Acquire(context.Background(), root, generation)
-	if s != nil || err == nil || err.Error() != claimText {
+	if s != nil || !errors.Is(err, errClaimUnconfirmed) {
 		if s != nil {
 			_ = s.Close()
 		}
@@ -462,5 +462,19 @@ func TestAcquireWritesNothingIntoAReplacedRoot(t *testing.T) {
 	}
 	if entries, err := os.ReadDir(root.Path); err != nil || len(entries) != 0 {
 		t.Fatal("replacement was written to", entries, err)
+	}
+}
+
+func TestReleaseClaimPreservesAnUncertainClose(t *testing.T) {
+	file, err := os.CreateTemp(t.TempDir(), "claim")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := releaseClaim(file, unix.EWOULDBLOCK); err != unix.EWOULDBLOCK {
+		t.Fatal(err)
+	}
+	err = releaseClaim(file, unix.EWOULDBLOCK)
+	if !errors.Is(err, unix.EWOULDBLOCK) || !errors.Is(err, profile.CleanupUnknown) || !errors.Is(err, os.ErrClosed) {
+		t.Fatal(err)
 	}
 }

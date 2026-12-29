@@ -5,7 +5,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { ProductSettingsStore } from "../../apps/desktop/configuration/product";
+import { ProductSettingsStore } from "../support/settings";
 import { RuledConfigurationService } from "../support/rules";
 import { profileParent } from "../support/settings";
 import { engineChild } from "../support/engine-child";

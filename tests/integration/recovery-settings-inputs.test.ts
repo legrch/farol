@@ -1,12 +1,10 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ProductSettingsStore } from "../../apps/desktop/configuration/product";
 import { RuledConfigurationService as ProductConfigurationService } from "../support/rules";
-import { profileParent } from "../support/settings";
+import { ProductSettingsStore, profileParent } from "../support/settings";
 
-// Real disposable filesystem and original Settings schema. No Go process,
-// Electron, authority, provider, migration or installed profile is exercised.
+// Disposable directories inspected with Go’s read-only settings repository.
 const roots: string[] = [];
 async function fixture(seed = true) {
   const root = await fs.realpath(
@@ -130,37 +128,6 @@ describe("existing-only Settings input for recovery", () => {
       const before = await fingerprint(f.file);
       await expect(f.store.loadExisting()).rejects.toThrow("SETTINGS_CORRUPT");
       expect(await fingerprint(f.file)).toEqual(before);
-    },
-  );
-  it.each(["replace", "modify"])(
-    "withholds Settings when the document changes during read: %s",
-    async (kind) => {
-      const f = await fixture();
-      const originalOpen = fs.open.bind(fs);
-      vi.spyOn(fs, "open").mockImplementationOnce(async (...args) => {
-        const handle = await originalOpen(...args);
-        const originalRead = handle.read.bind(handle);
-        Object.defineProperty(handle, "read", {
-          value: async (
-            buffer: Buffer,
-            offset: number,
-            length: number,
-            position: number,
-          ) => {
-            const result = await originalRead(buffer, offset, length, position);
-            if (kind === "replace") {
-              const replacement = path.join(f.root, "replacement.json");
-              await fs.writeFile(replacement, "synthetic changed source", {
-                mode: 0o600,
-              });
-              await fs.rename(replacement, f.file);
-            } else await fs.appendFile(f.file, " ");
-            return result;
-          },
-        });
-        return handle;
-      });
-      await expect(f.store.loadExisting()).rejects.toThrow("SETTINGS_UNSAFE");
     },
   );
 });

@@ -43,7 +43,7 @@ func refuse(in io.Reader, out io.Writer, code string) error {
 func serve(ctx context.Context, profileID string, launch *launchcommand.Launch[*tasklaunch.Read, *shellinfra.Config], in io.ReadCloser, out io.WriteCloser) (result error) {
 	var bytes [16]byte
 	if _, err := rand.Read(bytes[:]); err != nil {
-		return err
+		return launchcommand.Unconfirmed(err)
 	}
 	generation := hex.EncodeToString(bytes[:])
 	tunnel := container.Tunnel()
@@ -58,7 +58,7 @@ func serve(ctx context.Context, profileID string, launch *launchcommand.Launch[*
 	}()
 	own, err := container.ServeMethods(tunnel)
 	if err != nil {
-		return err
+		return launchcommand.Unconfirmed(err)
 	}
 	// As NewNativeRuntime composes it, joined with the tunnel before it serves.
 	compose := func(ctx context.Context, launch launchcommand.Launch[*tasklaunch.Read, *shellinfra.Config], generation string) (launchcommand.Application[map[string]envelope.Method], error) {
@@ -72,11 +72,11 @@ func serve(ctx context.Context, profileID string, launch *launchcommand.Launch[*
 	return launchcommand.Host(ctx, launch, generation, compose, func(native map[string]envelope.Method) error {
 		methods, err := envelope.Merge(own, native)
 		if err != nil {
-			return errors.New("native_method_conflict")
+			return launchcommand.Unconfirmed(errors.New("native_method_conflict"))
 		}
-		server, err := desktopserver.New(desktopserver.Config{BuildID: BuildID, ProfileID: profileID, Generation: generation, Methods: methods, ProfileMutations: launch.Mutations()})
+		server, err := desktopserver.New(desktopserver.Config{BuildID: BuildID, ProfileID: profileID, Generation: generation, Methods: methods, SavedSettings: launch != nil && launch.SavedSettings, ProfileMutations: launch.Mutations()})
 		if err != nil {
-			return err
+			return launchcommand.Unconfirmed(err)
 		}
 		return server.Serve(ctx, in, out)
 	})

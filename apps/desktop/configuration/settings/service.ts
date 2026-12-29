@@ -1,23 +1,20 @@
 import { BridgeError } from "../../bridge/errors";
 import type { DesktopGoCore } from "../../core/host";
-import { ProductConfigurationService, ProductSettingsStore } from "../product";
+import { ProductConfigurationService } from "../product";
 
-// The Settings service: the document Go answers, started from the saved file
-// under the profile's state root, with task-model policy answered by the current
-// Go core. Each answer is bound to the core it started on; a core that is absent
-// or replaced while it answers is refused as unavailable, never answered by its
-// successor.
+// Go publishes the settings and answers task-model questions. Each answer is
+// bound to the core it started on; a core that is absent or replaced while it
+// answers is refused as unavailable, never answered by its successor.
 
 type TaskCore = Pick<DesktopGoCore, "resolveTaskModel">;
 
 export type ConfigurationServicePorts = Readonly<{
-  root: string;
   desktopGoCore: () => TaskCore | null;
 }>;
 
 export function createConfigurationService(ports: ConfigurationServicePorts) {
-  const { root, desktopGoCore } = ports;
-  return new ProductConfigurationService(new ProductSettingsStore({ root }), {
+  const { desktopGoCore } = ports;
+  return new ProductConfigurationService({
     taskModelPolicy: async (revision, tasks, selection) => {
       const core = desktopGoCore();
       if (!core)

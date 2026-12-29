@@ -1,26 +1,18 @@
-import { constants as fsConstants } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
-import { firstSettings } from "../../../../tests/support/first-run";
-import type { ProductSettings } from "../../ipc/configuration/contract";
-import { ProductSettingsStore } from "./store";
+import { firstSettings } from "../support/first-run";
+import type { ProductSettings } from "../../apps/desktop/ipc/configuration/contract";
+import { ProductSettingsStore } from "../support/settings";
 
-// Real disposable directories only; the one injected fault at a time is an
-// explicit spy on the filesystem call under test. The store only reads: Go is
-// the writer of `config.json`, and its tests pin the written bytes and modes.
-
+// Private fixture folders, inspected by Go between writes.
 const UUID = "12345678-1234-4234-8234-123456789abc";
-const NO_FOLLOW = fsConstants.O_NOFOLLOW ?? 0;
-const CLOSE_ON_EXEC =
-  (fsConstants as typeof fsConstants & { O_CLOEXEC?: number }).O_CLOEXEC ?? 0;
 const MAXIMUM_BYTES = 256 * 1024;
 
 const roots: string[] = [];
 afterEach(async () => {
-  vi.restoreAllMocks();
   await Promise.all(
     roots
       .splice(0)
@@ -154,51 +146,5 @@ describe("ProductSettingsStore.loadExisting", () => {
     await expect(wrong.store.loadExisting()).rejects.toThrow(
       "SETTINGS_CORRUPT",
     );
-  });
-
-  it("opens the config without blocking, following links or inheriting the descriptor", async () => {
-    const f = await existing(JSON.stringify(settings()));
-    const open = vi.spyOn(fs, "open");
-    await f.store.loadExisting();
-    const flags = open.mock.calls.map((call) => Number(call[1]));
-    expect(flags).toHaveLength(1);
-    for (const bit of [NO_FOLLOW, CLOSE_ON_EXEC, fsConstants.O_NONBLOCK])
-      expect(flags[0]! & bit).toBe(bit);
-  });
-
-  it.each(["file", "root"] as const)(
-    "refuses a %s that is gone in the middle of a reading",
-    async (gone) => {
-      const f = await existing(JSON.stringify(settings()));
-      const realOpen = fs.open.bind(fs);
-      vi.spyOn(fs, "open").mockImplementation((async (
-        ...given: Parameters<typeof fs.open>
-      ) => {
-        const handle = await realOpen(...given);
-        await fs.rm(f[gone], { recursive: true });
-        return handle;
-      }) as typeof fs.open);
-      await expect(f.store.loadExisting()).rejects.toThrow("SETTINGS_UNSAFE");
-    },
-  );
-
-  it("refuses when the file changes while it is read", async () => {
-    const f = await existing(JSON.stringify(settings()));
-    const realLstat = fs.lstat.bind(fs);
-    vi.spyOn(fs, "lstat").mockImplementation(((
-      target: string,
-      options?: unknown,
-    ) => {
-      // The named-file lstat is the one with bigint stats of the config.
-      if (target === f.file && options) {
-        return fs
-          .writeFile(f.file, JSON.stringify(settings(2)) + " ", {
-            mode: 0o600,
-          })
-          .then(() => realLstat(target, options as never));
-      }
-      return realLstat(target, options as never);
-    }) as typeof fs.lstat);
-    await expect(f.store.loadExisting()).rejects.toThrow("SETTINGS_UNSAFE");
   });
 });

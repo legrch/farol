@@ -6,10 +6,7 @@ import { BridgeError } from "../bridge/errors.ts";
 // on the answer. It answers `start` once for each start it allows, and never
 // before the exit of the previous child was observed.
 //
-// A start that was refused gets no second try, but only the desktop can tell
-// that it was: a refusal Go makes before the handshake, such as of the fresh
-// session claim, exits like a crash. It counts as a death and gets the tries of
-// the budget.
+// Only a death consumes another attempt. The handshake carries explicit refusals.
 
 export type RestartDecision =
   /**

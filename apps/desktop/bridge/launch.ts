@@ -55,8 +55,7 @@ export interface NativeCoreLaunch {
   readonly home: string;
   readonly buildEnvironment?: "dev" | "preview" | "owner-preview" | undefined;
   readonly ownerId: string;
-  // The Computer of the saved settings. Absent on a first run, whose engine
-  // takes the profile's or makes one.
+  // A replacement is pinned to the Computer last shown by its predecessor.
   readonly computerId?: string | undefined;
   readonly startupMode?: "normal" | "fresh";
   readonly previousHostDrainConfirmed?: boolean;
