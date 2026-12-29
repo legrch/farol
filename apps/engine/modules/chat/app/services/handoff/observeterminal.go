@@ -117,3 +117,9 @@ func (p *preparation) abandon(ctx context.Context) error {
 	p.service.uncertain = true
 	return p.step.Abandon(ctx)
 }
+
+// ObserveTerminalCommand is the trusted host's observation of its exact child.
+type ObserveTerminalCommand struct{ Terminal domainhandoff.Terminal }
+
+// ObserveTerminalResult carries the verified head after confirmation.
+type ObserveTerminalResult struct{ Head domainhandoff.Head }

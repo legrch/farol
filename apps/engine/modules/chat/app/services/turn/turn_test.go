@@ -19,7 +19,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	domainowner "github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/codec"
@@ -54,32 +53,18 @@ func (l *scriptedLive) Send(ctx context.Context, _ uint64) error {
 	l.sent++
 	return l.run(ctx, "send")
 }
+
 func (l *scriptedLive) Observe(ctx context.Context, _ uint64) error { return l.run(ctx, "observe") }
-func (l *scriptedLive) WithConversation(ctx context.Context, inspect func(domainconversation.State) error) error {
-	if err := l.run(ctx, "state"); err != nil {
-		return err
-	}
-	state := l.state
-	state.ProviderConversationID = l.name
-	return inspect(state)
-}
+
 func (l *scriptedLive) Result(ctx context.Context) (*domainconversation.Result, error) {
 	if err := l.run(ctx, "result"); err != nil {
 		return nil, err
 	}
 	return &domainconversation.Result{ResultID: l.name}, nil
 }
-func (l *scriptedLive) Events(ctx context.Context, after uint64) ([]stream.Frame, error) {
-	if err := l.run(ctx, "events"); err != nil {
-		return nil, err
-	}
-	return []stream.Frame{{Sequence: after + 1}}, nil
-}
+
 func (l *scriptedLive) Acknowledge(ctx context.Context, _ string) error {
 	return l.run(ctx, "acknowledge")
-}
-func (l *scriptedLive) AcknowledgeFrame(ctx context.Context, _ uint64) (stream.AckStatus, error) {
-	return "taken", l.run(ctx, "frame")
 }
 
 // scriptedChats admits scripted conversations. Without live it admits none.
@@ -105,17 +90,21 @@ func (c *scriptedChats) admit(call string, input domainconversation.Input) (capa
 	}
 	return c.live, c.err
 }
+
 func (c *scriptedChats) Create(_ context.Context, input domainconversation.Input) (capability.LiveConversation, error) {
 	return c.admit("create", input)
 }
+
 func (c *scriptedChats) CreateAuthorized(_ context.Context, input domainconversation.Input, authorize capability.SendAuthorization) (capability.LiveConversation, error) {
 	c.authorize = authorize
 	return c.admit("authorized", input)
 }
+
 func (c *scriptedChats) Follow(_ context.Context, previous capability.LiveConversation, input domainconversation.Input) (capability.LiveConversation, error) {
 	c.previous = previous
 	return c.admit("follow", input)
 }
+
 func (c *scriptedChats) PrepareNext(context.Context, uint64) (*turn.TurnBinding, error) {
 	if c.preparing != nil {
 		c.preparing()
@@ -140,6 +129,7 @@ func (c *scriptedConsent) Capture(context.Context, capability.CaptureModelComman
 	c.captured = append(c.captured, captured)
 	return captured, nil
 }
+
 func (c *scriptedConsent) Bind(cmd capability.BindConversationCommand) (capability.SendGuard, error) {
 	if c.mute || c.bindErr != nil {
 		return nil, c.bindErr
@@ -158,12 +148,15 @@ type willing struct{}
 func (willing) Resolve(_ selection.TaskPolicy, _ selection.ModelRequest, _ []selection.BrowserProfile, principal string) (*selection.Capture, error) {
 	return &selection.Capture{Selection: selection.Selection{AccountID: principal, ModelID: "model"}, Resolution: selection.ModelResolution{TranslationID: "translation"}, Required: selection.RequiredControls{Model: true}}, nil
 }
+
 func (willing) Open(account.Scope, client.AccountClock) (client.AccountOwner, error) {
 	return willing{}, nil
 }
+
 func (willing) Approve(context.Context, string, uint64, approval.AccountObservation) (client.AccountGrant, error) {
 	return willing{}, nil
 }
+
 func (willing) WithCurrent(_ context.Context, _ account.Scope, _ string, _ approval.AccountObservation, inspect func(account.Approval) error) error {
 	return inspect(account.Approval{})
 }
@@ -194,15 +187,6 @@ func newRegistry(t *testing.T) *registry {
 		t.Fatal(err)
 	}
 	return r
-}
-
-func (r *registry) counts(t *testing.T) CountResult {
-	t.Helper()
-	out, err := r.Count(context.Background(), CountQuery{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return *out
 }
 
 func (r *registry) create(t *testing.T, operation string) *CreateResult {
