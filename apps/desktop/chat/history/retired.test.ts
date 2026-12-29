@@ -57,7 +57,7 @@ describe("normal session stored-copy projection", () => {
       relativePath: ".",
     },
     { kind: "archive-list", after: "", path: "/other/profile" },
-    { kind: "archive-list", after: ".." },
+    { kind: "archive-list", after: "../chat" },
     {
       kind: "archive-read",
       key: "a".repeat(64),

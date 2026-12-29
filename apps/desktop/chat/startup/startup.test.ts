@@ -27,7 +27,7 @@ describe("explicit normal-startup controlled profile", () => {
       "http://127.0.0.1:34567/chatgpt/",
     );
     expect(() =>
-      chatWorkerInitialUrl("https://chatgpt.com/", "../../replacement"),
+      chatWorkerInitialUrl("https://chatgpt.com/", "../replacement"),
     ).toThrow("CHAT_WORKER_CONVERSATION_INVALID");
   });
   it("wires model, account, public output and synthetic content together from existing settings", () => {
