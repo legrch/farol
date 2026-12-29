@@ -6,7 +6,6 @@ import { parse } from "@babel/parser";
 // result types. This is a conservative superset of the observed result surface;
 // new source files below these owners are discovered without editing this list.
 const roots = [
-  "src/modules/release",
   "apps/engine/modules/computer",
   "apps/engine/modules/chat",
   "apps/engine/modules/task",
@@ -92,9 +91,7 @@ export function declaredOperationOutcomes(): Map<string, Set<string>> {
         !/(?:_test\.go|\.test\.ts)$/u.test(file) &&
         // The rules that read an answer are not a producer of codes: the errno
         // words they compare are the desktop's, as apps/desktop/operations is.
-        file !== "apps/engine/modules/computer/domain/audit/outcome.go" &&
-        // Its failures end in the drain, which answers with a code of its own.
-        file !== "apps/desktop/update/issued.ts"
+        file !== "apps/engine/modules/computer/domain/audit/outcome.go"
       )
         sources.add(file);
     }
@@ -246,9 +243,7 @@ export function declaredOperationOutcomes(): Map<string, Set<string>> {
       ) {
         const literal = (node.value as Node).value as string;
         if (literal !== "custom") add(literal, file);
-      } else if (
-        /contract\.ts$|release\/domain\/installed-update\.ts$/u.test(file)
-      ) {
+      } else if (/contract\.ts$/u.test(file)) {
         let value = node.value as Node | undefined;
         while (value?.type === "CallExpression") {
           const callee = value.callee as Node;

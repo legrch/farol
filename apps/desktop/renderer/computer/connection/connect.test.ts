@@ -25,7 +25,7 @@ function snapshot({
     destination: at,
     evidence: null,
     activity: [],
-    update: { phase: "idle" },
+
     intents,
     configuration: {
       status: "ready",

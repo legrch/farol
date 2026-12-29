@@ -46,7 +46,7 @@ import { assertArchivedMarker } from "./fixtures/startup-marker-evidence.mjs";
 
 // After the lock's substitution on Linux, which a static import would precede.
 const { isPromotionLeaseHeld } =
-  await import("../../tooling/promotion-lease.mjs");
+  await import("../../apps/desktop/host/startup/lease.ts");
 
 const {
   savedSettings,

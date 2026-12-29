@@ -11,7 +11,7 @@ const ready = {
   runtime: "ready",
   buildId: "build",
   destination: { area: "chatgpt", taskId: "task" },
-  update: { phase: "idle" },
+
   intents: {},
   configuration: null,
 } as unknown as WindowSnapshot;

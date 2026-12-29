@@ -9,7 +9,6 @@ import {
 
 const open: DesktopFacts = {
   quit: false,
-  update: false,
   configuring: false,
   fresh: true,
 };
@@ -106,11 +105,11 @@ describe("the facts Go holds of the desktop", () => {
   it("are measured and pushed once more where they changed during a push that failed", async () => {
     const h = harness();
     const first = h.owner.changed();
-    h.set({ update: true });
+    h.set({ configuring: true });
     const second = h.owner.changed();
     h.answers.shift()!("unknown");
     await settle();
-    expect(h.pushed).toEqual([open, { ...open, update: true }]);
+    expect(h.pushed).toEqual([open, { ...open, configuring: true }]);
     h.answers.shift()!("applied");
     await expect(Promise.all([first, second])).resolves.toEqual([true, true]);
   });
@@ -193,7 +192,6 @@ describe("the resources of the running app", () => {
   const app = {
     executable: "/a/Farol",
     directory: "/a/resources",
-    image: undefined,
     home: "/h",
     temp: "/t",
     fixture: undefined,
@@ -201,21 +199,17 @@ describe("the resources of the running app", () => {
   };
   it("name the tunnel client the app carries, by its pinned digest", () => {
     expect(resourcesFact(app)).toMatchObject({
-      pinned: false,
       client: { path: "/a/resources/tunnel-client" },
     });
     expect(resourcesFact(app)).not.toHaveProperty("digest");
   });
-  it("name no client where a test has its own, and say a private copy", () => {
+  it("name no client where a test has its own", () => {
     const facts = resourcesFact({
       ...app,
-      image: { digest: "d" },
       fixture: "/fixture",
       runtime: "sha256:r",
     });
     expect(facts).toMatchObject({
-      pinned: true,
-      digest: "d",
       runtime: "sha256:r",
     });
     expect(facts).not.toHaveProperty("client");
@@ -228,14 +222,12 @@ describe("the snapshot", () => {
     home: "/h",
     admission: () => ({
       quitInProgress: true,
-      installedUpdateAdmission: false,
       configurationRequests: 2,
     }),
     fence: () => null,
     app: () => ({
       executable: "/a/Farol",
       directory: "/a/resources",
-      image: undefined,
       temp: "/t",
       fixture: undefined,
       runtime: null,
@@ -245,10 +237,9 @@ describe("the snapshot", () => {
     const facts = measureFacts(desktop);
     expect(facts).toMatchObject({
       quit: true,
-      update: false,
       configuring: true,
       fresh: false,
-      resources: { home: "/h", pinned: false },
+      resources: { home: "/h" },
     });
   });
   it("is not taken before the core and its home are known", () => {

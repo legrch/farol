@@ -273,7 +273,7 @@ it("holds no more after pages and sheets have come and gone", async () => {
     await go(() => w.c.navigate({ area: "home" }));
     for (const sheet of [
       "unresolved-actions",
-      "update-recovery",
+      "search",
       "connection-tests",
     ] as const) {
       await go(() => w.c.overlay(sheet));

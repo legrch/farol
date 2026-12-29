@@ -23,7 +23,6 @@ export function navigationHost(
     state: fixture as unknown as NavigationState,
     window: read("window"),
     quitInProgress: read("quitInProgress"),
-    installedUpdateAdmission: read("installedUpdateAdmission"),
     runtimeState: read("runtimeState"),
     taskViews: read("taskViews"),
     taskViewKinds: read("taskViewKinds"),

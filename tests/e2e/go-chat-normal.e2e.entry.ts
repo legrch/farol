@@ -10,7 +10,7 @@ import { configPath } from "./fixtures/go-chat-normal-config.ts";
 import { app, BrowserWindow, session } from "electron";
 import { ChatGptRoute } from "../../apps/desktop/chatgpt/route.ts";
 import { ProductSettingsSchema } from "../../apps/desktop/ipc/configuration/contract.ts";
-import { BuildIdentitySchema } from "../../src/pkg/build-info/identity.ts";
+import { BuildIdentitySchema } from "../../apps/desktop/ipc/shell/identity.ts";
 import { createDesktopChatBrowser } from "../../apps/desktop/chat/host.ts";
 import { GoChatBrowserDriver } from "../../apps/desktop/browser/chat.ts";
 import { ProductSettingsStore } from "../../apps/desktop/configuration/product.ts";

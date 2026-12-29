@@ -86,7 +86,7 @@ describe("connector verify wiring in main", () => {
     );
     // The boot identity fixes the runtime environment once, at import time.
     expect(services).toMatch(
-      /\n {2}buildIdentity,\n[^}]*\bruntimeEnvironment,[^}]*\bstatePaths,[^}]*\} = base\.environment;/,
+      /const \{ buildIdentity, runtimeEnvironment, isolatedE2EHome \} =\s+base\.environment;/,
     );
     const base = composition("base");
     for (const fn of ["embeddedBrowserEnabled", "chatGptTaskAdmissionReady"])

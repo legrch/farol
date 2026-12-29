@@ -40,8 +40,8 @@ function gateCommands(taskfile) {
       return scripts["ci:cloud"].split(" && ").flatMap(expand);
     if (bare === "npm run test:cloud") return expand(scripts["test:cloud"]);
     if (bare === "node tooling/check-core.mjs")
-      return coreTestSteps({ nested: true, node: "node", go: "go" }).map(
-        (step) => at(step, [step.executable, ...step.args]),
+      return coreTestSteps({ node: "node", go: "go" }).map((step) =>
+        at(step, [step.executable, ...step.args]),
       );
     return [bare];
   };
@@ -118,12 +118,9 @@ describe("the split of task ci:cloud", () => {
     },
   );
 
-  it("covers both Go modules and reads the same split from any order", () => {
+  it("covers the Go module and reads the same split from any order", () => {
     expect(packages.map(packageDirectory)).toEqual(
-      expect.arrayContaining([
-        "apps/engine/boot/container",
-        "resources/native/go/internal/releasearchive",
-      ]),
+      expect.arrayContaining(["apps/engine/boot/container"]),
     );
     const plan = planShards({ packages, files });
     expect(plan.shards).toHaveLength(defaultShards);
@@ -305,7 +302,7 @@ describe("one shard", () => {
       const items = shardItems(
         {
           steps: [],
-          go: { "go-root": [], "go-native": [] },
+          go: { "go-root": [] },
           files: planned.flatMap((one) => one.files),
         },
         "/e/files.json",
@@ -383,7 +380,6 @@ describe("one shard", () => {
           `${ROOT}/apps/engine/modules/a`,
           `${ROOT}/apps/engine/modules/b`,
         ],
-        "go-native": [],
       },
       files: ["tests/a.test.ts"],
     };
@@ -429,7 +425,7 @@ describe("one shard", () => {
     const items = shardItems(
       {
         steps: [],
-        go: { "go-root": [`${ROOT}/apps/engine/modules/a`], "go-native": [] },
+        go: { "go-root": [`${ROOT}/apps/engine/modules/a`] },
         files: [],
       },
       "/e/files.json",

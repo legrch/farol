@@ -10,8 +10,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
-// An update and a relaunch start an engine while the one before is still
-// ending. It waits for that one's locks and then serves.
+// A relaunch waits for the previous engine to release its locks.
 func TestASecondEngineWaitsForTheOneThatIsEnding(t *testing.T) {
 	t.Parallel()
 	fx := newFixture(t)

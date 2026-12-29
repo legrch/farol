@@ -435,20 +435,6 @@
   },
   {
     "tool": "computer_workspace_list",
-    "engine": { "code": "COMPUTER_UPDATE_DRAIN_ACTIVE" },
-    "status": "refused",
-    "code": "COMPUTER_UPDATE_DRAIN_ACTIVE",
-    "message": "Farol is installing an update: wait until the owner says it is done."
-  },
-  {
-    "tool": "computer_workspace_write",
-    "engine": { "code": "COMPUTER_UPDATE_DRAIN_ACTIVE" },
-    "status": "refused",
-    "code": "COMPUTER_UPDATE_DRAIN_ACTIVE",
-    "message": "This call changed nothing. Farol is installing an update: wait until the owner says it is done. A new attempt needs a new operationId."
-  },
-  {
-    "tool": "computer_workspace_list",
     "engine": { "code": "COMPUTER_SUMMARY_PHASE_ACTIVE" },
     "status": "refused",
     "code": "COMPUTER_SUMMARY_PHASE_ACTIVE",

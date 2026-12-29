@@ -2,7 +2,6 @@ package connection
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"slices"
 	"sync"
@@ -69,11 +68,7 @@ type world struct {
 	haltTaken bool
 	// withheld counts the Stops that let no check begin.
 	withheld int
-	// commands still run after the Stop of an update; quitting says for whom, and
-	// waits is how long they are waited for.
-	commands, quitting bool
-	waits              time.Duration
-	run                string
+	run      string
 	// folders is what a launch finds of the approved folders, and looking, where
 	// set, runs while they are looked at.
 	folders connector.LaunchWithdrawal
@@ -103,17 +98,6 @@ func (w *world) set(change func()) {
 }
 
 func (w *world) Closed() bool { w.mu.Lock(); defer w.mu.Unlock(); return w.closed }
-
-func (w *world) Quitting() bool { w.mu.Lock(); defer w.mu.Unlock(); return w.quitting }
-
-// commandsEnded notes how long the Stop of an update waits at most.
-func (w *world) commandsEnded(_ context.Context, within time.Duration) bool {
-	w.note("commands")
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	w.waits = within
-	return !w.commands
-}
 
 func (w *world) Configuring() bool { w.mu.Lock(); defer w.mu.Unlock(); return w.configuring }
 
@@ -219,8 +203,6 @@ func (s starts) Stop(_ context.Context, asked capability.ConnectionStop) capabil
 		s.note("stop renewed")
 	case capability.ConnectionStop{Owner: true, Change: true}:
 		s.note("stop change")
-	case capability.ConnectionStop{Update: true}:
-		s.note("stop update")
 	default:
 		s.note("stop")
 	}
@@ -266,14 +248,6 @@ type resumes struct{ *world }
 func (r resumes) Launch(_ context.Context, asked capability.ConnectionLaunch) (string, error) {
 	r.note("launch")
 	r.set(func() { r.asked = asked })
-	return r.run, nil
-}
-
-func (r resumes) CalledOff(_ context.Context, drain capability.ConnectionDrain) (string, error) {
-	if !drain.WasRunning || drain.Before == nil || drain.Stopped == nil {
-		return "", errors.New("the drain is not whole")
-	}
-	r.note("called off")
 	return r.run, nil
 }
 
@@ -359,7 +333,6 @@ func serveWithResume(t *testing.T, w *world, owner capability.ConnectionResume) 
 	}
 	w.reports = make(chan []connectiondomain.Report)
 	w.times = make(chan time.Time)
-	names := 0
 	s := New(Dependencies{Records: w, Starts: starts{w}, Resume: owner, Keys: w, Reservation: w, Slot: w, Folders: w,
 		Taken: func() bool { w.mu.Lock(); defer w.mu.Unlock(); return w.taken },
 		Busy:  func() bool { w.mu.Lock(); defer w.mu.Unlock(); return w.busy },
@@ -369,9 +342,7 @@ func serveWithResume(t *testing.T, w *world, owner capability.ConnectionResume) 
 			defer w.mu.Unlock()
 			return w.earlier
 		},
-		CommandsEnded: w.commandsEnded,
-		Receipts:      w, Desktop: w, Timers: w, BuildID: "build", Now: func() time.Time { return time.Unix(0, 0) },
-		NewID: func() string { names++; return "drain-" + string(rune('0'+names)) }})
+		Receipts: w, Desktop: w, Timers: w, BuildID: "build", Now: func() time.Time { return time.Unix(0, 0) }})
 	t.Cleanup(func() {
 		if _, err := s.Close(context.Background(), CloseCommand{}); err != nil {
 			t.Error(err)

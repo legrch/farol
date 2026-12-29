@@ -174,11 +174,6 @@ describe("the connection client", () => {
         const commands = createConnectorCommands({
           connection: () => h.connection,
           desktopAdmission: openAdmission({
-            chatGptReadonlyTask: busy,
-            directChatStart: busy,
-            workspaceEdit: busy,
-            connectorStart: busy,
-            engineRestart: busy,
             engineDown: busy,
           }),
           operationsStore: () => ({ record() {} }) as never,
@@ -584,9 +579,6 @@ describe("whether the connector ran", () => {
     sequence += 1;
     h.calls.at(-1)!.answer(seen(String(sequence), { starting: true }));
     await read;
-    expect(h.connection.ran).toBe(true);
-    // An update gives it back; the owner's Stop does not.
-    await asks(h.connection.stop("update"), false);
     expect(h.connection.ran).toBe(true);
     await asks(h.connection.stop("owner"), false);
     expect(h.connection.ran).toBe(false);

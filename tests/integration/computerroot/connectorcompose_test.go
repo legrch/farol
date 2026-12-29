@@ -224,9 +224,6 @@ func TestAZeroConnectorHasNoCommands(t *testing.T) {
 	if err := c.Commands().DrainProcesses(context.Background()); err != nil {
 		t.Fatal("a composition without a ledger drained", err)
 	}
-	if !c.Commands().CommandsEnded(context.Background(), 0) {
-		t.Fatal("a composition without a ledger runs a command")
-	}
 }
 
 func TestConnectorDrainRefusesAnUnreadableLedger(t *testing.T) {
@@ -241,8 +238,5 @@ func TestConnectorDrainRefusesAnUnreadableLedger(t *testing.T) {
 	var failure *mutationct.Failure
 	if err := c.Commands().DrainProcesses(context.Background()); !errors.As(err, &failure) || failure.Code != "WORKSPACE_MUTATION_OUTCOME_UNKNOWN" || failure.Source != "operation-store" || failure.Retry != "never" {
 		t.Fatal("an unreadable ledger was reported drained", err)
-	}
-	if c.Commands().CommandsEnded(context.Background(), 0) {
-		t.Fatal("commands nobody can count have ended")
 	}
 }

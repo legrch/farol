@@ -1,7 +1,7 @@
 // The desktop's own composition without a window: its startup, commands, restart
 // of a lost engine and Quit, over the built engine and a client that listens on
-// loopback only. Not here are Electron, the page, Codex, live tasks, the local
-// runtime and an installed update; no account or provider is reached.
+// loopback only. Not here are Electron, the page, Codex, live tasks and the local
+// runtime. No account or provider is reached.
 import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
@@ -25,12 +25,12 @@ import { desktopStatePaths } from "../../apps/desktop/host/profile/paths";
 import { hostCells } from "../../apps/desktop/host/state";
 import { ConnectorMember } from "../../apps/desktop/mcp/member";
 import { writeRunMarker } from "../../apps/desktop/recovery/marker";
-import type { BuildIdentity } from "../../src/pkg/build-info/identity";
+import type { BuildIdentity } from "../../apps/desktop/ipc/shell/identity";
 import type {
   ProductConfigurationResult,
   ProductSettings,
 } from "../../apps/desktop/ipc/configuration/contract";
-import { fakeApp, running, type Running } from "./desk-electron";
+import { fakeApp, running } from "./desk-electron";
 import { createEngineLink } from "./engine-link";
 
 export const build: BuildIdentity = {
@@ -212,8 +212,7 @@ export async function launch(mac: Machine) {
     home: mac.at("home"),
     temp: mac.at("t"),
   });
-  const updates: Running["updates"] = { options: null, cores: [] };
-  const scope = { app: fake.app, link, updates };
+  const scope = { app: fake.app, link };
   const within = <T>(work: () => T): T => running.run(scope, work);
   const stages: string[] = [];
   const cells = hostCells("");
@@ -235,8 +234,6 @@ export async function launch(mac: Machine) {
     },
     parts: {
       announceDrainedQuit: no,
-      updateIdleCheckMs: 3_600_000,
-      desktopLifetimePipes: () => undefined,
     },
     configurationFailure: failure,
     embeddedBrowserEnabled: () => started,
@@ -285,7 +282,6 @@ export async function launch(mac: Machine) {
     liveTaskRoutes: new Map(),
     managedChatGptRoutes: new Set(),
     taskMutations: { inFlight: no, tryEnter: () => ({ release: none }) },
-    taskOwner: { saved: async () => true },
     startupStage: (stage: string) => void stages.push(stage),
     instance: () => ({ listenForSecondInstance: none }),
     showStartupSplash: none,
@@ -326,19 +322,12 @@ export async function launch(mac: Machine) {
   // The page of ChatGPT: a message it is given reaches the app, which calls the
   // tool that the message asks for.
   function page() {
-    const idle = async () => ({
-      ok: true as const,
-      release: nothing,
-      recheck: async () => ({ ok: true as const }),
-    });
     return {
       preload: nothing,
       dispose: none,
       composerHoldsContent: async () => false,
       openTemporaryChat: nothing,
       captureConnectionCheckDocument: () => null,
-      acquireUpdateIdle: idle,
-      acquireUpdateClose: idle,
       runReadonlyTask: async (
         _prompt: string,
         _files: unknown,
@@ -406,17 +395,10 @@ export async function launch(mac: Machine) {
       done,
       composeAuthority(base, {
         desktopAdmission: () => done.desktopAdmission,
-        installedUpdates: () => done.installedUpdates,
         e2eTunnelClientExecutable: () => mac.client,
       }),
     );
-    Object.assign(
-      done,
-      composeServices(base, done, {
-        applyLayout: none,
-        stopsAnswered: () => done.connectorStops.answered(),
-      }),
-    );
+    Object.assign(done, composeServices(base, done));
     Object.assign(done, {
       ...createWorkspaceHost({
         ...picked,
@@ -474,7 +456,6 @@ export async function launch(mac: Machine) {
   return {
     link,
     cells,
-    updates,
     core,
     settings,
     connector,

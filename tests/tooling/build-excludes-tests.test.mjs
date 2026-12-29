@@ -70,7 +70,7 @@ describe("co-located tests never reach the build", () => {
   it.each([
     subject,
     "apps/desktop/renderer/window/entry.tsx",
-    "tooling/update-slot.mjs",
+    "tooling/build-contract.mjs",
     "node_modules/zod/v4/core/test.test.js",
   ])("the build input guard admits %s", (file) => {
     expect(() => assertNotTestInput(file)).not.toThrow();
@@ -104,8 +104,8 @@ describe("co-located tests never reach the build", () => {
 // The application takes its locks with `open(2)`; the Linux stand-in exists
 // for tests only and reaches a bundle only if somebody substitutes it.
 describe("the Linux lock never reaches the application", () => {
-  const seam = path.join(root, "src/pkg/lock/open.ts");
-  const linux = path.join(root, "src/pkg/lock/linux.ts");
+  const seam = path.join(root, "apps/desktop/lock/open.ts");
+  const linux = path.join(root, "apps/desktop/lock/linux.ts");
   const substituted = {
     name: "substitute",
     setup(bundle) {
@@ -138,7 +138,6 @@ describe("the Linux lock never reaches the application", () => {
         "computer-mcp.cjs",
         "main.cjs",
         "preload.cjs",
-        "runtime.cjs",
         "shell.js",
       ])
         await fs.writeFile(
@@ -167,8 +166,8 @@ describe("the Linux lock never reaches the application", () => {
     "builds %s as %s with the macOS lock alone",
     async (entry, output, options) => {
       const { verdict, inputs } = await judge(entry, output, options, []);
-      expect(inputs).toContain("src/pkg/lock/darwin.ts");
-      expect(inputs).not.toContain("src/pkg/lock/linux.ts");
+      expect(inputs).toContain("apps/desktop/lock/darwin.ts");
+      expect(inputs).not.toContain("apps/desktop/lock/linux.ts");
       expect(verdict).toBe("accepted");
     },
   );
@@ -179,7 +178,7 @@ describe("the Linux lock never reaches the application", () => {
       const { verdict, inputs } = await judge(entry, output, options, [
         substituted,
       ]);
-      expect(inputs).toContain("src/pkg/lock/linux.ts");
+      expect(inputs).toContain("apps/desktop/lock/linux.ts");
       expect(verdict).toBe(
         `BUILD_FORBIDDEN_INTEGRATION:${output}:FAROL_LINUX_LOCK`,
       );
@@ -190,8 +189,8 @@ describe("the Linux lock never reaches the application", () => {
   it("builds computer-mcp.cjs with no lock of its own", async () => {
     const [entry, output, options] = connector;
     const { verdict, inputs } = await judge(entry, output, options, []);
-    expect(inputs).not.toContain("src/pkg/lock/darwin.ts");
-    expect(inputs).not.toContain("src/pkg/lock/linux.ts");
+    expect(inputs).not.toContain("apps/desktop/lock/darwin.ts");
+    expect(inputs).not.toContain("apps/desktop/lock/linux.ts");
     expect(verdict).toBe("accepted");
   });
 });

@@ -24,10 +24,6 @@ describe("Farol resource ownership", () => {
         version: packageDocument.version,
         updateChannel: packageDocument.farolRelease.updateChannel,
       },
-      integrations: {
-        ...EXPECTED_RESOURCE_MANIFEST.integrations,
-        updater: "farol-owned-github-releases",
-      },
     });
     expect(() => assertResourceManifest(manifest)).not.toThrow();
   });

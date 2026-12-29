@@ -10,9 +10,7 @@ import { afterAll, beforeAll, expect, it, vi } from "vitest";
 
 import { ConnectorMutationBridge } from "../../apps/desktop/mcp/engine/change";
 import { ConnectorProcessBridge } from "../../apps/desktop/mcp/engine/process";
-import { UpdateDriver } from "../../apps/desktop/update/driver/driver";
 import { mappedOperationOutcome } from "../../apps/desktop/ipc/operations/outcomes";
-import type { InstalledUpdaterPorts } from "../../src/modules/release/contract/updater";
 import {
   build,
   buildDeskEngine,
@@ -51,23 +49,12 @@ vi.mock("node:child_process", async (original) => {
 vi.mock("../../apps/desktop/mcp/engine/parent", async (original) =>
   process.platform === "linux" ? { connectorParent: "/tmp" } : await original(),
 );
-// The lease is a lock of macOS, and an update has nothing to install.
-vi.mock("../../apps/desktop/update/host", async (original) => ({
-  ...(await original<object>()),
-  withInstalledStartupFence: (...given: unknown[]) =>
-    (given[4] as (...args: unknown[]) => unknown)(null, async () => true, {}),
-}));
-vi.mock("../../apps/desktop/update/lease", async (original) => ({
+vi.mock("../../apps/desktop/host/startup/lease", async (original) => ({
   ...(await original<object>()),
   isPromotionLeaseHeldSync: () => false,
   acquirePromotionLease: async () => ({}),
   verifyPromotionLease: async () => true,
   releasePromotionLease: async () => undefined,
-}));
-vi.mock("../../apps/desktop/update/runtime", async (original) => ({
-  ...(await original<object>()),
-  createInstalledUpdateRuntime: (await import("../support/desk-electron"))
-    .idleUpdater,
 }));
 
 let root = "";
@@ -158,15 +145,6 @@ const ping = (_: Machine, desk: Desk) =>
     operationId: randomUUID(),
     taskId: "",
   });
-/** An update is let in, which ends the connector, and is then called off. */
-async function update(_: Machine, desk: Desk): Promise<Reply> {
-  const admitted = await desk.within(() =>
-    desk.updates.options!.acquireAdmission(async () => true),
-  );
-  if (!admitted.ok) return { ok: false, error: admitted.code };
-  await desk.within(() => admitted.release());
-  return { ok: true };
-}
 /** The owner enters the key and connects. */
 const saves = (desk: Desk) => {
   const recovery = desk.recovery();
@@ -287,18 +265,6 @@ const flows: Record<string, Flow> = {
     did: (mac) => mac.sends > 0,
     again: ping,
     sends: true,
-  },
-  "update preparation": {
-    through: [
-      "computer.authority.hold",
-      "computer.launch.drain",
-      "computer.launch.release",
-      "computer.authority.release",
-    ],
-    connected: true,
-    resumes: () => true,
-    act: update,
-    again: update,
   },
   Quit: {
     through: ["computer.connector.stop", "core.fresh.close"],
@@ -770,136 +736,6 @@ it.each(["before the next engine", "as the next engine opens"])(
       expect(refusal(await connects(mac, next)), "Connect").toBeUndefined();
       await back(mac, next);
       return next;
-    }),
-  60_000,
-);
-
-it(
-  "admits no update during a restart, and one after it",
-  () =>
-    connectedMac(async (mac, desk) => {
-      desk.link.kill();
-      await waitFor(
-        "the loss",
-        () => desk.cells.run.engine.get() === "restarting",
-      );
-      expect(await update(mac, desk)).toEqual({
-        ok: false,
-        error: "UPDATE_WORK_PENDING",
-      });
-      await desk.restarted(1);
-      await back(mac, desk);
-      expect(refusal(await update(mac, desk)), "an update").toBeUndefined();
-      await back(mac, desk);
-      return desk;
-    }),
-  60_000,
-);
-
-// The ports are scripted, and Go decides on both sides of the kill. Whether the
-// records hold a package is all that the next engine learns of the lost one.
-it(
-  "begins the updater again over the next engine, from the records",
-  () =>
-    connectedMac(async (mac, desk) => {
-      const recover = vi.fn(async () => ({ ok: true, update: null }));
-      const discover = vi.fn(async () => ({
-        ok: true,
-        release: null,
-        declinedBuildId: null,
-        choices: { skippedVersion: null, deferredVersion: null },
-      }));
-      const first = new UpdateDriver(desk.core().updates, {
-        now: Date.now,
-        publish: () => undefined,
-        cancelPending: () => undefined,
-        recover,
-        discover,
-      } as unknown as InstalledUpdaterPorts);
-      const searched = (driver: UpdateDriver) =>
-        waitFor("the end of a search", () => {
-          const view = driver.snapshot();
-          return view.phase === "idle" && view.checkedAt !== null;
-        });
-      await first.initialize();
-      await first.check(true);
-      await searched(first);
-      await waitFor("the updater at rest", () => first.ownerHandoffSafe());
-      desk.link.kill();
-      await desk.restarted(1);
-      await waitFor("the engine it is given", () =>
-        desk.updates.cores.includes(desk.core().updates),
-      );
-      expect(desk.updates.cores).toHaveLength(1);
-      expect(first.snapshot()).toMatchObject({
-        phase: "unavailable",
-        code: "UPDATE_RESTART_REQUIRED",
-      });
-      expect(recover).toHaveBeenCalledTimes(1);
-      const next = first.successor(desk.updates.cores[0]!)!;
-      await next.initialize();
-      expect(recover).toHaveBeenCalledTimes(2);
-      expect(next.snapshot()).toMatchObject({ phase: "idle", checkedAt: null });
-      expect(discover).toHaveBeenCalledTimes(1);
-      await next.check(true);
-      await searched(next);
-      expect(discover).toHaveBeenCalledTimes(2);
-      await next.close();
-      await back(mac, desk);
-      return desk;
-    }),
-  60_000,
-);
-
-it(
-  "asks GitHub nothing over the next engine while the records hold a package",
-  () =>
-    connectedMac(async (mac, desk) => {
-      const digest = (of: string) => of.repeat(64);
-      const update = {
-        handle: "stage-a",
-        manifest: {
-          version: "2.0.0",
-          buildId: digest("a"),
-          archiveSha256: digest("b"),
-          artifactSha256: digest("c"),
-        },
-      };
-      const discover = vi.fn(async () => ({
-        ok: true,
-        release: null,
-        declinedBuildId: null,
-        choices: { skippedVersion: null, deferredVersion: null },
-      }));
-      const first = new UpdateDriver(desk.core().updates, {
-        now: Date.now,
-        publish: () => undefined,
-        cancelPending: () => undefined,
-        recover: async () => ({ ok: true, update }),
-        discover,
-      } as unknown as InstalledUpdaterPorts);
-      const asksNothing = async (driver: UpdateDriver) => {
-        await driver.initialize();
-        await driver.scheduledCheck();
-        await driver.check(true);
-        await waitFor("the updater at rest", () => driver.ownerHandoffSafe());
-        expect(driver.snapshot()).toMatchObject({
-          phase: "ready",
-          version: "2.0.0",
-        });
-        expect(discover).not.toHaveBeenCalled();
-      };
-      await asksNothing(first);
-      desk.link.kill();
-      await desk.restarted(1);
-      await waitFor("the engine it is given", () =>
-        desk.updates.cores.includes(desk.core().updates),
-      );
-      const next = first.successor(desk.updates.cores[0]!)!;
-      await asksNothing(next);
-      await next.close();
-      await back(mac, desk);
-      return desk;
     }),
   60_000,
 );

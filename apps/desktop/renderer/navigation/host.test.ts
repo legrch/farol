@@ -22,13 +22,11 @@ function owner() {
   const refresh = vi.fn();
   const host = createHost({
     ...store,
-    api: { openUpdates: vi.fn() },
     booting: () => world.booting,
     tasksKnown: () => true,
     visits,
     layout,
     signin,
-    updatesOpened: vi.fn(),
     refresh,
   });
   const section = (sequence: number, taskId = "") => ({

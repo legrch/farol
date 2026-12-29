@@ -225,11 +225,6 @@ describe("conversation slice", () => {
       prompt: "and then?",
     } as const;
     const idle = {
-      chatGptReadonlyTask: () => false,
-      directChatStart: () => false,
-      workspaceEdit: () => false,
-      connectorStart: () => false,
-      engineRestart: () => false,
       engineDown: () => false,
     };
     // Go's entry of the task, and what the page was asked.
@@ -275,7 +270,7 @@ describe("conversation slice", () => {
       const running = s.handler.configureConversation(follow);
       await vi.waitFor(() => expect(s.page).toHaveBeenCalledOnce());
       expect(s.enter).toHaveBeenCalledWith("chatgpt-task");
-      // Go has it, and an update asks Go.
+      // Go has the record.
       await s.admission.settled();
       expect(leave).not.toHaveBeenCalled();
       // One turn at a time.

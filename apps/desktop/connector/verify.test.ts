@@ -223,11 +223,6 @@ function build(options: Options = {}) {
   const facts = openFacts();
   const admission = openAdmission(
     {
-      chatGptReadonlyTask: () => false,
-      directChatStart: () => false,
-      workspaceEdit: () => false,
-      connectorStart: () => false,
-      engineRestart: () => false,
       engineDown: () => false,
     },
     facts,

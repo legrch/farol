@@ -71,7 +71,7 @@ func TestTheMessageGivesUpItsKey(t *testing.T) {
 		owner := &recorder{fails: fails}
 		held := true
 		owner.asked = func() { held = in.Key != nil }
-		_, err := New(owner, owner.state, nil).Connect(t.Context(), in)
+		_, err := New(owner, owner.state).Connect(t.Context(), in)
 		if !errors.Is(err, fails) || held || in.Key != nil {
 			t.Fatal("the message holds the key", err)
 		}

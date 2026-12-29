@@ -200,22 +200,11 @@ func (fx *fixture) holding(t *testing.T, text string) (files []string) {
 	return files
 }
 
-// An update that holds the authority keeps a change out and stops nothing. The
-// Mac sleeps and wakes around a change: it is made once, and the wake starts
+// The Mac sleeps and wakes around a change: it is made once, and the wake starts
 // nothing by itself.
-func TestAChangeKeepsToTheUpdatesHoldAndOutlivesASleep(t *testing.T) {
+func TestAChangeOutlivesASleep(t *testing.T) {
 	t.Parallel()
 	fx, e, _ := serving(t)
-	held := data[wire.ComputerAuthorityHeld](t, "ComputerAuthorityHeld",
-		e.ok("computer.authority.hold", wire.ComputerAuthorityHold{Kind: "update"}, "hold"))
-	if held.Status != "done" {
-		t.Fatalf("the hold: %s %s", held.Status, value(held.Code))
-	}
-	denied := e.changed(e.ok("computer.authority.change", fx.takeAway(), "held"))
-	if denied.Status != "refused" || denied.Stopped || value(denied.HeldBy) != "authority-change" || !e.connection().Running {
-		t.Fatalf("a change under the hold: %s %s by %s", denied.Status, value(denied.Code), value(denied.HeldBy))
-	}
-	e.ok("computer.authority.release", wire.ComputerAuthorityRelease{Id: *held.Id}, "release")
 
 	signal := func(kind string) {
 		if told := data[wire.ComputerConnectorSignalled](t, "ComputerConnectorSignalled",
@@ -593,11 +582,6 @@ func TestTheOwnersStopEndsAStartUnderWay(t *testing.T) {
 func TestTheNextEngineAfterAKillIsClosedUntilTheDesktopSpeaks(t *testing.T) {
 	t.Parallel()
 	fx, e, client := serving(t)
-	held := data[wire.ComputerAuthorityHeld](t, "ComputerAuthorityHeld",
-		e.ok("computer.authority.hold", wire.ComputerAuthorityHold{Kind: "update"}, "hold"))
-	if held.Status != "done" {
-		t.Fatalf("the hold: %s %s", held.Status, value(held.Code))
-	}
 	e.kill(t)
 	gone(t, fx.runs(t)[0])
 
@@ -1111,44 +1095,6 @@ func TestAConnectionThatRanAtQuitComesBackOnce(t *testing.T) {
 	}
 	next.end(t)
 	gone(t, fx.runs(t)[1])
-}
-
-// An installed update drains the connector and is called off: the connector
-// comes back only where it ran.
-func TestAnUpdateCalledOffGivesBackOnlyWhatRan(t *testing.T) {
-	t.Parallel()
-	fx := newFixture(t)
-	client := fx.standIn(t)
-	e := fx.start(t)
-	e.push(client, false)
-	e.choose(client)
-	e.publish("publish")
-	e.connects("connect")
-	drain := func(name string) string {
-		stopped := data[wire.ComputerConnectorStopped](t, "ComputerConnectorStopped",
-			e.ok("computer.connector.stop", wire.ComputerConnectorStop{Kind: "update"}, name))
-		if stopped.Status != "done" || stopped.Drain == nil {
-			t.Fatalf("%s: %s %s", name, stopped.Status, value(stopped.Code))
-		}
-		return *stopped.Drain
-	}
-	off := func(name, drained string) string {
-		answer := data[wire.ComputerResumeSignalled](t, "ComputerResumeSignalled", e.ok("computer.resume.signal",
-			wire.ComputerResumeSignal{Kind: "calledoff", Drain: &drained}, name))
-		return answer.Status + " " + value(answer.Outcome)
-	}
-	drained := drain("update")
-	e.session("update")
-	if got := off("called-off", drained); got != "done started" || len(fx.runs(t)) != 2 {
-		t.Fatal("what ran was not given back:", got)
-	}
-	e.ok("computer.connector.stop", wire.ComputerConnectorStop{Kind: "owner"}, "stop")
-	if got := off("called-off-again", drain("update-again")); got == "done started" || len(fx.runs(t)) != 2 {
-		t.Fatal("a stopped connector was started:", got)
-	}
-	// An update that found nothing to close leaves the owner's Stop as the reason.
-	e.session("owner")
-	e.end(t)
 }
 
 // heldLock is the client's lock in the hands of a child the client left behind.

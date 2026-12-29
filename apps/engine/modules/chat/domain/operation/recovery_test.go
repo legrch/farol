@@ -74,44 +74,6 @@ func TestAStartThatKeepsHistoryReopensOnlyWhatIsSettled(t *testing.T) {
 	}
 }
 
-func TestWhatAnUpdateWaitsFor(t *testing.T) {
-	for phase, want := range map[Phase]Obligation{
-		Prepared: DispatchPrepared, Intended: DeliveryPending, Retained: DeliveryPending,
-		Acknowledged: NoObligation, "": NoObligation,
-	} {
-		if got := in(phase).Obligation(); got != want {
-			t.Error(phase, got)
-		}
-	}
-}
-
-func TestOnlyAKnownResultWithoutAttachmentsIsADiagnostic(t *testing.T) {
-	for _, state := range []State{Completed, FailedBeforeSubmit, NotAuthenticated} {
-		r := in(Retained)
-		r.Result.State = state
-		if !r.Diagnostic() {
-			t.Error(state)
-		}
-	}
-	for name, spoil := range map[string]func(*Record){
-		"unknown":    func(r *Record) { r.Result.State = OutcomeUnknown },
-		"only sent":  func(r *Record) { r.Result.State = SendRequested },
-		"attachment": func(r *Record) { r.Kind = Attachment },
-		"a file":     func(r *Record) { r.Result.Attachments = 1 },
-		"a byte":     func(r *Record) { r.Result.Bytes = 1 },
-		"a cleanup":  func(r *Record) { r.Result.Cleanup = Removed },
-		"no result":  func(r *Record) { r.HasResult = false },
-		"prepared":   func(r *Record) { r.Phase = Prepared },
-		"delivered":  func(r *Record) { r.Phase = Acknowledged },
-	} {
-		r := in(Retained)
-		spoil(&r)
-		if r.Diagnostic() {
-			t.Error(name)
-		}
-	}
-}
-
 func TestOnlyAMessageThatMayHaveLeftIsUnsettled(t *testing.T) {
 	with := func(phase Phase, state State) Record {
 		held := in(phase)

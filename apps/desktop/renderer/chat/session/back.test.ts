@@ -7,7 +7,6 @@ import { returnToSetup } from "./back";
 it.each([
   ["with nowhere to go back to", { setupSignInReturn: null }, false, 0],
   ["once the window is closed", {}, true, 0],
-  ["while an update is applied", { update: { phase: "applying" } }, false, 0],
   ["and consumes the return", {}, false, 1],
 ])("goes back %s", (_label, overrides, closed, times) => {
   const destination = { area: "setup", page: "general", taskId: "" } as const;

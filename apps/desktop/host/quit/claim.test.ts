@@ -27,7 +27,6 @@ function ports(log: string[], overrides: Partial<ClaimPorts> = {}) {
       }) as NodeJS.Process["removeAllListeners"],
     },
     connectorStatusTimer: { current: null },
-    installedUpdates: { stopTimer: () => void log.push("update-timer") },
     ...overrides,
   };
   return owners;
@@ -47,11 +46,10 @@ describe("quit claim steps", () => {
       "connection",
       "e2e-observer",
       "status-timer",
-      "update-timer",
     ]);
   });
 
-  it("latches admission first and stops the update timer last", () => {
+  it("latches admission first", () => {
     vi.useFakeTimers();
     const log: string[] = [];
     const transport = setInterval(() => {}, 1000);
@@ -71,7 +69,6 @@ describe("quit claim steps", () => {
       "transport-watch",
       "connection",
       "e2e-observer:farol-e2e-observe-connection",
-      "update-timer",
     ]);
     expect(vi.getTimerCount()).toBe(0);
   });
@@ -105,7 +102,6 @@ describe("quit claim steps", () => {
       "task-admission",
       "connector-resume",
       "connection",
-      "update-timer",
     ]);
     log.length = 0;
     watch.current = { close: () => void log.push("late-close") };
@@ -116,7 +112,6 @@ describe("quit claim steps", () => {
       "connector-resume",
       "late-close",
       "connection",
-      "update-timer",
     ]);
   });
 

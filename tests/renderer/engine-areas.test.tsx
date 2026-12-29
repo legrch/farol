@@ -47,7 +47,6 @@ const places = [
 ] as const;
 // The sheets that can be left open when the engine goes, and where.
 const sheets = [
-  ["activity", "update-recovery"],
   ["activity", "unresolved-actions"],
   ["activity", "search"],
   ["activity", "connection-tests"],
@@ -135,20 +134,9 @@ async function window_(dismissed: boolean) {
     await act(async () => {
       await c.refresh();
     });
-    // What else can be left over: a result of an edit still to be recorded,
-    // and an update preference nobody confirmed.
     await act(async () => {
       (c as unknown as { store: { patch(value: object): void } }).store.patch({
         workspaceEditDelivery: "22222222-2222-4222-8222-222222222222",
-      });
-      f.emit("update", {
-        phase: "idle",
-        checkedAt: null,
-        automaticUpdatePreference: {
-          status: "unknown",
-          enabled: false,
-          code: "UPDATE_AUTOMATIC_PREFERENCE_OUTCOME_UNKNOWN",
-        },
       });
     });
   };

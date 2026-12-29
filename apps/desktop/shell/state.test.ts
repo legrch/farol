@@ -16,7 +16,6 @@ function fixture() {
     ready: false,
     runtimeState: "starting" as ReturnType<WindowStatePorts["runtimeState"]>,
     quitting: false,
-    applying: false,
     selected: "task-1",
     home: false,
   };
@@ -38,7 +37,6 @@ function fixture() {
     },
     runtimeState: read("runtimeState", () => owners.runtimeState),
     quitInProgress: read("quitting", () => owners.quitting),
-    installedUpdateAdmission: read("applying", () => owners.applying),
     selectedTaskId: read("selected", () => owners.selected),
     browserHomeSurfaceOpen: read("home", () => owners.home),
     setBrowserHomeSurfaceOpen: (value) => {
@@ -54,7 +52,6 @@ describe("desktopWindowState", () => {
     expect(reads).toEqual([]);
     expect(Object.keys(state).sort()).toEqual([
       "browserHomeSurfaceOpen",
-      "installedUpdateAdmission",
       "quitInProgress",
       "runtimeState",
       "selectedTaskId",
@@ -68,11 +65,9 @@ describe("desktopWindowState", () => {
     expect(state.selectedTaskId).toBe("task-1");
     owners.selected = "task-2";
     owners.quitting = true;
-    owners.applying = true;
     owners.runtimeState = "ready";
     expect(state.selectedTaskId).toBe("task-2");
     expect(state.quitInProgress).toBe(true);
-    expect(state.installedUpdateAdmission).toBe(true);
     expect(state.runtimeState).toBe("ready");
   });
 

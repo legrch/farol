@@ -9,7 +9,7 @@ Farol connects folders you choose on your Mac to ChatGPT. For the complete illus
 | **2 · Connection**   | [Connect Farol to ChatGPT](setup.md)         | The complete visual guide: sign-in, folders, tunnel, plugin and test.            |
 | **3 · First result** | [Your first workspace](first-workspace.md)   | A small read-only file exercise with an example request.                         |
 
-**First installation?** Start with [installation and requirements](installation.md). Public ZIP downloads exist, but a supported first-install and updater-adoption procedure is still being qualified.
+**First installation?** Start with [installation and requirements](installation.md). Public ZIP downloads exist, but a supported first-install procedure is still being qualified.
 
 **Already have an accepted running installation?** Go directly to [setup](setup.md). It has written steps and eight visible animations. The [compact text connection reference](first-connection.md) explains the same flow without images.
 

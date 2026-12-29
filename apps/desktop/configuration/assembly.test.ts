@@ -43,11 +43,6 @@ function fixture(
   const stagingCleanups = createCleanups();
   const connectorState = connectorCells();
   const desktopAdmission = openAdmission({
-    chatGptReadonlyTask: () => false,
-    directChatStart: () => false,
-    workspaceEdit: () => false,
-    connectorStart: () => false,
-    engineRestart: () => false,
     engineDown: () => false,
   });
   const configuration =

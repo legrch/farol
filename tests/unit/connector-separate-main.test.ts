@@ -202,7 +202,6 @@ function fixture() {
         chatGptPartition: "persist:farol-owner-preview-chatgpt",
       },
       quitInProgress: false,
-      installedUpdateAdmission: false,
       process: { env: {} },
       secureMcpConnectorRuntime: {
         isRunning: () => true,

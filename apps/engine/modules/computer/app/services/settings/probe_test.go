@@ -273,42 +273,22 @@ func TestWhatTheOwnerDidMeanwhileStands(t *testing.T) {
 	}
 }
 
-// An update does not wait for the program, and under it nothing is handed over and
-// nothing tried again. A handover counts as work until it is done.
-func TestAnUpdateTakesNothingOfTheCheck(t *testing.T) {
-	for _, updating := range []bool{true, false} {
-		synctest.Test(t, func(t *testing.T) {
-			s, w, p := probes(t, overARoute(t))
-			under := 0
-			s.deps.Work = func() (func(), bool) {
-				if updating {
-					return nil, false
-				}
-				under++
-				return func() {
-					if provenOf(t, s) == nil {
-						t.Error("left before the handover was done")
-					}
-					under--
-				}, true
-			}
-			publishes(t, s)
-			synctest.Wait()
-			if w.order(); under != 0 || p.runs.Load() != 1 {
-				t.Fatal("the program holds an update back", under)
-			}
-			close(p.let)
-			synctest.Wait()
-			if taken := provenOf(t, s) != nil; taken == updating || (w.order() == "") != updating || under != 0 {
-				t.Fatal("under an update", updating, "taken", taken, under)
-			}
-			publishes(t, s)
-			synctest.Wait()
-			if p.runs.Load() != 1 {
-				t.Fatal("tried again")
-			}
-		})
-	}
+func TestTheCheckPublishesOnce(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s, w, p := probes(t, overARoute(t))
+		publishes(t, s)
+		synctest.Wait()
+		close(p.let)
+		synctest.Wait()
+		if taken := provenOf(t, s) != nil; !taken || w.order() == "" {
+			t.Fatal("publication", taken)
+		}
+		publishes(t, s)
+		synctest.Wait()
+		if p.runs.Load() != 1 {
+			t.Fatal("tried again")
+		}
+	})
 }
 
 // The refused proof is told with the time the check took, whether anything was

@@ -285,15 +285,15 @@ func TestTwoStopsAtOnceSendOneClose(t *testing.T) {
 	}
 }
 
-// The owner's Stop that joins an update's saves the runtime as unknown as his
+// The owner's Stop that joins Quit's saves the runtime as unknown as his
 // own would, where only an earlier client keeps the halt from being confirmed.
-func TestAnOwnersStopThatJoinsAnUpdatesSavesTheUnknownRuntime(t *testing.T) {
+func TestAnOwnersStopThatJoinsQuitSavesTheUnknownRuntime(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w, s := connected(t)
 		w.answers["tunnel-stop"] = "held"
 		release := make(chan struct{})
 		w.hooks["tunnel-stop"] = func() { <-release }
-		first := stopAside(t, s, context.Background(), StopCommand{Update: true})
+		first := stopAside(t, s, context.Background(), StopCommand{})
 		synctest.Wait()
 		second := stopAside(t, s, context.Background(), StopCommand{Owner: true})
 		synctest.Wait()
@@ -1053,8 +1053,7 @@ func TestAnUnconfirmedIdleStopIsNotForgotten(t *testing.T) {
 	}
 }
 
-// A check that was never ended locks neither the owner's Stop nor Quit's or an
-// update's out: the Stop ends its hold. A refused Stop leaves it alone.
+// A check that was never ended locks neither the owner's Stop nor Quit's out: the Stop ends its hold. A refused Stop leaves it alone.
 func TestAStopEndsTheHoldOfACheck(t *testing.T) {
 	for _, owner := range []bool{true, false} {
 		w, s := connected(t)
@@ -1077,9 +1076,9 @@ func TestAStopEndsTheHoldOfACheck(t *testing.T) {
 }
 
 // The owner's Stop that an earlier client holds saves the runtime as unknown, so
-// that nothing later gives it back. Quit's and an update's leave it.
+// that nothing later gives it back. Quit's leave it.
 func TestAnOwnersStopThatAnEarlierClientHoldsSavesTheRuntimeAsUnknown(t *testing.T) {
-	for name, command := range map[string]StopCommand{"the owner's": {Owner: true}, "Quit's": {}, "an update's": {Update: true}} {
+	for name, command := range map[string]StopCommand{"the owner's": {Owner: true}, "Quit's": {}} {
 		w, s := newWorld(t, "ready")
 		w.running, w.answers["tunnel-stop"] = true, "held"
 		outcome := stop(t, s, context.Background(), command)

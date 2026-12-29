@@ -91,17 +91,12 @@ describe("the start of the window", () => {
     // Every call is written down; what a test needs back is named here.
     const answers: Record<string, unknown> = {
       bootstrap,
-      get installedUpdate() {
-        return Promise.reject(new Error("lost"));
-      },
-      settlePendingCheck: Promise.resolve(),
-      revision: 0,
       snapshot: initial,
       disposed: false,
     };
     const heard = (name: string) =>
       vi.fn((...given: unknown[]) => {
-        if (!["snapshot", "disposed", "revision"].includes(name))
+        if (!["snapshot", "disposed"].includes(name))
           done.push(name === "patch" ? JSON.stringify(given[0]) : name);
         return name.startsWith("on")
           ? () => done.push(`off ${name.slice(2)}`)
@@ -116,9 +111,8 @@ describe("the start of the window", () => {
       ...{ api: part(["operations"]), order: part(), connection: part() },
       ...{ session: part(), readback: part(), signin: part() },
       ...{ layout: part(), browser: part(), visits: part(), host: part() },
-      ...{ update: part(), snapshot: heard("snapshot"), patch: heard("patch") },
+      ...{ snapshot: heard("snapshot"), patch: heard("patch") },
       ...{ disposed: heard("disposed"), record: vi.fn(), refresh: vi.fn() },
-      settlePendingCheck: heard("settlePendingCheck"),
     };
     return { done, boot: createBoot(ports as unknown as BootPorts) };
   }
@@ -134,7 +128,6 @@ describe("the start of the window", () => {
       "TasksState",
       "RuntimeEvent",
       "ConnectionStatus",
-      "InstalledUpdateState",
       "BrowserHistoryState",
       "BrowserRouteState",
       "TaskSurfaceState",
@@ -158,7 +151,7 @@ describe("the start of the window", () => {
     boot.unsubscribe();
     expect(done).toEqual(subscribed.map((name) => `off ${name}`));
   });
-  it("goes on to the update after a first read that was lost", async () => {
+  it("schedules sign-in reads after a first read that was lost", async () => {
     const { done, boot } = owner(Promise.reject(new Error("lost")));
     await boot.start();
     expect(done.slice(done.indexOf("bootstrap") + 1)).toEqual([
@@ -166,9 +159,6 @@ describe("the start of the window", () => {
       "discardBuffered",
       "settleSection",
       "scheduleReads",
-      "installedUpdate",
-      "unread",
-      "settlePendingCheck",
     ]);
   });
 });

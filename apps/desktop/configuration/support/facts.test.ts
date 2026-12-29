@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { validate } from "../../bridge/wire";
 import { supportHostFacts, type SupportHostPorts } from "./facts";
 
-// Scripted ports only: no Electron, core, tunnel or updater.
+// Scripted ports only: no Electron, core or tunnel.
 const canary = "CANARY /Users/owner/notes --token sk-live-1 owner@example.test";
 const sha = "d".repeat(64);
 const end = {
@@ -21,13 +21,6 @@ function facts(change: Partial<Record<keyof SupportHostPorts, unknown>> = {}) {
   return supportHostFacts({
     systemVersion: () => "15.1.0",
     engine: () => ({ binary: { path: canary, sha256: sha } }),
-    update: () => ({
-      phase: "ready",
-      version: "0.2.8",
-      blockedBy: "UPDATE_BROWSER_OPEN",
-      deferred: false,
-      notes: canary,
-    }),
     tunnel: () => ({
       current: true,
       running: false,
@@ -45,11 +38,6 @@ describe("what only the desktop knows of a fault", () => {
     expect(facts()).toEqual({
       osVersion: "15.1.0",
       engineSha256: sha,
-      update: {
-        phase: "ready",
-        version: "0.2.8",
-        blockedBy: "UPDATE_BROWSER_OPEN",
-      },
       tunnel: {
         current: true,
         running: false,
@@ -76,7 +64,6 @@ describe("what only the desktop knows of a fault", () => {
     const planted = facts({
       systemVersion: () => canary,
       engine: () => ({ binary: { sha256: canary } }),
-      update: () => ({ phase: "failed", code: canary, version: canary }),
       tunnel: () => ({
         current: true,
         running: false,
@@ -87,7 +74,6 @@ describe("what only the desktop knows of a fault", () => {
     });
     expect(JSON.stringify(planted)).not.toContain("CANARY");
     expect(planted.ends).toHaveLength(1);
-    expect(planted.update).toEqual({ phase: "failed" });
   });
 
   it("keeps the rest when one owner cannot answer", () => {
@@ -98,7 +84,6 @@ describe("what only the desktop knows of a fault", () => {
       facts({
         systemVersion: broken,
         engine: broken,
-        update: broken,
         tunnel: () => null,
         ends: broken,
       }),
@@ -120,7 +105,6 @@ describe("what only the desktop knows of a fault", () => {
   });
 
   it("is a request the wire takes", () => {
-    expect(validate("SupportUpdate", facts().update)).toBe(true);
     expect(validate("SupportTunnel", facts().tunnel)).toBe(true);
     expect(validate("SupportEnd", facts().ends![0])).toBe(true);
   });

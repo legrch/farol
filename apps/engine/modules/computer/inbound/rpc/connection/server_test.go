@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 
-	"connectrpc.com/connect/v2"
 	"github.com/legrch/netgex/rpc"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
@@ -33,7 +33,6 @@ type recorder struct {
 	outcome service.Outcome
 	run     string
 	folders *connector.LaunchWithdrawal
-	drain   string
 	step    service.Step
 	connect service.ConnectResult
 	watched service.WatchResult
@@ -67,7 +66,7 @@ func (r *recorder) Start(ctx context.Context, c service.StartCommand) (*service.
 	return &service.StartResult{Outcome: r.answer()}, r.note(ctx, c)
 }
 func (r *recorder) Stop(ctx context.Context, c service.StopCommand) (*service.StopResult, error) {
-	return &service.StopResult{Outcome: r.answer(), Drain: r.drain}, r.note(ctx, c)
+	return &service.StopResult{Outcome: r.answer()}, r.note(ctx, c)
 }
 func (r *recorder) Connect(ctx context.Context, c service.ConnectCommand) (*service.ConnectResult, error) {
 	out := r.connect
@@ -86,9 +85,6 @@ func (r *recorder) Signal(ctx context.Context, c service.SignalCommand) (*servic
 }
 func (r *recorder) Launch(ctx context.Context, c service.LaunchCommand) (*service.LaunchResult, error) {
 	return &service.LaunchResult{Outcome: r.answer(), Run: r.run, Folders: r.folders}, r.note(ctx, c)
-}
-func (r *recorder) CalledOff(ctx context.Context, c service.CalledOffCommand) (*service.CalledOffResult, error) {
-	return &service.CalledOffResult{Outcome: r.answer(), Run: r.run}, r.note(ctx, c)
 }
 func (r *recorder) Supersede(ctx context.Context, c service.SupersedeCommand) (*service.SupersedeResult, error) {
 	return &service.SupersedeResult{}, r.note(ctx, c)
@@ -113,15 +109,14 @@ func (r *recorder) state(ctx context.Context) (*computerv1.SettingsState, error)
 
 // hooks are what boot gives the methods beside the owner.
 type hooks struct {
-	handedOff func() string
-	claim     func(string) error
-	abandon   func()
+	claim   func(string) error
+	abandon func()
 }
 
 // opened are the methods over owner, opened as boot does.
 func opened(t *testing.T, owner *recorder, h hooks) map[string]envelope.Method {
 	t.Helper()
-	return over(t, New(owner, owner.state, h.handedOff), h)
+	return over(t, New(owner, owner.state), h)
 }
 
 func over(t *testing.T, typed *Server, h hooks) map[string]envelope.Method {

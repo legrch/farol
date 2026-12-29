@@ -4,7 +4,7 @@
 
 Start here to check what you need, find the public download, and choose the right next step. Installation puts Farol on your Mac; [setup](setup.md) connects a running app to ChatGPT. They are separate steps.
 
-> **Current installation status:** the direct installer is available for an empty `/Applications/Farol.app` slot. It verifies the release and requires either a fresh profile or a narrowly confirmed completed update profile. An occupied slot, unresolved update evidence, and an unconfirmed existing profile are refused. Clean-Mac prerequisites, unsigned-app behavior, and the complete first-install/update journey still need separate qualification.
+> **Current installation status:** the install command is available for an empty `/Applications/Farol.app` slot and verifies the release. Clean-Mac prerequisites and unsigned-app behavior still need separate qualification. Farol does not update itself; see [install a new version](../guides/updates.md).
 
 ## 1. Check what you need
 
@@ -19,12 +19,11 @@ Electron includes its Node runtime and the Go backend is packaged; end users do 
 
 ## 2. Choose your starting point
 
-| Your situation                                          | Next action                                                                                                                                                                                     |
-| ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **I am installing for the first time**                  | Review the requirements and macOS security notes, then use the bounded install command below on an Apple Silicon Mac with an empty application slot.                                            |
-| **Farol already works on this Mac**                     | Keep it. Open the outer Farol.app and continue to [the visual setup guide](setup.md), or use **Settings → General → Check for updates** for an installation already set up for trusted updates. |
-| **I have an older app or an occupied install location** | Preserve the app and its data. Check [installation locations](#installation-paths-and-adoption) before any replacement or move.                                                                 |
-| **I want to build Farol from source**                   | Use the [development guide](../development/setup.md). Source builds are a separate workflow.                                                                                                    |
+| Your situation                         | Next action                                                                                                                                          |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **I am installing for the first time** | Review the requirements and macOS security notes, then use the bounded install command below on an Apple Silicon Mac with an empty application slot. |
+| **Farol already works on this Mac**    | Keep it. Open it and continue to [the visual setup guide](setup.md), or [install a new version](../guides/updates.md).                               |
+| **I want to build Farol from source**  | Use the [development guide](../development/setup.md). Source builds are a separate workflow.                                                         |
 
 ## 3. Find the public download
 
@@ -40,7 +39,7 @@ If you inspect a download, save all three assets from the same release in one di
 shasum -a 256 -c SHA256SUMS
 ```
 
-The archive should report `OK`. This checks agreement with the published checksum; it does not establish developer identity, notarization, a completed installation or updater eligibility. Keep the matching metadata if you need to report a problem.
+The archive should report `OK`. This checks agreement with the published checksum; it does not establish developer identity, notarization or a completed installation. Keep the matching metadata if you need to report a problem.
 
 ### Install into an empty slot
 
@@ -48,11 +47,7 @@ The archive should report `OK`. This checks agreement with the published checksu
 curl -fsSL https://raw.githubusercontent.com/legrch/farol/main/scripts/install.sh | sh -s -- latest
 ```
 
-The installer downloads and verifies the selected release, then asks the verified package's native backend to place it into `/Applications/Farol.app` without overwriting another app. It checks for active Farol processes and unresolved installation or update evidence. Starting with the 0.5.20 backend, a retained profile is accepted only when its last update has a matching completed journal, binding and exited helper, and the selected release is the same verified build or a newer stable build. A profile in which no update ever ran, because its `installed-updates` directory is empty, is accepted as well. Explicitly selecting 0.5.19 runs its older backend, which refuses an existing profile. The installer does not erase the profile or repair unknown operations. If placement reports a refused or unconfirmed result, keep the printed recovery directory. If `/Applications/Farol.app` exists, open it and do not run the command again. Only if it is absent may you run the command again: the installer takes its lock and decides whether it can proceed.
-
-After placement the installer opens Farol and waits for its startup to complete. A start that reads a long history can take minutes: while the Farol it opened still runs, the installer waits for up to ten minutes and says every thirty seconds that Farol is still starting.
-
-An occupied installation should use **Settings → General → Check for updates**. Downloading, unpacking or manually copying the app does not create the same installation evidence.
+The installer downloads and verifies the selected release, checks that no Farol process is running, copies the app into `/Applications/Farol.app` without overwriting another app and opens it. It does not touch your profile. If `/Applications/Farol.app` already exists it refuses: quit Farol, delete it from Applications and run the command again.
 
 The [first-install readiness checklist](../reference/install-readiness.md) tracks the remaining work. The [capability status reference](../reference/status.md) contains dated build-specific evidence; its older release inventory is historical, not the current download catalogue.
 
@@ -64,13 +59,13 @@ If macOS refuses the app, retain the warning and follow the maintainer's accepte
 
 <a id="installation-paths-and-adoption"></a>
 
-## 5. Open an existing qualified installation
+## 5. Where Farol is installed
 
-The selected location is **`/Applications/Farol.app`**. Open that outer app from **Applications**. Its nested **Electron Runtime.app** is an internal runtime; do not launch it separately or add it to the Dock.
+The location is **`/Applications/Farol.app`**. Open that outer app from **Applications**. Its nested **Electron Runtime.app** is an internal runtime; do not launch it separately or add it to the Dock.
 
-Older alpha installations used `~/Applications/Farol.app`. Moving or copying one over the other does not migrate its installation record. Keep the working app and its data until a qualified replacement or adoption procedure reconciles the exact location and identity. A public ZIP is not a reason to downgrade a newer working installation.
+Older alpha installations used `~/Applications/Farol.app`. Quit such a copy and delete it before you use the one in `/Applications`; the data stays in your profile.
 
-Developers have a separate controlled [source-build](../development/setup.md) and [owner-promotion](../owner-preview.md#optional-local-promotion--owner-action-only) path. End users should not create internal promotion receipts or run build commands.
+Developers have a separate controlled [source-build](../development/setup.md) path. End users should not run build commands.
 
 ## 6. Connect ChatGPT and try a file
 
@@ -78,4 +73,4 @@ Once an accepted installation is running, follow **[Connect Farol to ChatGPT →
 
 Then try **[your first workspace →](first-workspace.md)**: read a sample file before granting more access. Review [best practices](../guides/best-practices.md) when you are ready for edits or commands.
 
-[← Farol home](../../README.md) · [Connection troubleshooting](../guides/troubleshooting.md) · [Update an existing installation](../guides/updates.md)
+[← Farol home](../../README.md) · [Connection troubleshooting](../guides/troubleshooting.md) · [Install a new version](../guides/updates.md)

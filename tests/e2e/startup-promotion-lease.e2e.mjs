@@ -13,7 +13,7 @@ import { verifyInputManifest } from "../../tooling/build-contract.mjs";
 import {
   acquirePromotionLease,
   releasePromotionLease,
-} from "../../tooling/promotion-lease.mjs";
+} from "../../apps/desktop/host/startup/lease.ts";
 import { createRequire } from "node:module";
 
 assert.deepEqual(process.argv.slice(2), []);

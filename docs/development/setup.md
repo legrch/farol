@@ -1,6 +1,6 @@
 # Develop Farol from source
 
-This is the developer path. Downloading an app and establishing its trusted update baseline are separate [installation gates](../reference/install-readiness.md). Read [AGENTS.md](../../AGENTS.md) before changing this repository.
+This is the developer path. Downloading and installing an app have their own [installation gates](../reference/install-readiness.md). Read [AGENTS.md](../../AGENTS.md) before changing this repository.
 
 ## Toolchain and ordinary Dev
 
@@ -224,6 +224,6 @@ installed Go Computer acceptance.
 `task package` remains the sole candidate producer. Its Go-enabled artifact needs
 normal Electron/native/package qualification before use as an accepted product.
 Direct execution inside `_output/package` is unsupported. Package creation,
-installation, update and live provider qualification are separate steps.
+installation and live provider qualification are separate steps.
 
 [Development](README.md) · [Documentation](../README.md)

@@ -16,13 +16,6 @@ func TestATakerEndsTheCallsThatOnlyRead(t *testing.T) {
 		take func(*Service) error
 		why  error
 	}{
-		"drain": {func(s *Service) error {
-			drained, err := s.Drain(ctx, DrainCommand{})
-			if err != nil {
-				return err
-			}
-			return drained.Lock.Release()
-		}, domain.ErrDraining},
 		"raise": {func(s *Service) error { return raise(s, "1", "t") }, domain.ErrActive},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -67,7 +60,7 @@ func reading(t *testing.T, s *Service) <-chan struct{} {
 
 func TestAReadWaitsWhileTheFenceIsTakenAndNoLongerThanTheTaker(t *testing.T) {
 	s, _, _ := fixture(t)
-	open := s.clear(ctx, domain.ErrDraining)
+	open := s.clear(ctx, domain.ErrActive)
 	admitted := reading(t, s)
 	select {
 	case <-admitted:
@@ -85,7 +78,7 @@ func TestAReadWaitsWhileTheFenceIsTakenAndNoLongerThanTheTaker(t *testing.T) {
 	taker, cancel := context.WithTimeout(ctx, 200*time.Millisecond)
 	defer cancel()
 	began := time.Now()
-	s.clear(taker, domain.ErrDraining)
+	s.clear(taker, domain.ErrActive)
 	<-reading(t, s)
 	if took := time.Since(began); took < 200*time.Millisecond || took > time.Second {
 		t.Fatal("admitted after", took)
@@ -100,7 +93,7 @@ func TestATakerDoesNotWaitForAReadThatStays(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Drain(ctx, DrainCommand{}); !errors.Is(err, domain.ErrBusy) {
+	if err := raise(s, "1", "task"); !errors.Is(err, domain.ErrBusy) {
 		t.Fatal(err)
 	}
 	if err := held.Release(); err != nil {

@@ -73,7 +73,7 @@ describe("useActions", () => {
       destination: { area: "settings", page: "general" },
       intents: {},
       activity: [],
-      update: { phase: "idle" },
+
       configuration: { status: "ready", settings: value },
     } as unknown as WindowSnapshot;
     const lost = {
@@ -102,7 +102,7 @@ describe("useActions", () => {
       destination: { area: "setup", setupStep: "attachment" },
       intents: {},
       activity: [],
-      update: { phase: "idle" },
+
       configuration: { status: "ready", settings: readySettings(true) },
     } as unknown as WindowSnapshot;
     const lost = {

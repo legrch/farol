@@ -291,13 +291,11 @@ async function harness({ recovered = false } = {}) {
       {
         counter: "2",
         quit: false,
-        update: false,
         configuring: false,
         fresh: true,
         resources: {
           executable: process.execPath,
           directory: base,
-          pinned: false,
           home: base,
           temp: base,
         },
@@ -440,11 +438,11 @@ describe("a connector key change over the real core", () => {
   // Go judges this from what it holds itself, not from what a request says.
   // That a connector which runs or lost an answer keeps its key is Go's
   // TestTheProcessIsWhatItsOwnersHold; the running one is also tried below.
-  it("is refused while another holds the authority and writes no key", async () => {
+  it("is refused while a check holds the connector and writes no key", async () => {
     const h = await harness();
     const held = await h.service.core!.client.request(
       "computer.authority.hold",
-      { kind: "update" },
+      { kind: "check" },
       { id: randomUUID(), operationId: randomUUID() },
     );
     expect(held.data).toMatchObject({ status: "done" });
@@ -452,7 +450,7 @@ describe("a connector key change over the real core", () => {
 
     expect(await h.keyed(NEW_KEY)).toMatchObject({
       ok: false,
-      error: "AUTHORITY_CHANGE_IN_PROGRESS",
+      error: "CONNECTOR_ALREADY_RUNNING",
     });
 
     await expect(fs.stat(h.keyFile)).rejects.toMatchObject({ code: "ENOENT" });

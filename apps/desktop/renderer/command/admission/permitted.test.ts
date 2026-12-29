@@ -8,7 +8,7 @@ const snapshot = {
   buildId: "b1",
   intents: {},
   activity: [],
-  update: { phase: "idle" },
+
   configuration: null,
 } as unknown as WindowSnapshot;
 const receipts = (unretained: boolean) =>

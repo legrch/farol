@@ -46,7 +46,6 @@ import {
   configurationOperation,
   configurationResultTarget,
 } from "../../apps/desktop/operations/configuration";
-import { recordedUpdaterPorts } from "../../apps/desktop/operations/updater";
 const identity = (id: string) =>
   createHash("sha256").update(id, "utf8").digest("hex");
 const stores: OperationsStore[] = [];
@@ -423,45 +422,6 @@ it("retains an unmatched start across process replacement and appends its observ
   finish("done", null, 30);
   expect((await store.snapshot(5000)).entries[0]?.outcome).toBe("unknown");
 });
-
-it.each(["check", "download", "apply", "apply-on-quit", "recovery-check"])(
-  "records updater %s at its actual port once",
-  async (kind) => {
-    const { recordedUpdaterPorts } =
-      await import("../../apps/desktop/operations/updater");
-    const { store, log } = setup();
-    const effect = vi.fn(async () => ({
-      ok: false,
-      code: "UPDATE_RECOVERY_UNAVAILABLE",
-    }));
-    const ports = recordedUpdaterPorts(store, {
-      discover: effect,
-      download: effect,
-      restart: effect,
-      applyOnQuit: effect,
-      recover: effect,
-    } as unknown as import("../../src/modules/release/contract/updater").InstalledUpdaterPorts);
-    const update = {} as Parameters<typeof ports.restart>[0];
-    if (kind === "check") await ports.discover();
-    else if (kind === "download") await ports.download("a");
-    else if (kind === "apply") await ports.restart(update);
-    else if (kind === "apply-on-quit")
-      await ports.applyOnQuit!(
-        update,
-        {} as Parameters<NonNullable<typeof ports.applyOnQuit>>[1],
-      );
-    else await ports.recover();
-    expect(effect).toHaveBeenCalledOnce();
-    await store.flush(5000);
-    expect(reports(log)).toEqual([
-      {
-        source: "Updater",
-        kind: `update.${kind}`,
-        answered: { value: { ok: false, code: "UPDATE_RECOVERY_UNAVAILABLE" } },
-      },
-    ]);
-  },
-);
 
 it("extracts target-only metadata from a sealed workspace receipt", () => {
   const result = {
@@ -1322,7 +1282,6 @@ const wrappedKinds: OperationMetadata[] = [
   { source: "Setup", kind: "hub.start", target: {} },
   { source: "You", kind: "hub.stop", target: {} },
   { source: "Codex", kind: "model.responses.compact", target: {} },
-  { source: "Updater", kind: "update.check", target: {} },
 ];
 it.each(wrappedKinds)(
   "observes sync throws, async rejection and success for $kind without changing settlement",
@@ -1362,48 +1321,6 @@ it.each(wrappedKinds)(
       { kind, source, thrown: true },
       { kind, source, answered: { value: {}, rejected: true } },
       { kind, source, answered: { value: { status: "ok" } } },
-    ]);
-  },
-);
-it.each(["sync", "reject", "success"])(
-  "observes the real updater wrapper's %s settlement",
-  async (settlement) => {
-    const { store, log } = setup();
-    const error = Error("PRIVATE_PROMPT");
-    const value = { status: "ok" };
-    const original =
-      settlement === "reject" ? Promise.reject(error) : Promise.resolve(value);
-    const discover = vi.fn(() => {
-      if (settlement === "sync") throw error;
-      return original;
-    });
-    const ports = recordedUpdaterPorts(store, {
-      discover,
-    } as unknown as import("../../src/modules/release/contract/updater").InstalledUpdaterPorts);
-    if (settlement === "sync") {
-      try {
-        ports.discover();
-        expect.unreachable();
-      } catch (caught) {
-        expect(caught).toBe(error);
-      }
-    } else {
-      expect(ports.discover()).toBe(original);
-      if (settlement === "reject") await expect(original).rejects.toBe(error);
-      else await expect(original).resolves.toBe(value);
-    }
-    expect(discover).toHaveBeenCalledOnce();
-    await store.flush(5000);
-    expect(reports(log)).toEqual([
-      {
-        source: "Updater",
-        kind: "update.check",
-        ...(settlement === "sync"
-          ? { thrown: true }
-          : settlement === "reject"
-            ? { answered: { value: {}, rejected: true } }
-            : { answered: { value: { status: "ok" } } }),
-      },
     ]);
   },
 );

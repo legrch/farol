@@ -5,7 +5,7 @@
 `parseSignedDerivativeProvenance(value)` and
 `assertSignedDerivativeBinding(declaration, context)`. Both return a fresh,
 deep-frozen DTO. The [signing stage](reference/modules/release/signed-package.md)
-writes it; no package verifier, Release consumer, installer or updater accepts it. Existing
+writes it; no package verifier, Release consumer or installer accepts it. Existing
 package generations 5/6/7 and `farol.github-release/1` remain unchanged.
 
 Parsing validates closed data shapes. Binding compares a declaration with three
@@ -183,9 +183,8 @@ Post-notary/stapled bytes require an explicit later stage/version and fresh dige
 
 Existing unsigned producer/verifier metadata, vendor tree pins, shell launcher,
 exact resources and outer contents, raw core-artifact proof, compiled host resource
-expectations, archive-helper pins, trusted updater bundle and installed predecessors
-all remain integration barriers. A detached document cannot repair stale compiled
+expectations all remain integration barriers. A detached document cannot repair stale compiled
 raw expectations. Future changes need a Lead-owned build design with separate raw
 and derivative ledgers, reviewed package/Release formats and verified preservation
 across copy/archive/extraction routes. This contract creates no package schema 8,
-second updater, runtime service or release/installation route.
+runtime service or release/installation route.

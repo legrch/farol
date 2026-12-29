@@ -13,8 +13,7 @@ export function collectFromContext(
   return (value) =>
     quitCollect({
       startupConfirmed: () => true,
-      installedUpdates: context.installedUpdates,
-      coreCloseReserveMs: 0,
+
       stagingCleanups: createCleanups(),
       told: async () => true,
       toldQuitBudgetMs: 2_000,

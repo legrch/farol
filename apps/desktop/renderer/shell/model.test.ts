@@ -1,49 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import type { WindowSnapshot } from "../contract/snapshot";
-import {
-  staleSentence,
-  travelAllowed,
-  updateButton,
-  versionDetails,
-} from "./model";
+import { staleSentence, travelAllowed, versionDetails } from "./model";
 
 const window = (change: object) => change as unknown as WindowSnapshot;
-const update = (change: object) =>
-  change as unknown as WindowSnapshot["update"];
-
-describe("the update button", () => {
-  it("is absent while there is nothing to say", () => {
-    expect(updateButton(update({ phase: "idle" }))).toBeNull();
-  });
-  it("names the version and an unseen notice", () => {
-    expect(
-      updateButton(
-        update({
-          phase: "available",
-          version: "1.2.3-owner.beta.4",
-          notice: { seen: false },
-        }),
-      ),
-    ).toMatchObject({
-      name: "Update available, not seen yet",
-      title: "Update available: 1.2.3 beta 4, not seen yet",
-      description: "Version 1.2.3 beta 4",
-      version: "1.2.3 beta 4",
-      icon: "download",
-      unseen: true,
-    });
-  });
-  it("describes no version after a failure", () => {
-    expect(updateButton(update({ phase: "failed" }))).toMatchObject({
-      title: "Update needs attention",
-      description: undefined,
-      version: null,
-      icon: "attention",
-      unseen: false,
-    });
-  });
-});
-
 it("tells the installed build", () => {
   expect(versionDetails(window({}))).toBeNull();
   const details = versionDetails(

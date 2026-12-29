@@ -81,7 +81,7 @@ function setup({
     destination: { area: "setup", setupStep: "connection" },
     evidence: null,
     activity: [],
-    update: { phase: "idle" },
+
     intents: {},
     configuration: { status: "ready", settings: value },
   };

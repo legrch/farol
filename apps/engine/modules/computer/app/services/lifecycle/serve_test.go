@@ -12,7 +12,7 @@ import (
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 )
 
-var fencedClasses = []Class{Working, Changing, Searching, Settling}
+var fencedClasses = []Class{Working, Searching, Settling}
 
 func (m membership) serve(cmd ServeCommand) error {
 	_, err := m.Serve(ctx, cmd)
@@ -72,7 +72,7 @@ func TestAStopUnderACall(t *testing.T) {
 		says  bool
 		want  error
 	}{
-		{Working, false, domain.ErrOvertaken}, {Working, true, domain.ErrOvertaken}, {Changing, true, domain.ErrOvertaken},
+		{Working, false, domain.ErrOvertaken}, {Working, true, domain.ErrOvertaken},
 		{Searching, false, domain.ErrStopping}, {Settling, false, domain.ErrOvertaken}, {Settling, true, nil},
 	} {
 		m := joined(t)
@@ -130,10 +130,10 @@ func TestAnotherOwnersStopReachesACallUnderWay(t *testing.T) {
 func TestASearchGivesWayToWhoeverTakesTheFenceAlone(t *testing.T) {
 	m := joined(t)
 	run := func(ctx context.Context, _ Under) {
-		m.fence.giveWay(execution.ErrDraining)
+		m.fence.giveWay(execution.ErrActive)
 		<-ctx.Done()
 	}
-	if err := m.serve(ServeCommand{Class: Searching, Run: run}); !errors.Is(err, execution.ErrDraining) {
+	if err := m.serve(ServeCommand{Class: Searching, Run: run}); !errors.Is(err, execution.ErrActive) {
 		t.Fatal(err)
 	}
 	m.fence.release = errDisk
@@ -168,11 +168,7 @@ func TestARefusedAdmissionThatStaysHeldIsSaidUnderAStop(t *testing.T) {
 
 func TestACallThatPanicsLeavesNothingHeld(t *testing.T) {
 	for _, class := range fencedClasses {
-		m, working := joined(t), 0
-		m.Work = func() (func(), bool) {
-			working++
-			return func() { working-- }, true
-		}
+		m := joined(t)
 		func() {
 			defer func() {
 				if recover() == nil {
@@ -182,25 +178,8 @@ func TestACallThatPanicsLeavesNothingHeld(t *testing.T) {
 			_ = m.serve(ServeCommand{Class: class, Run: func(context.Context, Under) { panic("call") }})
 		}()
 		m.fence.balanced(t, 1)
-		if err := depart(m.Connection); err != nil || working != 0 {
-			t.Fatal(class, working, err)
-		}
-	}
-}
-
-func TestAnUpdateKeepsOutChangesAlone(t *testing.T) {
-	m, asked := joined(t), 0
-	m.Work = func() (func(), bool) {
-		asked++
-		return nil, false
-	}
-	if err := m.serve(ServeCommand{Class: Changing, Run: never(t)}); !errors.Is(err, domain.ErrUpdating) || asked != 1 {
-		t.Fatal(asked, err)
-	}
-	m.fence.balanced(t, 0)
-	for _, class := range []Class{Working, Recording, Searching, Settling} {
-		if err := m.serve(ServeCommand{Class: class, Run: func(context.Context, Under) {}}); err != nil || asked != 1 {
-			t.Fatal(class, asked, err)
+		if err := depart(m.Connection); err != nil {
+			t.Fatal(class, err)
 		}
 	}
 }

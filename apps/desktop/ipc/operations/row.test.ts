@@ -1,5 +1,10 @@
 import { expect, it } from "vitest";
-import { OperationLabelSchema, OperationTargetSchema } from "./row";
+import {
+  OperationMetadataSchema,
+  OperationEntrySchema,
+  OperationLabelSchema,
+  OperationTargetSchema,
+} from "./row";
 
 it("cleans and bounds untrusted owner text", () => {
   expect(OperationLabelSchema.parse("a\u0000b")).toBe("ab");
@@ -8,4 +13,24 @@ it("cleans and bounds untrusted owner text", () => {
   expect(
     OperationTargetSchema.parse({ relativePath: "../secret", command: "rm" }),
   ).toEqual({ relativePath: "[unrepresentable]", command: "other" });
+});
+
+it("reads historical updater rows without admitting them as new operations", () => {
+  const metadata = { source: "Updater", kind: "update.apply", target: {} };
+  const row = {
+    ...metadata,
+    id: "00000000-0000-4000-8000-000000000001",
+    at: 1,
+    durationMs: 10,
+    outcome: "unknown",
+    code: "UPDATE_HANDOFF_UNKNOWN",
+  };
+  expect(OperationEntrySchema.parse(row)).toEqual(row);
+  expect(OperationMetadataSchema.safeParse(metadata).success).toBe(false);
+  expect(
+    OperationMetadataSchema.safeParse({ ...metadata, source: "Setup" }).success,
+  ).toBe(false);
+  expect(
+    OperationEntrySchema.safeParse({ ...row, code: "UPDATE_INVENTED" }).success,
+  ).toBe(false);
 });

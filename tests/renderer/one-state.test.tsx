@@ -487,7 +487,6 @@ async function places(state: State) {
     reopen() {},
     runningTask: () => null,
     showTask() {},
-    requestUpdates() {},
     quit() {},
     connection: menuBarReading({
       ...main,

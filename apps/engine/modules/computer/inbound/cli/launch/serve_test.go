@@ -184,10 +184,6 @@ func TestServeCarriesEveryFlagAndTheOpenedProfileIntoTheLaunch(t *testing.T) {
 	if s.host != (occurrences{"b", 2}) || s.temp != (occurrences{"/tmp", 1}) {
 		t.Fatal("read flags", s.host, s.temp)
 	}
-	s = &spy{}
-	if code, _ := run(s, shellDescriptor, arguments(t, "--desktop-lifetime-fds=4,5")...); code != 0 || s.launch.DesktopLifetime != [2]int{4, 5} {
-		t.Fatalf("%d %+v", code, s.launch)
-	}
 }
 
 // Without a named Computer the profile's own is taken, else a new one. A served
@@ -339,13 +335,11 @@ func TestServeRefusesBeforeTheDescriptorAndTheServer(t *testing.T) {
 		"profile with the fd":     {args: []string{"--profile=p", "--shell-support-fd=3"}},
 		"profile with an owner":   {args: []string{"--profile=p", "--owner=o"}},
 		"profile with a computer": {args: []string{"--profile=p", "--computer=c"}},
-		"profile with a lifetime": {args: []string{"--profile=p", "--desktop-lifetime-fds=4,5"}},
 		"empty state":             {args: []string{"--state-directory=", "--shell-support-fd=3"}},
 		"relative state":          {args: []string{"--state-directory=state", "--shell-support-fd=3"}},
 		"unclean state":           {args: []string{"--state-directory=/state/../state", "--shell-support-fd=3"}},
 		"trailing slash state":    {args: []string{"--state-directory=/state/", "--shell-support-fd=3"}},
 		"control in state":        {args: []string{"--state-directory=/st\nate", "--shell-support-fd=3"}},
-		"other lifetime fds":      {args: asked("--desktop-lifetime-fds=5,4")},
 		"repeated state":          {args: asked("--state-directory=/state")},
 	} {
 		s := &spy{}

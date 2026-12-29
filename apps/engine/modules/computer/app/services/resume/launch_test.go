@@ -163,3 +163,46 @@ func TestAnUnknownAnswerIsNeverARefusalAndNothingRepeatsIt(t *testing.T) {
 		})
 	}
 }
+
+func TestALaunchRefusedForWhatHoldsNowIsAskedAgain(t *testing.T) {
+	for _, code := range []connector.Refusal{connector.RefusedRunning, connector.RefusedAuthority} {
+		t.Run(string(code), func(t *testing.T) {
+			busy := func(context.Context) capability.ResumeAnswer {
+				return capability.ResumeAnswer{Status: connector.RecordRefused, Code: string(code)}
+			}
+			w := compose(t, ready())
+			w.start = busy
+			if got := w.launch(); got != Waiting {
+				t.Fatal(got)
+			}
+			w.fire()
+			w.armed()
+			w.set(func() { w.start = nil })
+			w.fire()
+			w.expect("start wait start wait start")
+			if w.pending() != 0 || !w.State().Running {
+				t.Fatal("connection not restored exactly once", w.pending())
+			}
+			for name, end := range map[string]func(*world){
+				"Stop":         func(w *world) { w.stopTaken(); w.stopAnswered(); w.idle() },
+				"new revision": func(w *world) { w.write(revised); w.fire() },
+				"Quit":         func(w *world) { w.set(func() { w.facts.Closed = true }); w.fire() },
+			} {
+				t.Run(name, func(t *testing.T) {
+					w := compose(t, ready())
+					w.start = busy
+					if got := w.launch(); got != Waiting {
+						t.Fatal(got)
+					}
+					w.armed()
+					w.expect("start wait")
+					w.set(func() { w.start = nil })
+					end(w)
+					if events := w.events(); w.pending() != 0 || w.State().Running || strings.Contains(events, "start") {
+						t.Fatal("launch retried", events, w.pending())
+					}
+				})
+			}
+		})
+	}
+}

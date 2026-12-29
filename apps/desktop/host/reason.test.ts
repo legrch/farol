@@ -17,21 +17,6 @@ import {
 import { StartAbandoned } from "../bridge/abandon";
 import { BridgeError } from "../bridge/errors";
 
-describe("an app reopened by an update", () => {
-  it("says why it did not open instead of vanishing", () => {
-    const notify = vi.fn();
-    terminateDesktopStartup(new Error("UPDATE_RELAUNCH_TIMEOUT"), "preview", {
-      write: vi.fn(),
-      exit: vi.fn(),
-      notify,
-    });
-    expect(notify).toHaveBeenCalledExactlyOnceWith(
-      "Farol did not open after the update",
-      "Farol could not finish checking the update in time, so it did not start. Your folders were not changed. Open Farol again in a few minutes.\n\nCode: UPDATE_RELAUNCH_TIMEOUT",
-    );
-  });
-});
-
 describe("startup notice interactivity", () => {
   it("allows the modal notice only for an interactive launch", () => {
     expect(startupNoticeAllowed({}, [])).toBe(true);
@@ -397,39 +382,11 @@ describe("desktop startup failure boundary", () => {
     expect(everyStep()).not.toContain("profileRefusal");
   });
 
-  describe("first-launch adoption failures reach the user", () => {
+  describe("startup failures reach the user", () => {
     const notices = [
       [
         "FAROL_PROFILE_NEWER_THAN_BUILD",
         "The saved Farol data was written by a newer version of Farol than this one. Open it with that newer version. This version did not change the data.",
-      ],
-      [
-        "UPDATE_INSTALLER_CUSTODY_UNCONFIRMED",
-        "Farol cannot confirm that its installation finished, so it did not start. Nothing was changed. If an installation is still running, let it finish and open Farol again: Farol reads the result each time it opens. Otherwise move the folder io.github.legrch.farol-installer out of ~/Library/Application Support, keeping it, and open Farol again: Farol then checks this copy against the published releases before it starts.",
-      ],
-      [
-        "UPDATE_ADOPTION_NETWORK_FAILURE",
-        "Farol could not verify this copy on its first launch, so it did not start. Nothing was changed. Connect to the internet, then open Farol again.",
-      ],
-      [
-        "UPDATE_ADOPTION_RATE_LIMITED",
-        "GitHub is limiting requests from this network, so Farol could not check this copy and did not start. Nothing was changed. Wait up to an hour, then open Farol again.",
-      ],
-      [
-        "UPDATE_ADOPTION_RELEASE_WITHDRAWN",
-        "GitHub no longer has this version's release file, so Farol could not check this copy and did not start. Nothing was changed. Download Farol from its releases page.",
-      ],
-      [
-        "UPDATE_ADOPTION_RELEASE_NOT_FOUND",
-        "This copy of Farol isn't a published release. Nothing was changed. Download Farol from its releases page.",
-      ],
-      [
-        "UPDATE_ADOPTION_TREE_MISMATCH",
-        "This copy of Farol doesn't match its published release. Nothing was changed. Download it again.",
-      ],
-      [
-        "UPDATE_ADOPTION_RELEASE_MISMATCH",
-        "This copy of Farol doesn't match its published release. Nothing was changed. Download it again.",
       ],
     ] as const;
 
@@ -458,32 +415,8 @@ describe("desktop startup failure boundary", () => {
         expect(exit).toHaveBeenCalledExactlyOnceWith(1);
       },
     );
-
-    it("names the time GitHub's limit ends when it is known", () => {
-      const retryAt = Date.UTC(2026, 11, 24, 12, 30, 20);
-      const next = new Date(retryAt + 40_000).toLocaleTimeString([], {
-        hour: "2-digit",
-        minute: "2-digit",
-      });
-      const write = vi.fn<(message: string) => void>();
-      const notify = vi.fn<(title: string, message: string) => void>();
-      terminateDesktopStartup(
-        Object.assign(new Error("UPDATE_ADOPTION_RATE_LIMITED"), { retryAt }),
-        "preview",
-        { write, exit: vi.fn(), notify },
-      );
-      const message = `GitHub is limiting requests from this network, so Farol could not check this copy and did not start. Nothing was changed. Open Farol again after ${next}.`;
-      expect(notify).toHaveBeenCalledExactlyOnceWith(
-        expect.any(String),
-        `${message}\n\nCode: UPDATE_ADOPTION_RATE_LIMITED`,
-      );
-      expect(write.mock.calls[0]?.[0]).toContain(message);
-    });
-
     it("says something for every other code and keeps the developer remedy on stderr", () => {
       for (const failure of [
-        new Error("UPDATE_ACCEPTED_SOURCE_UNCONFIRMED"),
-        new Error("UPDATE_ADOPTION_RECORD_UNWRITTEN"),
         new Error("private /Users/owner/path"),
         new Error("GO_CORE_STARTUP_CLEANUP_UNCONFIRMED"),
       ]) {
@@ -502,8 +435,6 @@ describe("desktop startup failure boundary", () => {
       }
     });
 
-    // Updates need the engine too, so this box is the only way past a version
-    // whose engine never starts.
     it("names the releases page where the engine refused to start", () => {
       const failure = new BridgeError(
         "refused",
@@ -549,8 +480,8 @@ describe("desktop startup failure boundary", () => {
 
     // A box would keep this process open while the helper opens the new
     // version, which it does only once.
-    it.each(["STARTUP_PROMOTION_BUSY", "UPDATE_HELPER_EXIT_UNCONFIRMED"])(
-      "leaves a launch beside an update at once: %s",
+    it.each(["STARTUP_PROMOTION_BUSY"])(
+      "leaves a launch beside a lease holder at once: %s",
       (code) => {
         const notify = vi.fn();
         terminateDesktopStartup(new Error(code), "preview", {
@@ -569,11 +500,11 @@ describe("desktop startup failure boundary", () => {
         throw new Error("dialog unavailable");
       });
       expect(() =>
-        terminateDesktopStartup(
-          new Error("UPDATE_ADOPTION_NETWORK_FAILURE"),
-          "preview",
-          { write, exit, notify },
-        ),
+        terminateDesktopStartup(new Error("PRIMARY_FAILED"), "preview", {
+          write,
+          exit,
+          notify,
+        }),
       ).not.toThrow();
       expect(write).toHaveBeenCalledOnce();
       expect(notify).toHaveBeenCalledOnce();
@@ -582,11 +513,10 @@ describe("desktop startup failure boundary", () => {
 
     it("works without a notify hook", () => {
       const exit = vi.fn<(code: number) => void>();
-      terminateDesktopStartup(
-        new Error("UPDATE_ADOPTION_NETWORK_FAILURE"),
-        "preview",
-        { write: () => undefined, exit },
-      );
+      terminateDesktopStartup(new Error("PRIMARY_FAILED"), "preview", {
+        write: () => undefined,
+        exit,
+      });
       expect(exit).toHaveBeenCalledExactlyOnceWith(1);
     });
   });
@@ -656,7 +586,6 @@ describe("a window that could not open after startup", () => {
     state: Partial<{
       succeeded: boolean;
       quitInProgress: boolean;
-      installedUpdateAdmission: boolean;
     }> = {},
   ) {
     let dismiss!: () => void;
@@ -675,7 +604,6 @@ describe("a window that could not open after startup", () => {
       startup: { succeeded: state.succeeded ?? true },
       admission: {
         quitInProgress: state.quitInProgress ?? false,
-        installedUpdateAdmission: state.installedUpdateAdmission ?? false,
       },
     });
     return { report, show, write, dismiss: () => dismiss() };
@@ -729,7 +657,6 @@ describe("a window that could not open after startup", () => {
   it.each([
     ["before startup succeeded", { succeeded: false }],
     ["during a Quit", { quitInProgress: true }],
-    ["during an update", { installedUpdateAdmission: true }],
   ])("writes only the line %s", (_name, state) => {
     const h = reporter({}, [], state);
     h.report(new Error("A_FAILED"));

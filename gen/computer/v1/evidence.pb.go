@@ -295,74 +295,6 @@ func (x *SupportLifecycle) GetId() string {
 	return ""
 }
 
-type SupportUpdate struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Phase         string                 `protobuf:"bytes,1,opt,name=phase,proto3" json:"phase,omitempty"`
-	Code          *string                `protobuf:"bytes,2,opt,name=code,proto3,oneof" json:"code,omitempty"`
-	BlockedBy     *string                `protobuf:"bytes,3,opt,name=blocked_by,json=blockedBy,proto3,oneof" json:"blocked_by,omitempty"`
-	Version       *string                `protobuf:"bytes,4,opt,name=version,proto3,oneof" json:"version,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *SupportUpdate) Reset() {
-	*x = SupportUpdate{}
-	mi := &file_computer_v1_evidence_proto_msgTypes[4]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *SupportUpdate) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*SupportUpdate) ProtoMessage() {}
-
-func (x *SupportUpdate) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_evidence_proto_msgTypes[4]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use SupportUpdate.ProtoReflect.Descriptor instead.
-func (*SupportUpdate) Descriptor() ([]byte, []int) {
-	return file_computer_v1_evidence_proto_rawDescGZIP(), []int{4}
-}
-
-func (x *SupportUpdate) GetPhase() string {
-	if x != nil {
-		return x.Phase
-	}
-	return ""
-}
-
-func (x *SupportUpdate) GetCode() string {
-	if x != nil && x.Code != nil {
-		return *x.Code
-	}
-	return ""
-}
-
-func (x *SupportUpdate) GetBlockedBy() string {
-	if x != nil && x.BlockedBy != nil {
-		return *x.BlockedBy
-	}
-	return ""
-}
-
-func (x *SupportUpdate) GetVersion() string {
-	if x != nil && x.Version != nil {
-		return *x.Version
-	}
-	return ""
-}
-
 type SupportTunnel struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Current       bool                   `protobuf:"varint,1,opt,name=current,proto3" json:"current,omitempty"`
@@ -378,7 +310,7 @@ type SupportTunnel struct {
 
 func (x *SupportTunnel) Reset() {
 	*x = SupportTunnel{}
-	mi := &file_computer_v1_evidence_proto_msgTypes[5]
+	mi := &file_computer_v1_evidence_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -390,7 +322,7 @@ func (x *SupportTunnel) String() string {
 func (*SupportTunnel) ProtoMessage() {}
 
 func (x *SupportTunnel) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_evidence_proto_msgTypes[5]
+	mi := &file_computer_v1_evidence_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -403,7 +335,7 @@ func (x *SupportTunnel) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SupportTunnel.ProtoReflect.Descriptor instead.
 func (*SupportTunnel) Descriptor() ([]byte, []int) {
-	return file_computer_v1_evidence_proto_rawDescGZIP(), []int{5}
+	return file_computer_v1_evidence_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *SupportTunnel) GetCurrent() bool {
@@ -472,7 +404,7 @@ type SupportEnd struct {
 
 func (x *SupportEnd) Reset() {
 	*x = SupportEnd{}
-	mi := &file_computer_v1_evidence_proto_msgTypes[6]
+	mi := &file_computer_v1_evidence_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -484,7 +416,7 @@ func (x *SupportEnd) String() string {
 func (*SupportEnd) ProtoMessage() {}
 
 func (x *SupportEnd) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_evidence_proto_msgTypes[6]
+	mi := &file_computer_v1_evidence_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -497,7 +429,7 @@ func (x *SupportEnd) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SupportEnd.ProtoReflect.Descriptor instead.
 func (*SupportEnd) Descriptor() ([]byte, []int) {
-	return file_computer_v1_evidence_proto_rawDescGZIP(), []int{6}
+	return file_computer_v1_evidence_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *SupportEnd) GetAt() string {
@@ -593,7 +525,6 @@ type SupportExport struct {
 	ActiveLifecycles []*SupportLifecycle `protobuf:"bytes,23,rep,name=active_lifecycles,json=activeLifecycles,proto3" json:"active_lifecycles,omitempty"`
 	OsVersion        *string             `protobuf:"bytes,24,opt,name=os_version,json=osVersion,proto3,oneof" json:"os_version,omitempty"`
 	EngineSha256     *string             `protobuf:"bytes,25,opt,name=engine_sha256,json=engineSha256,proto3,oneof" json:"engine_sha256,omitempty"`
-	Update           *SupportUpdate      `protobuf:"bytes,26,opt,name=update,proto3" json:"update,omitempty"`
 	Tunnel           *SupportTunnel      `protobuf:"bytes,27,opt,name=tunnel,proto3" json:"tunnel,omitempty"`
 	// At most 16.
 	Ends          []*SupportEnd `protobuf:"bytes,28,rep,name=ends,proto3" json:"ends,omitempty"`
@@ -603,7 +534,7 @@ type SupportExport struct {
 
 func (x *SupportExport) Reset() {
 	*x = SupportExport{}
-	mi := &file_computer_v1_evidence_proto_msgTypes[7]
+	mi := &file_computer_v1_evidence_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -615,7 +546,7 @@ func (x *SupportExport) String() string {
 func (*SupportExport) ProtoMessage() {}
 
 func (x *SupportExport) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_evidence_proto_msgTypes[7]
+	mi := &file_computer_v1_evidence_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -628,7 +559,7 @@ func (x *SupportExport) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SupportExport.ProtoReflect.Descriptor instead.
 func (*SupportExport) Descriptor() ([]byte, []int) {
-	return file_computer_v1_evidence_proto_rawDescGZIP(), []int{7}
+	return file_computer_v1_evidence_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *SupportExport) GetTarget() string {
@@ -806,13 +737,6 @@ func (x *SupportExport) GetEngineSha256() string {
 	return ""
 }
 
-func (x *SupportExport) GetUpdate() *SupportUpdate {
-	if x != nil {
-		return x.Update
-	}
-	return nil
-}
-
 func (x *SupportExport) GetTunnel() *SupportTunnel {
 	if x != nil {
 		return x.Tunnel
@@ -838,7 +762,7 @@ type SupportExported struct {
 
 func (x *SupportExported) Reset() {
 	*x = SupportExported{}
-	mi := &file_computer_v1_evidence_proto_msgTypes[8]
+	mi := &file_computer_v1_evidence_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -850,7 +774,7 @@ func (x *SupportExported) String() string {
 func (*SupportExported) ProtoMessage() {}
 
 func (x *SupportExported) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_evidence_proto_msgTypes[8]
+	mi := &file_computer_v1_evidence_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -863,7 +787,7 @@ func (x *SupportExported) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SupportExported.ProtoReflect.Descriptor instead.
 func (*SupportExported) Descriptor() ([]byte, []int) {
-	return file_computer_v1_evidence_proto_rawDescGZIP(), []int{8}
+	return file_computer_v1_evidence_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *SupportExported) GetFileName() string {
@@ -913,17 +837,7 @@ const file_computer_v1_evidence_proto_rawDesc = "" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x127\n" +
 	"\x06issues\x18\x02 \x03(\v2\x1f.farol.computer.v1.SupportIssueR\x06issues\"\"\n" +
 	"\x10SupportLifecycle\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\tR\x02id\"\xa5\x01\n" +
-	"\rSupportUpdate\x12\x14\n" +
-	"\x05phase\x18\x01 \x01(\tR\x05phase\x12\x17\n" +
-	"\x04code\x18\x02 \x01(\tH\x00R\x04code\x88\x01\x01\x12\"\n" +
-	"\n" +
-	"blocked_by\x18\x03 \x01(\tH\x01R\tblockedBy\x88\x01\x01\x12\x1d\n" +
-	"\aversion\x18\x04 \x01(\tH\x02R\aversion\x88\x01\x01B\a\n" +
-	"\x05_codeB\r\n" +
-	"\v_blocked_byB\n" +
-	"\n" +
-	"\b_version\"\xaa\x02\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\"\xaa\x02\n" +
 	"\rSupportTunnel\x12\x18\n" +
 	"\acurrent\x18\x01 \x01(\bR\acurrent\x12\x1d\n" +
 	"\arunning\x18\x02 \x01(\bH\x00R\arunning\x88\x01\x01\x12$\n" +
@@ -955,8 +869,7 @@ const file_computer_v1_evidence_proto_rawDesc = "" +
 	"\x06forced\x18\t \x01(\bR\x06forcedB\f\n" +
 	"\n" +
 	"_exit_codeB\t\n" +
-	"\a_signal\"\x90\n" +
-	"\n" +
+	"\a_signal\"\xdc\t\n" +
 	"\rSupportExport\x12\x16\n" +
 	"\x06target\x18\x01 \x01(\tR\x06target\x12!\n" +
 	"\fgenerated_at\x18\x02 \x01(\tR\vgeneratedAt\x125\n" +
@@ -986,14 +899,13 @@ const file_computer_v1_evidence_proto_rawDesc = "" +
 	"\n" +
 	"os_version\x18\x18 \x01(\tH\x03R\tosVersion\x88\x01\x01\x12(\n" +
 	"\rengine_sha256\x18\x19 \x01(\tH\x04R\fengineSha256\x88\x01\x01\x128\n" +
-	"\x06update\x18\x1a \x01(\v2 .farol.computer.v1.SupportUpdateR\x06update\x128\n" +
 	"\x06tunnel\x18\x1b \x01(\v2 .farol.computer.v1.SupportTunnelR\x06tunnel\x121\n" +
 	"\x04ends\x18\x1c \x03(\v2\x1d.farol.computer.v1.SupportEndR\x04endsB\x13\n" +
 	"\x11_runtime_identityB\v\n" +
 	"\t_electronB\t\n" +
 	"\a_chromeB\r\n" +
 	"\v_os_versionB\x10\n" +
-	"\x0e_engine_sha256\"\\\n" +
+	"\x0e_engine_sha256J\x04\b\x1a\x10\x1b\"\\\n" +
 	"\x0fSupportExported\x12\x1b\n" +
 	"\tfile_name\x18\x01 \x01(\tR\bfileName\x12\x14\n" +
 	"\x05bytes\x18\x02 \x01(\rR\x05bytes\x12\x16\n" +
@@ -1013,33 +925,31 @@ func file_computer_v1_evidence_proto_rawDescGZIP() []byte {
 	return file_computer_v1_evidence_proto_rawDescData
 }
 
-var file_computer_v1_evidence_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_computer_v1_evidence_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_computer_v1_evidence_proto_goTypes = []any{
 	(*SupportBuild)(nil),     // 0: farol.computer.v1.SupportBuild
 	(*SupportIssue)(nil),     // 1: farol.computer.v1.SupportIssue
 	(*SupportRejection)(nil), // 2: farol.computer.v1.SupportRejection
 	(*SupportLifecycle)(nil), // 3: farol.computer.v1.SupportLifecycle
-	(*SupportUpdate)(nil),    // 4: farol.computer.v1.SupportUpdate
-	(*SupportTunnel)(nil),    // 5: farol.computer.v1.SupportTunnel
-	(*SupportEnd)(nil),       // 6: farol.computer.v1.SupportEnd
-	(*SupportExport)(nil),    // 7: farol.computer.v1.SupportExport
-	(*SupportExported)(nil),  // 8: farol.computer.v1.SupportExported
+	(*SupportTunnel)(nil),    // 4: farol.computer.v1.SupportTunnel
+	(*SupportEnd)(nil),       // 5: farol.computer.v1.SupportEnd
+	(*SupportExport)(nil),    // 6: farol.computer.v1.SupportExport
+	(*SupportExported)(nil),  // 7: farol.computer.v1.SupportExported
 }
 var file_computer_v1_evidence_proto_depIdxs = []int32{
 	1, // 0: farol.computer.v1.SupportRejection.issues:type_name -> farol.computer.v1.SupportIssue
 	0, // 1: farol.computer.v1.SupportExport.build:type_name -> farol.computer.v1.SupportBuild
 	2, // 2: farol.computer.v1.SupportExport.recent_rejections:type_name -> farol.computer.v1.SupportRejection
 	3, // 3: farol.computer.v1.SupportExport.active_lifecycles:type_name -> farol.computer.v1.SupportLifecycle
-	4, // 4: farol.computer.v1.SupportExport.update:type_name -> farol.computer.v1.SupportUpdate
-	5, // 5: farol.computer.v1.SupportExport.tunnel:type_name -> farol.computer.v1.SupportTunnel
-	6, // 6: farol.computer.v1.SupportExport.ends:type_name -> farol.computer.v1.SupportEnd
-	7, // 7: farol.computer.v1.EvidenceService.Export:input_type -> farol.computer.v1.SupportExport
-	8, // 8: farol.computer.v1.EvidenceService.Export:output_type -> farol.computer.v1.SupportExported
-	8, // [8:9] is the sub-list for method output_type
-	7, // [7:8] is the sub-list for method input_type
-	7, // [7:7] is the sub-list for extension type_name
-	7, // [7:7] is the sub-list for extension extendee
-	0, // [0:7] is the sub-list for field type_name
+	4, // 4: farol.computer.v1.SupportExport.tunnel:type_name -> farol.computer.v1.SupportTunnel
+	5, // 5: farol.computer.v1.SupportExport.ends:type_name -> farol.computer.v1.SupportEnd
+	6, // 6: farol.computer.v1.EvidenceService.Export:input_type -> farol.computer.v1.SupportExport
+	7, // 7: farol.computer.v1.EvidenceService.Export:output_type -> farol.computer.v1.SupportExported
+	7, // [7:8] is the sub-list for method output_type
+	6, // [6:7] is the sub-list for method input_type
+	6, // [6:6] is the sub-list for extension type_name
+	6, // [6:6] is the sub-list for extension extendee
+	0, // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_computer_v1_evidence_proto_init() }
@@ -1051,14 +961,13 @@ func file_computer_v1_evidence_proto_init() {
 	file_computer_v1_evidence_proto_msgTypes[4].OneofWrappers = []any{}
 	file_computer_v1_evidence_proto_msgTypes[5].OneofWrappers = []any{}
 	file_computer_v1_evidence_proto_msgTypes[6].OneofWrappers = []any{}
-	file_computer_v1_evidence_proto_msgTypes[7].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_computer_v1_evidence_proto_rawDesc), len(file_computer_v1_evidence_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   9,
+			NumMessages:   8,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -54,8 +54,6 @@ func TestApplicationRunBuildsOnlyTheCommandItRuns(t *testing.T) {
 	}{
 		{nil, nil},
 		{[]string{"unknown"}, nil},
-		{[]string{closedReleaseHelperCommand, "unexpected"}, []string{"ReleaseClosedHelper"}},
-		{[]string{liveReleaseHelperCommand, "unexpected"}, []string{"ReleaseLiveHelper"}},
 		{[]string{"prepare-empty-recovery", "unexpected"}, []string{"ChatRecovery"}},
 		{[]string{"discover-preserved-profile", "unexpected"}, []string{"ChatPreservation"}},
 		{[]string{"inspect-native-state", "unexpected"}, []string{"ChatInspection"}},

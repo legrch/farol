@@ -6,10 +6,8 @@ import (
 	"context"
 	"errors"
 	"testing"
-	"time"
 
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
-	markers "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
 )
 
 func beginOf(s *Service, ctx context.Context, cmd BeginCommand, start func(context.Context) error) error {
@@ -85,47 +83,3 @@ func TestTheSuccessorOfADrainedRunPassesItsStop(t *testing.T) {
 }
 
 // A closed-lifetime claim excludes a fresh core before its admission callback.
-// This uses the real lifecycle repository and service, with a private root.
-func TestFreshBeginWaitsForClosedLifetimeClaim(t *testing.T) {
-	lifetime, _, root := fixture(t)
-	repo, err := markers.New(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// ClaimClosed only accepts an existing lifetime; establish it through the
-	// repository just as an earlier owner would, then release that owner.
-	previous, err := repo.Lock(context.Background(), false, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := previous.Release(); err != nil {
-		t.Fatal(err)
-	}
-	claim, err := repo.ClaimClosed(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = claim.Release() })
-	called := 0
-	admit := func(context.Context) error { called++; return nil }
-	deadline, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
-	defer cancel()
-	if err := beginOf(lifetime, deadline, BeginCommand{Fresh: true}, admit); err == nil {
-		t.Fatal("fresh begin succeeded while closed lifetime was claimed")
-	}
-	if called != 0 {
-		t.Fatal("admission ran while closed lifetime was claimed", called)
-	}
-	if err := claim.Check(); err != nil {
-		t.Fatal("begin disturbed the closed claim", err)
-	}
-	if err := claim.Release(); err != nil {
-		t.Fatal(err)
-	}
-	if err := beginOf(lifetime, context.Background(), BeginCommand{Fresh: true}, admit); err != nil {
-		t.Fatal("fresh begin after claim release", err)
-	}
-	if called != 1 {
-		t.Fatal("admission did not run exactly once after release", called)
-	}
-}

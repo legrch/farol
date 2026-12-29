@@ -95,7 +95,7 @@ const (
 )
 
 func bodies() map[string]string {
-	return map[string]string{changeName: renaming, holdName: `{"kind":"update"}`, releaseName: `{"id":"hold"}`}
+	return map[string]string{changeName: renaming, holdName: `{"kind":"check"}`, releaseName: `{"id":"hold"}`}
 }
 
 func call(t *testing.T, connection context.Context, methods map[string]envelope.Method, name, operation, body string) *envelope.Outcome {
@@ -212,17 +212,16 @@ type still struct {
 	capability.OriginalStops
 }
 
-func (still) Closed() bool                   { return false }
-func (still) Running() bool                  { return false }
-func (still) Starting() bool                 { return false }
-func (still) QuietForUpdate() (func(), bool) { return func() {}, true }
+func (still) Closed() bool   { return false }
+func (still) Running() bool  { return false }
+func (still) Starting() bool { return false }
 
 // holds is the owner of the authority over slot, beside a desktop at rest.
 func holds(slot *admission.Slot) *service.Service {
 	ids := 0
 	return service.New(service.Dependencies{Desktop: still{}, Connector: still{}, Stops: still{}, Slot: slot,
-		Executing: func() bool { return false }, AfterFunc: context.AfterFunc,
-		NewID: func() string { ids++; return "hold-" + strconv.Itoa(ids) }})
+		AfterFunc: context.AfterFunc,
+		NewID:     func() string { ids++; return "hold-" + strconv.Itoa(ids) }})
 }
 
 func reserved(t *testing.T, owner *service.Service) bool {
@@ -246,7 +245,7 @@ func TestAHoldWhoseAnswerIsLostIsGivenBack(t *testing.T) {
 		}
 		return nil, lost
 	})
-	for i, kind := range []string{"update", "check"} {
+	for i, kind := range []string{"check"} {
 		out, err := methods[holdName].Handle(t.Context(), envelope.Request{OperationID: kind, Body: json.RawMessage(`{"kind":"` + kind + `"}`)})
 		if out != nil || !errors.Is(err, lost) || taken != i+1 || reserved(t, owner) || slot.Busy() {
 			t.Fatal(kind, out, err, taken, reserved(t, owner), slot.Busy())
@@ -267,22 +266,19 @@ func TestAHoldIsOfTheConnectionItWasTakenOver(t *testing.T) {
 		connection, end := context.WithCancel(t.Context())
 		other, leave := context.WithCancel(t.Context())
 		defer end()
-		answers(t, call(t, connection, methods, holdName, "one", `{"kind":"update"}`), `{"status":"done","id":"hold-1",`+shownState+`}`)
-		answers(t, call(t, connection, methods, holdName, "two", `{"kind":"check"}`), `{"status":"done","id":"hold-2",`+shownState+`}`)
-		held := func(update, check bool) {
+		answers(t, call(t, connection, methods, holdName, "two", `{"kind":"check"}`), `{"status":"done","id":"hold-1",`+shownState+`}`)
+		held := func(check bool) {
 			t.Helper()
-			if synctest.Wait(); reserved(t, owner) != update || slot.Busy() != check {
+			if synctest.Wait(); reserved(t, owner) || slot.Busy() != check {
 				t.Fatal(reserved(t, owner), slot.Busy())
 			}
 		}
-		held(true, true)
+		held(true)
 		answers(t, call(t, other, methods, releaseName, "three", `{"id":"hold-1"}`), `{"status":"done"}`)
 		answers(t, call(t, connection, methods, releaseName, "four", `{"id":"hold-9"}`), `{"status":"done"}`)
 		leave()
-		held(true, true)
-		answers(t, call(t, connection, methods, releaseName, "five", `{"id":"hold-1"}`), `{"status":"done"}`)
-		held(false, true)
+		held(true)
 		end()
-		held(false, false)
+		held(false)
 	})
 }

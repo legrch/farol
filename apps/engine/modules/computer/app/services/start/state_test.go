@@ -65,9 +65,8 @@ func TestASessionIsToldWithItsOwnTunnelAlone(t *testing.T) {
 func TestASessionKeepsWhyItEnded(t *testing.T) {
 	ctx := context.Background()
 	for want, end := range map[connector.SessionEnd]func(*world, *Service){
-		connector.EndedByOwner:  func(_ *world, s *Service) { stop(t, s, ctx, StopCommand{Owner: true}) },
-		connector.EndedByUpdate: func(_ *world, s *Service) { stop(t, s, ctx, StopCommand{Update: true}) },
-		connector.EndedByQuit:   func(_ *world, s *Service) { stop(t, s, ctx, StopCommand{}) },
+		connector.EndedByOwner: func(_ *world, s *Service) { stop(t, s, ctx, StopCommand{Owner: true}) },
+		connector.EndedByQuit:  func(_ *world, s *Service) { stop(t, s, ctx, StopCommand{}) },
 		connector.EndedByChange: func(w *world, s *Service) {
 			w.reserved, w.claimed = true, true
 			if result, err := s.Drain(ctx, DrainCommand{}); err != nil || result.Status != Done {

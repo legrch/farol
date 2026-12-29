@@ -81,12 +81,6 @@ func TestAPipeClosedUnderTheDesktopsOpenReadsEndsTheEngine(t *testing.T) {
 				wire.SettingsDocumentNext{After: "0", DeadlineMillis: soon(time.Second)}, ""))
 			seen := e.connection()
 
-			ports := wire.ReleaseUpdatePorts{ReadAutomatic: true, WriteAutomatic: true, ReadOnQuit: true, WriteOnQuit: true, Notice: true,
-				NoticeSeen: true, FailureResolved: true, PrepareLocal: true, ApplyOnQuit: true}
-			e.start("release.update.open", wire.ReleaseUpdateOpen{Ports: ports, DeadlineMillis: soon(14 * time.Second)}, "open-update")
-			// The updater asks the desktop, which never answers.
-			e.ok("release.update.next", wire.ReleaseUpdateNext{DeadlineMillis: soon(14 * time.Second)}, "")
-
 			yes := true
 			e.start("chat.browser.next", wire.BrowserNext{DeadlineMillis: soon(14 * time.Second)}, "")
 			e.start("computer.connector.observe", wire.ComputerConnectorObserve{After: seen.Sequence, DeadlineMillis: soon(14 * time.Second)}, "")

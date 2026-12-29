@@ -9,7 +9,7 @@ import { expect, it } from "vitest";
 const homePath = /(?:^|\/)(?:Users|home)\/[^/]+|\/var\/folders\//;
 
 it("names no bundled source file like a path of somebody's home", () => {
-  const named = ["apps/desktop", "src"]
+  const named = ["apps/desktop"]
     .flatMap((root) =>
       fs
         .readdirSync(root, { recursive: true, withFileTypes: true })

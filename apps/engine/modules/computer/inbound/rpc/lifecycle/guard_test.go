@@ -21,9 +21,8 @@ import (
 func TestTheClassesOfTheCalls(t *testing.T) {
 	for class, names := range map[app.Class][]string{
 		app.Recording: {"operation.log.append", "operation.log.labels", "operation.log.flush"},
-		app.Changing:  {"computer.workspace.edit", "computer.workspace.write", "computer.workspace.remove", "computer.process.start"},
 		app.Searching: {"computer.workspace.search"},
-		app.Working:   {"operation.log.lookup", "computer.workspace.read", "computer.process.cancel", "task.handoff.create"},
+		app.Working:   {"computer.workspace.edit", "computer.workspace.write", "computer.workspace.remove", "computer.process.start", "operation.log.lookup", "computer.workspace.read", "computer.process.cancel", "task.handoff.create"},
 	} {
 		for _, name := range names {
 			settling := app.Settling
@@ -351,10 +350,8 @@ func TestAStopDuringTheWaitForTheFenceDispatchesNothing(t *testing.T) {
 	if c.calls != 0 {
 		t.Fatal("a call was dispatched under a Stop")
 	}
-	if drained, err := p.fence.Drain(ctx, fence.DrainCommand{}); err != nil {
+	if err := p.raise(); err != nil {
 		t.Fatal("the admission was kept", err)
-	} else if err := drained.Lock.Release(); err != nil {
-		t.Fatal(err)
 	}
 }
 
@@ -373,42 +370,4 @@ func TestAnAdmissionThatIsNotGivenUpLeavesTheOutcomeUnknown(t *testing.T) {
 	c := over(t, owners{lifetime: p.lifetime, fence: unreleased{}})
 	expect(t, c.join(t, a), "ok")
 	expect(t, c.write(t), "unknown COMPUTER_EXECUTION_FENCE_RELEASE_FAILED")
-}
-
-// While an update holds the authority no change and no command begins, and a
-// refused one is over nothing: it was claimed nowhere. The rest is served.
-func TestAnUpdateKeepsChangesAndCommandsOut(t *testing.T) {
-	p := compose(t)
-	p.prepare(t, a)
-	under, held := 0, false
-	c := over(t, owners{lifetime: p.lifetime, fence: fence.Borrow(p.fence), work: func() (func(), bool) {
-		if held {
-			return nil, false
-		}
-		under++
-		return func() { under-- }, true
-	}})
-	expect(t, c.write(t), "refused COMPUTER_MCP_MEMBER_UNJOINED")
-	expect(t, c.join(t, a), "ok")
-	done := c.hold(t)
-	if under != 1 {
-		t.Fatal("a change under way is counted", under)
-	}
-	expect(t, done(), "ok")
-	expect(t, c.call(t, "computer.process.start", "operation-start", struct{}{}), "ok")
-	if under != 0 {
-		t.Fatal("still counted", under)
-	}
-	held, c.calls = true, 0
-	expect(t, c.write(t), "refused AUTHORITY_CHANGE_IN_PROGRESS")
-	expect(t, c.call(t, "computer.process.start", "operation-held", struct{}{}), "refused AUTHORITY_CHANGE_IN_PROGRESS")
-	expect(t, c.call(t, "operation.log.append", "", struct{}{}), "ok")
-	if c.calls != 0 {
-		t.Fatal("a refused change reached its owner")
-	}
-	// Refused before the fence: no effect is under way.
-	if err := p.raise(); err != nil {
-		t.Fatal(err)
-	}
-	c.end()
 }

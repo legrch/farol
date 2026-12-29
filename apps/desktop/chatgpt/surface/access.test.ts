@@ -31,7 +31,6 @@ it("shares an outstanding preload and releases it after failure", async () => {
       opening = value;
     },
     taskInFlight: () => false,
-    updateAdmitted: () => false,
     document: { publish: vi.fn(), blockUnsafe: vi.fn() },
     openRouteWindow,
   });

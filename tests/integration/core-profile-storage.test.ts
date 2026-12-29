@@ -3,12 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import {
-  openExistingNativeProfileStorage,
-  refuseProfileNewerThanBuild,
-  recordedComputerId,
-} from "../../apps/desktop/bridge/release/storage.ts";
-import scenarios from "../../pkg/profile/testdata/scenarios.json";
+import { refuseProfileNewerThanBuild } from "../../apps/desktop/bridge/release/storage.ts";
 
 // Real disposable private filesystem only. These tests launch no Go backend,
 // browser or provider: they cover the desktop's read-only looks at a profile.
@@ -143,71 +138,5 @@ describe("early newer-profile probe on a real filesystem", () => {
     fs.mkdirSync(goCore, { mode: 0o700 });
     fs.symlinkSync(target, path.join(goCore, "profile.json"));
     expect(() => refuseProfileNewerThanBuild(root)).not.toThrow();
-  });
-});
-
-// The rows of pkg/profile's table (open_test.go) that the desktop still
-// answers itself: the recorded Computer, an existing profile and a newer build.
-type Step = {
-  op: string;
-  path?: string;
-  mode?: string;
-  content?: string;
-  from?: string;
-};
-type Scenario = {
-  name: string;
-  setup: Step[];
-  call: string;
-  computer: string;
-  refusal?: string;
-  recorded?: string;
-  mutations?: boolean;
-  profile?: string;
-};
-function arrange(steps: readonly Step[]): string {
-  const state = fixture();
-  for (const step of steps) {
-    const target = path.join(state, step.path ?? "");
-    const mode = parseInt(step.mode ?? "700", 8);
-    if (step.op === "dir") fs.mkdirSync(target, { mode });
-    else if (step.op === "file") {
-      fs.writeFileSync(target, step.content ?? "", { mode });
-      fs.chmodSync(target, mode);
-    } else if (step.op === "chmod") fs.chmodSync(target, mode);
-    else if (step.op === "link") {
-      let outside = fixture();
-      if (target.endsWith(".json")) {
-        outside = path.join(outside, "target");
-        fs.writeFileSync(outside, '{"computerId":"computer"}', { mode: 0o600 });
-      }
-      fs.symlinkSync(outside, target);
-    } else throw new Error(step.op);
-  }
-  return state;
-}
-const table = scenarios as unknown as Scenario[];
-describe("shared profile scenarios", () => {
-  it.each(table.filter((s) => s.call === "recorded"))("$name", (s) => {
-    expect(recordedComputerId(arrange(s.setup)) ?? "").toBe(s.recorded);
-  });
-  it.each(table.filter((s) => s.call === "existing"))("$name", (s) => {
-    const state = arrange(s.setup);
-    const open = () => openExistingNativeProfileStorage(state, s.computer);
-    if (s.refusal) {
-      // A missing entry is a plain file system error here.
-      expect(open).toThrow(
-        s.refusal === "native_profile_storage_invalid"
-          ? /native_profile_storage_invalid|ENOENT/u
-          : s.refusal,
-      );
-      return;
-    }
-    expect(open()).toEqual({
-      profileId: s.profile,
-      root: path.join(state, "go-core"),
-      storeMode: "open",
-      settingsMutations: false,
-    });
   });
 });

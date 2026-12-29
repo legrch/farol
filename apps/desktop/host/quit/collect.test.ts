@@ -2,11 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { InstalledUpdaterPorts } from "../../../../src/modules/release/contract/updater";
-import { UpdateChannel } from "../../bridge/release/channel";
-import { UpdateDriver } from "../../update/driver/driver";
-import type { Outcome } from "../../bridge/wire";
+import { describe, expect, it, vi } from "vitest";
 import { createConnectorStops } from "../../connector/stops";
 import type { CollectPorts } from "./collect";
 import { createCleanups } from "./cleanups";
@@ -22,10 +18,6 @@ import { remoteOwner, TestRegistry } from "../../../../tests/support/tasks";
 
 // Quit's collection over recording owners: which closers come out, in what
 // order, and that each one-shot slot is taken when the step runs.
-
-function closeable(log: string[], name: string) {
-  return { close: () => Promise.resolve(void log.push(name)) };
-}
 
 // The removal of an earlier run's copies asked of Go before Quit, tracked by the
 // cleanups that Quit's closer joins.
@@ -53,7 +45,6 @@ function ports(log: string[], overrides: Partial<CollectPorts> = {}) {
   const owners: CollectPorts = {
     startupConfirmed: () => true,
     stagingCleanups: createCleanups(),
-    installedUpdates: closeable(log, "installed-updater"),
     told: async () => true,
     toldQuitBudgetMs: 50,
     desktopGoCore: () => null,
@@ -69,7 +60,7 @@ function ports(log: string[], overrides: Partial<CollectPorts> = {}) {
     closeTaskSaves: () => Promise.resolve(),
     commandsEnded: () => Promise.resolve(),
     taskSaveQuitBudgetMs: 8_000,
-    coreCloseReserveMs: 0,
+
     now: () => 1_000,
     ...overrides,
   };
@@ -77,15 +68,14 @@ function ports(log: string[], overrides: Partial<CollectPorts> = {}) {
 }
 
 describe("quitCollect", () => {
-  it("with nothing owned collects the updater and the cleanup join, then tears down", async () => {
+  it("with nothing owned collects the cleanup join, then tears down", async () => {
     const log: string[] = [];
     const closers = quitCollect(ports(log))({ deadlineAt: 5_000 });
     expect(closers.map((closer) => closer.name)).toEqual([
-      "installed-updater",
       "attachment-staging",
       "live-task-saves",
     ]);
-    await expect(closers[1]!.close()).resolves.toBeUndefined();
+    await expect(closers[0]!.close()).resolves.toBeUndefined();
     expect(log).toEqual(["dispose-routes", "dispose-views", "stop-runtime"]);
   });
 
@@ -93,7 +83,6 @@ describe("quitCollect", () => {
     const log: string[] = [];
     const closers = quitCollect(ports(log, {}))({ deadlineAt: 5_000 });
     expect(closers.map((closer) => closer.name)).toEqual([
-      "installed-updater",
       "attachment-staging",
       "live-task-saves",
     ]);
@@ -114,7 +103,6 @@ describe("quitCollect", () => {
         }),
       )({ deadlineAt: 5_000 });
       expect(closers.map((closer) => closer.name)).toEqual([
-        "installed-updater",
         "attachment-staging",
         "live-task-saves",
       ]);
@@ -122,7 +110,6 @@ describe("quitCollect", () => {
         closers.map((closer) => closer.close()),
       );
       expect(results.map((result) => result.status)).toEqual([
-        "fulfilled",
         "rejected",
         "fulfilled",
       ]);
@@ -148,7 +135,7 @@ describe("quitCollect", () => {
         deadlineAt: 5_000,
       });
       const ended = vi.fn();
-      void closers[1]!.close().then(
+      void closers[0]!.close().then(
         () => ended("confirmed"),
         () => ended("unconfirmed"),
       );
@@ -172,7 +159,7 @@ describe("quitCollect", () => {
       deadlineAt: 5_000,
     });
     let closed = false;
-    const closing = closers[1]!.close().then(() => {
+    const closing = closers[0]!.close().then(() => {
       closed = true;
     });
     for (let turn = 0; turn < 5; turn += 1) await Promise.resolve();
@@ -241,7 +228,6 @@ describe("quitCollect", () => {
     expect(
       (await results).map((result, at) => [closers[at]!.name, result.status]),
     ).toEqual([
-      ["installed-updater", "fulfilled"],
       ["attachment-staging", "rejected"],
       ["connector", "fulfilled"],
       ["live-task-saves", "fulfilled"],
@@ -258,12 +244,11 @@ describe("quitCollect", () => {
       }),
     )({ deadlineAt: 5_000 });
     expect(closers.map((closer) => closer.name)).toEqual([
-      "installed-updater",
       "startup",
       "attachment-staging",
       "live-task-saves",
     ]);
-    await expect(closers[1]!.close()).rejects.toThrow(
+    await expect(closers[0]!.close()).rejects.toThrow(
       "quit_startup_unconfirmed",
     );
   });
@@ -283,7 +268,7 @@ describe("quitCollect", () => {
     const results = await Promise.allSettled(
       closers.map((closer) => closer.close()),
     );
-    expect(log).toEqual(["installed-updater"]);
+    expect(log).toEqual([]);
     expect(
       closers
         .filter((_, index) => results[index]?.status === "rejected")
@@ -325,13 +310,12 @@ describe("quitCollect", () => {
       deadlineAt,
     });
     expect(closers.map((closer) => closer.name)).toEqual([
-      "installed-updater",
       "attachment-staging",
       "connector",
       "live-task-saves",
       "go-core",
     ]);
-    await closers[2]!.close();
+    await closers[1]!.close();
     expect(stop).toHaveBeenCalledExactlyOnceWith("quit", deadlineAt);
   });
 
@@ -344,11 +328,11 @@ describe("quitCollect", () => {
     const closers = quitCollect(ports([], { desktopGoCore: serving(stop) }))({
       deadlineAt: 5_000,
     });
-    await expect(closers[2]!.close()).rejects.toThrow(
+    await expect(closers[1]!.close()).rejects.toThrow(
       "CONNECTOR_STOP_UNCONFIRMED",
     );
     // Whatever became of it, it is not asked again.
-    await closers[2]!.close().catch(() => undefined);
+    await closers[1]!.close().catch(() => undefined);
     expect(stop).toHaveBeenCalledOnce();
   });
 
@@ -368,7 +352,7 @@ describe("quitCollect", () => {
         },
       }),
     )({ deadlineAt: Date.now() + 5_000 });
-    await expect(closers[2]!.close()).rejects.toThrow(
+    await expect(closers[1]!.close()).rejects.toThrow(
       "CONNECTOR_STOP_UNCONFIRMED",
     );
     expect(log).toEqual(["stopped", "asked"]);
@@ -400,7 +384,7 @@ describe("quitCollect and a Stop the owner still waits for", () => {
         connectorStopsEnded: stops.ended,
       }),
     )({ deadlineAt });
-    const closed = closers[2]!.close();
+    const closed = closers[1]!.close();
     return { asked, closed };
   };
   const deadlineAt = Date.now() + 60_000;
@@ -657,45 +641,21 @@ describe("quitCollect and the live task saves", () => {
   });
 });
 
-describe("quitCollect and the installed updater", () => {
+describe("quitCollect and the final flush", () => {
   function harness(overrides: Partial<CollectPorts> = {}) {
     const log: string[] = [];
-    let written!: () => void;
-    const close = vi.fn(
-      () =>
-        new Promise<void>((resolve) => {
-          written = () => {
-            log.push("updater-closed");
-            resolve();
-          };
-        }),
-    );
     const closers = quitCollect(
       ports(log, {
-        installedUpdates: { close },
         desktopGoCore: serving(async () => ({ status: "done" }), log),
         now: () => Date.now(),
         ...overrides,
       }),
     )({ deadlineAt: Date.now() + 60_000 });
     const run = Promise.allSettled(closers.map((closer) => closer.close()));
-    return { log, close, run, written: () => written() };
+    return { log, run };
   }
 
-  it("closes the core only once the updater closed, so Go's choices are written", async () => {
-    const quit = harness();
-    await new Promise((resolve) => setImmediate(resolve));
-    expect(quit.log).not.toContain("core-close");
-    quit.written();
-    await quit.run;
-    expect(quit.log.filter((entry) => /-closed?$/.test(entry))).toStrictEqual([
-      "updater-closed",
-      "core-close",
-    ]);
-    expect(quit.close).toHaveBeenCalledOnce();
-  });
-
-  it("closes the core only after the updater, the removal and the log's flush", async () => {
+  it("closes the core only after the removal and the log's flush", async () => {
     let removed!: () => void;
     let flushed!: () => void;
     const go = preparedBridge();
@@ -708,10 +668,8 @@ describe("quitCollect and the installed updater", () => {
     const quit = harness({ ...removing(go), flushOperationsLog: flush });
     const turn = () => new Promise((resolve) => setImmediate(resolve));
     await turn();
-    removed();
-    await turn();
     expect(flush).not.toHaveBeenCalled();
-    quit.written();
+    removed();
     await turn();
     expect(flush).toHaveBeenCalledOnce();
     expect(quit.log).not.toContain("core-close");
@@ -721,167 +679,6 @@ describe("quitCollect and the installed updater", () => {
   });
 });
 
-// The real driver and channel under Quit's real drain, on a fake clock. Go is
-// scripted: it asks for a download, then for the retention, and confirms a
-// close only once both were answered.
-describe("quitCollect with the update driver and its channel", () => {
-  beforeEach(() => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
-  });
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
-  const update = {
-    handle: "stage-a",
-    manifest: {
-      version: "2.0.0",
-      buildId: "a".repeat(64),
-      archiveSha256: "b".repeat(64),
-      artifactSha256: "c".repeat(64),
-    },
-  };
-
-  async function harness() {
-    const log: [number, string][] = [];
-    let startedAt = 0;
-    const note = (entry: string) =>
-      void log.push([Date.now() - startedAt, entry]);
-    const reply = (value: object) =>
-      ({
-        requestId: "request",
-        context: { profileId: "profile", backendGeneration: "1" },
-        ...value,
-      }) as unknown as Outcome;
-    const ok = (data: object = {}) => reply({ status: "ok", data });
-    const effects: object[] = [];
-    let held: ((value: Outcome) => void) | undefined;
-    let retained = false;
-    const hand = (effect: object) => {
-      if (held) held(ok({ effect }));
-      else effects.push(effect);
-      held = undefined;
-    };
-    const channel = new UpdateChannel({
-      request: async (method, body) => {
-        const input = body as { kind?: string; body?: { package?: object } };
-        if (method === "release.update.next") {
-          const effect = effects.shift();
-          if (effect) return ok({ effect });
-          return new Promise<Outcome>((resolve) => {
-            held = resolve;
-          });
-        }
-        if (method === "release.update.answer") {
-          note(`answered ${input.kind}`);
-          if (input.kind === "download")
-            hand({ effect: "2", kind: "retain", package: input.body!.package });
-          if (input.kind === "retain") retained = true;
-          return ok();
-        }
-        if (method === "release.update.close") {
-          if (!retained)
-            return reply({
-              status: "unknown",
-              code: "update_command_pending",
-            });
-          held?.(reply({ status: "unavailable", code: "update_closed" }));
-          return ok();
-        }
-        return ok({
-          initializing: false,
-          view: { phase: "idle" },
-          quit: { status: "idle" },
-          handoffSafe: true,
-          pending: 0,
-          lost: false,
-        });
-      },
-    });
-    let verified!: () => void;
-    const driver = new UpdateDriver(channel, {
-      now: () => Date.now(),
-      publish: () => {},
-      cancelPending: () => {},
-      download: () =>
-        new Promise((resolve) => {
-          verified = () => resolve({ ok: true, update });
-        }),
-      retain: async () => undefined,
-    } as unknown as InstalledUpdaterPorts);
-    await driver.initialize();
-    hand({ effect: "1", kind: "download" });
-    await vi.advanceTimersByTimeAsync(0);
-    let receipt: QuitDrainReceipt | undefined;
-    const drain = createQuitDrain({
-      deadlineMs: 60_000,
-      recordReserveMs: 2_000,
-      collect: quitCollect(
-        ports([], {
-          installedUpdates: driver,
-          desktopGoCore: () =>
-            ({
-              connection: { stop: async () => ({ status: "done" }) },
-              updates: channel,
-              // As DesktopGoCore does before it touches its pipe.
-              close: async () => {
-                await channel.end();
-                note("core closed");
-              },
-            }) as never,
-          now: () => Date.now(),
-          coreCloseReserveMs: 19_000,
-        }),
-      ),
-      record: async (value) => void (receipt = value),
-      quit: () => note("quit"),
-    });
-    startedAt = Date.now();
-    drain.onBeforeQuit({ preventDefault() {} });
-    return {
-      log,
-      channel,
-      verified: () => verified(),
-      receipt: () => receipt,
-    };
-  }
-
-  it("retains a download whose verification outlasts eight seconds", async () => {
-    const quit = await harness();
-    await vi.advanceTimersByTimeAsync(20_000);
-    expect(quit.log).toStrictEqual([]);
-    quit.verified();
-    await vi.advanceTimersByTimeAsync(1_000);
-    expect(quit.log.map(([, entry]) => entry)).toStrictEqual([
-      "answered download",
-      "answered retain",
-      "core closed",
-      "quit",
-    ]);
-    expect(quit.receipt()).toStrictEqual({ drained: true, unconfirmed: [] });
-  });
-
-  // 60 s of Quit, less 2 s for its record and 19 s for the core's own close.
-  it("closes the core in time when verification never ends", async () => {
-    const quit = await harness();
-    await vi.advanceTimersByTimeAsync(38_999);
-    expect(quit.log).toStrictEqual([]);
-    await vi.advanceTimersByTimeAsync(1);
-    expect(quit.log).toStrictEqual([
-      [39_000, "core closed"],
-      [39_000, "quit"],
-    ]);
-    expect(quit.receipt()).toStrictEqual({
-      drained: false,
-      unconfirmed: ["installed-updater"],
-    });
-    await expect(
-      quit.channel.request("release.update.status", {}),
-    ).rejects.toMatchObject({ code: "backend_unavailable" });
-  });
-});
-
-// The real collector, drain, record step and durable writer with disposable state.
 describe("quitCollect connector stop and durable closed proof", () => {
   it.each(["unconfirmed", "unknown", "rejects", "confirmed"] as const)(
     "records %s without admitting a false closed proof",

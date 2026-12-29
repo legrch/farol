@@ -43,7 +43,7 @@ const chatgptSource = path.resolve(
   "../../apps/desktop/configuration/chatgpt.ts",
 );
 // The publisher and the navigation commands live in the navigation module;
-// the updates and settings requests live in the request module; the
+// the settings request lives in the request module; the
 // sign-in generation is stamped by the ChatGPT sign-in command module; the
 // route's sign-in callbacks are in chat/route.ts and the composition lends them.
 // Provenance is checked over all of them.
@@ -137,7 +137,6 @@ describe("shell action provenance", () => {
       "sidebar-command",
       "section-shortcut-command",
       "history-shortcut-command",
-      "update-command",
       "quick-switcher-command",
       "overlay-dismissed",
       "sign-in-return-command",
@@ -159,10 +158,7 @@ describe("shell action provenance", () => {
     const calls = [...source.matchAll(/publishShellAction\(\s*([^;]*?)\)/gsu)]
       .map((match) => match[1] ?? "")
       .filter((body) => !body.includes("action:"));
-    expect(calls).toHaveLength(10);
-    expect(
-      calls.filter((body) => body.includes('"update-command"')),
-    ).toHaveLength(1);
+    expect(calls).toHaveLength(9);
     expect(
       calls.filter((body) => body.includes('"quick-switcher-command"')),
     ).toHaveLength(1);
@@ -188,7 +184,7 @@ describe("shell action provenance", () => {
     // Every publish is stamped: no call site may omit provenance.
     for (const body of calls) {
       expect(body).toMatch(
-        /"(settings-command|sidebar-command|section-shortcut-command|history-shortcut-command|update-command|quick-switcher-command|overlay-dismissed|sign-in-return-command|verification-completed|auth-window-closed)"/u,
+        /"(settings-command|sidebar-command|section-shortcut-command|history-shortcut-command|quick-switcher-command|overlay-dismissed|sign-in-return-command|verification-completed|auth-window-closed)"/u,
       );
     }
   });
@@ -247,7 +243,7 @@ describe("shell action provenance", () => {
       ).success,
     ).toBe(false);
   });
-  it("R35 native shortcuts publish navigation without changing presentation or retrying updates", async () => {
+  it("R35 native shortcuts publish navigation without changing presentation", async () => {
     const handler = await shortcutHandlerSource();
     expect(
       handler.match(/publishShellAction\(\s*"navigate-section"/gu),
@@ -255,9 +251,6 @@ describe("shell action provenance", () => {
     expect(handler.match(/"section-shortcut-command"/gu)).toHaveLength(2);
     expect(
       handler.match(/sequence: \+\+sectionNavigationSequence/gu),
-    ).toHaveLength(2);
-    expect(
-      handler.match(/if \(host\.installedUpdateAdmission\(\)\) return true;/gu),
     ).toHaveLength(2);
     expect(handler).not.toMatch(
       /(?:section|shellOverlay|sidebarMode)\s*=(?!=)|applyLayout\(\)|publishLayout\(\)/u,
@@ -269,7 +262,6 @@ describe("shell action provenance", () => {
     const context = {
       shellOverlay: "none",
       quitInProgress: false,
-      installedUpdateAdmission: false,
       setupOpen: true,
       navigationShortcuts: defaultNavigationShortcuts,
       liveTaskRoutes: new Map(),

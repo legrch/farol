@@ -14,7 +14,6 @@ type Options = Readonly<{
   argv?: string[];
   env?: NodeJS.ProcessEnv;
   ready?: boolean;
-  proofThrows?: boolean;
   abortThrows?: boolean;
   hasCore?: boolean;
   /** Runs while the core is aborting, before it answers. */
@@ -89,10 +88,6 @@ function build(options: Options = {}) {
         // The real holder observes the rejection so it is never unhandled.
         void promise.catch(() => undefined);
       },
-    },
-    publishInstallProof: () => {
-      log.push("proof");
-      if (options.proofThrows) throw new Error("PROOF_FAILED");
     },
     closeStartupSplash: () => {
       log.push("splash");
@@ -199,7 +194,6 @@ describe("primary startup", () => {
     startup.resolve();
     await settle();
     expect(log.slice(3)).toEqual([
-      "proof",
       "splash",
       "stage:startup-complete",
       "stderr:FAROL_SECOND_INSTANCE_RESULT:primary-started",
@@ -222,8 +216,8 @@ describe("primary startup", () => {
     const { ports, log, startup, state } = build();
     runPrimaryStartup({
       ...ports,
-      publishInstallProof: () => {
-        ports.publishInstallProof();
+      closeStartupSplash: () => {
+        ports.closeStartupSplash();
         state.ready = false;
       },
     });
@@ -232,20 +226,6 @@ describe("primary startup", () => {
     expect(log.at(-1)).toBe(
       "stderr:FAROL_SECOND_INSTANCE_RESULT:reopen-failed",
     );
-  });
-
-  it("says the proof is unconfirmed and carries on when it cannot be written", async () => {
-    const { ports, log, startup } = build({ proofThrows: true });
-    runPrimaryStartup(ports);
-    startup.resolve();
-    await settle();
-    expect(log.slice(3)).toEqual([
-      "proof",
-      "stderr:INSTALL_STARTUP_PROOF_UNCONFIRMED",
-      "splash",
-      "stage:startup-complete",
-      "stderr:FAROL_SECOND_INSTANCE_RESULT:primary-started",
-    ]);
   });
 
   it("aborts the core once, closes the splash, reports and exits 1 when startup fails", async () => {
@@ -267,20 +247,11 @@ describe("primary startup", () => {
     );
   });
 
-  // A launch beside an update must leave at once: the helper may be waiting
-  // for its promotion lease and opens the new version only once. That is why a
-  // busy promotion lease has no box: a modal box keeps this process alive, and
-  // the helper's open would activate it instead of starting the new version.
   it.each([
     ["PRIMARY_FAILED", ["dialog:Farol could not start"]],
-    ["UPDATE_HELPER_EXIT_UNCONFIRMED", []],
     ["STARTUP_PROMOTION_BUSY", []],
-    [
-      "UPDATE_ADOPTION_NETWORK_FAILURE",
-      ["dialog:Farol can't verify this copy yet"],
-    ],
   ])(
-    "shows a box for every failure but a launch beside an update, then exits: %s",
+    "shows a box for every failure but a launch beside a lease holder, then exits: %s",
     async (code, dialogs) => {
       const { ports, log, startup } = build();
       runPrimaryStartup(ports);
@@ -298,7 +269,6 @@ describe("primary startup", () => {
     runPrimaryStartup(ports);
     startup.reject(new Error("PRIMARY_FAILED"));
     await settle();
-    expect(log).not.toContain("proof");
     expect(log).not.toContain("stage:startup-complete");
     expect(log.filter((entry) => entry === "initialize")).toHaveLength(1);
   });
@@ -351,7 +321,7 @@ describe("primary startup", () => {
   it("shows a native notice on an interactive launch only", async () => {
     const interactive = build({ env: {} });
     runPrimaryStartup(interactive.ports);
-    interactive.startup.reject(new Error("UPDATE_ADOPTION_NETWORK_FAILURE"));
+    interactive.startup.reject(new Error("PRIMARY_FAILED"));
     await settle();
     expect(
       interactive.log.slice(-3).map((entry) => entry.split(":")[0]),
@@ -363,7 +333,7 @@ describe("primary startup", () => {
     ]) {
       const quiet = build({ env });
       runPrimaryStartup(quiet.ports);
-      quiet.startup.reject(new Error("UPDATE_ADOPTION_NETWORK_FAILURE"));
+      quiet.startup.reject(new Error("PRIMARY_FAILED"));
       await settle();
       expect(quiet.log.some((entry) => entry.startsWith("dialog:"))).toBe(
         false,

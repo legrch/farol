@@ -22,16 +22,14 @@ vi.mock("node:fs", async (original) => {
 
 // The shipped macOS lock on every host, also where tests substitute it.
 vi.mock(
-  "../../src/pkg/lock/open.ts",
-  () => import("../../src/pkg/lock/darwin.ts"),
+  "../../apps/desktop/lock/open.ts",
+  () => import("../../apps/desktop/lock/darwin.ts"),
 );
 
 import {
   acquirePromotionLease,
   isPromotionLeaseHeldSync,
-} from "../../apps/desktop/update/lease";
-// @ts-expect-error Tooling deliberately runs as plain JavaScript.
-import * as tooling from "../../tooling/promotion-lease.mjs";
+} from "../../apps/desktop/host/startup/lease";
 
 const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
 const cloexec =
@@ -72,32 +70,20 @@ const only = () => {
   return { file: path.relative(root, String(file)), flags, mode };
 };
 
-describe.each([
-  ["desktop", acquirePromotionLease],
-  ["tooling", tooling.acquirePromotionLease as typeof acquirePromotionLease],
-] as const)("%s promotion lease", (_name, take) => {
+describe("promotion lease", () => {
   it("takes one exclusive lock in the open call itself", async () => {
-    await expect(take(root, "gen", "promotion")).rejects.toThrow("fixture");
+    await expect(
+      acquirePromotionLease(root, "gen", "promotion"),
+    ).rejects.toThrow("fixture");
     expect(only()).toEqual({
       file: path.join("farol-state", "promotion.lease"),
       flags: acquire | EXCLUSIVE,
       mode: 0o600,
     });
   });
-});
 
-describe("promotion lease probes", () => {
-  it("asks the desktop side for a shared lock without creating the file", () => {
+  it("probes with a shared lock without creating the file", () => {
     expect(isPromotionLeaseHeldSync(root)).toBe(false);
-    expect(only()).toEqual({
-      file: path.join("farol-state", "promotion.lease"),
-      flags: inspect | SHARED,
-      mode: undefined,
-    });
-  });
-
-  it("asks the tooling side for a shared lock without creating the file", async () => {
-    await expect(tooling.isPromotionLeaseHeld(root)).resolves.toBe(true);
     expect(only()).toEqual({
       file: path.join("farol-state", "promotion.lease"),
       flags: inspect | SHARED,

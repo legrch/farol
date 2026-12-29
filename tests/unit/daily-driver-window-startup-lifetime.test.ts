@@ -40,7 +40,7 @@ const callbacks = ["openLiveTaskSurface"].map((name) => {
 });
 
 type Stage = "shell" | "view" | "selected";
-type Withdrawal = "close" | "replace" | "quit" | "update";
+type Withdrawal = "close" | "replace" | "quit";
 type Event = {
   kind: string;
   detail: string | number | undefined;
@@ -79,7 +79,7 @@ function host({
   const context = {
     path,
     directory: "/controlled-only",
-    desktopExecutionResources: () => ({ directory: "/controlled-only" }),
+
     windowMode: "default",
     buildEnvironment,
     displayWindowTitle: "Controlled host",
@@ -89,7 +89,6 @@ function host({
     window: null as FakeWindow | null,
     windowPresentationReady: false,
     quitInProgress: false,
-    installedUpdateAdmission: false,
     runtimeStopping: false,
     runtimeState: "ready",
     demoMode: false,
@@ -127,7 +126,6 @@ function host({
       captured.close();
     }
     if (action === "quit") context.quitInProgress = true;
-    if (action === "update") context.installedUpdateAdmission = true;
   }
   const waitAt = (current: Stage) => {
     if (stage !== current) return Promise.resolve();
@@ -314,7 +312,7 @@ function host({
 const pages = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 const stages = ["shell", "view", "selected"] as const;
-const withdrawals = ["close", "replace", "quit", "update"] as const;
+const withdrawals = ["close", "replace", "quit"] as const;
 
 it.each(
   stages.flatMap((stage) => withdrawals.map((action) => ({ stage, action }))),
@@ -333,7 +331,7 @@ it.each(
     // The window is presented before its pages load; only a host that is gone
     // loses that.
     expect(h.context.windowPresentationReady).toBe(
-      stage === "selected" && (action === "quit" || action === "update"),
+      stage === "selected" && action === "quit",
     );
     for (const kind of [
       "view-create",
@@ -410,13 +408,11 @@ it("presents a demo window without task views while still starting", async () =>
   expect(h.count("view-load")).toBe(0);
 });
 
-it.each(["quit", "update"] as const)(
+it.each(["quit"] as const)(
   "refuses a new host when %s already owns admission",
-  async (action) => {
+  async () => {
     const h = host();
-    h.context[
-      action === "quit" ? "quitInProgress" : "installedUpdateAdmission"
-    ] = true;
+    h.context.quitInProgress = true;
     h.finish();
     await h.create();
     expect(h.count("window-create")).toBe(0);
@@ -518,7 +514,7 @@ it("rechecks after window-state publication before creating views", async () => 
 it("rechecks after a view's ready publication before dispatching the next view", async () => {
   const h = host({
     stage: "view",
-    reentrant: { event: "publish-task", action: "update" },
+    reentrant: { event: "publish-task", action: "quit" },
   });
   const creating = h.create();
   await h.reached(creating);
@@ -532,7 +528,7 @@ it("rechecks after a view's ready publication before dispatching the next view",
 it("rechecks before each background route dispatch", async () => {
   const h = host({
     extraBackground: true,
-    reentrant: { event: "background-open", action: "update" },
+    reentrant: { event: "background-open", action: "quit" },
   });
   const creating = h.create();
   await h.reached(creating);
@@ -540,7 +536,7 @@ it("rechecks before each background route dispatch", async () => {
   await creating;
   await pages();
   expect(h.count("background-open")).toBe(1);
-  // Shown before the update arrived, and not again after it.
+  // Shown before Quit, and not again after it.
   expect(h.count("show")).toBe(1);
   expect(h.count("show", true)).toBe(0);
 });

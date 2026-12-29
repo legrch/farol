@@ -176,8 +176,7 @@ start at the existing handler boundary. A flushed unmatched start remains pendin
 across restart. Its separately appended observation supplies the actual result;
 the raw start line is never edited. Activity folds only such matched start
 markers. Explicit unknown and pending results remain immutable, including after a
-later independent read-back. A helper ACK is pending, not proof that an update was
-installed. No logger invokes retries or reconciliation.
+later independent read-back. No logger invokes retries or reconciliation.
 
 ## Closed vocabulary and field provenance (B9)
 
@@ -251,7 +250,7 @@ adds an await turn or retries an operation.
 
 ## After going back to an earlier release
 
-An update can be rolled back over a log the newer build wrote. The earlier build
+An earlier release can be installed over a log the newer build wrote. It
 reads a row only if it has the row's code, and release 0.5.34 lacks many codes
 added since. It starts as usual, and:
 
@@ -356,7 +355,6 @@ the operations IPC; no renderer label map grants trust.
 | `mcp/engine/computer.ts`, `change.ts`, `process.ts`, `selected.ts`, `bridge/computer/verification.ts`                                                                                                                         | Go contract adapters return typed results, not operation targets. The enclosing MCP observer selects the fields above; Go response identifiers cannot add target fields.                                                                                                                                            |
 | `browser/chat.ts`: Consult send and turn                                                                                                                                                                                      | Empty targets. Request/provider conversation, thread, turn, response and model-route identifiers are excluded.                                                                                                                                                                                                      |
 | `configuration/dispatch.ts`, `task/dispatch.ts`, `connector/{command,supervisor}.ts`, `core/start.ts`: task configuration, Codex chat turns, backend/connector lifecycle, connection health/start/repair/stop, Hub start/stop | Empty targets. IDs and lifecycle/provider payloads are excluded; source/kind remain the closed vocabulary.                                                                                                                                                                                                          |
-| `operations/updater.ts`: recovery/check/download/apply/apply-on-quit/restore/rollback                                                                                                                                         | Empty targets. Update versions, build IDs and provider metadata cannot enter targets.                                                                                                                                                                                                                               |
 
 The MCP table drives every registered tool, including retained, unknown, repeated,
 refused, evicted and mismatched shell starts, with a configured ID, an unmatched
@@ -364,8 +362,8 @@ private sentence, and a label used as an ID. Configuration projection tables are
 derived from every command and receipt discriminant. Store/recorder fixtures cover
 record-time resolution, finish enrichment, private-index loading, missing
 configuration and legacy read/export suppression. A disposable store-to-controller
-renderer test verifies Activity data and rendered text. Existing model/browser and
-updater fixtures exercise their empty-target projections. These are bounded source
+renderer test verifies Activity data and rendered text. Existing model and browser
+fixtures exercise their empty-target projections. These are bounded source
 and renderer fixtures, not live Go/provider, installed or native acceptance.
 
 ## Recording boundaries
@@ -389,9 +387,8 @@ and renderer fixtures, not live Go/provider, installed or native acceptance.
 | `host.*`, `model.*`, `task.*`                                                                                                                                                          | Codex                  | Configuration and task-command boundaries                                                       |
 | `model.responses.turn`, `model.responses.compact`                                                                                                                                      | Codex                  | No current producer; the closed kinds stay so retained journals read                            |
 | `chatgpt.consult.send`, `chatgpt.consult.turn`                                                                                                                                         | ChatGPT                | Go Browser adapter's existing send contract and terminal observation callback                   |
-| `update.recover`, `update.rollback`                                                                                                                                                    | Updater                | No current producer; the closed kinds stay so retained journals read                            |
+| `update.*`                                                                                                                                                                             | Updater                | No current producer; the closed kinds stay so retained journals read                            |
 | `chat.turn`                                                                                                                                                                            | Codex                  | No current producer; the closed kind stays so retained journals read                            |
-| `update.check`, `update.download`, `update.apply`, `update.apply-on-quit`, `update.recovery-check`                                                                                     | Updater                | Injected updater ports, including automatic and normal-Quit paths                               |
 
 A build that does not have a row's kind, as an earlier one does not have the
 `coding_*` kinds, leaves that row out, counts it as an unreadable line and reads
@@ -505,7 +502,6 @@ engine is gone:
 - `system.osVersion`, the macOS version;
 - `engine.sha256`, the digest of the engine binary this build declares; `build`
   already names the application's version and source;
-- `update`, the updater's phase with its code, what blocks it and the version;
 - `tunnel`, whether it runs or is unresolved, and its exit code or signal. Where
   no engine answers, `current` is false and `wasRunning` stands for `running`:
   what was last known, which nobody read now;
@@ -585,7 +581,7 @@ The classification, row building and interrupted-notice rules are Go
 tests of the same packages. `tests/unit/operations-log.test.ts` exercises
 use-case metadata/source mapping, what each observer reports, the queue bounds,
 name order, lost answers, a missing core, Quit with a batch in flight, snapshot
-deadlines, privacy and every updater port over an in-memory log
+deadlines, privacy over an in-memory log
 (`tests/support/operations-log.ts`).
 `tests/unit/operations-paths.test.ts` dispatches an MCP tool through real
 composition with fixture socket/lifecycle ports and checks that Desktop's store

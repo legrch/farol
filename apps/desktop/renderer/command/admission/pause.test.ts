@@ -45,7 +45,7 @@ function window_({
     buildId: "b1",
     intents,
     activity: [],
-    update: { phase: "idle" },
+
     configuration: {
       status: "ready",
       settings: value,

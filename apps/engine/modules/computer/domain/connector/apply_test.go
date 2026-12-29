@@ -126,7 +126,7 @@ var writers = map[string]func(Settings) []func() (Delta, error){
 	"PublishStop": func(s Settings) []func() (Delta, error) {
 		return []func() (Delta, error){
 			func() (Delta, error) { return PublishStop(s, Stop{Purpose: StopRequested}, recordNow) },
-			func() (Delta, error) { return PublishStop(s, Stop{Purpose: StopForUpdate}, recordNow) },
+			func() (Delta, error) { return PublishStop(s, Stop{Purpose: StopForVerification}, recordNow) },
 			func() (Delta, error) {
 				return PublishStop(s, Stop{Purpose: StopRequested, Refusal: RefusedClientStale}, recordNow)
 			},

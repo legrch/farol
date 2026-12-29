@@ -24,7 +24,7 @@ func TestFailureWords(t *testing.T) {
 		}
 	}
 	rows := read(t, golden+"failure-words.json").([]any)
-	if len(rows) != 267 {
+	if len(rows) != 265 {
 		t.Fatal(len(rows), "rows")
 	}
 	s := open(t, success.capabilities, nil)

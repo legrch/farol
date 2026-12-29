@@ -10,41 +10,6 @@ import {
 
 const nextRoot = path.resolve(import.meta.dirname, "../..");
 
-// The promotion helper verifies the promoted copy with its own Python
-// implementation of the same tree digest; both must agree byte for byte.
-function pythonTreeDigest(directory, helperName = "promotion-apply.py") {
-  const program = `
-import importlib.util, os, sys
-spec = importlib.util.spec_from_file_location("farol_promotion_apply", sys.argv[1])
-helper = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(helper)
-descriptor = os.open(sys.argv[2], os.O_RDONLY | os.O_DIRECTORY)
-try:
-    print(helper.digest_tree(descriptor))
-except helper.Refusal as error:
-    raise SystemExit(error.status)
-finally:
-    os.close(descriptor)
-`;
-  const result = spawnSync(
-    "/usr/bin/python3",
-    [
-      "-I",
-      "-S",
-      "-B",
-      "-c",
-      program,
-      path.join(nextRoot, "tooling", helperName),
-      directory,
-    ],
-    { encoding: "utf8" },
-  );
-  if (result.status !== 0) {
-    throw new Error(`python digest failed: ${result.status} ${result.stderr}`);
-  }
-  return result.stdout.trim();
-}
-
 async function tree(prefix, files) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), prefix));
   for (const [relative, bytes, mode = 0o644] of files) {
@@ -176,8 +141,7 @@ describe("packaged tree identity", () => {
       }
     });
 
-    it("matches the independent Go golden vectors after the namespace cutover", async () => {
-      // The same pinned bytes/modes appear in Go TestGoldenDigestVectors.
+    it("matches the pinned golden vectors after the namespace cutover", async () => {
       // These fixtures exercise encoding, not a native installation.
       const fixtures = [
         {
@@ -200,12 +164,6 @@ describe("packaged tree identity", () => {
         const root = await tree("farol-digest-golden-", fixture.files);
         try {
           expect(await treeDigest(root)).toBe(fixture.digest);
-          for (const helper of [
-            "promotion-apply.py",
-            "closed-preview-repair.py",
-          ]) {
-            expect(pythonTreeDigest(root, helper)).toBe(fixture.digest);
-          }
         } finally {
           await fs.rm(root, { recursive: true, force: true });
         }
@@ -232,39 +190,6 @@ describe("packaged tree identity", () => {
         }
       } finally {
         for (const directory of [root, ...others]) {
-          await fs.rm(directory, { recursive: true, force: true });
-        }
-      }
-    });
-
-    it("agrees with the promotion helper's Python implementation", async () => {
-      const one = await tree("farol-digest-py-one-", [["a.bin", injected]]);
-      const two = await tree("farol-digest-py-two-", [
-        ["a.bin", Buffer.alloc(0)],
-        ["b.bin", Buffer.from("payload", "utf8")],
-      ]);
-      const nested = await tree("farol-digest-py-nested-", [
-        ["Contents/Resources/app/main.cjs", Buffer.from("main\n", "utf8")],
-        ["Contents/MacOS/run", Buffer.from("#!/bin/sh\n", "utf8"), 0o755],
-      ]);
-      await fs.symlink(
-        "app/main.cjs",
-        path.join(nested, "Contents/Resources/link"),
-      );
-      try {
-        for (const directory of [one, two, nested]) {
-          for (const helper of [
-            "promotion-apply.py",
-            "closed-preview-repair.py",
-          ]) {
-            expect(pythonTreeDigest(directory, helper)).toBe(
-              await treeDigest(directory),
-            );
-          }
-        }
-        expect(pythonTreeDigest(one)).not.toBe(pythonTreeDigest(two));
-      } finally {
-        for (const directory of [one, two, nested]) {
           await fs.rm(directory, { recursive: true, force: true });
         }
       }

@@ -216,7 +216,7 @@ const rows: readonly Row[] = [
     rail: "calm",
   },
   {
-    name: "an update setting with no answer",
+    name: "an unconfirmed General setting",
     snapshot: () => ({
       intents: intents("settings:general.update:", "unknown"),
     }),
@@ -412,54 +412,15 @@ const rows: readonly Row[] = [
     rail: "attention",
   },
   {
-    name: "an update available",
+    name: "an unconfirmed General change while the server is unreachable",
     snapshot: () => ({
-      update: {
-        phase: "available",
-        version: "0.2.0",
-        deferred: false,
-        checkedAt: null,
-      },
-    }),
-    title: "Connected",
-    offers: [],
-    rail: "calm",
-  },
-  {
-    name: "an update being installed",
-    snapshot: () => ({ update: { phase: "applying", version: "0.2.0" } }),
-    title: "Restarting to update…",
-    never: /needs attention/u,
-    offers: [],
-    rail: "calm",
-  },
-  {
-    name: "an update with no confirmed result",
-    snapshot: () => ({
-      update: {
-        phase: "failed",
-        code: "UPDATE_UNCONFIRMED",
-        recoveryRequired: true,
-      },
-    }),
-    title: "Connected",
-    offers: [["Update recovery", "unresolved-actions"]],
-    rail: "calm",
-  },
-  {
-    name: "an unconfirmed update and the server unreachable",
-    snapshot: () => ({
-      update: {
-        phase: "failed",
-        code: "UPDATE_UNCONFIRMED",
-        recoveryRequired: true,
-      },
+      intents: intents("settings:general.update:", "unknown"),
       connectionStatus: transport("unavailable", "A transport request failed."),
     }),
-    title: "Connection needs attention",
+    title: "Setup complete · connection needs attention",
     offers: [
       ["Review connection", "setup:connection"],
-      ["Update recovery", "unresolved-actions"],
+      ["general update", "unresolved-actions"],
     ],
     rail: "attention",
   },
@@ -491,7 +452,7 @@ const rows: readonly Row[] = [
     rail: "attention",
   },
   {
-    name: "after an app update, with nothing connected yet",
+    name: "on a new build, with nothing connected yet",
     settings: disconnect,
     snapshot: () => ({
       buildId: "4".repeat(64),
@@ -667,12 +628,12 @@ describe("Home says what is so and leads on", () => {
   });
 });
 
-it("calls a slow update an update", async () => {
+it("keeps the check message during a slow connection check", async () => {
   const h = await start();
   h.c.navigate({ area: "home" });
   const snapshot = scene(h.c.getSnapshot(), {
-    name: "slow update",
-    snapshot: () => ({ update: { phase: "applying", version: "0.2.0" } }),
+    name: "slow connection check",
+    snapshot: () => ({ connectionChecking: true }),
     title: null,
     offers: [],
     rail: "calm",
@@ -693,8 +654,10 @@ it("calls a slow update an update", async () => {
   });
   const card = h.host.querySelector(".home-connection-progress")!.textContent;
   expect(card).toContain("Taking longer than expected");
-  expect(card).toContain("The update is still being installed.");
-  expect(card).not.toContain("check");
+  expect(card).toContain(
+    "The current check is still in progress. Your setup remains saved.",
+  );
+  expect(card).not.toContain("ChatGPT connection");
 });
 
 describe("a check and the sign-in page", () => {

@@ -4,13 +4,6 @@ import { unavailableConnectionStatus } from "../../../ipc/computer/status";
 
 describe("the progress", () => {
   it.each([
-    [
-      "an update",
-      finished({ update: { phase: "applying", version: "0.2.0" } }),
-      {},
-      "Restarting to update…",
-      null,
-    ],
     ["a start", finished({ status: "starting" }), {}, "Starting Farol…", null],
     [
       "a check of the log",

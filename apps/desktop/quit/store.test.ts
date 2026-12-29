@@ -7,31 +7,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { parseQuitReceipt, QUIT_RECEIPT_FILE_NAME } from "./receipt";
 import { writeQuitReceipt } from "./store";
-// `tooling/promotion-obligations.mjs` is plain JS with no declaration file:
-// `tsconfig.json`'s `include` never lists `tooling/**`, on purpose, because
-// it is loaded by Node's unflagged type stripping, not compiled. Every other
-// test that reaches it is itself a `.mjs` file; this is the first `.ts` test
-// to import it, and a relative-path `declare module` augmentation is
-// rejected by TS (TS2665) for a module that already resolves to real,
-// untyped source. `activationObligations` is typed locally instead, right
-// where it is called, so the `any` this import carries never reaches an
-// assertion unnoticed.
-// eslint-disable-next-line @typescript-eslint/ban-ts-comment
-// @ts-expect-error -- TS7016: no declaration file for this .mjs module.
-import { activationObligations } from "../../../tooling/promotion-obligations.mjs";
-
-type ActivationObligationsReport = Readonly<{
-  schema: string;
-  userData: string;
-  obligations: readonly string[];
-  unreadable: readonly string[];
-  changed: readonly string[];
-  drained: boolean;
-}>;
-const readActivationObligations: (
-  userData: string,
-) => Promise<ActivationObligationsReport> = activationObligations;
-
 // S35-TA-8. `main.ts` claimed this write "earns that the same way
 // the live-task writer does" and skipped three of the things that writer
 // does: the private-root check, the replaceable-target check and
@@ -109,7 +84,7 @@ describe("quit receipt store", () => {
 
   // The three parity checks, one per row. Each leaves the state directory as
   // it found it: a quit that cannot write its receipt is a quit that never
-  // confirmed, and the caller keeps the run marker so the next promotion
+  // confirmed, and the caller keeps the run marker so the next startup
   // refuses. Refusing is the whole point — overwriting would be the bug.
   it("S35-TA-8 refuses when the target is a symlink instead of this app's own file", async () => {
     const root = await stateRoot();
@@ -329,9 +304,8 @@ describe("quit receipt store", () => {
     expect(parsedBefore.ok && parsedBefore.receipt.at).toBe(previousAt);
   }, 60_000);
 
-  it("S35-TA-8 a fresh read of the bytes agrees with the writer: parseQuitReceipt and the promotion CLI's own activationObligations both see a drained quit", async () => {
+  it("S35-TA-8 a fresh read of the bytes agrees with the writer: parseQuitReceipt sees a drained quit", async () => {
     const root = await stateRoot();
-    const userData = path.dirname(root);
     await writeQuitReceipt(root, RECEIPT, AT);
 
     // "Restart" means reading the bytes fresh, through the exact readers
@@ -344,18 +318,10 @@ describe("quit receipt store", () => {
       ok: true,
       receipt: { schema: 1, at: AT, drained: true, unconfirmed: [] },
     });
-
-    const report = await readActivationObligations(userData);
-    expect(report).toMatchObject({
-      drained: true,
-      obligations: [],
-      unreadable: [],
-    });
   });
 
-  it("S35-TA-8 the promotion CLI's own reader reports an undrained quit as QUIT_UNCONFIRMED, from the same bytes writeQuitReceipt produced", async () => {
+  it("S35-TA-8 reads an undrained quit, from the same bytes writeQuitReceipt produced", async () => {
     const root = await stateRoot();
-    const userData = path.dirname(root);
     await writeQuitReceipt(
       root,
       { drained: false, unconfirmed: ["route-b"] },
@@ -369,13 +335,6 @@ describe("quit receipt store", () => {
     expect(parseQuitReceipt(bytes)).toEqual({
       ok: true,
       receipt: { schema: 1, at: AT, drained: false, unconfirmed: ["route-b"] },
-    });
-
-    const report = await readActivationObligations(userData);
-    expect(report).toMatchObject({
-      drained: false,
-      obligations: ["QUIT_UNCONFIRMED:route-b"],
-      unreadable: [],
     });
   });
 

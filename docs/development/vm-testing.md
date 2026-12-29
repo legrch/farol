@@ -15,7 +15,7 @@ Its leaves are `test:core`, `test:tooling`, `test:unit`, `test:integration`, `vm
 Deliberately outside `task test`, and why:
 
 - `qa:*` journeys use real Dev services, real accounts, the tunnel and visual judgment; they are QA, not closed tests.
-- Package-candidate E2E variants (`test:e2e:guided-setup:package`, `test:e2e:setup-config-error:package`, `test:e2e:update:package`) require an exact packaged candidate and are package-acceptance work, not automatic closed-contour leaves.
+- Package-candidate E2E variants (`test:e2e:guided-setup:package`, `test:e2e:setup-config-error:package`) require an exact packaged candidate and are package-acceptance work, not automatic closed-contour leaves.
 - `test:two-generation-state` starts no workload and exits with a failure until its journey no longer needs the removed Setup dialog.
 - Parameterized witnesses (`test:e2e:owner-preview-isolation` with `--generation`, `test:two-generation-state` with `--predecessor-artifact`) need caller-supplied inputs that no aggregate can invent, so they stay explicit entrypoints.
 - Dev-byte journeys (`e2e:setup`, `test:e2e:dev`) exercise development bytes instead of packaged candidates; their evidence class differs from the packaged lanes in the aggregate.
@@ -383,12 +383,9 @@ relaunch. Its initial screenshot was still black; its relaunch screenshot
 rendered Setup. Visual findings remain separate from lifecycle receipts.
 Neither result qualifies real Dev credentials, ChatGPT sign-in or the tunnel.
 The interactive accepted-app session also does not admit a changed application
-generation after an updater replaces its accepted bytes. End the bound session
-cleanly before a separately selected generic guest-computer QA journey; record
-real updater journal/successor evidence independently. Never treat two archive
-installs or a VM restart as a product-update pass. No VM journey updates
-an installed application;
-[a real update on a hosted Mac](ci.md#a-real-update-on-a-hosted-mac) does.
+generation after its accepted bytes are replaced. End the bound session
+cleanly before a separately selected generic guest-computer QA journey. No VM
+journey installs a new version over an installed application.
 
 ### Helper16 functional qualification (November 12, 2026)
 

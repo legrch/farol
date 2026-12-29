@@ -23,14 +23,14 @@ These pages explain source contracts and evidence. They are separate from the [u
 - [App operations log](operations-log.md) — metadata recording, profile retention and Activity evidence.
 - [Tool answers](tool-answers.md) — what a Computer MCP answer that is not `ok` tells ChatGPT to do next.
 
-## Installation, update and developer diagnostics
+## Installation and developer diagnostics
 
-- [Owner preview reference](../owner-preview.md) — source launch, controlled fixtures and bounded local promotion.
+- [Owner preview reference](../owner-preview.md) — source launch and controlled fixtures.
 - [Detailed setup semantics](../setup-connection.md) and [bundled setup links](../setup-links.md).
 - [Standalone build](../standalone-build.md), [dependencies](../dependencies.md), [testing](../testing.md) and [checkpoint policy](../checkpoints.md).
-- [Release publication preparation](../release-publication.md), [GitHub release contract](../github-release-contract.md), [installed updater](../installed-update-runtime.md), [helper](../installed-update-helper.md) and [package verifier](../update-package-verifier.md).
-- [Identity inventory](../identity-inventory.md), [cutover](../identity-cutover.md), [physical identity](../identity-physical.md) and [product cutover](../product-cutover.md).
-- [Installed preview replacement](../installed-preview-replacement.md) and [startup incident](../installed-startup-incident-2026-10-10.md).
+- [Release publication preparation](../release-publication.md) and [GitHub release contract](../github-release-contract.md).
+- [Identity inventory](../identity-inventory.md), [cutover](../identity-cutover.md) and [physical identity](../identity-physical.md).
+- [Startup incident](../installed-startup-incident-2026-10-10.md).
 - [Owner guard and startup recovery](../owner-guard-startup-recovery.md) and [ordinary Git fixture](../ordinary-git-environment-fixture.md).
 
 ## Historical archives

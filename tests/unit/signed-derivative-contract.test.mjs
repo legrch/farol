@@ -28,7 +28,7 @@ const inventory = [
   ],
   ["Contents/MacOS/Farol", "bootstrap", false],
   ["Contents/Resources/app/farol-core", "backend", false],
-  ["Contents/Resources/app/update-archive.py", "archive-helper", false],
+  ["Contents/Resources/app/tunnel-client", "tunnel-client", false],
 ];
 function identity(overrides = {}) {
   return createBuildIdentity({

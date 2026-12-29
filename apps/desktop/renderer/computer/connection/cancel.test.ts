@@ -54,7 +54,6 @@ describe("the owner's Stop", () => {
     "settings:computer.apply-workspace-edit:operation",
     "settings:general.update:",
     "settings:connector.check-health:",
-    "update",
   ])("goes over the pending %s, which holds other commands", (id) => {
     expect(stoppable(snapshot([pending(id)]))).toBe(true);
     expect(commandAllowed(snapshot([pending(id)]), "connector.start")).toBe(

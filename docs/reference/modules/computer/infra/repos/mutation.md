@@ -3,8 +3,6 @@
 Go adapter for the record format of the former TypeScript mutation store.
 No boot registration, schema/TS changes, legacy-state inspection, migration,
 repair, runtime activation, filesystem qualification or execution is included.
-`Retired` stands apart: it only reads what an earlier release left under the launch
-root, for [an update's drain](../../connector.md#the-desktop-calls).
 
 `New(ctx, Root)` takes an explicit, independently qualified existing private root
 and physical identity. Both that root and its `mutations` child must already
@@ -116,7 +114,7 @@ store the next fresh start settles. Nothing reads or removes
 A stage file is kept because it can be the only copy of something: the result of
 a command or an edit that ran and was never published, or a piece of a command's
 output. It never holds the owner's files. It is kept outside the profile because
-the previous release, to which an update can be rolled back, inspects the
+the previous release, which can be installed over this one, inspects the
 Computer root, the journal and the profile by their exact names and lists nothing
 beside them. The state directory is two above a Computer root the product laid
 out (`go-core/computer`). A root anywhere else has none: nothing is written above

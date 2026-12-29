@@ -8,8 +8,8 @@ these checks pass, the Lead merges the existing source PR and verifies main.
 
 This does not replace `task ci:fast`, its full native coverage thresholds, a
 package build or installed acceptance. Darwin/Seatbelt, Apple tools, APFS,
-reviewed compiler/runtime resources, clean-Mac setup, live providers and
-OTA/rollback remain separate gates. Missing Mac hardware does not prevent
+reviewed compiler/runtime resources, clean-Mac setup, and live providers
+remain separate gates. Missing Mac hardware does not prevent
 portable implementation or reviewed source integration.
 
 ## Selection and evidence
@@ -29,8 +29,7 @@ existing full runner; other scopes and their deadlines are unchanged.
 Some deferred integration files mix portable policy with physical host
 requirements. Their portable cases are also NOT RUN in this profile unless a
 mixed-file selector explicitly includes them. The selected build-provenance,
-promotion flow and CLI, installed update runtime, connector launch loader,
-native Computer reader and read-only Computer MCP cases
+connector launch loader, native Computer reader and read-only Computer MCP cases
 remain in Cloud. Do not describe this partial selection as full native coverage
 or as proof that every deferred failure is native. Existing full CI still runs
 those files without these selectors.
@@ -38,14 +37,14 @@ those files without these selectors.
 ## Kernel locks on Linux
 
 The product takes its locks with the BSD flags of macOS `open(2)`, through
-`src/pkg/lock/open.ts`. Tests on Linux resolve that one file to
-`src/pkg/lock/linux.ts`, which opens and then locks with `/usr/bin/flock`:
+`apps/desktop/lock/open.ts`. Tests on Linux resolve that one file to
+`apps/desktop/lock/linux.ts`, which opens and then locks with `/usr/bin/flock`:
 `vitest.config.ts` does it for tests and `tests/support/linuxlock.mjs` for the
 plain Node processes they start. No option or environment variable selects it,
 and the build refuses an application bundle that contains it. A green Linux run
 is evidence about the logic above the lock, not about the lock macOS ships, so
 the native scope still runs every suite in `nativeLockFiles`, including those
-Cloud also runs. A change to `src/pkg/lock`, the promotion lease, the execution
+Cloud also runs. A change to `apps/desktop/lock`, the promotion lease, the execution
 fence or the MCP lifetime lock needs that native run.
 
 ## Host resources

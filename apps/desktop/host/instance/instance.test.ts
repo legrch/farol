@@ -33,7 +33,6 @@ const foreignIdentity: LaunchIdentity = {
 type Status = InstanceAcknowledgement["status"];
 type Options = Readonly<{
   quitting?: boolean;
-  applying?: boolean;
   stopping?: boolean;
   runtimeState?: "starting" | "ready";
   hasWindow?: boolean;
@@ -63,7 +62,6 @@ function build(options: Options = {}) {
   const written: string[] = [];
   const state = {
     quitting: options.quitting ?? false,
-    applying: options.applying ?? false,
     stopping: options.stopping ?? false,
     runtimeState: options.runtimeState ?? "ready",
     hasWindow: options.hasWindow ?? true,
@@ -185,9 +183,6 @@ function build(options: Options = {}) {
       get quitInProgress() {
         return state.quitting;
       },
-      get installedUpdateAdmission() {
-        return state.applying;
-      },
     },
     launchIdentity: options.launchIdentity ?? identity,
     instanceRequest: request,
@@ -259,7 +254,6 @@ describe("primary readiness", () => {
     ["only chatgpt views exist", { otherViews: 2, expectedViews: 2 }],
     ["a Quit is in progress", { quitting: true }],
     ["the runtime is stopping", { stopping: true }],
-    ["an installed update owns admission", { applying: true }],
   ])("is not ready when %s", (_name, options) => {
     expect(build(options).instance.isPrimaryReady()).toBe(false);
   });
@@ -282,9 +276,6 @@ describe("primary readiness", () => {
     h.state.stopping = true;
     expect(h.instance.isPrimaryReady()).toBe(false);
     h.state.stopping = false;
-    h.state.applying = true;
-    expect(h.instance.isPrimaryReady()).toBe(false);
-    h.state.applying = false;
     h.state.hasWindow = false;
     expect(h.instance.isPrimaryReady()).toBe(false);
     h.state.hasWindow = true;
@@ -343,7 +334,6 @@ describe("second launch reaching the primary", () => {
   describe("while Quit, Apply or runtime stop already owns admission", () => {
     it.each([
       ["a Quit", { quitting: true }],
-      ["an installed update", { applying: true }],
       ["a runtime stop", { stopping: true }],
     ])(
       "refuses before waiting or opening when %s is in progress",
@@ -360,7 +350,6 @@ describe("second launch reaching the primary", () => {
     // and would stay open while this one leaves for it.
     it.each([
       ["a Quit", { quitting: true }],
-      ["an installed update", { applying: true }],
       ["a runtime stop", { stopping: true }],
     ])("answers another build reopen-failed during %s", async (_n, options) => {
       const h = build({ ...options, requestIdentity: foreignIdentity });
@@ -371,7 +360,6 @@ describe("second launch reaching the primary", () => {
 
     it.each([
       ["Quit", (h: ReturnType<typeof build>) => (h.state.quitting = true)],
-      ["Apply", (h: ReturnType<typeof build>) => (h.state.applying = true)],
       [
         "a runtime stop",
         (h: ReturnType<typeof build>) => (h.state.stopping = true),
@@ -597,7 +585,7 @@ describe("a second launch waiting to be acknowledged", () => {
   it.each([
     [
       null,
-      "The running Farol has not answered. It may still be starting, or checking an update it just installed. Its window opens by itself; if none appears in a few minutes, quit that Farol and open it again.",
+      "The running Farol has not answered. It may still be starting. Its window opens by itself; if none appears in a few minutes, quit that Farol and open it again.",
     ],
     [
       "throws" as const,
@@ -624,7 +612,7 @@ describe("a second launch waiting to be acknowledged", () => {
   );
 
   it.each([{ waited: null }, { waited: "throws" as const }])(
-    "leaves silently while the running app is being updated ($waited)",
+    "leaves silently while the running app is holding the lease ($waited)",
     async (options) => {
       const h = await settle({ ...options, leaseHeld: true });
       expect(h.notify).not.toHaveBeenCalled();

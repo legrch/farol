@@ -22,28 +22,16 @@ be confirmed stopped. The init, doctor and run protocol and UNKNOWN fences
 remain unchanged. Source wiring does not establish native or signed-release
 acceptance, or completion of third-party dependency notice qualification.
 
-| Capability                                                      | Selected owner and adapter                                                                                                                                                                                                                                                                                              | Remaining retirement exit                                                                                                                                                                      |
-| --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Computer file operations and Settings search in Go-aware builds | Electron command/IPC → Go Computer authority/service → existing Go filesystem owner. Selected failures do not dispatch Python.                                                                                                                                                                                          | Native, packaged-process and installed qualification; preserve explicit legacy/dev helper compatibility until separately retired.                                                              |
-| Chat normal lifecycle                                           | Go Chat journals/state/orchestration with Electron/browser/Responses adapters.                                                                                                                                                                                                                                          | Remaining Responses/model/configuration policy must be inventoried individually; the retained-continuation API is still dormant.                                                               |
-| Task/Agent                                                      | Normal Task lifecycle remains unavailable and tools are `not_registered`; the trusted Go selected-reader launch seam is optional and unselected. Reachable TS setup/model/host-verification and retained-assignment cleanup remain.                                                                                     | Qualify scoped reads first, then individual authorized lifecycle capabilities through existing Go Task authority; remove each old policy route after parity.                                   |
-| Installed update                                                | Existing TS updater/runtime still owns update policy, discovery, preference/state and recovery orchestration; apply runs the attested bundled `farol-backend` helper entries (`run-live-release-helper`, `run-owned-release-helper`), started by the engine. Legacy builds without the compiled Go core refuse updates. | Native, package and installed qualification of the selected route; drop `update_helper.py` only under the [bridge rule](../installed-update-helper.md#retiring-the-python-helper-bridge-rule). |
-| Installed slot-binding publication                              | The engine, through its Go Release publisher, before it starts the helper.                                                                                                                                                                                                                                              | Selected; the Python string path is removed. Apply runs the selected Go helper entries (row above), not Python.                                                                                |
+| Capability                                                      | Selected owner and adapter                                                                                                                                                                                                          | Remaining retirement exit                                                                                                                                    |
+| --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Computer file operations and Settings search in Go-aware builds | Electron command/IPC → Go Computer authority/service → existing Go filesystem owner. Selected failures do not dispatch Python.                                                                                                      | Native, packaged-process and installed qualification; preserve explicit legacy/dev helper compatibility until separately retired.                            |
+| Chat normal lifecycle                                           | Go Chat journals/state/orchestration with Electron/browser/Responses adapters.                                                                                                                                                      | Remaining Responses/model/configuration policy must be inventoried individually; the retained-continuation API is still dormant.                             |
+| Task/Agent                                                      | Normal Task lifecycle remains unavailable and tools are `not_registered`; the trusted Go selected-reader launch seam is optional and unselected. Reachable TS setup/model/host-verification and retained-assignment cleanup remain. | Qualify scoped reads first, then individual authorized lifecycle capabilities through existing Go Task authority; remove each old policy route after parity. |
 
-By owner decision of 2026-10-20 the update path spawns the Go helpers and
-never falls back to Python: the engine runs `farol-backend` from the build's
-private execution image, a build without the compiled Go core refuses
-an update with `UPDATE_HELPER_GO_CORE_REQUIRED` (such a build is updated by hand). The Python file
-`resources/native/update_helper.py` is no longer dispatched by the desktop, including
-slot-binding publication. It stays in the tree as the behavioural reference of the Go
-entries and in the package under the [bridge rule](../installed-update-helper.md#retiring-the-python-helper-bridge-rule):
-installed predecessors verify a target's exact resource set, so the file leaves the
-package only after a release with the tolerant verifier has been installed.
 `resources/native/safe_open.py` is dispatched by nothing either: its last callers, the
 TypeScript workspace reader and the Codex agent check, were removed. It stays packaged
-as `computer-safe-open.py` because the verifier of 0.5.29 pins its bytes
-(`tooling/native-helper-contract.mjs`). `update-archive.py` is a Go executable
-under a historical resource name, not an interpreter script.
+as `computer-safe-open.py` with pinned bytes
+(`tooling/native-helper-contract.mjs`).
 
 Electron supplies its bundled Node runtime. Go/compiler/npm/CLT development tools
 and Python build/test/maintenance scripts are separate from the installed app.
@@ -113,5 +101,6 @@ header checks never establish Go provenance or signing acceptance.
 
 Keep source, packaged, installed, live and owner-accepted states separate.
 macOS/Seatbelt, installed Git hooks, clean-Mac setup, actual provider Tasks and
-OTA/rollback require their real environments and remain NOT RUN from portable
+installing a new version by hand require their real environments and remain NOT
+RUN from portable
 fixtures.

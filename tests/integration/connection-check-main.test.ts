@@ -297,7 +297,6 @@ function fixture(mode: "bootstrap" | "status" = "bootstrap", empty = false) {
       chatGptTaskAdmission: false,
       connectorTaskAdmission: false,
       quitInProgress: false,
-      installedUpdateAdmission: false,
       buildIdentity: { buildId: fixtureBuildId },
       runtimeEnvironment: "test",
       secureMcpConnectorRuntime: {

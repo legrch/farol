@@ -43,7 +43,7 @@ type Made = {
 function build() {
   const log: string[] = [];
   const engines: Made[] = [];
-  const flags = { quitting: false, updating: false, lease: false, busy: false };
+  const flags = { quitting: false, lease: false, busy: false };
   // The steps after which the engine is not known to hold the facts.
   const untold = new Set<Step>();
   // What happens inside a step, once.
@@ -94,7 +94,6 @@ function build() {
     conditions: {
       now: () => Date.now(),
       quitting: () => flags.quitting,
-      updating: () => flags.updating,
       leaseHeld: () => flags.lease,
     },
     sequence,
@@ -489,7 +488,7 @@ it("counts a successor that reads for long as one start and no failure", async (
   expect(h.starts()).toBe(2);
 });
 
-describe("Quit and an update", () => {
+describe("Quit and the lease", () => {
   // Nothing can come during `forget`, which does not wait.
   it.each(STEPS.slice(1))(
     "end it at %s, with one engine at most",
@@ -571,7 +570,7 @@ describe("Quit and an update", () => {
     expect(between.starts()).toBe(1);
   });
 
-  it.each(["updating", "lease"] as const)(
+  it.each(["lease"] as const)(
     "keep a restart waiting while %s holds the app",
     async (flag) => {
       const h = build();

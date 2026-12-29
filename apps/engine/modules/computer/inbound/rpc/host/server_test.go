@@ -64,12 +64,12 @@ func (s *served) ok(method, body, answer string) {
 	}
 }
 
-const quiet = `"quit":false,"update":false,"configuring":false,"fresh":false`
+const quiet = `"quit":false,"configuring":false,"fresh":false`
 
 func TestThePushAndTheEntriesOverTheWire(t *testing.T) {
 	s := serve(t)
 	s.ok("computer.desktop.enter", `{"kind":"chatgpt-task","operationId":"task"}`, `{"admission":"closed"}`)
-	s.ok("computer.desktop.facts", `{"counter":"7",`+quiet+`,"resources":{"executable":"/app/run","directory":"/app/code","pinned":false}}`, `{"applied":true}`)
+	s.ok("computer.desktop.facts", `{"counter":"7",`+quiet+`,"resources":{"executable":"/app/run","directory":"/app/code"}}`, `{"applied":true}`)
 	s.ok("computer.desktop.facts", `{"counter":"7",`+quiet+`}`, `{"applied":false}`)
 	held, err := s.owner.Facts(context.Background(), app.FactsQuery{})
 	if err != nil || held.Closed {

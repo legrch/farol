@@ -31,7 +31,7 @@ refused (a path that does not resolve to itself inside the snapshot), and a dire
 it could not read is named in the errors. Anything but a clean unregister is printed
 on stderr, including a snapshot directory that could not be deleted. If the snapshot directory is already gone, the launcher still unregisters the exact bundle paths recorded when it created the snapshot, and says the directory was already gone. Cleanup never fails the launch or changes its exit status; only a descriptor that does not name an owned snapshot is refused, before anything is touched. An ungraceful launcher kill or host
 shutdown can leave its private temporary directory behind; it is never reused as a
-candidate or promotion source. If the candidate is absent or stale, the command says
+candidate. If the candidate is absent or stale, the command says
 to commit the intended source and run `task package`; it never falls back to old
 bytes.
 
@@ -120,7 +120,7 @@ permission; these fixtures do not authorize a provider Send.
 - `Allow once` releases one synthetic Computer response for whichever demo task is
   actually waiting. It cannot read a path or run a command.
 - `Finish demo response` lets the selected scripted response reach its terminal state.
-  It does not publish, install, release, or update anything.
+  It does not publish, install or release anything.
 - Activity contains only allowlisted lifecycle facts. It omits prompts, answers,
   tool payloads, paths, and bearer values.
 - Computer owns approved workspace instructions, guidance, list/search/read and
@@ -207,45 +207,10 @@ port and per-launch in-memory bearers. The complete implemented/absent ownership
 is [`../resources.json`](../resources.json).
 
 The separate V0 installation, `~/.farol`, its launchers, tunnel, provider route,
-browser partition, updater, and installed `codex-chatgpt-web` profile are outside
+browser partition and installed `codex-chatgpt-web` profile are outside
 this product's ownership. The current installed NEW basename is `Farol.app`;
-an occupied slot, including V0, must be preserved by the explicit authorized
-[closed product cutover](product-cutover.md) before normal promotion.
-
-## Optional local promotion — owner action only
-
-Preview the exact non-mutating plan:
-
-```bash
-task promote
-```
-
-If the destination and receipt are absent and you choose to make the local preview
-durable outside the checkout, run this owner action:
-
-```bash
-task promote -- --destination "$HOME/Applications/Farol.app" --apply
-```
-
-The operation derives the owner's home from the operating-system account identity,
-never from the `HOME` environment variable, and accepts only the fixed app slot directly
-below that real, non-symlinked, owner-controlled home. It refuses an unsafe home before
-creating anything. A digest-attested Python helper opens that directory component by
-component and performs every mutation relative to the retained directory descriptor,
-so replacing its pathname cannot redirect the copy or cleanup into a Legacy root. It
-refuses any existing destination, copies into a newly claimed Farol-only path, verifies
-the destination bytes against the source artifact digest, and writes
-`$HOME/Applications/Farol.app.receipt.json`. It never overwrites an
-application and never writes inside Legacy roots. This unsigned local Preview is not
-a signed, notarized, published, or independent-recipient release.
-
-If the copy is interrupted before the receipt exists, the exact destination may
-be partial and remains fail-closed. Preserve its bytes and the original attempt;
-an absent receipt alone does not authorize deletion or another install attempt.
-Reconcile the known outcome before selecting a bounded recovery. The tool never
-removes an existing destination on a later invocation. Historical schema 5
-packages and installs used `Farol.app`; do not rename them to bypass
-the supported cutover or reinterpret manual migration as an automatic update.
+an occupied slot, including V0, must be preserved by an explicit authorized
+step first.
 
 ## Setup access transitions and receipt timing
 

@@ -324,7 +324,7 @@ func TestASecondServiceOpensOnlyAfterTheFirstClosed(t *testing.T) {
 	}
 }
 
-// An update that holds the promotion lease keeps new work out.
+// Another holder of the lease keeps new work out.
 func TestAPromotionExcludesAdmission(t *testing.T) {
 	directory := t.TempDir()
 	if err := os.Chmod(directory, 0o700); err != nil {

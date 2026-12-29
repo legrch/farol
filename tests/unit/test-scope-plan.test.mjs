@@ -110,8 +110,8 @@ describe("source test scopes", () => {
   describe("co-located tests beside source", () => {
     const real = "apps/desktop/host/profile/paths.test.ts";
     const node = [
-      "src/modules/chat/domain/turn.test.ts",
-      "src/pkg/agent.test.ts",
+      "apps/desktop/chat/turn.test.ts",
+      "apps/desktop/agent.test.ts",
       "apps/desktop/bridge/wire.test.tsx",
     ];
     const dom = [
@@ -164,7 +164,7 @@ describe("source test scopes", () => {
         expect(accepts(rendererVitestConfig, file)).toBe(true);
       }
       for (const file of [
-        "src/pkg/sse/stream.ts",
+        "apps/desktop/sse/stream.ts",
         "apps/desktop/renderer/view.tsx",
       ])
         for (const config of [mainVitestConfig, rendererVitestConfig])
@@ -172,8 +172,8 @@ describe("source test scopes", () => {
     });
 
     it.each([
-      ["a co-located .mjs test", "src/pkg/sse/stream.test.mjs"],
-      ["a Go test under a TypeScript root", "src/pkg/sse/stream_test.go"],
+      ["a co-located .mjs test", "apps/desktop/sse/stream.test.mjs"],
+      ["a Go test under a TypeScript root", "apps/desktop/sse/stream_test.go"],
       ["a test outside the source roots", "tooling/stream.test.ts"],
     ])("refuses %s instead of skipping it", (_name, file) => {
       expect(() => classifyTests([...files, file])).toThrow(/UNCLASSIFIED/u);
@@ -181,7 +181,7 @@ describe("source test scopes", () => {
 
     it("excludes co-located tests from coverage subjects", () => {
       for (const [config, file] of [
-        [mainVitestConfig, "src/modules/chat/domain/turn.test.ts"],
+        [mainVitestConfig, "apps/desktop/chat/turn.test.ts"],
         [rendererVitestConfig, "apps/desktop/renderer/view.test.tsx"],
       ])
         expect(
@@ -212,13 +212,7 @@ describe("source test scopes", () => {
     const goPackages = [...classified.goUnit, ...classified.goIntegration];
     expect(new Set(goPackages).size).toBe(goPackages.length);
     for (const file of files.filter((name) => name.endsWith("_test.go"))) {
-      const nested = file.startsWith("resources/native/go/");
-      const relative = nested
-        ? file.slice("resources/native/go/".length)
-        : file;
-      expect(nested ? classified.goRelease : goPackages).toContain(
-        "./" + path.posix.dirname(relative),
-      );
+      expect(goPackages).toContain("./" + path.posix.dirname(file));
     }
     expect(
       integration.suites.find((suite) => suite.runner === "node").files,
@@ -243,7 +237,6 @@ describe("source test scopes", () => {
     const next = classifyTests([...files, file]);
     expect(next.goIntegration).toContain("./tests/integration/startup");
     expect(next.goUnit).not.toContain("./tests/integration/startup");
-    expect(next.goRelease).not.toContain("startup");
     const integration = planTests("integration", [...files, file]).suites.find(
       (suite) => suite.id === "go-integration",
     );

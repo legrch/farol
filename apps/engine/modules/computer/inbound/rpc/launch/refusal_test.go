@@ -31,8 +31,6 @@ func TestEveryRefusalKeepsItsStatusAndCode(t *testing.T) {
 		{execution.ErrRecord, "refused EXECUTION_FENCE_RECORD_INVALID"},
 		{execution.ErrActive, "refused COMPUTER_SUMMARY_PHASE_ACTIVE"},
 		{execution.ErrUnread, "refused COMPUTER_EXECUTION_FENCE_UNREADABLE"},
-		{execution.ErrUnsettled, "refused UPDATE_WORK_PENDING"},
-		{execution.ErrRecords, "unavailable COMPUTER_MUTATION_STORE_UNAVAILABLE"},
 		{execution.ErrRelease, "unknown COMPUTER_EXECUTION_FENCE_RELEASE_FAILED"},
 		{execution.Refused(disk), "refused EXECUTION_FENCE_UNAVAILABLE"},
 		{execution.Doubtful(disk), "unknown EXECUTION_FENCE_UNCONFIRMED"},
@@ -46,8 +44,6 @@ func TestEveryRefusalKeepsItsStatusAndCode(t *testing.T) {
 	} {
 		for name, o := range map[string]*owners{
 			"computer.launch.observe": {observe: row.err},
-			"computer.launch.drain":   {drain: row.err},
-			"computer.launch.release": {release: row.err},
 		} {
 			if got, data := ask(t, faked(t, o), name); got != row.want || data != "" {
 				t.Fatal(name, got, row.want)
@@ -55,7 +51,7 @@ func TestEveryRefusalKeepsItsStatusAndCode(t *testing.T) {
 		}
 	}
 	// Any other error stays one: the outcome is not known.
-	for name, method := range faked(t, &owners{observe: disk, drain: disk, release: disk}) {
+	for name, method := range faked(t, &owners{observe: disk}) {
 		if out, err := method.Handle(ctx, request(name, "{}")); out != nil || !errors.Is(err, disk) {
 			t.Fatal(name, out, err)
 		}

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { BuildIdentity } from "../../../src/pkg/build-info/identity";
+import type { BuildIdentity } from "../ipc/shell/identity";
 import { StartAbandoned } from "../bridge/abandon";
 import type { DesktopCoreSelection, DesktopGoCore } from "./host";
 import { startGoCore, type GoCoreStartPorts } from "./start";
@@ -30,7 +30,6 @@ type Fixture = {
   executable: string;
   fresh: boolean;
   ready: boolean;
-  resourcesOrigin: { execution: { directory: string } } | undefined;
   realpathError?: unknown;
 };
 
@@ -53,7 +52,6 @@ function build(init: Partial<Fixture> = {}) {
     executable: rawExecutable,
     fresh: false,
     ready: true,
-    resourcesOrigin: undefined,
     ...init,
   };
   const events: string[] = [];
@@ -93,9 +91,6 @@ function build(init: Partial<Fixture> = {}) {
       return fixture.ready;
     },
     buildIdentity,
-    get installedUpdates() {
-      return { resourcesOrigin: fixture.resourcesOrigin } as never;
-    },
     stateRoot: "/synthetic/state",
     home: () => "/synthetic/home",
     settings,
@@ -291,20 +286,18 @@ describe("artifact root", () => {
     expect(selections[0]!.artifactRoot).toBe(rawDirectory);
   });
 
-  it("prefers the authenticated private image, read at start time", async () => {
-    const privateRoot = "/owner-private/Farol.app/Contents/Resources/app";
+  it("uses the bundle for every engine start", async () => {
     for (const runtimeEnvironment of [
       "dev",
       "preview",
       "owner-preview",
     ] as const) {
-      const { ports, fixture, selections } = build({
+      const { ports, selections } = build({
         runtimeEnvironment,
         directory: "/Applications/Farol.app/Contents/Resources/app",
       });
-      fixture.resourcesOrigin = { execution: { directory: privateRoot } };
       await startGoCore(ports);
-      expect(selections[0]!.artifactRoot).toBe(privateRoot);
+      expect(selections[0]!.artifactRoot).toBe(ports.directory);
     }
   });
 
@@ -360,23 +353,6 @@ describe("observers", () => {
     expect(selections[0]!.onLifecycleObservation).toBe(
       ports.reportOwnedBackendLifecycle,
     );
-  });
-});
-
-describe("the launcher's pipes", () => {
-  it("hands them to every start, and none where there are none", async () => {
-    const { ports, selections } = build();
-    const pipes = [7, 8] as const;
-    const watch = { spawning: vi.fn(), exited: vi.fn(), unanswered: [] };
-    await startGoCore({ ...ports, desktopLifetime: () => pipes });
-    // A replaced engine launches the helper as the first one would have.
-    await startGoCore({ ...ports, desktopLifetime: () => pipes, watch });
-    await startGoCore({ ...ports, desktopLifetime: () => undefined });
-    await startGoCore(ports);
-    expect(selections[0]!.desktopLifetime).toBe(pipes);
-    expect(selections[1]!.desktopLifetime).toBe(pipes);
-    expect("desktopLifetime" in selections[2]!).toBe(false);
-    expect("desktopLifetime" in selections[3]!).toBe(false);
   });
 });
 

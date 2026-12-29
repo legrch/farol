@@ -465,7 +465,9 @@ func TestAStartLeavesALongBacklogToLaterStarts(t *testing.T) {
 	if left == 0 || left == sessions {
 		t.Fatal("left", left)
 	}
-	later(t, root)
+	// Give the remaining file work a stationary clock. Only slow.Err advances
+	// the first sweep, and this start has no simulated delays.
+	synctest.Test(t, func(t *testing.T) { later(t, root) })
 	if left = leftOf(t, root, whole); left != 0 {
 		t.Fatal("left by a later start", left)
 	}

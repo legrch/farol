@@ -18,7 +18,6 @@ func TestARefusalKeepsItsStatusAndCode(t *testing.T) {
 		{domain.ErrUnjoined, "refused", "COMPUTER_MCP_MEMBER_UNJOINED"},
 		{domain.ErrStopping, "refused", "COMPUTER_MCP_STOPPING"},
 		{domain.ErrOvertaken, "unknown", "COMPUTER_MCP_STOPPING"},
-		{domain.ErrUpdating, "refused", "AUTHORITY_CHANGE_IN_PROGRESS"},
 		{domain.ErrAbsent, "unavailable", "COMPUTER_MCP_LIFECYCLE_UNAVAILABLE"},
 		{domain.Doubtful(disk), "unknown", "COMPUTER_MCP_LIFECYCLE_UNCONFIRMED"},
 		{execution.ErrRelease, "unknown", "COMPUTER_EXECUTION_FENCE_RELEASE_FAILED"},

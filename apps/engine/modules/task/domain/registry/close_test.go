@@ -19,7 +19,7 @@ func TestCloseRemovesOneTaskAndFreesItsPlace(t *testing.T) {
 }
 
 // KNOWN defect, kept until it is fixed on its own: an unknown outcome can be
-// closed, which drops the obligation an update waits on.
+// closed, which drops the outstanding task.
 func TestKNOWNAnUnknownTaskCanBeClosed(t *testing.T) {
 	r := admit(t, Registry{}, 1)
 	ok(t)(ok(t)(r.Observe("task-1", ActivityUnknown)).Close("task-1"))

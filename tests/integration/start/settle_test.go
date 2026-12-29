@@ -139,18 +139,15 @@ func TestACoreThatDiesAfterSettlingHasNothingLeftToSettle(t *testing.T) {
 type quiet struct{}
 
 func (quiet) Launch(context.Context, capability.ConnectionLaunch) (string, error) { return "", nil }
-func (quiet) CalledOff(context.Context, capability.ConnectionDrain) (string, error) {
-	return "", nil
-}
-func (quiet) Answered()                    {}
-func (quiet) Supersede()                   {}
-func (quiet) Started(context.Context)      {}
-func (quiet) Stop(context.Context) error   { return nil }
-func (quiet) Stopped(connector.StopRecord) {}
-func (quiet) Ended(bool)                   {}
-func (quiet) GivesBack() connector.Refusal { return "" }
-func (quiet) Suspend()                     {}
-func (quiet) Wake()                        {}
+func (quiet) Answered()                                                           {}
+func (quiet) Supersede()                                                          {}
+func (quiet) Started(context.Context)                                             {}
+func (quiet) Stop(context.Context) error                                          { return nil }
+func (quiet) Stopped(connector.StopRecord)                                        {}
+func (quiet) Ended(bool)                                                          {}
+func (quiet) GivesBack() connector.Refusal                                        { return "" }
+func (quiet) Suspend()                                                            {}
+func (quiet) Wake()                                                               {}
 func (quiet) View(context.Context) (connector.FolderCheck, bool) {
 	return "", false
 }
@@ -171,8 +168,7 @@ func (d *desktop) halts(by connection.Stopper) *connection.StopResult {
 	around := connection.New(connection.Dependencies{
 		Records: owner.Starts{Settings: d.owner}, Starts: service.Connection{Owner: d.service},
 		Resume: quiet{}, Taken: func() bool { return false }, Busy: func() bool { return false },
-		Receipts: d, Desktop: d, Slot: slot{}, Timers: quiet{}, Now: time.Now, NewID: d.id,
-		CommandsEnded: func(context.Context, time.Duration) bool { return true },
+		Receipts: d, Desktop: d, Slot: slot{}, Timers: quiet{}, Now: time.Now,
 	})
 	defer func() {
 		_, err := around.Close(context.Background(), connection.CloseCommand{})
@@ -184,17 +180,13 @@ func (d *desktop) halts(by connection.Stopper) *connection.StopResult {
 }
 
 func TestAConfirmedStopSettlesAnUnknownStart(t *testing.T) {
-	for _, by := range []connection.Stopper{connection.Owner, connection.Update} {
-		t.Run(string(by), func(t *testing.T) {
-			d := lostStart(t, "start")
-			d.row = row{}
-			result := d.halts(by)
-			if result.Status != connection.Done || (result.Drain != "") != (by == connection.Update) {
-				t.Fatal(result.Status, result.Code, d.events)
-			}
-			d.settled()
-		})
+	d := lostStart(t, "start")
+	d.row = row{}
+	result := d.halts(connection.Owner)
+	if result.Status != connection.Done {
+		t.Fatal(result.Status, result.Code, d.events)
 	}
+	d.settled()
 }
 
 // A fresh session that has no start under way and no tunnel closes its own

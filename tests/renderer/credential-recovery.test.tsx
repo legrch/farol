@@ -449,11 +449,6 @@ function setupReply(
     connection: () =>
       ({ connect: async () => ({ ...said, answer: said }) }) as never,
     desktopAdmission: openAdmission({
-      chatGptReadonlyTask: idle,
-      directChatStart: idle,
-      workspaceEdit: idle,
-      connectorStart: idle,
-      engineRestart: idle,
       engineDown: idle,
     }),
     setStartInFlight: () => {},

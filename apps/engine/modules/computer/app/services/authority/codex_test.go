@@ -164,13 +164,7 @@ func TestWhatCameDuringTheCheckIsSeenAfterIt(t *testing.T) {
 		code   string
 		told   bool
 	}{
-		"a quit": {func(_ *testing.T, _ *Service, w *world) { w.closed = true }, codeTransition, false},
-		"an update's hold": {func(t *testing.T, s *Service, _ *world) {
-			held, err := s.Acquire(context.Background(), AcquireCommand{Update: true, Connection: t.Context()})
-			if err != nil || held.Status != Done {
-				t.Fatal(held, err)
-			}
-		}, codeTransition, true},
+		"a quit":      {func(_ *testing.T, _ *Service, w *world) { w.closed = true }, codeTransition, false},
 		"a connector": {func(_ *testing.T, _ *Service, w *world) { w.running = true }, "CONNECTOR_STOP_REQUIRED", true},
 	} {
 		s, w, p := running(t)

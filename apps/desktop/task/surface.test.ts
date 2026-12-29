@@ -332,8 +332,7 @@ describe("openLiveTaskSurface", () => {
     },
   );
 
-  // The update may be called off, and the page has failed all the same.
-  it("records a load that fails while an update holds admission", async () => {
+  it("records a load that fails when admission closes without Quit", async () => {
     const h = build();
     const saved = h.admit();
     const { pending } = h.route(saved.taskId);

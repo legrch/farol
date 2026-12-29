@@ -364,7 +364,6 @@ function desktopFixture() {
     sidebarWidth: 180,
     shellOverlay: "none",
     quitInProgress: false,
-    installedUpdateAdmission: false,
     runtimeState: "ready",
     expectedTasks: [{ taskId: "runtime", label: "fixture-only" }],
     installNetworkFence: () => true,
@@ -661,7 +660,6 @@ describe("desktop layout attachment integration (source callbacks + fake host)",
     { shellOverlay: "task-menu" },
     { shellOverlay: "quick-switcher" },
     { shellOverlay: "context-preview" },
-    { installedUpdateAdmission: true },
   ])("detaches the browser while shell-owned state covers it: %j", (change) => {
     const f = desktopFixture();
     f.api.applyLayout();

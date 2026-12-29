@@ -76,17 +76,17 @@ describe("the connector key over the real core", () => {
       answers.push(reply);
       return reply.answer;
     };
-    // Another holds the authority, whatever the request says of it.
+    // A check holds the connector, whatever the request says of it.
     const ask = (method: "hold" | "release", body: Record<string, string>) =>
       service.core!.client.request(`computer.authority.${method}`, body, {
         id: randomUUID(),
         operationId: randomUUID(),
       });
-    const held = await ask("hold", { kind: "update" });
+    const held = await ask("hold", { kind: "check" });
     expect(held.data).toMatchObject({ status: "done" });
     await expect(configure(MARKER)).resolves.toMatchObject({
       status: "refused",
-      code: "AUTHORITY_CHANGE_IN_PROGRESS",
+      code: "CONNECTOR_ALREADY_RUNNING",
     });
     await ask("release", { id: (held.data as { id: string }).id });
     await expect(configure(`${MARKER} spaced`)).resolves.toMatchObject({

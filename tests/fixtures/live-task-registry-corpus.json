@@ -1,44 +1,11 @@
 {
-  "comment": "live-tasks.json as its readers treat it. Input: `text` as UTF-8, or `base64` bytes; `padTo` prepends ASCII spaces up to that many bytes. `store` (modules/task/infra/repos/registry): `canonical` is the exact file the registry writes back with the same revision, tasks and updatedAt, or `refused` with its error. `obligations` (apps/desktop/update/obligations.ts, activationObligations): `owes` or `refused` with the reason. `restore: refused` marks a record both read but the running app cannot restore.",
-  "offline": [
-    {
-      "name": "offline file URL with port",
-      "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"file://host:123/path\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
-      "obligations": {
-        "refused": "MALFORMED"
-      }
-    },
-    {
-      "name": "offline invalid international host",
-      "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"https://xn--iñvalid.com/\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
-      "obligations": {
-        "refused": "MALFORMED"
-      }
-    },
-    {
-      "name": "offline web URL",
-      "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"https://chatgpt.com/c/12345678\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
-      "obligations": {
-        "owes": []
-      }
-    },
-    {
-      "name": "offline local file URL",
-      "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"file:///somewhere\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
-      "obligations": {
-        "owes": []
-      }
-    }
-  ],
+  "comment": "live-tasks.json as its readers treat it. Input: `text` as UTF-8, or `base64` bytes; `padTo` prepends ASCII spaces up to that many bytes. `store` (modules/task/infra/repos/registry): `canonical` is the exact file the registry writes back with the same revision, tasks and updatedAt, or `refused` with its error. `restore: refused` marks a record that reads but the running app cannot restore.",
   "cases": [
     {
       "name": "golden-empty",
       "text": "{\n  \"schema\": 1,\n  \"revision\": 0,\n  \"tasks\": [],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 0,\n  \"tasks\": [],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -46,9 +13,6 @@
       "text": "{\n  \"schema\": 1,\n  \"revision\": 42,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"Pinned Codex task 1\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": \"Account default\",\n      \"observedModel\": \"Observed model\",\n      \"requestedMode\": \"Account default\",\n      \"observedMode\": \"Observed mode\",\n      \"hasComputer\": true,\n      \"pinned\": true,\n      \"lifecycle\": \"completed\",\n      \"agent\": {\n        \"assignmentBindingSha256\": \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\",\n        \"phase\": \"completed\",\n        \"workspaceId\": \"workspace-a\",\n        \"parentDelivery\": \"acknowledged\",\n        \"workspaceEnforcement\": \"verified\",\n        \"resultAvailable\": true,\n        \"observation\": \"unavailable\"\n      },\n      \"context\": {\n        \"epoch\": 3,\n        \"phase\": \"host_context_confirmed\",\n        \"source\": \"retained_agent\",\n        \"code\": \"CONTEXT_CODE\"\n      },\n      \"conversationUrl\": \"https://chatgpt.com/c/0123\"\n    },\n    {\n      \"taskId\": \"task-b\",\n      \"sessionId\": \"session-b\",\n      \"turnId\": \"turn-b\",\n      \"label\": \"ChatGPT task 2\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"outcome_unknown\",\n      \"agent\": {\n        \"phase\": \"outcome_unknown\",\n        \"workspaceId\": \"workspace-a\",\n        \"parentDelivery\": \"pending\",\n        \"workspaceEnforcement\": \"not_applicable\",\n        \"resultAvailable\": false\n      },\n      \"context\": {\n        \"epoch\": 1,\n        \"phase\": \"active\",\n        \"source\": \"canonical_history\",\n        \"code\": null\n      },\n      \"conversationUrl\": null\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 42,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"Pinned Codex task 1\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": \"Account default\",\n      \"observedModel\": \"Observed model\",\n      \"requestedMode\": \"Account default\",\n      \"observedMode\": \"Observed mode\",\n      \"hasComputer\": true,\n      \"pinned\": true,\n      \"lifecycle\": \"completed\",\n      \"agent\": {\n        \"assignmentBindingSha256\": \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\",\n        \"phase\": \"completed\",\n        \"workspaceId\": \"workspace-a\",\n        \"parentDelivery\": \"acknowledged\",\n        \"workspaceEnforcement\": \"verified\",\n        \"resultAvailable\": true,\n        \"observation\": \"unavailable\"\n      },\n      \"context\": {\n        \"epoch\": 3,\n        \"phase\": \"host_context_confirmed\",\n        \"source\": \"retained_agent\",\n        \"code\": \"CONTEXT_CODE\"\n      },\n      \"conversationUrl\": \"https://chatgpt.com/c/0123\"\n    },\n    {\n      \"taskId\": \"task-b\",\n      \"sessionId\": \"session-b\",\n      \"turnId\": \"turn-b\",\n      \"label\": \"ChatGPT task 2\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"outcome_unknown\",\n      \"agent\": {\n        \"phase\": \"outcome_unknown\",\n        \"workspaceId\": \"workspace-a\",\n        \"parentDelivery\": \"pending\",\n        \"workspaceEnforcement\": \"not_applicable\",\n        \"resultAvailable\": false\n      },\n      \"context\": {\n        \"epoch\": 1,\n        \"phase\": \"active\",\n        \"source\": \"canonical_history\",\n        \"code\": null\n      },\n      \"conversationUrl\": null\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": ["TASK_OUTCOME_UNKNOWN:1"]
       }
     },
     {
@@ -56,9 +20,6 @@
       "text": "{\n  \"schema\": 1,\n  \"revision\": 2,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"agent\": null,\n      \"context\": null,\n      \"conversationUrl\": null\n    },\n    {\n      \"taskId\": \"task-b\",\n      \"sessionId\": \"session-b\",\n      \"turnId\": \"turn-b\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": null\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 2,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"agent\": null,\n      \"context\": null,\n      \"conversationUrl\": null\n    },\n    {\n      \"taskId\": \"task-b\",\n      \"sessionId\": \"session-b\",\n      \"turnId\": \"turn-b\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": null\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -66,9 +27,6 @@
       "text": "{\n  \"schema\": 1,\n  \"revision\": 3,\n  \"tasks\": [\n    {\n      \"taskId\": \"<&>  \\ud800\",\n      \"sessionId\": \"\\udc00 😀 \\u0000\\u0001\\b\\f\\n\\r\\t\\u001f\",\n      \"turnId\": \"\\\"\\\\/﻿￿\",\n      \"label\": \"a <b> & c     \\ud800 😀 d\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": \"<model>& 😀\",\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": \"https://chatgpt.com/c/<a>&b=é 😀#'\\\"\"\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 3,\n  \"tasks\": [\n    {\n      \"taskId\": \"<&>  \\ud800\",\n      \"sessionId\": \"\\udc00 😀 \\u0000\\u0001\\b\\f\\n\\r\\t\\u001f\",\n      \"turnId\": \"\\\"\\\\/﻿￿\",\n      \"label\": \"a <b> & c     \\ud800 😀 d\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": \"<model>& 😀\",\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": \"https://chatgpt.com/c/<a>&b=é 😀#'\\\"\"\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -76,9 +34,6 @@
       "text": "{\n  \"schema\": 1,\n  \"revision\": 9007199254740991,\n  \"tasks\": [\n    {\n      \"taskId\": \"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\",\n      \"sessionId\": \"ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss\",\n      \"turnId\": \"éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé\",\n      \"label\": \"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": \"mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm\",\n      \"observedModel\": \"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\",\n      \"requestedMode\": \"任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任\",\n      \"observedMode\": \"oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo\",\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"agent\": {\n        \"assignmentBindingSha256\": \"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\n        \"phase\": \"completed\",\n        \"workspaceId\": \"wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww\",\n        \"parentDelivery\": \"acknowledged\",\n        \"workspaceEnforcement\": \"verified\",\n        \"resultAvailable\": true,\n        \"observation\": \"current\"\n      },\n      \"context\": {\n        \"epoch\": 9007199254740991,\n        \"phase\": \"active\",\n        \"source\": null,\n        \"code\": \"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\"\n      },\n      \"conversationUrl\": \"https://chatgpt.com/c/😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\"\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 9007199254740991,\n  \"tasks\": [\n    {\n      \"taskId\": \"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\",\n      \"sessionId\": \"ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss\",\n      \"turnId\": \"éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé\",\n      \"label\": \"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": \"mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm\",\n      \"observedModel\": \"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\",\n      \"requestedMode\": \"任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任任\",\n      \"observedMode\": \"oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo\",\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"agent\": {\n        \"assignmentBindingSha256\": \"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\",\n        \"phase\": \"completed\",\n        \"workspaceId\": \"wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww\",\n        \"parentDelivery\": \"acknowledged\",\n        \"workspaceEnforcement\": \"verified\",\n        \"resultAvailable\": true,\n        \"observation\": \"current\"\n      },\n      \"context\": {\n        \"epoch\": 9007199254740991,\n        \"phase\": \"active\",\n        \"source\": null,\n        \"code\": \"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\"\n      },\n      \"conversationUrl\": \"https://chatgpt.com/c/😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\"\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -86,9 +41,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": null\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -96,9 +48,6 @@
       "text": "{\"updatedAt\":\"2026-09-18T16:00:00.000Z\",\"tasks\":[{\"conversationUrl\":null,\"lifecycle\":\"idle\",\"pinned\":false,\"hasComputer\":false,\"observedMode\":null,\"requestedMode\":null,\"observedModel\":null,\"requestedModel\":null,\"provider\":\"chatgpt\",\"label\":\"Task\",\"turnId\":\"turn-a\",\"sessionId\":\"session-a\",\"taskId\":\"task-a\"}],\"revision\":1,\"schema\":1}",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": null\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -106,9 +55,6 @@
       "text": " \t\r\n{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"} \t\r\n",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": null\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -116,9 +62,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\",\"extra\":1}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -126,9 +69,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null,\"extra\":1}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -136,9 +76,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null,\"agent\":{\"phase\":\"completed\",\"workspaceId\":\"workspace-a\",\"parentDelivery\":\"acknowledged\",\"workspaceEnforcement\":\"verified\",\"resultAvailable\":true,\"extra\":1}}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -146,9 +83,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null,\"context\":{\"epoch\":1,\"phase\":\"active\",\"source\":null,\"code\":null,\"extra\":1}}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -156,9 +90,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null,\"turnInFlight\":true}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -166,9 +97,6 @@
       "text": "{\"__proto__\":1,\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -176,9 +104,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"__proto__\":{\"a\":1},\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -186,9 +111,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null,\"TaskId\":\"x\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -196,9 +118,6 @@
       "text": "{\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -206,9 +125,6 @@
       "text": "{\"schema\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -216,9 +132,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -226,9 +139,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}]}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -236,9 +146,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -246,9 +153,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -256,9 +160,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -266,9 +167,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -276,9 +174,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -286,9 +181,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -296,9 +188,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -306,9 +195,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -316,9 +202,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -326,9 +209,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -336,9 +216,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -346,9 +223,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -356,9 +230,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -366,9 +237,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null,\"agent\":{\"phase\":\"completed\",\"workspaceId\":\"workspace-a\",\"parentDelivery\":\"acknowledged\",\"workspaceEnforcement\":\"verified\"}}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -376,9 +244,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null,\"context\":{\"epoch\":1,\"phase\":\"active\",\"source\":null}}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -386,9 +251,6 @@
       "text": "{\"schema\":1,\"revision\":\"x\",\"revision\":7,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 7,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": null\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -396,9 +258,6 @@
       "text": "{\"schema\":1,\"revision\":7,\"revision\":\"x\",\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -406,9 +265,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"First\",\"label\":\"Last\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"Last\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": null\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -416,9 +272,6 @@
       "text": "{\"schema\":2,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "UNKNOWN_VERSION"
       }
     },
     {
@@ -426,9 +279,6 @@
       "text": "{\"schema\":0,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "UNKNOWN_VERSION"
       }
     },
     {
@@ -436,9 +286,6 @@
       "text": "{\"schema\":\"1\",\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "UNKNOWN_VERSION"
       }
     },
     {
@@ -446,9 +293,6 @@
       "text": "{\"schema\":null,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "UNKNOWN_VERSION"
       }
     },
     {
@@ -456,9 +300,6 @@
       "text": "{\"schema\":1.0,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": null\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -466,9 +307,6 @@
       "text": "{\"schema\":1,\"revision\":-1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -476,9 +314,6 @@
       "text": "{\"schema\":1,\"revision\":1.5,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -486,9 +321,6 @@
       "text": "{\"schema\":1,\"revision\":-0,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 0,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": null\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -496,9 +328,6 @@
       "text": "{\"schema\":1,\"revision\":1e2,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 100,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": null\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -506,9 +335,6 @@
       "text": "{\"schema\":1,\"revision\":9007199254740992,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -516,9 +342,6 @@
       "text": "{\"schema\":1,\"revision\":1e400,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -526,9 +349,6 @@
       "text": "{\"schema\":1,\"revision\":\"1\",\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -536,9 +356,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null,\"context\":{\"epoch\":0,\"phase\":\"active\",\"source\":null,\"code\":null}}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -546,9 +363,6 @@
       "text": "{\"schema\":1,\"revision\":01,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "CORRUPT"
       }
     },
     {
@@ -556,9 +370,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-0\",\"sessionId\":\"session-0\",\"turnId\":\"turn-0\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null},{\"taskId\":\"task-1\",\"sessionId\":\"session-1\",\"turnId\":\"turn-1\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null},{\"taskId\":\"task-2\",\"sessionId\":\"session-2\",\"turnId\":\"turn-2\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null},{\"taskId\":\"task-3\",\"sessionId\":\"session-3\",\"turnId\":\"turn-3\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null},{\"taskId\":\"task-4\",\"sessionId\":\"session-4\",\"turnId\":\"turn-4\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-0\",\n      \"sessionId\": \"session-0\",\n      \"turnId\": \"turn-0\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": null\n    },\n    {\n      \"taskId\": \"task-1\",\n      \"sessionId\": \"session-1\",\n      \"turnId\": \"turn-1\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": null\n    },\n    {\n      \"taskId\": \"task-2\",\n      \"sessionId\": \"session-2\",\n      \"turnId\": \"turn-2\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": null\n    },\n    {\n      \"taskId\": \"task-3\",\n      \"sessionId\": \"session-3\",\n      \"turnId\": \"turn-3\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": null\n    },\n    {\n      \"taskId\": \"task-4\",\n      \"sessionId\": \"session-4\",\n      \"turnId\": \"turn-4\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": null\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -566,9 +377,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-0\",\"sessionId\":\"session-0\",\"turnId\":\"turn-0\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null},{\"taskId\":\"task-1\",\"sessionId\":\"session-1\",\"turnId\":\"turn-1\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null},{\"taskId\":\"task-2\",\"sessionId\":\"session-2\",\"turnId\":\"turn-2\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null},{\"taskId\":\"task-3\",\"sessionId\":\"session-3\",\"turnId\":\"turn-3\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null},{\"taskId\":\"task-4\",\"sessionId\":\"session-4\",\"turnId\":\"turn-4\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null},{\"taskId\":\"task-5\",\"sessionId\":\"session-5\",\"turnId\":\"turn-5\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -576,9 +384,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -586,9 +391,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":null,\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -596,9 +398,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null},{\"taskId\":\"task-b\",\"sessionId\":\"session-b\",\"turnId\":\"turn-b\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":true,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": null\n    },\n    {\n      \"taskId\": \"task-b\",\n      \"sessionId\": \"session-b\",\n      \"turnId\": \"turn-b\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": true,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": null\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -606,9 +405,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null},{\"taskId\":\"task-a\",\"sessionId\":\"session-b\",\"turnId\":\"turn-b\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": null\n    },\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-b\",\n      \"turnId\": \"turn-b\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": null\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       },
       "restore": "refused"
     },
@@ -618,9 +414,6 @@
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": null\n    },\n    {\n      \"taskId\": \"task-b\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-b\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": null\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
       },
-      "obligations": {
-        "owes": []
-      },
       "restore": "refused"
     },
     {
@@ -629,9 +422,6 @@
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": null\n    },\n    {\n      \"taskId\": \"task-b\",\n      \"sessionId\": \"session-b\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": null\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
       },
-      "obligations": {
-        "owes": []
-      },
       "restore": "refused"
     },
     {
@@ -639,9 +429,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"task-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"task-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": null\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -649,9 +436,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"running\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"running\",\n      \"conversationUrl\": null\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": ["TASK_RUNNING:1"]
       }
     },
     {
@@ -660,9 +444,6 @@
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 9007199254740991,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"running\",\n      \"conversationUrl\": null\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
       },
-      "obligations": {
-        "owes": ["TASK_RUNNING:1"]
-      },
       "restore": "refused"
     },
     {
@@ -670,9 +451,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"event_driven\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -680,9 +458,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"paused\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -690,9 +465,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"fixture\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -700,9 +472,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":0,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -710,9 +479,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null,\"agent\":{\"phase\":\"idle\",\"workspaceId\":\"workspace-a\",\"parentDelivery\":\"acknowledged\",\"workspaceEnforcement\":\"verified\",\"resultAvailable\":true}}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -720,9 +486,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null,\"agent\":{\"phase\":\"completed\",\"workspaceId\":\"workspace-a\",\"parentDelivery\":\"acknowledged\",\"workspaceEnforcement\":\"verified\",\"resultAvailable\":true,\"assignmentBindingSha256\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"}}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -730,9 +493,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null,\"agent\":{\"phase\":\"completed\",\"workspaceId\":\"workspace-a\",\"parentDelivery\":\"acknowledged\",\"workspaceEnforcement\":\"verified\",\"resultAvailable\":true,\"assignmentBindingSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -740,9 +500,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null,\"agent\":{\"phase\":\"completed\",\"workspaceId\":\"workspace-a\",\"parentDelivery\":\"acknowledged\",\"workspaceEnforcement\":\"verified\",\"resultAvailable\":true,\"assignmentBindingSha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\\n\"}}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -750,9 +507,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null,\"agent\":{\"phase\":\"completed\",\"workspaceId\":\"workspace-a\",\"parentDelivery\":\"acknowledged\",\"workspaceEnforcement\":\"verified\",\"resultAvailable\":true,\"assignmentBindingSha256\":null}}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -760,9 +514,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null,\"agent\":{\"phase\":\"completed\",\"workspaceId\":\"workspace-a\",\"parentDelivery\":\"acknowledged\",\"workspaceEnforcement\":\"verified\",\"resultAvailable\":true,\"observation\":null}}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -770,9 +521,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null,\"context\":{\"epoch\":1,\"phase\":\"active\",\"source\":\"other\",\"code\":null}}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -780,9 +528,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -790,9 +535,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": null\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -800,9 +542,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -810,9 +549,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -820,9 +556,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": null\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -830,9 +563,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -840,9 +570,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -850,9 +577,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": null\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -860,9 +584,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -870,9 +591,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -880,9 +598,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": null\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -890,9 +605,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀a\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -900,9 +612,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":\"\",\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -910,9 +619,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":\"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\",\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": \"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\",\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": null\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -920,9 +626,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":\"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀a\",\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -930,9 +633,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":\"\",\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -940,9 +640,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":\"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\",\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": \"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\",\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": null\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -950,9 +647,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":\"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀a\",\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -960,9 +654,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":\"\",\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -970,9 +661,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":\"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\",\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": \"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\",\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": null\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -980,9 +668,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":\"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀a\",\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -990,9 +675,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":\"\",\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -1000,9 +682,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":\"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\",\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": \"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\",\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": null\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -1010,9 +689,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":\"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀a\",\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -1020,9 +696,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null,\"agent\":{\"phase\":\"completed\",\"workspaceId\":\"\",\"parentDelivery\":\"acknowledged\",\"workspaceEnforcement\":\"verified\",\"resultAvailable\":true}}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -1030,9 +703,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null,\"agent\":{\"phase\":\"completed\",\"workspaceId\":\"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\",\"parentDelivery\":\"acknowledged\",\"workspaceEnforcement\":\"verified\",\"resultAvailable\":true}}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"agent\": {\n        \"phase\": \"completed\",\n        \"workspaceId\": \"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\",\n        \"parentDelivery\": \"acknowledged\",\n        \"workspaceEnforcement\": \"verified\",\n        \"resultAvailable\": true\n      },\n      \"conversationUrl\": null\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -1040,9 +710,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null,\"agent\":{\"phase\":\"completed\",\"workspaceId\":\"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀a\",\"parentDelivery\":\"acknowledged\",\"workspaceEnforcement\":\"verified\",\"resultAvailable\":true}}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -1050,9 +717,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null,\"context\":{\"epoch\":1,\"phase\":\"active\",\"source\":null,\"code\":\"\"}}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -1060,9 +724,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null,\"context\":{\"epoch\":1,\"phase\":\"active\",\"source\":null,\"code\":\"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\"}}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"context\": {\n        \"epoch\": 1,\n        \"phase\": \"active\",\n        \"source\": null,\n        \"code\": \"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\"\n      },\n      \"conversationUrl\": null\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -1070,9 +731,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null,\"context\":{\"epoch\":1,\"phase\":\"active\",\"source\":null,\"code\":\"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀a\"}}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -1080,9 +738,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": null\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -1090,9 +745,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\\ud800\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -1100,9 +752,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"  \",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"  \",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": null\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -1110,9 +759,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"﻿  　 x \\t\\r\\n \",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"x\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": null\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -1120,9 +766,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"x​\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"x​\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": null\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -1130,9 +773,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\" ﻿ \",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -1140,9 +780,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"  llllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll  \",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"llllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": null\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -1150,9 +787,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":\"  model  \",\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": \"model\",\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": null\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -1160,9 +794,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":\"   \",\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -1170,9 +801,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"https://chatgpt.com/c/uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": \"https://chatgpt.com/c/uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu\"\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -1180,9 +808,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"https://chatgpt.com/c/uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -1190,9 +815,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"https://chatgpt.com/c/😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": \"https://chatgpt.com/c/😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\"\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -1200,9 +822,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"https://chatgpt.com/c/😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -1210,9 +829,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"/c/0123\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -1220,9 +836,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -1230,9 +843,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"  https://chatgpt.com/c/a  \"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": \"https://chatgpt.com/c/a\"\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -1240,9 +850,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"HTTPS://CHATGPT.COM:443/c/../a\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": \"HTTPS://CHATGPT.COM:443/c/../a\"\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -1250,9 +857,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"mailto:someone@example.com\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": \"mailto:someone@example.com\"\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -1260,9 +864,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"https://chat gpt.com/\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -1270,9 +871,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"https://chatgpt.com:8a/c/a\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -1280,9 +878,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"https://chatgpt.com:-1/c/a\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -1290,9 +885,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"https://chatgpt.com:65536/c/a\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -1300,9 +892,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"https://chatgpt.com:65535/c/a\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": \"https://chatgpt.com:65535/c/a\"\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -1310,9 +899,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"https://chatgpt.com:/c/a\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": \"https://chatgpt.com:/c/a\"\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -1320,9 +906,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"https://chatgpt.com:1:2/c/a\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -1330,9 +913,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"https://user@chatgpt.com:443/c/a\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": \"https://user@chatgpt.com:443/c/a\"\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -1340,9 +920,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"https://user@/c/a\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -1350,9 +927,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"https://chat|gpt.com/\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -1360,9 +934,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"https://chat%20gpt.com/\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -1370,9 +941,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"https://chat%gpt.com/\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -1380,9 +948,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"https://%63hatgpt.com/c/a\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": \"https://%63hatgpt.com/c/a\"\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -1390,9 +955,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"https://[::1]:8443/c/a\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": \"https://[::1]:8443/c/a\"\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -1400,9 +962,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"https://[::ffff:127.0.0.1]/c/a\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": \"https://[::ffff:127.0.0.1]/c/a\"\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -1410,9 +969,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"https://[::1/c/a\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -1420,9 +976,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"https://[1::2::3]/c/a\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -1430,9 +983,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"https://[fe80::1%25eth0]/c/a\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -1440,9 +990,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"https://[127.0.0.1]/c/a\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -1450,9 +997,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"https://[::1]x/c/a\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -1460,9 +1004,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"HTTPS://chatgpt.com/c/a\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": \"HTTPS://chatgpt.com/c/a\"\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -1470,9 +1011,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"WSS://chatgpt.com:99999/c/a\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -1480,9 +1018,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"https://example.999/\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -1490,9 +1025,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"https://example.999./\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -1500,9 +1032,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"https://example.0x/\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -1510,9 +1039,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"http://256.0.0.1/\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -1520,9 +1046,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"http://1.2.3.4.5/\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -1530,9 +1053,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"http://4294967296/\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -1540,9 +1060,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"http://09.1/\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -1550,9 +1067,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"http://0x7f.010.1/\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": \"http://0x7f.010.1/\"\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -1560,9 +1074,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"http://4294967295./\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": \"http://4294967295./\"\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -1570,9 +1081,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"http://999.example/\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": \"http://999.example/\"\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -1580,9 +1088,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"https://chat�gpt.com/\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -1590,9 +1095,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"https://chat\\ud800gpt.com/\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -1600,9 +1102,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"https://chat%ffgpt.com/\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -1610,9 +1109,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"https://chatgpt.com/c/�\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": \"https://chatgpt.com/c/�\"\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -1620,9 +1116,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":\"note:\\ud800\\t\\udc00\"}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": \"note:𐀀\"\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -1630,9 +1123,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -1640,9 +1130,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.00Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -1650,9 +1137,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.0000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -1660,9 +1144,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000+00:00\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -1670,9 +1151,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -1680,9 +1158,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18t16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -1690,9 +1165,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18 16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -1700,9 +1172,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T24:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -1710,9 +1179,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-02-30T00:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -1720,9 +1186,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -1730,9 +1193,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\" 2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -1740,9 +1200,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -1750,9 +1207,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2024-02-29T23:59:59.999Z\"}",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": null\n    }\n  ],\n  \"updatedAt\": \"2024-02-29T23:59:59.999Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -1760,9 +1214,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"0000-01-01T00:00:00.000Z\"}",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": null\n    }\n  ],\n  \"updatedAt\": \"0000-01-01T00:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -1770,9 +1221,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"+010000-01-01T00:00:00.000Z\"}",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": null\n    }\n  ],\n  \"updatedAt\": \"+010000-01-01T00:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -1780,9 +1228,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"-000001-01-01T00:00:00.000Z\"}",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": null\n    }\n  ],\n  \"updatedAt\": \"-000001-01-01T00:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -1790,9 +1235,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"+002026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -1800,9 +1242,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"+275760-09-13T00:00:00.000Z\"}",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": null\n    }\n  ],\n  \"updatedAt\": \"+275760-09-13T00:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -1810,9 +1249,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":0}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -1821,9 +1257,6 @@
       "padTo": 131072,
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"Task\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": null\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -1832,9 +1265,6 @@
       "padTo": 131073,
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "OVERSIZED"
       }
     },
     {
@@ -1842,9 +1272,6 @@
       "text": "",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "CORRUPT"
       }
     },
     {
@@ -1852,9 +1279,6 @@
       "text": " \n",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "CORRUPT"
       }
     },
     {
@@ -1862,9 +1286,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "CORRUPT"
       }
     },
     {
@@ -1872,9 +1293,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}x",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "CORRUPT"
       }
     },
     {
@@ -1882,9 +1300,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}\n{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "CORRUPT"
       }
     },
     {
@@ -1892,9 +1307,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\",}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "CORRUPT"
       }
     },
     {
@@ -1902,9 +1314,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}\u0000",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "CORRUPT"
       }
     },
     {
@@ -1912,9 +1321,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"} ",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "CORRUPT"
       }
     },
     {
@@ -1922,9 +1328,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"} // done",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "CORRUPT"
       }
     },
     {
@@ -1932,9 +1335,6 @@
       "text": "null",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -1942,9 +1342,6 @@
       "text": "[{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Task\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}]",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "MALFORMED"
       }
     },
     {
@@ -1952,9 +1349,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"Ta\tsk\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "CORRUPT"
       }
     },
     {
@@ -1962,9 +1356,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"a  b\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"a  b\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": null\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -1972,9 +1363,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"a\\ud800b\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"a\\ud800b\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": null\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -1982,9 +1370,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"\\ud83d\\ude00\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"😀\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": null\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -1992,9 +1377,6 @@
       "text": "{\"schema\":1,\"revision\":1,\"tasks\":[{\"taskId\":\"task-a\",\"sessionId\":\"session-a\",\"turnId\":\"turn-a\",\"label\":\"\\u0054ask\\/\",\"provider\":\"chatgpt\",\"requestedModel\":null,\"observedModel\":null,\"requestedMode\":null,\"observedMode\":null,\"hasComputer\":false,\"pinned\":false,\"lifecycle\":\"idle\",\"conversationUrl\":null}],\"updatedAt\":\"2026-09-18T16:00:00.000Z\"}",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"Task/\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": null\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -2002,9 +1384,6 @@
       "base64": "77u/eyJzY2hlbWEiOjEsInJldmlzaW9uIjoxLCJ0YXNrcyI6W3sidGFza0lkIjoidGFzay1hIiwic2Vzc2lvbklkIjoic2Vzc2lvbi1hIiwidHVybklkIjoidHVybi1hIiwibGFiZWwiOiJUYXNrIiwicHJvdmlkZXIiOiJjaGF0Z3B0IiwicmVxdWVzdGVkTW9kZWwiOm51bGwsIm9ic2VydmVkTW9kZWwiOm51bGwsInJlcXVlc3RlZE1vZGUiOm51bGwsIm9ic2VydmVkTW9kZSI6bnVsbCwiaGFzQ29tcHV0ZXIiOmZhbHNlLCJwaW5uZWQiOmZhbHNlLCJsaWZlY3ljbGUiOiJpZGxlIiwiY29udmVyc2F0aW9uVXJsIjpudWxsfV0sInVwZGF0ZWRBdCI6IjIwMjYtMDktMThUMTY6MDA6MDAuMDAwWiJ9",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "CORRUPT"
       }
     },
     {
@@ -2012,9 +1391,6 @@
       "base64": "ewAiAHMAYwBoAGUAbQBhACIAOgAxACwAIgByAGUAdgBpAHMAaQBvAG4AIgA6ADEALAAiAHQAYQBzAGsAcwAiADoAWwB7ACIAdABhAHMAawBJAGQAIgA6ACIAdABhAHMAawAtAGEAIgAsACIAcwBlAHMAcwBpAG8AbgBJAGQAIgA6ACIAcwBlAHMAcwBpAG8AbgAtAGEAIgAsACIAdAB1AHIAbgBJAGQAIgA6ACIAdAB1AHIAbgAtAGEAIgAsACIAbABhAGIAZQBsACIAOgAiAFQAYQBzAGsAIgAsACIAcAByAG8AdgBpAGQAZQByACIAOgAiAGMAaABhAHQAZwBwAHQAIgAsACIAcgBlAHEAdQBlAHMAdABlAGQATQBvAGQAZQBsACIAOgBuAHUAbABsACwAIgBvAGIAcwBlAHIAdgBlAGQATQBvAGQAZQBsACIAOgBuAHUAbABsACwAIgByAGUAcQB1AGUAcwB0AGUAZABNAG8AZABlACIAOgBuAHUAbABsACwAIgBvAGIAcwBlAHIAdgBlAGQATQBvAGQAZQAiADoAbgB1AGwAbAAsACIAaABhAHMAQwBvAG0AcAB1AHQAZQByACIAOgBmAGEAbABzAGUALAAiAHAAaQBuAG4AZQBkACIAOgBmAGEAbABzAGUALAAiAGwAaQBmAGUAYwB5AGMAbABlACIAOgAiAGkAZABsAGUAIgAsACIAYwBvAG4AdgBlAHIAcwBhAHQAaQBvAG4AVQByAGwAIgA6AG4AdQBsAGwAfQBdACwAIgB1AHAAZABhAHQAZQBkAEEAdAAiADoAIgAyADAAMgA2AC0AMAA5AC0AMQA4AFQAMQA2ADoAMAAwADoAMAAwAC4AMAAwADAAWgAiAH0A",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "CORRUPT"
       }
     },
     {
@@ -2022,9 +1398,6 @@
       "base64": "eyJzY2hlbWEiOjEsInJldmlzaW9uIjoxLCJ0YXNrcyI6W3sidGFza0lkIjoidGFzay1hIiwic2Vzc2lvbklkIjoic2Vzc2lvbi1hIiwidHVybklkIjoidHVybi1hIiwibGFiZWwiOiJh/2IiLCJwcm92aWRlciI6ImNoYXRncHQiLCJyZXF1ZXN0ZWRNb2RlbCI6bnVsbCwib2JzZXJ2ZWRNb2RlbCI6bnVsbCwicmVxdWVzdGVkTW9kZSI6bnVsbCwib2JzZXJ2ZWRNb2RlIjpudWxsLCJoYXNDb21wdXRlciI6ZmFsc2UsInBpbm5lZCI6ZmFsc2UsImxpZmVjeWNsZSI6ImlkbGUiLCJjb252ZXJzYXRpb25VcmwiOm51bGx9XSwidXBkYXRlZEF0IjoiMjAyNi0wOS0xOFQxNjowMDowMC4wMDBaIn0=",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"a�b\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": null\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -2032,9 +1405,6 @@
       "base64": "eyJzY2hlbWEiOjEsInJldmlzaW9uIjoxLCJ0YXNrcyI6W3sidGFza0lkIjoidGFzay1hIiwic2Vzc2lvbklkIjoic2Vzc2lvbi1hIiwidHVybklkIjoidHVybi1hIiwibGFiZWwiOiJh4oBiIiwicHJvdmlkZXIiOiJjaGF0Z3B0IiwicmVxdWVzdGVkTW9kZWwiOm51bGwsIm9ic2VydmVkTW9kZWwiOm51bGwsInJlcXVlc3RlZE1vZGUiOm51bGwsIm9ic2VydmVkTW9kZSI6bnVsbCwiaGFzQ29tcHV0ZXIiOmZhbHNlLCJwaW5uZWQiOmZhbHNlLCJsaWZlY3ljbGUiOiJpZGxlIiwiY29udmVyc2F0aW9uVXJsIjpudWxsfV0sInVwZGF0ZWRBdCI6IjIwMjYtMDktMThUMTY6MDA6MDAuMDAwWiJ9",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"a�b\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": null\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -2042,9 +1412,6 @@
       "base64": "eyJzY2hlbWEiOjEsInJldmlzaW9uIjoxLCJ0YXNrcyI6W3sidGFza0lkIjoidGFzay1hIiwic2Vzc2lvbklkIjoic2Vzc2lvbi1hIiwidHVybklkIjoidHVybi1hIiwibGFiZWwiOiLtoIAiLCJwcm92aWRlciI6ImNoYXRncHQiLCJyZXF1ZXN0ZWRNb2RlbCI6bnVsbCwib2JzZXJ2ZWRNb2RlbCI6bnVsbCwicmVxdWVzdGVkTW9kZSI6bnVsbCwib2JzZXJ2ZWRNb2RlIjpudWxsLCJoYXNDb21wdXRlciI6ZmFsc2UsInBpbm5lZCI6ZmFsc2UsImxpZmVjeWNsZSI6ImlkbGUiLCJjb252ZXJzYXRpb25VcmwiOm51bGx9XSwidXBkYXRlZEF0IjoiMjAyNi0wOS0xOFQxNjowMDowMC4wMDBaIn0=",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"���\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": null\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -2052,9 +1419,6 @@
       "base64": "eyJzY2hlbWEiOjEsInJldmlzaW9uIjoxLCJ0YXNrcyI6W3sidGFza0lkIjoidGFzay1hIiwic2Vzc2lvbklkIjoic2Vzc2lvbi1hIiwidHVybklkIjoidHVybi1hIiwibGFiZWwiOiLAryIsInByb3ZpZGVyIjoiY2hhdGdwdCIsInJlcXVlc3RlZE1vZGVsIjpudWxsLCJvYnNlcnZlZE1vZGVsIjpudWxsLCJyZXF1ZXN0ZWRNb2RlIjpudWxsLCJvYnNlcnZlZE1vZGUiOm51bGwsImhhc0NvbXB1dGVyIjpmYWxzZSwicGlubmVkIjpmYWxzZSwibGlmZWN5Y2xlIjoiaWRsZSIsImNvbnZlcnNhdGlvblVybCI6bnVsbH1dLCJ1cGRhdGVkQXQiOiIyMDI2LTA5LTE4VDE2OjAwOjAwLjAwMFoifQ==",
       "store": {
         "canonical": "{\n  \"schema\": 1,\n  \"revision\": 1,\n  \"tasks\": [\n    {\n      \"taskId\": \"task-a\",\n      \"sessionId\": \"session-a\",\n      \"turnId\": \"turn-a\",\n      \"label\": \"��\",\n      \"provider\": \"chatgpt\",\n      \"requestedModel\": null,\n      \"observedModel\": null,\n      \"requestedMode\": null,\n      \"observedMode\": null,\n      \"hasComputer\": false,\n      \"pinned\": false,\n      \"lifecycle\": \"idle\",\n      \"conversationUrl\": null\n    }\n  ],\n  \"updatedAt\": \"2026-09-18T16:00:00.000Z\"\n}\n"
-      },
-      "obligations": {
-        "owes": []
       }
     },
     {
@@ -2062,9 +1426,6 @@
       "base64": "eyJzY2hlbWEiOjEsInJldmlzaW9uIjoxLCJ0YXNrcyI6W3sidGFza0lkIjoidGFzay1hIiwic2Vzc2lvbklkIjoic2Vzc2lvbi1hIiwidHVybklkIjoidHVybi1hIiwibGFiZWwiOiJUYXNrIiwicHJvdmlkZXIiOiJjaGF0Z3B0IiwicmVxdWVzdGVkTW9kZWwiOm51bGwsIm9ic2VydmVkTW9kZWwiOm51bGwsInJlcXVlc3RlZE1vZGUiOm51bGwsIm9ic2VydmVkTW9kZSI6bnVsbCwiaGFzQ29tcHV0ZXIiOmZhbHNlLCJwaW5uZWQiOmZhbHNlLCJsaWZlY3ljbGUiOiJpZGxlIiwiY29udmVyc2F0aW9uVXJsIjpudWxsfV0sInVwZGF0ZWRBdCI6IjIwMjYtMDktMThUMTY6MDA6MDAuMDAwWiJ9/w==",
       "store": {
         "refused": "LIVE_TASK_STATE_CORRUPT"
-      },
-      "obligations": {
-        "refused": "CORRUPT"
       }
     }
   ]

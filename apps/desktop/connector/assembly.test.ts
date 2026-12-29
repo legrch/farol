@@ -27,11 +27,6 @@ vi.mock("./verify", async (original) => {
 function fixture() {
   const state = connectorCells();
   const desktopAdmission = openAdmission({
-    chatGptReadonlyTask: () => false,
-    directChatStart: () => false,
-    workspaceEdit: () => false,
-    connectorStart: () => state.startInFlight.get() !== null,
-    engineRestart: () => false,
     engineDown: () => false,
   });
   const core: { connection?: object; backendAvailable?: boolean } = {};
@@ -112,19 +107,6 @@ describe("connector assembly", () => {
     const admission = made.desktopAdmission.reserveAdmitted("connector-task");
     expect(made.connector.connectionAdmissionInProgress()).toBe(true);
     admission.release();
-  });
-
-  it("holds the execution fence of the live core, and nothing without one", async () => {
-    const made = fixture();
-    const work = vi.fn(async () => "done");
-    await expect(made.connector.lifetime.drained(work)).rejects.toThrow(
-      "COMPUTER_MCP_LIFECYCLE_UNAVAILABLE",
-    );
-    expect(work).not.toHaveBeenCalled();
-    const lifetime = { drain: vi.fn(), release: vi.fn() };
-    Object.assign(made.core, { connection: {}, lifetime });
-    await expect(made.connector.lifetime.drained(work)).resolves.toBe("done");
-    expect(lifetime.release).toHaveBeenCalledOnce();
   });
 
   it("answers an app verification through the one verification", async () => {

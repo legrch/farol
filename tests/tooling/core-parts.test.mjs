@@ -21,10 +21,8 @@ const TIMEOUT = 300_000;
 const parts = Object.keys(coreParts);
 const root = "github.com/legrch/farol";
 const engine = `${root}/tests/engine`;
-const whole = (nested) => coreTestSteps({ nested, node: "node", go: "go" });
-const stepIds = [
-  ...new Set([...whole(true), ...whole(false)].map((step) => step.id)),
-];
+const whole = () => coreTestSteps({ node: "node", go: "go" });
+const stepIds = whole().map((step) => step.id);
 
 let packages;
 beforeAll(() => {
@@ -40,12 +38,9 @@ beforeAll(() => {
 
 describe("the parts of the core gate", () => {
   it("names every step of the gate in exactly one part, and no other", () => {
-    for (const nested of [true, false]) {
-      const ids = whole(nested).map((step) => step.id);
-      expect([...assignCoreSteps(ids).keys()]).toEqual(
-        ids.filter((id) => id !== dividedStep),
-      );
-    }
+    expect([...assignCoreSteps(stepIds).keys()]).toEqual(
+      stepIds.filter((id) => id !== dividedStep),
+    );
     const listed = parts.flatMap((part) => coreParts[part].steps);
     expect([...listed].sort()).toEqual(
       stepIds.filter((id) => id !== dividedStep).sort(),
@@ -157,7 +152,7 @@ describe("the parts of the core gate", () => {
     expect(() => divideCorePackages([`${root}/apps/engine/boot`])).toThrow(
       "CORE_PART_WITHOUT_PACKAGES",
     );
-    expect(() => corePartSteps(whole(true), "other", () => packages)).toThrow(
+    expect(() => corePartSteps(whole(), "other", () => packages)).toThrow(
       "CORE_PART_UNKNOWN",
     );
   });
@@ -165,7 +160,6 @@ describe("the parts of the core gate", () => {
 
 describe("the entry point of the core gate", () => {
   let directory;
-  let nestedModule;
   const write = (file, text, mode) => {
     const target = path.join(directory, file);
     fs.mkdirSync(path.dirname(target), { recursive: true });
@@ -179,11 +173,9 @@ describe("the entry point of the core gate", () => {
         `tooling/${file}`,
         fs.readFileSync(path.join("tooling", file), "utf8"),
       );
-    nestedModule = "resources/native/go/go.mod";
-    write(nestedModule, "module farol.local/native\n");
     // Every Node tool of the gate records its own command line.
-    for (const step of whole(true)) {
-      const [file] = step.args ?? [];
+    for (const step of whole()) {
+      const [file] = step.args;
       if (step.executable !== "node") continue;
       const fsModule = file.endsWith(".mjs")
         ? 'import fs from "node:fs";\n'
@@ -244,18 +236,15 @@ case "go $*" in *"$RED"*) [ -z "$RED" ] || exit 1;; esac
     () => {
       const all = run([]);
       expect(all.status, all.output).toBe(0);
-      expect(all.commands).toHaveLength(
-        whole(true).filter((step) => step.executable).length,
-      );
+      expect(all.commands).toHaveLength(whole().length);
       expect(all.commands.filter(isRootRace)).toEqual([
         ["go", directory, "test", "-p=2", "-race", "-timeout=20m", "./..."],
       ]);
       // The whole gate prints its receipt and nothing of its own besides.
-      expect(all.output.replace(/^Nested release.*\n/mu, "")).toBe(
+      expect(all.output).toBe(
         JSON.stringify({
           schema: "farol-core-test-completion/1",
-          completedSteps: whole(true).map((step) => step.id),
-          nested: true,
+          completedSteps: whole().map((step) => step.id),
           protocolFiles: coreProtocolFiles,
         }) + "\n",
       );

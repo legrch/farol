@@ -3,7 +3,6 @@ import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Overlay } from "../../apps/desktop/renderer/kit/overlay";
 import { ConnectionTestButton } from "../../apps/desktop/renderer/computer/check/probe";
-import type { InstalledUpdateView } from "../../src/modules/release/contract/installed";
 import { mount, readySettings } from "./setup-fixture";
 import { bootstrap, settings } from "./fixture";
 // DOM-only evidence: Chromium's focus fixup and VoiceOver are a separate gate.
@@ -192,34 +191,6 @@ describe("what is said without sight", () => {
     );
   });
 
-  it("announces the downloaded notice after the available one", async () => {
-    const h = await mount({ shell: true });
-    await act(async () => h.c.navigate({ area: "home" }));
-    const view = (update: InstalledUpdateView) =>
-      act(async () => h.f.emit("update", update));
-    const found = { key: "version:1.0", seen: false, blockedBy: null };
-    const notice = () => h.host.querySelector(".update-notice");
-    await view({
-      phase: "available",
-      offer: "shown.available",
-      version: "1.0",
-      deferred: false,
-      notice: found,
-    });
-    expect(notice()?.getAttribute("role")).toBe("status");
-    await view({ phase: "downloading" });
-    expect(notice()).toBeNull();
-    await view({
-      phase: "ready",
-      version: "1.0",
-      deferred: false,
-      blockedBy: null,
-      notice: found,
-    });
-    expect(notice()?.textContent).toContain("is downloaded");
-    expect(notice()?.getAttribute("role")).toBe("status");
-  });
-
   it("marks no field while a correct key is being saved", async () => {
     const h = await mount({ step: "connection", value: settings() });
     const [tunnel, key] = [
@@ -297,31 +268,13 @@ describe("what is said without sight", () => {
     expect(described(next)).toContain("Settings are unavailable.");
   });
 
-  it("says in the sidebar what its dots show", async () => {
+  it("says in the sidebar what its connection dot shows", async () => {
     const h = await mount({ shell: true });
     const connection = h.host.querySelector(".rail-connection")!;
     expect(connection.getAttribute("aria-label")).not.toBe("");
     expect(connection.getAttribute("title")).toBe(
       connection.getAttribute("aria-label"),
     );
-    const update = (seen: boolean) =>
-      act(async () =>
-        h.f.emit("update", {
-          phase: "available",
-          version: "1.0",
-          deferred: false,
-          notice: { key: "version:1.0", seen, blockedBy: null },
-        }),
-      );
-    await update(false);
-    const button = h.host.querySelector(".rail .update-action")!;
-    expect(button.getAttribute("aria-label")).toBe(
-      "Update available, not seen yet",
-    );
-    expect(button.getAttribute("title")).toMatch(/, not seen yet$/u);
-    await update(true);
-    expect(button.getAttribute("aria-label")).toBe("Update available");
-    expect(button.getAttribute("title")).not.toContain("seen");
   });
 
   it("says why Ping is dimmed when the window can tell", async () => {
@@ -396,26 +349,5 @@ describe("what is said without sight", () => {
     );
     expect(gate().getAttribute("data-result-state")).toBe("refused");
     expect(gate().getAttribute("role")).toBe("status");
-  });
-
-  it("announces an update notice once", async () => {
-    const h = await mount({ shell: true });
-    await act(async () => h.c.navigate({ area: "home" }));
-    await act(async () =>
-      h.f.emit("update", {
-        phase: "available",
-        version: "1.0",
-        deferred: false,
-        notice: { key: "version:1.0", seen: false, blockedBy: null },
-      }),
-    );
-    const notice = () => h.host.querySelector(".update-notice");
-    expect(notice()?.getAttribute("role")).toBe("status");
-    await act(async () => h.c.overlay("search"));
-    expect(notice()).toBeNull();
-    await act(async () => h.c.overlay("none"));
-    expect(notice()).not.toBeNull();
-    expect(notice()?.getAttribute("role")).toBeNull();
-    vi.restoreAllMocks();
   });
 });

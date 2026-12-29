@@ -34,7 +34,6 @@ function fixture(state: Partial<TaskSurfacePorts["state"]> = {}) {
     window,
     runtimeState: "ready",
     quitInProgress: false,
-    installedUpdateAdmission: false,
     ...state,
   };
   const surfaces = taskSurfaces({
@@ -104,7 +103,6 @@ describe("demo task views", () => {
   it.each([
     { runtimeState: "starting" },
     { quitInProgress: true },
-    { installedUpdateAdmission: true },
     { window: null },
   ] as const)("creates nothing with %o", async (state) => {
     const f = fixture(state);

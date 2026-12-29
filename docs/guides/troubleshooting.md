@@ -10,7 +10,6 @@ Begin with the visible state in Farol. Record the version/build and exact error 
 | Local connection works but ChatGPT does not | [Attachment](#chatgpt-cannot-reach-this-mac)                 |
 | Workspace access is refused                 | [Workspace access](#workspace-access-is-refused)             |
 | A check stays pending or unknown            | [Observe the original check](#a-check-is-pending-or-unknown) |
-| Updates have no accepted baseline           | [Update availability](#updates-are-unavailable)              |
 
 ## Farol will not open
 
@@ -55,10 +54,6 @@ Shell/Git or Tasks being unavailable is not a reason to approve broader file acc
 Choose **Review unresolved actions** in the sidebar to open **Unresolved actions**. The control appears only while something is unresolved. Inspect the listed original operation, then use **Refresh status** to inspect available evidence. Refresh does not replay an action or establish that it succeeded. See [Recovery](recovery.md#observe-an-uncertain-action) for workspace-edit observation and result delivery.
 
 An unknown result may already have taken effect. Keep the same operation and do not send a second challenge, retarget the check, replace credentials or delete the journal. Follow [Recovery](recovery.md).
-
-## Updates are unavailable
-
-A missing or mismatched accepted baseline blocks update preparation. Manual app copying does not establish that baseline. Review [installation status](../start/installation.md) and [Updating Farol](updates.md); this is separate from tunnel connectivity.
 
 ## Share useful diagnostics
 

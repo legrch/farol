@@ -2,13 +2,8 @@ import type { MenuItemConstructorOptions } from "electron";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createShellChrome, type ShellChromePorts } from "./chrome";
 
-// The window chrome over recording ports: what it builds and when, the Updates
-// panel's admission, the one About panel, the menu callbacks, the splash owner
-// and the menu bar gate. The two native panels are replaced; no window opens.
-
 const panels = vi.hoisted(() => ({
   about: [] as { open: ReturnType<typeof vi.fn> }[],
-  updates: [] as { admitted: () => boolean }[],
 }));
 vi.mock("./about", () => ({
   ABOUT_PANEL_SIZE: { width: 340, height: 330 },
@@ -19,16 +14,8 @@ vi.mock("./about", () => ({
     }
   },
 }));
-vi.mock("./updates", () => ({
-  DesktopUpdatesPanel: class {
-    constructor(readonly admitted: () => boolean) {
-      panels.updates.push(this);
-    }
-  },
-}));
 beforeEach(() => {
   panels.about.length = 0;
-  panels.updates.length = 0;
 });
 
 const bounds = { x: 1, y: 2, width: 3, height: 4 };
@@ -73,11 +60,6 @@ function fixture(overrides: Partial<ShellChromePorts> = {}) {
     brandImage: () =>
       ({ toDataURL: () => "data:image/png;base64,AA" }) as never,
     closed: () => state.closed,
-    updater: () =>
-      state.handoff === null
-        ? null
-        : { ownerHandoffSafe: () => state.handoff === true },
-    requestUpdateCheck: () => log.push("check"),
     contain: async (work) => {
       log.push("contain");
       await work();
@@ -114,40 +96,19 @@ function fixture(overrides: Partial<ShellChromePorts> = {}) {
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe("shell chrome", () => {
-  it("builds only the Updates panel, reading no owner", () => {
+  it("reads no owner while building", () => {
     const read = vi.fn(() => {
       throw new Error("EARLY_READ");
     });
     fixture({
       brandImage: read,
       closed: read,
-      updater: read,
       window: read,
       navigationShortcuts: read,
       publisher: read,
     });
-    expect(panels.updates).toHaveLength(1);
     expect(panels.about).toHaveLength(0);
     expect(read).not.toHaveBeenCalled();
-  });
-
-  it("admits an Updates transfer only when open and the preview updater is safe", () => {
-    const { state } = fixture();
-    const admitted = () => panels.updates[0]!.admitted();
-    expect(admitted()).toBe(false);
-    state.handoff = false;
-    expect(admitted()).toBe(false);
-    state.handoff = true;
-    expect(admitted()).toBe(true);
-    state.closed = true;
-    expect(admitted()).toBe(false);
-  });
-
-  it("admits a transfer outside preview without an updater, until closed", () => {
-    const { state } = fixture({ buildEnvironment: "dev" });
-    expect(panels.updates[0]!.admitted()).toBe(true);
-    state.closed = true;
-    expect(panels.updates[0]!.admitted()).toBe(false);
   });
 
   it("installs a menu whose items reach their own command", async () => {
@@ -160,7 +121,6 @@ describe("shell chrome", () => {
     await settle();
     click("app.settings");
     await settle();
-    click("app.updates");
     await settle();
     // The menu outlives the window: every command for it opens it first.
     expect(log.slice(1)).toEqual([
@@ -174,11 +134,6 @@ describe("shell chrome", () => {
       "ensure",
       "publish:open-settings:settings-command",
       "focus",
-      "contain",
-      "ensure",
-      "publish:open-updates:update-command",
-      "focus",
-      "check",
     ]);
     const accelerator = () =>
       JSON.stringify(state.menu).includes("Control+Command+J");

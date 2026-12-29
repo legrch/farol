@@ -15,8 +15,9 @@ func TestASleepThatWasNotSeenArmsTheWaitAgain(t *testing.T) {
 		close(entered)
 		<-leave
 	}
-	turned := make(chan Outcome)
-	go func() { turned <- w.calledOff(CalledOffCommand{}) }()
+	w.service.mu.lock()
+	turned := w.service.enqueue(func(uint64) Outcome { w.service.current(); return Skipped })
+	w.service.mu.unlock()
 	<-entered
 	if _, err := w.service.Suspend(deadline(t), SuspendCommand{}); err != nil {
 		t.Fatal(err)
@@ -25,7 +26,7 @@ func TestASleepThatWasNotSeenArmsTheWaitAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	close(leave)
-	<-turned
+	<-turned.done
 	w.idle()
 	w.expect("cancel-wait wait")
 	if w.pending() != 1 {

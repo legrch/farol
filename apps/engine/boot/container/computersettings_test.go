@@ -341,7 +341,7 @@ func owedApproval(t *testing.T) (*nativeRuntime, *settingssvc.Service) {
 		t.Fatal(err)
 	}
 	pushed, err := offered["computer.desktop.facts"].Handle(ctx, envelope.Request{OperationID: "facts",
-		Body: []byte(`{"counter":"1","quit":false,"update":false,"configuring":false,"fresh":false}`)})
+		Body: []byte(`{"counter":"1","quit":false,"configuring":false,"fresh":false}`)})
 	if err != nil || pushed.Status != "ok" {
 		t.Fatal(pushed, err)
 	}

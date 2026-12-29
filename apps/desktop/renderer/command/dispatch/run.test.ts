@@ -24,7 +24,7 @@ function window_(configure: () => Promise<Intent>) {
     destination: { area: "settings", page: "general" },
     intents: {},
     activity: [],
-    update: { phase: "idle" },
+
     configuration: null,
   } as unknown as WindowSnapshot;
   const feedback = {

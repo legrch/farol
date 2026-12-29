@@ -1,23 +1,17 @@
-// What the window says when a task, update or self-test command is refused.
+// What the window says when a task or self-test command is refused.
 // Each is pressed through its own control and answered with every code of its
 // closed vocabulary. The page has to say something new, a code's own sentence
 // where one is written, and nothing that asks to repeat an unknown outcome.
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
-import {
-  mappedOperationCodes,
-  mappedOperationOutcome,
-} from "../../apps/desktop/ipc/operations/outcomes";
 import { SelfTestResponseSchema } from "../../apps/desktop/ipc/computer/selftest";
 import {
   ProductTaskCommandResultSchema,
   ProductTaskReceiptSchema,
   type ProductTask,
 } from "../../apps/desktop/ipc/task/task";
-import { updateOutcomeUnresolved } from "../../src/modules/release/contract/installed";
 import { taskFailure } from "../../apps/desktop/renderer/task/work/send";
 import { taskActionFeedback } from "../../apps/desktop/renderer/task/work/task";
-import { updateResultMessage } from "../../apps/desktop/renderer/release/update/words";
 import { task } from "./fixture";
 import { mount, readySettings } from "./setup-fixture";
 
@@ -51,7 +45,7 @@ async function newText(press: () => Promise<void>) {
     })
     .join(" ");
 }
-const asksToRepeat = /try(ing)? (it )?again|Check for updates again|retry/iu;
+const asksToRepeat = /try(ing)? (it )?again|retry/iu;
 type Holes = Record<string, string[]>;
 const note = (holes: Holes, key: string, code: string) =>
   (holes[key] ??= []).push(code);
@@ -110,50 +104,6 @@ describe("a refused task command", () => {
       }
     expect(holes).toEqual({});
   });
-});
-
-const updateCodes = mappedOperationCodes.filter(
-  (code) =>
-    code.startsWith("UPDATE_") &&
-    ["refused", "failed", "unknown"].includes(mappedOperationOutcome(code)!),
-);
-describe("a refused update command", () => {
-  it(
-    "says the reason its code has where it was pressed",
-    { timeout: 600_000 },
-    async () => {
-      const general = updateResultMessage("failed", false, "UPDATE_NO_SUCH");
-      const holes: Holes = {};
-      expect(updateCodes.length).toBeGreaterThan(0);
-      for (const code of updateCodes) {
-        const h = await mount({
-          shell: true,
-          value: readySettings(true),
-          page: "general",
-        });
-        vi.mocked(h.f.api.installedUpdate).mockResolvedValue({
-          phase: "failed",
-          code,
-          recoveryRequired: false,
-        });
-        const said = await newText(() => h.click("Check for updates"));
-        const unresolved = updateOutcomeUnresolved(code);
-        const sentence = updateResultMessage("failed", false, code);
-        const key = "settings/general | Check for updates";
-        if (!said) note(holes, `silent | ${key}`, code);
-        else if (
-          !unresolved &&
-          sentence !== general &&
-          !words().join(" ").includes(sentence)
-        )
-          note(holes, `general | ${key}`, code);
-        if (unresolved && asksToRepeat.test(said))
-          note(holes, `advice | ${key}`, code);
-        await h.dispose();
-      }
-      expect(holes).toEqual({});
-    },
-  );
 });
 
 describe("a refused read of earlier local tests", () => {

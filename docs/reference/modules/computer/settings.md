@@ -122,13 +122,13 @@ Where one was held, or the store cannot be asked, a missing file is a lost one:
 nothing is written or published, and the settings read as
 `SETTINGS_READ_FAILED` until the file is back.
 
-Admission stays with the desktop. Quit, an installed update and an authority
+Admission stays with the desktop. Quit and an authority
 change hold theirs for the whole call, and it is checked right before the request
 leaves; Go does not call back during a write. A change already sent is not taken
 back by a Quit that claims after it: a withdrawal of drifted folder checks sent
-just before may still be written. A guarded edit and the updater
-exclude each other through the kernel lock of `promotion.lease` in the state
-directory.
+just before may still be written. A guarded edit takes the kernel lock of
+`promotion.lease` in the state directory, which a start of the app and every
+other admission also take.
 
 The approval derivation and consent digest are not on this wire: they change no
 record.
@@ -167,12 +167,12 @@ combination is refused before anything runs.
 `app/services/authority` keeps the order and `Codexes` of `app/services/settings`
 makes the check, over the check that Task publishes:
 
-1. A desktop that quits or is updated refuses, and so does a running connector,
+1. A desktop that quits refuses, and so does a running connector,
    before a program runs.
 2. The program runs with no reservation, no lock and no turn of the settings held.
    The check, files included, is bounded at 30 seconds. It ends with the call and
    the program with it, and then nothing is saved.
-3. The change is admitted as every other one, so a Quit, an update or a connector
+3. The change is admitted as every other one, so a Quit or a connector
    that began during the check refuses it. What was found is saved only while the
    saved Codex is the one with which the check began. Where the owner chose,
    checked or removed one meanwhile it is refused with
@@ -472,7 +472,7 @@ state. The resume restores before it starts a connector and when it reads the
 file again. A restore reads the file and writes a test file as large as the
 publication's state before it takes the authority, as a key change does, so that
 no command of the owner is refused over a slow or full disk; nothing is published
-beside a change, a start, an unfinished original stop, Quit or an update, and
+beside a change, a start, an unfinished original stop or Quit, and
 while an original stop is pending nothing is read or written for it either. A
 volume that took no test write is asked again after 30 seconds, because a
 publication that cannot be stored ends publishing until a restart. Retirement and

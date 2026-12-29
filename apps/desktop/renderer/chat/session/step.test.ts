@@ -14,7 +14,7 @@ const snapshot = (change = {}, value = readySettings(true)) =>
     runtime: "ready",
     buildId,
     activity: [],
-    update: { phase: "idle" },
+
     intents: {},
     connectionRuntime: "running",
     signInObservation: {

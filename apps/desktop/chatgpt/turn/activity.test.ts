@@ -70,7 +70,7 @@ function harness(
     Promise.resolve({ running: true }),
 ) {
   const timers = fakeTimers();
-  const state = { updateAdmitted: false, loaded: true };
+  const state = { loaded: true };
   const activity: TaskActivityState[] = [];
   const conversations: string[] = [];
   const probes: string[] = [];
@@ -84,7 +84,6 @@ function harness(
       },
     },
     route: {
-      updateAdmitted: () => state.updateAdmitted,
       loaded: () => state.loaded,
     },
     report: {
@@ -196,19 +195,6 @@ describe("what a poll reports", () => {
 });
 
 describe("when a poll does not run", () => {
-  it("measures nothing while an update owns the page", async () => {
-    const h = harness();
-    h.state.updateAdmitted = true;
-    h.watch.start(page());
-    h.timers.advance(1_000);
-    await settle();
-    expect(h.probes).toEqual([]);
-    h.state.updateAdmitted = false;
-    h.timers.advance(250);
-    await settle();
-    expect(h.probes).toHaveLength(1);
-  });
-
   it("measures nothing before the page has loaded", async () => {
     const h = harness();
     h.state.loaded = false;
@@ -240,12 +226,9 @@ describe("when a poll does not run", () => {
     expect(h.conversations).toEqual([]);
   });
 
-  it("discards an answer that arrives after an update took the page or it unloaded", async () => {
+  it("discards an answer that arrives after the page unloaded", async () => {
     for (const change of [
-      (s: { updateAdmitted: boolean; loaded: boolean }) => {
-        s.updateAdmitted = true;
-      },
-      (s: { updateAdmitted: boolean; loaded: boolean }) => {
+      (s: { loaded: boolean }) => {
         s.loaded = false;
       },
     ]) {
@@ -366,56 +349,6 @@ describe("a probe that never settles", () => {
     h.timers.advance(ACTIVITY_PROBE_DEADLINE_MS);
     expect(h.probes).toHaveLength(3);
     expect(h.activity).toEqual(["outcome_unknown"]);
-  });
-
-  it("stays silent at the deadline if an update took the page meanwhile", async () => {
-    const h = harness(() => new Promise(() => undefined));
-    h.watch.start(page());
-    h.state.updateAdmitted = true;
-    h.timers.advance(ACTIVITY_PROBE_DEADLINE_MS);
-    expect(h.activity).toEqual([]);
-  });
-
-  it("discards a pre-update answer that arrives after the update is released", async () => {
-    const hang = deferred<unknown>();
-    let first = true;
-    const h = harness(() => {
-      if (first) {
-        first = false;
-        return hang.promise;
-      }
-      return Promise.resolve({ running: false });
-    });
-    h.watch.start(page());
-    h.state.updateAdmitted = true;
-    h.timers.advance(ACTIVITY_PROBE_DEADLINE_MS);
-    expect(h.activity).toEqual([]);
-    h.state.updateAdmitted = false;
-    hang.resolve({ running: true });
-    await settle();
-    expect(h.activity).toEqual([]);
-    expect(h.conversations).toEqual([]);
-    expect(h.watch.running()).toBeNull();
-    h.timers.advance(250);
-    await settle();
-    expect(h.activity).toEqual(["idle"]);
-  });
-
-  it("reports unknown once after an update is released over a still-hung probe, never stalling silently", async () => {
-    const h = harness(() => new Promise(() => undefined));
-    h.watch.start(page());
-    h.state.updateAdmitted = true;
-    h.timers.advance(ACTIVITY_PROBE_DEADLINE_MS);
-    h.timers.advance(250);
-    expect(h.activity).toEqual([]);
-    h.state.updateAdmitted = false;
-    h.timers.advance(250);
-    await settle();
-    expect(h.activity).toEqual(["outcome_unknown"]);
-    h.timers.advance(10_000);
-    await settle();
-    expect(h.activity).toEqual(["outcome_unknown"]);
-    expect(h.probes).toHaveLength(1);
   });
 
   it("stays silent at the deadline if the watch was stopped", async () => {

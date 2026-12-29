@@ -8,7 +8,7 @@ import {
   BuildIdentitySchema,
   canonicalBuildIdentityPayload,
   type BuildIdentity,
-} from "../../../../src/pkg/build-info/identity";
+} from "../../ipc/shell/identity";
 
 const roots: string[] = [];
 

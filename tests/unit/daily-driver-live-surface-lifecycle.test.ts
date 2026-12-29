@@ -165,7 +165,6 @@ function host(lifecycle: ProductTaskLifecycle = "idle") {
     liveTaskRoutes: new Map<string, Route>([[taskId, route]]),
     taskSurfaceFailures: new Map([[taskId, "CONTROLLED_SURFACE_FAILURE"]]),
     quitInProgress: false,
-    installedUpdateAdmission: false,
     demoMode: false,
     selectedTaskId: taskId,
     window: {
@@ -401,7 +400,7 @@ it("retains healthy failed-to-idle recovery with current shallow-copy registry v
   expect(h.presentation).toEqual(["layout", "focus-port"]);
 });
 
-it.each(["quitInProgress", "installedUpdateAdmission"] as const)(
+it.each(["quitInProgress"] as const)(
   "refuses new surface dispatch while %s holds admission",
   async (flag) => {
     const h = host();

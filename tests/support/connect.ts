@@ -152,13 +152,11 @@ export async function connectStandIn(
     // Newer than what a test told the core before.
     counter: "2",
     quit: false,
-    update: false,
     configuring: false,
     fresh: false,
     resources: {
       executable: process.execPath,
       directory: root,
-      pinned: false,
       home,
       temp: root,
       client: executable,

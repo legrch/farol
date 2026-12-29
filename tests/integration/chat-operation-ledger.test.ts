@@ -29,7 +29,7 @@ import type {
   ChatGptTaskJournalRecord,
   ChatGptTaskJournalResult,
 } from "../../apps/desktop/chatgpt/record";
-import type { BuildIdentity } from "../../src/pkg/build-info/identity";
+import type { BuildIdentity } from "../../apps/desktop/ipc/shell/identity";
 import { scriptedChatgptPorts } from "../support/chatgpt-configuration-ports";
 import { engineChild } from "../support/engine-child";
 
@@ -715,7 +715,7 @@ it("leaves the conversation unproven where the record outlives the dismissal", a
       operationId,
       phase: "delivery_acknowledged",
     });
-    // No task is admitted, no second reset leaves, an update is not let in
+    // No task is admitted, no second reset leaves
     // and Quit does not confirm its saves.
     expect(owner.view()).toBe("unavailable");
     expect(owner.refusal()).toBe("CHATGPT_CONVERSATION_STATE_FAILED");

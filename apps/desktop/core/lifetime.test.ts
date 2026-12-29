@@ -1,4 +1,4 @@
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 import type { Client } from "../bridge/client.ts";
 import { CoreLifetime } from "./lifetime.ts";
 
@@ -12,7 +12,6 @@ it("keeps the first abort and reports the first cleanup failure after joining ev
     },
   } as unknown as Client;
   const bridges = {
-    updates: { cut: () => events.push("cut"), end: vi.fn(async () => {}) },
     documents: {
       state: "stopped" as const,
       stop: async () => {
@@ -30,5 +29,5 @@ it("keeps the first abort and reports the first cleanup failure after joining ev
   const abort = lifetime.abortStartup();
   expect(lifetime.close()).toBe(abort);
   await expect(abort).rejects.toBe(failure);
-  expect(events).toEqual(["cut", "documents", "connection", "close"]);
+  expect(events).toEqual(["documents", "connection", "close"]);
 });

@@ -22,7 +22,7 @@ it("lends current window/runtime state to both window adapters", () => {
   ] as const)
     expect(state).toContain(` ${name}: cells.${owner}.get,`);
   const flatState = state.replace(/\s+/g, " ");
-  for (const name of ["quitInProgress", "installedUpdateAdmission"])
+  for (const name of ["quitInProgress"])
     expect(flatState).toContain(
       `${name}: () => done.desktopAdmission.${name},`,
     );
@@ -69,7 +69,6 @@ it("lends current window/runtime state to both window adapters", () => {
     "surfaces: windowSurfaces",
     "coordinator: windowOpenCoordinator",
     "aboutPanel: done.openedAboutPanel",
-    "updatesPanel: () => done.updatesPanel",
   ])
     expect(window).toContain(`\n  ${lent},\n`);
 });

@@ -14,7 +14,7 @@ const snapshot = (connectionRuntime: string) =>
     runtime: "ready",
     buildId,
     activity: [],
-    update: { phase: "idle" },
+
     intents: {},
     connectionRuntime,
     configuration: { status: "ready", settings: readySettings(true) },

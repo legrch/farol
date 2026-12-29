@@ -60,7 +60,7 @@ class DocumentationCheckTests(unittest.TestCase):
 
 Setup → Sign in → Workspaces → Connect this Mac → Add to ChatGPT.
 Check sign-in; + Add workspace; Read only; Check access; Connect; Test in ChatGPT.
-Settings → General → Update recovery…; Setup status; Save support file….
+Settings → General; Setup status; Save support file….
 Review unresolved actions → Unresolved actions → Refresh status.
 Inspect action details; Observe existing edit; Record result delivery.
 This Mac has folders. Diagnostics can be useful evidence.

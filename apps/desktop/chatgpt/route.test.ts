@@ -637,7 +637,7 @@ describe("the embedded page when something goes wrong", () => {
     expect(h.route.pageLost()).toBe(false);
   });
 
-  it.each(["updateAdmission", "taskInFlight"])(
+  it.each(["taskInFlight"])(
     "says Try again did nothing and keeps the page while %s",
     async (field) => {
       const h = embeddedPage();

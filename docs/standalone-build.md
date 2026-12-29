@@ -58,12 +58,10 @@ artifact uses package schema 7 at `_output/package/Farol.app`, including the rea
 `farol-backend` and its `core-artifact.json`. Creating it does not install or
 activate anything. See the [approved Go input declaration](../README.md) for the
 Go 1.27.3 SDK, independently approved SDK digest and authenticated offline module
-inputs. The separately authenticated native archive helper is also required;
-backend inputs do not replace its toolchain checks. Historical schema 6 packages
+inputs. Historical schema 6 packages
 had no required Go backend, and schema 5 used `Farol.app`.
-The hidden NEW bundle/profile identities remain compatibility boundaries;
-moving an existing preview install to the current basename requires the explicit
-[closed product cutover](product-cutover.md). `task run` is a separate owner action.
+The hidden NEW bundle/profile identities remain compatibility boundaries.
+`task run` is a separate owner action.
 
 The owner guard preserves the frozen V0 installation boundary using standalone
 path declarations. Tests use disposable homes. Its synthetic mutation tests
@@ -85,15 +83,12 @@ Native packaged checks remain separate:
 ```sh
 task test:e2e:guided-setup:package -- --behavior
 task test:e2e:setup-config-error:package
-task test:e2e:update:package
 ```
 
 These consume the sealed package, except that the retired guided composite reports
 `NOT_RUN` and supplies no acceptance evidence. The current source-build Setup
 journey uses disposable state and a local attachment fixture; it does not qualify
-the packaged UI or external ChatGPT. Configuration-fault and updater tests do not
-prove an installed swap, app-and-state restoration or the first launch after helper
-completion. See [test scopes](testing-standalone.md) for the current boundaries.
+the packaged UI or external ChatGPT. Configuration-fault tests do not prove an installed application. See [test scopes](testing-standalone.md) for the current boundaries.
 
 The broader preview fixture suite has separate display requirements:
 

@@ -59,8 +59,7 @@ export function windowHost(owner: object) {
               (
                 context.process as { stderr: { write(line: string): unknown } }
               ).stderr.write(line);
-          if (name === "aboutPanel" || name === "updatesPanel")
-            return () => context[name];
+          if (name === "aboutPanel") return () => context[name];
           return context[name];
         },
       },

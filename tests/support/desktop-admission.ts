@@ -49,7 +49,6 @@ export function coreAuthority(
       link: () => link,
       measure: () => ({
         quit: false,
-        update: false,
         configuring: false,
         fresh: true,
       }),
@@ -120,11 +119,6 @@ export function admissionFixture<T extends object>(
     return fixture as T & { desktopAdmission: DesktopAdmission };
   const state = fixture as Record<string, unknown>;
   const admission = openAdmission({
-    chatGptReadonlyTask: () => Boolean(state.pendingChatGptReadonlyTask),
-    directChatStart: () => Boolean(state.directChatStart),
-    workspaceEdit: () => Boolean(state.pendingWorkspaceEdit),
-    connectorStart: () => Boolean(state.connectorStartInFlight),
-    engineRestart: () => false,
     engineDown: () => false,
   });
   for (const [name, kind] of Object.entries({
@@ -155,18 +149,6 @@ export function admissionFixture<T extends object>(
     get: () => admission.quitInProgress,
     set: (value: boolean) => {
       if (value) admission.beginQuit();
-    },
-  });
-  let update = state.installedUpdateAdmission ? admission.enterUpdate() : null;
-  Object.defineProperty(state, "installedUpdateAdmission", {
-    configurable: true,
-    get: () => admission.installedUpdateAdmission,
-    set: (value: boolean) => {
-      if (value && !update) update = admission.enterUpdate();
-      if (!value) {
-        update?.release();
-        update = null;
-      }
     },
   });
   Object.defineProperty(state, "connectorTaskAdmissionPurpose", {

@@ -1,6 +1,6 @@
 // The desktop over the real core, which alone writes the settings document:
 // what each side does at a first run, between two callers, over a file it
-// cannot read, without a core, and beside an installed update.
+// cannot read, without a core, and beside another startup.
 import fs from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -17,7 +17,7 @@ import { launchSettings } from "../../apps/desktop/core/launch";
 import {
   acquirePromotionLease,
   releasePromotionLease,
-} from "../../apps/desktop/update/lease";
+} from "../../apps/desktop/host/startup/lease";
 import {
   goCoreExecutable,
   RuledConfigurationService,
@@ -356,18 +356,12 @@ describe("a file that cannot be read", () => {
   );
 });
 
-const idle = () => false;
 const admission = () =>
   openAdmission({
-    chatGptReadonlyTask: idle,
-    directChatStart: idle,
-    workspaceEdit: idle,
-    connectorStart: idle,
-    engineRestart: () => false,
     engineDown: () => false,
   });
 
-describe("Quit and an installed update around a change", () => {
+describe("Quit during a change", () => {
   it("withdraws no vanished folder once Quit has claimed", async () => {
     const root = await directory();
     const service = await served(root);
@@ -414,7 +408,7 @@ describe("Quit and an installed update around a change", () => {
 
     await reached;
     gate.beginQuit();
-    // The write has landed; an update and Quit still see the call in flight.
+    // The write has landed; Quit still sees the call in flight.
     expect(gate.working()).toBe(true);
     expect(gate.occupied("workspace-mutation")).toBe(true);
     answer();
@@ -425,7 +419,7 @@ describe("Quit and an installed update around a change", () => {
   });
 });
 
-describe("a guarded edit and an installed update", () => {
+describe("a guarded edit and another build", () => {
   it("never hold the lease at once", async () => {
     const root = await directory();
     const userData = root;
@@ -513,16 +507,16 @@ describe("a guarded edit and an installed update", () => {
         });
       };
 
-      // The updater, still TypeScript, holds the one lease.
-      const update = await acquirePromotionLease(
+      // An earlier build holds the same lease.
+      const competing = await acquirePromotionLease(
         userData,
         "next-build",
         "promotion",
       );
-      expect(update).not.toBeNull();
+      expect(competing).not.toBeNull();
       expect((await edit()).ok).toBe(false);
       await expect(fs.readFile(note, "utf8")).resolves.toBe("before\n");
-      await releasePromotionLease(update!);
+      await releasePromotionLease(competing!);
 
       await expect(edit()).resolves.toMatchObject({
         ok: true,

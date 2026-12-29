@@ -64,8 +64,8 @@ type AuthorityServiceClient interface {
 	// Admits one command of the owner, stops the connector where the change needs
 	// it and makes the change.
 	ChangeAuthority(context.Context, *v1.AuthorityChange) (*v1.AuthorityChanged, error)
-	// Takes the reservation for an update or the connector's slot for a check. The
-	// hold ends with the connection that took it.
+	// Takes the connector's slot for a check. The hold ends with the connection
+	// that took it.
 	HoldAuthority(context.Context, *v1.AuthorityHold) (*v1.AuthorityHeld, error)
 	// Gives a hold back. One that this connection does not have is no error.
 	ReleaseAuthority(context.Context, *v1.AuthorityRelease) (*v1.AuthorityReleased, error)
@@ -82,8 +82,8 @@ type AuthorityServiceHandler interface {
 	// Admits one command of the owner, stops the connector where the change needs
 	// it and makes the change.
 	ChangeAuthority(context.Context, *v1.AuthorityChange) (*v1.AuthorityChanged, error)
-	// Takes the reservation for an update or the connector's slot for a check. The
-	// hold ends with the connection that took it.
+	// Takes the connector's slot for a check. The hold ends with the connection
+	// that took it.
 	HoldAuthority(context.Context, *v1.AuthorityHold) (*v1.AuthorityHeld, error)
 	// Gives a hold back. One that this connection does not have is no error.
 	ReleaseAuthority(context.Context, *v1.AuthorityRelease) (*v1.AuthorityReleased, error)

@@ -71,12 +71,6 @@
       "frames": 318,
       "duration_ms": 12720,
       "maximum_mean_luminance": 46.98
-    },
-    {
-      "file": "Farol-09-updates-dark.gif",
-      "frames": 330,
-      "duration_ms": 13200,
-      "maximum_mean_luminance": 43.93
     }
   ],
   "contrast_pairs": [

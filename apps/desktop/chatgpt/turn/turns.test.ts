@@ -30,7 +30,6 @@ function turnsOf(open: () => Promise<unknown>) {
     activity: { running: () => null, start: () => {}, record: () => {} },
     captureTarget: () => () => true,
     vacate,
-    updateAdmitted: () => false,
     taskInFlight: () => false,
     occupy: () => {},
     open,

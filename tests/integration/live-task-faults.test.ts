@@ -6,7 +6,6 @@ import { createTaskLifecycle } from "../../apps/desktop/runtime/lifecycle";
 import { createTaskCommands } from "../../apps/desktop/task/command";
 import { TaskMutationGate } from "../../apps/desktop/task/gate";
 import { createTaskSurface } from "../../apps/desktop/task/surface";
-import { activationObligations } from "../../apps/desktop/update/obligations";
 import {
   remoteOwner,
   TestRegistry,
@@ -18,9 +17,8 @@ import type { ProductTask } from "../../apps/desktop/ipc/task/task";
 // Every change of the live tasks against a save that fails, as the desktop sees
 // it: a save that did not happen is refused (`TASK_STATE_UNAVAILABLE`), and one
 // that cannot be shown to have happened is unknown and ends further changes.
-// Each row states what is shown, what the file holds and what an update would
-// be told. The owner, the surface, the commands, the close
-// lifecycle and the obligations reader are the production ones; the registry is
+// Each row states what is shown, what the file holds and whether the save is confirmed.
+// The owner, surface, commands and close lifecycle are the production ones. the registry is
 // the tests' fake of the Go one, and only the window and the route are scripted.
 // How Go classifies a failing filesystem call is `apps/engine/modules/task/infra/repos/registry`'s tests'.
 
@@ -181,11 +179,6 @@ async function build(seed: ProductTask[]) {
       };
       return record.tasks.map((value) => [value.taskId, value.lifecycle]);
     },
-    async owes() {
-      const report = await activationObligations(userData);
-      expect(report.unreadable).toEqual([]);
-      return report.obligations;
-    },
   };
 }
 
@@ -202,7 +195,6 @@ describe.each(points)("a change whose save is %s", (point) => {
   const untouched = async (h: Awaited<ReturnType<typeof build>>) => {
     expect(h.shown()).toEqual([["a", "idle"]]);
     expect(await h.disk()).toEqual([["a", "idle"]]);
-    expect(await h.owes()).toEqual([]);
   };
 
   it("admit by the owner: the task is never shown, and unknown unless nothing was stored", async () => {
@@ -228,7 +220,6 @@ describe.each(points)("a change whose save is %s", (point) => {
     ).resolves.toMatchObject({ ok: true, selectedTaskId: "a" });
     expect(h.shown()).toEqual([["a", "outcome_unknown"]]);
     expect(await h.disk()).toEqual([["a", "running"]]);
-    expect(await h.owes()).toEqual(["TASK_RUNNING:1"]);
     // Only an unconfirmed save ends the changes.
     await expect(
       h.commands.run({ kind: "task.close", taskId: "a" }),
@@ -264,8 +255,6 @@ describe.each(points)("a change whose save is %s", (point) => {
     expect(h.owner.state).toBeNull();
     expect(h.owner.writable()).toBe(false);
     expect(await h.disk()).toEqual([["a", "running"]]);
-    expect(await h.owes()).toEqual(["TASK_RUNNING:1"]);
-    // What may have been stored is not proven saved: an update waits, and Quit
     // leaves no clean receipt.
     await expect(h.owner.saved()).resolves.toBe(!unconfirmed(point));
     const quit = h.owner.seal(Date.now() + 5_000);

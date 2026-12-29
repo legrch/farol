@@ -29,7 +29,6 @@ describe("application menu wiring", () => {
     );
     expect(wiring).toEqual({
       about: "requestAbout",
-      updates: "requestUpdates",
       settings: "requestSettings",
       toggleSidebar: "requestSidebar",
     });
@@ -66,8 +65,6 @@ describe("application menu wiring", () => {
       "initialWindowSize,",
       "brandImage: later.brandImage,",
       "closed: later.closed,",
-      "updater: later.updater,",
-      "requestUpdateCheck: later.requestUpdateCheck,",
       "containWindowOpenFailure(work, later.recoverWindowOpenFailure),",
       "ensureWindow: later.ensureWindow,",
       "window: base.cells.view.window.get,",
@@ -84,8 +81,6 @@ describe("application menu wiring", () => {
     for (const lent of [
       "brandImage: () => status.brandImage(),",
       "closed: () => services.desktopAdmission.closed(),",
-      "updater: () => services.installedUpdates.updater,",
-      "requestUpdateCheck: () => services.installedUpdates.requestCheck(),",
       "recoverWindowOpenFailure: (error) => views.recoverWindowOpenFailure(error),",
       "ensureWindow: () => views.ensureWindow(),",
       "placement: (size) => views.selectedVisibleTestPlacement(size),",

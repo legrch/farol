@@ -11,7 +11,6 @@ Every GIF on the home page is drawn from source in `stories/`. Everything is syn
 | `Farol-install-*.gif`                                        | The install command with its real output lines, the icon bouncing in the Dock, and the app opening on Setup.                           |
 | `Farol-01-sign-in-*.gif` to `Farol-07-test-connection-*.gif` | The setup steps, including the optional `02b` edits and commands.                                                                      |
 | `Farol-08-change-access-*.gif`                               | Narrowing a folder to Read only and removing it.                                                                                       |
-| `Farol-09-updates-*.gif`                                     | Checking for, downloading and installing an update.                                                                                    |
 
 The central mark is a flat monochrome reinterpretation of Farol's concentric light, drawn as SVG without a bitmap, blur or opacity. Only the Dock in the install story uses the real app icon. Fonts are Geist and Geist Mono from `design-lab/fonts/geist/` ([SIL OFL](../../../design-lab/fonts/geist/OFL.txt)).
 

@@ -76,9 +76,6 @@ describe("surface navigation wiring in main", () => {
       "requestSettings: later.requestSettings",
     ])
       expect(body).toContain(`\n  ${lent},\n`);
-    expect(body.replace(/\s+/g, " ")).toContain(
-      "installedUpdateAdmission: () => done.desktopAdmission.installedUpdateAdmission,",
-    );
     expect(body).toMatch(
       /attachTaskView: \(taskId, view, bounds\) =>\s+later\.attachTaskView\(taskId, view, bounds\)/,
     );

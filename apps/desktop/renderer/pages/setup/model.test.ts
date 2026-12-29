@@ -20,7 +20,7 @@ const page = (
       buildId,
       destination: { area: "setup", setupStep },
       activity: [],
-      update: { phase: "idle" },
+
       intents: {},
       connectionRuntime: "running",
       signInObservation: {

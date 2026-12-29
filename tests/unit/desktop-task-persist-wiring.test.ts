@@ -57,10 +57,6 @@ describe("task owner wiring in main", () => {
     expect(lent).toContain("desktopGoCore: cells.desk.goCore.get,");
     // The core owns the live tasks only when the desktop selects it.
     expect(composition("owners")).toContain("startGoCore(");
-    // Installed updates wait on the same owner's changes.
-    expect(composition("services").replace(/\s+/g, " ")).toContain(
-      "saved: async () => (await done.taskOwner.saved()) && (await retainedConversation.saved()) && (await operationLedger.saved()),",
-    );
     expect(owner.match(/createRemoteTaskOwner\(/g)).toHaveLength(1);
   });
 

@@ -32,7 +32,7 @@ func (r *rootRecords) Processes() (repo.Ledger[*Attempt], error) {
 func rootOver(h *connectorHarness, records *rootRecords) Root {
 	return Root{Writer: func() Writer { return WriterOf(records, h.d.Journal) }, Identity: func() client.ConnectorIdentity { return client.ConnectorIdentity{OwnerID: "owner"} },
 		Claim: h.d.Claim, Clock: func() port.Clock { return h.d.Clock }, Timers: h.d.Timers, Gate: h.d.Gate, Lifetime: h.d.Lifetime, Filter: h.d.Filter, Codec: h.d.Codec,
-		Slots: h.d.Slots, Valid: h.d.Valid, Retirement: func() error { return errors.New("retired") }, WithTimeout: context.WithTimeout}
+		Slots: h.d.Slots, Valid: h.d.Valid, Retirement: func() error { return errors.New("retired") }}
 }
 
 func TestWriterOfKeepsTheRecordsAndTheRepository(t *testing.T) {
@@ -46,27 +46,21 @@ func TestWriterOfKeepsTheRecordsAndTheRepository(t *testing.T) {
 }
 
 func TestDrainWithoutAnOwnerHasNothingToDo(t *testing.T) {
-	root := Root{Valid: func(string) bool { return true }, WithTimeout: context.WithTimeout}
+	root := Root{Valid: func(string) bool { return true }}
 	if err := root.DrainProcesses(context.Background()); err != nil {
 		t.Fatal("a composition without a ledger drained", err)
 	}
 	if d := root.dependencies(Writer{}, nil); d.Ledger != nil || d.Claim != nil || d.Valid == nil {
 		t.Fatal(d)
 	}
-	if !root.CommandsEnded(context.Background(), 0) {
-		t.Fatal("no owner runs a command")
-	}
 }
 
-func TestAnUnreadableLedgerIsNeitherDrainedNorEnded(t *testing.T) {
+func TestAnUnreadableLedgerCannotDrain(t *testing.T) {
 	h := newConnectorHarness(t)
 	for name, records := range map[string]*rootRecords{"refused": {err: errors.New("no view")}, "no view": {}} {
 		root := rootOver(h, records)
 		if err := root.DrainProcesses(context.Background()); err == nil || err.Error() != "retired" {
 			t.Fatal(name, "an unreadable ledger was reported drained", err)
-		}
-		if root.CommandsEnded(context.Background(), 0) {
-			t.Fatal(name, "commands nobody can count have ended")
 		}
 	}
 }
@@ -84,9 +78,6 @@ func TestAnOwnerWithoutAJournalRefusesAndStillCounts(t *testing.T) {
 	if root.Connector().ready() {
 		t.Fatal("an owner without a journal is ready")
 	}
-	if root.CommandsEnded(context.Background(), 0) {
-		t.Fatal("a running command has ended")
-	}
 	bounded, cancel := context.WithTimeout(context.Background(), 10*time.Millisecond)
 	defer cancel()
 	if err := root.DrainProcesses(bounded); err == nil || err.Error() != "retired" {
@@ -96,30 +87,15 @@ func TestAnOwnerWithoutAJournalRefusesAndStillCounts(t *testing.T) {
 
 // The ledger that was judged is the one that is asked: a second look could
 // answer otherwise.
-func TestADrainAndAnEndReadTheLedgerOnce(t *testing.T) {
+func TestADrainReadsTheLedgerOnce(t *testing.T) {
 	h := newConnectorHarness(t)
 	h.stage("operation", Fixture{CollectionDone: make(chan struct{})}.Attempt(), false)
 	records := &rootRecords{view: h.l, once: true}
-	if rootOver(h, records).CommandsEnded(context.Background(), 0) || records.seen != 1 {
-		t.Fatal("a running command has ended", records.seen)
-	}
 	bounded, cancel := context.WithTimeout(context.Background(), 10*time.Millisecond)
 	defer cancel()
 	records.seen = 0
 	if err := rootOver(h, records).DrainProcesses(bounded); err == nil || records.seen != 1 {
 		t.Fatal("a running command was drained", err, records.seen)
-	}
-}
-
-// A wait lasts as long as it was given, and no wait asks about this moment.
-func TestCommandsEndedWaitsWithinItsBound(t *testing.T) {
-	h := newConnectorHarness(t)
-	h.stage("operation", Fixture{CollectionDone: make(chan struct{})}.Attempt(), false)
-	root := rootOver(h, &rootRecords{view: h.l})
-	for _, within := range []time.Duration{0, 10 * time.Millisecond} {
-		if root.CommandsEnded(context.Background(), within) {
-			t.Fatal("a running command has ended", within)
-		}
 	}
 }
 

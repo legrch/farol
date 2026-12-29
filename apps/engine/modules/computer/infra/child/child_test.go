@@ -267,16 +267,16 @@ func TestAConnectorIsAskedForAsTheDesktopDoes(t *testing.T) {
 	directory, _ := json.Marshal(filepath.Dir(os.Args[0]))
 	executable, _ := json.Marshal(os.Args[0])
 	temp, _ := json.Marshal(filepath.Clean(os.TempDir()))
-	paths := fmt.Sprintf(`"resources":{"executable":%s,"directory":%s,"pinned":false,"home":"/home","temp":%s`, executable, directory, temp)
+	paths := fmt.Sprintf(`"resources":{"executable":%s,"directory":%s,"home":"/home","temp":%s`, executable, directory, temp)
 	client := `,"client":{"path":"/client","sha256":"` + strings.Repeat("a", 64) + `"}}`
 	want := []struct{ method, body string }{
 		{"task.registry.open", `{}`},
 		{"task.context.recover", `{}`},
 		{"computer.settings.document.publish", `{}`},
 		{"computer.custody.settle", `{}`},
-		{"computer.desktop.facts", `{"counter":"1","quit":false,"update":false,"configuring":false,"fresh":true,` + paths + client + `}`},
+		{"computer.desktop.facts", `{"counter":"1","quit":false,"configuring":false,"fresh":true,` + paths + client + `}`},
 		{"computer.connector.start", `{"kind":"launch"}`},
-		{"computer.desktop.facts", `{"counter":"2","quit":true,"update":false,"configuring":false,"fresh":true,` + paths + `}}`},
+		{"computer.desktop.facts", `{"counter":"2","quit":true,"configuring":false,"fresh":true,` + paths + `}}`},
 		{"computer.connector.stop", `{"kind":"quit","deadlineMillis":"1700000000123"}`},
 	}
 	if len(asked) != len(want) {

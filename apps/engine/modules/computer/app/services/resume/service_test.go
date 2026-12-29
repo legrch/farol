@@ -216,7 +216,7 @@ func (w *world) RecordDrained(context.Context) connector.Recorded {
 		return connector.Recorded{Status: w.recorded}
 	}
 	next, err := settings.Recorded(func(s connector.Settings) (connector.Delta, error) {
-		return connector.PublishStop(s, connector.Stop{Purpose: connector.StopForUpdate}, "2026-10-01T01:00:00.000Z")
+		return connector.PublishStop(s, connector.Stop{Purpose: connector.StopForVerification}, "2026-10-01T01:00:00.000Z")
 	})(w.held)
 	if err != nil {
 		return connector.Recorded{Status: connector.RecordRefused}

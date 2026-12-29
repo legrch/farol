@@ -493,7 +493,6 @@ describe("navigate URL policy", () => {
 
 describe("retrying a failed open", () => {
   const idle = {
-    updateAdmission: false,
     taskInFlight: false,
     signInMode: false,
     opening: false,
@@ -516,7 +515,7 @@ describe("retrying a failed open", () => {
     ).toBe("join");
   });
 
-  it.each(["updateAdmission", "taskInFlight", "signInMode"] as const)(
+  it.each(["taskInFlight", "signInMode"] as const)(
     "refuses while %s, whatever else is true",
     (flag) => {
       expect(
@@ -533,7 +532,6 @@ describe("retrying a failed open", () => {
   it("opens after a joined open succeeded and nothing changed", () => {
     expect(
       decideRetryAfterJoin("opened", {
-        updateAdmission: false,
         taskInFlight: false,
         signInMode: false,
       }),
@@ -543,19 +541,17 @@ describe("retrying a failed open", () => {
   it("refuses after a joined open that did not open", () => {
     expect(
       decideRetryAfterJoin("unreachable", {
-        updateAdmission: false,
         taskInFlight: false,
         signInMode: false,
       }),
     ).toBe("refuse");
   });
 
-  it.each(["updateAdmission", "taskInFlight", "signInMode"] as const)(
+  it.each(["taskInFlight", "signInMode"] as const)(
     "refuses after a joined open when %s arrived meanwhile",
     (flag) => {
       expect(
         decideRetryAfterJoin("opened", {
-          updateAdmission: false,
           taskInFlight: false,
           signInMode: false,
           [flag]: true,

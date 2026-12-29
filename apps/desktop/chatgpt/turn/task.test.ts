@@ -197,18 +197,11 @@ describe("app target and admission", () => {
   });
 
   it.each([
-    [false, false, null],
-    [true, false, "CHATGPT_TASK_IN_PROGRESS"],
-    [false, true, "CHATGPT_TASK_IN_PROGRESS"],
-    [true, true, "CHATGPT_TASK_IN_PROGRESS"],
-  ])(
-    "taskInProgressRefusal(update=%s, inFlight=%s) is %s",
-    (updateAdmission, taskInFlight, out) => {
-      expect(taskInProgressRefusal({ updateAdmission, taskInFlight })).toBe(
-        out,
-      );
-    },
-  );
+    [false, null],
+    [true, "CHATGPT_TASK_IN_PROGRESS"],
+  ])("taskInProgressRefusal(inFlight=%s) is %s", (taskInFlight, out) => {
+    expect(taskInProgressRefusal({ taskInFlight })).toBe(out);
+  });
 });
 
 describe("readiness", () => {

@@ -44,7 +44,6 @@ afterEach(async () => {
 async function fixture(
   options: Readonly<{
     announce?: boolean;
-    updaterClose?: () => Promise<void>;
     /** False for a previous run that left its marker behind. */
     previousRunClean?: boolean;
     compiledGoCore?: unknown;
@@ -127,12 +126,6 @@ async function fixture(
     connectorConnection: { close: mark("close:connection") },
     isolatedE2EHome: undefined,
     connectorStatusTimer: { current: null },
-    installedUpdates: {
-      close:
-        options.updaterClose ?? (async () => void log.push("close:updater")),
-      stopTimer: mark("stop-update-timer"),
-      quitPreparation: { prepare: async () => ({ status: "skipped" }) },
-    },
     operationsLog: () => undefined,
     desktopGoCore: () => null,
     stopTaskAdmission: () => {},
@@ -199,7 +192,6 @@ describe("quit assembly", () => {
     expect(at("dispose-menu")).toBeLessThan(at("announce"));
     expect(f.log).toEqual(
       expect.arrayContaining([
-        "close:updater",
         "flush:default",
         "flush:chatgpt",
         "flush:runtime",
@@ -224,7 +216,7 @@ describe("quit assembly", () => {
 
   it("records an unconfirmed close and keeps the run marker", async () => {
     const f = await fixture({
-      updaterClose: async () => {
+      closeTaskSaves: async () => {
         throw new Error("still running");
       },
     });
@@ -233,46 +225,13 @@ describe("quit assembly", () => {
     await ended(f.log);
     expect(await f.receipt()).toMatchObject({
       drained: false,
-      unconfirmed: ["installed-updater"],
+      unconfirmed: ["live-task-saves"],
     });
     expect(await f.marked()).toBe(true);
     await expect(f.companion()).rejects.toMatchObject({ code: "ENOENT" });
     expect(f.drained.get()).toBe(false);
     expect(f.log).not.toContain("announce");
     expect(f.log.at(-1)).toBe("exit:0");
-  });
-
-  // 60 s of Quit, less 2 s for its record, 23 s for the core's own close and
-  // 1 s for the log's flush before it.
-  it("cuts an updater that never closes while the flush and the core have time", async () => {
-    const f = await fixture();
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
-    try {
-      let startedAt = 0;
-      let cutAt = 0;
-      const close = vi.fn(() => new Promise<void>(() => {}));
-      const core = {
-        connection: { stop: async () => ({ status: "done" }) },
-        updates: { cut: () => void (cutAt = Date.now() - startedAt) },
-        close: async () => void f.log.push("close:core"),
-      };
-      assembleQuit({
-        ...f.ports,
-        installedUpdates: { ...f.ports.installedUpdates, close },
-        desktopGoCore: () => core as never,
-      });
-      startedAt = Date.now();
-      f.quit();
-      await vi.waitFor(() => expect(close).toHaveBeenCalled());
-      await vi.advanceTimersByTimeAsync(60_000);
-      expect(cutAt).toBe(34_000);
-      expect(f.log).toContain("close:core");
-      await ended(f.log);
-    } finally {
-      vi.useRealTimers();
-    }
-    // The clock ran ahead of the disk: the receipt may still be written.
-    await vi.waitFor(() => f.receipt(), { timeout: 10_000 });
   });
 
   it("collects only after the startup step in flight settled", async () => {
@@ -318,26 +277,6 @@ describe("quit assembly", () => {
     expect(await f.marked()).toBe(true);
     await expect(f.companion()).rejects.toMatchObject({ code: "ENOENT" });
     expect(f.log.at(-1)).toBe("exit:0");
-  });
-
-  it("announces the update step only after the startup step settled", async () => {
-    const f = await fixture();
-    assembleQuit(f.ports);
-    let finish!: () => void;
-    const run = f.startup.run(
-      () => new Promise<void>((resolve) => (finish = resolve)),
-    );
-    f.quit();
-    await new Promise((resolve) => setImmediate(resolve));
-    expect(panel.stages).toContain("preparation-begin");
-    expect(panel.stages).not.toContain("update-preparation-begin");
-    finish();
-    await run;
-    await ended(f.log);
-    expect(panel.stages.indexOf("update-preparation-begin")).toBeLessThan(
-      panel.stages.indexOf("preparation-end"),
-    );
-    expect(panel.stages).toContain("update-preparation-begin");
   });
 
   it("gives a committed marker removal priority over a late Force Quit", async () => {
@@ -500,24 +439,18 @@ describe("quit assembly", () => {
     expect(await f.receipt()).toMatchObject({ drained: true, unconfirmed: [] });
   });
 
-  // The update preparation waits between the claim and the collection: no command
-  // may begin meanwhile.
   it("stops the task admission in the tick it is claimed", async () => {
     const f = await fixture();
     let prepared!: () => void;
     const preparing = new Promise<void>((resolve) => (prepared = resolve));
     assembleQuit({
       ...f.ports,
-      stopTaskAdmission: () => void f.log.push("stop-admission"),
-      installedUpdates: {
-        ...f.ports.installedUpdates,
-        quitPreparation: {
-          prepare: async () => {
-            await preparing;
-            return { status: "skipped" };
-          },
-        },
+      startup: {
+        ...f.ports.startup,
+        running: () => true,
+        settled: () => preparing,
       },
+      stopTaskAdmission: () => void f.log.push("stop-admission"),
     });
 
     expect(f.quit()).toBe(true);

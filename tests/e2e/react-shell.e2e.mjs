@@ -692,25 +692,11 @@ try {
   );
   const replacementPromise = app.waitForEvent("window", { timeout: 10000 });
   await app.evaluate(({ Menu }) => {
-    const item = Menu.getApplicationMenu().getMenuItemById("app.updates");
+    const item = Menu.getApplicationMenu().getMenuItemById("app.settings");
     item.click();
   });
   const replacement = await replacementPromise;
   await waitForReactShell(replacement);
-  let updates;
-  for (let attempt = 0; attempt < 100; attempt++) {
-    const candidates = app
-      .windows()
-      .filter((candidate) => candidate.url() === `${shellURL}#farol-updates`);
-    assert.ok(candidates.length <= 1, "DUPLICATE_UPDATES_WINDOWS");
-    if (candidates.length === 1) {
-      updates = candidates[0];
-      break;
-    }
-    await replacement.waitForTimeout(100);
-  }
-  assert.ok(updates, "REOPENED_UPDATES_WINDOW_MISSING");
-  await updates.getByRole("main", { name: `${productName} Updates` }).waitFor();
   const nativeWindows = await app.evaluate(({ BrowserWindow }) =>
     BrowserWindow.getAllWindows().map((w) => ({
       id: w.id,
@@ -720,34 +706,16 @@ try {
       visible: w.isVisible(),
     })),
   );
-  assert.equal(nativeWindows.length, 2, "REOPENED_WINDOW_COUNT");
+  assert.equal(nativeWindows.length, 1, "REOPENED_WINDOW_COUNT");
   const mainWindow = nativeWindows.find((w) => w.url === shellURL);
-  const updatesWindow = nativeWindows.find(
-    (w) => w.url === `${shellURL}#farol-updates`,
-  );
-  assert.ok(mainWindow && updatesWindow, "REOPENED_WINDOWS_NOT_DISTINCT");
-  assert.notEqual(mainWindow.id, updatesWindow.id);
+  assert.ok(mainWindow);
   assert.notEqual(mainWindow.id, originalWindowId);
-  assert.equal(updatesWindow.parentId, mainWindow.id);
-  assert.equal(updatesWindow.modal, false);
-  let updateState;
-  for (let attempt = 0; attempt < 100; attempt++) {
-    updateState = await updates.evaluate(() => window.farolUpdates.state());
-    if (updateState.status === "ready" && updateState.pending === false) break;
-    await updates.waitForTimeout(100);
-  }
-  assert.equal(
-    updateState.status,
-    "ready",
-    "REOPENED_UPDATES_OWNER_UNAVAILABLE",
-  );
-  assert.equal(updateState.pending, false);
-  assert.equal(updateState.projection.update.phase, "unavailable");
-  assert.equal(updateState.projection.update.code, "UPDATE_NOT_INSTALLED");
+  await replacement
+    .getByRole("button", { name: `Back to ${productName}`, exact: true })
+    .click();
   assert.equal(
     await replacement.locator(".toolbar-title strong").textContent(),
     "Overview",
-    "MENU_UPDATE_WINDOW_KEEPS_REOPENED_HOME",
   );
   assert.ok(
     (await surfaces()).every((w) => !w.visible),
@@ -773,11 +741,8 @@ try {
     requestsBeforeClose,
     "WINDOW_REOPEN_RELOADED_DOCUMENT",
   );
-  const updatesClosed = updates.waitForEvent("close", { timeout: 10000 });
-  await updates.getByRole("button", { name: "Done", exact: true }).click();
-  await updatesClosed;
   observations.push({
-    menuUpdatesAfterClose: true,
+    menuSettingsAfterClose: true,
     replacementHidden: true,
     retainedViewAfterClose: detachedView,
     retainedViewAfterReopen: reopenedView,
@@ -885,7 +850,7 @@ await fs.writeFile(
         "No visible focus/fullscreen/compositor claim",
         "No real folder dialog",
         "CDP composition and synthetic task projection, not OS input method, backend task execution or keyboard layout",
-        "No live provider, production connector or installed update",
+        "No live provider or production connector",
         "Ordinary Dev application route with proof-bound fresh app-data and a synthetic loopback document, not task/backend or installed Dev acceptance",
         "Hidden-window snapshots do not prove native focus, absence of transient presentation, OS dialogs or Tray popup",
         "Playwright launch rejection has no owned child handle; the attempt is unknown and its fresh root is retained without retry",

@@ -56,14 +56,12 @@ function fixture() {
   const world = {
     window: shell as typeof shell | null,
     quitInProgress: false,
-    installedUpdateAdmission: false,
     live: new Set<string>(),
   };
   const ports = {
     state,
     window: () => world.window,
     quitInProgress: () => world.quitInProgress,
-    installedUpdateAdmission: () => world.installedUpdateAdmission,
     runtimeState: () => "ready",
     taskViews: () => taskViews,
     taskViewKinds: () =>
@@ -203,7 +201,7 @@ describe("surface layout", () => {
     expect(f.events).toEqual(["second:hide", "second:bounds", "first:attach"]);
   });
 
-  it("attaches no page while the shell covers the browser, during Quit or an update", () => {
+  it("attaches no page while the shell covers the browser, during Quit", () => {
     for (const cover of [
       (f: ReturnType<typeof fixture>) => {
         f.state.shellOverlay = "task-menu";
@@ -213,9 +211,6 @@ describe("surface layout", () => {
       },
       (f: ReturnType<typeof fixture>) => {
         f.world.quitInProgress = true;
-      },
-      (f: ReturnType<typeof fixture>) => {
-        f.world.installedUpdateAdmission = true;
       },
     ]) {
       const f = fixture();
@@ -279,13 +274,10 @@ describe("native commands", () => {
     ]);
   });
 
-  it("refuses every command during Quit, an update or (quick switcher) setup", () => {
+  it("refuses every command during Quit or (quick switcher) setup", () => {
     for (const refuse of [
       (f: ReturnType<typeof fixture>) => {
         f.world.quitInProgress = true;
-      },
-      (f: ReturnType<typeof fixture>) => {
-        f.world.installedUpdateAdmission = true;
       },
     ]) {
       const f = fixture();
@@ -393,19 +385,6 @@ describe("shortcuts", () => {
       false,
     );
     expect(f.sent).toEqual([]);
-  });
-
-  it("consumes a section or task shortcut during an update without publishing", () => {
-    const f = fixture();
-    f.world.installedUpdateAdmission = true;
-    expect(
-      f.navigation.handleShortcut(key({ control: true, key: "Tab" })),
-    ).toBe(true);
-    expect(f.navigation.handleShortcut(key({ meta: true, key: "1" }))).toBe(
-      true,
-    );
-    expect(f.sent).toEqual([]);
-    expect(f.state.selectedTaskId).toBe("first");
   });
 });
 

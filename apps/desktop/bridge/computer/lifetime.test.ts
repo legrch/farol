@@ -34,7 +34,7 @@ function bridge(respond: Client["request"] = answers()) {
 }
 
 describe("the launch root bridge", () => {
-  it("names each change with an operation and no read", async () => {
+  it("reads without an operation", async () => {
     const state = {
       lifecycleId: "life",
       stopRevision: "1",
@@ -51,19 +51,13 @@ describe("the launch root bridge", () => {
       ),
     );
     await expect(f.bridge.observe()).resolves.toEqual(state);
-    await f.bridge.drain();
-    await f.bridge.release();
     expect(
       f.request.mock.calls.map(([method, body, options]) => [
         method,
         body,
         options?.operationId !== undefined,
       ]),
-    ).toEqual([
-      ["computer.launch.observe", {}, false],
-      ["computer.launch.drain", {}, true],
-      ["computer.launch.release", {}, true],
-    ]);
+    ).toEqual([["computer.launch.observe", {}, false]]);
     expect(f.request.mock.calls[0]?.[2]?.timeoutMs).toBe(15_000);
   });
 
@@ -78,7 +72,7 @@ describe("the launch root bridge", () => {
     async (status) => {
       const call = bridge(
         answers({}, { status, code: "COMPUTER_MCP_STOPPING" }),
-      ).bridge.drain();
+      ).bridge.observe();
       await expect(call).rejects.toThrow("COMPUTER_MCP_STOPPING");
       await expect(call).rejects.toMatchObject({ answer: status });
       await expect(call).rejects.not.toBeInstanceOf(LifetimeUnanswered);
@@ -92,7 +86,7 @@ describe("the launch root bridge", () => {
     await expect(
       bridge(async () => {
         throw failure;
-      }).bridge.drain(),
+      }).bridge.observe(),
     ).rejects.toBeInstanceOf(LifetimeUnanswered);
   });
 
@@ -102,7 +96,7 @@ describe("the launch root bridge", () => {
   ])("refuses a call that was never sent: $code", async (failure) => {
     const call = bridge(async () => {
       throw failure;
-    }).bridge.drain();
+    }).bridge.observe();
     await expect(call).rejects.toThrow(failure.code);
     await expect(call).rejects.toMatchObject({ answer: "unsent" });
     await expect(call).rejects.not.toBeInstanceOf(LifetimeUnanswered);
@@ -111,14 +105,14 @@ describe("the launch root bridge", () => {
   it("takes a call the core had no room for as never sent", async () => {
     const call = bridge(
       answers({}, { status: "unavailable", code: "handler_backpressure" }),
-    ).bridge.release();
+    ).bridge.observe();
     await expect(call).rejects.toBeInstanceOf(LifetimeFailure);
     await expect(call).rejects.toMatchObject({ answer: "unsent" });
   });
 
   it("takes an answer to another call for none", async () => {
     await expect(
-      bridge(answers({}, { requestId: "other" })).bridge.drain(),
+      bridge(answers({}, { requestId: "other" })).bridge.observe(),
     ).rejects.toBeInstanceOf(LifetimeUnanswered);
   });
 
@@ -130,7 +124,7 @@ describe("the launch root bridge", () => {
         throw new BridgeError("unavailable", "backend_unavailable");
       },
     });
-    await expect(lost.drain()).rejects.toBeInstanceOf(LifetimeUnanswered);
+    await expect(lost.observe()).rejects.toBeInstanceOf(LifetimeUnanswered);
     expect(request).not.toHaveBeenCalled();
   });
 });

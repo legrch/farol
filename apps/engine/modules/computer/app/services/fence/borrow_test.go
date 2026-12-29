@@ -73,7 +73,7 @@ func TestTheBorrowedAdmissionIsTheAcquisition(t *testing.T) {
 	}
 }
 
-func TestBorrowedReadersExcludeADrainUntilBothLeave(t *testing.T) {
+func TestBorrowedReadersExcludeARaiseUntilBothLeave(t *testing.T) {
 	s, files, _ := fixture(t)
 	other := New(files, s.now)
 	called := 0
@@ -86,29 +86,26 @@ func TestBorrowedReadersExcludeADrainUntilBothLeave(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := other.Drain(ctx, DrainCommand{}); !errors.Is(err, domain.ErrBusy) {
-		t.Fatal("drained past two readers", err)
+	if err := raise(other, "one", "task"); !errors.Is(err, domain.ErrBusy) {
+		t.Fatal("raised past two readers", err)
 	}
 	if err := first.Release(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := other.Drain(ctx, DrainCommand{}); !errors.Is(err, domain.ErrBusy) {
+	if err := raise(other, "one", "task"); !errors.Is(err, domain.ErrBusy) {
 		t.Fatal("first release gave up both locks", err)
 	}
 	if err := second.Release(); err != nil {
 		t.Fatal(err)
 	}
-	drained, err := s.Drain(ctx, DrainCommand{})
+	err = raise(s, "summary", "task")
 	if err != nil || called != 0 {
 		t.Fatal("a released reader stayed registered", err, called)
 	}
-	if lock, err := Borrow(s).Admit(ctx, end); lock != nil || !errors.Is(err, domain.ErrDraining) {
+	if lock, err := Borrow(s).Admit(ctx, end); lock != nil || !errors.Is(err, domain.ErrActive) {
 		t.Fatal("read beside an exclusive holder", lock, err)
 	}
-	if err := drained.Lock.Release(); err != nil {
-		t.Fatal(err)
-	}
-	if err := raise(s, "summary", "task"); err != nil || called != 0 {
+	if called != 0 {
 		t.Fatal("a refused reader stayed registered", err, called)
 	}
 }
@@ -174,12 +171,11 @@ func TestBorrowedReaderLeavesOnEveryExit(t *testing.T) {
 			if !ran || len(s.readers.under) != 0 {
 				t.Fatal("reader registration", ran, len(s.readers.under))
 			}
-			drained, err := s.Drain(ctx, DrainCommand{})
-			if err != nil {
+			if err := raise(s, "summary", "task"); err != nil {
 				t.Fatal("reader kept its lock", err)
 			}
-			if err := drained.Lock.Release(); err != nil {
-				t.Fatal(err)
+			if _, err := s.Lower(ctx, LowerCommand{OperationID: "summary"}); err != nil {
+				t.Fatal("cannot release the test operation", err)
 			}
 		})
 	}

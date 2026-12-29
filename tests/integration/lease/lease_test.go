@@ -34,12 +34,12 @@ func node(t *testing.T) string {
 	}
 	found, err := exec.LookPath("node")
 	if err != nil {
-		t.Skip("no node on PATH to run apps/desktop/update/lease.ts")
+		t.Skip("no node on PATH to run apps/desktop/host/startup/lease.ts")
 	}
 	version, err := exec.Command(found, "-p", "process.versions.node").Output()
 	major, _, _ := strings.Cut(strings.TrimSpace(string(version)), ".")
 	if number, parsed := strconv.Atoi(major); err != nil || parsed != nil || number < 24 {
-		t.Skipf("apps/desktop/update/lease.ts needs Node 24, found %q: %v", version, err)
+		t.Skipf("apps/desktop/host/startup/lease.ts needs Node 24, found %q: %v", version, err)
 	}
 	return found
 }
@@ -126,7 +126,7 @@ func profile(t *testing.T) (userData, state, file string) {
 // to either then runs these tests again.
 func typescript(t *testing.T, executable, userData string) *peer {
 	t.Helper()
-	for _, source := range []string{"peer.mjs", "../../../apps/desktop/update/lease.ts"} {
+	for _, source := range []string{"peer.mjs", "../../../apps/desktop/host/startup/lease.ts"} {
 		if _, err := os.ReadFile(source); err != nil {
 			t.Fatal(err)
 		}

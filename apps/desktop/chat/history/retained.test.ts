@@ -4,7 +4,7 @@ import type { ChatTaskFinish } from "../../bridge/wire.ts";
 import { createRetainedConversation, type RetainedBridge } from "./retained.ts";
 
 // The desktop's side over a scripted Go: what is shown after each answer and
-// what an update and Quit are told. The record's rules are Go's.
+// what Quit are told. The record's rules are Go's.
 
 const address = "https://chatgpt.com/c/12345678-abcd";
 const failed = "CHATGPT_CONVERSATION_STATE_FAILED";
@@ -335,7 +335,7 @@ describe("a change that was not done", () => {
 });
 
 describe("a task that ended after the seal", () => {
-  it("leaves Quit and an update unconfirmed: its record was not sent", async () => {
+  it("leaves saves on Quit unconfirmed: its record was not sent", async () => {
     const { go, owner } = saved();
     await owner.seal(Date.now() + 1_000, Promise.resolve());
     await expect(retain(owner)).resolves.toBe("unavailable");

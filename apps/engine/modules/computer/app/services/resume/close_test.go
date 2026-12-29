@@ -13,10 +13,8 @@ func launching() LaunchCommand {
 	return LaunchCommand{Environment: "preview", BuildEnvironment: "preview", PreviousRunClean: true, Settled: true}
 }
 
-// The queued run is one that would start the connector if it ran.
 func TestARunQueuedBehindAnotherIsDroppedByClose(t *testing.T) {
 	w := compose(t, ready())
-	command := drained(w)
 	entered, leave := make(chan struct{}), make(chan struct{})
 	w.start = func(ctx context.Context) capability.ResumeAnswer {
 		close(entered)
@@ -29,8 +27,9 @@ func TestARunQueuedBehindAnotherIsDroppedByClose(t *testing.T) {
 	launched := make(chan Outcome)
 	go func() { launched <- w.launch() }()
 	<-entered
-	queued := make(chan Outcome)
-	go func() { queued <- w.calledOff(command) }()
+	w.service.mu.lock()
+	queued := w.service.enqueue(func(uint64) Outcome { t.Error("ran past Close"); return Started })
+	w.service.mu.unlock()
 	until(t, func() bool {
 		w.service.mu.lock()
 		defer w.service.mu.unlock()
@@ -53,7 +52,8 @@ func TestARunQueuedBehindAnotherIsDroppedByClose(t *testing.T) {
 	}
 	close(leave)
 	<-closed
-	if first, second := <-launched, <-queued; first != Unknown || second != Skipped {
+	<-queued.done
+	if first, second := <-launched, queued.outcome; first != Unknown || second != Skipped {
 		t.Fatalf("%s %s", first, second)
 	}
 	w.expect("start")
@@ -78,9 +78,6 @@ func TestWaitingEndsWithItsCallerAndTheRunGoesOn(t *testing.T) {
 	if _, err := w.service.Idle(gone, IdleQuery{}); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
-	if _, err := w.service.CalledOff(gone, CalledOffCommand{}); !errors.Is(err, context.Canceled) {
-		t.Fatal(err)
-	}
 	if _, err := w.service.Close(gone, CloseCommand{}); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
@@ -101,9 +98,6 @@ func TestCloseEndsEveryWaitAndNoRunStartsAfterIt(t *testing.T) {
 	w.expect("cancel-wait")
 	w.set(func() { w.taken["slot"] = false })
 	w.answered()
-	if got := w.calledOff(CalledOffCommand{WasRunning: true, Before: ready(), Stopped: ready()}); got != Skipped {
-		t.Fatal(got)
-	}
 	w.expect("")
 	w.close()
 }

@@ -9,7 +9,6 @@ import {
 import { observeOperation } from "../../apps/desktop/operations/observe";
 import { createTotalOperationsRecorder } from "../../apps/desktop/operations/recorder";
 import { declaredOperationOutcomes } from "./operations-outcome-inventory";
-import { recordableOperationCode } from "../../apps/desktop/ipc/operations/codes";
 import type { ProductConfigurationResult } from "../../apps/desktop/ipc/configuration/contract";
 import {
   ProductTaskCommandResultSchema,
@@ -74,10 +73,6 @@ it.each([
   ["computer_stop_refused", "refused"],
   ["computer_stop_pending", "refused"],
   ["computer_stop_capacity", "refused"],
-  // The way back to an earlier version answered these; saved rows still do.
-  ["UPDATE_PREDECESSOR_STATE_UNQUALIFIED", "refused"],
-  ["UPDATE_SUPERVISED_RESTORE_UNQUALIFIED", "refused"],
-  ["UPDATE_RESTORE_PREPARE_FAILED", "failed"],
   ["WORKSPACE_BOOT_IDENTITY_UNAVAILABLE", "unknown"],
   ["WORKSPACE_IDENTITY_INVALID", "refused"],
   ["WORKSPACE_IDENTITY_UNSUPPORTED", "refused"],
@@ -104,25 +99,6 @@ it.each([
   },
 );
 
-it("classifies GitHub release discovery failures without guessing new codes", () => {
-  for (const code of [
-    "UPDATE_INTERRUPTED",
-    "UPDATE_INVALID_INSTALLED_VERSION",
-    "UPDATE_INVALID_MANIFEST",
-    "UPDATE_INVALID_RELEASE_METADATA",
-    "UPDATE_MISSING_ASSET",
-    "UPDATE_OVERSIZE",
-    "UPDATE_PACKAGE_MISMATCH",
-    "UPDATE_RELEASE_CATALOGUE_INCOMPLETE",
-    "UPDATE_RELEASE_FORMAT_NEWER",
-    "UPDATE_RELEASE_MISMATCH",
-    "UPDATE_WRONG_PROVENANCE",
-  ])
-    expect(mappedOperationOutcome(code), code).toBe("refused");
-  expect(mappedOperationOutcome("UPDATE_NETWORK_FAILURE")).toBe("failed");
-  expect(mappedOperationOutcome("UPDATE_FUTURE_ERROR")).toBeUndefined();
-});
-
 it("names the connection prompt apart from the Deep test", () => {
   expect(
     configurationOperation({
@@ -134,22 +110,12 @@ it("names the connection prompt apart from the Deep test", () => {
   ).toMatchObject({ source: "You", kind: "chatgpt.run-connection-test" });
 });
 
-it.each(["helper_lifetime_deadline_expired", "helper_lifetime_unknown"])(
-  "preserves the original helper lifetime uncertainty code %s",
-  (code) => {
-    expect(recordableOperationCode(code)).toBe(code);
-    expect(mappedOperationOutcome(code)).toBe("unknown");
-  },
-);
-
 it.each([
   "PROCESS_PREPARATION_DEADLINE",
   "PROCESS_PREPARATION_SCOPE_REFUSED",
   "PROCESS_PREPARATION_POLICY_MISMATCH",
   "PROCESS_PREPARATION_AUTHORIZATION_CHANGED",
   "PROCESS_CONTROL_LIFETIME_MISMATCH",
-  "UPDATE_HELPER_LIFETIME_UNAVAILABLE",
-  "helper_lifetime_unavailable",
 ])("holds preparation refusal %s as a refusal", (code) => {
   expect(mappedOperationOutcome(code)).toBe("refused");
 });
@@ -292,10 +258,6 @@ it("clamps a long rejection path to the persisted schema bound", async () => {
   expect(() => OperationsDiagnosticsSchema.parse(diagnostics)).not.toThrow();
 });
 
-it("refuses an update while saved work still needs an owner", () => {
-  expect(mappedOperationOutcome("closed_work_pending")).toBe("refused");
-});
-
 it("keeps a changed desktop closure uncertain", () => {
   for (const code of [
     "QUIT_RECEIPT_CHANGED",
@@ -350,9 +312,6 @@ it("maps every declared TS contract/producer code and Go result kind exactly onc
   );
   expect(declared.get("completed")).toContain(
     "apps/engine/modules/chat/domain/turn/turn.go",
-  );
-  expect(declared.get("UPDATE_HANDOFF_UNKNOWN")).toContain(
-    "apps/engine/modules/release/domain/update/handoff.go",
   );
   expect(declared.get("chat_browser_send_reply_unknown")).toContain(
     "apps/desktop/browser/chat/send.ts",
@@ -410,22 +369,6 @@ it("hands no content of an unlisted code to either recorder method", async () =>
 it("does not turn a nondispatch assessment into a successful operation", () => {
   for (const code of ["SAFE_TO_APPLY", "observing", "preparing"])
     expect(mappedOperationOutcome(code), code).toBe("unknown");
-});
-
-it.each([
-  "UPDATE_DOWNLOAD_EXTRACTION_UNCONFIRMED",
-  "UPDATE_DOWNLOAD_STAGE_CHANGED",
-  "UPDATE_DOWNLOAD_STAGE_DISPLACED",
-  "UPDATE_READY_COMMIT_UNKNOWN",
-  "UPDATE_STAGING_OUTCOME_UNKNOWN",
-])(
-  "classifies the interrupted-download recovery outcome %s as unknown, like the staging one",
-  (code) => {
-    expect(mappedOperationOutcome(code), code).toBe("unknown");
-  },
-);
-it("keeps a recovered interrupted download a refusal-free known failure", () => {
-  expect(mappedOperationOutcome("UPDATE_DOWNLOAD_INTERRUPTED")).toBe("refused");
 });
 
 it.each(["TASK_CANCEL_PAGE_CHANGED"])(

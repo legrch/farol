@@ -19,7 +19,6 @@ import (
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	files "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/fence"
 	markers "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
-	mutations "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -30,12 +29,11 @@ import (
 var ctx = context.Background()
 
 // methodsOf are the desktop methods over the owners, opened as boot does.
-func methodsOf(t *testing.T, lifetime Lifetime, raised Fence, held Held) map[string]envelope.Method {
+func methodsOf(t *testing.T, lifetime Lifetime, raised Fence) map[string]envelope.Method {
 	t.Helper()
 	server := connect.NewServer()
-	New(lifetime, raised, held).Register(server)
-	opened, err := rpc.Bind(server, invocation.Name, computerv1connect.LaunchServiceObserveProcedure,
-		computerv1connect.LaunchServiceDrainProcedure, computerv1connect.LaunchServiceReleaseProcedure)
+	New(lifetime, raised).Register(server)
+	opened, err := rpc.Bind(server, invocation.Name, computerv1connect.LaunchServiceObserveProcedure)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,7 +42,6 @@ func methodsOf(t *testing.T, lifetime Lifetime, raised Fence, held Held) map[str
 
 // product is the owners of one launch root as the core composes them.
 type product struct {
-	root     string
 	lifetime *app.Service
 	fence    *fence.Service
 }
@@ -71,12 +68,12 @@ func compose(t *testing.T) *product {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &product{root, lifetime, raised}
+	return &product{lifetime, raised}
 }
 
 func (p *product) methods(t *testing.T) map[string]envelope.Method {
 	t.Helper()
-	return methodsOf(t, p.lifetime, p.fence, fence.Keep(p.fence, mutations.Retired{Root: p.root}))
+	return methodsOf(t, p.lifetime, p.fence)
 }
 
 // request is one call as the desktop sends it.
@@ -98,12 +95,12 @@ func ask(t *testing.T, methods map[string]envelope.Method, name string) (string,
 	return strings.TrimSpace(out.Status + " " + out.Code), string(out.Data)
 }
 
-// owners stand for all three owners, count what they are asked and fail as told.
+// owners stand for the two owners, count what they are asked and fail as told.
 type owners struct {
-	calls                             int
-	observe, standing, drain, release error
-	recorded                          bool
-	now                               app.ObserveResult
+	calls             int
+	observe, standing error
+	recorded          bool
+	now               app.ObserveResult
 }
 
 func (o *owners) Observe(context.Context, app.ObserveQuery) (*app.ObserveResult, error) {
@@ -119,26 +116,16 @@ func (o *owners) Standing(context.Context, fence.StandingQuery) (*fence.Standing
 	return &fence.StandingResult{Recorded: o.recorded}, nil
 }
 
-func (o *owners) Drain(context.Context, fence.DrainCommand) (*fence.KeptResult, error) {
-	o.calls++
-	return &fence.KeptResult{}, o.drain
-}
-
-func (o *owners) Release(context.Context, fence.ReleaseKeptCommand) (*fence.ReleaseKeptResult, error) {
-	o.calls++
-	return &fence.ReleaseKeptResult{}, o.release
-}
-
 // faked are the desktop methods over o.
 func faked(t *testing.T, o *owners) map[string]envelope.Method {
 	t.Helper()
-	return methodsOf(t, o, o, o)
+	return methodsOf(t, o, o)
 }
 
 func TestTheMethodsAreOrderedAndNamed(t *testing.T) {
 	methods := faked(t, &owners{})
 	if names := slices.Sorted(maps.Keys(methods)); !slices.Equal(names,
-		[]string{"computer.launch.drain", "computer.launch.observe", "computer.launch.release"}) {
+		[]string{"computer.launch.observe"}) {
 		t.Fatal(names)
 	}
 	for name, method := range methods {

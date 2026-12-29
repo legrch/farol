@@ -28,12 +28,12 @@ Once work is settled and the current status permits it, **Command+Q** quits Faro
 
 ## Resetting is a separate maintenance action
 
-There is no general supported “delete the profile and start over” recovery procedure here. Profile data includes credentials, permissions and durable records needed to distinguish completed from unknown work. Do not delete settings, journals, `.farol-stage-*` folders or update predecessors to clear a status.
+There is no general supported “delete the profile and start over” recovery procedure here. Profile data includes credentials, permissions and durable records needed to distinguish completed from unknown work. Do not delete settings, journals, `.farol-stage-*` folders to clear a status.
 
 A fresh developer profile is a [developer test lane](../development/setup.md), not recovery of an installed user's unresolved operation. Legacy Farol and installed `codex-chatgpt-web` state are separate identities and must not be changed as a reset workaround.
 
-## Interrupted updates or partial installation
+## A partial installation
 
-Use **Settings → General → Update recovery…** for an existing recorded update. A partial owner promotion without its receipt must be preserved and reconciled; the absent receipt does not authorize deletion or a second installation. [Install readiness](../reference/install-readiness.md) describes the remaining first-recipient recovery gates.
+Quit Farol, delete the application and [install it again](updates.md). Your data stays in the profile.
 
 [User guides](README.md) · [Troubleshooting](troubleshooting.md)

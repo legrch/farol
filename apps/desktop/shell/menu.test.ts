@@ -21,7 +21,6 @@ function template(
   };
   const actions: ApplicationMenuActions = {
     about: action("about"),
-    updates: action("updates"),
     settings: action("settings"),
     toggleSidebar: action("toggleSidebar"),
     quickSwitcher: action("quickSwitcher"),
@@ -87,7 +86,6 @@ function macApp(name: string) {
     label: name,
     submenu: [
       { id: "app.about", label: `About ${name}`, click: "about" },
-      { id: "app.updates", label: "Check for Updates…", click: "updates" },
       { type: "separator" },
       {
         id: "app.settings",

@@ -7,7 +7,7 @@ import {
   isPromotionLeaseHeldSync,
   releasePromotionLease,
   verifyPromotionLease,
-} from "../../../apps/desktop/update/lease.ts";
+} from "../../../apps/desktop/host/startup/lease.ts";
 
 const [userData, generation] = process.argv.slice(2);
 let held = null;

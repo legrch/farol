@@ -77,7 +77,6 @@ describe("the owner's retry", () => {
     const steps: string[] = [];
     const ports = {
       held: () => ({
-        updateAdmission: false,
         taskInFlight: false,
         signInMode: false,
       }),
@@ -105,7 +104,6 @@ describe("the owner's retry", () => {
   it("does nothing while a task runs", async () => {
     const h = retry({
       held: () => ({
-        updateAdmission: false,
         taskInFlight: true,
         signInMode: false,
       }),

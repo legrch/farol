@@ -14,12 +14,7 @@
     },
     {
       "why": "Text of the implementation: a path segment, a set of characters, a layout or an operation name. No file holds it as a value.",
-      "added": [
-        "computer",
-        "go-core",
-        "mutation-leftovers",
-        "retired-mutations"
-      ]
+      "added": ["computer", "go-core", "mutation-leftovers"]
     },
     {
       "why": "The stored types reachable from the codec were compared with the release's: the process intent keeps its wire form, and its binding moved from app/port.TaskBinding to domain/authority.Binding with the same members. Names of the domain packages the codec imports, which declare more than it writes: refusals, inputs, hashed and in-memory types.",
@@ -1182,15 +1177,21 @@
       ]
     },
     {
-      "why": "Words of the TypeScript writer, which is gone: an error code it compared with, a store mode it passed in a flag and a parameter name. No file holds them.",
-      "gone": ["EEXIST", "create", "existingOnly"]
+      "why": "Words of the TypeScript writer and of the closed update tool's reader, which are gone: an error code, type names compared with, a store mode and flags held in memory and a parameter name. No file holds them.",
+      "gone": [
+        "EEXIST",
+        "create",
+        "existingOnly",
+        "function",
+        "object",
+        "open",
+        "settingsMutations",
+        "stateRoot",
+        "storeMode"
+      ]
     }
   ],
   "file-names": [
-    {
-      "why": "The supervised backup already uses this receipt. The Go writer keeps it in a separate private backup directory beside the saved application and profile. Rollback reads neither this directory nor its receipt as live profile state.",
-      "added": ["preservation.json"]
-    },
     {
       "why": "The release reads running.json and last-quit.json directly. It ignores this private sibling. After rollback, a new v1 receipt cannot authorize offline updating through a stale sibling because the Go reader compares identity and exact receipt bytes.",
       "added": ["last-closed.json"]
@@ -1214,14 +1215,6 @@
     {
       "why": "The mark of access that the owner took away and that is not known as saved. It is stored beside config.json as a version, a flag and copies of the settings document. The release opens config.json by its own name, neither reads nor removes this file, and copies it with its folder in a backup.",
       "added": ["resume-held"]
-    },
-    {
-      "why": "The mark of a disposable machine that the Linux test build of the updater looks for (pkg/trace). A release is refused with that build tag.",
-      "added": ["desk.json"]
-    },
-    {
-      "why": "The publisher of the signed copies of a profile. This build reads it and writes none. The release neither reads nor removes it (docs/reference/modules/release/signed-package.md, the accepted limit).",
-      "added": ["publisher.json"]
     }
   ],
   "computer-fence": [
@@ -1229,7 +1222,6 @@
       "why": "The record is written through the codec's own five members; these are words of the domain it imports.",
       "added": [
         "COMPUTER_EXECUTION_FENCE_RELEASE_FAILED",
-        "COMPUTER_UPDATE_DRAIN_ACTIVE",
         "EXECUTION_FENCE_MUTATION_HELD",
         "EXECUTION_FENCE_RECORD_INVALID",
         "EXECUTION_FENCE_UNAVAILABLE",
@@ -1238,115 +1230,6 @@
         "RaisedAt",
         "Task"
       ]
-    },
-    {
-      "why": "A refusal or an error that is answered to the caller, and not written into the store.",
-      "added": ["COMPUTER_MUTATION_STORE_UNAVAILABLE", "UPDATE_WORK_PENDING"]
-    }
-  ],
-  "release-journal": [
-    {
-      "why": "The decoded member stagedIdentity, decided below, under its name in memory.",
-      "added": ["Staged"]
-    },
-    {
-      "why": "Only an unfinished ready record written by the new source carries stagedIdentity. Automatic rollback restores that same source, which reads it. Existing operations from the previous source retain their old format and settled receipts never carry it. A manual downgrade before settlement blocks the old reader without authorizing removal. Birth names the in-memory birthtimeNs value.",
-      "added": ["Birth", "stagedIdentity"]
-    },
-    {
-      "why": "The stored types reachable from the codec were compared with the release's: no member is new; the helper's failure is an error. Names of the domain packages the codec imports, which declare more than it writes: refusals, inputs, hashed and in-memory types.",
-      "added": ["helper_recovery_failure"]
-    },
-    {
-      "why": "The name of a step that the Linux test build of the updater traces (pkg/trace). No record holds it, and in a release the call does nothing.",
-      "added": ["journal-"]
-    },
-    {
-      "why": "A field of ready.json and last-update.json, which every release writes from the desktop (record.ts). The Go reader takes it now; no Go file is written with it, and the journal is unchanged.",
-      "added": ["Notes", "notes"]
-    },
-    {
-      "why": "The release's journal type had this optional field, and no release ever set it: the helper told the note to its log only (releasehelperlive.go, execution/runtime.go at v0.5.29 to v0.5.34).",
-      "gone": ["Note", "note", "predecessor_drain_unconfirmed"]
-    },
-    {
-      "why": "What a file that holds no record says: the reader compares it to refuse it. Nothing writes it.",
-      "added": ["null"]
-    }
-  ],
-  "update-records": [
-    {
-      "why": "Only an unfinished ready record written by the new source carries stagedIdentity. Automatic rollback restores that same source, which reads it. Existing operations from the previous source retain their old format and settled receipts never carry it. A manual downgrade before settlement blocks the old reader without authorizing removal. The two decimal bounds validate existing file identity values.",
-      "added": ["0", "18446744073709551615", "stagedIdentity"]
-    },
-    {
-      "why": "No record gained a member or a value: ENOSPC and EDQUOT are error numbers a failed write is compared with, custody and lock are the path of the lock the installer holds, which this release only asks for, exclusive is its lock mode, and hold and installedDigest are inputs of the settling function.",
-      "added": [
-        "EDQUOT",
-        "ENOSPC",
-        "custody",
-        "exclusive",
-        "hold",
-        "installedDigest",
-        "lock"
-      ]
-    },
-    {
-      "why": "The name of a parameter: it took the record of a restore, which this version does not start. The record itself is still read, with every member it had.",
-      "gone": ["intent"]
-    },
-    {
-      "why": "The two records of a signed profile, which this build reads and never writes. The release refuses the second form of the baseline and does not know the other file; no unsigned update follows either.",
-      "added": [
-        "bundleId",
-        "farol.adopted-baseline/2",
-        "farol.publisher/1",
-        "publisher",
-        "publisher.json",
-        "teamId"
-      ]
-    },
-    {
-      "why": "Names of parameters of the reader. No file holds them.",
-      "added": ["at", "by", "team"]
-    },
-    {
-      "why": "Names of parameters of the function that cleared the marker of a Quit, which Go does now. The marker is still written and read, with every member it had.",
-      "gone": ["extractionsGone", "marker", "rootIdentity"]
-    },
-    {
-      "why": "The records of an unfinished and of an interrupted download, of a refused helper and of the end of an old restore. The engine alone reads and writes them, in apps/engine/modules/release/infra/repos/delivery, with every member and value of the release, so the desktop holds no second form of them.",
-      "gone": [
-        "archiveSha256",
-        "download",
-        "downloading",
-        "farol.interrupted-download/1",
-        "farol.update-download-intent/1",
-        "farol.update-refusal/1",
-        "helper_exited_without_journal_change",
-        "identity",
-        "outcome",
-        "producer",
-        "producer-ended-stage-removed",
-        "verifying"
-      ]
-    },
-    {
-      "why": "The desktop no longer checks what may lie in the folder of an operation or settles it: the names of the two entries, of parameters and of a kind of value. The engine asks for both files by the same names.",
-      "gone": [
-        "bindingFile",
-        "helper.log.jsonl",
-        "metadata",
-        "name",
-        "observeBytes",
-        "retained",
-        "staged.app",
-        "string"
-      ]
-    },
-    {
-      "why": "A member of a Quit's marker, which the desktop still writes, by a shorthand that this comparison does not count. Only the engine reads the marker now.",
-      "gone": ["operationRoot"]
     }
   ]
 }
