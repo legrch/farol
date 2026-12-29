@@ -22,6 +22,13 @@ const live: LiveRoute = {
   disposing: () => false,
 };
 it("holds an existing draft and navigates nowhere", async () => {
+  const candidate = {
+    isDestroyed: () => false,
+    webContents: {
+      getURL: () => `${homeUrl}?temporary-chat=true`,
+      mainFrame: null,
+    },
+  } as unknown as ChatGptRouteSurface;
   const navigate = vi.fn(async () => {});
   const runScript = vi.fn(async () => ({
     composerReady: true,
@@ -32,17 +39,14 @@ it("holds an existing draft and navigates nowhere", async () => {
     instant: true,
     modelReady: true,
   }));
-  const preparation = createProfilePreparation(live, {
-    navigate,
-    runScript,
-    observationGeneration: () => 7,
-  });
-  const candidate = {
-    webContents: {
-      getURL: () => `${homeUrl}?temporary-chat=true`,
-      mainFrame: null,
+  const preparation = createProfilePreparation(
+    { ...live, surface: () => candidate },
+    {
+      navigate,
+      runScript,
+      observationGeneration: () => 7,
     },
-  } as unknown as ChatGptRouteSurface;
+  );
   const result = await preparation.prepareInstantProfile(
     candidate,
     true,
