@@ -1,5 +1,10 @@
 package connector
 
+import (
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+)
+
 // The saved connector settings as the connector rules read them. The desktop
 // stays the only writer of config.json: it sends these values and applies the
 // returned Delta. Field names are the ones the file stores, and every time is
@@ -182,4 +187,35 @@ type Settings struct {
 	Computer  Computer  `json:"computer"`
 	Connector Connector `json:"connector"`
 	Connect   Readiness `json:"connect"`
+}
+
+// RecordStatus is what became of one change of the connector record.
+type RecordStatus uint8
+
+const (
+	// RecordDone: the document holds the change.
+	RecordDone RecordStatus = iota + 1
+	// RecordRefused: provably nothing was written.
+	RecordRefused
+	// RecordUnknown: the change may be saved. It is never retried.
+	RecordUnknown
+)
+
+// Recorded answers one change, with the document as it then stands, nil where
+// the settings cannot be shown.
+type Recorded struct {
+	Status   RecordStatus
+	Code     string
+	Document *document.Object
+	// SourceChanged says a credential settlement found another durable document.
+	SourceChanged bool
+}
+
+// AuthorityVerified is what a verification found beside its answer.
+type AuthorityVerified struct {
+	Recorded
+	WritableByOthers bool
+	Drift            folder.Drift
+	// Unread: the check did not read its folder in time and judged nothing.
+	Unread bool
 }

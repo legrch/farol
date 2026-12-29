@@ -14,14 +14,18 @@ import (
 	chatct "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/admission"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
-	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
+	checksvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/check"
+	custodysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
 	executionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
+	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
+	stopsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/stop"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
 	admissionpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/admission"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	custodyrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/custody"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	deliverysvc "github.com/legrch/farol/apps/engine/modules/release/app/services/delivery"
@@ -221,8 +225,22 @@ func TestServeAreaGettersKeepOneComponent(t *testing.T) {
 	owned.ingress = keptOnce(t, "ingress", computers.ingress)
 	keptOnce(t, "connector journal", computers.journal)
 	owned.connector = keptOnce(t, "connector", computers.connector)
-	keptOnce(t, "stop owner", func() (*connectorsvc.OriginalStopOwner, error) { return computers.stopOwner(), nil })
-	keptOnce(t, "check owner", func() (*connectorsvc.ConnectionCheckOwner, error) { return computers.checkOwner(), nil })
+	keptOnce(t, "stop owner", func() (*stopsvc.Owner, error) { return computers.stopOwner(), nil })
+	disabled := keptOnce(t, "disabled check owner", func() (*checksvc.Owner, error) { return computers.checkOwner(), nil })
+	facts, slot := newAdmissions(new(releaseArea).images())
+	run := &nativeRuntime{buildID: "build"}
+	run.ingress, run.store, run.connector = owned.ingress, owned.store, owned.connector
+	run.desktopFacts, run.slot = facts, slot
+	run.claims, run.custody = new(custodyrepo.Claims), new(custodysvc.Service)
+	area := newAuthority(run, t.TempDir(), t.TempDir(), new(settingssvc.Service), nil)
+	area.compose()
+	live := keptOnce(t, "live check owner", area.checkOwner)
+	if live == disabled {
+		t.Fatal("live checks retained the disabled role")
+	}
+	if err := live.Close(ctx); err != nil {
+		t.Fatal(err)
+	}
 	keptOnce(t, "stage owner", stores.stage)
 	owned.mutations = keptOnce(t, "mutations", settings.mutations)
 	keptOnce(t, "codex read", func() (*selection.Service, error) { return tasks.codexRead(), nil })

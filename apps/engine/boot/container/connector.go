@@ -11,20 +11,22 @@ import (
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	auditsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
+	checksvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/check"
 	connectionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
-	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 	custodysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	hostservice "github.com/legrch/farol/apps/engine/modules/computer/app/services/host"
 	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	resumesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/resume"
+	sessionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	startsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
+	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 	recoverypeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/continuity"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/peers/image"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
@@ -106,19 +108,35 @@ func newAdmissions(images *imagect.Contract) (*hostservice.Service, *admission.S
 	return hostservice.New(hostservice.Dependencies{Image: image.New(images), Program: connectorMCP().Program}), new(admission.Slot)
 }
 
+// checkOwner keeps the one settlement lifetime shared by Chat, RPC and Close.
+func (a *authorityArea) checkOwner() (*checksvc.Owner, error) {
+	return a.checks.Get(func() (*checksvc.Owner, error) {
+		r := a.runtime
+		return checksvc.New(checksvc.Dependencies{
+			Store: r.store, Native: sessionsvc.Checks{Sessions: r.connector.Service}, Digester: connectorinfra.Digest{},
+			Scope: checksvc.Scope{ProfileID: r.ingress.peer.ProfileId, OwnerID: r.ingress.ownerID, ComputerID: r.ingress.computerID},
+			Slot:  r.slot, Timers: systemclock.System{},
+			Readiness: checksvc.Readiness{
+				Records: settingssvc.Starts{Settings: a.settings}, Process: startsvc.Process{Tunnel: a.tunnel.State, Starts: a.starts},
+				Claims: r.claims, Recovered: a.facts, Attachments: custodysvc.Checks{Custody: r.custody}, BuildID: r.buildID,
+			},
+		})
+	})
+}
+
 // startConnection composes the change of the authority and the life of the
 // connection over the composed area. It starts the timer that checks a running
 // transport; nothing else runs until the desktop asks.
-func (r *nativeRuntime) startConnection(area *authorityArea) {
+func (r *nativeRuntime) startConnection(area *authorityArea) error {
 	area.facts = hostservice.Desktop{Owner: r.desktopFacts, Notify: r.connectionMoved, Recovered: recoverypeer.New(r.contexts)}
 	area.compose()
 	r.reserving.Authority, r.client = area.authority, area.tunnel
 	r.folders, r.folderAdmissions = area.folders, area.folderAdmissions()
-	r.ingress.checkOwner.Holds(r.slot, systemclock.System{})
-	r.ingress.checkOwner.Judges(connectorsvc.CheckReadiness{
-		Records: settingssvc.Starts{Settings: area.settings}, Process: startsvc.Process{Tunnel: area.tunnel.State, Starts: area.starts},
-		Claims: r.claims, Recovered: area.facts, Attachments: custodysvc.Checks{Custody: r.custody}, BuildID: r.buildID,
-	})
+	checks, err := area.checkOwner()
+	if err != nil {
+		return err
+	}
+	r.ingress.checkOwner = checks
 	reservation := authoritysvc.Reservation{Authority: area.authority}
 	owner := area.starts.Service
 	resume := resumesvc.New(resumesvc.Dependencies{
@@ -142,6 +160,7 @@ func (r *nativeRuntime) startConnection(area *authorityArea) {
 	})
 	r.judge = tunnelJudge{r.connection}
 	r.codexRoute = area.codexRoutes(r.connectionCommanded)
+	return nil
 }
 
 // tunnelJudge is the connection's owner as the tunnel's asks it.

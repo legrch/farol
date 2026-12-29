@@ -195,7 +195,7 @@ func TestNoStartAfterTheLaunchCountsAsASuccessors(t *testing.T) {
 	if _, err := s.Launched(context.Background(), LaunchedCommand{}); err != nil {
 		t.Fatal(err)
 	}
-	outcome := run(t, s, StartCommand{Resume: true})
+	outcome := run(t, s, StartCommand{Intent: connector.ResumeAtLaunch})
 	state, err := s.State(context.Background(), StateQuery{})
 	if err != nil || outcome.Status != Done || state.Restarts != (connector.Restarts{}) {
 		t.Fatal(outcome.Status, outcome.Code, state.Restarts, err)
@@ -217,7 +217,7 @@ func TestASuccessorsStartCountsWithTheRestarts(t *testing.T) {
 		if _, err := s.Inherit(context.Background(), InheritCommand{Restarts: restarts, Successor: true}); err != nil {
 			t.Fatal(err)
 		}
-		outcome := run(t, s, StartCommand{Resume: true})
+		outcome := run(t, s, StartCommand{Intent: connector.ResumeAtLaunch})
 		state, err := s.State(context.Background(), StateQuery{})
 		if err != nil {
 			t.Fatal(err)

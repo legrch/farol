@@ -122,9 +122,11 @@ type Dependencies struct {
 	// MCP is the server the tunnel client is configured to run. Each start names
 	// its own launch contract.
 	MCP client.TunnelMCP
+	// Root names the tunnel directory once the desktop has identified the host.
+	Root func() (string, bool)
 	// Held reports that a client, or what it started, holds the client's lock.
 	// It looks once, waits for nothing and signals nothing. Nil cannot tell.
-	Held func() bool
+	Held func(root string) bool
 	// Log takes the rows of the operations log about the connector.
 	Log capability.ConnectorLog
 	// Shipped answers the tunnel client this app carries, to which a saved choice

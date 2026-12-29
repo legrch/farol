@@ -575,9 +575,24 @@ ports with `Client`: it reaches the owner that the desktop calls reach, and its
 stopped waiting. `app/services/lifecycle` answers
 the lifecycle port with `Launch`. The launch root's
 one [receipt store](#launch-root-owners) is the receipt port. The
-original Stop owner of `app/services/connector` is the record of stops, and
+original Stop owner of `app/services/stop` is the record of stops, and
 `Slot` of `infra/admission` is the [task
 slot](#the-task-slot-in-checks-and-verifications).
+
+The start owner takes a `connector.StartIntent`. The two ports translate their
+requests before the first admission. Only a key change already holds the
+reservation and slot. When the start owner checks for an earlier client, an
+unknown host counts as held without probing a directory.
+
+| Caller        | Start              | Repair              |
+| ------------- | ------------------ | ------------------- |
+| Owner         | `StartByOwner`     | `RepairByOwner`     |
+| Key change    | `StartWithKey`     | `RepairWithKey`     |
+| Folder change | `StartAfterChange` | `RepairAfterChange` |
+| Launch        | `ResumeAtLaunch`   | `RepairAtLaunch`    |
+
+`RecoverAfterLoss` is internal. Only supervision can use it after confirming
+the stop of the lost session. The folder command currently asks only to start.
 
 - `Start` runs the desktop's sequence in its order: the refusals, the stop of a
   repair, the withdrawal of the live proof, the shipped client, the executable,
@@ -982,6 +997,15 @@ One `Slot` is composed in `serve` for all of them: the start owner, the
 connection check, custody and the folder owner.
 
 ### How a connection check ends
+
+`app/services/check` owns the Ping from claim through shutdown. Boot gives it
+the shared slot, timers and readiness sources together, before binding the RPC
+and Chat routes. A launch without settings uses `check.Disabled()` and refuses
+checks. The socket publication stays in `app/services/connector`.
+
+`domain/connector/check` defines the scope, prompt and status acknowledgement.
+`domain/connector/journal.go` keeps the attempt transitions.
+`domain/connector/wire` defines the publication and verification values.
 
 The engine ends an armed check by itself, whether anybody asks or not. The arming
 starts one settlement for the attempt, which every 500 ms asks the native owner

@@ -13,17 +13,17 @@ import (
 // that halt. The start does not wait for it, since that halt waits for the start.
 
 // row opens the row of a start or a repair and answers what writes its end, or
-// leaves it to a halt where left says so. A start with Held is part of its
+// leaves it to a halt where left says so. A start under a key change is part of its
 // caller's change, which has a row of its own.
-func (s *Service) row(ctx context.Context, command StartCommand) func(outcome Outcome, left bool) Outcome {
-	if command.Held {
+func (s *Service) row(ctx context.Context, intent connector.StartIntent) func(outcome Outcome, left bool) Outcome {
+	if intent.Reserved() {
 		return func(outcome Outcome, _ bool) Outcome { return outcome }
 	}
 	operation := capability.ConnectorOperation{Kind: capability.LogStart, Source: capability.LogOwner}
-	if command.Repair {
+	if intent.Repairs() {
 		operation.Kind = capability.LogRepair
 	}
-	if command.Resume || command.Change {
+	if intent.ByFarol() {
 		operation.Source = capability.LogFarol
 	}
 	kept := context.WithoutCancel(ctx)

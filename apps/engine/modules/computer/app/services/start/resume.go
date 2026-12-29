@@ -25,13 +25,26 @@ func (r Resumes) State() capability.ResumeState {
 // Start runs one start under its own admissions. Ending ctx withdraws it: the
 // owner still records what it sent before it answers.
 func (r Resumes) Start(ctx context.Context, repair, resume bool) capability.ResumeAnswer {
-	result, err := r.Owner.Start(ctx, StartCommand{Repair: repair, Resume: resume})
+	result, err := r.Owner.Start(ctx, StartCommand{Intent: resumeIntent(repair, resume)})
 	if err != nil {
 		// The owner answers every outcome as a result: no answer says nothing
 		// about what was sent.
 		return capability.ResumeAnswer{Status: connector.RecordUnknown, Code: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN"}
 	}
 	return capability.ResumeAnswer{Status: result.Status, Code: result.Code}
+}
+
+func resumeIntent(repair, resume bool) connector.StartIntent {
+	switch {
+	case resume && repair:
+		return connector.RepairAtLaunch
+	case resume:
+		return connector.ResumeAtLaunch
+	case repair:
+		return connector.RepairByOwner
+	default:
+		return connector.StartByOwner
+	}
 }
 
 // Stop is the owner's drain under the holds the resume has.

@@ -15,6 +15,7 @@ import (
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	auditsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
+	checksvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/check"
 	custodysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	hostsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/host"
@@ -51,6 +52,7 @@ import (
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
 	routepeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/route"
 	settingsnative "github.com/legrch/farol/apps/engine/modules/task/infra/settings"
+	"github.com/legrch/farol/pkg/assembly"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/lifetime"
@@ -75,6 +77,7 @@ type authorityArea struct {
 	facts     hostsvc.Desktop
 	starts    *lateStarts
 	authority *authoritysvc.Service
+	checks    assembly.Lazy[*checksvc.Owner]
 	// resume is told what a change ended, once it is composed.
 	resume resumesvc.Connection
 }
@@ -118,10 +121,11 @@ func (a *authorityArea) compose() {
 		Keys: custodysvc.Keys{Custody: r.custody}, Receipts: r.launch.receipts, Desktop: a.facts,
 		MCP: connectorMCP(),
 		Log: auditsvc.NewConnectors(r.log, &sync.Mutex{}, profile.NewID, time.Now),
-		Held: func() bool {
+		Root: func() (string, bool) {
 			host, known := a.host()
-			return !known || tunnelinfra.Held(host.Root)
+			return host.Root, known
 		},
+		Held:    tunnelinfra.Held,
 		Shipped: a.facts.Shipped, BuildID: r.buildID, Now: time.Now, NewID: profile.NewID, Wait: systemclock.System{}.Wait,
 	})
 }

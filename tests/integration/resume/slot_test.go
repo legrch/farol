@@ -9,7 +9,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
+	checksvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/check"
 	custodyapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
 	folderapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	resumeapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/resume"
@@ -17,6 +17,7 @@ import (
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
+	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 	systemclock "github.com/legrch/farol/pkg/clock"
 )
 
@@ -41,11 +42,13 @@ func TestTheSlotHoldClaimsTheConnectorsOperation(t *testing.T) {
 
 // The connection check's store and native edge, as far as its claim goes.
 type attempts struct {
-	connectorsvc.ConnectionCheckStore
+	checksvc.Store
+	claimed  bool
 	claiming func()
 }
 
-func (a attempts) ClaimConnectionCheck(_ context.Context, request connector.Request) (connector.Entry, bool, error) {
+func (a *attempts) ClaimConnectionCheck(_ context.Context, request connector.Request) (connector.Entry, bool, error) {
+	a.claimed = true
 	if a.claiming != nil {
 		a.claiming()
 	}
@@ -55,15 +58,55 @@ func (a attempts) AdvanceConnectionCheck(_ context.Context, _ string, phase conn
 	return connector.Entry{Phase: phase}, false, nil
 }
 
-type unasked struct {
-	capability.ConnectionCheckNative
+func (a *attempts) CheckStatus(context.Context, string) (connector.Entry, bool, error) {
+	if a.claimed {
+		panic("synthetic preparation failure")
+	}
+	return connector.Entry{}, false, nil
 }
-type undigested struct{ client.ConnectionCheckDigester }
 
-func connectionCheck(slot capability.CheckSlot, store attempts) *connectorsvc.ConnectionCheckOwner {
-	owner := connectorsvc.NewConnectionCheckOwner(store, unasked{}, undigested{},
-		connectorsvc.ConnectionCheckScope{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"})
-	owner.Holds(slot, systemclock.System{})
+// The slot tests reach the native binding on claim, before any dispatch.
+type runningCheck struct {
+	capability.ConnectionCheckNative
+	shown *document.Object
+}
+
+func (r runningCheck) Current(context.Context) *document.Object { return r.shown }
+func (runningCheck) Serving(context.Context) bool               { return true }
+func (runningCheck) Unconfirmed(context.Context) bool           { return false }
+func (runningCheck) Claimed(string) (bool, error)               { return false, nil }
+func (runningCheck) Fence() *connector.FenceRecovery {
+	return &connector.FenceRecovery{Status: "reconciled"}
+}
+func (runningCheck) Attach(context.Context, connector.AppScope, func() bool) connector.AttachmentRecord {
+	panic("unexpected attachment before dispatch")
+}
+func (runningCheck) CurrentConnectionCheck(context.Context) (client.ConnectionCheckBinding, error) {
+	return client.ConnectionCheckBinding{BuildID: "build", RuntimeID: "live", ConnectorGeneration: "1", ComputerGeneration: "1", ChallengeDigest: strings.Repeat("a", 64)}, nil
+}
+
+func connectionCheck(t *testing.T, slot capability.CheckSlot, store attempts) *checksvc.Owner {
+	t.Helper()
+	ready := runningCheck{shown: object(t, []byte(`{"revision":7,
+ "computer":{"generation":1,"workspaces":[{"workspaceId":"work"}]},
+ "connectors":{"secureMcp":{"generation":1,"profile":"farol","tunnelId":"tunnel","tunnelClient":{"protocol":"p"},"credential":"stored",
+ "chatgptApp":{"name":"app","tunnelId":"tunnel","connectorGeneration":1},
+ "runtime":{"state":"ready","runtimeGeneration":"live","computerGeneration":1,"buildId":"build","connectorGeneration":1,"observedAt":"t"},
+ "challenge":{"value":"v","challengeSha256":"`+strings.Repeat("a", 64)+`","runtimeGeneration":"live","computerGeneration":1,"buildId":"build","preparedAt":"t"},
+ "attachment":null,"lastVerifiedAttachment":null}},
+ "setup":{"computer":{"verified":{"configRevision":1,"workspaceId":"work"}},
+ "connect":{"visited":true,"skipped":false,"configured":true,"reachable":"reachable","verified":null,"needsAction":null,"unavailable":null,"outcomeUnknown":false}}}`))}
+	owner, err := checksvc.New(checksvc.Dependencies{Store: &store, Native: ready, Digester: connectorinfra.Digest{},
+		Scope: checksvc.Scope{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"},
+		Slot:  slot, Timers: systemclock.System{}, Readiness: checksvc.Readiness{Records: ready, Process: ready, Claims: ready, Recovered: ready, Attachments: ready, BuildID: "build"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := owner.Close(context.Background()); err != nil {
+			t.Error(err)
+		}
+	})
 	return owner
 }
 
@@ -98,7 +141,7 @@ func checks(t *testing.T, slot *admission.Slot) []checked {
 	}
 	return []checked{
 		{"the connection check", "COMPUTER_CONNECTION_CHECK_BUSY", func(during func()) string {
-			owner := connectionCheck(slot, attempts{})
+			owner := connectionCheck(t, slot, attempts{})
 			if _, _, err := owner.Claim(ctx, "check", "print"); err != nil {
 				return err.Error()
 			}
@@ -233,31 +276,31 @@ func TestACheckThatPanicsOrLosesItsCallerFreesTheSlot(t *testing.T) {
 		panics(one.name, func() { one.run(func() { panic("synthetic") }) })
 	}
 	// A connection check holds between its steps: a claim which panics takes no
-	// hold, and a step which panics ends the one it has (this store has no
-	// status to answer).
+	// hold, and a step which panics ends the one it has (the store panics
+	// on the preparation read).
 	panics("a claim", func() {
-		_, _, _ = connectionCheck(around.slot, attempts{claiming: func() { panic("synthetic") }}).
+		_, _, _ = connectionCheck(t, around.slot, attempts{claiming: func() { panic("synthetic") }}).
 			Claim(context.Background(), "check", "print")
 	})
-	prepared := connectionCheck(around.slot, attempts{})
+	prepared := connectionCheck(t, around.slot, attempts{})
 	if _, _, err := prepared.Claim(context.Background(), "check", "print"); err != nil || !around.slot.Busy() {
 		t.Fatal(err)
 	}
 	panics("a preparation", func() {
-		_, _, _ = prepared.Prepare(context.Background(), "check", connectorsvc.ConnectionCheckSelection{})
+		_, _, _ = prepared.Prepare(context.Background(), "check", client.ConnectionCheckSelection{})
 	})
 	// The caller of a connection check leaves during its claim and between its
 	// steps.
 	ctx, cancel := context.WithCancel(context.Background())
-	owner := connectionCheck(around.slot, attempts{claiming: cancel})
+	owner := connectionCheck(t, around.slot, attempts{claiming: cancel})
 	if _, _, err := owner.Claim(ctx, "check", "print"); err != nil || around.slot.Busy() {
 		t.Fatal(err, around.slot.Busy())
 	}
-	owner = connectionCheck(around.slot, attempts{})
+	owner = connectionCheck(t, around.slot, attempts{})
 	if _, _, err := owner.Claim(context.Background(), "check", "print"); err != nil || !around.slot.Busy() {
 		t.Fatal(err)
 	}
-	if _, _, err := owner.Prepare(ctx, "check", connectorsvc.ConnectionCheckSelection{}); !errors.Is(err, connector.ErrRefused) || around.slot.Busy() {
+	if _, _, err := owner.Prepare(ctx, "check", client.ConnectionCheckSelection{}); !errors.Is(err, connector.ErrRefused) || around.slot.Busy() {
 		t.Fatal(err, around.slot.Busy())
 	}
 	if answer := c.Start(context.Background(), false, false); answer.Status != connector.RecordDone {

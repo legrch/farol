@@ -8,8 +8,8 @@ import (
 	auditsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	browsesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
+	checksvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/check"
 	connectionapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
-	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 	custodyapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
 	fencesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/fence"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
@@ -163,7 +163,7 @@ func Connection(connection *connectionapp.Service, state func(context.Context) (
 
 // Check is the explicit connection check. A launch without its store has it all
 // the same and refuses every request as store-unavailable.
-func Check(owner *connectorsvc.ConnectionCheckOwner) invocation.Group {
+func Check(owner *checksvc.Owner) invocation.Group {
 	return invocation.Group{
 		Register: func(server *connect.Server) { checkrpc.ForOwner(owner).Register(server) },
 		Procedures: []string{

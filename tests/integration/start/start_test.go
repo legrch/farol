@@ -567,8 +567,17 @@ func (d *desktop) run(op string) (outcome service.Outcome) {
 		must(d.t, err)
 		return result.Outcome
 	}
-	command := service.StartCommand{Repair: op == "repair", Resume: op == "resume", Held: op == "held"}
-	if command.Held {
+	intent := connector.StartByOwner
+	switch op {
+	case "repair":
+		intent = connector.RepairByOwner
+	case "resume":
+		intent = connector.ResumeAtLaunch
+	case "held":
+		intent = connector.StartWithKey
+	}
+	command := service.StartCommand{Intent: intent}
+	if intent.Reserved() {
 		d.slotHeld, d.reservationHeld = true, true
 	}
 	result, err := d.service.Start(ctx, command)

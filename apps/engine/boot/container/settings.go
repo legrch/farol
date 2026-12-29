@@ -295,8 +295,7 @@ func (r *nativeRuntime) startFolders(area *settingsArea, directory string) error
 		Connector: folderConnector{r}, BuildID: r.buildID, Home: area.launch.Home, Now: time.Now,
 		NewID: profile.NewID, WithTimeout: context.WithTimeout, Slot: r.slot, Authority: &r.reserving,
 	})
-	r.startConnection(newAuthority(r, directory, area.launch.Home, area.writer, commands))
-	return nil
+	return r.startConnection(newAuthority(r, directory, area.launch.Home, area.writer, commands))
 }
 
 // stopOwnWork ends what the writer does by itself, before the publication is closed:

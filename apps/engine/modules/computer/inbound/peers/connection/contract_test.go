@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
+	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/check"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
@@ -44,7 +44,7 @@ func TestEveryFailureIsARefusalWithItsCode(t *testing.T) {
 			t.Error(err, got, refused)
 		}
 	}
-	var none *app.ConnectionCheckOwner
+	var none *app.Owner
 	if got, err := New(none).Current(context.Background(), CurrentRequest{}); got != nil || !errors.Is(err, domain.CheckUnreadable) {
 		t.Error(got, err)
 	}

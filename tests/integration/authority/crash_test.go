@@ -21,10 +21,10 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
-	connectors "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
+	stopsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/stop"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -207,7 +207,7 @@ var custody = access.Binding{ProfileID: "profile", OwnerID: "owner-desktop", Com
 // generation is the one the running connector was opened with.
 func process(
 	t *testing.T, root string, create bool, f *fuse, generation string,
-) (*service.Service, *connectors.OriginalStopOwner, *access.Store) {
+) (*service.Service, *stopsvc.Owner, *access.Store) {
 	t.Helper()
 	open := access.Open
 	if create {
@@ -216,7 +216,7 @@ func process(
 	held, err := open(filepath.Join(root, "custody"), custody, clock{})
 	must(t, err)
 	continuity := &bench{t: t, root: root, generation: generation, plan: plan{Running: create}}
-	stops := connectors.NewOriginalStopOwner(recorded{held, f}, boot{}, evidence{continuity}, connectors.StopScope{
+	stops := stopsvc.New(recorded{held, f}, boot{}, evidence{continuity}, stopsvc.Scope{
 		ProfileID: custody.ProfileID, OwnerID: custody.OwnerID, ComputerID: custody.ComputerID,
 		BackendGeneration: "backend", HostLifetimeID: "host"})
 	file, err := store.Open(filepath.Join(root, "state"))

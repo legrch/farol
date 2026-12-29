@@ -1,0 +1,121 @@
+package start
+
+import (
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+
+	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+)
+
+func (a *attempt) startClient(intent connector.StartIntent) Outcome {
+	s, deps := a.s, a.s.deps
+	if !a.permitted() {
+		return a.withdrawn()
+	}
+	held, _, shown := s.held(a.kept)
+	if !shown {
+		return a.end(codeUnavailable)
+	}
+	if err := connector.AdmitLaunch(held); err != nil {
+		return a.end(connector.Refusal(err.Error()))
+	}
+	// The old owner is stopped above. The shipped client replaces a saved one
+	// that differs without replaying anything.
+	saved := held.Connector.TunnelClient
+	var shipped *tunnel.Executable
+	if deps.Shipped != nil {
+		shipped = deps.Shipped()
+	}
+	if shipped != nil && (saved.ExecutablePath != shipped.Path || saved.ExecutableSHA256 != shipped.SHA256) {
+		if answer, bound := a.rebind(*shipped); !bound {
+			return answer
+		}
+		if !a.permitted() {
+			return a.withdrawn()
+		}
+		if held, _, shown = s.held(a.kept); !shown || held.Connector.TunnelClient == nil {
+			return a.end(codeUnavailable)
+		}
+	}
+	if held.Connector.TunnelClient == nil || held.Connector.TunnelID == nil {
+		return a.end(connector.RefusedConfigure)
+	}
+	return a.launch(held, intent)
+}
+
+// rebind probes the shipped client and saves it as the choice.
+func (a *attempt) rebind(shipped tunnel.Executable) (Outcome, bool) {
+	deps := a.s.deps
+	// The probe only asks the client what it is: a withdrawal ends it.
+	probed, err := deps.Tunnel.Probe(a.ctx, tunnel.Selection{Path: shipped.Path, Expected: &shipped})
+	if err != nil {
+		if !a.permitted() {
+			return a.withdrawn(), false
+		}
+		switch refusal := code(err); refusal {
+		case string(connector.RefusedClientStale), "TUNNEL_CLIENT_SELECTION_INVALID",
+			string(connector.RefusedClientUnsafe), "TUNNEL_CLIENT_INCOMPATIBLE":
+			return a.end(connector.Refusal(refusal)), false
+		}
+		return a.end("TUNNEL_CLIENT_PROBE_FAILED"), false
+	}
+	if deps.Tunnel.State().Running {
+		return a.end(codeStopRequired), false
+	}
+	if !a.permitted() {
+		return a.withdrawn(), false
+	}
+	recorded := a.note(deps.Records.Client(a.kept, connector.ClientSelection{
+		ExecutablePath: probed.Executable.Path, ExecutableSHA256: probed.Executable.SHA256,
+		Version: probed.Version, Protocol: "openai-tunnel-client/v1",
+	}, deps.Now()))
+	if recorded.Status != connector.RecordDone {
+		return a.failed(recorded), false
+	}
+	return Outcome{}, true
+}
+
+// launch verifies the selection, names the key and opens the session.
+func (a *attempt) launch(held connector.Settings, intent connector.StartIntent) Outcome {
+	deps := a.s.deps
+	selected := tunnel.Executable{
+		Path: held.Connector.TunnelClient.ExecutablePath, SHA256: held.Connector.TunnelClient.ExecutableSHA256,
+	}
+	// Settings pin the bytes, not only the path.
+	if err := deps.Tunnel.Verify(a.kept, selected); err != nil {
+		refusal := connector.ClassifyStart(connector.StartFault{Stage: connector.StageVerify, Code: code(err)}).Refusal
+		if intent.Resumes() {
+			if !a.permitted() {
+				return a.withdrawn()
+			}
+			recorded := a.note(deps.Records.Stopped(a.kept,
+				connector.Stop{Refusal: refusal, Purpose: connector.StopRequested}, deps.Now()))
+			if recorded.Status != connector.RecordDone {
+				return a.failed(recorded)
+			}
+		}
+		return a.end(refusal)
+	}
+	if !a.permitted() {
+		return a.withdrawn()
+	}
+	reference, stored, err := deps.Keys.Reference(a.kept)
+	if err != nil || !stored {
+		fault := connector.StartFault{Stage: connector.StageCredential}
+		if err == nil {
+			fault.Code = "CONNECTOR_CREDENTIAL_MISSING"
+		}
+		outcome := connector.ClassifyStart(fault)
+		if outcome.Credential == connector.CredentialMissing {
+			if !a.permitted() {
+				return a.withdrawn()
+			}
+			// The start is refused whether or not the absence can be noted.
+			a.note(deps.Records.CredentialMissing(a.kept))
+		}
+		return a.end(outcome.Refusal)
+	}
+	if !a.permitted() {
+		return a.withdrawn()
+	}
+	return a.open(held, selected, reference)
+}

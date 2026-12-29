@@ -13,7 +13,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
-	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
+	checksvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/check"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	check "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
@@ -867,7 +867,7 @@ func TestVerificationRefusesAnotherOrUnsettledSlotBeforeAnyEffect(t *testing.T) 
 // verifiedProbeStore is the durable check Store with a probe that runs as
 // VERIFIED is published, and an optional failure of that publication.
 type verifiedProbeStore struct {
-	connectorsvc.ConnectionCheckStore
+	checksvc.Store
 	onVerified func()
 	err        error
 }
@@ -881,7 +881,7 @@ func (s *verifiedProbeStore) AdvanceConnectionCheck(ctx context.Context, id stri
 			return check.Entry{}, false, s.err
 		}
 	}
-	return s.ConnectionCheckStore.AdvanceConnectionCheck(ctx, id, phase, receipt)
+	return s.Store.AdvanceConnectionCheck(ctx, id, phase, receipt)
 }
 
 // The inspection's failure reaches the wire only through the allowlisted
