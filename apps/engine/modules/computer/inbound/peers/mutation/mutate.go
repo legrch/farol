@@ -8,18 +8,9 @@ import (
 	workspace "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 )
 
-// Only peer values can sit under the attempt marker.
-type peerCause interface {
-	error
-	mutationCause()
-}
-
-func (*Failure) mutationCause()        {}
-func (*UnsettledError) mutationCause() {}
-func (unknownCause) mutationCause()    {}
-
-// UnsettledError marks an attempt whose effect may have happened.
-type UnsettledError struct{ Cause peerCause }
+// UnsettledError marks an attempt whose effect may have happened. Its cause is an
+// error of the peers' contracts.
+type UnsettledError struct{ Cause error }
 
 func (*UnsettledError) Error() string   { return "connector_mutation_unsettled" }
 func (e *UnsettledError) Unwrap() error { return e.Cause }
@@ -29,50 +20,37 @@ type unknownCause string
 
 func (e unknownCause) Error() string { return string(e) }
 
-// ConnectorFailure translates marked causes and strips private error types.
+// ConnectorFailure translates marked causes and strips private error types. An
+// attempt that may have taken effect is told whatever else the error carries.
 func ConnectorFailure(err error) error {
 	if err == nil {
 		return nil
+	}
+	var own *UnsettledError
+	if errors.As(err, &own) && own != nil {
+		return own
 	}
 	var attempt *app.Unsettled
 	if errors.As(err, &attempt) {
 		if attempt == nil {
 			return &UnsettledError{}
 		}
-		cause := ConnectorFailure(attempt.Cause)
-		if cause == nil {
-			return &UnsettledError{}
-		}
-		if mapped, ok := cause.(peerCause); ok {
-			return &UnsettledError{Cause: mapped}
-		}
-		return &UnsettledError{Cause: unknownCause(cause.Error())}
+		return &UnsettledError{Cause: ConnectorFailure(attempt.Cause)}
 	}
 	var marked *app.Boundary
-	if errors.As(err, &marked) {
-		if marked == nil {
-			return boundary(nil)
-		}
+	if errors.As(err, &marked) && marked != nil {
 		return boundary(marked.Err)
-	}
-	var own *UnsettledError
-	if errors.As(err, &own) && own != nil {
-		return own
 	}
 	// A self-test can report failures from both contracts in one error.
 	var refusal *Failure
 	var space *workspace.Failure
-	if errors.As(err, &space) && space != nil {
-		if errors.As(err, &refusal) && refusal != nil {
-			return errors.Join(refusal, space)
-		}
-		return space
-	}
-	if errors.As(err, &refusal) {
-		if refusal == nil {
-			return unknownCause("mutation failure without a code")
-		}
+	switch mutated, worked := errors.As(err, &refusal) && refusal != nil, errors.As(err, &space) && space != nil; {
+	case mutated && worked:
+		return errors.Join(refusal, space)
+	case mutated:
 		return refusal
+	case worked:
+		return space
 	}
 	return unknownCause(err.Error())
 }
