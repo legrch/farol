@@ -44,12 +44,15 @@ func TestTerminalRejectsUnknownSignalForcedAndBeforeKnownACK(t *testing.T) {
 func TestTerminalStaysProvisionalUntilFinalized(t *testing.T) {
 	ctx := context.Background()
 	s, m, p, d := acknowledged(t)
-	step, err := observed(s, ctx, terminal(p, d))
+	event := terminal(p, d)
+	step, err := observed(s, ctx, event)
 	if err != nil || step == nil || m.head.Record.Stage != handoff.Acknowledged || m.finalized != 0 || m.fenced {
 		t.Fatal("the terminal was completed by its observation", err)
 	}
+	// The step keeps its own evidence: the caller's changes no more.
+	*event.ExitCode = 7
 	head, err := step.Finalize(ctx)
-	if err != nil || head.Record.Stage != handoff.Terminated || head.Digest != m.head.Digest || m.finalized != 1 {
+	if err != nil || head.Record.Stage != handoff.Terminated || *head.Record.Terminal.ExitCode != 0 || head.Digest != m.head.Digest || m.finalized != 1 {
 		t.Fatal("the finalized terminal was not published", err)
 	}
 	if _, err := consumeOnce(s, ctx, p, consumption()); err != nil {

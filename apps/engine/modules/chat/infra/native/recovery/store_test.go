@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 	handoffrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/handoff"
@@ -36,73 +35,52 @@ func TestStoresReturnNoOwnerOnFailure(t *testing.T) {
 	}
 }
 
-// A real private root must reach the store through every adapter.
+// The adapters hand the store the roots they were given: it opens over the real
+// ones and refuses a crossed one. What the other journals ask of a chain is
+// covered by tests/integration/recovery.
 func TestAdaptersPassQualifiedRootsToTheStore(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Hour)
 	defer cancel()
-	scope := journal.Scope{ProfileID: "p1", BackendGeneration: "g"}
-	binding := handoff.Binding{ProfileID: "p1", BackendGeneration: "g"}
-	for name, open := range map[string]func(recovery.RecoveryProfile, recovery.RecoveryRoot) error{
-		"closed": func(p recovery.RecoveryProfile, c recovery.RecoveryRoot) error {
-			_, err := (Journals{}).Handoff(ctx, p, c, scope, false)
-			return err
-		},
-		"interrupted": func(p recovery.RecoveryProfile, c recovery.RecoveryRoot) error {
-			_, err := (Journals{}).Handoff(ctx, p, c, scope, true)
-			return err
-		},
-		"acknowledged": func(p recovery.RecoveryProfile, c recovery.RecoveryRoot) error {
-			b := binding
-			b.ParentRoot = journal.Root{Device: p.Device, Inode: p.Inode, OwnerUID: c.OwnerUID}
-			b.ChatRoot = journal.Root{Device: c.Device, Inode: c.Inode, OwnerUID: c.OwnerUID}
-			b.BuildID, b.HostLifetimeID, b.ChildLaunchID = "build", "host", "child"
-			_, err := (Journals{}).Acknowledged(ctx, p, c, b, "handoff")
-			return err
-		},
-		"preserved": func(p recovery.RecoveryProfile, c recovery.RecoveryRoot) error {
-			_, err := (PreservedJournals{}).Handoff(ctx, p, c, scope)
-			return err
-		},
-		"terminated": func(p recovery.RecoveryProfile, c recovery.RecoveryRoot) error {
-			_, err := (TerminatedHandoffs{}).Handoff(ctx, p, c, scope)
-			return err
-		},
-		"store": func(p recovery.RecoveryProfile, c recovery.RecoveryRoot) error {
-			s, err := (Stores{}).Handoffs(ctx, p, c)
-			if err == nil {
-				err = s.Close()
-			}
-			return err
+	parent, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	chat := filepath.Join(parent, "chat")
+	if err := errors.Join(os.Chmod(parent, 0700), os.Mkdir(chat, 0700)); err != nil {
+		t.Fatal(err)
+	}
+	identity := func(path string) (uint64, uint64) {
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := info.Sys().(*syscall.Stat_t)
+		return uint64(s.Dev), s.Ino
+	}
+	p := recovery.RecoveryProfile{ProfileID: "p1", Root: parent}
+	p.Device, p.Inode = identity(parent)
+	c := recovery.RecoveryRoot{Path: chat, ProfileID: "p1", OwnerUID: uint32(os.Geteuid()), Mode: 0700}
+	c.Device, c.Inode = identity(chat)
+	crossed := c
+	crossed.Inode++
+
+	// The store comes first: it makes the claim that the inspection reads.
+	for _, open := range []func(recovery.RecoveryRoot) (interface{ Close() error }, error){
+		func(c recovery.RecoveryRoot) (interface{ Close() error }, error) { return (Stores{}).Handoffs(ctx, p, c) },
+		func(c recovery.RecoveryRoot) (interface{ Close() error }, error) {
+			return (PreservedJournals{}).Handoff(ctx, p, c, journal.Scope{ProfileID: "p1", BackendGeneration: "g"})
 		},
 	} {
-		t.Run(name, func(t *testing.T) {
-			parent, err := filepath.EvalSymlinks(t.TempDir())
-			if err != nil {
-				t.Fatal(err)
-			}
-			chat := filepath.Join(parent, "chat")
-			if err := errors.Join(os.Chmod(parent, 0700), os.Mkdir(chat, 0700)); err != nil {
-				t.Fatal(err)
-			}
-			identity := func(path string) (uint64, uint64) {
-				info, err := os.Stat(path)
-				if err != nil {
-					t.Fatal(err)
-				}
-				s := info.Sys().(*syscall.Stat_t)
-				return uint64(s.Dev), s.Ino
-			}
-			p := recovery.RecoveryProfile{ProfileID: "p1", Root: parent}
-			p.Device, p.Inode = identity(parent)
-			c := recovery.RecoveryRoot{Path: chat, ProfileID: "p1", OwnerUID: uint32(os.Geteuid()), Mode: 0700}
-			c.Device, c.Inode = identity(chat)
-			invalid := func(err error) bool {
-				var f *handoffrepo.Failure
-				return errors.As(err, &f) && f.Code == handoffrepo.Invalid
-			}
-			if err := open(p, c); invalid(err) {
-				t.Fatalf("qualified roots refused as invalid: %v", err)
-			}
-		})
+		owner, err := open(c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := owner.Close(); err != nil {
+			t.Fatal(err)
+		}
+		var refused *handoffrepo.Failure
+		if _, err := open(crossed); !errors.As(err, &refused) || refused.Code != handoffrepo.Refused {
+			t.Fatalf("a crossed root = %v", err)
+		}
 	}
 }
