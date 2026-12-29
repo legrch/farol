@@ -98,28 +98,6 @@ func TestAPipeClosedUnderTheDesktopsOpenReadsEndsTheEngine(t *testing.T) {
 	}
 }
 
-// The check's message is authorized and the core waits to hear of it: no answer
-// can come, and the next engine never authorizes that Send again.
-func TestAPipeClosedDuringAConnectionCheckNeverSendsItAgain(t *testing.T) {
-	t.Parallel()
-	fx := newFixture(t)
-	e := fx.start(t)
-	e.approve(fx.workspace, "read")
-	c := e.connect()
-	address := fx.runs(t)[0]
-	now := e.app("select-app", c.opened.Endpoint.Binding.ConnectorGeneration)
-	if sent := e.armed(attempt, now.selection()); !sent.SendAuthorized {
-		t.Fatalf("dispatch: %+v", sent)
-	}
-	c.start("computer.member.observe", wire.Empty{}, "")
-	e.goes(false, leavingBound)
-	gone(t, address)
-
-	next, joined := again(t, fx)
-	next.checksAnew(joined)
-	next.end(t)
-}
-
 // The owner is asked which file to edit, or to confirm the edit: no request is
 // held open for it, the file is as it was and the question does not survive.
 func TestAPipeClosedWhileTheOwnerIsAskedAboutAFileEndsTheEngine(t *testing.T) {

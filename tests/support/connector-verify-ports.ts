@@ -44,7 +44,6 @@ export function connectorVerifyHost(
     secureMcpConnectorRuntime: read("secureMcpConnectorRuntime"),
     desktopGoCore: read("desktopGoCore"),
     window: read("window"),
-    selectedTaskId: read("selectedTaskId"),
     get desktopAdmission() {
       return owner("desktopAdmission");
     },
@@ -60,7 +59,7 @@ export function connectorVerifyHost(
     embeddedBrowserEnabled: call("embeddedBrowserEnabled"),
     chatGptTaskAdmissionReady: call("chatGptTaskAdmissionReady"),
     showMessageBox: (...args: unknown[]) => dialog().showMessageBox(...args),
-    connectorCheck: call("connectorCheck"),
+    connectorPing: call("connectorPing"),
     currentConnectionStatus: call("currentConnectionStatus"),
     connectorVerificationProof: call("connectorVerificationProof"),
     confirmSeparateAppVerificationAttempt: call(

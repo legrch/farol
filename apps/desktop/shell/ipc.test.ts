@@ -19,7 +19,6 @@ type Registration = Readonly<{
 }>;
 
 const frame = { id: "main-frame" };
-const otherFrame = { id: "other-frame" };
 
 function fake<T>(value: unknown): T {
   return value as T;
@@ -75,13 +74,6 @@ function harness(
     })),
   };
   const calls = {
-    runSelfTestCommand: vi.fn(
-      async (
-        _core: () => unknown,
-        _accepting: () => boolean,
-        _value: unknown,
-      ) => "self-test",
-    ),
     readChatHistoryView: vi.fn(
       async (_core: () => unknown, _value: unknown) => "history",
     ),
@@ -133,7 +125,6 @@ function harness(
     operationsStore: () => fake(overrides.store ?? operations),
     startupConnectionChecking: () => state.startupConnectionChecking,
     connectionAdmissionInProgress: calls.connectionAdmissionInProgress,
-    runSelfTestCommand: calls.runSelfTestCommand,
     desktopGoCore: () => fake(state.desktopGoCore),
     bootstrap: calls.bootstrap,
     engine: {
@@ -195,7 +186,6 @@ describe("IPC table registration", () => {
       h.registered.map((entry) => `${entry.kind}:${entry.channel}`),
     ).toEqual([
       `handle:${channels.operations}`,
-      `handle:${channels.selfTest}`,
       `handle:${channels.bootstrap}`,
       `handle:${channels.engine}`,
       `handle:${channels.configuration}`,
@@ -253,12 +243,6 @@ describe("IPC sender trust", () => {
       args: [],
       answer: { entries: [], corruptLines: 0, writeFailures: 1 },
       untouched: (h) => h.operations.snapshot,
-    },
-    {
-      channel: channels.selfTest,
-      args: [{}],
-      answer: { ok: false, code: "SELF_TEST_UNAVAILABLE" },
-      untouched: (h) => h.calls.runSelfTestCommand,
     },
     {
       channel: channels.bootstrap,
@@ -365,23 +349,6 @@ describe("IPC sender trust", () => {
     expect(h.calls.bootstrap).not.toHaveBeenCalled();
     expect(h.invoke(channels.bootstrap, h.trusted())).toBe("bootstrap");
   });
-
-  it("limits the self-test effect to the trusted main frame", async () => {
-    const h = harness();
-    const mainFrame = { id: "sender-main" };
-    const sender = { mainFrame };
-    h.state.window = {
-      webContents: fake(sender),
-      isDestroyed: () => false,
-    };
-    expect(
-      h.invoke(channels.selfTest, { sender, senderFrame: otherFrame }, {}),
-    ).toEqual({ ok: false, code: "SELF_TEST_UNAVAILABLE" });
-    expect(h.calls.runSelfTestCommand).not.toHaveBeenCalled();
-    await expect(
-      h.invoke(channels.selfTest, { sender, senderFrame: mainFrame }, {}),
-    ).resolves.toBe("self-test");
-  });
 });
 
 describe("product channels route to their ports for the owned window", () => {
@@ -441,27 +408,6 @@ describe("product channels route to their ports for the owned window", () => {
     expect(await h.invoke(channels.operations, h.trusted(), "")).toHaveProperty(
       "revision",
     );
-  });
-
-  it("selfTest reads the core and the admission when the command runs", async () => {
-    const h = harness();
-    const main = { id: "m" };
-    const sender = { mainFrame: main };
-    h.state.window = {
-      webContents: fake(sender),
-      isDestroyed: () => false,
-    };
-    await expect(
-      h.invoke(channels.selfTest, { sender, senderFrame: main }, { v: 1 }),
-    ).resolves.toBe("self-test");
-    const [core, accepting, value] = h.calls.runSelfTestCommand.mock.calls[0]!;
-    expect(value).toEqual({ v: 1 });
-    expect(core()).toBe(h.state.desktopGoCore);
-    h.state.desktopGoCore = null;
-    expect(core()).toBeNull();
-    expect(accepting()).toBe(true);
-    h.state.closed = true;
-    expect(accepting()).toBe(false);
   });
 
   it("bootstrap, configuration and task answer from their ports", async () => {

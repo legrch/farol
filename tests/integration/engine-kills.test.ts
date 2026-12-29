@@ -92,8 +92,6 @@ type Flow = Readonly<{
   client?: readonly string[];
   /** What the owner does again where it was not done. */
   again?: (mac: Machine, desk: Desk) => Promise<Reply>;
-  /** Each time is one more message: he does it again also where it was done. */
-  sends?: true;
   /** The app goes with it. */
   quits?: true;
   /** Whether Farol gives the connection back by itself after it. */
@@ -139,12 +137,6 @@ async function edit(desk: Desk, line = "one"): Promise<Reply> {
     newText: `${line}\n${line}\n`,
   });
 }
-const ping = (_: Machine, desk: Desk) =>
-  desk.ask({
-    kind: "connector.test-connection",
-    operationId: randomUUID(),
-    taskId: "",
-  });
 /** The owner enters the key and connects. */
 const saves = (desk: Desk) => {
   const recovery = desk.recovery();
@@ -245,30 +237,6 @@ const flows: Record<string, Flow> = {
     resumes: () => true,
     act: (_, desk) => search(desk),
     again: (_, desk) => search(desk),
-  },
-  Ping: {
-    through: [
-      "computer.check.claim",
-      "computer.check.prepare",
-      "computer.check.advance",
-    ],
-    connected: true,
-    resumes: () => true,
-    prepare: async (_, desk) => {
-      const { tunnelId, generation } = desk.connector();
-      passed(
-        await desk.ask({
-          kind: "connector.select-chatgpt-app",
-          name: "Farol Computer",
-          tunnelId,
-          connectorGeneration: generation,
-        }),
-      );
-    },
-    act: ping,
-    did: (mac) => mac.sends > 0,
-    again: ping,
-    sends: true,
   },
   Quit: {
     through: ["computer.connector.stop", "core.fresh.close"],
@@ -478,13 +446,13 @@ async function kill(flow: Flow, place: Place): Promise<void> {
       const more = await edit(last, "two");
       expect(refusal(more), "an edit after an unknown one").toBeUndefined();
       expect(note(mac), "the file after it").toBe(`${had}two\n`);
-    } else if (flow.again && (flow.sends || did !== true)) {
+    } else if (flow.again && did !== true) {
       expect(mac.sends, "messages before his next").toBe(sends);
       expect(
         refusal(await flow.again(mac, last)),
         "the same once more",
       ).toBeUndefined();
-      expect(mac.sends, "messages after it").toBe(sends + (flow.sends ? 1 : 0));
+      expect(mac.sends, "messages after it").toBe(sends);
     }
     if (
       flow.through.includes("computer.connector.connect") &&

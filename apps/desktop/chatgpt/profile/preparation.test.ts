@@ -1,4 +1,5 @@
 import { expect, it, vi } from "vitest";
+import { monotonicNow } from "../clock";
 import type { LiveRoute } from "../surface/live";
 import type { ChatGptRouteSurface } from "../surface/surface";
 import { createProfilePreparation } from "./preparation";
@@ -20,7 +21,14 @@ const live: LiveRoute = {
   physicalGeneration: () => 1,
   disposing: () => false,
 };
-it("holds an existing draft without navigating during a connection check", async () => {
+it("holds an existing draft and navigates nowhere", async () => {
+  const candidate = {
+    isDestroyed: () => false,
+    webContents: {
+      getURL: () => `${homeUrl}?temporary-chat=true`,
+      mainFrame: null,
+    },
+  } as unknown as ChatGptRouteSurface;
   const navigate = vi.fn(async () => {});
   const runScript = vi.fn(async () => ({
     composerReady: true,
@@ -31,14 +39,21 @@ it("holds an existing draft without navigating during a connection check", async
     instant: true,
     modelReady: true,
   }));
-  const preparation = createProfilePreparation(live, {
-    navigate,
-    runScript,
-    observationGeneration: () => 7,
-  });
-  const candidate = { webContents: {} } as ChatGptRouteSurface;
-  const result = await preparation.prepareCheckProfile(candidate, 100, 7);
-  expect(result.refusal).toBe("CHATGPT_COMPOSER_DRAFT_PRESENT");
+  const preparation = createProfilePreparation(
+    { ...live, surface: () => candidate },
+    {
+      navigate,
+      runScript,
+      observationGeneration: () => 7,
+    },
+  );
+  const result = await preparation.prepareInstantProfile(
+    candidate,
+    true,
+    monotonicNow() + 1_000,
+    7,
+  );
+  expect(result).toBe("CHATGPT_COMPOSER_DRAFT_PRESENT");
   expect(runScript).toHaveBeenCalledOnce();
   expect(navigate).not.toHaveBeenCalled();
 });

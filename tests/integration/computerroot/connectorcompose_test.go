@@ -147,9 +147,8 @@ func TestConnectorReadsItsRootWhenCalled(t *testing.T) {
 	if c.Edits().Ledger() != records || c.Edits().Composition() != (computerclient.ConnectorComposition{Write: true, Shell: true}) {
 		t.Fatal("own ledger", c.Edits().Ledger(), c.Edits().Composition())
 	}
-	generation, present, err := c.ApprovalGeneration(context.Background())
-	if generation != in.store.approval.Generation || !present || err != nil || c.Edits().Identity().OwnerID != in.held.ownerID {
-		t.Fatal("root facts", generation, present, err, c.Edits().Identity())
+	if c.Edits().Identity().OwnerID != in.held.ownerID {
+		t.Fatal("root facts", c.Edits().Identity())
 	}
 	if c.SettingsCurrent(context.Background(), connectorwire.Publication{}) == nil || c.WithApproval(context.Background(), connectorwire.Publication{}, nil) == nil {
 		t.Fatal("a publication without authority was accepted")

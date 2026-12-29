@@ -19,10 +19,6 @@ type witnessed struct {
 
 var stopJournal = witnessed{stopLedgerName, stopWitnessName, stopWitnessPayload, ".computer-stop-prerequisite-"}
 
-func (f checkJournalFile) witnessed() witnessed {
-	return witnessed{f.name, f.witness, connectionCheckWitnessPayload, f.temporary}
-}
-
 // first is the private name of a journal's first write, which no other write
 // uses: it stands only while the journal never had its name.
 func (w witnessed) first() string { return w.prefix + "first.tmp" }

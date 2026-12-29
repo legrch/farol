@@ -8,8 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -18,9 +16,6 @@ import (
 
 // appName is the ChatGPT app the owner chose.
 const appName = "Farol"
-
-// attempt is the operation the window gives one connection check.
-const attempt = "00000000-0000-4000-8000-0000000000d1"
 
 // record is what the settings document says of a running connector.
 type record struct {
@@ -64,14 +59,6 @@ func (r record) scope() wire.ComputerCustodyScope {
 		ChallengeSha256: held.Challenge.ChallengeSha256, BuildId: buildID, WorkspaceId: &workspace, AppName: &name}
 }
 
-// selection is the connection check over the same connector.
-func (r record) selection() wire.ComputerCheckPrepareRequest {
-	scope, challenge := r.scope(), r.Connectors.SecureMcp.Challenge.Value
-	return wire.ComputerCheckPrepareRequest{OperationId: attempt, Mode: "bootstrap", AppName: appName, Model: "temporary-instant",
-		TunnelId: scope.TunnelId, WorkspaceId: scope.WorkspaceId, Challenge: &challenge, ChallengeDigest: scope.ChallengeSha256,
-		ComputerGeneration: scope.ComputerGeneration, DocumentDigest: digest("document")}
-}
-
 // reads are the client's health and counters as the desktop hands them on.
 func (e *engine) reads(binding wire.ComputerConnectorBinding) (wire.ComputerConnectorHealthRequest, wire.ComputerConnectorPollingRequest) {
 	e.t.Helper()
@@ -92,8 +79,8 @@ func (e *engine) custody(method string, body any, operation string) wire.Compute
 
 // The desktop reads and checks a connector that the engine opened, by the
 // binding the window sees. After the owner's Stop and a new start the last
-// binding, the check prepared over it and the verification asked over it give
-// nothing, and the same calls over the new one do.
+// binding and the verification asked over it give nothing, and the same calls
+// over the new one do.
 func TestTheDesktopReadsAndChecksOnlyTheConnectorThatRuns(t *testing.T) {
 	t.Parallel()
 	fx := newFixture(t)
@@ -119,20 +106,7 @@ func TestTheDesktopReadsAndChecksOnlyTheConnectorThatRuns(t *testing.T) {
 		e.ok("computer.connector.verification", wire.ComputerConnectorVerificationQuery{Binding: old}, "")); seen.Receipt != nil {
 		t.Fatalf("a proof before any check: %+v", seen.Receipt)
 	}
-	// A check that is prepared and not yet sent when the owner stops.
-	e.ok("computer.check.claim", wire.ComputerCheckClaimRequest{OperationId: attempt, Fingerprint: digest("check")}, attempt)
-	e.ok("computer.check.prepare", stale.selection(), "prepare")
-
 	e.close(first, "stop")
-	// The Stop settled that check, and no new one may begin without a connector.
-	if seen := data[wire.ComputerCheckClaimResponse](t, "ComputerCheckClaimResponse",
-		e.ok("computer.check.claim", wire.ComputerCheckClaimRequest{OperationId: attempt, Fingerprint: digest("check")}, attempt)); seen.First || seen.Phase != "refused_before_send" {
-		t.Fatalf("the stopped check: %+v", seen)
-	}
-	const later = "00000000-0000-4000-8000-0000000000d3"
-	if code := e.refused("computer.check.claim", wire.ComputerCheckClaimRequest{OperationId: later, Fingerprint: digest("check")}, later); code != "CONNECTION_CHECK_RUNTIME_NOT_RUNNING" {
-		t.Fatal("a check without a connector:", code)
-	}
 	if got := e.starts("start", "again"); got != "done" {
 		t.Fatal("the start after the Stop:", got)
 	}
@@ -151,7 +125,6 @@ func TestTheDesktopReadsAndChecksOnlyTheConnectorThatRuns(t *testing.T) {
 	health, polling = e.reads(old)
 	e.refused("computer.connector.health", health, "")
 	e.refused("computer.connector.polling", polling, "")
-	t.Log("the check of the last connector:", e.refused("computer.check.advance", wire.ComputerCheckAdvanceRequest{OperationId: attempt, Stage: "dispatch"}, "dispatch-stale"))
 	if got := e.custody("claim", wire.ComputerCustodyClaim{Scope: stale.scope()}, "claim-stale"); got.Status != "refused" {
 		t.Fatalf("a verification of the last connector was claimed: %s %s", got.Status, value(got.Code))
 	}
@@ -180,50 +153,6 @@ func TestTheDesktopReadsAndChecksOnlyTheConnectorThatRuns(t *testing.T) {
 	e.stop(t)
 }
 
-// The explicit connection check over a connector the engine opened: claimed,
-// prepared, sent once and confirmed by the tool call the message asked for.
-func TestAConnectionCheckIsSentOnceAndConfirmed(t *testing.T) {
-	t.Parallel()
-	fx := newFixture(t)
-	e := fx.start(t)
-	e.approve(fx.workspace, "read")
-	c := e.connect()
-	if code := e.refused("computer.check.claim", wire.ComputerCheckClaimRequest{OperationId: attempt, Fingerprint: digest("check")}, attempt); code != "CONNECTOR_APP_TARGET_REQUIRED" {
-		t.Fatal("a check without an app:", code)
-	}
-	now := e.app("select-app", c.opened.Endpoint.Binding.ConnectorGeneration)
-	if first := data[wire.ComputerCheckClaimResponse](t, "ComputerCheckClaimResponse",
-		e.ok("computer.check.claim", wire.ComputerCheckClaimRequest{OperationId: attempt, Fingerprint: digest("check")}, attempt)); !first.First {
-		t.Fatalf("claim: %+v", first)
-	}
-	if prepared := data[wire.ComputerCheckPrepareResponse](t, "ComputerCheckPrepareResponse",
-		e.ok("computer.check.prepare", now.selection(), "prepare")); value(prepared.WorkspaceId) != value(now.scope().WorkspaceId) {
-		t.Fatalf("the folder of the check: %+v", prepared)
-	}
-	advance := func(stage string) wire.ComputerCheckAdvanceResponse {
-		t.Helper()
-		return data[wire.ComputerCheckAdvanceResponse](t, "ComputerCheckAdvanceResponse",
-			e.ok("computer.check.advance", wire.ComputerCheckAdvanceRequest{OperationId: attempt, Stage: stage}, "advance-"+stage))
-	}
-	if sent := advance("dispatch"); !sent.SendAuthorized {
-		t.Fatalf("dispatch: %+v", sent)
-	}
-	advance("sent")
-	c.ok("computer.connector.verify", wire.ComputerConnectorVerify{Challenge: now.Connectors.SecureMcp.Challenge.Value,
-		WorkspaceId: fx.folder, CallId: c.callID()}, "")
-	// Nothing asks for the end: the engine finds the receipt by itself.
-	if done := e.settled(attempt); done.Phase != "verified" || done.ReceiptDigest == nil {
-		t.Fatalf("settled: %+v", done)
-	}
-	e.refused("computer.check.advance", wire.ComputerCheckAdvanceRequest{OperationId: attempt, Stage: "dispatch"}, "dispatch-again")
-	if seen := data[wire.ComputerCheckObserveResponse](t, "ComputerCheckObserveResponse",
-		e.ok("computer.check.observe", wire.ComputerCheckObserveRequest{OperationId: attempt}, "")); seen.Phase != "verified" {
-		t.Fatalf("observed: %+v", seen)
-	}
-	e.close(c, "stop")
-	e.stop(t)
-}
-
 // A running connector answers the challenge it was started with and no other, and
 // only a start writes one: the desktop can put no other into the settings, so the
 // saved one stays the one that is answered.
@@ -243,13 +172,47 @@ func TestOnlyTheChallengeOfTheStartIsAnswered(t *testing.T) {
 	}
 	c.refused("computer.connector.verify", verify(later), "")
 	c.refused("computer.connector.verify", verify(later), "")
-	// Its own is answered, and a check may begin over the proof.
+	// Its own is answered.
 	c.ok("computer.connector.verify", verify(own.Connectors.SecureMcp.Challenge.Value), "")
-	if first := data[wire.ComputerCheckClaimResponse](t, "ComputerCheckClaimResponse",
-		e.ok("computer.check.claim", wire.ComputerCheckClaimRequest{OperationId: attempt, Fingerprint: digest("check")}, attempt)); !first.First {
-		t.Fatalf("claim: %+v", first)
+	e.close(c, "stop")
+	e.stop(t)
+}
+
+// A call that failed leaves the verification unconfirmed, and the settings keep
+// the challenge. The next start writes another, which is answered.
+func TestAFailedCallLeavesTheVerificationUnconfirmedUntilTheNextStart(t *testing.T) {
+	t.Parallel()
+	fx := newFixture(t)
+	e := fx.start(t)
+	e.approve(fx.workspace, "read")
+	c := e.connect()
+	now := e.app("select-app", c.opened.Endpoint.Binding.ConnectorGeneration)
+	// The folder is away while ChatGPT calls the tool.
+	away := fx.workspace + ".away"
+	must(t, os.Rename(fx.workspace, away))
+	got := c.call("computer.connector.verify", wire.ComputerConnectorVerify{Challenge: now.Connectors.SecureMcp.Challenge.Value,
+		WorkspaceId: fx.folder, CallId: c.callID()}, "")
+	must(t, os.Rename(away, fx.workspace))
+	if got.Status == "ok" {
+		t.Fatalf("a folder that is away was read: %s", got.Data)
+	}
+	if got = e.call("computer.connector.verification", wire.ComputerConnectorVerificationQuery{Binding: c.opened.Endpoint.Binding}, ""); value(got.Code) != "COMPUTER_CONNECTOR_VERIFICATION_UNCONFIRMED" {
+		t.Fatalf("the failed call: %s %s", got.Status, value(got.Code))
+	}
+	raw, err := os.ReadFile(filepath.Join(fx.state, "config.json"))
+	must(t, err)
+	if held := recorded(t, raw).Connectors.SecureMcp.Challenge; held == nil || held.Value != now.Connectors.SecureMcp.Challenge.Value {
+		t.Fatalf("the settings no longer hold the challenge: %+v", held)
 	}
 	e.close(c, "stop")
+	if got := e.starts("start", "again"); got != "done" {
+		t.Fatal("the start after the Stop:", got)
+	}
+	c = e.joins()
+	next := e.app("select-app-again", c.opened.Endpoint.Binding.ConnectorGeneration)
+	c.ok("computer.connector.verify", wire.ComputerConnectorVerify{Challenge: next.Connectors.SecureMcp.Challenge.Value,
+		WorkspaceId: fx.folder, CallId: c.callID()}, "")
+	e.close(c, "stop-again")
 	e.stop(t)
 }
 
@@ -270,178 +233,8 @@ func (e *engine) unchallenged(operation string, of record, challenge string) rec
 	return recorded(e.t, document)
 }
 
-// fullCheck begins one, naming the app the window shows unless it is empty.
-func fullCheck(id, app string) wire.ChatCheckBegin {
-	begin := wire.ChatCheckBegin{OperationId: id, Test: "deep", Unread: false}
-	if app != "" {
-		begin.AppName = &app
-	}
-	return begin
-}
-
-// A Full check is refused by its first cause before anything of it is stored, so
-// the same click begins once the connector can carry it. It leaves the challenge
-// of the start alone, so the next Ping begins, and it is not sent over a connector
-// that stopped meanwhile.
-func TestAFullCheckBeginsOnlyOverAConnectorThatCanCarryIt(t *testing.T) {
-	t.Parallel()
-	const full, next = "00000000-0000-4000-8000-0000000000f1", "00000000-0000-4000-8000-0000000000f2"
-	fx := newFixture(t)
-	e := fx.start(t)
-	e.ok("chat.operation.recover", wire.ChatOperationRecover{Deep: true}, "recover-checks")
-	e.approve(fx.workspace, "read")
-	held := func(id string) *wire.ChatOperationRecord {
-		return data[wire.ChatOperationFound](t, "ChatOperationFound", e.ok("chat.operation.read", wire.ChatOperationRead{Attempt: &id}, "")).Record
-	}
-	refused := func(operation, id, app, want string) {
-		t.Helper()
-		if code := e.refused("chat.check.begin", fullCheck(id, app), operation); code != want {
-			t.Fatalf("%s: %s, not %s", operation, code, want)
-		}
-		if kept := held(id); kept != nil {
-			t.Fatalf("%s left %+v", operation, kept)
-		}
-	}
-	refused("without-a-tunnel", full, "", "CONNECTION_CHECK_CONNECTOR_NOT_SET_UP")
-	c := e.connect()
-	refused("without-an-app", full, "", "CONNECTOR_APP_TARGET_REQUIRED")
-	before := e.app("select-app", c.opened.Endpoint.Binding.ConnectorGeneration)
-	refused("with-another-app", full, "Another", "CONNECTOR_APP_VERIFICATION_STATE_CHANGED")
-
-	begun := data[wire.ChatCheckBegun](t, "ChatCheckBegun", e.ok("chat.check.begin", fullCheck(full, ""), "begin"))
-	if begun.Prompt == "" || begun.AppName != appName || held(full) == nil {
-		t.Fatalf("the check is not stored: %+v", begun)
-	}
-	if got := data[wire.ChatCheckIntended](t, "ChatCheckIntended", e.ok("chat.check.intent", wire.ChatCheckIntent{OperationId: full}, "intent")); !got.Granted {
-		t.Fatal("the Send of a check over a running connector")
-	}
-	e.ok("chat.check.finish", wire.ChatCheckFinish{OperationId: full, Phase: "submitted", Event: "click", DeltaCount: "0", ObservedCharacters: "0"}, "finish")
-	if after := e.unchallenged("challenge-after", before, attempt); *after.Connectors.SecureMcp.Challenge != *before.Connectors.SecureMcp.Challenge {
-		t.Fatalf("the check moved the challenge: %+v", after.Connectors.SecureMcp.Challenge)
-	}
-	if first := data[wire.ComputerCheckClaimResponse](t, "ComputerCheckClaimResponse",
-		e.ok("computer.check.claim", wire.ComputerCheckClaimRequest{OperationId: attempt, Fingerprint: digest("check")}, attempt)); !first.First {
-		t.Fatalf("the Ping after it: %+v", first)
-	}
-
-	e.ok("chat.check.begin", fullCheck(next, appName), "begin-next")
-	e.close(c, "stop")
-	if code := e.refused("chat.check.intent", wire.ChatCheckIntent{OperationId: next}, "intent-next"); code != "CONNECTION_CHECK_RUNTIME_NOT_RUNNING" {
-		t.Fatal("a Send over a stopped connector:", code)
-	}
-	unsent := "CHATGPT_SUBMIT_UNAVAILABLE"
-	e.ok("chat.check.finish", wire.ChatCheckFinish{OperationId: next, Phase: "not_attempted", Event: unsent, DeltaCount: "0", ObservedCharacters: "0"}, "finish-next")
-	e.stop(t)
-}
-
-// usedChallenges are the ways the one challenge of a start is used without a
-// proof. The settings hold the challenge all the same.
-var usedChallenges = map[string]func(e *engine, c *connector, now record){
-	// The message was sent and ChatGPT never called the tool.
-	"a message nobody answered": func(e *engine, _ *connector, now record) {
-		if sent := e.armed(attempt, now.selection()); !sent.SendAuthorized {
-			e.t.Fatalf("dispatch: %+v", sent)
-		}
-		e.ok("computer.check.advance", wire.ComputerCheckAdvanceRequest{OperationId: attempt, Stage: "sent"}, "advance-sent")
-	},
-	// The folder is away while ChatGPT calls the tool.
-	"a call that failed": func(e *engine, c *connector, now record) {
-		away := e.fx.workspace + ".away"
-		must(e.t, os.Rename(e.fx.workspace, away))
-		got := c.call("computer.connector.verify", wire.ComputerConnectorVerify{Challenge: now.Connectors.SecureMcp.Challenge.Value,
-			WorkspaceId: e.fx.folder, CallId: c.callID()}, "")
-		must(e.t, os.Rename(away, e.fx.workspace))
-		if got.Status == "ok" {
-			e.t.Fatalf("a folder that is away was read: %s", got.Data)
-		}
-		if got = e.call("computer.connector.verification", wire.ComputerConnectorVerificationQuery{Binding: c.opened.Endpoint.Binding}, ""); value(got.Code) != "COMPUTER_CONNECTOR_VERIFICATION_UNCONFIRMED" {
-			e.t.Fatalf("the failed call: %s %s", got.Status, value(got.Code))
-		}
-	},
-}
-
-// Whatever used the challenge, no Ping begins and none is recorded, until the
-// owner disconnects and connects again. A Full check begins all the same.
-func TestAUsedChallengeBeginsNoCheckUntilTheConnectorStartsAgain(t *testing.T) {
-	t.Parallel()
-	for name, use := range usedChallenges {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			fx := newFixture(t)
-			e := fx.start(t)
-			e.ok("chat.operation.recover", wire.ChatOperationRecover{Deep: true}, "recover-checks")
-			e.approve(fx.workspace, "read")
-			c := e.connect()
-			now := e.app("select-app", c.opened.Endpoint.Binding.ConnectorGeneration)
-			use(e, c, now)
-			const later = "00000000-0000-4000-8000-0000000000e2"
-			claim := wire.ComputerCheckClaimRequest{OperationId: later, Fingerprint: digest("check")}
-			if code := e.refused("computer.check.claim", claim, later); code != "CONNECTION_CHECK_ALREADY_ATTEMPTED" {
-				t.Fatal("a check with the used challenge:", code)
-			}
-			e.refused("computer.check.observe", wire.ComputerCheckObserveRequest{OperationId: later}, "")
-			raw, err := os.ReadFile(filepath.Join(fx.state, "config.json"))
-			must(t, err)
-			if held := recorded(t, raw).Connectors.SecureMcp.Challenge; held == nil || held.Value != now.Connectors.SecureMcp.Challenge.Value {
-				t.Fatalf("the settings no longer hold the challenge: %+v", held)
-			}
-			// A Full check carries no challenge, so it is what the owner can do next.
-			const full = "00000000-0000-4000-8000-0000000000f3"
-			e.ok("chat.check.begin", fullCheck(full, appName), "begin-full")
-			if got := data[wire.ChatCheckIntended](t, "ChatCheckIntended", e.ok("chat.check.intent", wire.ChatCheckIntent{OperationId: full}, "intent-full")); !got.Granted {
-				t.Fatal("the Send of a Full check over the used challenge")
-			}
-			e.ok("chat.check.finish", wire.ChatCheckFinish{OperationId: full, Phase: "submitted", Event: "click", DeltaCount: "0", ObservedCharacters: "0"}, "finish-full")
-			e.close(c, "stop")
-			if got := e.starts("start", "again"); got != "done" {
-				t.Fatal("the start after the Stop:", got)
-			}
-			c = e.joins()
-			if first := data[wire.ComputerCheckClaimResponse](t, "ComputerCheckClaimResponse", e.ok("computer.check.claim", claim, later)); !first.First {
-				t.Fatalf("claim: %+v", first)
-			}
-			e.close(c, "stop-again")
-			e.stop(t)
-		})
-	}
-}
-
-// The client ended and nothing has looked at it yet: a message would reach nobody.
-// The check is refused, nothing is recorded or held, and so the lost connector is
-// started again and carries the check.
-func TestACheckOverAClientThatEndedStoresNothing(t *testing.T) {
-	t.Parallel()
-	_, e, _ := serving(t)
-	e.ok("chat.operation.recover", wire.ChatOperationRecover{Deep: true}, "recover-checks")
-	binding := e.session("")
-	e.app("select-app", binding.ConnectorGeneration)
-	health, _ := e.reads(binding)
-	pid, err := strconv.Atoi(strings.TrimPrefix(health.ExpectedInstanceId, standInPrefix))
-	must(t, err)
-	must(t, syscall.Kill(pid, syscall.SIGKILL))
-	until(t, "the end of the client", func() bool {
-		exit := e.observe(wire.ComputerTunnelObserve{}).State.Exit
-		return exit != nil && exit.Exited
-	})
-	claim := wire.ComputerCheckClaimRequest{OperationId: attempt, Fingerprint: digest("check")}
-	if code := e.refused("computer.check.claim", claim, attempt); code != "CONNECTION_CHECK_RUNTIME_NOT_RUNNING" {
-		t.Fatal("a check over a client that ended:", code)
-	}
-	if code := e.refused("chat.check.begin", fullCheck(attempt, appName), "begin-ended"); code != "CONNECTION_CHECK_RUNTIME_NOT_RUNNING" {
-		t.Fatal("a Full check over a client that ended:", code)
-	}
-	e.refused("computer.check.observe", wire.ComputerCheckObserveRequest{OperationId: attempt}, "")
-	if code := e.recoveryCode(1); code != "recovered_attachment_check_needed" {
-		t.Fatal("the recovery:", code)
-	}
-	if first := data[wire.ComputerCheckClaimResponse](t, "ComputerCheckClaimResponse", e.ok("computer.check.claim", claim, attempt)); !first.First {
-		t.Fatalf("claim: %+v", first)
-	}
-	e.end(t)
-}
-
-// claimed is a running engine and connector with a full check whose one Send was
-// claimed, as the desktop has it when its message is out.
+// claimed is a running engine and connector with an app verification whose one
+// Send was claimed, as the desktop has it when its message is out.
 func claimed(t *testing.T) (*engine, *connector, record) {
 	t.Helper()
 	fx := newFixture(t)

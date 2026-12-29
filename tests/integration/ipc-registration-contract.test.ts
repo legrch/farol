@@ -102,7 +102,6 @@ function table(): ReadonlyArray<Registered> {
     }),
     startupConnectionChecking: () => false,
     connectionAdmissionInProgress: () => false,
-    runSelfTestCommand: unused,
     desktopGoCore: () => null,
     bootstrap: unused,
     engine: { state: unused, restarts: unused, retry: unused },
@@ -149,20 +148,6 @@ describe("privileged IPC registration contract", () => {
     spy().mockImplementation(trust.real as Predicate);
   });
 
-  it("limits the self-test effect to the trusted main frame", async () => {
-    const selfTest = table().find(
-      (entry) => entry.channel === channels.selfTest,
-    );
-    expect(selfTest?.kind).toBe("handle");
-    const source = await fs.readFile(tableSource, "utf8");
-    expect(source).toContain("event.senderFrame === event.sender.mainFrame");
-    // The sender is the owned window itself, speaking from another frame: the
-    // command never runs (its port throws) and the answer is the refusal.
-    expect(
-      selfTest?.listener(event(owned.webContents, { id: "child" }), {}),
-    ).toEqual({ ok: false, code: "SELF_TEST_UNAVAILABLE" });
-  });
-
   it("S35-TA-9 every ipcMain registration checks the sender through the named predicate", async () => {
     const found = product(table());
 
@@ -170,7 +155,6 @@ describe("privileged IPC registration contract", () => {
     // channel must be added here deliberately, with its check.
     expect(found.map((entry) => entry.channel)).toEqual([
       channels.operations,
-      channels.selfTest,
       channels.bootstrap,
       channels.engine,
       channels.configuration,
@@ -185,7 +169,7 @@ describe("privileged IPC registration contract", () => {
     // The kind each registration has always had: only the layout report is a
     // one-way send; every other channel answers its caller.
     expect(found.map((entry) => entry.kind)).toEqual([
-      ...Array<Kind>(11).fill("handle"),
+      ...Array<Kind>(10).fill("handle"),
       "on",
     ]);
 

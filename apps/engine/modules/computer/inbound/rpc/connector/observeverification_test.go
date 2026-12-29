@@ -42,7 +42,7 @@ func TestVerificationObservationReportsTheSessionCheckID(t *testing.T) {
 	if err != nil || out.Status != "ok" || string(out.Data) != string(want) {
 		t.Fatal("observation", out, err)
 	}
-	if len(got) != 1 || got[0].Slot != nil || got[0].Binding != heldBinding || got[0].CheckID == nil || *got[0].CheckID != check {
+	if len(got) != 1 || got[0].Slot != nil || got[0].Binding != heldBinding {
 		t.Fatal("observation query", got)
 	}
 	refuse = authority.Fail("COMPUTER_CONNECTOR_VERIFICATION_UNCONFIRMED", "computer-policy")

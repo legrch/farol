@@ -40,10 +40,6 @@ export const LANES = Object.freeze([
       "--cleanup-failure-fixture",
     ],
   },
-  {
-    id: "deep-test-ipc-order",
-    args: ["tests/e2e/deep-test-ipc-order.e2e.mjs"],
-  },
   // No Mac job runs the lanes below.
   { id: "shell-rail", args: ["tests/e2e/shell-rail.e2e.mjs"] },
   {

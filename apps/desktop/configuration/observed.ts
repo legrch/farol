@@ -28,15 +28,6 @@ export type GoReadonlyConversation = Readonly<{
 }>;
 
 export type ConfigurationObservedPorts = Readonly<{
-  deepTestAcknowledgements: Map<string, Promise<ProductConfigurationResult>>;
-  deepTestRequests: Map<
-    string,
-    {
-      taskId: string;
-      test: "connection" | "deep";
-      promise: Promise<ProductConfigurationResult>;
-    }
-  >;
   configureNewProductRequest: (
     value: unknown,
   ) => Promise<ProductConfigurationResult>;
@@ -77,8 +68,6 @@ export function createConfigurationObserved(
   ) => Promise<ProductConfigurationResult>;
 }> {
   const {
-    deepTestAcknowledgements,
-    deepTestRequests,
     configureNewProductRequest,
     configurationFailure,
     cancelStartupConnectorResume,
@@ -138,45 +127,6 @@ export function createConfigurationObserved(
     value: unknown,
   ): Promise<ProductConfigurationResult> {
     const parsed = ProductConfigurationCommandSchema.safeParse(value);
-    if (parsed.success && parsed.data.kind === "chatgpt.ack-deep-test") {
-      const id = parsed.data.operationId;
-      const existing = deepTestAcknowledgements.get(id);
-      if (existing) return existing;
-      const attempt = Promise.resolve().then(() =>
-        configureNewProductRequest(parsed.data),
-      );
-      deepTestAcknowledgements.set(id, attempt);
-      void attempt.then(
-        (result) => {
-          if (
-            !result.ok &&
-            result.error !== "CHATGPT_CONVERSATION_UNCONFIRMED" &&
-            deepTestAcknowledgements.get(id) === attempt
-          )
-            deepTestAcknowledgements.delete(id);
-        },
-        () => {},
-      );
-      return attempt;
-    }
-    if (parsed.success && parsed.data.kind === "chatgpt.run-deep-test") {
-      const id = parsed.data.operationId;
-      const existing = deepTestRequests.get(id);
-      if (existing)
-        return existing.taskId === parsed.data.taskId &&
-          existing.test === (parsed.data.test ?? "deep")
-          ? existing.promise
-          : configurationFailure("CHATGPT_CONVERSATION_REFUSED");
-      const attempt = Promise.resolve().then(() =>
-        configureNewProductRequest(parsed.data),
-      );
-      deepTestRequests.set(id, {
-        taskId: parsed.data.taskId,
-        test: parsed.data.test ?? "deep",
-        promise: attempt,
-      });
-      return attempt;
-    }
     if (
       parsed.success &&
       [

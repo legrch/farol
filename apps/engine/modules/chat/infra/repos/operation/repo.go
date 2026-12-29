@@ -5,7 +5,7 @@
 //
 // Save and Persist answer done only after syncing, besides the journal's own
 // directory, the directories that hold the entries this ledger or the lease may
-// have made: the state directory, for the shared journal's, and its parent, the
+// have made: the state directory, for the journal's, and its parent, the
 // profile, for the state directory's. Every call does, whoever made them. The
 // profile and everything above it are taken as durable.
 package operation
@@ -24,28 +24,11 @@ import (
 const (
 	sharedDirectory = "chatgpt-task-journal"
 	sharedFile      = "chatgpt-task-journal.json"
-	attemptPrefix   = "deep-test-"
-	attemptSuffix   = ".json"
 )
 
-var (
-	// ErrDirectory refuses a state directory that would depend on where the
-	// process runs, or that a trailing slash would follow as a link.
-	ErrDirectory = errors.New("operation ledger directory is not a clean absolute path")
-	errJournal   = errors.New("operation journal cannot be named")
-)
-
-// access is what opening a directory may do to it.
-type access uint8
-
-const (
-	// repaired: it is made if absent, and the access of others is taken back.
-	repaired access = iota
-	// strict: it is made if absent, and refused while others can reach it.
-	strict
-	// listed: it must exist and be private; an absent one is fs.ErrNotExist.
-	listed
-)
+// ErrDirectory refuses a state directory that would depend on where the process
+// runs, or that a trailing slash would follow as a link.
+var ErrDirectory = errors.New("operation ledger directory is not a clean absolute path")
 
 // folder is one directory of the ledger, held open for one call. An error of
 // stat or read is fs.ErrNotExist or matches a sentinel of the repo port.
@@ -62,8 +45,6 @@ type folder interface {
 	remove(name string) error
 	// flush makes the content of a private file durable.
 	flush(name string) error
-	// names lists the directory, once.
-	names() ([]string, error)
 	sync() error
 	close() error
 }
@@ -88,7 +69,7 @@ type entry struct {
 // calls, so it has nothing to close; constructing it touches nothing.
 type Repository struct {
 	state string
-	open  func(directory string, how access) (folder, error)
+	open  func(directory string) (folder, error)
 	// settle makes the entries of a directory durable.
 	settle func(directory string) error
 }
@@ -103,37 +84,21 @@ func New(state string) (*Repository, error) {
 	return &Repository{state: state, open: openFolder, settle: syncDirectory}, nil
 }
 
-// place is where a journal is. The shared one has its own directory, which is
-// repaired; an attempt lies in the state directory itself, which is not.
-func (r *Repository) place(journal operation.Journal) (directory, name string, how access, err error) {
-	switch {
-	case !journal.Valid():
-		return "", "", 0, errJournal
-	case journal.Deep():
-		return r.state, attemptPrefix + journal.Attempt + attemptSuffix, strict, nil
-	}
-	return filepath.Join(r.state, sharedDirectory), sharedFile, repaired, nil
-}
+// directory is where the journal is.
+func (r *Repository) directory() string { return filepath.Join(r.state, sharedDirectory) }
 
-// hold opens the directory of a journal.
-func (r *Repository) hold(ctx context.Context, journal operation.Journal) (folder, string, error) {
-	directory, name, how, err := r.place(journal)
-	if err != nil {
-		return nil, "", err
-	}
+// hold opens the directory of the journal.
+func (r *Repository) hold(ctx context.Context) (folder, error) {
 	if err := ctx.Err(); err != nil {
-		return nil, "", err
+		return nil, err
 	}
-	held, err := r.open(directory, how)
-	return held, name, err
+	return r.open(r.directory())
 }
 
-// link makes durable the entries that lead to the directory of a journal.
-func (r *Repository) link(journal operation.Journal) error {
-	if !journal.Deep() {
-		if err := r.settle(r.state); err != nil {
-			return err
-		}
+// link makes durable the entries that lead to the directory of the journal.
+func (r *Repository) link() error {
+	if err := r.settle(r.state); err != nil {
+		return err
 	}
 	return r.settle(filepath.Dir(r.state))
 }
@@ -148,14 +113,14 @@ func syncDirectory(directory string) error {
 
 // Load reads the file, making its directory, and refuses all of it on any fault.
 // It repairs no content.
-func (r *Repository) Load(ctx context.Context, journal operation.Journal) (operation.Record, bool, error) {
+func (r *Repository) Load(ctx context.Context) (operation.Record, bool, error) {
 	var none operation.Record
-	held, name, err := r.hold(ctx, journal)
+	held, err := r.hold(ctx)
 	if err != nil {
 		return none, false, unreadable(err)
 	}
 	defer held.close()
-	data, err := held.read(name)
+	data, err := held.read(sharedFile)
 	if errors.Is(err, fs.ErrNotExist) {
 		return none, false, nil
 	}
@@ -166,21 +131,18 @@ func (r *Repository) Load(ctx context.Context, journal operation.Journal) (opera
 	if err != nil {
 		return none, false, err
 	}
-	if !journal.Holds(record.ID, record.Kind) {
-		return none, false, repo.ErrOperationCorrupt
-	}
 	return record, true, nil
 }
 
 // Persist syncs the file, the directories that lead to it and its own, which its
 // path must still name afterwards. Anything else leaves its durability unknown.
-func (r *Repository) Persist(ctx context.Context, journal operation.Journal) error {
-	held, name, err := r.hold(ctx, journal)
+func (r *Repository) Persist(ctx context.Context) error {
+	held, err := r.hold(ctx)
 	if err != nil {
 		return unknown(err)
 	}
 	defer held.close()
-	if err := errors.Join(held.flush(name), r.link(journal)); err != nil {
+	if err := errors.Join(held.flush(sharedFile), r.link()); err != nil {
 		return unknown(err)
 	}
 	if err := errors.Join(held.sync(), held.named()); err != nil {

@@ -1,10 +1,9 @@
-// What the window says when a task or self-test command is refused.
+// What the window says when a task command is refused.
 // Each is pressed through its own control and answered with every code of its
 // closed vocabulary. The page has to say something new, a code's own sentence
 // where one is written, and nothing that asks to repeat an unknown outcome.
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { SelfTestResponseSchema } from "../../apps/desktop/ipc/computer/selftest";
 import {
   ProductTaskCommandResultSchema,
   ProductTaskReceiptSchema,
@@ -104,21 +103,4 @@ describe("a refused task command", () => {
       }
     expect(holes).toEqual({});
   });
-});
-
-describe("a refused read of earlier local tests", () => {
-  it.each(SelfTestResponseSchema.options[0].shape.code.options)(
-    "is said: %s",
-    async (code) => {
-      const h = await mount({ shell: true, value: readySettings(true) });
-      Object.assign(h.f.api, {
-        selfTest: vi.fn(async () => ({ ok: false, code })),
-      });
-      await act(async () => h.c.navigate({ area: "chatgpt" }));
-      await act(async () => h.c.overlay("deep-test"));
-      expect(await newText(() => h.click("Previous local results"))).toBe(
-        "Previous test results are unavailable. No test was repeated.",
-      );
-    },
-  );
 });

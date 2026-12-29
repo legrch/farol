@@ -9,7 +9,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	check "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	transition "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 )
 
@@ -34,11 +33,6 @@ type Store struct {
 	activeStopID      string // only a fresh confirmed first BeginStop can set it; never restored
 	stopWithdrawn     bool   // one original connector withdrawal attempt; never restored
 	inheritedStopID   string // the entry that was unfinished when this store opened
-	checks            check.Journal
-	checksPresent     bool     // the full history file exists
-	checksDigest      [32]byte // of the full history file
-	checksLegacy      string   // hex digest of the predecessor journal bytes, "" if absent
-	activeCheckID     string   // only a successful first original claim; never restored
 	currentContinuity *activeContinuity
 	currentActivating bool
 	poisoned, closed  bool
@@ -167,9 +161,6 @@ func openWithDisk(root string, b Binding, clock port.Clock, create bool, openDis
 	if err = s.restoreStopLedger(); err != nil {
 		return fail(err)
 	}
-	if err = s.restoreConnectionChecks(); err != nil {
-		return fail(err)
-	}
 	d.sweep()
 	return s, nil
 }
@@ -233,9 +224,8 @@ func (s *Store) Close() error {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	s.closed = true
-	// Neither original effect admission survives lifetime retirement.
+	// No original effect admission survives lifetime retirement.
 	s.activeStopID = ""
-	s.activeCheckID = ""
 	return s.disk.close()
 }
 func (s *Store) next(ctx context.Context, revision uint64) (state, error) {

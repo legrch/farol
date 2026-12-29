@@ -120,10 +120,6 @@ function pageRoute(
     trace.push("profile");
     return null;
   });
-  Reflect.set(route, "prepareConnectionCheckProfile", async () => {
-    trace.push("profile");
-    return { refusal: null, steps: {} };
-  });
   return {
     route,
     trace,
@@ -231,68 +227,18 @@ describe("the order of one turn", () => {
     ]);
   });
 
-  it("keeps every exception of the explicit connection check", async () => {
-    // A page that is running something, and moves before the Send.
-    const h = pageRoute({ activity: () => ({ running: true }) });
+  it("clicks once for a Ping whose Send button came late", async () => {
+    const h = pageRoute({ send: (n) => ({ activated: n > 1 }) });
     const result = await h.route.runReadonlyTask(
-      "ping",
+      "farol test",
       [],
-      {
-        connectionCheck: true,
-        onDispatchIntent: () => {
-          h.trace.push("intent");
-          // Another document at another address: no fence of a ping.
-          h.moveTo("https://chatgpt.com/c/moved-by-the-owner");
-          Reflect.set(
-            Reflect.get(h.route, "document"),
-            "routeDocumentGeneration",
-            7,
-          );
-        },
-        readConnectorReceipt: async () => true,
-      },
-      "temporary-instant",
+      { ping: true },
+      "ordinary",
       APP,
     );
-    expect(result.state).toBe("receipt_confirmed");
-    expect(h.trace).toEqual([
-      ...["readiness", "profile", "readiness"],
-      ...["bind", "prepare", "intent", "verify", "send"],
-    ]);
-  });
-
-  it("still refuses a connection check whose page signed out while it was prepared", async () => {
-    const h = pageRoute({
-      readiness: (n) => ({ composerVisible: n === 1, signInVisible: n > 1 }),
-    });
-    const result = await h.route.runReadonlyTask(
-      "ping",
-      [],
-      { connectionCheck: true, readConnectorReceipt: async () => true },
-      "temporary-instant",
-      APP,
-    );
-    expect(result).toMatchObject({
-      state: "not_authenticated",
-      code: "CHATGPT_SIGN_IN_REQUIRED",
-    });
-    expect(h.trace).toEqual(["readiness", "profile", "readiness"]);
-  });
-
-  it("lets a connection check press Send once, even where nothing was clicked", async () => {
-    const h = pageRoute({ send: () => ({ activated: false }) });
-    const result = await h.route.runReadonlyTask(
-      "ping",
-      [],
-      { connectionCheck: true, readConnectorReceipt: async () => true },
-      "temporary-instant",
-      APP,
-    );
-    expect(result).toMatchObject({
-      state: "failed_before_submit",
-      code: "CHATGPT_SUBMIT_UNAVAILABLE",
-    });
-    expect(h.sends()).toBe(1);
+    expect(result).toMatchObject({ state: "send_requested" });
+    // The first script found no button and clicked nothing.
+    expect(h.sends()).toBe(2);
   });
 });
 
@@ -333,7 +279,6 @@ describe("the stretch before the Send script leaves", () => {
   it.each([
     ["an ordinary turn", "ordinary", {}],
     ["a connector turn", "connector-instant", {}],
-    ["a ping", "temporary-instant", { connectionCheck: true }],
   ] as const)("cancels %s at any microtask", async (_name, profile, extra) => {
     upload.mockImplementation(async (_contents, _files, { cancelled }) => {
       await Promise.resolve();
@@ -617,7 +562,7 @@ describe("the shape of each result", () => {
   it("has no text where the call itself, or the composer, was refused", async () => {
     const call = pageRoute();
     await expect(
-      call.route.runReadonlyTask("hello", [], { manualSubmissionOnly: true }),
+      call.route.runReadonlyTask("hello", [], { ping: true }),
     ).resolves.toStrictEqual({
       state: "failed_before_submit",
       code: "CHATGPT_SUBMIT_UNAVAILABLE",
@@ -662,16 +607,10 @@ describe("the shape of each result", () => {
     });
   });
 
-  it("has no text for a manual submission", async () => {
+  it("has no text for a Ping", async () => {
     const h = pageRoute();
     await expect(
-      h.route.runReadonlyTask(
-        "hello",
-        [],
-        { manualDeepTest: true, manualSubmissionOnly: true },
-        "ordinary",
-        APP,
-      ),
+      h.route.runReadonlyTask("hello", [], { ping: true }, "ordinary", APP),
     ).resolves.toStrictEqual({
       state: "send_requested",
       code: null,

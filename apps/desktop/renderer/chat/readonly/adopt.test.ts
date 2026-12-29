@@ -91,7 +91,7 @@ describe("receipts", () => {
       ],
       [
         "another kind of evidence",
-        { value: { kind: "chatgpt.deep-test-status", attempts: [] } as never },
+        { value: { kind: "computer.workspace-pick" } as never },
       ],
       ["a build that changed", { current: snapshot({ buildId: otherBuild }) }],
       [

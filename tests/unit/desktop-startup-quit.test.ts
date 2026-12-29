@@ -939,19 +939,16 @@ describe("Quit during startup", () => {
 
   // The ledger of one-shot operations hangs on the same two steps of the Quit
   // assembly as the live tasks: the claim and the save closer before the core.
-  it("permits no Send after the claim and closes the core only behind a pending result", async () => {
+  it("permits no Send after the claim and closes the core only behind a pending write", async () => {
     const window = deferred();
     const stored = deferred<never>();
-    const ledger = ledgerBridge({ finish: () => stored.promise });
+    const ledger = ledgerBridge({ acknowledge: () => stored.promise });
     const f = fixture({ window: window.promise, ledger });
     const started = f.start();
     await until(logged("window"));
-    void f.operationLedger.finish("operation", {} as never);
+    void f.operationLedger.acknowledge("operation");
     host.app.quit();
-    expect(await f.operationLedger.permit("operation")).toMatchObject({
-      status: "refused",
-    });
-    expect(ledger.intent).not.toHaveBeenCalled();
+    expect(f.operationLedger.open()).toBe(false);
     window.resolve();
     await started;
     await idle();
@@ -995,7 +992,7 @@ describe("Quit during startup", () => {
         await disposed.promise;
         await new Promise((resolve) => setTimeout(resolve, 300));
         await f.retainedConversation.retain("outcome_unknown", finish);
-        await f.operationLedger.finish("operation", {} as never);
+        await f.operationLedger.acknowledge("operation");
       },
       () => {},
     );
@@ -1007,7 +1004,7 @@ describe("Quit during startup", () => {
     await vi.advanceTimersByTimeAsync(300);
     await until(exited);
     expect(finish).toHaveBeenCalledExactlyOnceWith(true);
-    expect(ledger.finish).toHaveBeenCalledOnce();
+    expect(ledger.acknowledge).toHaveBeenCalledOnce();
     expect(f.coreClose).toHaveBeenCalledOnce();
     expect(await f.receipt()).toMatchObject({ drained: true, unconfirmed: [] });
   });
@@ -1593,8 +1590,8 @@ describe("a core that is lost", () => {
       "told",
       "transport-watch",
     ]);
-    // Both journals, once for each engine.
-    expect(ledger.recover).toHaveBeenCalledTimes(4);
+    // Once for each engine.
+    expect(ledger.recover).toHaveBeenCalledTimes(2);
     expect(f.cells.chatTask.readonlyTask.get()).toBeNull();
     expect(f.cells.work.edit.get()).toBeNull();
     expect(f.cells.chat.directStart.get()).toBeNull();
@@ -1737,8 +1734,8 @@ describe("a core that is lost", () => {
     f.cells.recovery.task.set(kept);
     held.resolve();
     await idle();
-    // Those of startup, and none since.
-    expect(ledger.recover).toHaveBeenCalledTimes(2);
+    // That of startup, and none since.
+    expect(ledger.recover).toHaveBeenCalledTimes(1);
     expect(f.cells.recovery.task.get()).toBe(kept);
     expect(host.state.log.filter((e) => e === "staging-cleanup")).toHaveLength(
       1,

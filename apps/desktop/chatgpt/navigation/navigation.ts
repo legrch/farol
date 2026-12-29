@@ -93,23 +93,40 @@ export async function navigateDocument(
   }
 }
 
-export async function openTemporaryChat(
+type NewChatPorts = Readonly<{
+  taskInFlight: () => boolean;
+  open: () => Promise<ChatGptOpenResult>;
+  navigate: (
+    current: ChatGptRouteSurface,
+    url: string,
+    deadline: number,
+  ) => Promise<void>;
+}>;
+
+export function openTemporaryChat(
   live: LiveRoute,
-  ports: Readonly<{
-    taskInFlight: () => boolean;
-    open: () => Promise<ChatGptOpenResult>;
-    navigate: (
-      current: ChatGptRouteSurface,
-      url: string,
-      deadline: number,
-    ) => Promise<void>;
-  }>,
+  ports: NewChatPorts,
+): Promise<ChatGptOpenResult> {
+  return openChat(live, ports, temporaryChatUrl(live.options.homeUrl));
+}
+
+/** A new ordinary chat: the home address, loaded anew. */
+export function openOrdinaryChat(
+  live: LiveRoute,
+  ports: NewChatPorts,
+): Promise<ChatGptOpenResult> {
+  return openChat(live, ports, live.options.homeUrl);
+}
+
+async function openChat(
+  live: LiveRoute,
+  ports: NewChatPorts,
+  url: string,
 ): Promise<ChatGptOpenResult> {
   if (ports.taskInFlight() || (await ports.open()).status !== "opened")
     return { status: "unreachable" };
   const current = live.surface();
   if (!current || current.isDestroyed()) return { status: "unreachable" };
-  const url = temporaryChatUrl(live.options.homeUrl);
   try {
     await ports.navigate(current, url, monotonicNow() + ROUTE_OPEN_DEADLINE_MS);
     live.options.onNavigationHistoryChanged?.(navigationHistory(live));
@@ -120,7 +137,7 @@ export async function openTemporaryChat(
 }
 
 /** Whether the current composer holds text or an attachment (or cannot be
- * read as empty). Read-only; the connection check asks it before it navigates,
+ * read as empty). Read-only; Ping asks it before it navigates,
  * so that an unsent draft is never left behind. */
 export async function composerHoldsContent(
   live: LiveRoute,

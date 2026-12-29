@@ -134,9 +134,8 @@ func (s *ComputerIngress) selfTest(connector *container.Connector) func(context.
 }
 
 func (s *ComputerIngress) Methods() map[string]envelope.Method {
-	// The listing and the check are typed groups of their own, the check here with
-	// the owner boot has not assigned yet.
-	typed, err := invocation.Open(bind.Check(nil), bind.Browse(container.SettingsReads(s.shared(), s.root)))
+	// The listing is a typed group of its own.
+	typed, err := invocation.Open(bind.Browse(container.SettingsReads(s.shared(), s.root)))
 	if err != nil {
 		panic(err)
 	}

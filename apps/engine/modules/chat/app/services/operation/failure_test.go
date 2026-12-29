@@ -10,7 +10,7 @@ import (
 )
 
 func TestAFailureSaysWhatMayBeStored(t *testing.T) {
-	for _, refused := range []error{ErrUnavailable, ErrUnsafe, ErrCorrupt, ErrExcluded, ErrHistory, ErrRecovery} {
+	for _, refused := range []error{ErrUnavailable, ErrUnsafe, ErrCorrupt, ErrExcluded} {
 		if failure.Of(refused) != failure.Refused {
 			t.Error(refused)
 		}

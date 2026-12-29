@@ -15,7 +15,7 @@ var acknowledging = invocation.Call[wire.ChatOperationKey, *chatv1.OperationReco
 
 // Acknowledge ends an operation whose retained result was delivered.
 func (s *Server) Acknowledge(ctx context.Context, in *chatv1.OperationKey) (*chatv1.OperationRecord, error) {
-	answer, err := s.ledger.Acknowledge(ctx, ledger.AcknowledgeCommand{Journal: journal(in.Attempt), ID: in.GetOperationId()})
+	answer, err := s.ledger.Acknowledge(ctx, ledger.AcknowledgeCommand{ID: in.GetOperationId()})
 	if err != nil {
 		return nil, err
 	}

@@ -52,16 +52,16 @@ The exception is the first write of the transition journal, which no product cod
 asks for yet: it is made at the journal's own name, and one that was cut short
 refuses the store.
 
-The original Stop ledger and the connection-check history have a permanent
-witness of their first presence, and a witness without its journal refuses the
-store. Their first write therefore goes in this order: the bytes, synced, under
+The original Stop ledger has a permanent witness of its first presence, and a
+witness without its journal refuses the store. The connection-check files that
+an earlier build left are left unread and are never deleted; no new store is made
+over them. The first write of the Stop ledger therefore goes in this order: the bytes, synced, under
 `.computer-<journal>-first.tmp`; the witness, published whole; the journal's own
 name. A kill or a full disk before the witness leaves a journal that was never
 there. From the moment the witness may be published the bytes stay: after a kill,
 or a failure that the write reports as unknown and after which the store takes
 nothing more, the next opening names them. It does so only for bytes it reads as
-a whole first journal of this binding, a ledger of one entry, at admission, or a
-check history whose last entry is a claim. A Stop named that way restricts until
+a whole first journal of this binding, a ledger of one entry, at admission. A Stop named that way restricts until
 the next proven fresh start, which may be the one that named it.
 
 0.5.34 neither reads nor removes those bytes, so a witness left without its

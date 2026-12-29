@@ -105,23 +105,3 @@ func TestAnIdentifierIsALowerCaseUUIDOfVersionFour(t *testing.T) {
 		}
 	}
 }
-
-func TestAnAttemptHoldsOnlyItsOwnReadonlyOperation(t *testing.T) {
-	shared, deep := Journal{}, Journal{Attempt: one}
-	if shared.Deep() || !deep.Deep() || !shared.Valid() || !deep.Valid() || (Journal{Attempt: "../escape"}).Valid() {
-		t.Fatal("journals")
-	}
-	for _, c := range []struct {
-		journal Journal
-		id      string
-		kind    Kind
-		want    bool
-	}{
-		{shared, one, Readonly, true}, {shared, other, Attachment, true},
-		{deep, one, Readonly, true}, {deep, other, Readonly, false}, {deep, one, Attachment, false},
-	} {
-		if got := c.journal.Holds(c.id, c.kind); got != c.want {
-			t.Error(c, got)
-		}
-	}
-}

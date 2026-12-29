@@ -81,16 +81,13 @@ it("reports a manual cancellation while the preparation probe is pending", async
     observe: async () => ({ state: "authenticated" }),
     runScript,
   });
-  const onCheckPhase = vi.fn();
   const onDispatchIntent = vi.fn();
   const run = () =>
     h.turns.run({
       prompt: "check",
       attachments: [],
       observer: {
-        manualDeepTest: true,
-        manualSubmissionOnly: true,
-        onCheckPhase,
+        ping: true,
         onDispatchIntent,
       },
       profile: "ordinary",
@@ -106,7 +103,6 @@ it("reports a manual cancellation while the preparation probe is pending", async
     deltaCount: 0,
     observedCharacters: 0,
   });
-  expect(onCheckPhase).toHaveBeenCalledExactlyOnceWith("not_attempted");
   expect(onDispatchIntent).not.toHaveBeenCalled();
   await cancelled;
   await expect(run()).resolves.toMatchObject({

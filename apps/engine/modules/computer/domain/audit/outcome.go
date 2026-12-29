@@ -119,6 +119,10 @@ func confirmedRead(data object) bool {
 func result(v object) verdict {
 	failure, evidence, data := child(v, "error"), child(v, "evidence"), child(v, "data")
 	attempt, setup := child(v, "connectorAttempt"), child(v, "connectorSetup")
+	// The client's polling state says how its polls go, nothing of the action.
+	if textIs(evidence["kind"], "connector.polling") {
+		evidence = object{"code": evidence["code"]}
+	}
 	var errorText json.RawMessage
 	if _, ok := text(v["error"]); ok {
 		errorText = v["error"]

@@ -10,11 +10,6 @@ import { BridgeError, RequestNotSentError } from "../errors.ts";
 import { neverSent } from "../task/registry.ts";
 import {
   validate,
-  type ChatCheckBegin,
-  type ChatCheckFinish,
-  type ChatCheckFinished,
-  type ChatCheckBegun,
-  type ChatCheckIntended,
   type ChatOperationFound,
   type ChatOperationRecord,
   type ChatOperationRecovered,
@@ -31,18 +26,6 @@ export type LedgerAnswer<T> =
   | Readonly<{ status: "unknown"; code: string }>;
 
 export type OperationRecord = ChatGptTaskJournalRecord;
-/** The deep-test attempt whose journal is meant; null is the shared journal. */
-export type OperationAttempt = string | null;
-/** Facts from the check's page. The wire spells the two counts in decimal. */
-export type CheckPage = Readonly<
-  Omit<
-    ChatCheckFinish,
-    "operationId" | "deltaCount" | "observedCharacters" | "intentRefused"
-  > & { intentRefused?: boolean } & Pick<
-      ChatGptTaskJournalResult,
-      "deltaCount" | "observedCharacters"
-    >
->;
 
 const failed = "CHATGPT_TASK_JOURNAL_FAILED";
 // How long a pipe that did not take a call is waited for.
@@ -58,91 +41,10 @@ export class OperationLedgerBridge {
     private readonly client: Pick<Client, "request" | "verifiedContext">,
   ) {}
 
-  /**
-   * Records a check in a journal of its own, and only then has its message and
-   * the app that the page is to pick. `appName` is the one the window shows.
-   */
-  begin(
-    operationId: string,
-    test: ChatCheckBegin["test"],
-    { appName, unread }: Readonly<{ appName: string | null; unread: boolean }>,
-  ): Promise<LedgerAnswer<ChatCheckBegun>> {
-    return this.check(
-      "begin",
-      "ChatCheckBegin",
-      { operationId, test, unread, ...(appName === null ? {} : { appName }) },
-      "ChatCheckBegun",
-      (data) => data as ChatCheckBegun,
-    );
-  }
-
-  /** Only a done, granted answer permits the one Send of a check. */
-  intent(operationId: string): Promise<LedgerAnswer<ChatCheckIntended>> {
-    return this.check(
-      "intent",
-      "ChatCheckIntent",
-      { operationId },
-      "ChatCheckIntended",
-      (data) => data as ChatCheckIntended,
-    );
-  }
-
-  /** Go returns the retained record and, sometimes, a more specific cause. */
-  finish(
-    operationId: string,
-    page: CheckPage,
-  ): Promise<
-    LedgerAnswer<Readonly<{ record: OperationRecord; cause?: string }>>
-  > {
-    return this.check(
-      "finish",
-      "ChatCheckFinish",
-      {
-        operationId,
-        phase: page.phase,
-        event: page.event,
-        notDispatched: page.notDispatched,
-        intentRefused: page.intentRefused ?? false,
-        deltaCount: String(page.deltaCount),
-        observedCharacters: String(page.observedCharacters),
-      },
-      "ChatCheckFinished",
-      (data) => {
-        const { record, cause } = data as ChatCheckFinished;
-        const held = parseRecord(record, operationId, operationId);
-        if (
-          held?.phase !== "result_retained" ||
-          !held.result ||
-          held.result.deltaCount !== page.deltaCount ||
-          held.result.observedCharacters !== page.observedCharacters
-        )
-          return null;
-        const { state } = held.result;
-        const unsent =
-          state === "failed_before_submit" || state === "not_authenticated";
-        const clickMayHaveLeft =
-          page.phase === "submitted" ||
-          (page.phase === "awaiting_acknowledgement" && !page.notDispatched);
-        if (
-          state === "completed" ||
-          (unsent && clickMayHaveLeft) ||
-          (cause !== undefined && !unsent) ||
-          (page.event === "click") !== (state === "send_requested")
-        )
-          return null;
-        return { record: held, ...(cause === undefined ? {} : { cause }) };
-      },
-    );
-  }
-
-  acknowledge(
-    attempt: OperationAttempt,
-    operationId: string,
-  ): Promise<LedgerAnswer<OperationRecord>> {
+  acknowledge(operationId: string): Promise<LedgerAnswer<OperationRecord>> {
     return this.record(
       "acknowledge",
       "ChatOperationKey",
-      attempt,
       { operationId },
       (held) => held.phase === "delivery_acknowledged",
     );
@@ -150,19 +52,18 @@ export class OperationLedgerBridge {
 
   /** What waits for delivery after the recovery a start asks for once. */
   async recover(
-    deep: boolean,
     fresh: boolean,
     partition?: string,
   ): Promise<LedgerAnswer<readonly OperationRecord[]>> {
     const answer = await this.send(
       "recover",
       "ChatOperationRecover",
-      { deep, fresh, ...(!deep && partition ? { partition } : {}) },
+      { fresh, ...(partition ? { partition } : {}) },
       "ChatOperationRecovered",
       (data) => {
         const held: OperationRecord[] = [];
         for (const item of (data as ChatOperationRecovered).records) {
-          const record = parseRecord(item, deep ? item.operationId : null);
+          const record = parseRecord(item);
           if (record === null) return null;
           held.push(record);
         }
@@ -178,18 +79,16 @@ export class OperationLedgerBridge {
       : { status: "done", value: answer.value.held };
   }
 
-  read(
-    attempt: OperationAttempt,
-  ): Promise<LedgerAnswer<OperationRecord | null>> {
+  read(): Promise<LedgerAnswer<OperationRecord | null>> {
     return this.send<{ record: OperationRecord | null }>(
       "read",
       "ChatOperationRead",
-      journal(attempt),
+      {},
       "ChatOperationFound",
       (data) => {
         const { record } = data as ChatOperationFound;
         if (record === undefined) return { record: null };
-        const held = parseRecord(record, attempt);
+        const held = parseRecord(record);
         return held === null ? null : { record: held };
       },
       false,
@@ -205,41 +104,12 @@ export class OperationLedgerBridge {
   private record(
     name: "acknowledge",
     shape: string,
-    attempt: OperationAttempt,
     body: Readonly<{ operationId: string } & Record<string, Json>>,
     ends: (held: OperationRecord) => boolean,
   ): Promise<LedgerAnswer<OperationRecord>> {
-    return this.send(
-      name,
-      shape,
-      { ...journal(attempt), ...body },
-      "ChatOperationRecord",
-      (data) => {
-        const held = parseRecord(
-          data as ChatOperationRecord,
-          attempt,
-          body.operationId,
-        );
-        return held !== null && ends(held) ? held : null;
-      },
-    );
-  }
-
-  private check<T>(
-    name: "begin" | "intent" | "finish",
-    shape: string,
-    body: Json,
-    answerShape: string,
-    parse: (data: unknown) => T | null,
-  ): Promise<LedgerAnswer<T>> {
-    return askOnce(this.client, {
-      method: `chat.check.${name}`,
-      shape,
-      body,
-      answerShape,
-      parse,
-      effect: true,
-      failed,
+    return this.send(name, shape, body, "ChatOperationRecord", (data) => {
+      const held = parseRecord(data as ChatOperationRecord, body.operationId);
+      return held !== null && ends(held) ? held : null;
     });
   }
 
@@ -355,24 +225,19 @@ export async function askOnce<T>(
 /** The record that keeps how this operation ended; null where it is another. */
 export function retainedRecord(
   record: ChatOperationRecord,
-  attempt: OperationAttempt,
   operationId: string,
   state: ChatGptTaskJournalResult["state"],
 ): OperationRecord | null {
-  const held = parseRecord(record, attempt, operationId);
+  const held = parseRecord(record, operationId);
   return held?.phase === "result_retained" && held.result?.state === state
     ? held
     : null;
 }
 
-const journal = (attempt: OperationAttempt) =>
-  attempt === null ? {} : { attempt };
-
 // A wire record in the file's shape; null where no reader would take it, or
 // where it is not the one that was asked for.
 function parseRecord(
   record: ChatOperationRecord,
-  attempt: OperationAttempt,
   operationId?: string,
 ): OperationRecord | null {
   const { result } = record;
@@ -398,11 +263,6 @@ function parseRecord(
   if (!parsed.success) return null;
   const held = parsed.data;
   if (operationId !== undefined && held.operationId !== operationId)
-    return null;
-  if (
-    attempt !== null &&
-    (held.operationId !== attempt || held.kind !== "readonly")
-  )
     return null;
   return held;
 }

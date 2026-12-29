@@ -35,8 +35,7 @@ export function createConfigurationChatgpt(ports: ConfigurationChatgptPorts) {
 
   const readonly = createChatgptReadonly(ports);
 
-  // Main retains parsed-command admission, its settings-availability guard and
-  // the deep-test commands.
+  // Main retains parsed-command admission and its settings-availability guard.
   function configureAdmittedChatgpt(
     command: ChatgptConfigurationCommand,
   ): Promise<ProductConfigurationResult> {

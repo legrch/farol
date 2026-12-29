@@ -38,7 +38,6 @@ export type NativeRefreshResult =
         | "not-adopted";
     }>;
 export interface RendererFacade {
-  selfTest?(command: unknown): Promise<unknown>;
   readonly conversationDraft: ConversationDraftStore;
   getSnapshot(): WindowSnapshot;
   subscribe(listener: () => void): () => void;
@@ -46,7 +45,6 @@ export interface RendererFacade {
     command: ProductConfigurationCommand,
     intention: string,
   ): Promise<Intent>;
-  markDeepTestUnconfirmed(operationId: string): void;
   task(command: ProductTaskCommand, intention: string): Promise<Intent>;
   observeWorkspaceEdit(operationId: string): Promise<Intent>;
   acknowledgeWorkspaceEdit(operationId: string): Promise<Intent>;

@@ -31,10 +31,10 @@ func TestDecodeAsTheSharedTableStates(t *testing.T) {
 	for _, c := range table.Reading {
 		t.Run(c.Name, func(t *testing.T) {
 			r, state := ledger(t)
-			_, _, err := r.Load(background, shared)
+			_, _, err := r.Load(background)
 			must(t, err)
-			must(t, os.WriteFile(path(state, shared), []byte(c.Content+strings.Repeat(" ", c.Padding)), 0o600))
-			record, found, err := r.Load(background, shared)
+			must(t, os.WriteFile(path(state), []byte(c.Content+strings.Repeat(" ", c.Padding)), 0o600))
+			record, found, err := r.Load(background)
 			if c.Canonical == nil {
 				if found || !errors.Is(err, repo.ErrOperationCorrupt) || record != (operation.Record{}) {
 					t.Fatal("accepted", record, err)

@@ -202,8 +202,7 @@ export function connectorStatus(
   function connectionAdmissionInProgress(): boolean {
     const core = host.desktopGoCore();
     return (
-      (host.connectorTaskAdmission() &&
-        host.connectorTaskAdmissionPurpose() !== "manual-diagnostic") ||
+      host.connectorTaskAdmission() ||
       (core?.backendAvailable === true &&
         core.connection.seen?.starting === true)
     );

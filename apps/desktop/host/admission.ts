@@ -14,7 +14,6 @@ type WorkReservation = DesktopReservation &
      */
     refusal(): Promise<Refused | null>;
   }>;
-type ConnectorPurpose = "manual-diagnostic" | null;
 
 export type DesktopPendingWork = Readonly<{
   /** It is lost and none has its place, also where none is started any more. */
@@ -29,7 +28,6 @@ export class DesktopAdmission {
   private readonly work = new Map<DesktopWork, DesktopReservation>();
   // What has ended here and Go has not answered yet.
   private readonly parting = new Set<Promise<void>>();
-  private purpose: ConnectorPurpose = null;
 
   constructor(
     private readonly pending: DesktopPendingWork,
@@ -81,10 +79,6 @@ export class DesktopAdmission {
     return this.requests;
   }
 
-  get connectorTaskAdmissionPurpose(): ConnectorPurpose {
-    return this.purpose;
-  }
-
   /** A Settings request or a piece of work this admitted has not ended. */
   working(): boolean {
     return this.requests > 0 || this.work.size > 0;
@@ -96,21 +90,15 @@ export class DesktopAdmission {
 
   // Existing caller admission owns cross-kind policy and authority. This local
   // reservation neither grants authority nor reopens a closed desktop.
-  acquire(
-    kind: DesktopWork,
-    purpose: ConnectorPurpose = null,
-  ): WorkReservation | null {
+  acquire(kind: DesktopWork): WorkReservation | null {
     if (this.closed() || this.work.has(kind)) return null;
-    return this.reserveAdmitted(kind, purpose);
+    return this.reserveAdmitted(kind);
   }
 
   // The caller has already selected its operation-specific admission/refusal
   // order. In particular combined Setup reserves dispatch before its existing
   // closed-desktop check. Holding dispatch grants no effect authority.
-  reserveAdmitted(
-    kind: DesktopWork,
-    purpose: ConnectorPurpose = null,
-  ): WorkReservation {
+  reserveAdmitted(kind: DesktopWork): WorkReservation {
     if (this.work.has(kind)) throw new Error("DESKTOP_WORK_ALREADY_RESERVED");
     // The connector's task is Go's to admit where its effect is asked.
     const entry = kind === "connector-task" ? null : this.facts.enter(kind);
@@ -129,12 +117,10 @@ export class DesktopAdmission {
       release: () => {
         if (this.work.get(kind) !== reservation) return;
         this.work.delete(kind);
-        if (kind === "connector-task") this.purpose = null;
         leave();
       },
     };
     this.work.set(kind, reservation);
-    if (kind === "connector-task") this.purpose = purpose;
     return reservation;
   }
 

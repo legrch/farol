@@ -16,8 +16,8 @@ import {
 
 // What the ChatGPT route says about the conversation it holds: which address
 // it reports and retains, how a running task is cancelled, what the window is
-// titled, how the route is reset, and how a connection check pins the exact
-// document it observed. The route keeps the window, the load slot, the entry
+// titled, how the route is reset, and how a turn pins the exact document it
+// observed. The route keeps the window, the load slot, the entry
 // address, the title and the document generation, and writes every one of
 // them; here they are read through a port at the point the original code read
 // them, and written only through a setter port. A cancellation that cannot
@@ -579,7 +579,7 @@ export function createRouteReset(
   };
 }
 
-// Pinning a document for a connection check ------------------------------------
+// Pinning the document a turn works on ----------------------------------------
 
 type ManualTargetContents = Readonly<{
   id: number;
@@ -599,17 +599,9 @@ type ManualTargetPorts<Surface extends ManualTargetSurface> = Readonly<{
   e2eOrigin: () => string | null;
 }>;
 
-export type ConnectionCheckDocument = Readonly<{
-  identity: string;
-  current: () => boolean;
-}>;
-
 export type ManualTargets = Readonly<{
   // Pins the exact existing document; the closure rechecks every fact live.
   captureTarget: () => (() => boolean) | null;
-  // The host hashes this content-free physical reference; no draft or URL is
-  // persisted in the Go attempt. The original closure remains the final fence.
-  captureDocument: () => ConnectionCheckDocument | null;
 }>;
 
 export function createManualTargets<Surface extends ManualTargetSurface>(
@@ -635,20 +627,5 @@ export function createManualTargets<Surface extends ManualTargetSurface>(
       ports.documentGeneration() === generation &&
       surface.webContents.getURL() === url;
   };
-  return {
-    captureTarget,
-    captureDocument: () => {
-      const current = captureTarget();
-      const surface = ports.surface();
-      if (!current || !surface) return null;
-      return Object.freeze({
-        identity: JSON.stringify([
-          surface.webContents.id,
-          ports.documentGeneration(),
-          surface.webContents.getURL(),
-        ]),
-        current,
-      });
-    },
-  };
+  return { captureTarget };
 }

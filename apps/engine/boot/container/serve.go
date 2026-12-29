@@ -7,7 +7,6 @@ import (
 	chathistory "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/history"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	chatarchive "github.com/legrch/farol/apps/engine/modules/chat/app/services/archive"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/check"
 	chatsaved "github.com/legrch/farol/apps/engine/modules/chat/app/services/conversation"
 	chathandoff "github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
 	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
@@ -25,7 +24,6 @@ import (
 	chatrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/result"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
-	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	custodyapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
@@ -74,7 +72,6 @@ type owners struct {
 	settings                 *settingssvc.Service
 	settingsClaim            func(string) error // of the document's own set, which outlives the root's
 	custody                  *custodyapp.Service
-	claims                   computercapability.CheckClaims
 	folders                  *foldersvc.Service
 	folderAdmissions         folderrpc.Admissions
 	tunnel                   *tunnelsvc.Service
@@ -96,7 +93,6 @@ type owners struct {
 	support                  func() *evidencerpc.Server // the support report over the connector's log
 	savedChat                *chatsaved.Service
 	prepared                 *chattask.Service
-	checks                   *check.Service
 	reads                    *chatread.Service
 	contexts                 *contextct.Contract
 	launch                   launchOwners
@@ -218,10 +214,9 @@ func (r *nativeRuntime) start(ctx context.Context, launch launchcommand.Launch[*
 		if err != nil {
 			return err
 		}
-		// connect: the Stop and connection check owners, and Chat shared with the
+		// connect: the Stop owner, and Chat shared with the
 		// read intents.
 		r.ingress.stopOwner = computers.stopOwner()
-		r.ingress.checkOwner = computers.checkOwner()
 		err = ShareChat(r.conversations, r.ingress.held, r.ingress.intents)
 		if err != nil {
 			return err
@@ -272,7 +267,6 @@ func (r *nativeRuntime) release() error {
 		desktoplifetime.Owned(r.folderAdmissions.Guide, sealGuide),
 		desktoplifetime.Owned(r.connection, closeConnection),
 		desktoplifetime.Owned(r.folderAdmissions.Guide, closeGuide),
-		desktoplifetime.Owned(r.ingress, closeChecks),
 		desktoplifetime.Owned(r.settings, retireSettings),
 		// Close admission under the ledger lock before joining native and terminal work.
 		desktoplifetime.Owned(r.mutations, (*writeOwner).StopSelfTest),

@@ -290,7 +290,7 @@ describe("what is said without sight", () => {
       const host = await render(<ConnectionTestButton facade={facade} />);
       return host.querySelector("button")!;
     };
-    const usual = "Check that ChatGPT can reach this Mac, in a temporary chat";
+    const usual = "Send one test message to your app in a new chat";
     const starting = await ping({ ...ready, runtime: "starting" });
     expect(starting.disabled).toBe(true);
     expect(starting.title).toBe("Farol is still starting.");

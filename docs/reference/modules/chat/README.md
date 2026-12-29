@@ -137,8 +137,8 @@ later launch reads the store. Where the reconciliation failed and the sentinel
 stands, records come down again, since the sentinel sends the next launch into
 the store. Where not even the sentinel could be raised, none does.
 
-The engine keeps the conclusion, which the connector's start gate and the Full
-check read through `inbound/peers/continuity`; a Ping needs a connector that runs. A recovery that failed or
+The engine keeps the conclusion, which the connector's start gate reads
+through `inbound/peers/continuity`. A recovery that failed or
 was cut off concludes nothing, and the connector is refused. A second call
 answers the state and runs nothing again. A deletion is refused for a task that
 is still in the registry; a store that the recovery left alone is opened for it.
@@ -258,8 +258,9 @@ corrupt, with the same result: unavailable, and the file stays.
 
 `app/services/operation` owns the ledger of one-shot ChatGPT operations: the
 shared `<state>/chatgpt-task-journal/chatgpt-task-journal.json` of the chat
-window's preview or attachment, and one `<state>/deep-test-<id>.json` per
-deep-test attempt. It alone writes those files. The rules are in
+window's preview or attachment. It alone writes that file. The
+`<state>/deep-test-<id>.json` files that earlier builds wrote are left unread and
+are never deleted. The rules are in
 `domain/operation`, the files in `infra/repos/operation`, and `infra/lease`
 publishes `pkg/lease` as `app/ports/client.Lease`.
 `tests/fixtures/chatgpt-task-journal.json` states the steps, the refusals and the
@@ -268,15 +269,14 @@ bytes that earlier builds wrote; the Go tests read all of it.
 A change is done (stored and durable), refused (`failure.Refused`, nothing
 written) or unproven (`failure.Unknown`, may be written). Done over a record that
 needed no write syncs it first; `Read` and a recovery with nothing to write do
-not, and permit no Send. A deep recovery that fails after it changed an attempt
-is unproven.
+not, and permit no Send.
 
 A done `Intent` permits a Send only when its result is `Granted`: only for the
 call that itself stored the intent. A repeat, after a lost answer or by a second
 caller, is done and not granted. An intent that was unproven once is never
 answered as done in that process; a restart retains it as an unknown outcome.
-`Recover` and `RecoverDeep` each run once and open their journals for changes; a
-core that was not asked to recover takes none.
+`Recover` runs once and opens the journal for changes; a core that was not asked
+to recover takes none.
 
 Every start with a Go core is a fresh start: it delivers nothing of an earlier
 process, and opens the shared journal only where the stored operation is settled
@@ -294,18 +294,12 @@ next operation has its own id and the stored one takes no second intent. A close
 journal stays closed at every later start until the record is acknowledged, which
 only the owner's conversation reset does there (`Dismiss`, for a result that is
 `completed`, `outcome_unknown` or missing); the start after it opens the journal.
-Deep-test attempts have journals of their own and do not touch this one.
 
-`Prepare` and `Intent` take the admission lease, as do a deep test's
-`Acknowledge` and recovery. A deep recovery takes it once, for the attempts that
-were prepared or intended; the retained ones are only read, so the work of a start
-does not grow with them. `Retain`, `Discard` and the shared `Acknowledge` take
-none. The shared recovery, fresh or not, takes it only for a stored preview: it
-reads the record again under the lease and applies its rule to that one, so no
-intent is stored between the read and the discard. A lease that is held or cannot
+`Prepare` and `Intent` take the admission lease. `Retain`, `Discard` and
+`Acknowledge` take none. The recovery, fresh or not, takes it only for a stored
+preview: it reads the record again under the lease and applies its rule to that
+one, so no intent is stored between the read and the discard. A lease that is held or cannot
 be used fails that recovery, which writes nothing and leaves the journal closed.
-A new attempt is prepared only while the history stays within the bounds its
-readers refuse past.
 
 Where it differs from the TypeScript journal it replaced: a pipe in a file's
 place is refused instead of waited for, the lease is verified again directly
@@ -319,21 +313,19 @@ steps that take it, so one owner writes the ledger at a time.
 
 `inbound/rpc/operation` serves `chat.operation.*`, which recover, read and
 acknowledge; a launch without a state directory has none of them. What is
-prepared, sent and retained is written in process: in the shared journal by the
-prepared task's owner, and in the journal of a deep-test attempt by
-`app/services/check`, which `inbound/rpc/check` serves as `chat.check.*` (see
-[one-shot operations](oneshot.md#deep-test-and-connection-test)).
-`apps/desktop/chat/task/ledger.ts` is the one caller of both in the app:
+prepared, sent and retained is written in process, in the shared journal by the
+prepared task's owner.
+`apps/desktop/chat/task/ledger.ts` is the one caller of it in the app:
 
-- a Send follows only a granted answer to the call that stored its intent, a deep
-  test's `chat.check.intent`; any other answer that is not a plain refusal drops
-  the preview and is reported as unconfirmed;
+- a Send follows only a granted answer to the call that stored its intent; any
+  other answer that is not a plain refusal drops the preview and is reported as
+  unconfirmed;
 - a done answer whose record is not in the phase its command ends in is unknown;
   a cancelled preview keeps refused and unknown apart up to the window;
 - recovery is asked once, at the start of the app, before anything can send;
 - from the Quit claim no command that writes is admitted, no preview is kept and
   no Send is permitted or clicked. A command already admitted (a submit, cancel,
-  acknowledgement, conversation reset or deep test) still writes its result, and
+  acknowledgement or conversation reset) still writes its result, and
   Quit waits for it, the task saves and the calls under way within its one
   deadline, in one order (`boot/quit.ts`): the commands and task saves, then
   the saved conversation closes, then the ledger, then the core. A command that

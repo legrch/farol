@@ -985,8 +985,9 @@ func TestOpenModeCreatesOnlyForCreateAndNeverFallsBack(t *testing.T) {
 func TestCreateRefusesOverWhatOnlyAServedProfileLeaves(t *testing.T) {
 	left := map[string]string{lockName: journalMarker}
 	for _, name := range []string{
-		transitionName, stopLedgerName, stopWitnessName, connectionCheckName, connectionCheckWitnessName,
-		historyCheckFile.name, historyCheckFile.witness,
+		transitionName, stopLedgerName, stopWitnessName,
+		"computer-connection-check.json", "computer-connection-check.present",
+		"computer-connection-check-history.json", "computer-connection-check-history.present",
 	} {
 		left[name] = "{}"
 	}

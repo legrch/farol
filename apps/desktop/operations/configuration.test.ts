@@ -19,11 +19,9 @@ describe("configuration operation metadata", () => {
     expect(command({ kind: "model.select" }).source).toBe("Codex");
     expect(command({ kind: "connector.open" }).source).toBe("Setup");
     expect(command({ kind: "workspace.remove" }).source).toBe("You");
-    expect(
-      command({ kind: "chatgpt.run-deep-test", test: "connection" }),
-    ).toMatchObject({
-      kind: "chatgpt.run-connection-test",
-      source: "You",
+    expect(command({ kind: "connector.test-connection" })).toMatchObject({
+      kind: "connector.test-connection",
+      source: "Setup",
     });
   });
 

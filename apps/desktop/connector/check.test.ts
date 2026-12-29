@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
@@ -6,20 +7,12 @@ import type {
 } from "../ipc/configuration/contract";
 import { separateAppVerificationScopeCurrent } from "../ipc/configuration/verification";
 import { currentConnectorAttachment } from "./wait";
-import { connectorVerificationProof } from "./proof";
 import {
   fixtureBuildId,
   fixtureWorkspaceId,
   guidedSettingsFixture,
 } from "../../../tests/fixtures/guided-onboarding";
-import { connectorCheckHost } from "../../../tests/support/connector-check-ports";
-import { BridgeError } from "../bridge/errors";
 import { validate } from "../bridge/wire";
-import {
-  claimRefusal,
-  ConnectionCheckRefusal,
-  connectionCheckDigest,
-} from "./connection";
 import {
   connectorAppBinding,
   connectorAppScope,
@@ -31,38 +24,11 @@ import {
   openFacts,
 } from "../../../tests/support/desktop-admission";
 
-// The explicit check coordinator is scripted: its own claim/prepare/advance
-// protocol is tested with the coordinator. This file covers what the host adds
-// around it, namely refusal order, admission reservations, the late reads
-// across each await, and what it shows of the record Go made of a first check.
-type RunArguments = [
-  { kind: string; operationId: string; taskId: string },
-  {
-    claim(input: { operationId: string }): Promise<unknown>;
-    prepare(input: object): Promise<unknown>;
-  },
-  () => Promise<unknown>,
-];
-const run = vi.hoisted(() => ({
-  impl: null as null | ((...values: unknown[]) => Promise<unknown>),
-}));
-vi.mock("./connection", async (original) => ({
-  ...(await original<object>()),
-  runExplicitConnectionCheck: (...values: unknown[]) => run.impl!(...values),
-}));
-
-const operationId = "0311add3-b03c-4f89-b916-aea6a0a39242";
 const challengeValue = "00000000-0000-4000-8000-000000000003";
 const receiptSha256 = "f".repeat(64);
-const command = {
-  kind: "connector.test-connection" as const,
-  operationId,
-  taskId: "",
-};
 
-/** The settings of an app whose attachment has not been proven yet, or one that
- * already has it. */
-function settingsFor(mode: "pending" | "attached") {
+/** The settings of an app whose attachment has not been proven yet. */
+function pendingSettings() {
   const settings = guidedSettingsFixture();
   const connector = settings.connectors.secureMcp;
   connector.chatgptApp = {
@@ -72,218 +38,74 @@ function settingsFor(mode: "pending" | "attached") {
   };
   connector.appVerificationPending = false;
   settings.setup.connect.outcomeUnknown = false;
-  if (mode === "pending") {
-    connector.attachment = null;
-    connector.challenge = {
-      value: challengeValue,
-      challengeSha256: connectionCheckDigest(challengeValue),
-      runtimeGeneration: connector.runtime!.runtimeGeneration,
-      computerGeneration: 1,
-      buildId: fixtureBuildId,
-      preparedAt: "2026-01-01T00:00:00.000Z",
-    };
-  } else {
-    connector.challenge = null;
-  }
+  connector.attachment = null;
+  connector.challenge = {
+    value: challengeValue,
+    challengeSha256: createHash("sha256").update(challengeValue).digest("hex"),
+    runtimeGeneration: connector.runtime!.runtimeGeneration,
+    computerGeneration: 1,
+    buildId: fixtureBuildId,
+    preparedAt: "2026-01-01T00:00:00.000Z",
+  };
   return settings;
 }
 
-function build(mode: "pending" | "attached" = "pending") {
-  const settings = settingsFor(mode);
+function build() {
+  const settings = pendingSettings();
   const connector = settings.connectors.secureMcp;
-  const events: string[] = [];
-  const binding = {
-    buildId: fixtureBuildId,
-    profileId: "profile",
-    backendGeneration: "backend",
-    runtimeId: "runtime",
-    connectorGeneration: String(connector.generation),
-  };
-  type Receipt = { binding: typeof binding; challengeSha256: string };
-  type Proof = {
-    binding: typeof binding;
-    receiptSha256: string;
-    receipt?: Receipt & { workspaceId: string };
-    catalogueReceipt?: Receipt & { workspaceCount: number };
-  };
-  const proofFor = (
-    challengeSha256: string,
-    workspaceId: string | null,
-  ): Proof => ({
-    binding,
-    receiptSha256,
-    ...(workspaceId === null
-      ? { catalogueReceipt: { binding, challengeSha256, workspaceCount: 0 } }
-      : { receipt: { binding, challengeSha256, workspaceId } }),
-  });
-  const state = {
-    settings: settings as typeof settings,
-    observed: { binding } as Record<string, unknown>,
-    snapshotStatus: "ready" as "ready" | "error",
-    quitAfterObserve: false,
-  };
-  const authenticated = {
-    state: "authenticated" as const,
-    binding: { sequence: 1, documentGeneration: 1 },
-  };
-  const route = {
-    open: vi.fn(async () => ({ status: "opened" as const })),
-    composerHoldsContent: vi.fn(async () => false),
-    openTemporaryChat: vi.fn(async () => ({ status: "opened" as const })),
-    captureManualTaskTarget: vi.fn(() => () => true),
-    hasPendingReadinessDocument: vi.fn(() => false),
-    observeSignInStatus: vi.fn(async () => authenticated),
-    isCurrentSignInStatus: (value: unknown) => value === authenticated,
-    captureConnectionCheckDocument: vi.fn(() => ({
-      identity: "retained-physical-document",
-      current: () => true,
-    })),
-    runReadonlyTask: vi.fn(async () => ({ state: "completed", code: null })),
-  };
-  const core = {
-    backendAvailable: true,
-    observeComputerConnectorVerification: vi.fn(async () => state.observed),
-    claimConnectionCheck: vi.fn(),
-    // Go names the folder it chose, or none where none is configured.
-    prepareConnectionCheck: vi.fn(async (_input: object) =>
-      state.settings.computer.workspaces.length === 0
-        ? {}
-        : { workspaceId: fixtureWorkspaceId },
-    ),
-    advanceConnectionCheck: vi.fn(),
-    observeConnectionCheck: vi.fn(),
-  };
   const owner = {
-    refresh: vi.fn(async () => {
-      events.push("settings-refreshed");
-    }),
-    snapshot: vi.fn(() =>
-      state.snapshotStatus === "ready"
-        ? { status: "ready" as const, settings: state.settings }
-        : { status: "error" as const, error: "SETTINGS_READ_FAILED" },
-    ),
-    // Go's answers: the attachment it records and the claim it is asked about.
-    attach: vi.fn(async (_body: Record<string, unknown>) => {
-      events.push("attachment-recorded");
-      const settings = state.settings.connectors.secureMcp;
-      return {
-        result: { ok: true, snapshot: owner.snapshot() },
-        answer: {
-          status: "done",
-          evidence: {
-            runtimeGeneration: settings.runtime!.runtimeGeneration,
-            computerGeneration: "1",
-            workspaceId: fixtureWorkspaceId,
-            challengeSha256:
-              settings.challenge?.challengeSha256 ??
-              settings.attachment!.challengeSha256,
-            receiptSha256,
-          },
+    snapshot: vi.fn(() => ({ status: "ready" as const, settings })),
+    // Go's answer: the attachment it records.
+    attach: vi.fn(async (_body: Record<string, unknown>) => ({
+      result: { ok: true, snapshot: owner.snapshot() },
+      answer: {
+        status: "done",
+        evidence: {
+          runtimeGeneration: connector.runtime!.runtimeGeneration,
+          computerGeneration: "1",
+          workspaceId: fixtureWorkspaceId,
+          challengeSha256: connector.challenge!.challengeSha256,
+          receiptSha256,
         },
-      };
-    }),
+      },
+    })),
     custody: vi.fn((call: "attach", body: Record<string, unknown>): unknown =>
       owner[call](body),
     ),
   };
-  const runtime = {
-    isRunning: vi.fn(() => true),
-    hasUnresolvedEffect: vi.fn(() => false),
-    getTunnelObservation: vi.fn(() => null as { state: string } | null),
-  };
-  const facts = openFacts();
-  const admission = openAdmission(
-    {
-      engineDown: () => false,
-    },
-    facts,
-  );
+  const runtime = { isRunning: vi.fn(() => true) };
+  const admission = openAdmission({ engineDown: () => false }, openFacts());
   const reservations: string[] = [];
   const reserveAdmitted = admission.reserveAdmitted.bind(admission);
-  vi.spyOn(admission, "reserveAdmitted").mockImplementation((kind, purpose) => {
+  vi.spyOn(admission, "reserveAdmitted").mockImplementation((kind) => {
     reservations.push(kind);
-    return reserveAdmitted(kind, purpose);
+    return reserveAdmitted(kind);
   });
-  const window = { isDestroyed: vi.fn(() => false) };
-  const connection = {
-    sample: vi.fn(async () => ({ sampled: true })),
-  };
   const fixture: Record<string, unknown> = {
     configuration: owner,
     secureMcpConnectorRuntime: runtime,
-    desktopGoCore: core,
-    chatGptRoute: route,
-    window,
-    selectedTaskId: "",
-    liveTaskRoutes: new Map(),
+  };
+  const check = createConnectorCheck({
+    configuration: () => fixture.configuration as never,
+    secureMcpConnectorRuntime: () => fixture.secureMcpConnectorRuntime as never,
     desktopAdmission: admission,
-    buildIdentity: { buildId: fixtureBuildId },
-    connectorVerificationProof,
-    configurationFailure: (error: string) => ({ ok: false, error }),
-    embeddedBrowserEnabled: () => true,
-    connectorConnection: connection,
-    currentConnectionStatus: vi.fn(),
-  };
-  const check = createConnectorCheck(connectorCheckHost(fixture));
-  /** Claims first, and maps a refusal of the claim or of the capture as the
-   * coordinator does. */
-  run.impl = async (...values: unknown[]) => {
-    const [cmd, go, capture] = values as RunArguments;
-    try {
-      await go.claim({ operationId: cmd.operationId });
-      await capture();
-      await go.prepare({});
-    } catch (error) {
-      const code =
-        error instanceof ConnectionCheckRefusal
-          ? error.code
-          : claimRefusal(error);
-      if (code) return { state: "refused", operationId: cmd.operationId, code };
-      throw error;
-    }
-    return {
-      state: "verified",
-      operationId: cmd.operationId,
-      receiptDigest: "d".repeat(64),
-      retained: false,
-      attachment: "recorded",
-    };
-  };
-  const replaceSettings = (change: (next: typeof settings) => void) => {
-    const next = structuredClone(state.settings);
-    change(next);
-    state.settings = next;
-  };
+    configurationFailure: (error) => ({ ok: false, error }) as never,
+  });
   return {
     check,
     fixture,
-    replaceSettings,
-    settings,
     connector,
     owner,
     runtime,
-    core,
-    route,
-    window,
-    connection,
     admission,
-    facts,
     reservations,
-    events,
-    state,
-    proofFor,
-    binding,
   };
 }
-type Fixture = ReturnType<typeof build>;
 
 const failure = (error: string) => ({ ok: false, error });
-/** What a check showed of the settings Go wrote. */
-const refreshes = (f: Fixture) => f.owner.refresh.mock.calls.length;
 
 afterEach(() => {
   vi.restoreAllMocks();
-  run.impl = null;
 });
 
 type Json = Record<string, unknown>;
@@ -415,7 +237,6 @@ describe("checkSecureMcpAttachment", () => {
         receiptSha256,
       },
     });
-    expect(f.core.observeComputerConnectorVerification).not.toHaveBeenCalled();
   });
 
   it("asks Go also where the tunnel is stopped", async () => {
@@ -445,656 +266,5 @@ describe("checkSecureMcpAttachment", () => {
     expect(await f.check.checkSecureMcpAttachment()).toEqual(
       failure("CONNECTOR_ATTACHMENT_INVALID"),
     );
-  });
-});
-
-describe("testConnectionCommand refusals before any claim", () => {
-  it.each(["desktopGoCore", "configuration"])(
-    "refuses a missing %s without reserving or reaching the coordinator",
-    async (name) => {
-      const f = build();
-      f.fixture[name] = null;
-      run.impl = vi.fn();
-      expect(await f.check.testConnectionCommand(command)).toEqual(
-        failure("CONNECTION_CHECK_HOST_NOT_READY"),
-      );
-      expect(run.impl).not.toHaveBeenCalled();
-      expect(f.reservations).toEqual([]);
-      expect(f.connection.sample).not.toHaveBeenCalled();
-    },
-  );
-
-  it.each(["chatgpt-task", "connector-task"] as const)(
-    "refuses while %s is held, before Go's first claim, leaving that hold alone",
-    async (kind) => {
-      const f = build();
-      const held = f.admission.reserveAdmitted(kind);
-      f.reservations.length = 0;
-      run.impl = vi.fn();
-      expect(await f.check.testConnectionCommand(command)).toEqual(
-        failure("CHATGPT_TASK_IN_PROGRESS"),
-      );
-      expect(run.impl).not.toHaveBeenCalled();
-      expect(f.reservations).toEqual([]);
-      expect(f.admission.occupied(kind)).toBe(true);
-      held.release();
-    },
-  );
-});
-
-describe("testConnectionCommand admission and sampling", () => {
-  it.each([
-    ["selected-task", "manual-diagnostic"],
-    ["setup", null],
-  ] as const)(
-    "reserves both routes before the coordinator runs, with purpose for %s",
-    async (origin, purpose) => {
-      const f = build();
-      let seen: unknown[] | null = null;
-      run.impl = async (...values: unknown[]) => {
-        seen = [
-          f.admission.occupied("chatgpt-task"),
-          f.admission.occupied("connector-task"),
-          f.admission.connectorTaskAdmissionPurpose,
-        ];
-        return {
-          state: "refused",
-          operationId: (values[0] as { operationId: string }).operationId,
-          code: "CONNECTION_CHECK_BLOCKED",
-        };
-      };
-      await f.check.testConnectionCommand(command, origin);
-      expect(seen).toEqual([true, true, purpose]);
-      expect(f.reservations).toEqual(["chatgpt-task", "connector-task"]);
-    },
-  );
-
-  it("claims and sends nothing while Go holds tasks off", async () => {
-    const f = build();
-    const leave = vi.fn(async () => undefined);
-    const enter = vi.spyOn(f.facts, "enter").mockResolvedValueOnce({
-      entered: false,
-      code: "AUTHORITY_CHANGE_IN_PROGRESS",
-    });
-    const coordinator = vi.fn(run.impl!);
-    run.impl = coordinator;
-    expect(await f.check.testConnectionCommand(command)).toEqual(
-      failure("AUTHORITY_CHANGE_IN_PROGRESS"),
-    );
-    expect(coordinator).not.toHaveBeenCalled();
-    expect(f.route.runReadonlyTask).not.toHaveBeenCalled();
-    expect(f.owner.refresh).not.toHaveBeenCalled();
-    expect(f.admission.occupied("chatgpt-task")).toBe(false);
-    expect(f.admission.occupied("connector-task")).toBe(false);
-    // The next check is admitted, and leaves its entry as it ends.
-    enter.mockResolvedValueOnce({ entered: true, leave });
-    expect(await f.check.testConnectionCommand(command)).toMatchObject({
-      ok: true,
-    });
-    await vi.waitFor(() => expect(leave).toHaveBeenCalledOnce());
-  });
-
-  it("releases both and samples the connection afterwards, reporting its status", async () => {
-    const f = build();
-    let heldAtSample: boolean | null = null;
-    f.connection.sample.mockImplementation((async () => {
-      heldAtSample =
-        f.admission.occupied("chatgpt-task") ||
-        f.admission.occupied("connector-task");
-      return { sampled: true };
-    }) as never);
-    await f.check.testConnectionCommand(command);
-    await vi.waitFor(() =>
-      expect(f.fixture.currentConnectionStatus).toHaveBeenCalled(),
-    );
-    expect(heldAtSample).toBe(false);
-    expect(f.fixture.currentConnectionStatus).toHaveBeenCalledExactlyOnceWith({
-      sampled: true,
-    });
-  });
-
-  it("releases both, samples and rethrows when the coordinator throws", async () => {
-    const f = build();
-    run.impl = async () => {
-      throw new Error("COORDINATOR_THREW");
-    };
-    await expect(f.check.testConnectionCommand(command)).rejects.toThrow(
-      "COORDINATOR_THREW",
-    );
-    expect(f.admission.occupied("chatgpt-task")).toBe(false);
-    expect(f.admission.occupied("connector-task")).toBe(false);
-    expect(f.connection.sample).toHaveBeenCalledOnce();
-  });
-
-  it.each(["resolves", "rejects"] as const)(
-    "publishes the result while the Send is still running and releases admission only after it %s",
-    async (ending) => {
-      const f = build();
-      let finish!: () => void;
-      f.route.runReadonlyTask.mockImplementation(
-        () =>
-          new Promise((resolve, reject) => {
-            finish = () =>
-              ending === "resolves"
-                ? resolve({ state: "completed", code: null })
-                : reject(new Error("PAGE_GONE"));
-          }) as never,
-      );
-      const inner = run.impl!;
-      run.impl = async (...values: unknown[]) => {
-        const [, , capture] = values as RunArguments;
-        const browser = (await capture()) as {
-          send(prompt: string, observer: object): Promise<unknown>;
-        };
-        // The coordinator verified on the receipt and returns with the Send
-        // still pending; nobody awaits it.
-        void browser.send("prompt", {}).catch(() => undefined);
-        return inner(...values);
-      };
-      const result = await f.check.testConnectionCommand(command);
-      // Published to the caller, with what Go wrote shown.
-      expect(result).toMatchObject({
-        ok: true,
-        evidence: { kind: "connector.connection-check" },
-      });
-      expect(f.owner.refresh).toHaveBeenCalledOnce();
-      // The turn is still running: no other task may overlap it.
-      expect(f.admission.occupied("chatgpt-task")).toBe(true);
-      expect(f.admission.occupied("connector-task")).toBe(true);
-      expect(f.connection.sample).not.toHaveBeenCalled();
-      // The record took no admission of its own.
-      expect(f.reservations).toEqual(["chatgpt-task", "connector-task"]);
-      finish();
-      await vi.waitFor(() =>
-        expect(f.admission.occupied("chatgpt-task")).toBe(false),
-      );
-      expect(f.admission.occupied("connector-task")).toBe(false);
-      await vi.waitFor(() =>
-        expect(f.connection.sample).toHaveBeenCalledOnce(),
-      );
-    },
-  );
-
-  it("does not let a failing sample change the result or reject", async () => {
-    const f = build("attached");
-    f.connection.sample.mockRejectedValue(new Error("SAMPLE_FAILED"));
-    run.impl = async (...values: unknown[]) => ({
-      state: "verified",
-      operationId,
-      receiptDigest: "d".repeat(64),
-      retained: true,
-      ...(values.length === 0 ? {} : {}),
-    });
-    expect(await f.check.testConnectionCommand(command)).toMatchObject({
-      ok: true,
-    });
-    await Promise.resolve();
-    expect(f.fixture.currentConnectionStatus).not.toHaveBeenCalled();
-  });
-});
-
-describe("testConnectionCommand prerequisites inside the first claim", () => {
-  async function refused(f: Fixture, taskId = command.taskId) {
-    const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    const result = await f.check.testConnectionCommand({ ...command, taskId });
-    return { result, logged: error.mock.calls.map((call) => String(call[0])) };
-  }
-
-  it.each([
-    [
-      "the embedded browser is off",
-      (f: Fixture) => void (f.fixture.embeddedBrowserEnabled = () => false),
-      "CONNECTION_CHECK_HOST_NOT_READY",
-    ],
-    [
-      "the desktop is closing",
-      (f: Fixture) => void f.admission.beginQuit(),
-      "CONNECTION_CHECK_HOST_NOT_READY",
-    ],
-    [
-      "the selected task changed",
-      (f: Fixture) => void (f.fixture.selectedTaskId = "other-task"),
-      "CONNECTION_CHECK_HOST_NOT_READY",
-    ],
-    [
-      "there is no browser route",
-      (f: Fixture) => void (f.fixture.chatGptRoute = null),
-      "CONNECTION_CHECK_PREREQUISITES_REQUIRED",
-    ],
-    [
-      "the window is gone",
-      (f: Fixture) => void (f.fixture.window = null),
-      "CONNECTION_CHECK_PREREQUISITES_REQUIRED",
-    ],
-    [
-      "the window is destroyed",
-      (f: Fixture) => void f.window.isDestroyed.mockReturnValue(true),
-      "CONNECTION_CHECK_PREREQUISITES_REQUIRED",
-    ],
-    [
-      "Settings are unavailable",
-      (f: Fixture) => void (f.state.snapshotStatus = "error"),
-      "CONNECTION_CHECK_HOST_NOT_READY",
-    ],
-  ])("refuses with the matching cause when %s", async (_name, change, code) => {
-    const f = build();
-    change(f);
-    const { result, logged } = await refused(f);
-    expect(result).toEqual(failure(code));
-    expect(
-      logged.some((line) => line.startsWith("FAROL_CONNECTION_CHECK_REFUSED")),
-    ).toBe(true);
-    expect(f.route.runReadonlyTask).not.toHaveBeenCalled();
-    expect(f.core.observeComputerConnectorVerification).not.toHaveBeenCalled();
-    // It is named before what Go says of the connector.
-    f.core.claimConnectionCheck.mockRejectedValue(
-      new BridgeError("refused", "CONNECTION_CHECK_RUNTIME_NOT_RUNNING"),
-    );
-    expect((await refused(f)).result).toEqual(failure(code));
-  });
-
-  // Which state has which cause, and their order, is Go's rule and is tested
-  // there: apps/engine/modules/computer/domain/connector/begin_test.go.
-  it.each([
-    "CONNECTION_CHECK_HOST_NOT_READY",
-    "CONNECTION_CHECK_SETUP_UNRESOLVED",
-    "CONNECTION_CHECK_CONNECTOR_NOT_SET_UP",
-    "CONNECTION_CHECK_RUNTIME_NOT_RUNNING",
-    "CONNECTOR_APP_TARGET_REQUIRED",
-    "CONNECTION_CHECK_OWNER_CHANGED",
-    "CONNECTION_CHECK_ALREADY_ATTEMPTED",
-  ])("shows the cause %s that Go refuses the claim with", async (code) => {
-    const f = build();
-    f.core.claimConnectionCheck.mockRejectedValue(
-      new BridgeError("refused", code),
-    );
-    const { result, logged } = await refused(f);
-    expect(result).toEqual(failure(code));
-    expect(logged).toEqual([expect.stringContaining(` runtime ${code} `)]);
-    expect(f.route.runReadonlyTask).not.toHaveBeenCalled();
-    expect(f.core.observeComputerConnectorVerification).not.toHaveBeenCalled();
-  });
-
-  it("judges nothing of the connector after Go admitted the check", async () => {
-    const f = build();
-    f.runtime.isRunning.mockReturnValue(false);
-    f.runtime.hasUnresolvedEffect.mockReturnValue(true);
-    f.connector.runtime!.state = "unreachable";
-    f.settings.setup.connect.outcomeUnknown = true;
-    expect(await f.check.testConnectionCommand(command)).toMatchObject({
-      ok: true,
-    });
-  });
-
-  it.each([
-    ["app", (f: Fixture) => void (f.connector.chatgptApp = undefined as never)],
-    ["tunnel", (f: Fixture) => void (f.connector.tunnelId = null)],
-    ["runtime", (f: Fixture) => void (f.connector.runtime = null as never)],
-    ["challenge", (f: Fixture) => void (f.connector.challenge = null)],
-  ])(
-    "asks to try again while the settings shown here lack the %s Go found",
-    async (_name, change) => {
-      const f = build();
-      change(f);
-      const { result } = await refused(f);
-      expect(result).toEqual(failure("CONNECTION_CHECK_HOST_NOT_READY"));
-      expect(f.route.runReadonlyTask).not.toHaveBeenCalled();
-    },
-  );
-
-  it.each([
-    [
-      "build=false",
-      (f: Fixture) => void (f.connector.runtime!.buildId = "e".repeat(64)),
-    ],
-    [
-      "computer=false",
-      (f: Fixture) => void (f.connector.runtime!.computerGeneration += 1),
-    ],
-    [
-      "connector=false",
-      (f: Fixture) => void (f.connector.runtime!.connectorGeneration += 1),
-    ],
-    [
-      "running=false",
-      (f: Fixture) => void f.runtime.isRunning.mockReturnValue(false),
-    ],
-    [
-      "unresolved=true",
-      (f: Fixture) => void f.runtime.hasUnresolvedEffect.mockReturnValue(true),
-    ],
-  ])("names %s in a ready runtime's refusal", async (field, change) => {
-    const f = build();
-    change(f);
-    f.core.claimConnectionCheck.mockRejectedValue(
-      new BridgeError("refused", "CONNECTION_CHECK_RUNTIME_NOT_RUNNING"),
-    );
-    const { logged } = await refused(f);
-    const line = logged.find((entry) =>
-      entry.startsWith("FAROL_CONNECTION_CHECK_REFUSED runtime "),
-    );
-    expect(line).toContain("state=ready");
-    expect(line).toContain(field);
-  });
-
-  // Ping binds no document: it opens a fresh Temporary chat on the route it
-  // was started on, as a best effort, and sends in whatever chat results.
-  async function prepared(f: Fixture, origin?: "setup", taskId = "") {
-    let browser: { prepareDocument: () => Promise<unknown> } | null = null;
-    run.impl = async (...values: unknown[]) => {
-      browser = (await (values as RunArguments)[2]()) as never;
-      return {
-        state: "refused",
-        operationId,
-        code: "CONNECTION_CHECK_BLOCKED",
-      };
-    };
-    await f.check.testConnectionCommand({ ...command, taskId }, origin);
-    expect(browser).not.toBeNull();
-    return browser!.prepareDocument();
-  }
-
-  it("uses the selected task's own browser route, not the Setup route", async () => {
-    const f = build();
-    const taskRoute = {
-      ...f.route,
-      openTemporaryChat: vi.fn(async () => ({ status: "opened" as const })),
-    };
-    (f.fixture.liveTaskRoutes as Map<string, unknown>).set("task-a", taskRoute);
-    f.fixture.selectedTaskId = "task-a";
-    await prepared(f, undefined, "task-a");
-    expect(taskRoute.openTemporaryChat).toHaveBeenCalledOnce();
-    expect(f.route.openTemporaryChat).not.toHaveBeenCalled();
-  });
-
-  it("keeps the Setup route for Setup even while a task is selected", async () => {
-    const f = build();
-    f.fixture.selectedTaskId = "task-a";
-    await prepared(f, "setup", "task-a");
-    expect(f.route.openTemporaryChat).toHaveBeenCalledOnce();
-  });
-
-  // The owner's unsent text or attachment must never be left behind by a
-  // navigation: nothing is navigated, cleared or sent, and the draft is reported.
-  it("does not navigate or send when the current composer holds a draft or attachment", async () => {
-    const f = build();
-    f.route.composerHoldsContent.mockResolvedValue(true);
-    let browser: { prepareDocument: () => Promise<unknown> } | null = null;
-    run.impl = async (...values: unknown[]) => {
-      browser = (await (values as RunArguments)[2]()) as never;
-      return {
-        state: "refused",
-        operationId,
-        code: "CONNECTION_CHECK_BLOCKED",
-      };
-    };
-    await f.check.testConnectionCommand(command);
-    await expect(browser!.prepareDocument()).rejects.toMatchObject({
-      code: "CHATGPT_COMPOSER_DRAFT_PRESENT",
-    });
-    expect(f.route.composerHoldsContent).toHaveBeenCalledWith(
-      expect.any(String),
-    );
-    expect(f.route.openTemporaryChat).not.toHaveBeenCalled();
-    expect(f.route.runReadonlyTask).not.toHaveBeenCalled();
-  });
-
-  it("opens a fresh Temporary chat only after finding the composer empty", async () => {
-    const f = build();
-    const order: string[] = [];
-    f.route.composerHoldsContent.mockImplementation(async () => {
-      order.push("read");
-      return false;
-    });
-    f.route.openTemporaryChat.mockImplementation(async () => {
-      order.push("navigate");
-      return { status: "opened" } as never;
-    });
-    await prepared(f);
-    expect(order).toEqual(["read", "navigate"]);
-  });
-
-  it("goes on in the current chat when a fresh Temporary chat cannot be opened", async () => {
-    const f = build();
-    f.route.openTemporaryChat.mockRejectedValue(new Error("navigation failed"));
-    await expect(prepared(f)).resolves.toMatchObject({
-      documentDigest: expect.any(String),
-    });
-    f.route.openTemporaryChat.mockResolvedValue({
-      status: "unreachable",
-    } as never);
-    await expect(prepared(f)).resolves.toMatchObject({
-      documentDigest: expect.any(String),
-    });
-  });
-
-  it("selects bootstrap with the challenge value when Go holds no proof", async () => {
-    const f = build();
-    let browser: { selection: Record<string, unknown> } | null = null;
-    run.impl = async (...values: unknown[]) => {
-      browser = (await (values as RunArguments)[2]()) as never;
-      return {
-        state: "refused",
-        operationId,
-        code: "CONNECTION_CHECK_BLOCKED",
-      };
-    };
-    await f.check.testConnectionCommand(command);
-    expect(browser!.selection).toEqual({
-      mode: "bootstrap",
-      appName: "Farol Dev",
-      model: "temporary-instant",
-      tunnelId: f.connector.tunnelId,
-      computerGeneration: "1",
-      challengeDigest: connectionCheckDigest(challengeValue),
-      challenge: challengeValue,
-    });
-  });
-
-  it("selects status without the challenge value when Go already holds the proof", async () => {
-    const f = build("attached");
-    f.state.observed = f.proofFor(
-      f.connector.attachment!.challengeSha256,
-      fixtureWorkspaceId,
-    );
-    let browser: { selection: Record<string, unknown> } | null = null;
-    run.impl = async (...values: unknown[]) => {
-      browser = (await (values as RunArguments)[2]()) as never;
-      return {
-        state: "refused",
-        operationId,
-        code: "CONNECTION_CHECK_BLOCKED",
-      };
-    };
-    await f.check.testConnectionCommand(command);
-    expect(browser!.selection).toMatchObject({
-      mode: "status",
-      challengeDigest: f.connector.attachment!.challengeSha256,
-    });
-    expect(browser!.selection).not.toHaveProperty("challenge");
-  });
-
-  // Go chooses the folder of the check, also when none is verified now or none is
-  // configured (CheckFolder in domain/connector/begin.go). This process names none
-  // and learns it from the preparation.
-  it.each<[string, (f: Fixture) => void]>([
-    ["the verified folder", () => {}],
-    [
-      "the folder verified last",
-      (f) => void (f.settings.setup.computer.verified!.configRevision = 999),
-    ],
-    [
-      "the first configured folder",
-      (f) => void (f.settings.setup.computer.verified = null),
-    ],
-    ["an empty catalogue", (f) => void (f.settings.computer.workspaces = [])],
-  ])("leaves %s to Go", async (_name, change) => {
-    const f = build();
-    change(f);
-    let browser: { selection: Record<string, unknown> } | null = null;
-    run.impl = async (...values: unknown[]) => {
-      browser = (await (values as RunArguments)[2]()) as never;
-      return {
-        state: "refused",
-        operationId,
-        code: "CONNECTION_CHECK_BLOCKED",
-      };
-    };
-    expect(await f.check.testConnectionCommand(command)).toEqual(
-      failure("CONNECTION_CHECK_BLOCKED"),
-    );
-    expect(browser!.selection).toMatchObject({ mode: "bootstrap" });
-    expect(browser!.selection).not.toHaveProperty("workspaceId");
-    expect(f.route.runReadonlyTask).not.toHaveBeenCalled();
-  });
-});
-
-describe("testConnectionCommand after the coordinator", () => {
-  /** The coordinator's verified result, saying this of the record. */
-  function answering(more: Record<string, unknown>) {
-    const impl = run.impl!;
-    run.impl = async (...values: unknown[]) => ({
-      ...((await impl(...values)) as Record<string, unknown>),
-      ...more,
-    });
-  }
-
-  it.each([
-    ["refused", "CONNECTION_CHECK_BLOCKED"],
-    ["unknown", "CONNECTION_CHECK_OUTCOME_UNKNOWN"],
-  ] as const)(
-    "returns the coordinator's %s code and reads no settings",
-    async (state, code) => {
-      const f = build();
-      run.impl = async () => ({ state, operationId, code });
-      expect(await f.check.testConnectionCommand(command)).toEqual(
-        failure(code),
-      );
-      expect(refreshes(f)).toBe(0);
-    },
-  );
-
-  // Go records the attachment with the confirm: this process asks for no record
-  // and only shows the settings Go wrote.
-  it("shows what Go wrote before it reports a recorded attachment", async () => {
-    const f = build();
-    const written = structuredClone(f.state.settings);
-    written.revision += 1;
-    f.owner.refresh.mockImplementationOnce(async () => {
-      f.state.settings = written;
-    });
-    const result = await f.check.testConnectionCommand(command);
-    expect(result).toMatchObject({
-      ok: true,
-      snapshot: { settings: { revision: written.revision } },
-      evidence: {
-        kind: "connector.connection-check",
-        operationId,
-        receiptSha256: "d".repeat(64),
-        retained: false,
-      },
-    });
-    expect(result).not.toHaveProperty("evidence.attachmentRecorded");
-    expect(refreshes(f)).toBe(1);
-    expect(f.owner.custody).not.toHaveBeenCalled();
-  });
-
-  it("reports success without a recorded attachment where Go says unverified", async () => {
-    const f = build();
-    answering({ attachment: "unverified" });
-    expect(await f.check.testConnectionCommand(command)).toMatchObject({
-      ok: true,
-      evidence: { retained: false, attachmentRecorded: false },
-    });
-    expect(refreshes(f)).toBe(1);
-  });
-
-  it.each([
-    ["unsaved", "SETTINGS_WRITE_FAILED"],
-    ["changed", "CONNECTION_CHECK_OUTCOME_UNKNOWN"],
-  ])("shows the live %s verdict %s after refresh", async (attachment, code) => {
-    const f = build();
-    answering({ state: "unknown", code, refresh: true, attachment });
-    expect(await f.check.testConnectionCommand(command)).toEqual(failure(code));
-    expect(refreshes(f)).toBe(1);
-    expect(f.owner.custody).not.toHaveBeenCalled();
-  });
-
-  it("puts what the check did at each step into its evidence", async () => {
-    const f = build();
-    const steps = {
-      temporary: "not_temporary",
-      model: "other_model",
-      personalization: "unavailable",
-    } as const;
-    answering({ steps });
-    const result = await f.check.testConnectionCommand(command);
-    expect(result).toMatchObject({
-      ok: true,
-      evidence: {
-        kind: "connector.connection-check",
-        retained: false,
-        steps,
-      },
-    });
-  });
-
-  it("reads no settings for a retained result of an earlier check", async () => {
-    const f = build();
-    run.impl = async () => ({
-      state: "verified",
-      operationId,
-      receiptDigest: "d".repeat(64),
-      retained: true,
-    });
-    expect(await f.check.testConnectionCommand(command)).toMatchObject({
-      ok: true,
-      evidence: { retained: true },
-    });
-    expect(refreshes(f)).toBe(0);
-  });
-
-  it.each([
-    [
-      "Go core",
-      (f: Fixture) => void (f.fixture.desktopGoCore = { other: true }),
-    ],
-    [
-      "Settings owner",
-      (f: Fixture) =>
-        void (f.fixture.configuration = { snapshot: f.owner.snapshot }),
-    ],
-  ])(
-    "answers unknown when the %s changed during the check",
-    async (_name, change) => {
-      const f = build();
-      const inner = run.impl!;
-      run.impl = async (...values: unknown[]) => {
-        const result = await inner(...values);
-        change(f);
-        return result;
-      };
-      expect(await f.check.testConnectionCommand(command)).toEqual(
-        failure("CONNECTION_CHECK_OUTCOME_UNKNOWN"),
-      );
-    },
-  );
-
-  it("does not repeat the check when the same command is observed again", async () => {
-    const f = build();
-    const first = await f.check.testConnectionCommand(command);
-    expect(first).toMatchObject({ ok: true });
-    run.impl = async () => ({
-      state: "verified",
-      operationId,
-      receiptDigest: "d".repeat(64),
-      retained: true,
-    });
-    expect(await f.check.testConnectionCommand(command)).toMatchObject({
-      ok: true,
-      evidence: { retained: true },
-    });
-    expect(refreshes(f)).toBe(1);
-    expect(f.route.runReadonlyTask).not.toHaveBeenCalled();
   });
 });

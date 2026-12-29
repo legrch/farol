@@ -13,12 +13,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
-	checksvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/check"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	check "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	connectorcheck "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/check"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
-	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )
@@ -278,46 +273,17 @@ func TestComputerConnectorVerificationReceiptDigestIsGolden(t *testing.T) {
 	})
 }
 
-// checkStatusStore is the root Store with a Status the test controls: a
-// failure, an absent approval, and a probe that runs inside the read.
-type checkStatusStore struct {
-	*settingsStoreFixture
-	err      error
-	absent   bool
-	onStatus func()
-	reads    int
-}
-
-func (s *checkStatusStore) Status(ctx context.Context) (accessrepo.Status, error) {
-	s.reads++
-	if s.onStatus != nil {
-		s.onStatus()
-	}
-	if s.err != nil {
-		return accessrepo.Status{}, s.err
-	}
-	status, err := s.settingsStoreFixture.Status(ctx)
-	if s.absent {
-		status.ApprovalPresent = false
-	}
-	return status, err
-}
-
 // checkNativeFixture is one opened connector slot with the visible
-// challenge, a build ID a check scope accepts and the Store above.
+// challenge.
 type checkNativeFixture struct {
 	t        *testing.T
 	s        *computerConnector
 	journal  *connectorJournalFixture
-	status   *checkStatusStore
 	native   *settingsNativeFixture
 	failing  *verificationFailedNative
 	endpoint *connectorEndpointFixture
 	input    wire.ComputerConnectorOpen
 	opened   *wire.ComputerConnectorOpened
-	// proof is the digest of the slot's current proof, kept when verify
-	// records it.
-	proof string
 }
 
 // newCheckNativeFixture opens the slot; verified also records its one
@@ -330,14 +296,12 @@ func newCheckNativeFixture(t *testing.T, verified bool) *checkNativeFixture {
 	s, journal, native, endpoint, input := newConnectorFixture(t)
 	failing := &verificationFailedNative{settingsNativeFixture: native}
 	s.root.native = failing
-	status := &checkStatusStore{settingsStoreFixture: journal.settingsStoreFixture}
-	s.root.store = status
 	digest := sha256.Sum256([]byte("visible-challenge"))
 	challenge := hex.EncodeToString(digest[:])
 	input.ChallengeSha256 = &challenge
 	opened := connectorOpen(t, s, "open", input)
 	t.Cleanup(func() { _ = s.Shutdown() })
-	f := &checkNativeFixture{t: t, s: s, journal: journal, status: status, native: native, failing: failing, endpoint: endpoint, input: input, opened: opened}
+	f := &checkNativeFixture{t: t, s: s, journal: journal, native: native, failing: failing, endpoint: endpoint, input: input, opened: opened}
 	if verified {
 		f.verify()
 	}
@@ -348,21 +312,6 @@ func (f *checkNativeFixture) verify() {
 	f.t.Helper()
 	out, err := verificationInvoke(f.t, connectorEndpointOf(f.t, f.s).methods["computer.connector.verify"], wire.ComputerConnectorVerify{Challenge: "visible-challenge", WorkspaceId: "work", CallId: "check-call"})
 	_ = verificationState(f.t, out, err)
-	f.recordProof()
-}
-
-// recordProof keeps the digest of the slot's current proof, as the
-// connection-check read reports it. That Store read is the fixture's own and
-// is not counted.
-func (f *checkNativeFixture) recordProof() {
-	f.t.Helper()
-	reads := f.status.reads
-	current, err := f.s.CurrentConnectionCheck(context.Background())
-	f.status.reads = reads
-	if err != nil || !current.ProofCurrent {
-		f.t.Fatal("no current proof after verification", err)
-	}
-	f.proof = current.ProofDigest
 }
 
 // pend leaves the slot's one verification attempt reserved without a proof.
@@ -374,76 +323,6 @@ func (f *checkNativeFixture) pend() {
 	if err == nil && out != nil && out.Status == "ok" {
 		f.t.Fatal("a failed inspection recorded a proof")
 	}
-}
-
-// proofDigest is the digest of the slot's current proof, "" without one.
-func (f *checkNativeFixture) proofDigest() string {
-	f.t.Helper()
-	return f.proof
-}
-
-// scope is a valid check scope of mode for the current slot. A Status scope
-// names checkID and the current proof; a Bootstrap scope carries the visible
-// challenge and no check ID.
-func (f *checkNativeFixture) scope(mode connectorcheck.Mode, checkID string) connectorcheck.Scope {
-	f.t.Helper()
-	hash := func(value string) string {
-		sum := sha256.Sum256([]byte(value))
-		return hex.EncodeToString(sum[:])
-	}
-	b := connectorEndpointOf(f.t, f.s).opened(f.t).Endpoint.Binding
-	scope := connectorcheck.Scope{Mode: mode, ScopeDigest: hash("scope"), BuildID: b.BuildID, BackendGeneration: b.BackendGeneration, RuntimeID: b.RuntimeID,
-		ConnectorGeneration: b.ConnectorGeneration, ComputerGeneration: "3", TunnelID: "tunnel", AppName: "app", WorkspaceID: "work",
-		ChallengeDigest: hash("visible-challenge"), Model: "temporary-instant", PromptDigest: hash("prompt"), DocumentDigest: hash("document")}
-	if mode == connectorcheck.Status {
-		scope.CheckID, scope.AttachmentDigest = checkID, f.proofDigest()
-		if scope.AttachmentDigest == "" {
-			scope.AttachmentDigest = hash("no proof")
-		}
-	} else {
-		scope.Challenge = "visible-challenge"
-	}
-	if !connectorcheck.ValidScope(scope) {
-		f.t.Fatalf("fixture scope is not valid: %+v", scope)
-	}
-	return scope
-}
-
-// checkObserved is what confirmation discloses of the slot's check without
-// changing it: the parent and check a Status confirmation accepts and the
-// parent a Bootstrap confirmation accepts, among the fixture's parents and
-// checks, each with the fixture's scope. A confirmation must name the exact
-// armed scope, so a Status check is never accepted as Bootstrap. Without a
-// usable slot or a proof nothing is accepted.
-type checkObserved struct{ status, statusID, bootstrap string }
-
-// observed reads checkObserved through ConfirmOriginalConnectionCheck. The
-// slot's exact check state (parent, expectation, acknowledgement and
-// recorded Send) is no longer read here; the session tests pin every
-// transition and every refusal that changes nothing:
-// TestArmCheckReadsTheStoreFirstAndReplacesTheSlotCheck,
-// TestRecordCheckSendRecordsOnlyTheArmedCheckOfTheBoundParent,
-// TestConfirmCheckReturnsTheCorrelationOfTheAcknowledgedCheck,
-// TestRetireCheckClearsTheMatchingCheckEvenOfAClosingSlot and
-// TestObserveVerificationAcknowledgesOnlyTheArmedCheck. The probes' Store
-// reads are not counted.
-func (f *checkNativeFixture) observed() checkObserved {
-	f.t.Helper()
-	reads, hook := f.status.reads, f.status.onStatus
-	f.status.onStatus = nil
-	defer func() { f.status.reads, f.status.onStatus = reads, hook }()
-	var out checkObserved
-	for _, parent := range []string{checkParent, checkOtherParent} {
-		for _, id := range []string{checkID, checkOtherID} {
-			if _, err := f.s.ConfirmOriginalConnectionCheck(context.Background(), parent, f.scope(connectorcheck.Status, id)); err == nil {
-				out.status, out.statusID = parent, id
-			}
-		}
-		if _, err := f.s.ConfirmOriginalConnectionCheck(context.Background(), parent, f.scope(connectorcheck.Bootstrap, "")); err == nil {
-			out.bootstrap = parent
-		}
-	}
-	return out
 }
 
 // closeFails leaves the slot current and closing after a Close its
@@ -483,39 +362,6 @@ func (f *checkNativeFixture) unadmitted(call func(context.Context) error) error 
 	return nil
 }
 
-// admitted requires call to wait for the held admission and returns its
-// result after release.
-func (f *checkNativeFixture) admitted(name string, call func(context.Context) error) error {
-	f.t.Helper()
-	release, err := f.s.sessionFixture().Hold(context.Background())
-	if err != nil {
-		f.t.Fatal(err)
-	}
-	done := connectorGateQueue(f.t, name, func() <-chan connectorGateResult {
-		result := make(chan connectorGateResult, 1)
-		go func() { result <- connectorGateResult{err: call(context.Background())} }()
-		return result
-	})
-	release()
-	return connectorGateResultOf(f.t, name, done).err
-}
-
-// checkClass names an error the way the pins compare it: "ok", the exact
-// store-unavailable failure, or a classified owner failure.
-func checkClass(err error) string {
-	var workspace *workspacect.Failure
-	var policy *authority.Failure
-	switch {
-	case err == nil:
-		return "ok"
-	case errors.As(err, &workspace) && workspace.Code == "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" && workspace.Source == "authority-store" && workspace.Retry == "never":
-		return "unavailable"
-	case errors.As(err, &policy):
-		return "authority " + policy.Code + " " + policy.Source
-	}
-	return "other " + err.Error()
-}
-
 // outcomeClass names a handler result the way the pins compare it.
 func outcomeClass(out *envelope.Outcome, err error) string {
 	if err != nil || out == nil {
@@ -530,32 +376,6 @@ func (f *checkNativeFixture) close() {
 	if _, err := f.s.Close(context.Background(), "close", wire.ComputerConnectorClose{Binding: f.opened.Endpoint.Binding}); err != nil {
 		f.t.Fatal(err)
 	}
-}
-
-// armed arms a Status check, records its Send and acknowledges it on the
-// slot's own socket with its exact ID.
-func (f *checkNativeFixture) armed(parent, id string) {
-	f.t.Helper()
-	scope := f.scope(connectorcheck.Status, id)
-	if err := f.s.ArmOriginalStatusCheck(context.Background(), parent, id, scope); err != nil {
-		f.t.Fatal(err)
-	}
-	if err := f.s.RecordOriginalStatusSend(context.Background(), parent, scope); err != nil {
-		f.t.Fatal(err)
-	}
-	query := wire.ComputerConnectorVerificationQuery{Binding: f.opened.Endpoint.Binding, CheckId: &id}
-	out, err := verificationInvoke(f.t, f.endpoint.methods["computer.connector.verification"], query)
-	if state := verificationState(f.t, out, err); state.CheckId == nil || *state.CheckId != id {
-		f.t.Fatal("the slot's socket did not acknowledge the check")
-	}
-}
-
-// checkCorrelation is the confirmation digest, written out field by field so
-// a change of its names, order or inputs fails.
-func checkCorrelation(parent string, scope connectorcheck.Scope, proof string) string {
-	raw := fmt.Sprintf(`{"parentOperationId":%q,"scopeDigest":%q,"checkId":%q,"goProofDigest":%q,"runtimeId":%q}`, parent, scope.ScopeDigest, scope.CheckID, proof, scope.RuntimeID)
-	sum := sha256.Sum256([]byte(raw))
-	return hex.EncodeToString(sum[:])
 }
 
 // checkInvoke calls a handler with ctx, an operation ID and body.
@@ -645,102 +465,15 @@ func TestVerificationObservationRefusesWithTheStoreUnavailableCode(t *testing.T)
 	// covers a closed slot's socket after a reopen with the same binding.
 }
 
-// acknowledged reports whether the host observation echoes id: the slot's
-// armed check is id and its own socket acknowledged it. The host observation
-// never acknowledges, so reading it changes nothing.
-func (f *checkNativeFixture) acknowledged(id string) bool {
-	f.t.Helper()
-	out, err := verificationInvoke(f.t, f.s.Methods()["computer.connector.verification"], wire.ComputerConnectorVerificationQuery{Binding: f.opened.Endpoint.Binding, CheckId: &id})
-	state := verificationState(f.t, out, err)
-	return state.CheckId != nil && *state.CheckId == id
-}
-
-// P6a pins: the one status-check transition outside the check owner. Only
-// the slot's own socket acknowledges, and only the armed check: with its
-// exact ID, or argument-free once its Send is recorded and while nothing is
-// acknowledged yet. The host observation never acknowledges and echoes only
-// the acknowledged armed ID it is asked for. A failed observation
-// acknowledges nothing. Every state here is reached through the check
-// operations; a socket's acknowledgement is read back through the host
-// observation. The session test TestObserveVerificationAcknowledgesOnlyTheArmedCheck
-// pins the exact state after each row, including an acknowledgement of
-// another check, which no host sequence leaves armed.
-func TestVerificationObservationAcknowledgesOnlyTheArmedCheck(t *testing.T) {
-	for _, row := range []struct {
-		name, expected, ack string
-		send                bool
-		socket              bool
-		query               string
-		echo, after         string
-	}{
-		{"socket nothing armed", "", "", false, true, "", "", ""},
-		{"socket nothing armed exact", "", "", false, true, checkID, "", ""},
-		{"socket argument-free before send", checkID, "", false, true, "", "", ""},
-		{"socket argument-free after send", checkID, "", true, true, "", checkID, checkID},
-		{"socket argument-free already acknowledged", checkID, checkID, true, true, "", "", checkID},
-		{"socket exact before send", checkID, "", false, true, checkID, checkID, checkID},
-		{"socket exact again", checkID, checkID, false, true, checkID, checkID, checkID},
-		{"socket other ID after send", checkID, "", true, true, checkOtherID, "", ""},
-		{"host argument-free after send", checkID, "", true, false, "", "", ""},
-		{"host exact unacknowledged", checkID, "", true, false, checkID, "", ""},
-		{"host exact acknowledged", checkID, checkID, true, false, checkID, checkID, checkID},
-		{"host argument-free acknowledged", checkID, checkID, true, false, "", "", checkID},
-	} {
-		t.Run(row.name, func(t *testing.T) {
-			f := newCheckNativeFixture(t, row.expected != "")
-			if row.expected == "" {
-				if err := f.s.ArmOriginalStatusCheck(context.Background(), checkParent, "", f.scope(connectorcheck.Bootstrap, "")); err != nil {
-					t.Fatal(err)
-				}
-				f.verify()
-			} else if err := f.s.ArmOriginalStatusCheck(context.Background(), checkParent, row.expected, f.scope(connectorcheck.Status, row.expected)); err != nil {
-				t.Fatal(err)
-			}
-			if row.ack != "" {
-				id := row.ack
-				out, err := verificationInvoke(t, f.endpoint.methods["computer.connector.verification"], wire.ComputerConnectorVerificationQuery{Binding: f.opened.Endpoint.Binding, CheckId: &id})
-				if state := verificationState(t, out, err); state.CheckId == nil || *state.CheckId != id {
-					t.Fatal("the fixture's acknowledgement failed")
-				}
-			}
-			if row.send {
-				if err := f.s.RecordOriginalStatusSend(context.Background(), checkParent, f.scope(connectorcheck.Status, row.expected)); err != nil {
-					t.Fatal(err)
-				}
-			}
-			method := f.s.Methods()["computer.connector.verification"]
-			if row.socket {
-				method = f.endpoint.methods["computer.connector.verification"]
-			}
-			query := wire.ComputerConnectorVerificationQuery{Binding: f.opened.Endpoint.Binding}
-			if row.query != "" {
-				query.CheckId = &row.query
-			}
-			out, err := verificationInvoke(t, method, query)
-			state := verificationState(t, out, err)
-			echo := ""
-			if state.CheckId != nil {
-				echo = *state.CheckId
-			}
-			if echo != row.echo || f.acknowledged(checkID) != (row.after == checkID) {
-				t.Fatalf("echo %q, acknowledged %v", echo, f.acknowledged(checkID))
-			}
-		})
+// An observation of a verification that was reserved and left without a proof
+// is unconfirmed.
+func TestAnObservationOfAPendingProofIsUnconfirmed(t *testing.T) {
+	f := newCheckNativeFixture(t, false)
+	f.pend()
+	out, err := verificationInvoke(t, f.endpoint.methods["computer.connector.verification"], wire.ComputerConnectorVerificationQuery{Binding: f.opened.Endpoint.Binding})
+	if got := outcomeClass(out, err); got != "unknown COMPUTER_CONNECTOR_VERIFICATION_UNCONFIRMED" {
+		t.Fatal(got)
 	}
-	t.Run("pending proof", func(t *testing.T) {
-		// No check can be armed without a proof, so this proves only the
-		// outcome; the session test
-		// TestObserveVerificationRefusesBeforeAnyEffectAndAcknowledgesNothingOnFailure
-		// ("disclosure failed") pins that a failed observation acknowledges
-		// nothing.
-		f := newCheckNativeFixture(t, false)
-		f.pend()
-		id := checkID
-		out, err := verificationInvoke(t, f.endpoint.methods["computer.connector.verification"], wire.ComputerConnectorVerificationQuery{Binding: f.opened.Endpoint.Binding, CheckId: &id})
-		if got := outcomeClass(out, err); got != "unknown COMPUTER_CONNECTOR_VERIFICATION_UNCONFIRMED" {
-			t.Fatal(got)
-		}
-	})
 }
 
 // P6a pins: verification holds the admission through every effect: each
@@ -854,35 +587,11 @@ func TestVerificationRefusesAnotherOrUnsettledSlotBeforeAnyEffect(t *testing.T) 
 		f.close()
 		f.opened = connectorOpen(t, f.s, "reopen", f.input)
 		f.verify()
-		if err := f.s.ArmOriginalStatusCheck(context.Background(), checkParent, checkID, f.scope(connectorcheck.Status, checkID)); err != nil {
-			t.Fatal(err)
-		}
-		id := checkID
-		out, err := verificationInvoke(t, old, wire.ComputerConnectorVerificationQuery{Binding: f.opened.Endpoint.Binding, CheckId: &id})
-		if got := outcomeClass(out, err); got != refused || f.acknowledged(checkID) {
+		out, err := verificationInvoke(t, old, wire.ComputerConnectorVerificationQuery{Binding: f.opened.Endpoint.Binding})
+		if got := outcomeClass(out, err); got != refused {
 			t.Fatal(got)
 		}
 	})
-}
-
-// verifiedProbeStore is the durable check Store with a probe that runs as
-// VERIFIED is published, and an optional failure of that publication.
-type verifiedProbeStore struct {
-	checksvc.Store
-	onVerified func()
-	err        error
-}
-
-func (s *verifiedProbeStore) AdvanceConnectionCheck(ctx context.Context, id string, phase check.Phase, receipt *check.Receipt) (check.Entry, bool, error) {
-	if phase == check.Verified {
-		if s.onVerified != nil {
-			s.onVerified()
-		}
-		if s.err != nil {
-			return check.Entry{}, false, s.err
-		}
-	}
-	return s.Store.AdvanceConnectionCheck(ctx, id, phase, receipt)
 }
 
 // The inspection's failure reaches the wire only through the allowlisted

@@ -46,25 +46,22 @@ func TestEveryStepOverEveryPhase(t *testing.T) {
 		}
 	}
 	step("prepare", func(held Record, found bool) (Record, bool, error) {
-		return Prepare(Journal{}, held, found, one, Readonly, now)
+		return Prepare(held, found, one, Readonly, now)
 	}, answer{to: Prepared}, repeated, refused(ErrActive), refused(ErrActive), answer{to: Prepared})
 	step("prepare another", func(held Record, found bool) (Record, bool, error) {
-		return Prepare(Journal{}, held, found, other, Readonly, now)
+		return Prepare(held, found, other, Readonly, now)
 	}, answer{to: Prepared}, refused(ErrActive), refused(ErrActive), refused(ErrActive), answer{to: Prepared})
 	step("prepare as another kind", func(held Record, found bool) (Record, bool, error) {
-		return Prepare(Journal{}, held, found, one, Attachment, now)
+		return Prepare(held, found, one, Attachment, now)
 	}, answer{to: Prepared}, refused(ErrActive), refused(ErrActive), refused(ErrActive), answer{to: Prepared})
-	step("prepare an attempt", func(held Record, found bool) (Record, bool, error) {
-		return Prepare(Journal{Attempt: one}, held, found, one, Readonly, now)
-	}, answer{to: Prepared}, refused(ErrActive), refused(ErrActive), refused(ErrActive), refused(ErrActive))
 	step("intend", func(held Record, found bool) (Record, bool, error) {
 		return Intend(held, found, one, now)
 	}, refused(ErrNotFound), answer{to: Intended}, repeated, refused(ErrTransition), refused(ErrTransition))
 	step("retain", func(held Record, found bool) (Record, bool, error) {
-		return Retain(Journal{}, held, found, one, completed, now)
+		return Retain(held, found, one, completed, now)
 	}, refused(ErrNotFound), refused(ErrTransition), answer{to: Retained}, repeated, refused(ErrTransition))
 	step("retain another result", func(held Record, found bool) (Record, bool, error) {
-		return Retain(Journal{}, held, found, one, Result{State: Completed, Deltas: 4}, now)
+		return Retain(held, found, one, Result{State: Completed, Deltas: 4}, now)
 	}, refused(ErrNotFound), refused(ErrTransition), answer{to: Retained}, refused(ErrConflict), refused(ErrTransition))
 	step("refuse", func(held Record, found bool) (Record, bool, error) {
 		return Refuse(held, found, one, Result{State: FailedBeforeSubmit}, now)
@@ -80,7 +77,7 @@ func TestEveryStepOverEveryPhase(t *testing.T) {
 	for _, phase := range phases[1:] {
 		for name, run := range map[string]func() (Record, bool, error){
 			"intend": func() (Record, bool, error) { return Intend(in(phase), true, other, now) },
-			"retain": func() (Record, bool, error) { return Retain(Journal{}, in(phase), true, other, completed, now) },
+			"retain": func() (Record, bool, error) { return Retain(in(phase), true, other, completed, now) },
 			"refuse": func() (Record, bool, error) {
 				return Refuse(in(phase), true, other, Result{State: FailedBeforeSubmit}, now)
 			},
@@ -100,16 +97,10 @@ func TestStepsRefuseValuesNoRecordHolds(t *testing.T) {
 		run  func() (Record, bool, error)
 		want error
 	}{
-		"prepare no operation": {func() (Record, bool, error) { return Prepare(Journal{}, Record{}, false, "x", Readonly, now) }, ErrValue},
-		"prepare no kind":      {func() (Record, bool, error) { return Prepare(Journal{}, Record{}, false, one, "x", now) }, ErrValue},
-		"prepare another attempt": {func() (Record, bool, error) {
-			return Prepare(Journal{Attempt: one}, Record{}, false, other, Readonly, now)
-		}, ErrConflict},
-		"prepare an attachment attempt": {func() (Record, bool, error) {
-			return Prepare(Journal{Attempt: one}, Record{}, false, one, Attachment, now)
-		}, ErrConflict},
-		"intend": {func() (Record, bool, error) { return Intend(in(Prepared), true, "x", now) }, ErrValue},
-		"retain": {func() (Record, bool, error) { return Retain(Journal{}, in(Intended), true, one, bad, now) }, ErrValue},
+		"prepare no operation": {func() (Record, bool, error) { return Prepare(Record{}, false, "x", Readonly, now) }, ErrValue},
+		"prepare no kind":      {func() (Record, bool, error) { return Prepare(Record{}, false, one, "x", now) }, ErrValue},
+		"intend":               {func() (Record, bool, error) { return Intend(in(Prepared), true, "x", now) }, ErrValue},
+		"retain":               {func() (Record, bool, error) { return Retain(in(Intended), true, one, bad, now) }, ErrValue},
 		"refuse": {func() (Record, bool, error) {
 			return Refuse(in(Prepared), true, one, Result{State: NotAuthenticated, Code: "x"}, now)
 		}, ErrValue},
@@ -121,34 +112,9 @@ func TestStepsRefuseValuesNoRecordHolds(t *testing.T) {
 	}
 }
 
-func TestARequestOnlySentIsADeepTestResultAlone(t *testing.T) {
-	sent, deep := Result{State: SendRequested}, Journal{Attempt: one}
-	next, write, err := Retain(deep, in(Intended), true, one, sent, now)
-	if err != nil || !write || next.Result != sent {
-		t.Fatal(next, write, err)
-	}
-	if _, write, err := Retain(deep, next, true, one, sent, now); err != nil || write {
-		t.Fatal("its repeat", write, err)
-	}
-	attachment := in(Intended)
-	attachment.Kind = Attachment
-	for name, c := range map[string]struct {
-		journal Journal
-		held    Record
-		result  Result
-	}{
-		"the shared journal": {Journal{}, in(Intended), sent},
-		"an attachment":      {deep, attachment, sent},
-		"a code":             {deep, in(Intended), Result{State: SendRequested, Code: "A"}},
-		"a delta":            {deep, in(Intended), Result{State: SendRequested, Deltas: 1}},
-		"a character":        {deep, in(Intended), Result{State: SendRequested, Characters: 1}},
-		"a file":             {deep, in(Intended), Result{State: SendRequested, Attachments: 1}},
-		"a byte":             {deep, in(Intended), Result{State: SendRequested, Bytes: 1}},
-		"a cleanup":          {deep, in(Intended), Result{State: SendRequested, Cleanup: Removed}},
-	} {
-		if _, write, err := Retain(c.journal, c.held, true, one, c.result, now); write || !errors.Is(err, ErrTransition) {
-			t.Error(name, err)
-		}
+func TestARequestOnlySentIsNeverRetained(t *testing.T) {
+	if _, write, err := Retain(in(Intended), true, one, Result{State: SendRequested}, now); write || !errors.Is(err, ErrTransition) {
+		t.Fatal(write, err)
 	}
 }
 
@@ -164,7 +130,7 @@ func TestARefusalBeforeDispatchKeepsNoAttachmentFacts(t *testing.T) {
 func TestARetainedPhaseWithoutAResultIsNeitherRepeatedNorAcknowledged(t *testing.T) {
 	foreign := in(Retained)
 	foreign.Result, foreign.HasResult = Result{}, false
-	if _, write, err := Retain(Journal{}, foreign, true, one, Result{State: Completed}, now); write || !errors.Is(err, ErrConflict) {
+	if _, write, err := Retain(foreign, true, one, Result{State: Completed}, now); write || !errors.Is(err, ErrConflict) {
 		t.Fatal(write, err)
 	}
 	if _, write, err := Acknowledge(foreign, true, one, time.Time{}); write || !errors.Is(err, ErrTransition) {

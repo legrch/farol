@@ -48,41 +48,15 @@ func TestTheProcessIsWhatItsOwnersHold(t *testing.T) {
 }
 
 // A client that ended still runs for the owner of its starts, which has to settle
-// it, and carries no check.
-func TestAClientThatEndedServesNothing(t *testing.T) {
-	for name, held := range map[string]struct {
-		tunnel           tunnel.State
-		serving, running bool
-	}{
-		"no client":         {},
-		"a running client":  {tunnel.State{Running: true}, true, true},
-		"a known end":       {tunnel.State{Running: true, Exit: &tunnel.Exit{Exited: true}}, false, true},
-		"an end nobody saw": {tunnel.State{Running: true, Exit: &tunnel.Exit{}}, false, true},
+// it.
+func TestAClientThatEndedStillRuns(t *testing.T) {
+	for name, state := range map[string]tunnel.State{
+		"a known end":       {Running: true, Exit: &tunnel.Exit{Exited: true}},
+		"an end nobody saw": {Running: true, Exit: &tunnel.Exit{}},
 	} {
-		process := start.Process{Tunnel: func() tunnel.State { return held.tunnel }}
-		if process.Serving(context.Background()) != held.serving || process.Running(context.Background()) != held.running {
+		process := start.Process{Tunnel: func() tunnel.State { return state }}
+		if !process.Running(context.Background()) {
 			t.Error(name)
-		}
-	}
-}
-
-func TestAnEndNobodySawIsUnconfirmed(t *testing.T) {
-	for name, held := range map[string]struct {
-		tunnel tunnel.State
-		starts starts
-		want   bool
-	}{
-		"no client":            {},
-		"a running client":     {tunnel: tunnel.State{Running: true}},
-		"a known end":          {tunnel: tunnel.State{Running: true, Exit: &tunnel.Exit{Exited: true, Signal: "SIGKILL"}}},
-		"an end nobody saw":    {tunnel: tunnel.State{Running: true, Exit: &tunnel.Exit{}}, want: true},
-		"tunnel does not know": {tunnel: tunnel.State{Unresolved: true}, want: true},
-		"a lost start":         {starts: starts{state: start.StateResult{Unresolved: true}}, want: true},
-		"no answer":            {starts: starts{err: errors.New("lost")}, want: true},
-	} {
-		process := start.Process{Tunnel: func() tunnel.State { return held.tunnel }, Starts: held.starts}
-		if got := process.Unconfirmed(context.Background()); got != held.want {
-			t.Error(name, got)
 		}
 	}
 }

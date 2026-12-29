@@ -1,4 +1,8 @@
-import { composerSelectors } from "../selectors";
+import {
+  composerSelectors,
+  sendControlSelectors,
+  stopControlSelectors,
+} from "../selectors";
 
 export function appSelectionPrelude(appName: string): string {
   return `
@@ -9,9 +13,10 @@ export function appSelectionPrelude(appName: string): string {
       const box = element.getBoundingClientRect();
       return style.display !== "none" && style.visibility !== "hidden" && box.width > 0 && box.height > 0;
     };
-    const findComposer = () => [
-      ${composerSelectors.map((selector) => `document.querySelector(${JSON.stringify(selector)})`).join(",\n      ")}
-    ].find(appElementVisible);
+    // ChatGPT may keep a hidden composer beside the one in use.
+    const findComposer = () => ${JSON.stringify(composerSelectors)}
+      .flatMap((selector) => [...document.querySelectorAll(selector)])
+      .find(appElementVisible);
     const selectedSelector = [
       '[data-testid="composer-app-chip"]',
       '[data-testid*="app-mention"]',
@@ -34,6 +39,8 @@ export function appSelectionPrelude(appName: string): string {
     };
     const exactPickerOption = (option) => {
       if (!(option instanceof HTMLElement) || !appElementVisible(option)) return false;
+      // An app may be named like the Send button.
+      if (option.closest(${JSON.stringify([...sendControlSelectors, ...stopControlSelectors, '[type="submit"]'].join(","))})) return false;
       if (normalizedLabel(option) === requiredAppName) return true;
       // ChatGPT's picker puts the app description in the option's text.
       // Require a separately rendered exact title, never a text prefix.

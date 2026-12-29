@@ -1,7 +1,6 @@
 import type { BrowserWindow, MessageBoxOptions } from "electron";
 import type { ChatGptRoute } from "../chatgpt/route";
 import { currentConnectorAttachment } from "./wait";
-import { checkPage } from "./connection";
 import type {
   confirmSeparateAppVerificationAttempt,
   SeparateAppVerification,
@@ -16,6 +15,7 @@ import type {
   SeparateAppVerificationScope,
 } from "../ipc/configuration/contract";
 import type { prepareConnectorCheckDocument } from "../browser/readiness";
+import { validate, type ComputerCheckPage } from "../bridge/wire";
 import type { CustodyCalls } from "../bridge/computer/settings";
 import type {
   ComputerCustodyBegun,
@@ -28,15 +28,15 @@ import {
   connectorAppScope,
   connectorAttached,
   type ConnectorAppVerificationBinding,
-  type createConnectorCheck,
 } from "./check";
+import type { createConnectorPing } from "./ping";
 import type { connectorSupervisor } from "./supervisor";
 
 // Verifying the ChatGPT app or connector attachment for the one Secure MCP
 // connector. Main keeps every
 // owner; each `let` there is a late getter here, read afresh after every await
-// at the same place the original read it. A check that is already attached is
-// handed to the connection check; a first verification reserves both task
+// at the same place the original read it. A connection that is already attached gets
+// a Ping; a first verification reserves both task
 // routes before its first await, asks Go whether it may begin and after each
 // long wait whether it may go on, claims Go's one Send of the challenge before
 // it sends, and sends at most one ChatGPT message, with Go's text. A refusal
@@ -45,7 +45,7 @@ import type { connectorSupervisor } from "./supervisor";
 // once. Nothing is sent a second time.
 
 type Supervisor = ReturnType<typeof connectorSupervisor>;
-type Check = ReturnType<typeof createConnectorCheck>;
+type Ping = ReturnType<typeof createConnectorPing>;
 
 // A settings question has a deadline even when its owner never answers.
 function bounded<T>(question: Promise<T>): Promise<T> {
@@ -59,6 +59,21 @@ function bounded<T>(question: Promise<T>): Promise<T> {
       );
     }),
   ]).finally(() => clearTimeout(timer));
+}
+
+// What the page answered, in the words the wire admits. Unknown page codes
+// carry no text across the bridge.
+export function checkPage(
+  state: string,
+  code: string | null | undefined,
+  acknowledged: boolean,
+): ComputerCheckPage {
+  const page = { state, acknowledged, ...(code ? { code } : {}) };
+  if (validate("ComputerCheckPage", page)) return page as ComputerCheckPage;
+  const bare = { state, acknowledged };
+  return validate("ComputerCheckPage", bare)
+    ? (bare as ComputerCheckPage)
+    : { state: "threw", acknowledged };
 }
 
 type Failure = Extract<ProductConfigurationResult, { ok: false }>["error"];
@@ -90,7 +105,6 @@ export type ConnectorVerifyPorts = Readonly<{
     "observeComputerConnectorVerification"
   > | null;
   window: () => BrowserWindow | null;
-  selectedTaskId: () => string;
   desktopAdmission: Pick<
     DesktopAdmission,
     "occupied" | "closed" | "reserveAdmitted"
@@ -105,7 +119,7 @@ export type ConnectorVerifyPorts = Readonly<{
     window: BrowserWindow,
     options: MessageBoxOptions,
   ) => Promise<Readonly<{ response: number }>>;
-  connectorCheck: () => Pick<Check, "testConnectionCommand">;
+  connectorPing: () => Pick<Ping, "ping">;
   connectorConnection: Pick<Supervisor["connectorConnection"], "sample">;
   currentConnectionStatus: Supervisor["currentConnectionStatus"];
   connectorVerificationProof: typeof connectorVerificationProof;
@@ -120,7 +134,6 @@ export function createConnectorVerify(ports: ConnectorVerifyPorts) {
     secureMcpConnectorRuntime,
     desktopGoCore,
     window,
-    selectedTaskId,
     desktopAdmission,
     buildIdentity,
     runtimeEnvironment,
@@ -129,7 +142,7 @@ export function createConnectorVerify(ports: ConnectorVerifyPorts) {
     embeddedBrowserEnabled,
     chatGptTaskAdmissionReady,
     showMessageBox,
-    connectorCheck,
+    connectorPing,
     connectorConnection,
     currentConnectionStatus,
     connectorVerificationProof,
@@ -155,7 +168,7 @@ export function createConnectorVerify(ports: ConnectorVerifyPorts) {
   }
 
   // Bootstrap and separate-app recovery retain their existing challenge workflow.
-  // Already-attached Setup checks use the same Go owner as the explicit toolbar.
+  // A connection that is already attached is only pinged.
   async function verifySecureMcpApp(
     separate?: SeparateAppVerificationScope,
   ): Promise<ProductConfigurationResult> {
@@ -185,14 +198,7 @@ export function createConnectorVerify(ports: ConnectorVerifyPorts) {
           workspaceId,
         )
       )
-        return connectorCheck().testConnectionCommand(
-          {
-            kind: "connector.test-connection",
-            operationId: randomUUID(),
-            taskId: selectedTaskId() ?? "",
-          },
-          "setup",
-        );
+        return connectorPing().ping(randomUUID());
     }
     // Reserve both routes before the first await so concurrent IPC calls cannot
     // both pass the check and race to claim or release the same verification.

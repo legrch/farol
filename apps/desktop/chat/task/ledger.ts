@@ -6,32 +6,18 @@ import type {
 import { withinQuitDeadline } from "../../quit/drain";
 
 // The ledger of one-shot ChatGPT operations is Go's: it decides them and writes
-// their files. This is the desktop's side: which answer permits a Send, what a
-// caller tells the owner when a call was not done, and what Quit
-// must wait for. Nothing here is sent twice.
+// their files. This is the desktop's side: what a caller tells the owner when a
+// call was not done, and what Quit must wait for. Nothing here is sent twice.
 
 export type LedgerBridge = Pick<
   OperationLedgerBridge,
-  "begin" | "intent" | "finish" | "acknowledge" | "recover" | "read"
+  "acknowledge" | "recover" | "read"
 >;
 
 type NotDone = Exclude<LedgerAnswer<never>, { status: "done" }>;
 
-/** An answer whose class a caller still needs, without what it carried. */
-type LedgerOutcome = Readonly<{ status: "done" }> | NotDone;
-
-/**
- * Whether the one Send of an operation may go: done permits it. Refused wrote
- * and sent nothing, so the preview stands. Unknown means that the intent may be
- * stored, was stored by another call or Quit began: no Send follows, now or on a
- * repeat.
- */
-type SendPermit = LedgerOutcome;
-
 export type OperationLedger = Readonly<
-  Omit<LedgerBridge, "intent"> & {
-    /** The permit of a check, asked directly before its click. */
-    permit(operationId: string): Promise<SendPermit>;
+  LedgerBridge & {
     /**
      * Runs one command that writes, from before its first await to after its
      * last write and cleanup, which Quit waits for. Refused once Quit claimed.
@@ -39,28 +25,23 @@ export type OperationLedger = Readonly<
     operation<T>(run: () => Promise<T>, refused: () => T): Promise<T>;
     /**
      * Quit claimed: no command is admitted, no preview taken and no Send
-     * permitted from here. What was admitted still writes its result.
+     * made from here. What was admitted still writes its result.
      */
     stop(): void;
-    /** False once Quit claimed: the last look before a permitted click. */
+    /** False once Quit claimed: the last look before a click. */
     open(): boolean;
     /**
      * The engine was replaced. Once every admitted command and call has ended,
      * so that nothing of the old one is counted or recovered over later, the new
-     * one recovers both journals. Only two done answers end what was unproven
-     * before them, not what a call leaves while they are asked; what Quit
+     * one recovers the journal. Only a done answer ends what was unproven
+     * before it, not what a call leaves while they are asked; what Quit
      * claimed stays claimed. `current` throws once the engine it was made for
      * was given up on: nothing is asked or ended then.
      */
     reopen(
       fresh: boolean,
       current: () => void,
-    ): Promise<
-      Readonly<{
-        task: LedgerAnswer<readonly OperationRecord[]>;
-        deep: LedgerAnswer<readonly OperationRecord[]>;
-      }>
-    >;
+    ): Promise<LedgerAnswer<readonly OperationRecord[]>>;
     /**
      * Quit: resolves once `beside` and every admitted command have ended, for
      * what must take their last writes before it closes. Rejects when one has
@@ -76,7 +57,7 @@ export type OperationLedger = Readonly<
     /**
      * Quit: waits for `beside`, for the admitted commands and for the calls
      * under way, then takes no more. Rejects when one has not ended at the
-     * deadline, a write is unproven or a result did not reach the ledger.
+     * deadline or a write is unproven.
      */
     seal(deadlineAt: number, beside: Promise<void>): Promise<void>;
   }
@@ -103,14 +84,11 @@ export function createOperationLedger(
 ): OperationLedger {
   // A call of this run may have changed a file.
   let reached = false;
-  // Calls answered unknown, and known results refused, of which the ledger
-  // still holds only the intent. A reopen ends those counted before it asked.
+  // Calls answered unknown, of which the ledger may still hold only the
+  // intent. A reopen ends those counted before it asked.
   let unknowns = 0;
-  let refusals = 0;
   let unknownsEnded = 0;
-  let refusalsEnded = 0;
   const unconfirmed = () => unknowns > unknownsEnded;
-  const lost = () => refusals > refusalsEnded;
   // Quit: nothing new is started, and later nothing at all is sent.
   let stopped = false;
   let sealed = false;
@@ -150,15 +128,6 @@ export function createOperationLedger(
     return answer;
   }
 
-  // A result that did not reach the ledger is known here alone.
-  async function kept<T>(
-    send: () => Promise<LedgerAnswer<T>>,
-  ): Promise<LedgerAnswer<T>> {
-    const answer = await count(send, true);
-    if (answer.status === "refused") refusals += 1;
-    return answer;
-  }
-
   async function settled(): Promise<void> {
     while (flying.size > 0) await Promise.all(flying);
   }
@@ -176,36 +145,12 @@ export function createOperationLedger(
     if (close) sealed = true;
   }
 
-  const recover = (deep: boolean, fresh: boolean) =>
+  const recover = (fresh: boolean) =>
     call<readonly OperationRecord[]>((go) =>
-      partition && !deep
-        ? go.recover(deep, fresh, partition)
-        : go.recover(deep, fresh),
+      partition ? go.recover(fresh, partition) : go.recover(fresh),
     );
 
   return {
-    begin: async (operationId, test, appName) => {
-      if (stopped) return none;
-      const answer = await call((go) => go.begin(operationId, test, appName));
-      // Quit claimed meanwhile: the record may be stored, and no page is to be
-      // driven for it.
-      return answer.status === "done" && stopped
-        ? { status: "unknown", code: FAILED }
-        : answer;
-    },
-    permit: async (operationId) => {
-      if (stopped) return none;
-      const answer = await call((go) => go.intent(operationId));
-      if (answer.status === "refused") return answer;
-      return answer.status === "done" && answer.value.granted && !stopped
-        ? { status: "done" }
-        : { status: "unknown", code: FAILED };
-    },
-    finish: (operationId, result) =>
-      kept(() => {
-        const go = bridge();
-        return go ? go.finish(operationId, result) : Promise.resolve(none);
-      }),
     operation: async (run, refused) => {
       if (stopped) return refused();
       let end!: () => void;
@@ -218,24 +163,18 @@ export function createOperationLedger(
         end();
       }
     },
-    acknowledge: (attempt, operationId) =>
-      call((go) => go.acknowledge(attempt, operationId)),
+    acknowledge: (operationId) => call((go) => go.acknowledge(operationId)),
     recover,
     reopen: async (fresh, current) => {
       await idle();
       current();
-      const before = { unknowns, refusals };
-      const task = await recover(false, fresh);
+      const before = unknowns;
+      const answer = await recover(fresh);
       current();
-      const deep = await recover(true, fresh);
-      current();
-      if (task.status === "done" && deep.status === "done") {
-        unknownsEnded = before.unknowns;
-        refusalsEnded = before.refusals;
-      }
-      return { task, deep };
+      if (answer.status === "done") unknownsEnded = before;
+      return answer;
     },
-    read: (attempt) => call((go) => go.read(attempt), false),
+    read: () => call((go) => go.read(), false),
     stop: () => {
       stopped = true;
     },
@@ -250,7 +189,7 @@ export function createOperationLedger(
       await settled();
       if (!reached) return true;
       // Go answers a read after the change it was running.
-      const answer = await call((go) => go.read(null), false);
+      const answer = await call((go) => go.read(), false);
       return answer.status === "done" && !unconfirmed();
     },
     seal: async (deadlineAt, beside) => {
@@ -263,7 +202,7 @@ export function createOperationLedger(
         sealed = true;
       }
       if (others.status === "rejected") throw others.reason;
-      if (unconfirmed() || lost()) throw new Error(FAILED);
+      if (unconfirmed()) throw new Error(FAILED);
     },
   };
 }

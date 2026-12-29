@@ -74,8 +74,7 @@ function ended(
         )
       : null,
     record: part(
-      record &&
-        retainedRecord(record, null, command.operationId, command.state),
+      record && retainedRecord(record, command.operationId, command.state),
       recordFailure,
       failed,
     ),

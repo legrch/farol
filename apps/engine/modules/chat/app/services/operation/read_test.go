@@ -23,9 +23,6 @@ func TestReadAnswersWhatIsStored(t *testing.T) {
 	if _, err := s.Read(gone, service.ReadQuery{}); !errors.Is(err, service.ErrUnavailable) {
 		t.Fatal(err)
 	}
-	if _, err := s.Read(background, service.ReadQuery{Journal: operation.Journal{Attempt: "x"}}); !errors.Is(err, operation.ErrValue) {
-		t.Fatal(err)
-	}
 	kept.loaded = func() error { return repo.ErrOperationUnsafe }
 	if _, err := s.Read(background, service.ReadQuery{}); !errors.Is(err, service.ErrUnsafe) {
 		t.Fatal(err)

@@ -67,9 +67,9 @@ func (s *Service) Begin(ctx context.Context, query BeginQuery) (*BeginResult, er
 	case attempted:
 		return refused(codeAttempted)
 	}
-	asked := check.Scope{Mode: check.Bootstrap, AppName: scope.AppName, Challenge: record.Connector.Challenge.Value}
+	folder := ""
 	if scope.WorkspaceID != nil {
-		asked.WorkspaceID = *scope.WorkspaceID
+		folder = *scope.WorkspaceID
 	}
-	return &BeginResult{Outcome: s.done(ctx), Scope: scope, Prompt: check.Prompt(asked)}, nil
+	return &BeginResult{Outcome: s.done(ctx), Scope: scope, Prompt: check.Prompt(scope.AppName, folder, record.Connector.Challenge.Value)}, nil
 }

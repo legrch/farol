@@ -97,15 +97,6 @@ export function declaredOperationOutcomes(): Map<string, Set<string>> {
     }
   };
   roots.forEach(discover);
-  // The connector process operations, which classify preparation failures,
-  // live under apps/engine/modules/computer and are discovered above. Scan these actual
-  // producers as well.
-  for (const file of [
-    // New trusted Go ingress owners return lower-case outcome codes that
-    // cannot be discovered from the module-domain error constants alone.
-    "apps/engine/modules/computer/inbound/rpc/check/refusal.go",
-  ])
-    sources.add(file);
   for (const file of sources) {
     const source = fs.readFileSync(file, "utf8");
     if (file.endsWith(".go")) {
@@ -119,14 +110,6 @@ export function declaredOperationOutcomes(): Map<string, Set<string>> {
         if (typeof value === "string" && isCode(value)) add(value, file);
       }
       const uncommented = source.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/gu, "");
-      // The public Go desktop.Outcome.Code field includes lower-case codes.
-      // Scan that exact result field, not arbitrary strings or comments.
-      if (
-        file === "apps/engine/modules/computer/inbound/rpc/check/refusal.go"
-      ) {
-        for (const match of uncommented.matchAll(/\bCode\s*:\s*"([^"\n]+)"/gu))
-          add(match[1]!, file);
-      }
       for (const match of uncommented.matchAll(
         /\b\w+\s+([A-Za-z]*(?:Phase|Outcome|State|Status|Code|Reason)|Cleanup)\s*=\s*"([^"\n]+)"/gu,
       )) {

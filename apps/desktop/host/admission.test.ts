@@ -86,16 +86,14 @@ describe("DesktopAdmission", () => {
 
   it("does not let a retired handle release a successor reservation", () => {
     const { admission } = fixture();
-    const first = admission.acquire("connector-task", "manual-diagnostic")!;
+    const first = admission.acquire("connector-task")!;
     expect(admission.acquire("connector-task")).toBeNull();
-    expect(admission.connectorTaskAdmissionPurpose).toBe("manual-diagnostic");
     first.release();
-    const second = admission.acquire("connector-task", "manual-diagnostic")!;
+    const second = admission.acquire("connector-task")!;
     first.release();
     expect(admission.occupied("connector-task")).toBe(true);
-    expect(admission.connectorTaskAdmissionPurpose).toBe("manual-diagnostic");
     second.release();
-    expect(admission.connectorTaskAdmissionPurpose).toBeNull();
+    expect(admission.occupied("connector-task")).toBe(false);
   });
 
   it("is closed while the engine is not there, which is no leaving", () => {

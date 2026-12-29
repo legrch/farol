@@ -9,7 +9,6 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	check "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	stop "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/pkg/descriptor"
 )
@@ -26,22 +25,10 @@ func TestAFirstWriteKilledAfterItsWitnessIsFinished(t *testing.T) {
 		}
 		return raw
 	}
-	checks := func(t *testing.T, _ stateFixture) []byte {
-		t.Helper()
-		first, _, err := check.Journal{Entries: []check.Entry{}}.Begin(checkRequest(1))
-		if err != nil {
-			t.Fatal(err)
-		}
-		raw, err := encodeConnectionCheckHistory(testBinding, first, "")
-		if err != nil {
-			t.Fatal(err)
-		}
-		return raw
-	}
 	for name, journal := range map[string]struct {
 		witnessed witnessed
 		bytes     func(*testing.T, stateFixture) []byte
-	}{"stop": {stopJournal, stops}, "connection checks": {historyCheckFile.witnessed(), checks}} {
+	}{"stop": {stopJournal, stops}} {
 		for _, left := range []string{"whole", "cut short", "no witness"} {
 			t.Run(name+", "+left, func(t *testing.T) {
 				f := fixtureState(t)
@@ -121,13 +108,6 @@ func TestOnlyAFirstWriteIsFinished(t *testing.T) {
 			}
 			return raw
 		}},
-		"an empty check history": {historyCheckFile.witnessed(), func(t *testing.T, _ stateFixture) []byte {
-			raw, err := encodeConnectionCheckHistory(testBinding, check.Journal{Entries: []check.Entry{}}, "")
-			if err != nil {
-				t.Fatal(err)
-			}
-			return raw
-		}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := fixtureState(t)
@@ -166,17 +146,6 @@ func TestAFailureAfterTheWitnessKeepsTheFirstWrite(t *testing.T) {
 			func(s *Store) bool {
 				status, err := s.StopStatus(ctx)
 				return err == nil && status.Restricted && len(status.Ledger.Entries) == 1
-			},
-		},
-		"connection checks": {
-			historyCheckFile.witnessed(),
-			func(f stateFixture) error {
-				_, _, err := f.store.ClaimConnectionCheck(ctx, checkRequest(1))
-				return err
-			},
-			func(s *Store) bool {
-				pending, err := s.CheckPending(ctx)
-				return err == nil && pending
 			},
 		},
 	} {

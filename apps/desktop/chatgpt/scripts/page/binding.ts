@@ -1,4 +1,4 @@
-import { manualDeepTestDraftGuard } from "./draft";
+import { draftGuard } from "./draft";
 import { appSelectionPrelude } from "./selection";
 
 const pluginSectionLabels = ["Plugins", "Плагины"] as const;
@@ -7,15 +7,15 @@ const filesSectionLabels = ["Files", "Файлы"] as const;
 export function bindChatGptAppScript(
   appName: string,
   expectedHref: string,
-  manualDeepTest = false,
+  ping = false,
 ): string {
   return `(async () => {
     const expectedHref = ${JSON.stringify(expectedHref)};
     if (location.href !== expectedHref) return { state: "navigated" };
     ${appSelectionPrelude(appName)}
-    ${manualDeepTest ? manualDeepTestDraftGuard("", 'return { state: "blocked", reason: "draft_present" };') : ""}
     const input = findComposer();
     if (!(input instanceof HTMLElement)) return { state: "blocked", reason: "missing" };
+    ${ping ? draftGuard("", 'return { state: "blocked", reason: "draft_present" };') : ""}
     if (composerDraftText(input).trim().length > 0) {
       return { state: "blocked", reason: "draft_present" };
     }

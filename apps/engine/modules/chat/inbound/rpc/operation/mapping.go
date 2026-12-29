@@ -6,18 +6,6 @@ import (
 	"github.com/legrch/farol/pkg/clock"
 )
 
-// journal is the file a request means: an absent attempt is the shared one.
-func journal(attempt *string) operation.Journal {
-	return operation.Journal{Attempt: value(attempt)}
-}
-
-func value(optional *string) string {
-	if optional == nil {
-		return ""
-	}
-	return *optional
-}
-
 func optional(value string) *string {
 	if value == "" {
 		return nil
@@ -26,7 +14,7 @@ func optional(value string) *string {
 }
 
 // Message is a stored record in the contract, spelled as its file does. The
-// prepared task and the deep tests answer with it too. Every stored time has a
+// prepared task answers with it too. Every stored time has a
 // spelling, or the record was not read or saved.
 func Message(r operation.Record) *chatv1.OperationRecord {
 	created, _ := clock.Stamp(r.Created)

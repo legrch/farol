@@ -2,19 +2,15 @@ package operation
 
 import "time"
 
-// Every step takes what its journal holds, found false for nothing, and answers
+// Every step takes what the journal holds, found false for nothing, and answers
 // what the journal must hold. write false says that it already does.
 
 // Prepare admits an operation: over nothing or an acknowledged one, or as the
-// repeat of the preview that is there. An attempt is prepared once.
-func Prepare(journal Journal, held Record, found bool, id string, kind Kind, at time.Time) (Record, bool, error) {
+// repeat of the preview that is there.
+func Prepare(held Record, found bool, id string, kind Kind, at time.Time) (Record, bool, error) {
 	switch {
 	case !Identifier(id):
 		return Record{}, false, ErrValue
-	case !journal.Holds(id, kind):
-		return Record{}, false, ErrConflict
-	case journal.Deep() && found:
-		return Record{}, false, ErrActive
 	case found && held.Phase != Acknowledged:
 		if held.Phase == Prepared && held.ID == id && held.Kind == kind {
 			return held, false, nil
@@ -44,14 +40,12 @@ func Intend(held Record, found bool, id string, at time.Time) (Record, bool, err
 	return Record{}, false, ErrTransition
 }
 
-// Retain keeps the result of a Send. A request that was only sent is a result of
-// a deep test alone, and says nothing but that.
-func Retain(journal Journal, held Record, found bool, id string, result Result, at time.Time) (Record, bool, error) {
+// Retain keeps the result of a Send.
+func Retain(held Record, found bool, id string, result Result, at time.Time) (Record, bool, error) {
 	if err := require(held, found, id); err != nil {
 		return Record{}, false, err
 	}
-	if result.State == SendRequested &&
-		(!journal.Deep() || held.Kind != Readonly || result != Result{State: SendRequested}) {
+	if result.State == SendRequested {
 		return Record{}, false, ErrTransition
 	}
 	if !result.Valid() {

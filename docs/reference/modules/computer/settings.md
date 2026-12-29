@@ -343,7 +343,7 @@ with `setup.chatgpt.observedAt` and the saved verification time. An equal or
 later observation already covers the result. Live checks also date signed-out
 and unreachable pages. Older files can date only a verified page. A failed
 save leaves the result available. A lost answer blocks delivery until recovery
-can check the saved file. Deep tests keep their own evidence.
+can check the saved file.
 
 A write that was submitted and never read back leaves the document from before
 it shown, and nothing more. Nothing is judged, served or saved over that

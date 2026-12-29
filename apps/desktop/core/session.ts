@@ -1,6 +1,5 @@
 import type { PublicationEvidence } from "../bridge/computer/settings";
 import { randomUUID } from "node:crypto";
-import { isDeepStrictEqual } from "node:util";
 import type { ChatBridge } from "../bridge/chat/chat.ts";
 import type { ChatHistoryBridge } from "../bridge/chat/history.ts";
 import type { ReadonlyTaskBridge } from "../bridge/chat/readonly.ts";
@@ -8,9 +7,6 @@ import type { Client } from "../bridge/client.ts";
 import { exportSupport } from "../bridge/computer/evidence.ts";
 import { BridgeError } from "../bridge/errors.ts";
 import type { ClientEnd } from "../bridge/listeners.ts";
-import type { SelfTestSelection } from "../bridge/selftest/diagnostic.ts";
-import { SelfTestManager } from "../bridge/selftest/manager.ts";
-import { SelfTestObserver } from "../bridge/selftest/observer.ts";
 import type { TaskSelectionRequest } from "../bridge/task/settings";
 import type {
   SupportExportRequest,
@@ -18,9 +14,6 @@ import type {
   Context,
   CoreRetirementAcknowledged,
   ComputerConnectorBinding,
-  ComputerCheckClaimRequest,
-  ComputerCheckPrepareRequest,
-  ComputerCheckAdvanceRequest,
 } from "../bridge/wire.ts";
 import type { ProductSettings } from "../ipc/configuration/contract";
 import type { OperationsLink } from "../operations/store.ts";
@@ -41,12 +34,10 @@ const withheld: ReadonlySet<string> = new Set([
 // One normal Electron-owned backend lifetime. This class only composes the real
 // Go authorities and typed adapters; it cannot grant permission or restart work.
 export class DesktopGoCore extends CoreBridges {
-  private selfTests: SelfTestManager | undefined;
-  private selfTestBinding: Readonly<ComputerConnectorBinding> | undefined;
   private readonly coreLifetime: CoreLifetime;
   constructor(
     private readonly client: Client,
-    private readonly settings: () => ProductSettings,
+    _settings: () => ProductSettings,
     completeRetirement?: (ack: CoreRetirementAcknowledged) => Promise<void>,
     private readonly hasMutationStorage = false,
     buildId?: string,
@@ -107,28 +98,6 @@ export class DesktopGoCore extends CoreBridges {
     if (!this.historyContext)
       throw new BridgeError("unavailable", "host_retired_replies_unavailable");
     return this.retiredArchiveReader;
-  }
-  // Original explicit Test connection, not ordinary deep-test, an automatic
-  // startup action, or a renderer-selected verification bypass.
-  claimConnectionCheck(input: ComputerCheckClaimRequest) {
-    if (this.coreLifetime.closing)
-      throw new BridgeError("unavailable", "host_connection_check_unavailable");
-    return this.connectionCheck.claim(input);
-  }
-  prepareConnectionCheck(input: ComputerCheckPrepareRequest) {
-    if (this.coreLifetime.closing)
-      throw new BridgeError("unavailable", "host_connection_check_unavailable");
-    return this.connectionCheck.prepare(input);
-  }
-  advanceConnectionCheck(input: ComputerCheckAdvanceRequest) {
-    if (this.coreLifetime.closing)
-      throw new BridgeError("unavailable", "host_connection_check_unavailable");
-    return this.connectionCheck.advance(input);
-  }
-  observeConnectionCheck(operationId: string, replay = false) {
-    if (this.coreLifetime.closing)
-      throw new BridgeError("unavailable", "host_connection_check_unavailable");
-    return this.connectionCheck.observe(operationId, replay);
   }
   // Go serves the approval of the document it holds, under its own turn.
   async publishCurrent(): Promise<void> {
@@ -289,89 +258,6 @@ export class DesktopGoCore extends CoreBridges {
     return this.client.verifiedContext.profileId;
   }
 
-  private selfTestManager(): SelfTestManager {
-    this.settingsMutationProfile();
-    if (!this.connector || !this.connector.currentBinding)
-      throw new BridgeError("unavailable", "host_connector_unavailable");
-    if (
-      this.selfTests &&
-      !isDeepStrictEqual(this.connector.currentBinding, this.selfTestBinding)
-    ) {
-      if (!this.selfTests.canRetire())
-        throw new BridgeError("unavailable", "self_test_original_unconfirmed");
-      this.selfTests = undefined;
-      this.selfTestBinding = undefined;
-    }
-    if (!this.selfTests) {
-      const originalBinding = Object.freeze({
-        ...this.connector.currentBinding,
-      });
-      this.selfTestBinding = originalBinding;
-      this.selfTests = new SelfTestManager(
-        this.client,
-        this.client.verifiedContext,
-        () => {
-          this.settingsMutationProfile();
-          if (
-            !this.connector?.currentBinding ||
-            !isDeepStrictEqual(this.connector.currentBinding, originalBinding)
-          )
-            throw new BridgeError("unavailable", "host_connector_unavailable");
-        },
-        () =>
-          this.authority.settingsMutationPublication(
-            this.settings().computer.generation,
-          ),
-      );
-    }
-    return this.selfTests;
-  }
-  private selfTestObserver(): SelfTestObserver {
-    this.settingsMutationProfile();
-    const original = this.connector?.currentBinding;
-    if (!original)
-      throw new BridgeError("unavailable", "host_connector_unavailable");
-    const binding = Object.freeze({ ...original });
-    return new SelfTestObserver(
-      this.client,
-      this.client.verifiedContext,
-      () => {
-        this.settingsMutationProfile();
-        if (
-          !this.connector?.currentBinding ||
-          !isDeepStrictEqual(this.connector.currentBinding, binding)
-        )
-          throw new BridgeError("unavailable", "host_connector_unavailable");
-      },
-    );
-  }
-  async selfTestHistory(workspaceId: string) {
-    const history = await this.selfTestObserver().history(workspaceId);
-    const live = this.selfTests?.pending(workspaceId);
-    const unresolved =
-      live &&
-      !history.unresolved.some(
-        (entry) => entry.operationId === live.operationId,
-      )
-        ? Object.freeze([live, ...history.unresolved])
-        : history.unresolved;
-    return Object.freeze({ ...history, unresolved, pending: unresolved[0] });
-  }
-  startSelfTest(workspaceId: string) {
-    return this.selfTestManager().start(workspaceId);
-  }
-  pendingSelfTest(workspaceId: string) {
-    return this.selfTests?.pending(workspaceId);
-  }
-  observeSelfTest(workspaceId: string, selection: SelfTestSelection) {
-    if (
-      this.selfTests &&
-      this.selfTestBinding &&
-      isDeepStrictEqual(this.connector?.currentBinding, this.selfTestBinding)
-    )
-      return this.selfTests.observe(workspaceId, selection);
-    return this.selfTestObserver().observe(workspaceId, selection);
-  }
   /** The commands on the preview that is held. */
   get readonlyTask(): Pick<
     ReadonlyTaskBridge,

@@ -42,12 +42,7 @@ export function configurationIntent(
   return {
     id: intention,
     state: outcome.effect === "skipped" ? "refused" : outcome.effect,
-    code: result.ok
-      ? (result.caveat ??
-        (result.evidence?.kind === "chatgpt.deep-test-result"
-          ? result.evidence.code
-          : null))
-      : result.error,
+    code: result.ok ? (result.caveat ?? null) : result.error,
     ...(outcome.effect === "skipped" ? { cancelled: true as const } : {}),
     ...(result.guide ? { guide: result.guide } : {}),
     ...(result.connectorSetup ? { connectorSetup: result.connectorSetup } : {}),

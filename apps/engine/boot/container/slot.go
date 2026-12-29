@@ -171,7 +171,7 @@ func ComputerConnector(ctx context.Context, held rootinfra.Root, root *publicati
 	c.Service, err = sessionsvc.New(sessionsvc.Dependencies[*ConnectorParts]{Lifetime: c.Lifetime, Cancel: c.Cancel, Admission: admission.New(), Clock: c.Clock,
 		Timers: systemclock.System{}, Root: c, OriginalStop: originalStop, Restriction: restriction, Unavailable: workspacect.StoreUnavailable,
 		Settings: c, Gate: c, Home: c.Edits(), IDs: connectorrpc.IDs{}, Codec: connectorinfra.Codec{LifecycleRoot: profile.ValidPath},
-		Parts: c, Journal: c, Observer: c, Checks: c, Verifier: c, Digests: connectorinfra.Digest{}})
+		Parts: c, Journal: c, Observer: c, Verifier: c, Digests: connectorinfra.Digest{}})
 	if err != nil {
 		c.Cancel()
 		return nil, workspacect.StoreUnavailable()
@@ -249,11 +249,6 @@ func (c *Connector) Runs() *processsvc.Connector    { return c.Commands().Connec
 // processRetirement is the refusal a failed process drain leaves on the ledger.
 func processRetirement() error {
 	return &mutationct.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store", Retry: "never"}
-}
-
-// ApprovalGeneration is the Access Store's current approval generation.
-func (c *Connector) ApprovalGeneration(ctx context.Context) (uint64, bool, error) {
-	return c.status(ctx)
 }
 
 // Shutdown settles the slot within five seconds and ends the lifetime.

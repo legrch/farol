@@ -12,9 +12,7 @@ import (
 
 // disclose builds the slot's verification state from its owner's current proof
 // and passes it through the lease's final disclosure, which refuses a state
-// that is not within its limits. The state carries no check ID: ObserveStatus
-// alone decides whether the query for an armed current attempt is answered with
-// one, and an earlier one is never exposed.
+// that is not within its limits. The state carries no check ID.
 func (s *Service[A]) disclose(ctx context.Context, slot *Slot[A], lease capability.VerificationLease) (wire.VerificationState, error) {
 	owner := s.verificationOwner(slot)
 	if owner == nil {
@@ -61,4 +59,13 @@ func (s *Service[A]) receipt(state *wire.VerificationState, execution wire.Execu
 	}
 	state.ReceiptSHA256 = &digest
 	return nil
+}
+
+// verificationOwner is the slot's verification owner, nil without a slot,
+// a Verifier or an owner.
+func (s *Service[A]) verificationOwner(slot *Slot[A]) capability.VerificationOwner {
+	if slot == nil || s.verifier == nil {
+		return nil
+	}
+	return s.verifier.VerificationOwner(slot.attachment)
 }

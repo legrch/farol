@@ -9,8 +9,7 @@ import (
 
 // IntentCommand asks for the durable mark that must precede a Send.
 type IntentCommand struct {
-	Journal operation.Journal
-	ID      string
+	ID string
 }
 
 // IntentResult has the stored mark. Granted permits the one Send: it is true for
@@ -27,7 +26,7 @@ type IntentResult struct {
 // does not prove what a failed one lost.
 func (s *Service) Intent(ctx context.Context, cmd IntentCommand) (*IntentResult, error) {
 	record, wrote, err := s.apply(ctx, cmd.ID, change{
-		journal: cmd.Journal, leased: true, intent: true,
+		leased: true, intent: true,
 		rule: func(held operation.Record, found bool, at time.Time) (operation.Record, bool, error) {
 			return operation.Intend(held, found, cmd.ID, at)
 		},

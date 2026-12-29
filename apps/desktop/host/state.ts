@@ -101,15 +101,11 @@ export function signInCells() {
 
 /**
  * What startup recovery read back and later commands settle: the unfinished
- * task and the deep tests.
+ * task.
  */
 export function recoveryCells() {
   return {
     task: createCell<ChatGptTaskJournalRecord | null>(null),
-    /** Deep-test records recovered from their journals. */
-    deepTests: createCell<readonly ChatGptTaskJournalRecord[]>([]),
-    /** False until the recorded deep tests were read back successfully. */
-    deepTestsReady: createCell(false),
   };
 }
 

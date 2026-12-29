@@ -159,7 +159,6 @@ func (r *nativeRuntime) startCustody(area *settingsArea, directory string) error
 	if err != nil {
 		return err
 	}
-	r.claims = claims
 	r.custody = custodysvc.New(custodysvc.Dependencies{
 		Authority: &r.reserving, Records: settingssvc.Credentials{Settings: area.writer}, Keys: keys, Claims: claims,
 		Process: startsvc.Process{Tunnel: r.tunnelState, Starts: &r.starting,
@@ -328,7 +327,7 @@ func (r *nativeRuntime) typed() (map[string]envelope.Method, error) {
 	claim, state := r.settingsClaim, settingsrpc.New(r.settings).Shown
 	return invocation.Open(
 		bind.Chat(bind.ChatServices{
-			Archive: r.retiredArchive, History: r.history, Operations: r.operations, Saved: r.savedChat, Checks: r.checks,
+			Archive: r.retiredArchive, History: r.history, Operations: r.operations, Saved: r.savedChat,
 			Sender: r.conversations.Sender, Tasks: r.prepared, Retirement: r.retirement,
 			Turns: r.conversations.Service, Reads: r.reads, Browser: r.browser,
 		}),
@@ -338,7 +337,6 @@ func (r *nativeRuntime) typed() (map[string]envelope.Method, error) {
 		bind.Registry(r.liveTasks),
 		bind.HandoffOwner(r.handoff.Owner()),
 		bind.Launch(r.launch.lifetime, r.launch.fence),
-		bind.Check(r.ingress.checkOwner),
 		bind.Browse(SettingsReads(r.ingress.held, r.ingress.root)),
 		bind.Host(r.desktopFacts),
 		bind.Settings(r.settings, claim),

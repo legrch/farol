@@ -129,8 +129,8 @@ func (f faultyFile) Close() error {
 // fault changes one step of every folder the repository opens from now on.
 func fault(r *Repository, at string, act func() error) *[]string {
 	open, seen := r.open, new([]string)
-	r.open = func(directory string, how access) (folder, error) {
-		held, err := open(directory, how)
+	r.open = func(directory string) (folder, error) {
+		held, err := open(directory)
 		if err != nil {
 			return nil, err
 		}
@@ -151,7 +151,7 @@ func TestSaveWritesInItsOrder(t *testing.T) {
 	r, _ := ledger(t)
 	seen := fault(r, "", nil)
 	verified := hold{func() error { *seen = append(*seen, "verify"); return nil }}
-	must(t, r.Save(background, shared, in(operation.Prepared), verified))
+	must(t, r.Save(background, in(operation.Prepared), verified))
 	want := []string{
 		"stat", "create", "write", "sync temporary", "close", "stat temporary",
 		"verify", "named", "rename", "renamed", "sync", "named",
@@ -184,9 +184,9 @@ func TestEveryStepOfASave(t *testing.T) {
 	} {
 		for _, cause := range []error{full, errDead} {
 			r, state := ledger(t)
-			must(t, r.Save(background, shared, old, nil))
+			must(t, r.Save(background, old, nil))
 			fault(r, c.step, func() error { return cause })
-			err := r.Save(background, shared, next, nil)
+			err := r.Save(background, next, nil)
 			// A dead process gives no answer; only what it left is judged.
 			if cause == full {
 				other := repo.ErrOperationUnknown
@@ -204,7 +204,7 @@ func TestEveryStepOfASave(t *testing.T) {
 			// A restart reads one whole record, and no temporary file as one.
 			restarted, newErr := New(state)
 			must(t, newErr)
-			back, found, loadErr := restarted.Load(background, shared)
+			back, found, loadErr := restarted.Load(background)
 			if loadErr != nil || !found || back != want {
 				t.Error(c.step, cause, back, found, loadErr)
 			}
@@ -220,8 +220,8 @@ func TestEveryStepOfASave(t *testing.T) {
 func TestAHoldThatDoesNotVerifyWritesNothing(t *testing.T) {
 	r, state := ledger(t)
 	lost := errors.New("lost")
-	err := r.Save(background, shared, in(operation.Prepared), hold{func() error { return lost }})
-	if !errors.Is(err, repo.ErrOperationUnsaved) || !errors.Is(err, lost) || stored(t, state, shared) != "" {
+	err := r.Save(background, in(operation.Prepared), hold{func() error { return lost }})
+	if !errors.Is(err, repo.ErrOperationUnsaved) || !errors.Is(err, lost) || stored(t, state) != "" {
 		t.Fatal(err)
 	}
 }
@@ -230,7 +230,7 @@ func TestACallerThatGivesUpBeforeTheRenameWritesNothing(t *testing.T) {
 	r, state := ledger(t)
 	ctx, cancel := context.WithCancel(background)
 	gone := hold{func() error { cancel(); return nil }}
-	if err := r.Save(ctx, shared, in(operation.Prepared), gone); !errors.Is(err, repo.ErrOperationUnsaved) || stored(t, state, shared) != "" {
+	if err := r.Save(ctx, in(operation.Prepared), gone); !errors.Is(err, repo.ErrOperationUnsaved) || stored(t, state) != "" {
 		t.Fatal(err)
 	}
 }
@@ -244,7 +244,7 @@ func TestARenameThatLostTheTemporaryFileIsUnknown(t *testing.T) {
 		must(t, os.Remove(strays[0]))
 		return errors.New("gone")
 	})
-	if err := r.Save(background, shared, in(operation.Prepared), nil); !errors.Is(err, repo.ErrOperationUnknown) {
+	if err := r.Save(background, in(operation.Prepared), nil); !errors.Is(err, repo.ErrOperationUnknown) {
 		t.Fatal(err)
 	}
 }
@@ -259,11 +259,11 @@ func TestSaveReplacesOnlyAPrivateFile(t *testing.T) {
 		},
 	} {
 		r, state := ledger(t)
-		must(t, r.Save(background, shared, in(operation.Prepared), nil))
-		spoil(t, path(state, shared))
-		before := stored(t, state, shared)
-		err := r.Save(background, shared, in(operation.Intended), nil)
-		if !errors.Is(err, repo.ErrOperationUnsaved) || !errors.Is(err, repo.ErrOperationUnsafe) || stored(t, state, shared) != before {
+		must(t, r.Save(background, in(operation.Prepared), nil))
+		spoil(t, path(state))
+		before := stored(t, state)
+		err := r.Save(background, in(operation.Intended), nil)
+		if !errors.Is(err, repo.ErrOperationUnsaved) || !errors.Is(err, repo.ErrOperationUnsafe) || stored(t, state) != before {
 			t.Error(name, err)
 		}
 	}
@@ -272,7 +272,7 @@ func TestSaveReplacesOnlyAPrivateFile(t *testing.T) {
 func TestSaveRefusesWhatNoJournalHolds(t *testing.T) {
 	r, state := ledger(t)
 	record := in("sent")
-	if err := r.Save(background, shared, record, nil); !errors.Is(err, repo.ErrOperationUnsaved) || !errors.Is(err, errRecord) {
+	if err := r.Save(background, record, nil); !errors.Is(err, repo.ErrOperationUnsaved) || !errors.Is(err, errRecord) {
 		t.Fatal(err)
 	}
 	if _, err := os.Lstat(state); !errors.Is(err, os.ErrNotExist) {
@@ -285,12 +285,9 @@ func TestSaveRefusesWhatNoJournalHolds(t *testing.T) {
 // replaces anything, and Persist before it answers done.
 func TestTheDirectoriesThatLeadToAJournalAreSynced(t *testing.T) {
 	full := errors.New("full")
-	for _, journal := range []operation.Journal{shared, deep} {
+	{
 		r, state := ledger(t)
 		want := []string{state, filepath.Dir(state)}
-		if journal.Deep() {
-			want = want[1:]
-		}
 		seen := fault(r, "", nil)
 		settle := r.settle
 		r.settle = func(directory string) error {
@@ -302,37 +299,37 @@ func TestTheDirectoriesThatLeadToAJournalAreSynced(t *testing.T) {
 			call string
 			run  func() error
 		}{
-			{"save", func() error { return r.Save(background, journal, in(operation.Prepared), nil) }},
-			{"persist", func() error { return r.Persist(background, journal) }},
+			{"save", func() error { return r.Save(background, in(operation.Prepared), nil) }},
+			{"persist", func() error { return r.Persist(background) }},
 		} {
 			call := step.call
 			*seen = nil
 			must(t, step.run())
 			synced := slices.DeleteFunc(slices.Clone(*seen), func(step string) bool { return !filepath.IsAbs(step) })
 			if !slices.Equal(synced, want) {
-				t.Error(call, journal, synced)
+				t.Error(call, synced)
 			}
 			if at := slices.Index(*seen, "rename"); at >= 0 && at < slices.Index(*seen, want[len(want)-1]) {
-				t.Error(call, journal, "replaced before the sync", *seen)
+				t.Error(call, "replaced before the sync", *seen)
 			}
 		}
 		for _, failing := range want {
-			before := stored(t, state, journal)
+			before := stored(t, state)
 			r.settle = func(directory string) error {
 				if directory == failing {
 					return full
 				}
 				return settle(directory)
 			}
-			err := r.Save(background, journal, in(operation.Intended), nil)
+			err := r.Save(background, in(operation.Intended), nil)
 			if !errors.Is(err, repo.ErrOperationUnsaved) || errors.Is(err, repo.ErrOperationUnknown) || !errors.Is(err, full) {
-				t.Error("save", journal, err)
+				t.Error("save", err)
 			}
-			if stored(t, state, journal) != before {
-				t.Error(journal, "replaced")
+			if stored(t, state) != before {
+				t.Error("replaced")
 			}
-			if err := r.Persist(background, journal); !errors.Is(err, repo.ErrOperationUnknown) || !errors.Is(err, full) {
-				t.Error("persist", journal, err)
+			if err := r.Persist(background); !errors.Is(err, repo.ErrOperationUnknown) || !errors.Is(err, full) {
+				t.Error("persist", err)
 			}
 		}
 	}

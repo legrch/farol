@@ -3,49 +3,14 @@ package capability
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/check"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
 
-// CheckRecords is the settings document's owner as a connection check asks it.
-type CheckRecords interface {
-	// Current is the document, nil where the settings cannot be shown. It waits
-	// for no turn.
-	Current(context.Context) *document.Object
-}
-
-// CheckProcess is the connector process as a connection check asks about it.
-type CheckProcess interface {
-	// Serving reports a client under way whose end was not seen. One that ended
-	// is under way until a Stop settles it, and answers nothing.
-	Serving(context.Context) bool
-	// Unconfirmed reports an earlier process effect of unknown outcome, or a
-	// client whose end was not seen.
-	Unconfirmed(context.Context) bool
-}
-
-// CheckClaims are the single-use claims of the challenges as a connection check
-// asks them.
-type CheckClaims interface {
-	// Claimed reports whether the challenge is consumed.
-	Claimed(challengeSHA256 string) (bool, error)
-}
-
-// CheckAttachments records the proof of a verified check over scope, the folder
-// of the check among it. It never refuses the check: the answer says what
-// became of the record. admit is asked up to the write itself: once it is
-// false, nothing is recorded.
-type CheckAttachments interface {
-	Attach(ctx context.Context, scope connector.AppScope, admit func() bool) connector.AttachmentRecord
-}
-
-// VerificationOwner is a slot's participant owner as its verification and
-// connection check use it: the challenge preflight, the one-shot attempt and
-// its recorded proof, and the current proof.
+// VerificationOwner is a slot's participant owner as its verification uses it:
+// the challenge preflight, the one-shot attempt and its recorded proof, and the
+// current proof.
 type VerificationOwner interface {
 	CheckVerificationChallenge(context.Context, [32]byte) error
 	CurrentVerification(context.Context) (*connector.ConnectorVerification, error)
@@ -73,7 +38,7 @@ type VerificationInspection struct {
 }
 
 // ConnectorVerifier reaches the parts of a slot's attachment A that its
-// verification and connection check need. VerificationOwner returns nil,
+// verification needs. VerificationOwner returns nil,
 // never a typed nil, when the attachment has no owner. AdmitVerification
 // admits the lease of one verification or observation, a catalogue lease
 // when catalogue is set, after renewing the approval as every new admission
@@ -89,12 +54,10 @@ type ConnectorVerifier[A any] interface {
 
 // ConnectorDigester owns the bytes of the connector's evidence. Each digest is
 // the hexadecimal SHA-256 of the record as the desktop knows it, field for
-// field: a receipt's is disclosed beside it, and a proof's names that proof in
-// a connection check's scope and receipt.
+// field: a receipt's is disclosed beside it, and a proof's names that proof.
 type ConnectorDigester interface {
 	ReceiptDigest(wire.VerificationReceipt) (string, error)
 	CatalogueReceiptDigest(wire.CatalogueReceipt) (string, error)
-	ProofDigest(connector.ConnectorVerification) (string, error)
 }
 
 // CloseDigester owns the bytes of a close's receipt. An original Stop's journal
@@ -103,18 +66,7 @@ type CloseDigester interface {
 	CloseDigest(connector.CloseReceipt) (string, error)
 }
 
-// ConnectionCheckNative is the connector's evidence for the owner of the
-// connection checks: the current slot's observation, and the one-shot rights of
-// the check that owner has recorded.
-type ConnectionCheckNative interface {
-	CurrentConnectionCheck(context.Context) (client.ConnectionCheckBinding, error)
-	ArmOriginalStatusCheck(context.Context, string, string, check.Scope) error
-	RecordOriginalStatusSend(context.Context, string, check.Scope) error
-	ConfirmOriginalConnectionCheck(context.Context, string, check.Scope) (string, error)
-	RetireOriginalConnectionCheck(context.Context, string, check.Scope) error
-}
-
-// CheckSlot is the connector's slot as a check or a verification claims it for
+// CheckSlot is the connector's slot as a verification or another call claims it for
 // as long as it lasts. It is refused, without waiting, while a start, a drain or
 // a change holds the slot, and refuses each of them until released. Checks do
 // not refuse each other.

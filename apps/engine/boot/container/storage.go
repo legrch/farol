@@ -9,7 +9,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/check"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/dispatch"
 	chathandoff "github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
 	chatoperation "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
@@ -291,8 +290,8 @@ func (s sharedOperation) Dismiss(ctx context.Context) (string, error) {
 }
 
 // openOperations wires the ledger of one-shot ChatGPT operations and, beside it,
-// the owners of the saved conversation, of the prepared task, of the manual check
-// and of the read-only task. All act when asked.
+// the owners of the saved conversation, of the prepared task and of the read-only
+// task. All act when asked.
 func (r *owners) openOperations(state func(func(string) error) error, buildID string) (err error) {
 	r.operations, err = chatOperations(state, buildID, r.settings)
 	if err != nil {
@@ -306,46 +305,8 @@ func (r *owners) openOperations(state func(func(string) error) error, buildID st
 	if err != nil {
 		return err
 	}
-	r.checks, err = manualCheck(state, r.operations, r.ingress)
-	if err != nil {
-		return err
-	}
 	r.reads, err = readOnlyTask(state, r.prepared, r.conversations, r.ingress)
 	return err
-}
-
-// attemptLedger is the journal of one check, named as the check is.
-type attemptLedger struct{ ledger *chatoperation.Service }
-
-func (l attemptLedger) Prepare(ctx context.Context, id string) error {
-	_, err := l.ledger.Prepare(ctx, chatoperation.PrepareCommand{Journal: operation.Journal{Attempt: id}, ID: id, Kind: operation.Readonly})
-	return err
-}
-
-func (l attemptLedger) Intent(ctx context.Context, id string) (bool, error) {
-	got, err := l.ledger.Intent(ctx, chatoperation.IntentCommand{Journal: operation.Journal{Attempt: id}, ID: id})
-	if err != nil {
-		return false, err
-	}
-	return got.Granted, nil
-}
-
-func (l attemptLedger) Retain(ctx context.Context, id string, intended bool, result operation.Result) (operation.Record, error) {
-	got, err := l.ledger.Retain(ctx, chatoperation.RetainCommand{Journal: operation.Journal{Attempt: id}, ID: id, Result: result, BeforeDispatch: !intended})
-	if err != nil {
-		return operation.Record{}, err
-	}
-	return got.Record, nil
-}
-
-// manualCheck is the one owner of the check that the owner of the app starts by
-// hand. A launch without a state directory has none, and its calls are refused.
-func manualCheck(state func(func(string) error) error, ledger *chatoperation.Service, computer *ComputerIngress) (owned *check.Service, err error) {
-	err = state(func(string) error {
-		owned, err = check.New(check.Dependencies{Gate: gate.New(), Ledger: attemptLedger{ledger}, Connections: computer.connection()})
-		return err
-	})
-	return owned, err
 }
 
 // readTasks is the owner of the prepared task as the read-only operation uses it.

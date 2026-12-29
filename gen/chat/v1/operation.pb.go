@@ -23,9 +23,7 @@ const (
 )
 
 type OperationRead struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// The deep-test attempt whose journal is meant, absent for the shared one.
-	Attempt       *string `protobuf:"bytes,1,opt,name=attempt,proto3,oneof" json:"attempt,omitempty"`
+	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -58,13 +56,6 @@ func (x *OperationRead) ProtoReflect() protoreflect.Message {
 // Deprecated: Use OperationRead.ProtoReflect.Descriptor instead.
 func (*OperationRead) Descriptor() ([]byte, []int) {
 	return file_chat_v1_operation_proto_rawDescGZIP(), []int{0}
-}
-
-func (x *OperationRead) GetAttempt() string {
-	if x != nil && x.Attempt != nil {
-		return *x.Attempt
-	}
-	return ""
 }
 
 type OperationFound struct {
@@ -114,8 +105,7 @@ func (x *OperationFound) GetRecord() *OperationRecord {
 
 type OperationKey struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Attempt       *string                `protobuf:"bytes,1,opt,name=attempt,proto3,oneof" json:"attempt,omitempty"`
-	OperationId   string                 `protobuf:"bytes,2,opt,name=operation_id,json=operationId,proto3" json:"operation_id,omitempty"`
+	OperationId   string                 `protobuf:"bytes,1,opt,name=operation_id,json=operationId,proto3" json:"operation_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -150,13 +140,6 @@ func (*OperationKey) Descriptor() ([]byte, []int) {
 	return file_chat_v1_operation_proto_rawDescGZIP(), []int{2}
 }
 
-func (x *OperationKey) GetAttempt() string {
-	if x != nil && x.Attempt != nil {
-		return *x.Attempt
-	}
-	return ""
-}
-
 func (x *OperationKey) GetOperationId() string {
 	if x != nil {
 		return x.OperationId
@@ -166,11 +149,10 @@ func (x *OperationKey) GetOperationId() string {
 
 type OperationRecover struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	Deep  bool                   `protobuf:"varint,1,opt,name=deep,proto3" json:"deep,omitempty"`
 	// A start that keeps the history of an earlier one as it is.
-	Fresh bool `protobuf:"varint,2,opt,name=fresh,proto3" json:"fresh,omitempty"`
-	// The isolated page's partition, supplied by the window for the shared journal.
-	Partition     *string `protobuf:"bytes,3,opt,name=partition,proto3,oneof" json:"partition,omitempty"`
+	Fresh bool `protobuf:"varint,1,opt,name=fresh,proto3" json:"fresh,omitempty"`
+	// The isolated page's partition, supplied by the window.
+	Partition     *string `protobuf:"bytes,2,opt,name=partition,proto3,oneof" json:"partition,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -203,13 +185,6 @@ func (x *OperationRecover) ProtoReflect() protoreflect.Message {
 // Deprecated: Use OperationRecover.ProtoReflect.Descriptor instead.
 func (*OperationRecover) Descriptor() ([]byte, []int) {
 	return file_chat_v1_operation_proto_rawDescGZIP(), []int{3}
-}
-
-func (x *OperationRecover) GetDeep() bool {
-	if x != nil {
-		return x.Deep
-	}
-	return false
 }
 
 func (x *OperationRecover) GetFresh() bool {
@@ -460,22 +435,15 @@ var File_chat_v1_operation_proto protoreflect.FileDescriptor
 
 const file_chat_v1_operation_proto_rawDesc = "" +
 	"\n" +
-	"\x17chat/v1/operation.proto\x12\rfarol.chat.v1\x1a\x14method/v1/name.proto\":\n" +
-	"\rOperationRead\x12\x1d\n" +
-	"\aattempt\x18\x01 \x01(\tH\x00R\aattempt\x88\x01\x01B\n" +
-	"\n" +
-	"\b_attempt\"H\n" +
+	"\x17chat/v1/operation.proto\x12\rfarol.chat.v1\x1a\x14method/v1/name.proto\"\x0f\n" +
+	"\rOperationRead\"H\n" +
 	"\x0eOperationFound\x126\n" +
-	"\x06record\x18\x01 \x01(\v2\x1e.farol.chat.v1.OperationRecordR\x06record\"\\\n" +
-	"\fOperationKey\x12\x1d\n" +
-	"\aattempt\x18\x01 \x01(\tH\x00R\aattempt\x88\x01\x01\x12!\n" +
-	"\foperation_id\x18\x02 \x01(\tR\voperationIdB\n" +
-	"\n" +
-	"\b_attempt\"m\n" +
-	"\x10OperationRecover\x12\x12\n" +
-	"\x04deep\x18\x01 \x01(\bR\x04deep\x12\x14\n" +
-	"\x05fresh\x18\x02 \x01(\bR\x05fresh\x12!\n" +
-	"\tpartition\x18\x03 \x01(\tH\x00R\tpartition\x88\x01\x01B\f\n" +
+	"\x06record\x18\x01 \x01(\v2\x1e.farol.chat.v1.OperationRecordR\x06record\"1\n" +
+	"\fOperationKey\x12!\n" +
+	"\foperation_id\x18\x01 \x01(\tR\voperationId\"Y\n" +
+	"\x10OperationRecover\x12\x14\n" +
+	"\x05fresh\x18\x01 \x01(\bR\x05fresh\x12!\n" +
+	"\tpartition\x18\x02 \x01(\tH\x00R\tpartition\x88\x01\x01B\f\n" +
 	"\n" +
 	"_partition\"\x9c\x01\n" +
 	"\x12OperationRecovered\x128\n" +
@@ -552,8 +520,6 @@ func file_chat_v1_operation_proto_init() {
 	if File_chat_v1_operation_proto != nil {
 		return
 	}
-	file_chat_v1_operation_proto_msgTypes[0].OneofWrappers = []any{}
-	file_chat_v1_operation_proto_msgTypes[2].OneofWrappers = []any{}
 	file_chat_v1_operation_proto_msgTypes[3].OneofWrappers = []any{}
 	file_chat_v1_operation_proto_msgTypes[4].OneofWrappers = []any{}
 	file_chat_v1_operation_proto_msgTypes[6].OneofWrappers = []any{}

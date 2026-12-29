@@ -2242,20 +2242,4 @@ describe("manual task target", () => {
     foreign.page.url = "https://example.com/";
     expect(foreign.targets.captureTarget()).toBeNull();
   });
-
-  it("describes the document by contents id, generation and address", () => {
-    const { state, targets } = targetsHarness();
-    const document = targets.captureDocument();
-    expect(document?.identity).toBe(JSON.stringify([11, 4, CONVERSATION]));
-    expect(Object.isFrozen(document)).toBe(true);
-    expect(document?.current()).toBe(true);
-    state.generation = 5;
-    expect(document?.current()).toBe(false);
-  });
-
-  it("describes no document when none can be pinned", () => {
-    const { state, targets } = targetsHarness();
-    state.loaded = false;
-    expect(targets.captureDocument()).toBeNull();
-  });
 });

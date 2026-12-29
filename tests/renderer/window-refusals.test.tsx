@@ -18,7 +18,6 @@ import {
   classifyConfigurationResponse,
   configurationEffectOutcome,
 } from "../../apps/desktop/renderer/command/outcome";
-import { chatGptPreSubmitRemedy } from "../../apps/desktop/renderer/computer/check/remedy";
 import {
   changeRefusal,
   writtenRefusal,
@@ -115,22 +114,21 @@ const donors = kinds.filter(
 );
 // Surfaces that say a code in their own words.
 const ownWords =
-  /Full check was not sent|ChatGPT is busy with another check or task/u;
+  /Nothing was sent: |ChatGPT is busy with another check or task/u;
 /** The sentence written for a code, as the product's own owners hold it. */
 function written(kind: string, code: string): string | null {
   const refused = { id: `settings:${kind}:`, state: "refused", code } as const;
   return (
     everyStepRefusal(refused) ??
     changeRefusal(refused) ??
-    writtenRefusal(refused) ??
-    (kind === "chatgpt.run-deep-test" ? chatGptPreSubmitRemedy(code) : null)
+    writtenRefusal(refused)
   );
 }
 
 type Place = Readonly<{
   name: string;
   destination: Partial<Destination>;
-  sheet?: "connection-tests" | "deep-test" | "unresolved-actions";
+  sheet?: "unresolved-actions";
 }>;
 const places: readonly Place[] = [
   { name: "home", destination: { area: "home" } },
@@ -146,12 +144,6 @@ const places: readonly Place[] = [
   },
   { name: "activity", destination: { area: "activity" } },
   { name: "chatgpt", destination: { area: "chatgpt" } },
-  // The two check sheets are the ChatGPT page's own.
-  ...(["connection-tests", "deep-test"] as const).map((sheet) => ({
-    name: sheet,
-    destination: { area: "chatgpt" as const },
-    sheet,
-  })),
   {
     name: "unresolved-actions",
     destination: { area: "home" },
@@ -271,16 +263,6 @@ function accepted(
       evidence: {
         kind: "computer.workspace-selection",
         workspaceId: snapshot.settings.computer.workspaces[0]?.workspaceId,
-      },
-    };
-  if (command.kind === "chatgpt.deep-test-status")
-    return {
-      ...reply,
-      evidence: {
-        kind: "chatgpt.deep-test-status",
-        attempts: [
-          { operationId: selectionId, state: "outcome_unknown", code: null },
-        ],
       },
     };
   return reply;

@@ -22,7 +22,6 @@ import { chatGptRouteDisposal, runtimeStop } from "../host/stop";
 import { assembleModelHost } from "../model/assembly";
 import { readRetiredRepliesView } from "../chat/history/retired";
 import { createRuntimeStatus, type EnginePort } from "../runtime/status";
-import { runSelfTestCommand } from "../window/diagnostic";
 import { createIpc } from "../shell/ipc";
 import { bindPageNotice } from "../chat/notice";
 import type { AuthorityStep } from "./authority";
@@ -230,7 +229,6 @@ export function composeStatus(
       startupConnectionChecking: cells.connector.startupChecking.get,
       connectionAdmissionInProgress:
         connectorHost.connectionAdmissionInProgress,
-      runSelfTestCommand,
       desktopGoCore: cells.desk.goCore.get,
       engine,
       quit: () => app.quit(),

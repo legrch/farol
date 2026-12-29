@@ -1,4 +1,4 @@
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 import { commandAllowed } from "../../command/admission/allowed";
 import type { RendererFacade } from "../../contract/facade";
 import {
@@ -27,7 +27,7 @@ export function useConnectionTest(facade: RendererFacade) {
     state.connection !== connectionOf(facade.getSnapshot());
   return {
     state,
-    busy: state.phase === "preparing" || state.phase === "testing",
+    busy: state.phase === "sending",
     message: outdated ? "" : pingText(state),
   };
 }
@@ -36,90 +36,37 @@ export function ConnectionTestButton({
   disabled = false,
   primary = false,
   toolbar = false,
-  manualFeedback = "",
-  manualStep,
 }: {
   facade: RendererFacade;
   disabled?: boolean;
   primary?: boolean;
   toolbar?: boolean;
-  manualFeedback?: string;
-  // The one step that the feedback above asks for, where the window has it.
-  manualStep?: Readonly<{ label: string; run(): void }> | undefined;
 }) {
   const test = useConnectionTest(facade);
   const snapshot = facade.getSnapshot();
-  const arrow = useRef<HTMLButtonElement>(null);
-  const previousOverlay = useRef(snapshot.overlay);
-  const menuOpen = toolbar && snapshot.overlay === "connection-tests";
-  useEffect(() => {
-    if (
-      toolbar &&
-      snapshot.overlay === "none" &&
-      (previousOverlay.current === "connection-tests" ||
-        previousOverlay.current === "deep-test")
-    )
-      arrow.current?.focus();
-    previousOverlay.current = snapshot.overlay;
-  }, [snapshot.overlay, toolbar]);
   const offered = commandAllowed(snapshot, "connector.test-connection");
   // Held by the page as well, there is more than one thing to say.
   const cause = offered || disabled || test.busy ? null : pingCause(snapshot);
+  const feedback = test.message && (
+    <span role="status" className="connection-test-feedback">
+      {test.message}
+    </span>
+  );
   return (
     <div
       className="connection-test-control"
       data-toolbar={toolbar || undefined}
     >
-      {toolbar && test.message && (
-        <span role="status" className="connection-test-feedback">
-          {test.message}
-        </span>
-      )}
-      {toolbar && manualFeedback && (
-        <span role="status" className="connection-test-feedback">
-          {manualFeedback}
-        </span>
-      )}
-      {toolbar && manualStep && (
-        <button type="button" className="subtle" onClick={manualStep.run}>
-          {manualStep.label}
-        </button>
-      )}
+      {toolbar && feedback}
       <button
         className={primary ? "primary" : undefined}
-        title={
-          cause ?? "Check that ChatGPT can reach this Mac, in a temporary chat"
-        }
+        title={cause ?? "Send one test message to your app in a new chat"}
         disabled={disabled || test.busy || !offered}
         onClick={() => void runExplicitConnectionTest(facade)}
       >
-        {test.busy
-          ? toolbar
-            ? "Pinging…"
-            : "Testing…"
-          : toolbar
-            ? "Ping"
-            : "Test in ChatGPT"}
+        {test.busy ? "Sending…" : toolbar ? "Ping" : "Test in ChatGPT"}
       </button>
-      {toolbar && (
-        <button
-          ref={arrow}
-          type="button"
-          className="connection-test-menu-trigger"
-          aria-label="More checks"
-          aria-haspopup="dialog"
-          aria-expanded={menuOpen}
-          disabled={disabled}
-          onClick={() => facade.overlay(menuOpen ? "none" : "connection-tests")}
-        >
-          <span aria-hidden="true">▾</span>
-        </button>
-      )}
-      {!toolbar && test.message && (
-        <span role="status" className="connection-test-feedback">
-          {test.message}
-        </span>
-      )}
+      {!toolbar && feedback}
     </div>
   );
 }

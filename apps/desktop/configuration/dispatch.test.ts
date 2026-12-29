@@ -52,12 +52,7 @@ function accessor(name: string, methods: readonly string[]) {
 
 function build(overrides: Partial<ConfigurationDispatchPorts> = {}) {
   const owners = {
-    connectorCheck: accessor("connectorCheck", ["testConnectionCommand"]),
-    configurationDeep: accessor("configurationDeep", [
-      "runManualDeepTest",
-      "deepTestStatus",
-      "acknowledgeDeepTest",
-    ]),
+    connectorPing: accessor("connectorPing", ["ping"]),
     configurationComputer: accessor("configurationComputer", [
       "configureAdmittedComputer",
     ]),
@@ -97,8 +92,7 @@ function build(overrides: Partial<ConfigurationDispatchPorts> = {}) {
     configureProductObserved,
     operationsStore,
     configurationReplyFault,
-    connectorCheck: owners.connectorCheck.get,
-    configurationDeep: owners.configurationDeep.get,
+    connectorPing: owners.connectorPing.get,
     configurationComputer: owners.configurationComputer.get,
     configurationChatgpt: owners.configurationChatgpt.get,
     configurationSupport: owners.configurationSupport.get,
@@ -322,7 +316,7 @@ describe("configuration dispatch", () => {
       for (const kind of [
         "host.verify-codex",
         "connector.test-connection",
-        "chatgpt.deep-test-status",
+        "chatgpt.observe-sign-in",
         "computer.rename",
         "model.rollback",
         "unknown.kind",
@@ -348,59 +342,16 @@ describe("configuration dispatch", () => {
       expect(f.configurationFailure).not.toHaveBeenCalled();
     });
 
-    it("routes the explicit connection check to the connector check, not the connector", async () => {
+    it("routes Ping to the plain send, not the connector", async () => {
       const f = build();
-      const cmd = command("connector.test-connection");
+      const cmd = command("connector.test-connection", {
+        operationId: "press",
+      });
       await expect(f.dispatch.configureAdmittedProduct(cmd)).resolves.toEqual({
-        route: "connectorCheck.testConnectionCommand",
-        args: [cmd],
+        route: "connectorPing.ping",
+        args: ["press"],
       });
       expect(f.owners.configurationConnector.get).not.toHaveBeenCalled();
-    });
-
-    it("runs a manual deep test with its ids, defaulting the test to deep", async () => {
-      const f = build();
-      await expect(
-        f.dispatch.configureAdmittedProduct(
-          command("chatgpt.run-deep-test", { operationId: "op", taskId: "t" }),
-        ),
-      ).resolves.toEqual({
-        route: "configurationDeep.runManualDeepTest",
-        args: ["op", "t", "deep"],
-      });
-      await expect(
-        f.dispatch.configureAdmittedProduct(
-          command("chatgpt.run-deep-test", {
-            operationId: "op",
-            taskId: "t",
-            test: "connection",
-          }),
-        ),
-      ).resolves.toEqual({
-        route: "configurationDeep.runManualDeepTest",
-        args: ["op", "t", "connection"],
-      });
-      expect(f.owners.configurationChatgpt.get).not.toHaveBeenCalled();
-    });
-
-    it("answers the deep-test status and acknowledgement from the deep owner", async () => {
-      const f = build();
-      await expect(
-        f.dispatch.configureAdmittedProduct(
-          command("chatgpt.deep-test-status"),
-        ),
-      ).resolves.toEqual({
-        route: "configurationDeep.deepTestStatus",
-        args: [],
-      });
-      await expect(
-        f.dispatch.configureAdmittedProduct(
-          command("chatgpt.ack-deep-test", { operationId: "op-2" }),
-        ),
-      ).resolves.toEqual({
-        route: "configurationDeep.acknowledgeDeepTest",
-        args: ["op-2"],
-      });
     });
 
     it("sends every computer.-prefixed command, unchanged, to the computer owner", async () => {

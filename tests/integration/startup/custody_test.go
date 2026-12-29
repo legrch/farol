@@ -24,17 +24,6 @@ func warm(t *testing.T) {
 	}
 }
 
-// requireOwnedRoutes requires the route with no other sign of its wiring to
-// reach the owner that the start composed, which refuses an operation it does
-// not know. Without an owner every request is an unavailable store.
-func requireOwnedRoutes(t *testing.T, runtime *role.Runtime) {
-	t.Helper()
-	out := runtime.Call(t, "computer.check.observe", "", map[string]string{"operationId": "00000000-0000-4000-8000-000000000003"})
-	if out.Status != "refused" || out.Code != "computer_connection_check_refused" {
-		t.Error(out)
-	}
-}
-
 // The start of a host launch and of a fresh session, as the constructors and
 // their state files appear. The order is the custody order: a move that
 // changes it has to change this trace.
@@ -70,7 +59,6 @@ func TestNativeRuntimeStartOpensItsOwnersInCustodyOrder(t *testing.T) {
 				t.Fatal(err)
 			}
 			probe.Look()
-			requireOwnedRoutes(t, composed)
 			if err := composed.Close(); err != nil {
 				t.Fatal(err)
 			}

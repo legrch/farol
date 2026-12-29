@@ -1,5 +1,4 @@
 import type { WebContents } from "electron";
-import type { BestEffortProfileResult } from "../profile/ping";
 import type { InstantProfileRefusal } from "../profile/instant";
 import type {
   ReadinessObserver,
@@ -45,6 +44,7 @@ export type ActiveTurn = {
 // moment the step needs the answer, and nothing here is a copy.
 export type TurnRoute = Readonly<{
   options: Readonly<{
+    homeUrl: string;
     e2eOrigin: string | null;
     requiredAppName?: string;
     publicOutputProfile?: "message-anchors-v1";
@@ -76,11 +76,6 @@ export type TurnRoute = Readonly<{
     deadline: number,
     generation: number,
   ) => Promise<InstantProfileRefusal | null>;
-  prepareCheckProfile: (
-    candidate: ChatGptRouteSurface,
-    deadline: number,
-    generation: number,
-  ) => Promise<BestEffortProfileResult>;
   recordActivity: (running: boolean) => void;
   // Leaves the epoch in the page; nothing waits for it.
   markTurn: (contents: WebContents, epoch: number) => void;
@@ -98,12 +93,6 @@ export type Turn = Readonly<{
   // The observation this turn began. It is compared by `superseded` alone.
   generation: number;
   deadline: number;
-  // The explicit connection check ("Ping") is Farol's own check, not a system
-  // operation. It is best effort and has no exactly-once guarantee: it binds no
-  // document identity, so a page that moves, a double click or an interruption
-  // at worst sends the check twice or not at all. Only the ordinary task routes
-  // keep the identity fences.
-  ping: boolean;
   // The turn asks for a prepared Instant profile.
   instant: boolean;
   timing: (stage: TimingStage) => void;
@@ -155,7 +144,7 @@ export function beginTurn(
   const { active, generation } = route.enter(call.local);
   const deadline = taskDeadline(
     monotonicNow(),
-    Boolean(call.observer.manualSubmissionOnly),
+    Boolean(call.observer.ping),
     route.options.taskTimeoutMs,
   );
   const superseded = () => generation !== route.observationGeneration();
@@ -167,7 +156,6 @@ export function beginTurn(
     requiredAppName,
     generation,
     deadline,
-    ping: call.observer.connectionCheck === true,
     instant:
       call.profile === "temporary-instant" ||
       call.profile === "connector-instant",

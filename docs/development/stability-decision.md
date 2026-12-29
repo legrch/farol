@@ -1,6 +1,8 @@
 # Workspace continuity and explicit connection checks
 
-Status: proposed, before production wiring. Source baseline:
+Status: proposed, before production wiring. Its connection-check part
+(Decision 1 and the deep test it mentions) is superseded: see the
+[explicit connection check](connection-check-decision.md). Source baseline:
 `a91048f34013edabe05730b697b11349ffdc3de8`.
 
 ## Outcome and evidence

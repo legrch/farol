@@ -135,7 +135,6 @@ export const ProductConfigurationCommandSchema = z.discriminatedUnion("kind", [
   z.strictObject({
     kind: z.literal("connector.test-connection"),
     operationId: IdentifierSchema,
-    taskId: z.string().max(120),
   }),
   z.strictObject({
     kind: z.literal("connector.verify-separate-app"),
@@ -145,17 +144,6 @@ export const ProductConfigurationCommandSchema = z.discriminatedUnion("kind", [
     kind: z.literal("connector.select-chatgpt-app"),
   }),
   z.strictObject({ kind: z.literal("chatgpt.recover-task-result") }),
-  z.strictObject({
-    kind: z.literal("chatgpt.run-deep-test"),
-    operationId: IdentifierSchema,
-    taskId: z.string().max(120),
-    test: z.enum(["connection", "deep"]).optional(),
-  }),
-  z.strictObject({ kind: z.literal("chatgpt.deep-test-status") }),
-  z.strictObject({
-    kind: z.literal("chatgpt.ack-deep-test"),
-    operationId: IdentifierSchema,
-  }),
   z.strictObject({
     kind: z.literal("chatgpt.inspect-chat-account"),
     operationId: IdentifierSchema,

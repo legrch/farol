@@ -131,25 +131,20 @@ it("accepts a Russian composer scaffold while keeping the draft and attachment f
   expect(click).toHaveBeenCalledOnce();
 });
 
-it("refuses an unrecognized composer or an unknown visible control", () => {
+it("sends beside a control it does not know and without a file input", () => {
   const { text, file, click } = composer();
   text.value = "check";
   file.remove();
-  expect(
-    window.eval(
-      activateTaskScript(location.href, "Farol", false, false, "check"),
-    ),
-  ).toEqual({ draftPresent: true });
-  document.querySelector("form")!.append(file);
   const control = document.createElement("button");
+  control.type = "button";
   control.setAttribute("aria-label", "Unknown control");
   document.querySelector("form")!.append(control);
   expect(
     window.eval(
       activateTaskScript(location.href, "Farol", false, false, "check"),
     ),
-  ).toEqual({ draftPresent: true });
-  expect(click).not.toHaveBeenCalled();
+  ).toEqual({ activated: true });
+  expect(click).toHaveBeenCalledOnce();
 });
 
 it("refuses an ambiguous composer or a Send button owned by another form", () => {

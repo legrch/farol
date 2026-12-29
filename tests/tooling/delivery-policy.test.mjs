@@ -351,7 +351,7 @@ describe("on-demand Linux workflow", () => {
       "Electron lanes outside the isolating runner",
       (l) => {
         l.jobs.linux_dev_electron.steps[4].run =
-          "xvfb-run -a node tests/e2e/deep-test-ipc-order.e2e.mjs";
+          "xvfb-run -a node tests/e2e/chatgpt-startup-readiness.e2e.mjs";
       },
     ],
     [
@@ -699,7 +699,6 @@ const reviewedBeforeSplit = [
     `${ownerGuard} node tooling/build.mjs --check-witness-inputs`, // task test:witness-inputs
     `${ownerGuard} npm run test:e2e:chatgpt-startup-readiness`, // task test:e2e:chatgpt-startup-readiness
     `${ownerGuard} node tests/e2e/chatgpt-startup-readiness.e2e.mjs --cleanup-failure-fixture`,
-    `${workflowGuard} node tests/e2e/deep-test-ipc-order.e2e.mjs`,
   ].map((command) => `darwin\t${command}`),
 ].sort();
 // The second reviewed change: `portable` runs in parts. The static checks and
@@ -1007,21 +1006,12 @@ describe("parallel pull request graph", () => {
       "drop the readiness Electron lane",
       (p) => {
         const step = p.jobs.native.steps.find((s) =>
-          s.run?.includes("deep-test"),
+          s.run?.includes("chatgpt-startup-readiness"),
         );
         step.run = step.run.replace(
           "task test:e2e:chatgpt-startup-readiness\n",
           "",
         );
-      },
-    ],
-    [
-      "drop the IPC-order Electron lane",
-      (p) => {
-        const step = p.jobs.native.steps.find((s) =>
-          s.run?.includes("deep-test"),
-        );
-        step.run = "task test:e2e:chatgpt-startup-readiness\n";
       },
     ],
     [
@@ -1405,7 +1395,7 @@ describe("parallel pull request graph", () => {
       "R3-2 comment with a pull request expression appended to a native run",
       (p) => {
         const step = p.jobs.native.steps.find((s) =>
-          s.run?.includes("deep-test"),
+          s.run?.includes("chatgpt-startup-readiness"),
         );
         step.run += "# ${{ github.event.pull_request.title }}\n";
       },
@@ -1438,7 +1428,7 @@ describe("parallel pull request graph", () => {
       "R3-2 native run lines reordered",
       (p) => {
         const step = p.jobs.native.steps.find((s) =>
-          s.run?.includes("deep-test"),
+          s.run?.includes("chatgpt-startup-readiness"),
         );
         step.run = step.run.split("\n").reverse().join("\n");
       },

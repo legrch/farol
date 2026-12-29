@@ -17,7 +17,7 @@ func durable(record operation.Record) operation.Record {
 	return record
 }
 
-// Only the shared journal describes Setup. Never hold the journal gate or
+// The journal describes Setup. Never hold the journal gate or
 // admission lease across Computer's writer turn. A lost answer blocks the
 // same write until a new process can recover from the durable document.
 func (s *Service) observe(ctx context.Context, record operation.Record) error {

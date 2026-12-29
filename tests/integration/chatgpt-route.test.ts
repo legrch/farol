@@ -1,3 +1,4 @@
+import { composerSelectors } from "../../apps/desktop/chatgpt/scripts/selectors";
 import { windowHost } from "../support/window-host";
 import { SUBMIT_WINDOW_MS } from "../../apps/desktop/chatgpt/turn/task";
 import { EventEmitter } from "node:events";
@@ -70,6 +71,23 @@ function latestReadinessOf(route: object): unknown {
     latest: () => unknown;
   };
   return observer.latest();
+}
+
+// A page answers a query for all composers as it answers a query for one.
+function withComposers<
+  Page extends {
+    querySelector: (selector: string) => unknown;
+    querySelectorAll?: (selector: string) => readonly unknown[];
+  },
+>(page: Page) {
+  const all = page.querySelectorAll;
+  return {
+    ...page,
+    querySelectorAll: (selector: string): readonly unknown[] =>
+      (composerSelectors as readonly string[]).includes(selector)
+        ? [page.querySelector(selector)].filter(Boolean)
+        : (all?.(selector) ?? []),
+  };
 }
 
 describe("main auth presentation composes automatic primary fitting", () => {
@@ -2524,7 +2542,7 @@ describe("ChatGPT route submission boundary", () => {
     picker.querySelectorAll = () => [option];
     const context = vm.createContext({
       location: { href: expectedHref },
-      document: {
+      document: withComposers({
         querySelector: (selector: string) =>
           selector.includes("prompt-textarea") ? composer : null,
         querySelectorAll: () => (pickerVisible ? [picker] : []),
@@ -2535,7 +2553,7 @@ describe("ChatGPT route submission boundary", () => {
           composer.innerText = value;
           return true;
         },
-      },
+      }),
       getComputedStyle: () => ({ display: "block", visibility: "visible" }),
       setTimeout: (callback: () => void) => {
         pickerDelayTicks += 1;
@@ -2579,6 +2597,7 @@ describe("ChatGPT route submission boundary", () => {
       class HTMLElement {
         parentElement: HTMLElement | null = null;
         article = false;
+        send = false;
         textContent = "";
         innerText = "";
         children: HTMLElement[] = [];
@@ -2597,6 +2616,7 @@ describe("ChatGPT route submission boundary", () => {
           return null;
         }
         closest(selector: string): HTMLElement | null {
+          if (selector.includes("send-button")) return this.send ? this : null;
           if (
             selector.includes("article") ||
             selector.includes("data-message-author-role")
@@ -2749,7 +2769,7 @@ describe("ChatGPT route submission boundary", () => {
       };
       const context = vm.createContext({
         location: { href: expectedHref },
-        document: {
+        document: withComposers({
           querySelector: (selector: string) =>
             selector.includes("prompt-textarea") ? composer : null,
           querySelectorAll: (selector: string) =>
@@ -2774,7 +2794,7 @@ describe("ChatGPT route submission boundary", () => {
             pickerVisible = pickerAvailable;
             return true;
           },
-        },
+        }),
         getComputedStyle: (element: HTMLElement) => ({
           display: "block",
           visibility: "visible",
@@ -2818,7 +2838,19 @@ describe("ChatGPT route submission boundary", () => {
       expect(clicks).toBe(1);
       expect(buttonClicks).toBe(1);
 
+      // The Send button is no app, whatever the app is called.
       selected = false;
+      headingVisible = false;
+      appButton.send = true;
+      await expect(
+        vm.runInContext(
+          bindChatGptAppScript("Farol Dev", expectedHref),
+          context,
+        ),
+      ).resolves.toEqual({ state: "blocked", reason: "missing" });
+      expect(buttonClicks).toBe(1);
+      appButton.send = false;
+
       buttonAvailable = false;
       headingVisible = true;
       duplicateVisible = true;
@@ -2989,13 +3021,13 @@ describe("ChatGPT route submission boundary", () => {
     }
     const context = vm.createContext({
       location: { href: expectedHref },
-      document: {
+      document: withComposers({
         querySelector: (selector: string) =>
           selector.includes("prompt-textarea") ? composer : null,
         querySelectorAll: (selector: string) =>
           selector.includes('role="listbox"') ? [picker] : [],
         createTextNode: (text: string) => ({ text }),
-      },
+      }),
       getComputedStyle: () => ({ display: "block", visibility: "visible" }),
       setTimeout: (callback: () => void) => {
         callback();
@@ -3061,10 +3093,10 @@ describe("ChatGPT route submission boundary", () => {
     decorator.textContent = "Farol DEV";
     const context = vm.createContext({
       location: { href: expectedHref },
-      document: {
+      document: withComposers({
         querySelector: (selector: string) =>
           selector.includes("prompt-textarea") ? composer : null,
-      },
+      }),
       getComputedStyle: () => ({ display: "block", visibility: "visible" }),
       HTMLElement,
       HTMLTextAreaElement,
@@ -3328,7 +3360,7 @@ describe("ChatGPT route submission boundary", () => {
         },
       );
 
-      const document = {
+      const document = withComposers({
         documentElement: {
           appendChild(element: HTMLElement) {
             notice = element;
@@ -3347,7 +3379,7 @@ describe("ChatGPT route submission boundary", () => {
         ): void => {
           listeners.set(type, listener);
         },
-      };
+      });
       const context = vm.createContext({
         document,
         getComputedStyle: () => ({ display: "block", visibility: "visible" }),
@@ -3781,25 +3813,6 @@ describe("ChatGPT route submission boundary", () => {
     });
     expect(executeJavaScript).not.toHaveBeenCalled();
   });
-  it("fences a captured manual target after navigation even to the same URL", () => {
-    const candidate = taskRoute(vi.fn());
-    const surface = Reflect.get(candidate, "routeWindow");
-    surface.webContents.isDestroyed = () => false;
-    const current = candidate.captureManualTaskTarget();
-    expect(current?.()).toBe(true);
-    Reflect.set(
-      Reflect.get(candidate, "document"),
-      "routeDocumentGeneration",
-      Number(
-        Reflect.get(
-          Reflect.get(candidate, "document"),
-          "routeDocumentGeneration",
-        ),
-      ) + 1,
-    );
-    expect(current?.()).toBe(false);
-  });
-
   it("blocks an indeterminate page activity probe before touching the composer", async () => {
     const executeJavaScript = vi.fn();
 
@@ -4964,6 +4977,21 @@ describe("ChatGPT embedded task surface", () => {
     expect(history.goBack).toHaveBeenCalledOnce();
     expect(candidate.travelHistory(1)).toBe(false);
     expect(history.goForward).not.toHaveBeenCalled();
+    candidate.dispose();
+  });
+
+  it("opens a new ordinary chat at the home address", async () => {
+    const surface = embeddedSurface();
+    const candidate = new ChatGptRoute({
+      homeUrl: "https://chatgpt.com/",
+      initialUrl: "https://chatgpt.com/c/original",
+      e2eOrigin: null,
+      parent: () => null,
+      surfaceFactory: (() => surface) as unknown as ChatGptRouteSurfaceFactory,
+    });
+    await candidate.open();
+    expect(await candidate.openOrdinaryChat()).toEqual({ status: "opened" });
+    expect(surface.loadURL).toHaveBeenLastCalledWith("https://chatgpt.com/");
     candidate.dispose();
   });
 
@@ -6818,7 +6846,7 @@ describe("ChatGPT in-page navigation guard (S35-H2-4)", () => {
       ) {}
     }
 
-    const document = {
+    const document = withComposers({
       querySelector: (selector: string): unknown => {
         if (selector.includes("prompt-textarea")) return composer;
         if (
@@ -6838,7 +6866,7 @@ describe("ChatGPT in-page navigation guard (S35-H2-4)", () => {
       },
       createRange: () => ({ selectNodeContents() {}, collapse() {} }),
       getSelection: () => ({ removeAllRanges() {}, addRange() {} }),
-    };
+    });
 
     const context = vm.createContext({
       location: { href },
@@ -7775,8 +7803,7 @@ describe("per-operation NEW app verification target", () => {
 describe("submit window across the pre-Send awaits", () => {
   const prompt = "owned manual test prompt";
   const observer = (onDispatchIntent: () => void | Promise<void>) => ({
-    manualDeepTest: true,
-    manualSubmissionOnly: true,
+    ping: true as const,
     onDispatchIntent,
   });
   const sendScripts = (execute: ReturnType<typeof vi.fn>) =>
@@ -8057,7 +8084,7 @@ describe("a Send the runner refuses to issue", () => {
   });
 });
 
-describe("manual Deep test prepared composer handoff", () => {
+describe("Ping prepared composer handoff", () => {
   it("returns the click acknowledgement without observing the assistant response", async () => {
     const prompt = "owned manual test prompt";
     const execute = vi
@@ -8073,8 +8100,7 @@ describe("manual Deep test prepared composer handoff", () => {
         prompt,
         [],
         {
-          manualDeepTest: true,
-          manualSubmissionOnly: true,
+          ping: true,
           onDispatchIntent: intent,
         },
         "ordinary",
@@ -8110,8 +8136,7 @@ describe("manual Deep test prepared composer handoff", () => {
           prompt,
           [],
           {
-            manualDeepTest: true,
-            manualSubmissionOnly: true,
+            ping: true,
             onDispatchIntent: intent,
           },
           "ordinary",
@@ -8139,7 +8164,9 @@ describe("manual Deep test prepared composer handoff", () => {
     const candidate = devTaskRoute(execute);
 
     await expect(
-      candidate.runReadonlyTask(prompt, [], { manualDeepTest: true }),
+      candidate.runReadonlyTask(prompt, [], { ping: true }, "ordinary", {
+        name: "Farol DEV",
+      }),
     ).resolves.toMatchObject({
       state: "failed_before_submit",
       code: "CHATGPT_TASK_NAVIGATED_BEFORE_SUBMIT",
@@ -8182,10 +8209,13 @@ describe("manual Deep test prepared composer handoff", () => {
     const dispatchIntent = vi.fn();
 
     await expect(
-      candidate.runReadonlyTask("owned manual test prompt", [], {
-        manualDeepTest: true,
-        onDispatchIntent: dispatchIntent,
-      }),
+      candidate.runReadonlyTask(
+        "owned manual test prompt",
+        [],
+        { ping: true, onDispatchIntent: dispatchIntent },
+        "ordinary",
+        { name: "Farol DEV" },
+      ),
     ).resolves.toMatchObject({
       state: "failed_before_submit",
       code: "CHATGPT_COMPOSER_UNAVAILABLE",
@@ -9063,10 +9093,10 @@ it("permits only observation of an ordinary pending document, never failed or pr
   Reflect.get(candidate, "options").requireAppForManualMessages = false;
 });
 
-// The connection check asks this before it navigates anywhere. It fails closed:
+// Ping asks this before it navigates anywhere. It fails closed:
 // whatever the page does not plainly answer "clean" counts as a draft, because
 // the owner's unsent text must never be left behind by a navigation.
-describe("reading the composer before the connection check navigates", () => {
+describe("reading the composer before Ping navigates", () => {
   function routeAnswering(
     answer: (script: string, gesture?: boolean) => Promise<unknown>,
   ) {
@@ -9145,132 +9175,29 @@ describe("reading the composer before the connection check navigates", () => {
   });
 });
 
-describe("which routes get the best-effort profile preparation", () => {
-  const steps = {
-    temporary: "not_temporary",
-    model: "other_model",
-    personalization: "unavailable",
-  } as const;
-  function candidateWith(stubs: {
-    strict: () => Promise<unknown>;
-    bestEffort: () => Promise<unknown>;
-  }) {
-    const execute = vi.fn(async (script: string) =>
-      script.includes("const running = [")
-        ? { running: false }
-        : { state: "bound" },
-    );
-    const candidate = devTaskRoute(execute);
-    const strict = vi.fn(stubs.strict);
-    const bestEffort = vi.fn(stubs.bestEffort);
-    Reflect.set(candidate, "prepareTemporaryInstantProfile", strict);
-    Reflect.set(candidate, "prepareConnectionCheckProfile", bestEffort);
-    vi.spyOn(candidate, "observe").mockResolvedValue({
-      state: "authenticated",
-      code: null,
-    });
-    return { candidate, strict, bestEffort };
-  }
-
-  it("gives only the explicit connection check the best-effort preparation, and reports its steps", async () => {
-    const { candidate, strict, bestEffort } = candidateWith({
-      strict: async () => "CHATGPT_TEMPORARY_CHAT_REQUIRED",
-      bestEffort: async () => ({
-        refusal: "CHATGPT_COMPOSER_DRAFT_PRESENT",
-        steps,
-      }),
-    });
-    const onProfileSteps = vi.fn();
-    const result = await candidate.runReadonlyTask(
-      "ping",
-      [],
-      {
-        connectionCheck: true,
-        onProfileSteps,
-        readConnectorReceipt: async () => false,
-      },
-      "temporary-instant",
-      { name: "Farol DEV" },
-    );
-    expect(strict).not.toHaveBeenCalled();
-    expect(bestEffort).toHaveBeenCalledTimes(1);
-    expect(onProfileSteps).toHaveBeenCalledExactlyOnceWith(steps);
-    // The one thing that holds a Ping back is the owner's draft.
-    expect(result).toMatchObject({
-      state: "failed_before_submit",
-      code: "CHATGPT_COMPOSER_DRAFT_PRESENT",
-    });
-  });
-
-  // Ping is Farol's own best-effort check: it addresses whatever page is
-  // current and no identity, readiness or activity fence can stop it.
-  it("addresses the current page for every script, even after the page moved", async () => {
-    const scripts: string[] = [];
-    const execute = vi.fn(async (script: string) => {
-      scripts.push(script);
-      if (script.includes("baselineAssistantCount"))
-        return {
-          ready: true,
-          preparedComposerText: "ping",
-          baselineAssistantCount: 0,
-          baselineUserCount: 0,
-          baselineMessageIds: [],
-        };
-      if (script.includes("activated")) return { activated: true };
-      return { state: "bound" };
-    });
-    const candidate = devTaskRoute(execute);
-    const moved = "https://chatgpt.com/c/moved-by-the-owner";
-    Reflect.set(candidate, "prepareConnectionCheckProfile", async () => {
-      const surface = Reflect.get(candidate, "routeWindow");
-      surface.webContents.getURL = () => moved;
-      return { refusal: null, steps };
-    });
-    vi.spyOn(candidate, "observe").mockResolvedValue({
-      state: "authenticated",
-      code: null,
-    });
-    await candidate
-      .runReadonlyTask(
-        "ping",
-        [],
-        { connectionCheck: true, readConnectorReceipt: async () => true },
-        "temporary-instant",
-        { name: "Farol DEV" },
-      )
-      .catch(() => undefined);
-    const addressed = scripts.filter((script) =>
-      script.includes(JSON.stringify(moved)),
-    );
-    // The app binding, the prepared composer and the Send all name the page the
-    // owner moved to; none of them refuses it as "navigated".
-    expect(addressed.length).toBeGreaterThanOrEqual(2);
-    expect(
-      scripts.some(
-        (script) =>
-          script.includes(JSON.stringify(moved)) &&
-          script.includes("activated"),
+describe("the profile of a temporary turn", () => {
+  it("refuses a turn whose preparation refused", async () => {
+    const candidate = devTaskRoute(
+      vi.fn(async (script: string) =>
+        script.includes("const running = [")
+          ? { running: false }
+          : { state: "bound" },
       ),
-    ).toBe(true);
-  });
-
-  it("keeps the strict refusals for every other route", async () => {
-    const { candidate, strict, bestEffort } = candidateWith({
-      strict: async () => "CHATGPT_TEMPORARY_CHAT_REQUIRED",
-      bestEffort: async () => ({ refusal: null, steps }),
-    });
-    const onProfileSteps = vi.fn();
-    const result = await candidate.runReadonlyTask(
-      "task",
-      [],
-      { onProfileSteps },
-      "temporary-instant",
-      { name: "Farol DEV" },
     );
-    expect(bestEffort).not.toHaveBeenCalled();
-    expect(strict).toHaveBeenCalledTimes(1);
-    expect(onProfileSteps).not.toHaveBeenCalled();
-    expect(result).toMatchObject({
+    Reflect.set(
+      candidate,
+      "prepareTemporaryInstantProfile",
+      async () => "CHATGPT_TEMPORARY_CHAT_REQUIRED",
+    );
+    vi.spyOn(candidate, "observe").mockResolvedValue({
+      state: "authenticated",
+      code: null,
+    });
+    await expect(
+      candidate.runReadonlyTask("task", [], {}, "temporary-instant", {
+        name: "Farol DEV",
+      }),
+    ).resolves.toMatchObject({
       state: "failed_before_submit",
       code: "CHATGPT_TEMPORARY_CHAT_REQUIRED",
     });

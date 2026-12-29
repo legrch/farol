@@ -12,7 +12,6 @@ import (
 	"reflect"
 	"runtime"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -34,7 +33,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/check"
 	mutationstate "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
@@ -111,26 +109,6 @@ func (s *computerConnector) VerifyOriginalClose(ctx context.Context, parentID, o
 
 func (s *computerConnector) CurrentStopBinding(ctx context.Context) (capability.StopConnectorBinding, error) {
 	return session.Stops{Sessions: s.Service}.CurrentStopBinding(ctx)
-}
-
-func (s *computerConnector) CurrentConnectionCheck(ctx context.Context) (computerclient.ConnectionCheckBinding, error) {
-	return session.Checks{Sessions: s.Service}.CurrentConnectionCheck(ctx)
-}
-
-func (s *computerConnector) ArmOriginalStatusCheck(ctx context.Context, parentID, checkID string, scope check.Scope) error {
-	return session.Checks{Sessions: s.Service}.ArmOriginalStatusCheck(ctx, parentID, checkID, scope)
-}
-
-func (s *computerConnector) RecordOriginalStatusSend(ctx context.Context, parentID string, scope check.Scope) error {
-	return session.Checks{Sessions: s.Service}.RecordOriginalStatusSend(ctx, parentID, scope)
-}
-
-func (s *computerConnector) ConfirmOriginalConnectionCheck(ctx context.Context, parentID string, scope check.Scope) (string, error) {
-	return session.Checks{Sessions: s.Service}.ConfirmOriginalConnectionCheck(ctx, parentID, scope)
-}
-
-func (s *computerConnector) RetireOriginalConnectionCheck(ctx context.Context, parentID string, scope check.Scope) error {
-	return session.Checks{Sessions: s.Service}.RetireOriginalConnectionCheck(ctx, parentID, scope)
 }
 
 // Methods are the host-pipe methods the runtime registers for this connector.
@@ -1121,93 +1099,6 @@ func TestComputerConnectorAdmissionSerializesCatalogueVerification(t *testing.T)
 	connectorGateExercise(t, s, "catalogue verification", state, call, "outcome refused COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "outcome ok ")
 }
 
-// The connection-check entry points read and update the current slot's check
-// expectation. Each is driven with a valid Status scope, in the order a real
-// check uses them, and must wait for the admission, answer a cancelled waiter
-// with the store-unavailable failure while changing nothing, and succeed after
-// release.
-func TestComputerConnectorAdmissionSerializesConnectionCheckEntryPoints(t *testing.T) {
-	previous := BuildID
-	BuildID = strings.Repeat("e", 64) // a connection-check scope carries the build as a digest
-	t.Cleanup(func() { BuildID = previous })
-	s, j, native, endpoint, in := newConnectorFixture(t)
-	hash := func(value string) string {
-		sum := sha256.Sum256([]byte(value))
-		return hex.EncodeToString(sum[:])
-	}
-	challenge := hash("visible-challenge")
-	in.ChallengeSha256 = &challenge
-	opened := connectorOpen(t, s, "open", in)
-	out, err := verificationInvoke(t, endpoint.methods["computer.connector.verify"], wire.ComputerConnectorVerify{Challenge: "visible-challenge", WorkspaceId: "work", CallId: "check-call"})
-	verificationState(t, out, err)
-	proof, err := connectorsvc.Borrow(connectorSlotHandle(t, s).Attachment().Owner).CurrentVerification(context.Background())
-	if err != nil || proof == nil {
-		t.Fatal("no verification proof", err)
-	}
-	raw, err := json.Marshal(proof)
-	if err != nil {
-		t.Fatal(err)
-	}
-	status, err := s.root.store.Status(context.Background())
-	if err != nil || !status.ApprovalPresent {
-		t.Fatal("no approval", err)
-	}
-	b := opened.Endpoint.Binding
-	const parent, checkID = "check-parent", "11111111-1111-4111-8111-111111111111"
-	scope := check.Scope{Mode: check.Status, ScopeDigest: hash("scope"), BuildID: b.BuildId, BackendGeneration: b.BackendGeneration, RuntimeID: b.RuntimeId,
-		ConnectorGeneration: b.ConnectorGeneration, ComputerGeneration: strconv.FormatUint(status.Generation, 10), TunnelID: "tunnel", AppName: "app", WorkspaceID: "work",
-		ChallengeDigest: challenge, AttachmentDigest: hash(string(raw)), CheckID: checkID, Model: "temporary-instant", PromptDigest: hash("prompt"), DocumentDigest: hash("document")}
-	if !check.ValidScope(scope) {
-		t.Fatal("fixture scope is not valid")
-	}
-	// state is what the ports see and whether the check confirms; Confirm
-	// changes nothing. Each step below succeeds only after the one before it
-	// (Record needs the armed check, the argument-free status call counts only
-	// after the recorded send, Confirm needs its acknowledgement), so the
-	// sequence shows each step's effect. The session check tests pin the slot's
-	// check state itself.
-	state := func() string {
-		_, confirmErr := s.ConfirmOriginalConnectionCheck(context.Background(), parent, scope)
-		return fmt.Sprint(native.calls, j.publications, j.withdrawals, endpoint.closes, confirmErr == nil)
-	}
-	const (
-		failedUnavailable = "failure COMPUTER_AUTHORITY_STORE_UNAVAILABLE"
-		succeeded         = "outcome ok "
-	)
-	var confirmed string
-	connectorGateExercise(t, s, "current connection check", state, func(ctx context.Context) connectorGateResult {
-		_, err := s.CurrentConnectionCheck(ctx)
-		return connectorGateErr(err)
-	}, failedUnavailable, succeeded)
-	connectorGateExercise(t, s, "arm original status check", state, func(ctx context.Context) connectorGateResult {
-		return connectorGateErr(s.ArmOriginalStatusCheck(ctx, parent, checkID, scope))
-	}, failedUnavailable, succeeded)
-	connectorGateExercise(t, s, "record original status send", state, func(ctx context.Context) connectorGateResult {
-		return connectorGateErr(s.RecordOriginalStatusSend(ctx, parent, scope))
-	}, failedUnavailable, succeeded)
-	// The argument-free public status call acknowledges the armed check on
-	// the socket only after its send was recorded.
-	query := wire.ComputerConnectorVerificationQuery{Binding: b}
-	out, err = verificationInvoke(t, endpoint.methods["computer.connector.verification"], query)
-	if got := verificationState(t, out, err); got.CheckId == nil || *got.CheckId != checkID {
-		t.Fatal("send was not recorded or the status call did not acknowledge the check")
-	}
-	connectorGateExercise(t, s, "confirm original connection check", state, func(ctx context.Context) connectorGateResult {
-		var err error
-		confirmed, err = s.ConfirmOriginalConnectionCheck(ctx, parent, scope)
-		return connectorGateErr(err)
-	}, failedUnavailable, succeeded)
-	if len(confirmed) != 64 {
-		t.Fatal("no confirmation receipt", confirmed)
-	}
-	connectorGateExercise(t, s, "retire original connection check", state, func(ctx context.Context) connectorGateResult {
-		return connectorGateErr(s.RetireOriginalConnectionCheck(ctx, parent, scope))
-	}, failedUnavailable, succeeded)
-	if _, err := s.ConfirmOriginalConnectionCheck(context.Background(), parent, scope); err == nil {
-		t.Fatal("check was not retired")
-	}
-}
-
 // Shutdown cancels the lifetime first, so the slot is no longer current before
 // it waits for the admission, and retires the slot only once the admission is
 // free. A shutdown whose own context ends while waiting retires nothing.
@@ -2091,10 +1982,6 @@ host computer.selftest.marker.history true | refused invalid_ingress_request | r
 host computer.selftest.observe true | refused invalid_ingress_request | refused invalid_ingress_request
 host computer.selftest.reserve true | refused invalid_ingress_request | refused invalid_ingress_request
 host computer.selftest.start true | refused invalid_ingress_request | refused invalid_ingress_request
-ingress computer.check.advance false | refused invalid_ingress_request | refused invalid_ingress_request
-ingress computer.check.claim false | refused invalid_ingress_request | refused invalid_ingress_request
-ingress computer.check.observe false | refused invalid_ingress_request | refused invalid_ingress_request
-ingress computer.check.prepare false | refused invalid_ingress_request | refused invalid_ingress_request
 ingress computer.settings.list true | refused invalid_ingress_request | refused invalid_ingress_request
 ingress computer.workspace.bootstrap false | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE
 ingress computer.workspace.catalogue false | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE | unavailable COMPUTER_AUTHORITY_STORE_UNAVAILABLE

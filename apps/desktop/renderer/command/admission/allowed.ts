@@ -58,9 +58,8 @@ export function commandAllowed(
   )
     return false;
   if (reduces) return true;
-  // Owner Ping is a tunnel diagnostic (@Farol + challenge). Workspace
-  // continuity and unrelated Computer pending edits must not disable Send;
-  // main still validates the live runtime before the prompt leaves.
+  // A Ping is one plain message, as the owner would type it: no unconfirmed
+  // or pending Setup step holds it.
   if (kind === "connector.test-connection") return true;
   const fences = dependencyFences(
     snapshot,

@@ -22,7 +22,6 @@ export function connectorHost(
     window: read("window"),
     quitInProgress: read("quitInProgress"),
     connectorTaskAdmission: read("connectorTaskAdmission"),
-    connectorTaskAdmissionPurpose: read("connectorTaskAdmissionPurpose"),
     powerMonitor: read("powerMonitor"),
     get buildId() {
       return (fixture.buildIdentity as { buildId: string }).buildId;

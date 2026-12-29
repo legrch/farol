@@ -8,7 +8,6 @@ import (
 	auditsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	browsesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
-	checksvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/check"
 	connectionapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
 	custodyapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
 	fencesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/fence"
@@ -25,7 +24,6 @@ import (
 	auditrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/audit"
 	authorityrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/authority"
 	browserpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/browse"
-	checkrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/check"
 	connectionrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connection"
 	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	custodyrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/custody"
@@ -161,23 +159,6 @@ func Connection(connection *connectionapp.Service, state func(context.Context) (
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{envelope.When(connection != nil, func() map[string]envelope.Method { return connectionrpc.Methods(opened, claim, abandon) })}
-		},
-	}
-}
-
-// Check is the explicit connection check. A launch without its store has it all
-// the same and refuses every request as store-unavailable.
-func Check(owner *checksvc.Owner) invocation.Group {
-	return invocation.Group{
-		Register: func(server *connect.Server) { checkrpc.ForOwner(owner).Register(server) },
-		Procedures: []string{
-			computerv1connect.CheckServiceClaimProcedure,
-			computerv1connect.CheckServicePrepareProcedure,
-			computerv1connect.CheckServiceAdvanceProcedure,
-			computerv1connect.CheckServiceObserveProcedure,
-		},
-		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
-			return []map[string]envelope.Method{checkrpc.Methods(opened)}
 		},
 	}
 }

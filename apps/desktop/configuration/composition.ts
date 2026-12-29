@@ -12,7 +12,6 @@ import type { recoveryCells, signInCells } from "../host/state";
 import type { ProductConfigurationResult } from "../ipc/configuration/contract";
 import type { createConfigurationChatgpt } from "./chatgpt";
 import type { createConfigurationConnector } from "./connector/commands";
-import type { createConfigurationDeep } from "./chatgpt/deep";
 import type { FolderCommandPorts } from "./computer/folder";
 import type { createConfigurationHost } from "./computer/host";
 import type { createConfigurationObserved } from "./observed";
@@ -22,7 +21,6 @@ type PortsOf<Factory extends (ports: never) => unknown> =
 
 type Chatgpt = PortsOf<typeof createConfigurationChatgpt>;
 type Connector = PortsOf<typeof createConfigurationConnector>;
-type Deep = PortsOf<typeof createConfigurationDeep>;
 type Host = PortsOf<typeof createConfigurationHost>;
 type Observed = PortsOf<typeof createConfigurationObserved>;
 type Support = PortsOf<typeof createConfigurationSupport>;
@@ -77,14 +75,7 @@ export type ConfigurationAssemblyPorts = Readonly<
       | "taskSurfaceFailures"
       | "openExternal"
     > &
-    Pick<Deep, "section" | "shellOverlay" | "currentSurfaceLayout"> &
-    Pick<
-      Observed,
-      | "deepTestAcknowledgements"
-      | "deepTestRequests"
-      | "readonlyAccountCommands"
-      | "lostChat"
-    > & {
+    Pick<Observed, "readonlyAccountCommands" | "lostChat"> & {
       /** The connector host this one drives; see connector/assembly. */
       connector: ConnectorHost;
       connectorState: ReturnType<typeof connectorCells>;

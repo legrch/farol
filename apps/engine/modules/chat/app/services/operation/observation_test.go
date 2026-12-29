@@ -19,9 +19,9 @@ func retainedTask(t *testing.T) *disk {
 	t.Helper()
 	d := profile(t)
 	s, _ := d.opened()
-	must(t, prepare(s, shared, one))
-	must(t, intent(s, shared, one))
-	must(t, retain(s, shared, one))
+	must(t, prepare(s, one))
+	must(t, intent(s, one))
+	must(t, retain(s, one))
 	return d
 }
 
@@ -57,7 +57,7 @@ func TestRecoveryKeepsDeliveryAndAckWaitsForProof(t *testing.T) {
 			if got.ObservationUnknown != (test.kind == failure.Unknown) || !got.Outstanding || got.Record.ID != one || calls != 1 {
 				t.Fatal(got, calls)
 			}
-			err = acknowledge(s, shared, one)
+			err = acknowledge(s, one)
 			var f *failure.Error
 			if !errors.As(err, &f) || f.Kind() != test.kind || f.Code() != test.code || calls != test.calls {
 				t.Fatal(err, calls)
@@ -74,8 +74,8 @@ func TestRecoveryKeepsDeliveryAndAckWaitsForProof(t *testing.T) {
 func TestInterruptedIntentDoesNotRetryAnUnknownSave(t *testing.T) {
 	d := profile(t)
 	first, _ := d.opened()
-	must(t, prepare(first, shared, one))
-	must(t, intent(first, shared, one))
+	must(t, prepare(first, one))
+	must(t, intent(first, one))
 	d.clock.at = d.clock.at.Add(1234567 * time.Nanosecond).In(time.FixedZone("local", 3600))
 	lost := failure.New(failure.Unknown, "SETTINGS_WRITE_FAILED")
 	calls := 0
@@ -92,9 +92,9 @@ func TestInterruptedIntentDoesNotRetryAnUnknownSave(t *testing.T) {
 	if !got.Outstanding || !got.ObservationUnknown || got.Record.Result.State != operation.OutcomeUnknown {
 		t.Fatal(got)
 	}
-	before := d.file(shared)
-	if err := acknowledge(s, shared, one); err != lost || calls != 1 || d.file(shared) != before {
-		t.Fatal(err, calls, d.file(shared))
+	before := d.file()
+	if err := acknowledge(s, one); err != lost || calls != 1 || d.file() != before {
+		t.Fatal(err, calls, d.file())
 	}
 }
 
@@ -110,7 +110,7 @@ func TestRecoveryWithoutAResultLeavesSetupAlone(t *testing.T) {
 			continue
 		}
 		d := retainedTask(t)
-		must(t, os.WriteFile(d.path(shared), []byte(c.Content), 0o600))
+		must(t, os.WriteFile(d.path(), []byte(c.Content), 0o600))
 		d.save = func(context.Context, peer.Observation) error {
 			t.Fatal("no page evidence to save")
 			return nil
@@ -118,7 +118,7 @@ func TestRecoveryWithoutAResultLeavesSetupAlone(t *testing.T) {
 		s, _ := d.process()
 		got, err := s.Recover(background, service.RecoverCommand{})
 		must(t, err)
-		if !got.Outstanding || got.Record.HasResult || got.Record.ID != one || d.file(shared) != c.Content {
+		if !got.Outstanding || got.Record.HasResult || got.Record.ID != one || d.file() != c.Content {
 			t.Fatal(got)
 		}
 		return
@@ -134,9 +134,9 @@ func TestRecoveryRechecksDeliveryAfterTheSave(t *testing.T) {
 			_, err := s.Dismiss(ctx, service.DismissCommand{})
 			must(t, err)
 			if replace {
-				must(t, prepare(s, shared, other))
-				must(t, intent(s, shared, other))
-				must(t, retain(s, shared, other))
+				must(t, prepare(s, other))
+				must(t, intent(s, other))
+				must(t, retain(s, other))
 				return failure.New(failure.Unknown, "SETTINGS_WRITE_FAILED")
 			}
 			return nil
@@ -163,7 +163,7 @@ func TestRecoveryClosesTheJournalWhenItCannotRecheckTheResult(t *testing.T) {
 		t.Fatal(got, err)
 	}
 	kept.loaded = nil
-	if err := acknowledge(s, shared, one); !errors.Is(err, service.ErrUnavailable) {
+	if err := acknowledge(s, one); !errors.Is(err, service.ErrUnavailable) {
 		t.Fatal(err)
 	}
 }
@@ -174,12 +174,12 @@ func TestCrashBetweenSaveAndDelivery(t *testing.T) {
 	d.save = func(_ context.Context, value peer.Observation) error { seen = append(seen, value); return nil }
 	s, kept := d.opened()
 	kept.saved = func(func() error, repo.OperationHold) error { return repo.ErrOperationUnsaved }
-	if acknowledge(s, shared, one) == nil {
+	if acknowledge(s, one) == nil {
 		t.Fatal("journal write succeeded")
 	}
 	s, _ = d.opened()
-	must(t, acknowledge(s, shared, one))
-	must(t, acknowledge(s, shared, one))
+	must(t, acknowledge(s, one))
+	must(t, acknowledge(s, one))
 	if len(seen) != 4 {
 		t.Fatal(seen)
 	}
@@ -190,18 +190,14 @@ func TestCrashBetweenSaveAndDelivery(t *testing.T) {
 	}
 }
 
-func TestDeepTestAndWrongKeyDoNotPublish(t *testing.T) {
+func TestAWrongKeyDoesNotPublish(t *testing.T) {
 	d := profile(t)
 	d.save = func(context.Context, peer.Observation) error { t.Fatal("unexpected observation"); return nil }
 	s, _ := d.opened()
-	must(t, prepare(s, deep, one))
-	must(t, intent(s, deep, one))
-	must(t, retain(s, deep, one))
-	must(t, acknowledge(s, deep, one))
-	must(t, prepare(s, shared, other))
-	must(t, intent(s, shared, other))
-	must(t, retain(s, shared, other))
-	if !errors.Is(acknowledge(s, shared, one), operation.ErrNotFound) {
+	must(t, prepare(s, other))
+	must(t, intent(s, other))
+	must(t, retain(s, other))
+	if !errors.Is(acknowledge(s, one), operation.ErrNotFound) {
 		t.Fatal("another id")
 	}
 }
@@ -214,15 +210,15 @@ func TestAReplacementDuringTheSaveIsNotDelivered(t *testing.T) {
 		if replace {
 			_, err := s.Dismiss(ctx, service.DismissCommand{})
 			must(t, err)
-			must(t, prepare(s, shared, other))
-			must(t, intent(s, shared, other))
-			must(t, retain(s, shared, other))
+			must(t, prepare(s, other))
+			must(t, intent(s, other))
+			must(t, retain(s, other))
 		}
 		return nil
 	}
 	s, _ = d.opened()
 	replace = true
-	if err := acknowledge(s, shared, one); !errors.Is(err, operation.ErrNotFound) {
+	if err := acknowledge(s, one); !errors.Is(err, operation.ErrNotFound) {
 		t.Fatal(err)
 	}
 	held, err := s.Read(background, service.ReadQuery{})
@@ -243,7 +239,7 @@ func TestRefusalAtStartupCanBeSettledByDelivery(t *testing.T) {
 		return nil
 	}
 	s, _ := d.opened()
-	must(t, acknowledge(s, shared, one))
+	must(t, acknowledge(s, one))
 	if calls != 2 {
 		t.Fatal(calls)
 	}

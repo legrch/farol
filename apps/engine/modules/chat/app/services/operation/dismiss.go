@@ -16,7 +16,7 @@ type DismissResult struct {
 	Dismissed string
 }
 
-// Dismiss gives up the delivery of an unsettled operation of the shared journal,
+// Dismiss gives up the delivery of an unsettled operation of the journal,
 // so that no later start takes its conversation up again. It is the owner's act,
 // not the restart's, so it is made also on a journal that a fresh start keeps
 // closed. It takes no lease and writes nothing when nothing is unsettled.
@@ -31,7 +31,7 @@ func (s *Service) Dismiss(ctx context.Context, _ DismissCommand) (*DismissResult
 		return next, write, nil
 	}})
 	// A record that was only read is not yet one that survives a crash.
-	if err == nil && !wrote && record.ID != "" && s.parts.Records.Persist(context.WithoutCancel(ctx), operation.Journal{}) != nil {
+	if err == nil && !wrote && record.ID != "" && s.parts.Records.Persist(context.WithoutCancel(ctx)) != nil {
 		err = ErrUnconfirmed
 	}
 	if err != nil {

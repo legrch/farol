@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import {
   chmodSync,
   mkdtempSync,
@@ -15,24 +14,18 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 import { RetainedConversationBridge } from "../../apps/desktop/bridge/chat/retained";
 import { createRetainedConversation } from "../../apps/desktop/chat/history/retained";
 import { createChatGptSession } from "../../apps/desktop/chat/session";
-import {
-  assembleConfiguration,
-  type ConfigurationAssemblyPorts,
-} from "../../apps/desktop/configuration/assembly";
-import { connectorCells, recoveryCells } from "../../apps/desktop/host/state";
+import { createConnectorPing } from "../../apps/desktop/connector/ping";
 import type { ProductConfigurationResult } from "../../apps/desktop/ipc/configuration/contract";
-import { fixtureBuildId } from "../fixtures/guided-onboarding";
-import { deepFixture, readySettings } from "../support/deep-test-fixture";
-import { openAuthority } from "../support/desktop-admission";
+import { guidedSettingsFixture } from "../fixtures/guided-onboarding";
+import { openAdmission, openFacts } from "../support/desktop-admission";
 import { startSettingsCore, stopSettingsCore } from "../support/rules";
 import { profileParent } from "../support/settings";
 
 vi.mock("electron", () => ({ app: {}, BrowserWindow: class {}, screen: {} }));
 
 // A saved conversation an earlier release left, as it is or damaged, read at the
-// start by the real engine, and the Full check beside it, asked as the window
-// asks it and composed as the app composes it. The page, the connector and the
-// settings are scripted.
+// start by the real engine, and Ping beside it. The page and the settings are
+// scripted.
 const directories: string[] = [];
 afterAll(() => {
   for (const directory of directories)
@@ -60,75 +53,31 @@ const failure = (error: string) => ({
   snapshot: { status: "error" },
 });
 
-/** The Full check of the assembled app, over what the launched session admits. */
-async function fullCheck(
-  session: Awaited<ReturnType<typeof launch>>["session"],
-) {
-  const check = await deepFixture();
-  const { state } = check;
-  const settings = readySettings();
-  const { secureMcp } = settings.connectors;
-  const chatgptApp = {
+/** Ping beside the conversation, over a scripted page. */
+function pinger() {
+  const settings = guidedSettingsFixture();
+  const connector = settings.connectors.secureMcp;
+  connector.chatgptApp = {
     name: "Farol",
-    tunnelId: secureMcp.tunnelId,
-    connectorGeneration: secureMcp.generation,
+    tunnelId: connector.tunnelId!,
+    connectorGeneration: connector.generation,
   };
-  state.snapshot = {
-    status: "ready",
-    settings: {
-      ...settings,
-      connectors: {
-        ...settings.connectors,
-        secureMcp: { ...secureMcp, chatgptApp },
-      },
-    },
+  const send = vi.fn(async () => ({ state: "send_requested", code: null }));
+  const route = {
+    open: async () => ({ status: "opened" }),
+    composerHoldsContent: async () => false,
+    openOrdinaryChat: async () => ({ status: "opened" }),
+    runReadonlyTask: send,
   };
-  const connectorState = connectorCells();
-  connectorState.runtime.set(state.connector as never);
-  const recovery = recoveryCells();
-  recovery.deepTestsReady.set(true);
-  const app = assembleConfiguration({
-    connector: {},
-    connectorState,
-    recovery,
-    signIn: { check: {}, generation: {}, openGeneration: {}, outcome: {} },
-    env: {},
-    configuration: () => state.owner,
-    desktopGoCore: () => state.core,
-    desktopAuthority: openAuthority(),
-    desktopAdmission: check.admission,
-    operationsStore: () => ({
-      record: () => undefined,
-      setWorkspaceLabels: () => undefined,
-    }),
-    operationLedger: check.operationLedger,
-    buildIdentity: { buildId: fixtureBuildId },
-    configurationFailure: failure,
-    chatGptConversationAdmissionFailure: session.admissionFailure,
-    chatGptRoute: () => state.route,
-    liveTaskRoutes: state.liveRoutes,
-    selectedTaskId: () => state.selectedTaskId,
-    section: () => state.section,
-    shellOverlay: () => state.shellOverlay,
-    browserHomeSurfaceOpen: () => state.browserHome,
-    setBrowserHomeSurfaceOpen: () => undefined,
-    currentSurfaceLayout: () => ({ pageVisible: true }),
-    pendingChatGptReadonlyTask: () => null,
-    directChatStart: () => null,
-    goReadonlyConversation: () => null,
-    deepTestAcknowledgements: new Map(),
-    deepTestRequests: new Map(),
-    lostChat: { answer: () => null },
-  } as unknown as ConfigurationAssemblyPorts);
-  return {
-    send: check.send,
-    run: () =>
-      app.configureProduct({
-        kind: "chatgpt.run-deep-test",
-        operationId: randomUUID(),
-        taskId: "",
-      }),
-  };
+  const { ping } = createConnectorPing({
+    configuration: () =>
+      ({ snapshot: () => ({ status: "ready", settings }) }) as never,
+    chatGptRoute: () => route as never,
+    desktopAdmission: openAdmission({ engineDown: () => false }, openFacts()),
+    configurationFailure: failure as never,
+    embeddedBrowserEnabled: () => true,
+  });
+  return { send, ping };
 }
 
 type Placed = Readonly<{
@@ -233,7 +182,7 @@ describe.each<
     notices: 0,
   },
 ])("a conversation of an earlier release: $name", (old) => {
-  it("leaves the Full check to run and stays on disk", async () => {
+  it("leaves Ping to run and stays on disk", async () => {
     const { state, folder } = left(old);
     const started = await launch(state);
     try {
@@ -246,12 +195,9 @@ describe.each<
       const refused = started.session.admissionFailure();
       if (old.refusal === null) expect(refused).toBeNull();
       else expect(refused).toMatchObject({ ok: false, error: old.refusal });
-      const check = await fullCheck(started.session);
-      expect(await check.run()).toMatchObject({
-        ok: true,
-        evidence: { state: "send_requested" },
-      });
-      expect(check.send).toHaveBeenCalledTimes(1);
+      const { send, ping } = pinger();
+      expect(await ping("press")).toMatchObject({ ok: true });
+      expect(send).toHaveBeenCalledTimes(1);
       expect(readdirSync(folder)).toEqual([old.file]);
       expect(readFileSync(path.join(folder, old.file), "utf8")).toBe(
         old.record,

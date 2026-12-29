@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { WindowSnapshot } from "../../contract/snapshot";
-import { busyPingRefusal, pingCause, pingText, deepTestNames } from "./words";
+import { busyPingRefusal, pingCause, pingText } from "./words";
 
 const ready = {
   status: "current",
@@ -14,9 +14,12 @@ describe("what a Ping says", () => {
     const state = { code: null, operationId: null };
     expect(pingText({ ...state, phase: "idle" })).toBe("");
     expect(pingText({ ...state, phase: "done" })).toBe(
-      "ChatGPT reached this Mac.",
+      "Sent. Look at the answer in ChatGPT.",
     );
-    expect(busyPingRefusal("CONNECTION_CHECK_PENDING")).toBe(true);
+    expect(pingText({ ...state, phase: "refused" })).toBe(
+      "Nothing was sent: Farol is not ready to send.",
+    );
+    expect(busyPingRefusal("CHATGPT_TASK_IN_PROGRESS")).toBe(true);
     expect(busyPingRefusal(null)).toBe(false);
   });
 
@@ -28,13 +31,5 @@ describe("what a Ping says", () => {
     [{ configuration: null }, "Farol could not read the current settings."],
   ])("gives what holds it back in %j", (change, cause) => {
     expect(pingCause({ ...ready, ...change } as WindowSnapshot)).toBe(cause);
-  });
-});
-
-it("calls each Full check action by what was asked", () => {
-  expect(deepTestNames).toEqual({
-    run: "The Full check",
-    status: "Reading the Full check results",
-    ack: "Confirming the Full check result",
   });
 });

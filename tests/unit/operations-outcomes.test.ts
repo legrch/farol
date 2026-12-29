@@ -15,7 +15,6 @@ import {
   type ProductTaskCommandResult,
 } from "../../apps/desktop/ipc/task/task";
 import type { BackendLifecycleObservation } from "../../apps/desktop/bridge/lifecycle";
-import { configurationOperation } from "../../apps/desktop/operations/configuration";
 import { nativeRefusalReasons } from "../../apps/desktop/ipc/operations/refusal";
 
 type Mapped<T> = Exclude<T, OperationOutcomeCode> extends never ? true : false;
@@ -98,17 +97,6 @@ it.each([
     expect(mappedOperationOutcome(code)).toBe(outcome);
   },
 );
-
-it("names the connection prompt apart from the Deep test", () => {
-  expect(
-    configurationOperation({
-      kind: "chatgpt.run-deep-test",
-      operationId: "44444444-4444-4444-8444-444444444444",
-      taskId: "",
-      test: "connection",
-    }),
-  ).toMatchObject({ source: "You", kind: "chatgpt.run-connection-test" });
-});
 
 it.each([
   "PROCESS_PREPARATION_DEADLINE",
@@ -298,9 +286,6 @@ it("maps every declared TS contract/producer code and Go result kind exactly onc
   expect(declared.get("PROCESS_CONTROL_LIFETIME_MISMATCH")).toContain(
     "apps/engine/modules/computer/app/services/process/cancel.go",
   );
-  expect(declared.get("computer_connection_check_unknown")).toContain(
-    "apps/engine/modules/computer/inbound/rpc/check/refusal.go",
-  );
   expect(declared.get("CHATGPT_CONVERSATION_UNCONFIRMED")).toContain(
     "apps/desktop/ipc/configuration/result.ts",
   );
@@ -326,13 +311,10 @@ it("never assigns a terminal class to codes that declare uncertain outcomes", ()
   }
 });
 
-it("keeps self-test uncertainty and redaction metadata distinct", () => {
-  for (const code of [
-    "self_test_original_unconfirmed",
-    "SELF_TEST_START_UNCONFIRMED",
-    "FAROL_PROCESS_AUDIT_DRAIN_UNCONFIRMED",
-  ])
-    expect(mappedOperationOutcome(code), code).toBe("unknown");
+it("keeps audit uncertainty and redaction metadata distinct", () => {
+  expect(mappedOperationOutcome("FAROL_PROCESS_AUDIT_DRAIN_UNCONFIRMED")).toBe(
+    "unknown",
+  );
   expect(declaredOperationOutcomes().has("filtered-truncated")).toBe(false);
   expect(mappedOperationOutcome("filtered-truncated")).toBeUndefined();
 });

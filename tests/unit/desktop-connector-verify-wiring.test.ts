@@ -47,7 +47,6 @@ describe("connector verify wiring in main", () => {
       "chatGptRoute",
       "desktopGoCore",
       "window",
-      "selectedTaskId",
     ] as const) {
       expect(body).toContain(`${name}: ports.${name},`);
       expect(lent).toContain(lends(name));
@@ -66,7 +65,7 @@ describe("connector verify wiring in main", () => {
       " randomUUID, configurationFailure, embeddedBrowserEnabled, chatGptTaskAdmissionReady: ports.chatGptTaskAdmissionReady,",
     );
     expect(body).toContain(
-      " connectorCheck, connectorConnection: supervisor.connectorConnection, currentConnectionStatus: supervisor.currentConnectionStatus, connectorVerificationProof, confirmSeparateAppVerificationAttempt, prepareConnectorCheckDocument, }",
+      " connectorPing, connectorConnection: supervisor.connectorConnection, currentConnectionStatus: supervisor.currentConnectionStatus, connectorVerificationProof, confirmSeparateAppVerificationAttempt, prepareConnectorCheckDocument, }",
     );
     for (const name of [
       "desktopAdmission",
@@ -94,7 +93,7 @@ describe("connector verify wiring in main", () => {
     expect(base).toContain(
       "...configurationFailures(cells.desk.configuration.get),",
     );
-    expect(source).toMatch(/\n {2}function connectorCheck\(/);
+    expect(source).toMatch(/\n {2}function connectorPing\(/);
     // The effectful steps are the modules' own, never a copy in the assembly.
     expect(source).toContain(
       'import { connectorVerificationProof } from "./proof";',

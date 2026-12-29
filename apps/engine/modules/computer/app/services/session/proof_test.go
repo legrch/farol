@@ -35,7 +35,6 @@ func TestASlotStatesAtMostOneProof(t *testing.T) {
 // one bound over both reads.
 func TestAProofIsReadUnderTheCurrentBindingWithinTenSeconds(t *testing.T) {
 	c := newCheckHarness(t, true)
-	c.slot().armed.Expected, c.slot().armed.Sent = testCheck, true
 	var bounds []time.Duration
 	proofs := Proofs{Sessions: c.service, WithTimeout: func(ctx context.Context, d time.Duration) (context.Context, context.CancelFunc) {
 		bounds = append(bounds, d)
@@ -45,8 +44,8 @@ func TestAProofIsReadUnderTheCurrentBindingWithinTenSeconds(t *testing.T) {
 	if err != nil || got == nil || got.WorkspaceID == nil || *got.WorkspaceID != "work" || got.ChallengeSHA256 != digestOf("challenge") || got.BuildID != c.binding.BuildID {
 		t.Fatal(got, err)
 	}
-	if len(bounds) != 1 || bounds[0] != 10*time.Second || c.slot().armed.Acknowledged != "" {
-		t.Fatal("bounds", bounds, c.state())
+	if len(bounds) != 1 || bounds[0] != 10*time.Second {
+		t.Fatal("bounds", bounds)
 	}
 	c.service.current = nil
 	if got, err := proofs.Proof(context.Background()); got != nil || !errors.Is(err, errUnavailable) {

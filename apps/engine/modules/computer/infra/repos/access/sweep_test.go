@@ -17,7 +17,7 @@ func TestOpeningRemovesOnlyWhatItsOwnWritesLeft(t *testing.T) {
 	}
 	nonce := strings.Repeat("a", 32)
 	left := []string{}
-	for _, prefix := range []string{"access", "transition", "connection-check", "connection-check-history", "stop-prerequisite"} {
+	for _, prefix := range []string{"access", "transition", "stop-prerequisite"} {
 		left = append(left, ".computer-"+prefix+"-"+nonce+".tmp", ".computer-"+prefix+"-first.tmp")
 	}
 	kept := []string{

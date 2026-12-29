@@ -211,15 +211,14 @@ Coverage by executed test is not machine-compared here: only
 tooling, VM tests, the Electron lanes and the secret scan command parity is the
 evidence.
 
-After the selection the `native` job runs two hermetic hidden-Electron e2e
-lanes, reusing the Electron runtime that the setup action installed (no build
+After the selection the `native` job runs one hermetic hidden-Electron e2e
+lane, reusing the Electron runtime that the setup action installed (no build
 and no package step): `task test:e2e:chatgpt-startup-readiness` (the readiness
-run plus its `--cleanup-failure-fixture` run) and
-`tests/e2e/deep-test-ipc-order.e2e.mjs`. Each creates only `show:false`
+run plus its `--cleanup-failure-fixture` run). It creates only `show:false`
 windows over loopback or `data:` pages and disposable state, and needs no
-network, account or built app. Measured locally these take about 12 and 3
-seconds; on the macOS runner expect roughly one extra minute including
-Electron start-up. They run whenever `native` runs, so the docs-only skip covers
+network, account or built app. Measured locally it takes about 12 seconds; on
+the macOS runner expect roughly one extra minute including Electron start-up.
+They run whenever `native` runs, so the docs-only skip covers
 them. All other `tests/e2e` entries stay outside pull request checks: they need
 `_output/build` or a packaged app, a visible or secondary display, a Codex
 binary, the system clipboard, or are not green on `main` today

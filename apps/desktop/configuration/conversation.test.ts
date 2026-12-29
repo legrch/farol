@@ -45,7 +45,7 @@ function scene(admission?: ReturnType<typeof openAdmission>) {
     }),
   };
   const ledger = ledgerBridge({
-    acknowledge: async (_attempt, id) => {
+    acknowledge: async (id) => {
       base.events.push(`ledger.ack:${id}`);
       return { status: "done", value: {} as never };
     },

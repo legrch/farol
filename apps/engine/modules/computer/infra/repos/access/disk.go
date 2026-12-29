@@ -198,8 +198,10 @@ func (d *disk) unserved() error {
 		return refuse(unix.EEXIST, err)
 	}
 	for _, name := range []string{
-		transitionName, stopLedgerName, stopWitnessName, connectionCheckName, connectionCheckWitnessName,
-		historyCheckFile.name, historyCheckFile.witness,
+		transitionName, stopLedgerName, stopWitnessName,
+		// The connection checks of an earlier build, left unread.
+		"computer-connection-check.json", "computer-connection-check.present",
+		"computer-connection-check-history.json", "computer-connection-check-history.present",
 	} {
 		var info unix.Stat_t
 		if err := unix.Fstatat(d.dir, name, &info, unix.AT_SYMLINK_NOFOLLOW); !errors.Is(err, unix.ENOENT) {

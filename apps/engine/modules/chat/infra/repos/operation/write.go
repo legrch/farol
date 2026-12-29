@@ -17,26 +17,23 @@ import (
 // write and the rename, after everything that takes time. A temporary file that
 // a killed process left stays: no reader looks at it. It is nil only when the
 // record is durable.
-func (r *Repository) Save(ctx context.Context, journal operation.Journal, next operation.Record, hold repo.OperationHold) error {
+func (r *Repository) Save(ctx context.Context, next operation.Record, hold repo.OperationHold) error {
 	data, err := encode(next)
 	if err != nil {
 		return unsaved(err)
 	}
-	if !journal.Holds(next.ID, next.Kind) {
-		return unsaved(errJournal)
-	}
-	held, name, err := r.hold(ctx, journal)
+	held, err := r.hold(ctx)
 	if err != nil {
 		return unsaved(err)
 	}
 	defer held.close()
 	// Before anything is replaced, so that a failure here is a refusal.
-	if err := r.link(journal); err != nil {
+	if err := r.link(); err != nil {
 		return unsaved(err)
 	}
 
 	// Only an absent target or a private file of this user is replaced.
-	target, err := held.stat(name)
+	target, err := held.stat(sharedFile)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 	case err != nil:
@@ -44,7 +41,7 @@ func (r *Repository) Save(ctx context.Context, journal operation.Journal, next o
 	case !target.private:
 		return unsaved(repo.ErrOperationUnsafe)
 	}
-	temporary, err := descriptor.Name("."+name+".", 16, ".tmp")
+	temporary, err := descriptor.Name("."+sharedFile+".", 16, ".tmp")
 	if err != nil {
 		return unsaved(err)
 	}
@@ -69,7 +66,7 @@ func (r *Repository) Save(ctx context.Context, journal operation.Journal, next o
 		return unsaved(err)
 	}
 
-	if err := held.rename(temporary, name); err != nil {
+	if err := held.rename(temporary, sharedFile); err != nil {
 		// Only our file still waiting under its temporary name proves that it
 		// never became the target.
 		waiting, statErr := held.stat(temporary)

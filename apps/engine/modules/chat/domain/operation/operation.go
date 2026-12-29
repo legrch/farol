@@ -50,7 +50,9 @@ const (
 type State string
 
 const (
-	Completed          State = "completed"
+	Completed State = "completed"
+	// SendRequested stays readable and nothing retains it any more: the deep test
+	// alone did.
 	SendRequested      State = "send_requested"
 	NotAuthenticated   State = "not_authenticated"
 	FailedBeforeSubmit State = "failed_before_submit"
@@ -144,18 +146,5 @@ func (r Record) Valid() bool {
 // case.
 func Identifier(id string) bool { return uuid.V4(id) }
 
-// Journal names one file of the ledger: the shared one, which holds the current
-// operation of the chat window, or that of one deep-test attempt.
-type Journal struct{ Attempt string }
-
-// Deep reports that the journal is that of a deep-test attempt.
-func (j Journal) Deep() bool { return j.Attempt != "" }
-
-// Valid reports that the journal can be named.
-func (j Journal) Valid() bool { return !j.Deep() || Identifier(j.Attempt) }
-
-// Holds reports that a record of this operation belongs in the journal: an
-// attempt has only its own, and it is read-only.
-func (j Journal) Holds(id string, kind Kind) bool {
-	return !j.Deep() || id == j.Attempt && kind == Readonly
-}
+// RecordBytes is what a reader of the stored record reads at most.
+const RecordBytes = 64 << 10

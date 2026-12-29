@@ -3,8 +3,6 @@ import { channels } from "./ipc/channels";
 contextBridge.exposeInMainWorld("farol", {
   operations: (known?: string) =>
     ipcRenderer.invoke(channels.operations, known) as Promise<unknown>,
-  selfTest: (command: unknown) =>
-    ipcRenderer.invoke(channels.selfTest, command) as Promise<unknown>,
   onConfigurationChanged: (listener: () => void) => {
     // A notification only: the renderer reads the existing validated bootstrap
     // instead of accepting settings or mutation authority in this event.

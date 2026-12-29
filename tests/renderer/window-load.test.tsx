@@ -271,11 +271,7 @@ it("holds no more after pages and sheets have come and gone", async () => {
     await go(() => w.c.navigate({ area: "setup", setupStep: "connection" }));
     await go(() => w.c.navigate({ area: "settings", page: "general" }));
     await go(() => w.c.navigate({ area: "home" }));
-    for (const sheet of [
-      "unresolved-actions",
-      "search",
-      "connection-tests",
-    ] as const) {
+    for (const sheet of ["unresolved-actions", "search"] as const) {
       await go(() => w.c.overlay(sheet));
       expect(w.host.querySelector("dialog")).not.toBeNull();
       await go(() => w.c.overlay("none"));

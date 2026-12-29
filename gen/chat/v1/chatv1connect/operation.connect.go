@@ -59,13 +59,12 @@ var (
 
 // OperationServiceClient is a client for the farol.chat.v1.OperationService service.
 type OperationServiceClient interface {
-	// Reads what a journal holds. It permits nothing.
+	// Reads what the journal holds. It permits nothing.
 	Read(context.Context, *v1.OperationRead) (*v1.OperationFound, error)
 	// Ends an operation whose retained result was delivered.
 	Acknowledge(context.Context, *v1.OperationKey) (*v1.OperationRecord, error)
-	// Reads the journals back at the start of the app, once for the shared one and
-	// once for the deep tests, and answers what waits for delivery. It sends
-	// nothing.
+	// Reads the journal back once at the start of the app and answers what waits
+	// for delivery. It sends nothing.
 	Recover(context.Context, *v1.OperationRecover) (*v1.OperationRecovered, error)
 }
 
@@ -77,13 +76,12 @@ func NewOperationServiceClient(client *connect.Client) OperationServiceClient {
 
 // OperationServiceHandler is an implementation of the farol.chat.v1.OperationService service.
 type OperationServiceHandler interface {
-	// Reads what a journal holds. It permits nothing.
+	// Reads what the journal holds. It permits nothing.
 	Read(context.Context, *v1.OperationRead) (*v1.OperationFound, error)
 	// Ends an operation whose retained result was delivered.
 	Acknowledge(context.Context, *v1.OperationKey) (*v1.OperationRecord, error)
-	// Reads the journals back at the start of the app, once for the shared one and
-	// once for the deep tests, and answers what waits for delivery. It sends
-	// nothing.
+	// Reads the journal back once at the start of the app and answers what waits
+	// for delivery. It sends nothing.
 	Recover(context.Context, *v1.OperationRecover) (*v1.OperationRecovered, error)
 }
 

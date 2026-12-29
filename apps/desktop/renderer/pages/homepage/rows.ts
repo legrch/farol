@@ -15,11 +15,7 @@ import {
   activityGroups,
   eventState,
 } from "../../computer/activity/model";
-import {
-  busyPingRefusal,
-  deepTestNames,
-  pingRefusalText,
-} from "../../computer/check/words";
+import { busyPingRefusal, pingRefusalText } from "../../computer/check/words";
 import { everyStepRefusal } from "../../computer/settings/refusals";
 import { setupProves } from "../setup/gate";
 
@@ -137,8 +133,7 @@ export function attentionRows(
 function refusedRow(intent: Intent): Attention["refused"][number] {
   const [group, kind = ""] = intent.id.split(":");
   const ping = group === "connection-test";
-  const action =
-    group === "deep-test" ? deepTestNames[kind] : actionNames[kind];
+  const action = actionNames[kind];
   const step = action ? stepOf(kind) : undefined;
   // The click goes where the row's words point.
   const inSetup =

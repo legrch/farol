@@ -3,7 +3,6 @@ package connector
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/check"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"slices"
 	"time"
@@ -171,12 +170,6 @@ type ConnectorVerification struct {
 	EntryCount      uint32
 	Truncated       bool
 	Catalogue       bool
-}
-
-// Answers reports a proof of the scope's workspace and challenge. A scope's
-// attachment digest is made through a port, so its owner compares that itself.
-func (v ConnectorVerification) Answers(scope check.Scope) bool {
-	return v.WorkspaceID == scope.WorkspaceID && v.Challenged(scope.ChallengeDigest)
 }
 
 // Challenged reports a proof of the challenge with this digest, which is

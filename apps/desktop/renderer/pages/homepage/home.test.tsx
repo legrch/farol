@@ -9,10 +9,7 @@ import type { ActivityEntry } from "../../computer/activity/entry";
 import type { Intent } from "../../contract/intent";
 import type { RendererFacade } from "../../contract/facade";
 import type { WindowSnapshot } from "../../contract/snapshot";
-import type {
-  ProductConfigurationCommand,
-  ProductSettings,
-} from "../../../ipc/configuration/contract";
+import type { ProductSettings } from "../../../ipc/configuration/contract";
 import { unavailableConnectionStatus } from "../../../ipc/computer/status";
 import {
   bootstrap,
@@ -269,17 +266,17 @@ const rows: readonly Row[] = [
     rail: "calm",
   },
   {
-    name: "a folder check that waits, and a refused Full check",
+    name: "a folder check that waits, and a refused Ping",
     settings: fileMark,
     folderCheck: "waiting",
     snapshot: () => ({
       intents: intents(
-        "deep-test:run:00000000-0000-4000-8000-000000000001",
+        "connection-test:run:00000000-0000-4000-8000-000000000001",
         "refused",
       ),
     }),
     title: "Checking workspaces…",
-    offers: [["An action could not finish", "activity"]],
+    offers: [["Ping did not go through", "activity"]],
     rail: "calm",
   },
   {
@@ -662,23 +659,6 @@ it("keeps the check message during a slow connection check", async () => {
 
 describe("a check and the sign-in page", () => {
   const operationId = "00000000-0000-4000-8000-000000000001";
-  // The proof an applied Ping or Full check answers with.
-  function passing(command: ProductConfigurationCommand) {
-    if (command.kind === "chatgpt.run-deep-test")
-      return {
-        kind: "chatgpt.deep-test-result" as const,
-        operationId: command.operationId,
-        state: "completed" as const,
-        code: null,
-      };
-    if (command.kind !== "connector.test-connection") return undefined;
-    return {
-      kind: "connector.connection-check" as const,
-      operationId: command.operationId,
-      receiptSha256: "a".repeat(64),
-      retained: false,
-    };
-  }
   // A finished setup whose page was read: an action refused for sign-in first.
   async function read() {
     const settings = readySettings(true);
@@ -691,11 +671,7 @@ describe("a check and the sign-in page", () => {
       command.kind === "chatgpt.observe-sign-in"
         ? signInReply(command, page.state, configuration)
         : check.passes
-          ? {
-              ok: true,
-              snapshot: configuration,
-              evidence: passing(command),
-            }
+          ? { ok: true, snapshot: configuration }
           : {
               ok: false,
               error: "CHATGPT_SIGN_IN_REQUIRED",
@@ -710,13 +686,8 @@ describe("a check and the sign-in page", () => {
   const commands = [
     [
       "Ping",
-      { kind: "connector.test-connection", operationId, taskId: "" },
+      { kind: "connector.test-connection", operationId },
       `connection-test:run:${operationId}`,
-    ],
-    [
-      "Full check",
-      { kind: "chatgpt.run-deep-test", operationId, taskId: "" },
-      `deep-test:run:${operationId}`,
     ],
   ] as const;
 

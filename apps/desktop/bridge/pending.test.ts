@@ -278,7 +278,6 @@ describe("a read that is not answered in time", () => {
   it.each([
     ["chat.operation.recover", 8000, 23000],
     ["task.registry.edit", 8000, 23000],
-    ["computer.check.claim", 8000, 23000],
     ["task.registry.open", 20000, 30000],
   ])(
     "keeps %s and its client when Go answers it before the question",

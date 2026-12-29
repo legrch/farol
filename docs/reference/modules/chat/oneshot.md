@@ -123,52 +123,6 @@ drain that begins meanwhile finds the task. While Go holds tasks off neither
 reaches the page, and the prompt stays with the owner. A follow-up observes no
 account.
 
-## Deep test and connection test
-
-`chatgpt.run-deep-test`, with a journal of its own for each check. The desktop
-asks Go three times: `chat.check.begin`, `chat.check.intent` and
-`chat.check.finish`.
-
-| step                                                                       | owner       | a kill after it leaves                                  |
-| -------------------------------------------------------------------------- | ----------- | ------------------------------------------------------- |
-| the settings can be read, the page, two lanes                              | desktop     | nothing                                                 |
-| whether the connector can carry the check                                  | Go `begin`  | nothing                                                 |
-| record the check, then write its message                                   | Go `begin`  | `prepared`: the start gives it up                       |
-| drive the page                                                             | desktop     | the same                                                |
-| ask that again, then record the intent, asked by the page before its click | Go `intent` | `dispatch_intent`: the start retains an unknown outcome |
-| the last look and the click                                                | desktop     | the same, sent or not                                   |
-| keep the result, by whether the intent was recorded                        | Go `finish` | `result_retained`: shown by the next start              |
-| the owner acknowledges (`chat.operation.acknowledge`)                      | Go          | `delivery_acknowledged`                                 |
-
-A Full check is refused when the window reports an unread task result. A
-shared result kept from an earlier process does not block it. A retained check
-has a journal of its own. It blocks a repeat of its operation ID and allows a
-different check.
-
-`begin` asks Computer through its published `inbound/peers/connection`, and is refused
-by the first cause that keeps the connector from carrying
-[a check](../computer/connector.md#why-a-connection-check-may-not-begin)
-before anything is stored, so the same click may be made again. Its message carries
-no challenge, so a used one or a proof over another folder does not refuse it. It is
-refused as changed (`CONNECTOR_APP_VERIFICATION_STATE_CHANGED`) when the app it names
-is not the chosen one; where the window shows none the desktop names none. The
-answer names the app that the page is to pick. `intent` is
-refused the same way when the connection is no longer the one the check began over:
-the check then ends as one that sent nothing, and the owner is told the cause, which
-the record does not hold. The settings are only read. The desktop makes no challenge,
-because a running connector answers only the one of its start.
-
-`finish` takes the click phase, observations of the page and counts. Go judges
-these against its intent, writes the result and returns the retained record.
-A click acknowledgement gives `send_requested`. The manual check stops there.
-A throw while awaiting acknowledgement leaves `outcome_unknown` unless the
-script runner confirms that it never dispatched the click. After the page
-acknowledges the click, refusal of a later script cannot clear it.
-
-An intent that may be stored permits no Send and is given no result: the next
-start reads it. After such an answer, or a result that was not kept, neither Go
-nor the desktop begins another check in that process.
-
 ## Reset, and the result of an earlier run
 
 | operation                     | steps                                                                                       | owner   | a kill between them leaves                |

@@ -1,18 +1,15 @@
-// The Ping of the ChatGPT app: the test from Home and Settings. One per window
-// runs at a time, and what it came to outlives the page that asked.
+// The Ping of the ChatGPT app: one test message. One per window runs at a time,
+// and what it came to outlives the page that asked.
 import type { Intent } from "../../contract/intent";
 import type { RendererFacade } from "../../contract/facade";
 import type { WindowSnapshot } from "../../contract/snapshot";
 import { commandAllowed } from "../../command/admission/allowed";
 
-export type Steps = NonNullable<Intent["connectionCheck"]>["steps"];
 export type State = Readonly<{
-  phase: "idle" | "preparing" | "testing" | "done" | "refused" | "unknown";
+  phase: "idle" | "sending" | "done" | "refused" | "unknown";
   code: string | null;
   operationId: string | null;
-  // What the Ping did at each best-effort step; only for a Ping that ran now.
-  steps?: Steps | undefined;
-  // The connection a Ping was made on; its success speaks of no other.
+  // The connection a Ping was sent on; its success speaks of no other.
   connection?: string;
 }>;
 export const idle: State = { phase: "idle", code: null, operationId: null };
@@ -47,9 +44,8 @@ export function connectionOf(snapshot: WindowSnapshot) {
     computer.generation,
   ]);
 }
-/** Presentation only. Both controls issue the SAME explicit original command.
- * Main and Go select/validate bootstrap or fresh status. An attachment, previous
- * setup completion, local health or a renderer result cannot authorize Send. */
+/** Shows the ChatGPT home surface and asks main to send one test message.
+ * The Ping is done at the click: it waits for no answer and judges none. */
 export async function runExplicitConnectionTest(
   facade: RendererFacade,
 ): Promise<Intent> {
@@ -57,56 +53,47 @@ export async function runExplicitConnectionTest(
   const id = "connection-test";
   if (active.running)
     return { id, state: "refused", code: "CONNECTION_TEST_IN_PROGRESS" };
-  // Owner checks are unlimited: an earlier unconfirmed ping never blocks a new
-  // one. Each ping is a fresh operation; the earlier one is never re-sent.
+  // An earlier unconfirmed Ping never blocks a new one. Each is a fresh
+  // operation; the earlier one is never sent again.
   const publish = (state: State) => {
     active.state = state;
     for (const listener of active.listeners) listener();
   };
   const snapshot = facade.getSnapshot();
   if (!commandAllowed(snapshot, "connector.test-connection")) {
-    publish({
-      phase: "refused",
-      code: "CONNECTION_CHECK_HOST_NOT_READY",
-      operationId: null,
-    });
-    return {
-      id,
-      state: "refused",
-      code: "CONNECTION_CHECK_HOST_NOT_READY",
-    };
+    publish({ phase: "refused", code: null, operationId: null });
+    return { id, state: "refused", code: null };
   }
   active.running = true;
   const connection = connectionOf(snapshot);
   const operationId = crypto.randomUUID();
   const intentId = `connection-test:run:${operationId}`;
-  publish({ phase: "preparing", code: null, operationId });
+  publish({ phase: "sending", code: null, operationId });
   try {
+    facade.navigate({
+      area: "chatgpt",
+      taskId: "",
+      ...(snapshot.destination.area === "setup"
+        ? { connectionCheckReturn: true as const }
+        : {}),
+    });
     const result = await facade.configure(
-      {
-        kind: "connector.test-connection",
-        operationId,
-        taskId: snapshot.destination.taskId,
-      },
+      { kind: "connector.test-connection", operationId },
       intentId,
     );
     const uncertain =
       result.state === "unknown" ||
       result.state === "pending" ||
-      result.code === "CONNECTION_CHECK_OUTCOME_UNKNOWN" ||
-      result.code === "SETTINGS_WRITE_FAILED" ||
-      (result.state === "applied" && result.code !== null);
+      result.code === "CONNECTION_CHECK_OUTCOME_UNKNOWN";
     publish({
       phase: uncertain
         ? "unknown"
         : result.state === "applied"
           ? "done"
           : "refused",
-      code: result.code ?? null,
+      code: result.code,
       operationId,
       connection,
-      steps:
-        result.state === "applied" ? result.connectionCheck?.steps : undefined,
     });
     return uncertain && result.state !== "unknown"
       ? { ...result, state: "unknown" }
@@ -126,8 +113,3 @@ export async function runExplicitConnectionTest(
     active.running = false;
   }
 }
-
-// Keep exported caller names compatible, not their retired Deep Test/repair
-// behavior. Neither path can silently reconnect, select another app, or retry.
-export const runManualConnectionPrompt = runExplicitConnectionTest;
-export const runFreshConnectionTest = runExplicitConnectionTest;

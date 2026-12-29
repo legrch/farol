@@ -31,17 +31,14 @@ type OperationHold interface {
 // other writer: one owner orders the calls.
 type Operations interface {
 	// Load reports found false, and no error, for a journal that holds nothing.
-	Load(ctx context.Context, journal operation.Journal) (held operation.Record, found bool, err error)
+	Load(ctx context.Context) (held operation.Record, found bool, err error)
 	// Save replaces the record of the journal. Success means that it is stored
 	// and durable. A nil hold is no hold. A save that was not made for a lost
 	// hold also matches the hold's own error.
-	Save(ctx context.Context, journal operation.Journal, next operation.Record, hold OperationHold) error
+	Save(ctx context.Context, next operation.Record, hold OperationHold) error
 	// Persist makes durable what the journal already holds, so that a record
 	// that only could be read is not taken for one that survives a crash.
-	Persist(ctx context.Context, journal operation.Journal) error
-	// History is every deep-test attempt. One that cannot be read, or a history
-	// past its bounds, refuses all of it.
-	History(ctx context.Context) (operation.History, error)
+	Persist(ctx context.Context) error
 }
 
 // SharedOperation is the shared journal as the saved conversation asks the

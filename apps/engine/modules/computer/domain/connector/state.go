@@ -1,3 +1,4 @@
+// Package connector owns the saved connector settings, start, close and resume.
 package connector
 
 import (

@@ -26,14 +26,9 @@ import type { captureChatStartupProfile } from "../chat/startup/startup";
 import type { DesktopAdmission } from "../host/admission";
 import type { ReadAccountConfirmation } from "../chat/account/verification";
 
-export type ChatgptConfigurationCommand = Exclude<
-  Extract<ProductConfigurationCommand, { kind: `chatgpt.${string}` }>,
-  {
-    kind:
-      | "chatgpt.run-deep-test"
-      | "chatgpt.deep-test-status"
-      | "chatgpt.ack-deep-test";
-  }
+export type ChatgptConfigurationCommand = Extract<
+  ProductConfigurationCommand,
+  { kind: `chatgpt.${string}` }
 >;
 
 // The previews on screen: what each shows and what drives the page. Go holds the

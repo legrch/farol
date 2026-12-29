@@ -31,8 +31,6 @@ const (
 
 var (
 	background = context.Background()
-	shared     = operation.Journal{}
-	deep       = operation.Journal{Attempt: one}
 )
 
 func must(t *testing.T, err error) {
@@ -58,20 +56,19 @@ type store struct {
 	saved   func(write func() error, hold repo.OperationHold) error
 	persist func() error
 	loaded  func() error
-	history func() (operation.History, error)
 	// read, if given, runs once, after the next record is read.
 	read  func()
 	calls []string
 }
 
-func (s *store) Load(ctx context.Context, journal operation.Journal) (operation.Record, bool, error) {
+func (s *store) Load(ctx context.Context) (operation.Record, bool, error) {
 	s.calls = append(s.calls, "load")
 	if s.loaded != nil {
 		if err := s.loaded(); err != nil {
 			return operation.Record{}, false, err
 		}
 	}
-	record, found, err := s.Operations.Load(ctx, journal)
+	record, found, err := s.Operations.Load(ctx)
 	if run := s.read; run != nil {
 		s.read = nil
 		run()
@@ -79,31 +76,23 @@ func (s *store) Load(ctx context.Context, journal operation.Journal) (operation.
 	return record, found, err
 }
 
-func (s *store) Save(ctx context.Context, journal operation.Journal, next operation.Record, hold repo.OperationHold) error {
+func (s *store) Save(ctx context.Context, next operation.Record, hold repo.OperationHold) error {
 	s.calls = append(s.calls, "save")
-	write := func() error { return s.Operations.Save(ctx, journal, next, hold) }
+	write := func() error { return s.Operations.Save(ctx, next, hold) }
 	if s.saved != nil {
 		return s.saved(write, hold)
 	}
 	return write()
 }
 
-func (s *store) Persist(ctx context.Context, journal operation.Journal) error {
+func (s *store) Persist(ctx context.Context) error {
 	s.calls = append(s.calls, "persist")
 	if s.persist != nil {
 		if err := s.persist(); err != nil {
 			return err
 		}
 	}
-	return s.Operations.Persist(ctx, journal)
-}
-
-func (s *store) History(ctx context.Context) (operation.History, error) {
-	s.calls = append(s.calls, "history")
-	if s.history != nil {
-		return s.history()
-	}
-	return s.Operations.History(ctx)
+	return s.Operations.Persist(ctx)
 }
 
 // landsUnknown writes and then answers that it cannot prove it, as a failed sync
@@ -142,29 +131,24 @@ func (d *disk) process() (*service.Service, *store) {
 	return s, kept
 }
 
-// opened is a process that has recovered both kinds of journal.
+// opened is a process that has recovered the journal.
 func (d *disk) opened() (*service.Service, *store) {
 	d.t.Helper()
 	s, kept := d.process()
 	_, err := s.Recover(background, service.RecoverCommand{})
 	must(d.t, err)
-	_, err = s.RecoverDeep(background, service.RecoverDeepCommand{})
-	must(d.t, err)
 	kept.calls = nil
 	return s, kept
 }
 
-func (d *disk) path(journal operation.Journal) string {
-	if journal.Deep() {
-		return filepath.Join(d.state, "deep-test-"+journal.Attempt+".json")
-	}
+func (d *disk) path() string {
 	return filepath.Join(d.state, "chatgpt-task-journal", "chatgpt-task-journal.json")
 }
 
-// file is the stored text of a journal, "" for none.
-func (d *disk) file(journal operation.Journal) string {
+// file is the stored text of the journal, "" for none.
+func (d *disk) file() string {
 	d.t.Helper()
-	data, err := os.ReadFile(d.path(journal))
+	data, err := os.ReadFile(d.path())
 	if errors.Is(err, os.ErrNotExist) {
 		return ""
 	}
@@ -172,28 +156,28 @@ func (d *disk) file(journal operation.Journal) string {
 	return string(data)
 }
 
-func prepare(s *service.Service, journal operation.Journal, id string) error {
-	_, err := s.Prepare(background, service.PrepareCommand{Journal: journal, ID: id, Kind: operation.Readonly})
+func prepare(s *service.Service, id string) error {
+	_, err := s.Prepare(background, service.PrepareCommand{ID: id, Kind: operation.Readonly})
 	return err
 }
 
-func intent(s *service.Service, journal operation.Journal, id string) error {
-	_, err := s.Intent(background, service.IntentCommand{Journal: journal, ID: id})
+func intent(s *service.Service, id string) error {
+	_, err := s.Intent(background, service.IntentCommand{ID: id})
 	return err
 }
 
-func retain(s *service.Service, journal operation.Journal, id string) error {
-	_, err := s.Retain(background, service.RetainCommand{Journal: journal, ID: id, Result: operation.Result{State: operation.Completed}})
+func retain(s *service.Service, id string) error {
+	_, err := s.Retain(background, service.RetainCommand{ID: id, Result: operation.Result{State: operation.Completed}})
 	return err
 }
 
-func acknowledge(s *service.Service, journal operation.Journal, id string) error {
-	_, err := s.Acknowledge(background, service.AcknowledgeCommand{Journal: journal, ID: id})
+func acknowledge(s *service.Service, id string) error {
+	_, err := s.Acknowledge(background, service.AcknowledgeCommand{ID: id})
 	return err
 }
 
-func discard(s *service.Service, journal operation.Journal, id string) error {
-	_, err := s.Discard(background, service.DiscardCommand{Journal: journal, ID: id})
+func discard(s *service.Service, id string) error {
+	_, err := s.Discard(background, service.DiscardCommand{ID: id})
 	return err
 }
 
@@ -243,63 +227,55 @@ func table(t *testing.T) []sequence {
 	return read.Sequences
 }
 
-func perform(s *service.Service, journal operation.Journal, c step) error {
+func perform(s *service.Service, c step) error {
 	var result operation.Result
 	if c.Result != nil {
 		result = c.Result.result()
 	}
 	switch c.Do {
 	case "prepare":
-		_, err := s.Prepare(background, service.PrepareCommand{Journal: journal, ID: c.ID, Kind: operation.Kind(c.Kind)})
+		_, err := s.Prepare(background, service.PrepareCommand{ID: c.ID, Kind: operation.Kind(c.Kind)})
 		return err
 	case "intent":
-		return intent(s, journal, c.ID)
+		return intent(s, c.ID)
 	case "retain", "refuse":
-		_, err := s.Retain(background, service.RetainCommand{Journal: journal, ID: c.ID, Result: result, BeforeDispatch: c.Do == "refuse"})
+		_, err := s.Retain(background, service.RetainCommand{ID: c.ID, Result: result, BeforeDispatch: c.Do == "refuse"})
 		return err
 	case "acknowledge":
-		return acknowledge(s, journal, c.ID)
+		return acknowledge(s, c.ID)
 	case "discard":
-		return discard(s, journal, c.ID)
+		return discard(s, c.ID)
 	}
 	return fmt.Errorf("unknown step %s", c.Do)
 }
 
 // recovered restarts and answers the phase of what waits for delivery.
-func recovered(t *testing.T, s *service.Service, journal operation.Journal) string {
+func recovered(t *testing.T, s *service.Service) string {
 	t.Helper()
-	if !journal.Deep() {
-		result, err := s.Recover(background, service.RecoverCommand{})
-		must(t, err)
-		if result.Outstanding != (result.Record.ID != "") {
-			t.Fatal("a record without its flag", result)
-		}
-		return string(result.Record.Phase)
-	}
-	result, err := s.RecoverDeep(background, service.RecoverDeepCommand{})
+	result, err := s.Recover(background, service.RecoverCommand{})
 	must(t, err)
-	if len(result.Outstanding) == 0 {
-		return ""
+	if result.Outstanding != (result.Record.ID != "") {
+		t.Fatal("a record without its flag", result)
 	}
-	return string(result.Outstanding[0].Phase)
+	return string(result.Record.Phase)
 }
 
 // The table states the steps of the builds before this one: under the same clocks
 // the same steps are refused alike and leave the same bytes.
 func TestTheSharedSequences(t *testing.T) {
 	for _, c := range table(t) {
+		// The deep test is gone and its journals are left unread.
+		if c.Journal == "deep" {
+			continue
+		}
 		t.Run(c.Name, func(t *testing.T) {
 			d := profile(t)
-			journal := shared
-			if c.Journal == "deep" {
-				journal = operation.Journal{Attempt: c.Attempt}
-			}
 			s, _ := d.opened()
 			file := ""
 			if c.Seed != nil {
 				file = *c.Seed
-				must(t, os.MkdirAll(filepath.Dir(d.path(journal)), 0o700))
-				must(t, os.WriteFile(d.path(journal), []byte(file), 0o600))
+				must(t, os.MkdirAll(filepath.Dir(d.path()), 0o700))
+				must(t, os.WriteFile(d.path(), []byte(file), 0o600))
 			}
 			for i, next := range c.Steps {
 				label := fmt.Sprintf("step %d, %s", i+1, next.Do)
@@ -313,11 +289,11 @@ func TestTheSharedSequences(t *testing.T) {
 					if next.Outstanding != nil {
 						want = *next.Outstanding
 					}
-					if got := recovered(t, s, journal); got != want {
+					if got := recovered(t, s); got != want {
 						t.Fatal(label, "outstanding", got)
 					}
 				} else {
-					err = perform(s, journal, next)
+					err = perform(s, next)
 					var failed *failure.Error
 					switch {
 					case next.Expect == "ok":
@@ -340,7 +316,7 @@ func TestTheSharedSequences(t *testing.T) {
 						file = *text
 					}
 				}
-				if got := d.file(journal); got != file {
+				if got := d.file(); got != file {
 					t.Fatalf("%s: %q, want %q", label, got, file)
 				}
 			}
@@ -389,8 +365,7 @@ func TestACommandThatNamesNothingTouchesNothing(t *testing.T) {
 		run  func() error
 		want error
 	}{
-		"no operation": {func() error { return prepare(s, shared, "x") }, operation.ErrValue},
-		"no journal":   {func() error { return intent(s, operation.Journal{Attempt: "../x"}, one) }, operation.ErrValue},
+		"no operation": {func() error { return prepare(s, "x") }, operation.ErrValue},
 		"a caller that gave up": {func() error {
 			_, err := s.Intent(gone, service.IntentCommand{ID: one})
 			return err
@@ -436,32 +411,32 @@ func TestHowAFailedSaveIsAnswered(t *testing.T) {
 // A done answer over a record that was only read syncs it first.
 func TestARepeatIsDoneOnlyWhenItIsDurable(t *testing.T) {
 	for name, c := range map[string]struct {
-		journal operation.Journal
-		steps   []func(*service.Service, operation.Journal, string) error
+		steps []func(*service.Service, string) error
+		calls []string
 	}{
-		"prepare":     {shared, []func(*service.Service, operation.Journal, string) error{prepare}},
-		"intent":      {shared, []func(*service.Service, operation.Journal, string) error{prepare, intent}},
-		"retain":      {shared, []func(*service.Service, operation.Journal, string) error{prepare, intent, retain}},
-		"acknowledge": {deep, []func(*service.Service, operation.Journal, string) error{prepare, intent, retain, acknowledge}},
-		"discard":     {shared, []func(*service.Service, operation.Journal, string) error{prepare, discard}},
+		"prepare":     {[]func(*service.Service, string) error{prepare}, []string{"load", "persist"}},
+		"intent":      {[]func(*service.Service, string) error{prepare, intent}, []string{"load", "persist"}},
+		"retain":      {[]func(*service.Service, string) error{prepare, intent, retain}, []string{"load", "persist"}},
+		"acknowledge": {[]func(*service.Service, string) error{prepare, intent, retain, acknowledge}, []string{"load", "load", "persist"}},
+		"discard":     {[]func(*service.Service, string) error{prepare, discard}, []string{"load", "persist"}},
 	} {
 		d := profile(t)
 		s, kept := d.opened()
 		for _, run := range c.steps {
-			must(t, run(s, c.journal, one))
+			must(t, run(s, one))
 		}
 		last := c.steps[len(c.steps)-1]
-		before := d.file(c.journal)
+		before := d.file()
 		kept.calls = nil
-		must(t, last(s, c.journal, one))
-		if !slices.Equal(kept.calls, []string{"load", "persist"}) {
+		must(t, last(s, one))
+		if !slices.Equal(kept.calls, c.calls) {
 			t.Error(name, kept.calls)
 		}
 		kept.persist = func() error { return repo.ErrOperationUnknown }
-		if err := last(s, c.journal, one); !errors.Is(err, service.ErrUnconfirmed) || failure.Of(err) != failure.Unknown {
+		if err := last(s, one); !errors.Is(err, service.ErrUnconfirmed) || failure.Of(err) != failure.Unknown {
 			t.Error(name, err)
 		}
-		if d.file(c.journal) != before {
+		if d.file() != before {
 			t.Error(name, "a repeat wrote")
 		}
 	}
@@ -484,34 +459,29 @@ func promotion(t *testing.T, d *disk) client.Hold {
 func TestWhichStepsRequireAdmission(t *testing.T) {
 	d := profile(t)
 	s, _ := d.opened()
-	must(t, prepare(s, shared, one))
-	must(t, prepare(s, deep, one))
-	must(t, intent(s, deep, one))
-	must(t, retain(s, deep, one))
+	must(t, prepare(s, one))
 	hold := promotion(t, d)
-	before := d.file(shared)
+	before := d.file()
 	for name, run := range map[string]func() error{
-		"intent":                 func() error { return intent(s, shared, one) },
-		"prepare an attempt":     func() error { return prepare(s, operation.Journal{Attempt: other}, other) },
-		"acknowledge an attempt": func() error { return acknowledge(s, deep, one) },
+		"intent": func() error { return intent(s, one) },
 	} {
 		if err := run(); !errors.Is(err, service.ErrExcluded) || failure.Of(err) != failure.Refused {
 			t.Error(name, err)
 		}
 	}
-	if d.file(shared) != before || d.file(operation.Journal{Attempt: other}) != "" {
+	if d.file() != before {
 		t.Fatal("wrote while excluded")
 	}
-	must(t, discard(s, shared, one))
-	if err := prepare(s, shared, other); !errors.Is(err, service.ErrExcluded) {
+	must(t, discard(s, one))
+	if err := prepare(s, other); !errors.Is(err, service.ErrExcluded) {
 		t.Fatal(err)
 	}
 	must(t, hold.Release())
-	must(t, prepare(s, shared, other))
-	must(t, intent(s, shared, other))
+	must(t, prepare(s, other))
+	must(t, intent(s, other))
 	promotion(t, d)
-	must(t, retain(s, shared, other))
-	must(t, acknowledge(s, shared, other))
+	must(t, retain(s, other))
+	must(t, acknowledge(s, other))
 }
 
 // lending is a lease whose holder, release and every answer are open to change.
@@ -558,11 +528,11 @@ func TestTheLeaseAroundAStep(t *testing.T) {
 		must(t, err)
 		_, err = s.Recover(background, service.RecoverCommand{})
 		must(t, err)
-		if err := prepare(s, shared, one); !errors.Is(err, c.want) {
+		if err := prepare(s, one); !errors.Is(err, c.want) {
 			t.Error(name, err)
 		}
-		if (d.file(shared) != "") != c.saves {
-			t.Error(name, "saved", d.file(shared))
+		if (d.file() != "") != c.saves {
+			t.Error(name, "saved", d.file())
 		}
 		held := c.lease.err == nil && !c.lease.busy
 		if held != (c.lease.released == 1) || c.saves != (len(*d.log) == 1) {
@@ -584,7 +554,7 @@ func TestTwoWriters(t *testing.T) {
 		wait.Add(1)
 		go func() {
 			defer wait.Done()
-			results[i] = prepare(s, shared, ids[i])
+			results[i] = prepare(s, ids[i])
 		}()
 	}
 	wait.Wait()
@@ -593,7 +563,7 @@ func TestTwoWriters(t *testing.T) {
 		switch {
 		case err == nil:
 			winners++
-			if !strings.Contains(d.file(shared), ids[i]) {
+			if !strings.Contains(d.file(), ids[i]) {
 				t.Error("the winner is not stored")
 			}
 		case !errors.Is(err, operation.ErrActive) && !errors.Is(err, service.ErrExcluded):
@@ -606,7 +576,7 @@ func TestTwoWriters(t *testing.T) {
 
 	d = profile(t)
 	s, kept := d.opened()
-	must(t, prepare(s, shared, one))
+	must(t, prepare(s, one))
 	kept.calls = nil
 	errs, granted := make([]error, 16), make([]bool, 16)
 	for i := range errs {

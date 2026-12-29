@@ -5,7 +5,6 @@ import { PreparedTaskBridge } from "../bridge/chat/prepared.ts";
 import { ReadonlyTaskBridge } from "../bridge/chat/readonly.ts";
 import { RetainedConversationBridge } from "../bridge/chat/retained.ts";
 import type { Client } from "../bridge/client.ts";
-import { ConnectionCheckBridge } from "../bridge/computer/check.ts";
 import { ConnectionBridge } from "../bridge/computer/connection.ts";
 import { ConnectorHostBridge } from "../bridge/computer/connector.ts";
 import { DesktopFactsBridge } from "../bridge/computer/facts.ts";
@@ -24,7 +23,6 @@ import { GoComputerAuthority } from "./authority.ts";
 export abstract class CoreBridges {
   protected readonly sessionId = randomUUID();
   protected readonly authority: GoComputerAuthority;
-  protected readonly connectionCheck: ConnectionCheckBridge;
   protected readonly connector: ConnectorHostBridge | undefined;
   // The read-only ChatGPT task, which Go alone reads, holds and sends.
   protected readonly readonlyTasks: ReadonlyTaskBridge;
@@ -58,7 +56,6 @@ export abstract class CoreBridges {
     this.documents = new SettingsDocuments(client, (state) =>
       this.authority.serve(state.served, state.publication),
     );
-    this.connectionCheck = new ConnectionCheckBridge(client);
     this.connector =
       buildId === undefined
         ? undefined
