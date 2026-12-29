@@ -349,7 +349,6 @@ describe("IPC sender trust", () => {
     expect(h.calls.bootstrap).not.toHaveBeenCalled();
     expect(h.invoke(channels.bootstrap, h.trusted())).toBe("bootstrap");
   });
-
 });
 
 describe("product channels route to their ports for the owned window", () => {

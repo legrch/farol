@@ -107,19 +107,10 @@ export class OperationLedgerBridge {
     body: Readonly<{ operationId: string } & Record<string, Json>>,
     ends: (held: OperationRecord) => boolean,
   ): Promise<LedgerAnswer<OperationRecord>> {
-    return this.send(
-      name,
-      shape,
-      body,
-      "ChatOperationRecord",
-      (data) => {
-        const held = parseRecord(
-          data as ChatOperationRecord,
-          body.operationId,
-        );
-        return held !== null && ends(held) ? held : null;
-      },
-    );
+    return this.send(name, shape, body, "ChatOperationRecord", (data) => {
+      const held = parseRecord(data as ChatOperationRecord, body.operationId);
+      return held !== null && ends(held) ? held : null;
+    });
   }
 
   private send<T>(

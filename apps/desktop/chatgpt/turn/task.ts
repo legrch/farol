@@ -41,10 +41,7 @@ export function taskDeadline(
   taskTimeoutMs: number | undefined,
 ): number {
   return (
-    now +
-    (ping
-      ? PING_BUDGET_MS
-      : (taskTimeoutMs ?? DEFAULT_TASK_TIMEOUT_MS))
+    now + (ping ? PING_BUDGET_MS : (taskTimeoutMs ?? DEFAULT_TASK_TIMEOUT_MS))
   );
 }
 

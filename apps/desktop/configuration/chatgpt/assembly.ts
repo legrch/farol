@@ -17,12 +17,12 @@ export function assembleChatgpt(
     | "recovery"
     | "signIn"
   > & {
-      connectorServing: () => boolean;
-      workspaceFiles: () => Pick<
-        ConfigurationChatgptPorts,
-        "selectedWorkspaceFile" | "workspaceReadFailure"
-      >;
-    },
+    connectorServing: () => boolean;
+    workspaceFiles: () => Pick<
+      ConfigurationChatgptPorts,
+      "selectedWorkspaceFile" | "workspaceReadFailure"
+    >;
+  },
 ) {
   const {
     configuration,
