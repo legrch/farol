@@ -12,6 +12,8 @@ const command = {
   kind: "connector.save-and-connect",
   operationId,
   buildId,
+  revision: 5,
+  computerId: operationId,
   tunnelId: "owner.tunnel:_-1",
   runtimeKey: "fixture-runtime-key-000000000000",
 } as const;
@@ -75,6 +77,8 @@ describe("connector.save-and-connect command boundary", () => {
   });
 
   it.each([
+    { revision: undefined },
+    { computerId: undefined },
     { operationId: undefined },
     { operationId: "11111111-1111-1111-8111-111111111111" },
     { operationId: "11111111-1111-4111-7111-111111111111" },
@@ -240,6 +244,12 @@ describe("connector setup result cross-field boundary", () => {
       connectorSetup: { ...completed, connection: "not-started" },
     },
     { ok: true, snapshot, connectorSetup: null },
+    {
+      ok: false,
+      error: unknown.code,
+      snapshot,
+      connectorSetup: { ...unknown, stopSettles: true },
+    },
   ])("rejects inconsistent or unsafe receipt %j", (result) => {
     expect(ProductConfigurationResultSchema.safeParse(result).success).toBe(
       false,

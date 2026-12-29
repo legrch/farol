@@ -37,7 +37,7 @@ func TestACloseJoinsTheChecksAndEndsTheWaits(t *testing.T) {
 	expect(t, w, "closed", "resume close")
 	// Nothing is checked any more, and nothing is saved and connected.
 	s.check()
-	refused, err := s.Connect(context.Background(), ConnectCommand{TunnelID: "a"})
+	refused, err := s.Connect(context.Background(), windowCommand())
 	if err != nil || refused.Status != Refused || refused.Step != KeyAdmission {
 		t.Fatal(refused, err)
 	}

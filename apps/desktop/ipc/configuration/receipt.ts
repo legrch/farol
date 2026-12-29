@@ -1,5 +1,10 @@
 /** Content-free terminal progress for the existing connector setup owners. */
 export const connectorSetupCodes = [
+  "TUNNEL_CLIENT_DISCOVERY_FAILED",
+  "CONNECTOR_APP_VERIFICATION_STATE_CHANGED",
+  "CONNECTOR_APP_VERIFICATION_NOT_READY",
+  "CONNECTOR_TUNNEL_EXITED",
+  "CONNECTOR_POLLING_EXPIRED",
   "SETTINGS_UNAVAILABLE",
   "SETTINGS_INPUT_INVALID",
   "SETTINGS_WRITE_FAILED",
@@ -13,6 +18,7 @@ export const connectorSetupCodes = [
   "CONNECTOR_ALREADY_RUNNING",
   "CONNECTOR_STOP_REQUIRED",
   "CONNECTOR_STOP_UNCONFIRMED",
+  "CONNECTOR_STOPPED_BY_OWNER",
   "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN",
   "CONNECTOR_EARLIER_CLIENT_ENDING",
   "CONNECTOR_CONFIGURE_FAILED",
@@ -41,6 +47,13 @@ export const connectorSetupCodes = [
 ] as const;
 export type ConnectorSetupCode = (typeof connectorSetupCodes)[number];
 export type ConnectorSetupStage =
+  | "discovery"
+  | "stop"
+  | "saved-connection"
+  | "repair"
+  | "saved-health"
+  | "health"
+  | "saved-complete"
   | "credential-admission"
   | "credentials"
   | "connection-admission"
@@ -69,6 +82,7 @@ export type ConnectorSetupReceipt = Readonly<{
   buildId: string;
   state: "completed" | "refused" | "unknown";
   stoppedAt: ConnectorSetupStage;
+  stopSettles?: true;
   credentials: "not-started" | "saved" | "refused" | "unknown";
   connection: "not-started" | "connected" | "refused" | "unknown";
   code: ConnectorSetupCode | null;
@@ -196,6 +210,7 @@ export function readConnectorSetupReceipt(
         "buildId",
         "state",
         "stoppedAt",
+        "stopSettles",
         "credentials",
         "connection",
         "code",
@@ -230,27 +245,53 @@ export function readConnectorSetupReceipt(
       return null;
     const pair = [item.credentials, item.connection].join(":");
     const expected =
-      item.stoppedAt === "complete" && normalized.state === "completed"
-        ? "saved:connected"
-        : normalized.state === "completed"
-          ? null
-          : item.stoppedAt === "credential-admission"
-            ? "not-started:not-started"
-            : item.stoppedAt === "credentials"
-              ? `${normalized.state}:not-started`
-              : item.stoppedAt === "connection-admission"
-                ? "saved:not-started"
-                : item.stoppedAt === "connection"
-                  ? `saved:${normalized.state}`
-                  : null;
+      item.stoppedAt === "saved-complete" && normalized.state === "completed"
+        ? "not-started:connected"
+        : item.stoppedAt === "complete" && normalized.state === "completed"
+          ? "saved:connected"
+          : normalized.state === "completed"
+            ? null
+            : item.stoppedAt === "saved-connection" ||
+                item.stoppedAt === "repair"
+              ? `not-started:${normalized.state}`
+              : item.stoppedAt === "saved-health"
+                ? "not-started:connected"
+                : item.stoppedAt === "health"
+                  ? "saved:connected"
+                  : ["credential-admission", "discovery", "stop"].includes(
+                        item.stoppedAt,
+                      )
+                    ? "not-started:not-started"
+                    : item.stoppedAt === "credentials"
+                      ? `${normalized.state}:not-started`
+                      : item.stoppedAt === "connection-admission"
+                        ? "saved:not-started"
+                        : item.stoppedAt === "connection"
+                          ? `saved:${normalized.state}`
+                          : null;
     // After a lost reply neither effect can be ruled out.
     const lost =
-      item.stoppedAt === "credentials" &&
+      (item.stoppedAt === "credentials" ||
+        item.stoppedAt === "saved-connection") &&
       normalized.state === "unknown" &&
       normalized.code === "CONNECTOR_SETUP_STEP_UNCONFIRMED" &&
-      pair === "unknown:unknown";
+      (item.stoppedAt === "credentials"
+        ? pair === "unknown:unknown"
+        : pair === "not-started:unknown");
     if (!lost && pair !== expected) return null;
-    if ("connectorAttempt" in normalized && item.stoppedAt !== "connection")
+    if (
+      Object.hasOwn(item, "stopSettles") &&
+      (item.stopSettles !== true ||
+        item.stoppedAt !== "stop" ||
+        normalized.state !== "unknown")
+    )
+      return null;
+    if (
+      "connectorAttempt" in normalized &&
+      item.stoppedAt !== "connection" &&
+      item.stoppedAt !== "saved-connection" &&
+      item.stoppedAt !== "repair"
+    )
       return null;
     return Object.freeze({
       kind: item.kind,
@@ -258,6 +299,7 @@ export function readConnectorSetupReceipt(
       buildId: item.buildId,
       state: normalized.state,
       stoppedAt: item.stoppedAt as ConnectorSetupStage,
+      ...(item.stopSettles === true ? { stopSettles: true as const } : {}),
       credentials: item.credentials as ConnectorSetupReceipt["credentials"],
       connection: item.connection as ConnectorSetupReceipt["connection"],
       code: normalized.code,

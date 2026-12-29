@@ -261,90 +261,6 @@ func (x *ConnectorPollingRequest) GetSamples() *ConnectorPollingSamples {
 	return nil
 }
 
-type ConnectorPollingState struct {
-	state            protoimpl.MessageState `protogen:"open.v1"`
-	Binding          *ConnectorBinding      `protobuf:"bytes,1,opt,name=binding,proto3" json:"binding,omitempty"`
-	State            string                 `protobuf:"bytes,2,opt,name=state,proto3" json:"state,omitempty"`
-	ObservedAtMillis uint64                 `protobuf:"varint,3,opt,name=observed_at_millis,json=observedAtMillis,proto3" json:"observed_at_millis,omitempty"`
-	Cycles           *uint64                `protobuf:"varint,4,opt,name=cycles,proto3,oneof" json:"cycles,omitempty"`
-	Errors           *uint64                `protobuf:"varint,5,opt,name=errors,proto3,oneof" json:"errors,omitempty"`
-	AgeSeconds       *uint64                `protobuf:"varint,6,opt,name=age_seconds,json=ageSeconds,proto3,oneof" json:"age_seconds,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
-}
-
-func (x *ConnectorPollingState) Reset() {
-	*x = ConnectorPollingState{}
-	mi := &file_computer_v1_connector_proto_msgTypes[3]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ConnectorPollingState) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ConnectorPollingState) ProtoMessage() {}
-
-func (x *ConnectorPollingState) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_connector_proto_msgTypes[3]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ConnectorPollingState.ProtoReflect.Descriptor instead.
-func (*ConnectorPollingState) Descriptor() ([]byte, []int) {
-	return file_computer_v1_connector_proto_rawDescGZIP(), []int{3}
-}
-
-func (x *ConnectorPollingState) GetBinding() *ConnectorBinding {
-	if x != nil {
-		return x.Binding
-	}
-	return nil
-}
-
-func (x *ConnectorPollingState) GetState() string {
-	if x != nil {
-		return x.State
-	}
-	return ""
-}
-
-func (x *ConnectorPollingState) GetObservedAtMillis() uint64 {
-	if x != nil {
-		return x.ObservedAtMillis
-	}
-	return 0
-}
-
-func (x *ConnectorPollingState) GetCycles() uint64 {
-	if x != nil && x.Cycles != nil {
-		return *x.Cycles
-	}
-	return 0
-}
-
-func (x *ConnectorPollingState) GetErrors() uint64 {
-	if x != nil && x.Errors != nil {
-		return *x.Errors
-	}
-	return 0
-}
-
-func (x *ConnectorPollingState) GetAgeSeconds() uint64 {
-	if x != nil && x.AgeSeconds != nil {
-		return *x.AgeSeconds
-	}
-	return 0
-}
-
 type ConnectorVerify struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Challenge     string                 `protobuf:"bytes,1,opt,name=challenge,proto3" json:"challenge,omitempty"`
@@ -356,7 +272,7 @@ type ConnectorVerify struct {
 
 func (x *ConnectorVerify) Reset() {
 	*x = ConnectorVerify{}
-	mi := &file_computer_v1_connector_proto_msgTypes[4]
+	mi := &file_computer_v1_connector_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -368,7 +284,7 @@ func (x *ConnectorVerify) String() string {
 func (*ConnectorVerify) ProtoMessage() {}
 
 func (x *ConnectorVerify) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_connector_proto_msgTypes[4]
+	mi := &file_computer_v1_connector_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -381,7 +297,7 @@ func (x *ConnectorVerify) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConnectorVerify.ProtoReflect.Descriptor instead.
 func (*ConnectorVerify) Descriptor() ([]byte, []int) {
-	return file_computer_v1_connector_proto_rawDescGZIP(), []int{4}
+	return file_computer_v1_connector_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *ConnectorVerify) GetChallenge() string {
@@ -415,7 +331,7 @@ type ConnectorCatalogueVerify struct {
 
 func (x *ConnectorCatalogueVerify) Reset() {
 	*x = ConnectorCatalogueVerify{}
-	mi := &file_computer_v1_connector_proto_msgTypes[5]
+	mi := &file_computer_v1_connector_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -427,7 +343,7 @@ func (x *ConnectorCatalogueVerify) String() string {
 func (*ConnectorCatalogueVerify) ProtoMessage() {}
 
 func (x *ConnectorCatalogueVerify) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_connector_proto_msgTypes[5]
+	mi := &file_computer_v1_connector_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -440,7 +356,7 @@ func (x *ConnectorCatalogueVerify) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConnectorCatalogueVerify.ProtoReflect.Descriptor instead.
 func (*ConnectorCatalogueVerify) Descriptor() ([]byte, []int) {
-	return file_computer_v1_connector_proto_rawDescGZIP(), []int{5}
+	return file_computer_v1_connector_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *ConnectorCatalogueVerify) GetChallenge() string {
@@ -468,7 +384,7 @@ type ConnectorVerificationQuery struct {
 
 func (x *ConnectorVerificationQuery) Reset() {
 	*x = ConnectorVerificationQuery{}
-	mi := &file_computer_v1_connector_proto_msgTypes[6]
+	mi := &file_computer_v1_connector_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -480,7 +396,7 @@ func (x *ConnectorVerificationQuery) String() string {
 func (*ConnectorVerificationQuery) ProtoMessage() {}
 
 func (x *ConnectorVerificationQuery) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_connector_proto_msgTypes[6]
+	mi := &file_computer_v1_connector_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -493,7 +409,7 @@ func (x *ConnectorVerificationQuery) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConnectorVerificationQuery.ProtoReflect.Descriptor instead.
 func (*ConnectorVerificationQuery) Descriptor() ([]byte, []int) {
-	return file_computer_v1_connector_proto_rawDescGZIP(), []int{6}
+	return file_computer_v1_connector_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *ConnectorVerificationQuery) GetBinding() *ConnectorBinding {
@@ -526,7 +442,7 @@ type ConnectorVerificationReceipt struct {
 
 func (x *ConnectorVerificationReceipt) Reset() {
 	*x = ConnectorVerificationReceipt{}
-	mi := &file_computer_v1_connector_proto_msgTypes[7]
+	mi := &file_computer_v1_connector_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -538,7 +454,7 @@ func (x *ConnectorVerificationReceipt) String() string {
 func (*ConnectorVerificationReceipt) ProtoMessage() {}
 
 func (x *ConnectorVerificationReceipt) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_connector_proto_msgTypes[7]
+	mi := &file_computer_v1_connector_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -551,7 +467,7 @@ func (x *ConnectorVerificationReceipt) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConnectorVerificationReceipt.ProtoReflect.Descriptor instead.
 func (*ConnectorVerificationReceipt) Descriptor() ([]byte, []int) {
-	return file_computer_v1_connector_proto_rawDescGZIP(), []int{7}
+	return file_computer_v1_connector_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *ConnectorVerificationReceipt) GetBinding() *ConnectorBinding {
@@ -617,7 +533,7 @@ type ConnectorCatalogueVerificationReceipt struct {
 
 func (x *ConnectorCatalogueVerificationReceipt) Reset() {
 	*x = ConnectorCatalogueVerificationReceipt{}
-	mi := &file_computer_v1_connector_proto_msgTypes[8]
+	mi := &file_computer_v1_connector_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -629,7 +545,7 @@ func (x *ConnectorCatalogueVerificationReceipt) String() string {
 func (*ConnectorCatalogueVerificationReceipt) ProtoMessage() {}
 
 func (x *ConnectorCatalogueVerificationReceipt) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_connector_proto_msgTypes[8]
+	mi := &file_computer_v1_connector_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -642,7 +558,7 @@ func (x *ConnectorCatalogueVerificationReceipt) ProtoReflect() protoreflect.Mess
 
 // Deprecated: Use ConnectorCatalogueVerificationReceipt.ProtoReflect.Descriptor instead.
 func (*ConnectorCatalogueVerificationReceipt) Descriptor() ([]byte, []int) {
-	return file_computer_v1_connector_proto_rawDescGZIP(), []int{8}
+	return file_computer_v1_connector_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *ConnectorCatalogueVerificationReceipt) GetBinding() *ConnectorBinding {
@@ -695,7 +611,7 @@ type ConnectorVerificationState struct {
 
 func (x *ConnectorVerificationState) Reset() {
 	*x = ConnectorVerificationState{}
-	mi := &file_computer_v1_connector_proto_msgTypes[9]
+	mi := &file_computer_v1_connector_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -707,7 +623,7 @@ func (x *ConnectorVerificationState) String() string {
 func (*ConnectorVerificationState) ProtoMessage() {}
 
 func (x *ConnectorVerificationState) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_connector_proto_msgTypes[9]
+	mi := &file_computer_v1_connector_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -720,7 +636,7 @@ func (x *ConnectorVerificationState) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConnectorVerificationState.ProtoReflect.Descriptor instead.
 func (*ConnectorVerificationState) Descriptor() ([]byte, []int) {
-	return file_computer_v1_connector_proto_rawDescGZIP(), []int{9}
+	return file_computer_v1_connector_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ConnectorVerificationState) GetBinding() *ConnectorBinding {
@@ -789,18 +705,7 @@ const file_computer_v1_connector_proto_rawDesc = "" +
 	"\x12_next_retry_millis\"\x9e\x01\n" +
 	"\x17ConnectorPollingRequest\x12=\n" +
 	"\abinding\x18\x01 \x01(\v2#.farol.computer.v1.ConnectorBindingR\abinding\x12D\n" +
-	"\asamples\x18\x02 \x01(\v2*.farol.computer.v1.ConnectorPollingSamplesR\asamples\"\xa0\x02\n" +
-	"\x15ConnectorPollingState\x12=\n" +
-	"\abinding\x18\x01 \x01(\v2#.farol.computer.v1.ConnectorBindingR\abinding\x12\x14\n" +
-	"\x05state\x18\x02 \x01(\tR\x05state\x12,\n" +
-	"\x12observed_at_millis\x18\x03 \x01(\x04R\x10observedAtMillis\x12\x1b\n" +
-	"\x06cycles\x18\x04 \x01(\x04H\x00R\x06cycles\x88\x01\x01\x12\x1b\n" +
-	"\x06errors\x18\x05 \x01(\x04H\x01R\x06errors\x88\x01\x01\x12$\n" +
-	"\vage_seconds\x18\x06 \x01(\x04H\x02R\n" +
-	"ageSeconds\x88\x01\x01B\t\n" +
-	"\a_cyclesB\t\n" +
-	"\a_errorsB\x0e\n" +
-	"\f_age_seconds\"k\n" +
+	"\asamples\x18\x02 \x01(\v2*.farol.computer.v1.ConnectorPollingSamplesR\asamples\"k\n" +
 	"\x0fConnectorVerify\x12\x1c\n" +
 	"\tchallenge\x18\x01 \x01(\tR\tchallenge\x12!\n" +
 	"\fworkspace_id\x18\x02 \x01(\tR\vworkspaceId\x12\x17\n" +
@@ -854,53 +759,52 @@ func file_computer_v1_connector_proto_rawDescGZIP() []byte {
 	return file_computer_v1_connector_proto_rawDescData
 }
 
-var file_computer_v1_connector_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
+var file_computer_v1_connector_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_computer_v1_connector_proto_goTypes = []any{
 	(*ComputerConnectorHealthRequest)(nil),        // 0: farol.computer.v1.ComputerConnectorHealthRequest
 	(*ConnectorHealthState)(nil),                  // 1: farol.computer.v1.ConnectorHealthState
 	(*ConnectorPollingRequest)(nil),               // 2: farol.computer.v1.ConnectorPollingRequest
-	(*ConnectorPollingState)(nil),                 // 3: farol.computer.v1.ConnectorPollingState
-	(*ConnectorVerify)(nil),                       // 4: farol.computer.v1.ConnectorVerify
-	(*ConnectorCatalogueVerify)(nil),              // 5: farol.computer.v1.ConnectorCatalogueVerify
-	(*ConnectorVerificationQuery)(nil),            // 6: farol.computer.v1.ConnectorVerificationQuery
-	(*ConnectorVerificationReceipt)(nil),          // 7: farol.computer.v1.ConnectorVerificationReceipt
-	(*ConnectorCatalogueVerificationReceipt)(nil), // 8: farol.computer.v1.ConnectorCatalogueVerificationReceipt
-	(*ConnectorVerificationState)(nil),            // 9: farol.computer.v1.ConnectorVerificationState
-	(*ConnectorBinding)(nil),                      // 10: farol.computer.v1.ConnectorBinding
-	(*ConnectorHealthSnapshot)(nil),               // 11: farol.computer.v1.ConnectorHealthSnapshot
-	(*ConnectorPollingSamples)(nil),               // 12: farol.computer.v1.ConnectorPollingSamples
-	(*ConnectorExecution)(nil),                    // 13: farol.computer.v1.ConnectorExecution
+	(*ConnectorVerify)(nil),                       // 3: farol.computer.v1.ConnectorVerify
+	(*ConnectorCatalogueVerify)(nil),              // 4: farol.computer.v1.ConnectorCatalogueVerify
+	(*ConnectorVerificationQuery)(nil),            // 5: farol.computer.v1.ConnectorVerificationQuery
+	(*ConnectorVerificationReceipt)(nil),          // 6: farol.computer.v1.ConnectorVerificationReceipt
+	(*ConnectorCatalogueVerificationReceipt)(nil), // 7: farol.computer.v1.ConnectorCatalogueVerificationReceipt
+	(*ConnectorVerificationState)(nil),            // 8: farol.computer.v1.ConnectorVerificationState
+	(*ConnectorBinding)(nil),                      // 9: farol.computer.v1.ConnectorBinding
+	(*ConnectorHealthSnapshot)(nil),               // 10: farol.computer.v1.ConnectorHealthSnapshot
+	(*ConnectorPollingSamples)(nil),               // 11: farol.computer.v1.ConnectorPollingSamples
+	(*ConnectorExecution)(nil),                    // 12: farol.computer.v1.ConnectorExecution
+	(*ConnectorPollingState)(nil),                 // 13: farol.computer.v1.ConnectorPollingState
 }
 var file_computer_v1_connector_proto_depIdxs = []int32{
-	10, // 0: farol.computer.v1.ComputerConnectorHealthRequest.binding:type_name -> farol.computer.v1.ConnectorBinding
-	11, // 1: farol.computer.v1.ComputerConnectorHealthRequest.snapshot:type_name -> farol.computer.v1.ConnectorHealthSnapshot
-	10, // 2: farol.computer.v1.ConnectorHealthState.binding:type_name -> farol.computer.v1.ConnectorBinding
-	10, // 3: farol.computer.v1.ConnectorPollingRequest.binding:type_name -> farol.computer.v1.ConnectorBinding
-	12, // 4: farol.computer.v1.ConnectorPollingRequest.samples:type_name -> farol.computer.v1.ConnectorPollingSamples
-	10, // 5: farol.computer.v1.ConnectorPollingState.binding:type_name -> farol.computer.v1.ConnectorBinding
-	10, // 6: farol.computer.v1.ConnectorVerificationQuery.binding:type_name -> farol.computer.v1.ConnectorBinding
-	10, // 7: farol.computer.v1.ConnectorVerificationReceipt.binding:type_name -> farol.computer.v1.ConnectorBinding
-	13, // 8: farol.computer.v1.ConnectorVerificationReceipt.execution:type_name -> farol.computer.v1.ConnectorExecution
-	10, // 9: farol.computer.v1.ConnectorCatalogueVerificationReceipt.binding:type_name -> farol.computer.v1.ConnectorBinding
-	13, // 10: farol.computer.v1.ConnectorCatalogueVerificationReceipt.execution:type_name -> farol.computer.v1.ConnectorExecution
-	10, // 11: farol.computer.v1.ConnectorVerificationState.binding:type_name -> farol.computer.v1.ConnectorBinding
-	7,  // 12: farol.computer.v1.ConnectorVerificationState.receipt:type_name -> farol.computer.v1.ConnectorVerificationReceipt
-	8,  // 13: farol.computer.v1.ConnectorVerificationState.catalogue_receipt:type_name -> farol.computer.v1.ConnectorCatalogueVerificationReceipt
-	0,  // 14: farol.computer.v1.ConnectorService.Health:input_type -> farol.computer.v1.ComputerConnectorHealthRequest
-	2,  // 15: farol.computer.v1.ConnectorService.Polling:input_type -> farol.computer.v1.ConnectorPollingRequest
-	4,  // 16: farol.computer.v1.ConnectorService.Verify:input_type -> farol.computer.v1.ConnectorVerify
-	5,  // 17: farol.computer.v1.ConnectorService.VerifyCatalogue:input_type -> farol.computer.v1.ConnectorCatalogueVerify
-	6,  // 18: farol.computer.v1.ConnectorService.ObserveVerification:input_type -> farol.computer.v1.ConnectorVerificationQuery
-	1,  // 19: farol.computer.v1.ConnectorService.Health:output_type -> farol.computer.v1.ConnectorHealthState
-	3,  // 20: farol.computer.v1.ConnectorService.Polling:output_type -> farol.computer.v1.ConnectorPollingState
-	9,  // 21: farol.computer.v1.ConnectorService.Verify:output_type -> farol.computer.v1.ConnectorVerificationState
-	9,  // 22: farol.computer.v1.ConnectorService.VerifyCatalogue:output_type -> farol.computer.v1.ConnectorVerificationState
-	9,  // 23: farol.computer.v1.ConnectorService.ObserveVerification:output_type -> farol.computer.v1.ConnectorVerificationState
-	19, // [19:24] is the sub-list for method output_type
-	14, // [14:19] is the sub-list for method input_type
-	14, // [14:14] is the sub-list for extension type_name
-	14, // [14:14] is the sub-list for extension extendee
-	0,  // [0:14] is the sub-list for field type_name
+	9,  // 0: farol.computer.v1.ComputerConnectorHealthRequest.binding:type_name -> farol.computer.v1.ConnectorBinding
+	10, // 1: farol.computer.v1.ComputerConnectorHealthRequest.snapshot:type_name -> farol.computer.v1.ConnectorHealthSnapshot
+	9,  // 2: farol.computer.v1.ConnectorHealthState.binding:type_name -> farol.computer.v1.ConnectorBinding
+	9,  // 3: farol.computer.v1.ConnectorPollingRequest.binding:type_name -> farol.computer.v1.ConnectorBinding
+	11, // 4: farol.computer.v1.ConnectorPollingRequest.samples:type_name -> farol.computer.v1.ConnectorPollingSamples
+	9,  // 5: farol.computer.v1.ConnectorVerificationQuery.binding:type_name -> farol.computer.v1.ConnectorBinding
+	9,  // 6: farol.computer.v1.ConnectorVerificationReceipt.binding:type_name -> farol.computer.v1.ConnectorBinding
+	12, // 7: farol.computer.v1.ConnectorVerificationReceipt.execution:type_name -> farol.computer.v1.ConnectorExecution
+	9,  // 8: farol.computer.v1.ConnectorCatalogueVerificationReceipt.binding:type_name -> farol.computer.v1.ConnectorBinding
+	12, // 9: farol.computer.v1.ConnectorCatalogueVerificationReceipt.execution:type_name -> farol.computer.v1.ConnectorExecution
+	9,  // 10: farol.computer.v1.ConnectorVerificationState.binding:type_name -> farol.computer.v1.ConnectorBinding
+	6,  // 11: farol.computer.v1.ConnectorVerificationState.receipt:type_name -> farol.computer.v1.ConnectorVerificationReceipt
+	7,  // 12: farol.computer.v1.ConnectorVerificationState.catalogue_receipt:type_name -> farol.computer.v1.ConnectorCatalogueVerificationReceipt
+	0,  // 13: farol.computer.v1.ConnectorService.Health:input_type -> farol.computer.v1.ComputerConnectorHealthRequest
+	2,  // 14: farol.computer.v1.ConnectorService.Polling:input_type -> farol.computer.v1.ConnectorPollingRequest
+	3,  // 15: farol.computer.v1.ConnectorService.Verify:input_type -> farol.computer.v1.ConnectorVerify
+	4,  // 16: farol.computer.v1.ConnectorService.VerifyCatalogue:input_type -> farol.computer.v1.ConnectorCatalogueVerify
+	5,  // 17: farol.computer.v1.ConnectorService.ObserveVerification:input_type -> farol.computer.v1.ConnectorVerificationQuery
+	1,  // 18: farol.computer.v1.ConnectorService.Health:output_type -> farol.computer.v1.ConnectorHealthState
+	13, // 19: farol.computer.v1.ConnectorService.Polling:output_type -> farol.computer.v1.ConnectorPollingState
+	8,  // 20: farol.computer.v1.ConnectorService.Verify:output_type -> farol.computer.v1.ConnectorVerificationState
+	8,  // 21: farol.computer.v1.ConnectorService.VerifyCatalogue:output_type -> farol.computer.v1.ConnectorVerificationState
+	8,  // 22: farol.computer.v1.ConnectorService.ObserveVerification:output_type -> farol.computer.v1.ConnectorVerificationState
+	18, // [18:23] is the sub-list for method output_type
+	13, // [13:18] is the sub-list for method input_type
+	13, // [13:13] is the sub-list for extension type_name
+	13, // [13:13] is the sub-list for extension extendee
+	0,  // [0:13] is the sub-list for field type_name
 }
 
 func init() { file_computer_v1_connector_proto_init() }
@@ -912,16 +816,15 @@ func file_computer_v1_connector_proto_init() {
 	file_computer_v1_mutation_proto_init()
 	file_computer_v1_tunnel_proto_init()
 	file_computer_v1_connector_proto_msgTypes[1].OneofWrappers = []any{}
-	file_computer_v1_connector_proto_msgTypes[3].OneofWrappers = []any{}
-	file_computer_v1_connector_proto_msgTypes[6].OneofWrappers = []any{}
-	file_computer_v1_connector_proto_msgTypes[9].OneofWrappers = []any{}
+	file_computer_v1_connector_proto_msgTypes[5].OneofWrappers = []any{}
+	file_computer_v1_connector_proto_msgTypes[8].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_computer_v1_connector_proto_rawDesc), len(file_computer_v1_connector_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   10,
+			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

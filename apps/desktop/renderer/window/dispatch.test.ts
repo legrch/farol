@@ -81,9 +81,44 @@ it("waits for the Stop that was sent over a pending start", async () => {
   const start = "settings:connector.start:";
   const reply = deferred<Intent>();
   const stop = deferred<Intent>();
-  const sent = dispatch.send(start, {}, () => reply.promise);
+  const run = vi.fn(() => reply.promise);
+  const sent = dispatch.send(start, {}, run);
+  await vi.waitFor(() => expect(run).toHaveBeenCalledOnce());
   dispatch.stopOver([start], stop.promise);
   reply.resolve(answer(start, "refused"));
   stop.resolve(answer("stop", "applied"));
   expect((await sent).cancelled).toBe(true);
+});
+
+it("never sends a pending key after Disconnect completed during fingerprinting", async () => {
+  const { dispatch, store } = owner();
+  const slow = deferred<ArrayBuffer>();
+  const digest = vi
+    .spyOn(crypto.subtle, "digest")
+    .mockReturnValueOnce(slow.promise);
+  try {
+    const start = "settings:connector.save-and-connect:op";
+    const writeKey = vi.fn();
+    const connect = vi.fn(async () => {
+      writeKey();
+      return answer(start, "applied");
+    });
+    const pending = dispatch.send(
+      start,
+      { kind: "connector.save-and-connect", runtimeKey: "fixture" },
+      connect,
+      { operationId: "op" },
+    );
+    const stop = "settings:connector.stop:";
+    const halt = dispatch.send(stop, {}, async () => answer(stop, "applied"));
+    dispatch.stopOver([start], halt);
+    expect((await halt).state).toBe("applied");
+    expect(store.snapshot().intents[stop]?.state).toBe("applied");
+    slow.resolve(new ArrayBuffer(32));
+    expect(await pending).toMatchObject({ state: "refused", cancelled: true });
+    expect(connect).not.toHaveBeenCalled();
+    expect(writeKey).not.toHaveBeenCalled();
+  } finally {
+    digest.mockRestore();
+  }
 });

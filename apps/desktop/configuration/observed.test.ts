@@ -177,6 +177,8 @@ describe("configuration observed", () => {
     const observed = createConfigurationObserved(ports);
     const first = await observed.configureProductObserved({
       kind: "connector.save-and-connect",
+      revision: 1,
+      computerId: "00000000-0000-4000-8000-000000000001",
       operationId: "66666666-6666-4666-8666-666666666666",
       buildId: "a".repeat(64),
       tunnelId: "tunnel",
@@ -184,6 +186,8 @@ describe("configuration observed", () => {
     });
     const second = await observed.configureProductObserved({
       kind: "connector.save-and-connect",
+      revision: 1,
+      computerId: "00000000-0000-4000-8000-000000000001",
       operationId: "66666666-6666-4666-8666-666666666666",
       buildId: "a".repeat(64),
       tunnelId: "tunnel-changed",

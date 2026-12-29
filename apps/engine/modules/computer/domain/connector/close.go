@@ -116,6 +116,12 @@ const (
 	StopRefused
 )
 
+// KeyBinding names the settings a window authorized for the credential write.
+type KeyBinding struct {
+	Revision   uint64
+	ComputerID string
+}
+
 // KeyRecovery names a key change that can still be settled.
 type KeyRecovery struct {
 	Generation, Revision uint64

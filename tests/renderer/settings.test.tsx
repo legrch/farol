@@ -512,12 +512,23 @@ describe("Workspace rows", () => {
 });
 
 describe("Connection", () => {
-  it("stops the current connection before replacing credentials and never continues after a refused stop", async () => {
+  it("sends one replacement and leaves Disconnect available after a refused stop", async () => {
     const h = await mount({ step: "connection", value: readySettings() });
-    h.reply(() => ({
+    h.reply((command) => ({
       ok: false,
       error: "CONNECTOR_RUNTIME_UNREACHABLE",
       snapshot: h.configuration(),
+      connectorSetup: command.kind === "connector.save-and-connect" && {
+        kind: command.kind,
+        operationId: command.operationId,
+        buildId: command.buildId,
+        state: "refused",
+        stoppedAt: "stop",
+        credentials: "not-started",
+        connection: "not-started",
+        code: "CONNECTOR_RUNTIME_UNREACHABLE",
+        externalVerification: "not-proven",
+      },
     }));
     await change(
       h.host.querySelector<HTMLInputElement>(
@@ -526,9 +537,12 @@ describe("Connection", () => {
       "synthetic-replacement-key",
     );
     await h.click("Save and connect");
-    expect(h.f.api.configure).toHaveBeenCalledExactlyOnceWith({
-      kind: "connector.stop",
-    });
+    expect(h.f.api.configure).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        kind: "connector.save-and-connect",
+        runtimeKey: "synthetic-replacement-key",
+      }),
+    );
     expect(h.button("Disconnect")?.disabled).toBe(false);
   });
   it("disconnects once and withdraws connection success after the saved stop", async () => {
@@ -667,15 +681,9 @@ describe("Connection", () => {
   });
   it("discovers the helper, saves and connects, then checks health from one click", async () => {
     const h = await mount({ step: "connection" });
-    let value = settings();
     h.reply((command) => {
-      if (command.kind === "connector.discover-client") {
-        value = { ...value, revision: 2 };
-        value.connectors.secureMcp.tunnelClient =
-          readySettings().connectors.secureMcp.tunnelClient;
-      }
       if (command.kind === "connector.save-and-connect") {
-        value = { ...readySettings(), revision: 3 };
+        const value = { ...readySettings(), revision: 5 };
         return {
           ok: true,
           snapshot: { status: "ready", settings: value },
@@ -692,7 +700,7 @@ describe("Connection", () => {
           },
         };
       }
-      return { ok: true, snapshot: { status: "ready", settings: value } };
+      throw new Error("unexpected follow-up");
     });
     const fields = h.host.querySelectorAll<HTMLInputElement>(
       ".connection-credentials input",
@@ -702,11 +710,7 @@ describe("Connection", () => {
     await h.click("Connect");
     expect(
       vi.mocked(h.f.api.configure).mock.calls.map(([c]) => c.kind),
-    ).toEqual([
-      "connector.discover-client",
-      "connector.save-and-connect",
-      "connector.check-health",
-    ]);
+    ).toEqual(["connector.save-and-connect"]);
     expect(h.host.textContent).toContain("✓ Connected");
     expect(h.button("Continue")?.disabled).toBe(false);
     expect(fields[1]!.value).toBe("");
@@ -751,7 +755,7 @@ describe("Connection", () => {
     expect(h.button("Continue")?.disabled).toBe(true);
     expect(h.host.textContent).not.toContain("✓ Connected");
   });
-  it("does not save credentials after navigating away during helper discovery", async () => {
+  it("dispatches no further request after navigating away while Connect is pending", async () => {
     const h = await mount({ step: "connection" });
     const fields = h.host.querySelectorAll<HTMLInputElement>(
       ".connection-credentials input",

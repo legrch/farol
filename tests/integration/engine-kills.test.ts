@@ -150,6 +150,8 @@ const saves = (desk: Desk) => {
   const recovery = desk.recovery();
   return desk.ask({
     kind: "connector.save-and-connect",
+    revision: desk.settings().revision,
+    computerId: desk.settings().computer.computerId,
     operationId: randomUUID(),
     buildId: build.buildId,
     tunnelId: recovery?.tunnelId ?? tunnelId,
@@ -213,6 +215,8 @@ const flows: Record<string, Flow> = {
     act: (_, desk) =>
       desk.ask({
         kind: "connector.save-and-connect",
+        revision: desk.settings().revision,
+        computerId: desk.settings().computer.computerId,
         operationId: randomUUID(),
         buildId: build.buildId,
         tunnelId: `tunnel_${"b".repeat(32)}`,

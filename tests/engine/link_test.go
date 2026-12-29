@@ -114,7 +114,7 @@ func TestOnlyAConnectorThatRunsIsObservedAsOne(t *testing.T) {
 	}
 
 	release := hold()
-	connecting := e.start("computer.connector.connect", saved, "connect")
+	connecting := e.start("computer.connector.connect", e.shownConnect(saved), "connect")
 	fx.begun(t, 1)
 	e.linked("first-connect")
 	release()

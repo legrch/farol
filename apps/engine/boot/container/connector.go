@@ -149,6 +149,8 @@ func (r *nativeRuntime) startConnection(area *authorityArea) error {
 	})
 	area.resume = resumesvc.Connection{Owner: resume}
 	r.connection = connectionsvc.New(connectionsvc.Dependencies{
+		Discovery: area.tunnel, Build: area.facts, Clients: settingssvc.Starts{Settings: area.settings},
+		Health: area.tunnel, Counters: sessionsvc.Counters{Sessions: r.connector.Service},
 		Records: settingssvc.Starts{Settings: area.settings}, Starts: startsvc.Connection{Owner: owner},
 		Resume: area.resume, Keys: custodysvc.Connection{Custody: r.custody},
 		Reservation: reservation, Slot: area.slot, Folders: foldersvc.Launches{Folders: area.folders, Facts: area.admissions},

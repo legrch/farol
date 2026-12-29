@@ -77,6 +77,13 @@ func (r Starts) App(ctx context.Context, selection connector.AppSelection) conne
 	})
 }
 
+// SaveClient admits discovery only over the revision the probe began on.
+func (r Starts) SaveClient(ctx context.Context, selection connector.ClientSelection, revision uint64) connector.Recorded {
+	return made(ctx, r.Settings, ChangeCommand{Revision: &revision, Rule: settings.Recorded(func(s connector.Settings) (connector.Delta, error) {
+		return connector.SelectClient(s, selection, stamp(r.Settings.deps.Now()))
+	})}, said)
+}
+
 // Client saves the chosen tunnel client.
 func (r Starts) Client(ctx context.Context, selection connector.ClientSelection, at time.Time) connector.Recorded {
 	return r.change(ctx, func(s connector.Settings) (connector.Delta, error) {

@@ -7,7 +7,10 @@ import {
 } from "../command/admission/export";
 import type { Intent } from "../contract/intent";
 import type { WindowSnapshot } from "../contract/snapshot";
-import { overtakenStart } from "../computer/connection/cancel";
+import {
+  overtakenStart,
+  STOPPED_BY_OWNER,
+} from "../computer/connection/cancel";
 import type { Change } from "../kit/change";
 import {
   admissionRefusal,
@@ -121,6 +124,7 @@ export function createDispatch(ports: DispatchPorts): Dispatch {
       try {
         await binding;
       } catch {
+        stops.delete(key);
         result = keepsUnconfirmedCancel(earlier, bindingUnavailable(key));
         if (!presentation) commands.delete(key);
         ports.patch(intentPatch(ports.snapshot(), key, result));
@@ -128,10 +132,24 @@ export function createDispatch(ports: DispatchPorts): Dispatch {
         return;
       }
       try {
-        result =
-          ports.disposed() || !admitted()
-            ? staleAdmissionRefusal(key)
-            : await run();
+        if (
+          stops.has(key) &&
+          key.startsWith("settings:connector.save-and-connect:")
+        ) {
+          // No setup effect was sent. A later observation could give this old click a new Stop count.
+          stops.delete(key);
+          result = {
+            id: key,
+            state: "refused",
+            code: STOPPED_BY_OWNER,
+            cancelled: true,
+          };
+        } else {
+          result =
+            ports.disposed() || !admitted()
+              ? staleAdmissionRefusal(key)
+              : await run();
+        }
       } catch {
         result = commandOutcomeUnknown(key);
       }

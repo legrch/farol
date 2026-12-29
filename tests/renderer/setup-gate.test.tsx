@@ -991,7 +991,10 @@ describe("rendered Setup gate", () => {
       command,
       intention,
     ) => {
-      if (command.kind === "connector.check-health") {
+      if (
+        command.kind === "connector.save-and-connect" &&
+        !command.runtimeKey
+      ) {
         healthAttempts++;
         markAttempted();
         throw new Error("synthetic adapter loss");

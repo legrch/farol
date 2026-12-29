@@ -791,6 +791,8 @@ describe("Save & connect original Intent", () => {
   const intention = "settings:connector.save-and-connect";
   const command = {
     kind: "connector.save-and-connect" as const,
+    revision: 1,
+    computerId: "00000000-0000-4000-8000-000000000001",
     operationId,
     buildId,
     tunnelId: "fixture-tunnel",
@@ -2851,6 +2853,8 @@ it("R17 unknown connector intention retains only a digest rather than the runtim
   const runtimeKey = "explicit-test-runtime-key-000000000000";
   const command = {
     kind: "connector.save-and-connect" as const,
+    revision: 1,
+    computerId: "00000000-0000-4000-8000-000000000001",
     operationId: "11111111-1111-4111-8111-111111111111",
     buildId: bootstrap().build.buildId,
     tunnelId: "owner-tunnel",

@@ -77,15 +77,6 @@ message ConnectorPollingRequest {
   ConnectorPollingSamples samples = 2;
 }
 
-message ConnectorPollingState {
-  ConnectorBinding binding = 1;
-  string state = 2;
-  uint64 observed_at_millis = 3;
-  optional uint64 cycles = 4;
-  optional uint64 errors = 5;
-  optional uint64 age_seconds = 6;
-}
-
 message ConnectorVerify {
   string challenge = 1;
   string workspace_id = 2;

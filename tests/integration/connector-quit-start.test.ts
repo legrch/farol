@@ -142,6 +142,7 @@ it("releases configuration admission after settled Setup work even when its IPC 
     buildIdentity: () => ({ buildId: "a".repeat(64) }),
     configuration: () => ({}),
     connectorCommands: () => ({ saveAndConnect: () => work.promise }),
+    e2eTunnelClientExecutable: () => undefined,
     deliverConfigurationReply,
   });
   // This fixture scripts only the settled command and reply port; the
@@ -151,6 +152,8 @@ it("releases configuration admission after settled Setup work even when its IPC 
   ).configureSaveAndConnect;
   void configure({
     kind: "connector.save-and-connect",
+    revision: 1,
+    computerId: "00000000-0000-4000-8000-000000000001",
     operationId: "11111111-1111-4111-8111-111111111111",
     buildId: "a".repeat(64),
     tunnelId: "fixture",

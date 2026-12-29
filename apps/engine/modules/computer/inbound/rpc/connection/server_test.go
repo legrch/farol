@@ -163,7 +163,7 @@ func soon() string { return strconv.FormatInt(time.Now().Add(10*time.Second).Uni
 // effects is one admitted body of every command.
 var effects = map[string]string{
 	"computer.connector.start": `{"kind":"start"}`, "computer.connector.stop": `{"kind":"owner"}`,
-	"computer.connector.connect": `{"tunnelId":"t"}`, "computer.connector.signal": `{"kind":"wake"}`,
+	"computer.connector.connect": `{"tunnelId":"t","revision":"1","computerId":"desktop"}`, "computer.connector.signal": `{"kind":"wake"}`,
 	"computer.resume.signal": `{"kind":"answered"}`,
 }
 

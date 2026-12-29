@@ -141,7 +141,11 @@ func (w *world) Configure(_ context.Context, change capability.KeyChange) capabi
 	if w.key.Status == connector.RecordDone {
 		w.set(func() { w.document = w.saves })
 	}
-	return w.key
+	answer := w.key
+	if answer.Revision == 0 && w.saves != nil {
+		answer.Revision = w.saves.Count("revision")
+	}
+	return answer
 }
 
 // Withdraw is the withdrawal of the folders at a launch.
@@ -168,6 +172,8 @@ func (s starts) Start(ctx context.Context, asked capability.ConnectionStart) cap
 	switch {
 	case asked.Change:
 		s.note("start change")
+	case asked.Held && asked.Repair:
+		s.note("repair held")
 	case asked.Held:
 		s.note("start held")
 	case asked.Repair:

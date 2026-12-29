@@ -26,7 +26,7 @@ func TestTheNextEngineConnectsAfterAKillDuringAStart(t *testing.T) {
 	e.push(client, false)
 	e.choose(client)
 	hold := fx.write(t, filepath.Join("home", holdName), "")
-	e.start("computer.connector.connect", saved, "connect")
+	e.start("computer.connector.connect", e.shownConnect(saved), "connect")
 	first := fx.begun(t, 1)
 	e.kill(t)
 	gone(t, first)
@@ -51,7 +51,7 @@ func TestAnUnknownStartEndsWithItsEngine(t *testing.T) {
 	e.push(client, false)
 	e.choose(client)
 	fail := fx.write(t, filepath.Join("home", failName), "")
-	made := data[wire.ComputerConnectorConnected](t, "ComputerConnectorConnected", e.ok("computer.connector.connect", saved, "connect"))
+	made := data[wire.ComputerConnectorConnected](t, "ComputerConnectorConnected", e.ok("computer.connector.connect", e.shownConnect(saved), "connect"))
 	if made.Status != "unknown" || value(made.Code) != uncertain {
 		t.Fatalf("the start: %s %s", made.Status, value(made.Code))
 	}
@@ -90,7 +90,7 @@ func TestTheOwnersStopSettlesAStartThatNeverGotReady(t *testing.T) {
 	e.push(client, false)
 	e.choose(client)
 	unready := fx.write(t, filepath.Join("home", unreadyName), "")
-	made := data[wire.ComputerConnectorConnected](t, "ComputerConnectorConnected", e.ok("computer.connector.connect", saved, "connect"))
+	made := data[wire.ComputerConnectorConnected](t, "ComputerConnectorConnected", e.ok("computer.connector.connect", e.shownConnect(saved), "connect"))
 	if made.Status != "unknown" || value(made.Code) != uncertain {
 		t.Fatalf("the start: %s %s", made.Status, value(made.Code))
 	}

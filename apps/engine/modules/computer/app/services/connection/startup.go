@@ -46,8 +46,12 @@ func (s *Service) begin(ctx context.Context, connects bool) (*begun, func(), boo
 
 // withdraw ends every start of the owner under way. After a Stop of his own none
 // of them is his last word any more. The caller holds mu.
-func (s *Service) withdraw(owners bool) {
+func (s *Service) withdraw(owners bool) { s.withdrawExcept(owners, nil) }
+func (s *Service) withdrawExcept(owners bool, keep *begun) {
 	for start := range s.starts {
+		if start == keep {
+			continue
+		}
 		start.cancel()
 		if owners {
 			start.contradict()

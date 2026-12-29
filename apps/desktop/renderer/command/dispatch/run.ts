@@ -2,7 +2,12 @@
 // the page then says.
 import { ProductConfigurationCommandSchema } from "../../../ipc/configuration/contract";
 import { fencesNothing } from "../admission/export";
-import { FLOW_STOP_INTENT, isStop, STOP_INTENT } from "../feedback/stop";
+import {
+  FLOW_STOP_INTENT,
+  isStop,
+  replacementStop,
+  STOP_INTENT,
+} from "../feedback/stop";
 import { takesAway } from "../../computer/folder/withdraw";
 import type { Destination } from "../../contract/destination";
 import type { Intent } from "../../contract/intent";
@@ -96,14 +101,15 @@ export async function runClassified(
     if (result.id !== id && feedback.intents[id] === pending)
       delete feedback.intents[id];
     feedback.intents[result.id] = result;
-    // A folder change keeps its own lost Stop, which this one settles.
+    // A folder change or key replacement can have an earlier Stop to settle.
     if (id === STOP_INTENT && result.state === "applied") {
       const flow = folderSetupByWindow.get(facade);
       if (flow) disconnectFolders(flow);
       for (const [key, held] of Object.entries(feedback.intents))
         if (
           held?.state === "unknown" &&
-          (held.guide?.step === "stop" ||
+          (replacementStop(held) ||
+            held.guide?.step === "stop" ||
             (held.guideOperationId && !facade.getSnapshot().intents[key]))
         )
           delete feedback.intents[key];

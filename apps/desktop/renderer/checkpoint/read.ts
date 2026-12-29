@@ -28,6 +28,8 @@ type StepRules = Readonly<{
   commands: readonly string[];
   /** Those of them whose success is the step's check. */
   confirming: readonly string[];
+  /** An early refusal may leave the previous check current. */
+  confirms?: (intent: Intent) => boolean;
   /** Whose uncertain results hold it. */
   fence: "chat" | "computer" | "attachment";
   /** Whether the saved settings hold a check of it, current or not. */
@@ -127,9 +129,9 @@ export function readStep(
     checking || restoring || fence.pending || rules.reading === true;
   const latest = (found: readonly Intent[]) => Math.max(0, ...found.map(order));
   const applied = all.filter((intent) => intent.state === "applied");
-  const latestConfirmation = latest(
-    applied.filter((intent) => named(intent, confirming)),
-  );
+  const checks = (intent: Intent) =>
+    named(intent, confirming) || rules.confirms?.(intent) === true;
+  const latestConfirmation = latest(applied.filter(checks));
   // The owner's word that the saved settings stand ends what was said of a
   // change that was not saved, and any change he made what the connection was
   // refused for.
@@ -181,7 +183,7 @@ export function readStep(
   // refused confirming check withdraws that success; uncertain effects stay fenced.
   const blocking =
     rules.standing?.(intents) ??
-    refusals.find((intent) => !confirmed || named(intent, confirming));
+    refusals.find((intent) => !confirmed || checks(intent));
   const turnedAway =
     rules.turnedAway === true && confirmed && !inputsChanged && !blocking;
   const state: SetupResultState = unknown

@@ -199,7 +199,7 @@ func TestAPipeClosedDuringAStartDoesNotWaitForTheClient(t *testing.T) {
 				at = "shipped"
 			}
 			held := fx.write(t, filepath.Join(at, moment.file), moment.holds)
-			e.start("computer.connector.connect", saved, "connect")
+			e.start("computer.connector.connect", e.shownConnect(saved), "connect")
 			address := ""
 			switch {
 			case shipped:
@@ -292,7 +292,7 @@ func TestAPipeClosedDuringTheWriteOfAProfileWaitsForItsBound(t *testing.T) {
 	e.push(client, false)
 	e.choose(client)
 	held := fx.write(t, filepath.Join("home", commandName), "init")
-	e.start("computer.connector.connect", saved, "connect")
+	e.start("computer.connector.connect", e.shownConnect(saved), "connect")
 	fx.asks(t, "init", 1)
 
 	e.ended = true

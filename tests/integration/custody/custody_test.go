@@ -95,6 +95,7 @@ type desktop struct {
 	claiming, proving func()
 	// recording runs between the service's last look and the writer's turn.
 	recording func()
+	asking    func()
 	timers    client.Timers
 }
 
@@ -150,9 +151,9 @@ func (r records) note(event string) {
 	}
 }
 
-func (r records) BeginCredential(ctx context.Context) connector.Recorded {
+func (r records) BeginCredential(ctx context.Context, binding *connector.KeyBinding) connector.Recorded {
 	r.note("begin")
-	return r.Credentials.BeginCredential(ctx)
+	return r.Credentials.BeginCredential(ctx, binding)
 }
 func (r records) CompleteCredential(ctx context.Context, tunnel string, generation, revision uint64) connector.Recorded {
 	r.note("complete")
@@ -250,7 +251,12 @@ func (d *desktop) ReserveKeyChange(context.Context) (func(), connector.Recorded)
 
 func (d *desktop) Running(context.Context) bool    { return d.setup.Running }
 func (d *desktop) Unresolved(context.Context) bool { return d.setup.Unresolved }
-func (d *desktop) Absent(context.Context) bool     { return !d.setup.Running && !d.setup.Unresolved }
+func (d *desktop) Absent(context.Context) bool {
+	if d.asking != nil {
+		d.asking()
+	}
+	return !d.setup.Running && !d.setup.Unresolved
+}
 
 func (d *desktop) Proof(context.Context) (*capability.VerificationProof, error) {
 	d.events = append(d.events, "proof")
@@ -780,5 +786,35 @@ func TestTheNextProcessSettlesALostKeyChange(t *testing.T) {
 				t.Fatal("the key file does not hold the entered key alone")
 			}
 		})
+	}
+}
+
+func TestConnectBindsTheFenceAfterTheClientCheck(t *testing.T) {
+	d, _ := prepared(t, nil)
+	d.setup.Running = false
+	current := owner.Credentials{Settings: d.owner}.Current(t.Context())
+	entered := make(chan struct{})
+	resume := make(chan struct{})
+	d.asking = func() { close(entered); <-resume }
+	key := connector.NewSecret("fixture-runtime-key-entered-0000")
+	change := capability.KeyChange{TunnelID: "tunnel_entered", Key: &key, Binding: connector.KeyBinding{
+		Revision: current.Count("revision"), ComputerID: current.Text("computer.computerId")}}
+	result := make(chan capability.KeyAnswer, 1)
+	go func() { result <- service.Connection{Custody: d.service}.Configure(t.Context(), change) }()
+	select {
+	case <-entered:
+	case early := <-result:
+		t.Fatal(early)
+	}
+	edited, err := d.owner.Record(t.Context(), owner.RecordCommand{Asked: owner.Asked{Kind: "general", Now: "2026-12-25T00:00:00.000Z",
+		Input: []byte(`{"openAtLaunch":"activity","sidebarDefault":"rail","activityDetail":"technical"}`)}})
+	close(resume)
+	got := <-result
+	must(t, err)
+	if edited.Status != owner.Done || edited.Document.Count("revision") == current.Count("revision") {
+		t.Fatal("the record did not move", edited.Status, edited.Code)
+	}
+	if got.Status != service.Refused || slices.Contains(d.events, "key:store") || !slices.Contains(d.events, "begin") {
+		t.Fatal(got, d.events)
 	}
 }

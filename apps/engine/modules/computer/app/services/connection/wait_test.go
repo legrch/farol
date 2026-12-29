@@ -9,7 +9,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
 // held is a world whose Stop and start only waited for an earlier client, which
@@ -147,6 +146,14 @@ func TestTheOwnersStopOverALeftClientIsRecordedAtOnceAndFinished(t *testing.T) {
 	}
 }
 
+type waitingStart struct{ starts }
+
+func (s waitingStart) Start(ctx context.Context, asked capability.ConnectionStart) capability.ConnectionAnswer {
+	answer := s.starts.Start(ctx, asked)
+	s.set(func() { s.document = unknownRuntime() })
+	return answer
+}
+
 // A start and a save-and-connect that only waited leave their runtime unknown:
 // the Stop owed for them settles it and records no Stop of the owner.
 func TestAStartOverAnEarlierClientOwesOnlyTheSettling(t *testing.T) {
@@ -157,17 +164,22 @@ func TestAStartOverAnEarlierClientOwesOnlyTheSettling(t *testing.T) {
 			return err
 		},
 		"save and connect": func(s *Service) error {
-			_, err := s.Connect(context.Background(), ConnectCommand{TunnelID: "t"})
+			_, err := s.Connect(context.Background(), windowCommand())
 			return err
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := held(func(w *world) {
 				w.document, w.earlier = unknownRuntime(), false
-				w.key, w.saves = capability.KeyAnswer{Status: Done}, saved("t").
-					With("connectors.secureMcp.runtime", document.New(document.Pair{Key: "state", Value: "outcome_unknown"}))
+				if name == "save and connect" {
+					w.document = withClient(saved("tunnel"))
+					w.key, w.saves = capability.KeyAnswer{Status: Done}, saved("tunnel").With("revision", 3.0)
+				}
 			})
 			s := serve(t, w)
+			if name == "save and connect" {
+				s.deps.Starts = waitingStart{starts{w}}
+			}
 			if err := start(s); err != nil {
 				t.Fatal(err)
 			}

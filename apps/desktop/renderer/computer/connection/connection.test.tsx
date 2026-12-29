@@ -66,6 +66,7 @@ function setup({
   stored = false,
   client = true,
   allowed = true,
+  step = "",
 } = {}) {
   const value = settings();
   Object.assign(value.connectors.secureMcp, {
@@ -83,7 +84,7 @@ function setup({
     activity: [],
 
     intents: {},
-    configuration: { status: "ready", settings: value },
+    configuration: { status: "ready", settings: value, connectionStep: step },
   };
   const facade = {
     getSnapshot: () => snapshot,
@@ -138,6 +139,36 @@ const kinds = (run: ReturnType<typeof setup>["run"]) =>
   run.mock.calls.map(([command]) => command.kind);
 
 describe("Connection", () => {
+  it.each([
+    ["discovery", "Finding the connection helper"],
+    ["stop", "Disconnecting"],
+    ["credentials", "Saving and connecting"],
+    ["repair", "Repairing the connection"],
+    ["saved-connection", "Connecting"],
+    ["saved-health", "Checking the connection"],
+  ])(
+    "shows the engine's %s while waiting for one answer",
+    async (step, label) => {
+      const { host, run } = setup({
+        tunnelId: "synthetic-tunnel",
+        stored: true,
+        step,
+      });
+      let finish!: () => void;
+      const pending = new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+      run.mockImplementationOnce(async (command) => {
+        await pending;
+        return { id: command.kind, state: "applied" as const };
+      });
+      await act(async () => button(host, "Connect")!.click());
+      expect(host.textContent).toContain(label);
+      await act(async () => finish());
+      expect(host.textContent).not.toContain(label);
+      expect(run).toHaveBeenCalledTimes(1);
+    },
+  );
   it("opens the OpenAI Tunnels help page", async () => {
     const { host, run } = setup();
     await act(async () => button(host, "Open OpenAI Tunnels")!.click());
@@ -164,10 +195,7 @@ describe("Connection", () => {
     await type(inputs(host)[0]!, "synthetic-tunnel");
     await type(inputs(host)[1]!, "synthetic-key-do-not-retain");
     await act(async () => button(host, "Connect")!.click());
-    expect(kinds(run)).toEqual([
-      "connector.save-and-connect",
-      "connector.check-health",
-    ]);
+    expect(kinds(run)).toEqual(["connector.save-and-connect"]);
     expect(run.mock.calls[0]![0]).toMatchObject({
       kind: "connector.save-and-connect",
       buildId,
@@ -176,23 +204,23 @@ describe("Connection", () => {
     });
     expect(inputs(host)[1]!.value).toBe("");
   });
-  it("discovers the helper first when none is saved", async () => {
+  it("delegates discovery with the same request", async () => {
     const { host, run } = setup({ client: false });
     await type(inputs(host)[0]!, "synthetic-tunnel");
     await type(inputs(host)[1]!, "synthetic-key-do-not-retain");
     await act(async () => button(host, "Connect")!.click());
-    expect(kinds(run)).toEqual(["connector.discover-client"]);
+    expect(kinds(run)).toEqual(["connector.save-and-connect"]);
   });
-  it("starts a stored connection and then checks its health", async () => {
+  it("asks once for a stored connection", async () => {
     const { host, run } = setup({ tunnelId: "synthetic-tunnel", stored: true });
     expect(inputs(host)[0]!.value).toBe("synthetic-tunnel");
     await act(async () => button(host, "Connect")!.click());
-    expect(kinds(run)).toEqual(["connector.start", "connector.check-health"]);
+    expect(kinds(run)).toEqual(["connector.save-and-connect"]);
   });
-  it("stops after a command that is not applied", async () => {
+  it("sends no follow-up after refusal", async () => {
     const { host, run } = setup({ tunnelId: "synthetic-tunnel", stored: true });
     run.mockResolvedValueOnce({ id: "scripted", state: "refused" as never });
     await act(async () => button(host, "Connect")!.click());
-    expect(kinds(run)).toEqual(["connector.start"]);
+    expect(kinds(run)).toEqual(["connector.save-and-connect"]);
   });
 });

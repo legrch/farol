@@ -1,11 +1,13 @@
 {
   "doctor": {
     "status": "refused",
+    "connectStatus": "unknown",
     "step": "connection",
     "code": "CONNECTOR_DOCTOR_FAILED"
   },
   "run": {
     "status": "refused",
+    "connectStatus": "unknown",
     "step": "connection",
     "code": "CONNECTOR_RUNTIME_UNREACHABLE"
   }

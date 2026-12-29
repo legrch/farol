@@ -113,6 +113,22 @@ export const ProductConfigurationSnapshotSchema = z.discriminatedUnion(
       // Go no longer starts the lost connection again by itself. It is never
       // saved.
       keepsStopping: z.literal(true).optional(),
+      connectionStep: z
+        .enum([
+          "discovery",
+          "stop",
+          "credential-admission",
+          "credentials",
+          "connection-admission",
+          "connection",
+          "saved-connection",
+          "repair",
+          "health",
+          "saved-health",
+          "complete",
+        ])
+        .optional(),
+      connectionOutcome: z.enum(["done", "refused", "unknown"]).optional(),
     }),
     z.strictObject({
       status: z.literal("error"),

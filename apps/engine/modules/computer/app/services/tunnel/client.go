@@ -52,6 +52,19 @@ func (c Client) Probe(ctx context.Context, selection tunnel.Selection) (*tunnel.
 	return owner.Probe(ctx, selection)
 }
 
+// SampleHealth runs the same judged check as the desktop.
+func (c Client) SampleHealth(ctx context.Context, runtime string) (*tunnel.Polling, string) {
+	service := c.Service()
+	if service == nil {
+		return nil, unjudged
+	}
+	answer, err := service.Check(ctx, CheckQuery{Runtime: runtime})
+	if err != nil {
+		return nil, unjudged
+	}
+	return answer.Polling, answer.Refused
+}
+
 // Verify confirms that the executable is still the selected file.
 func (c Client) Verify(ctx context.Context, executable tunnel.Executable) error {
 	owner, err := c.owner()

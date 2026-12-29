@@ -17,6 +17,8 @@ const identity = {
 const save: SaveAndConnectCommand = {
   kind: "connector.save-and-connect",
   ...identity,
+  revision: 9,
+  computerId: settings().computer.computerId,
   tunnelId: "tunnel_fixture",
   runtimeKey: "synthetic-private-key",
 };
@@ -32,13 +34,50 @@ const attempt = { requestId: "request", operationId: "operation" };
 type Held = Readonly<{ credential: "stored" | "missing"; tunnelId: string }>;
 
 function harness() {
+  const readback = { available: true, computer: 1 };
+
+  const profile = {
+    buildId: identity.buildId,
+    profileId: "p",
+    backendGeneration: "core",
+    runtimeId: "r",
+    connectorGeneration: "4",
+  };
   const shown: { held: Held | null } = { held: null };
   const document = () => {
     const value = settings();
+    value.computer.generation = readback.computer;
+    Object.assign(value.connectors.secureMcp, {
+      generation: 4,
+      tunnelId: save.tunnelId,
+      credential: "stored",
+      runtime: {
+        state: "ready",
+        runtimeGeneration: evidence.runtimeGeneration,
+        connectorGeneration: 4,
+        computerGeneration: readback.computer,
+        buildId: identity.buildId,
+        observedAt: "2026-10-10T00:00:00.000Z",
+      },
+    });
     if (shown.held) Object.assign(value.connectors.secureMcp, shown.held);
     return value;
   };
   const link = {
+    session: { open: true, binding: profile },
+    seen: {
+      sequence: "1",
+      running: true,
+      unresolved: false,
+      starting: false,
+      busy: false,
+      reserved: false,
+      restoring: false,
+      keepsStopping: false,
+      restarts: [],
+      reports: [],
+      runtimeGeneration: evidence.runtimeGeneration,
+    },
     start: vi.fn(),
     stop: vi.fn(),
     connect: vi.fn(),
@@ -67,13 +106,16 @@ function harness() {
     configurationFailure: (error, connectorAttempt) => ({
       ok: false,
       error,
-      snapshot: { status: "ready", settings: document() },
+      snapshot: readback.available
+        ? { status: "ready", settings: document() }
+        : { status: "error", error: "SETTINGS_READ_FAILED" },
       ...(connectorAttempt ? { connectorAttempt } : {}),
     }),
     observeStatus: (moment) => observed.push(moment),
   });
   return {
     commands,
+    readback,
     link,
     shown,
     desktopAdmission,
@@ -81,6 +123,10 @@ function harness() {
     inFlight,
     observed,
     gone: () => (core = () => null),
+    replace: () => {
+      const next = { ...link };
+      core = () => next;
+    },
   };
 }
 
@@ -355,21 +401,173 @@ describe("the owner's connector commands", () => {
 });
 
 describe("save and connect as one command of Go", () => {
+  const binding = {
+    buildId: identity.buildId,
+    profileId: "p",
+    backendGeneration: "core",
+    runtimeId: "r",
+    connectorGeneration: "4",
+  };
+  const polling = { binding, state: "recent", observedAtMillis: "1234567" };
   const answered = (
     status: "done" | "refused" | "unknown",
     step: string,
     more: object = {},
   ) => ({ status, ...more, answer: { status, step, state, ...more } });
 
-  it("sends what was entered once and receipts both steps", async () => {
+  it("leaves a lost saved-key intention unknown and never guesses a credential change", async () => {
+    const h = harness();
+    h.link.connect.mockResolvedValue({ status: "unknown" });
+    const got = await h.commands.saveAndConnect(
+      {
+        ...save,
+        runtimeKey: "",
+        revision: 9,
+        computerId: settings().computer.computerId,
+      },
+      vi.fn(),
+    );
+    expect(h.link.connect.mock.calls).toEqual([
+      [
+        {
+          tunnelId: save.tunnelId,
+          revision: "9",
+          computerId: settings().computer.computerId,
+        },
+      ],
+    ]);
+    expect(got.connectorSetup).toMatchObject({
+      state: "unknown",
+      stoppedAt: "saved-connection",
+      credentials: "not-started",
+      connection: "unknown",
+    });
+  });
+
+  it("does not accept an unchecked completion for this revision", async () => {
     const h = harness();
     h.link.connect.mockResolvedValue(
       answered("done", "complete", { evidence }),
     );
+    const got = await h.commands.saveAndConnect(
+      { ...save, revision: 9, computerId: settings().computer.computerId },
+      vi.fn(),
+    );
+    expect(got.connectorSetup).toMatchObject({
+      state: "unknown",
+      code: "CONNECTOR_SETUP_STEP_UNCONFIRMED",
+    });
+    expect(h.link.connect).toHaveBeenCalledTimes(1);
+  });
+
+  it("a local check never implies external verification or a key write", async () => {
+    const h = harness();
+    h.link.connect.mockResolvedValue(
+      answered("done", "complete", {
+        polling,
+        checkedRuntime: evidence.runtimeGeneration,
+        checkedComputer: "1",
+      }),
+    );
+    const got = await h.commands.saveAndConnect(
+      {
+        ...save,
+        runtimeKey: "",
+        revision: 9,
+        computerId: settings().computer.computerId,
+      },
+      vi.fn(),
+    );
+    expect(got).toMatchObject({
+      ok: true,
+      evidence: {
+        kind: "connector.polling",
+        computerGeneration: 1,
+        state: "recent",
+        runtimeGeneration: evidence.runtimeGeneration,
+      },
+      connectorSetup: {
+        state: "completed",
+        stoppedAt: "saved-complete",
+        credentials: "not-started",
+        connection: "connected",
+        externalVerification: "not-proven",
+      },
+    });
+    expect(h.link.connect).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    "core",
+    "settings",
+    "generation",
+    "session",
+    "runtime",
+    "missing generation",
+  ] as const)(
+    "keeps completion without crossed polling after a change of %s",
+    async (change) => {
+      const h = harness();
+      h.link.connect.mockImplementation(async () => {
+        if (change === "core") h.replace();
+        if (change === "settings") h.readback.available = false;
+        if (change === "session")
+          h.link.session.binding.backendGeneration = "other";
+        if (change === "generation") h.readback.computer = 2;
+        if (change === "runtime")
+          h.link.seen.runtimeGeneration = "e".repeat(64);
+        return answered("done", "complete", {
+          polling,
+          checkedRuntime: evidence.runtimeGeneration,
+          checkedComputer: change === "missing generation" ? undefined : "1",
+        });
+      });
+      const got = await h.commands.saveAndConnect(save, vi.fn());
+      expect(got).toMatchObject({
+        ok: true,
+        connectorSetup: {
+          state: "completed",
+          credentials: "saved",
+          connection: "connected",
+        },
+      });
+      expect(got).not.toHaveProperty("evidence");
+    },
+  );
+
+  it("keeps the engine settlement only for an unanswered replacement Stop", async () => {
+    const h = harness();
+    h.link.connect.mockResolvedValue(
+      answered("unknown", "stop", {
+        code: "CONNECTOR_STOP_UNCONFIRMED",
+        stopSettles: true,
+      }),
+    );
+    expect(
+      (await h.commands.saveAndConnect(save, vi.fn())).connectorSetup,
+    ).toMatchObject({ state: "unknown", stoppedAt: "stop", stopSettles: true });
+  });
+
+  it("sends what was entered once and receipts both steps", async () => {
+    const h = harness();
+    h.link.connect.mockResolvedValue(
+      answered("done", "complete", {
+        polling,
+        checkedRuntime: evidence.runtimeGeneration,
+        checkedComputer: "1",
+      }),
+    );
     const recovered = vi.fn();
     const result = await h.commands.saveAndConnect(save, recovered);
     expect(h.link.connect.mock.calls).toEqual([
-      [{ tunnelId: "tunnel_fixture", key: "synthetic-private-key" }],
+      [
+        {
+          revision: "9",
+          computerId: settings().computer.computerId,
+          tunnelId: "tunnel_fixture",
+          key: "synthetic-private-key",
+        },
+      ],
     ]);
     expect(result.connectorSetup).toMatchObject({
       state: "completed",
@@ -413,6 +611,8 @@ describe("save and connect as one command of Go", () => {
     expect(h.link.connect.mock.calls[0]![0]).toEqual({
       tunnelId: "tunnel_fixture",
       key: "synthetic-private-key",
+      revision: "9",
+      computerId: settings().computer.computerId,
       recovery: { generation: "3", revision: "9" },
     });
   });

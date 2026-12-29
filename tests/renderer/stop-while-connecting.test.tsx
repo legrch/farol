@@ -27,11 +27,30 @@ async function connecting(value = saved()) {
       .mock.calls.map(([command]) => command as ProductConfigurationCommand)
       .filter((command) => command.kind !== "chatgpt.observe-sign-in");
   const done = () => ({ ok: true, snapshot: h.configuration() });
-  const withdrawn = (error = "CONNECTOR_START_FAILED") => ({
-    ok: false,
-    error,
-    snapshot: h.configuration(),
-  });
+  const withdrawn = (error = "CONNECTOR_START_FAILED") => {
+    const command = sent()[0];
+    return {
+      ok: false,
+      error,
+      snapshot: h.configuration(),
+      ...(command?.kind === "connector.save-and-connect" &&
+      error === "CONNECTOR_START_FAILED"
+        ? {
+            connectorSetup: {
+              kind: command.kind,
+              operationId: command.operationId,
+              buildId: command.buildId,
+              state: "refused",
+              stoppedAt: "saved-connection",
+              credentials: "not-started",
+              connection: "refused",
+              code: error,
+              externalVerification: "not-proven",
+            },
+          }
+        : {}),
+    };
+  };
   const actions = () =>
     [
       ...h.host.querySelectorAll<HTMLButtonElement>(
@@ -69,7 +88,7 @@ describe("Stop while connecting", () => {
     expect(h.button("Cancel")!.disabled).toBe(true);
     await h.click("Cancel");
     expect(h.sent()).toEqual([
-      { kind: "connector.start" },
+      expect.objectContaining({ kind: "connector.save-and-connect" }),
       { kind: "connector.stop" },
     ]);
     await act(async () => {
@@ -82,7 +101,9 @@ describe("Stop while connecting", () => {
     expect(h.button("Connect")!.disabled).toBe(false);
     expect(h.gate().textContent).toBe(before);
     expect(h.gate().getAttribute("data-result-state")).toBe("missing");
-    const receipt = h.c.getSnapshot().intents["settings:connector.start:"];
+    const receipt = Object.values(h.c.getSnapshot().intents).find((i) =>
+      i.id.startsWith("settings:connector.save-and-connect:"),
+    );
     expect(receipt).toMatchObject({ state: "refused", cancelled: true });
     expect(h.c.getSnapshot().intents["settings:connector.stop:"]).toMatchObject(
       { state: "applied" },
@@ -110,7 +131,9 @@ describe("Stop while connecting", () => {
       h.answer.resolve(h.withdrawn());
     });
     expect(
-      h.c.getSnapshot().intents["settings:connector.start:"],
+      Object.values(h.c.getSnapshot().intents).find((i) =>
+        i.id.startsWith("settings:connector.save-and-connect:"),
+      ),
     ).not.toHaveProperty("cancelled");
     expect(h.gate().getAttribute("data-result-state")).toBe("unknown");
     expect(h.button("Connect")!.disabled).toBe(true);
@@ -161,32 +184,19 @@ describe("Stop while connecting", () => {
     expect(h.sent()).toHaveLength(2);
   });
 
-  it("offers Disconnect while the health check after a start runs", async () => {
+  it("keeps a single Connect cancellable through the check", async () => {
     const h = await connecting();
-    const health = deferred<unknown>();
+    await h.click("Connect");
     const started = readySettings();
     started.revision += 1;
-    h.reply((command) =>
-      command.kind === "connector.check-health"
-        ? health.promise
-        : command.kind === "connector.start"
-          ? { ok: true, snapshot: { status: "ready", settings: started } }
-          : h.done(),
-    );
-    await h.click("Connect");
-    await vi.waitFor(() =>
-      expect(h.kinds()).toContain("connector.check-health"),
-    );
-    expect(h.button("Disconnect")!.disabled).toBe(false);
-    await h.click("Disconnect");
-    await vi.waitFor(() =>
-      expect(h.kinds()).toEqual([
-        "connector.start",
-        "connector.check-health",
-        "connector.stop",
-      ]),
-    );
-    await act(async () => health.resolve(h.done()));
+    await h.publish(started);
+    await h.click("Cancel");
+    expect(h.kinds()).toEqual(["connector.save-and-connect", "connector.stop"]);
+    await act(async () => {
+      h.stopped.resolve(h.done());
+      h.answer.resolve(h.done());
+    });
+    expect(h.sent()).toHaveLength(2);
   });
 
   it("starts nothing after a Stop sent while the helper is looked for", async () => {
@@ -194,7 +204,7 @@ describe("Stop while connecting", () => {
     value.connectors.secureMcp.tunnelClient = null;
     const h = await connecting(value);
     await h.click("Connect");
-    await h.click("Disconnect");
+    await h.click("Cancel");
     const found = readySettings();
     found.revision += 1;
     found.connectors.secureMcp.runtime = null;
@@ -206,7 +216,7 @@ describe("Stop while connecting", () => {
       });
     });
     await h.settled();
-    expect(h.kinds()).toEqual(["connector.discover-client", "connector.stop"]);
+    expect(h.kinds()).toEqual(["connector.save-and-connect", "connector.stop"]);
   });
 
   it("goes no further than a start whose Stop was refused", async () => {
@@ -218,7 +228,7 @@ describe("Stop while connecting", () => {
       h.answer.resolve(h.done());
     });
     await h.settled();
-    expect(h.kinds()).toEqual(["connector.start", "connector.stop"]);
+    expect(h.kinds()).toEqual(["connector.save-and-connect", "connector.stop"]);
   });
 
   it("offers Cancel after the page is opened again", async () => {

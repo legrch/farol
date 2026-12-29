@@ -285,7 +285,7 @@ func (o *owner) change(rule func(connector.Settings) (connector.Delta, error)) c
 }
 
 func (o *owner) Current(context.Context) *document.Object { return o.document }
-func (o *owner) BeginCredential(context.Context) connector.Recorded {
+func (o *owner) BeginCredential(context.Context, *connector.KeyBinding) connector.Recorded {
 	return o.change(connector.BeginCredential)
 }
 func (o *owner) CompleteCredential(_ context.Context, id string, generation, revision uint64) connector.Recorded {

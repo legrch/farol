@@ -93,10 +93,10 @@ func TestNewestRegisteredStopDecides(t *testing.T) {
 	for _, newest := range []Status{Done, Unknown} {
 		w := &world{starting: make(chan struct{}), lateAfter: make(chan struct{}), halting: make(chan struct{}), halted: make(chan struct{}),
 			late: &capability.ConnectionAnswer{Status: Unknown, Code: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN"},
-			stop: capability.ConnectionAnswer{Status: newest}, stopped: Done, key: capability.KeyAnswer{Status: Done}, saves: saved("a")}
+			stop: capability.ConnectionAnswer{Status: newest}, stopped: Done}
 		s := serve(t, w)
-		ended := make(chan *ConnectResult, 1)
-		go func() { got, _ := s.Connect(t.Context(), ConnectCommand{TunnelID: "a"}); ended <- got }()
+		ended := make(chan *StartResult, 1)
+		go func() { got, _ := s.Start(t.Context(), StartCommand{}); ended <- got }()
 		<-w.starting
 		first := make(chan *StopResult, 1)
 		go func() { got, _ := s.Stop(t.Context(), StopCommand{By: Change}); first <- got }()
@@ -115,7 +115,7 @@ func TestNewestRegisteredStopDecides(t *testing.T) {
 		}
 		close(w.lateAfter)
 		got := <-ended
-		if got.Step != connecting || newest == Done && (got.Status != Refused || got.Code != "CONNECTOR_START_FAILED") || newest == Unknown && (got.Status != Unknown || got.Code != "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN") {
+		if newest == Done && (got.Status != Refused || got.Code != "CONNECTOR_START_FAILED") || newest == Unknown && (got.Status != Unknown || got.Code != "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN") {
 			t.Fatal(got)
 		}
 	}

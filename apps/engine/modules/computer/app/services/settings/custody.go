@@ -31,8 +31,14 @@ func rule(change func(connector.Settings) (connector.Delta, error)) ChangeComman
 }
 
 // BeginCredential raises the fence, and is done only where the answer did.
-func (r Credentials) BeginCredential(ctx context.Context) connector.Recorded {
+func (r Credentials) BeginCredential(ctx context.Context, binding *connector.KeyBinding) connector.Recorded {
 	command := rule(connector.BeginCredential)
+	if binding != nil {
+		command.Revision = &binding.Revision
+		command.Require = func(current *document.Object) bool {
+			return current.Text("computer.computerId") == binding.ComputerID
+		}
+	}
 	command.Holds = func(next, before *document.Object) bool {
 		return next.Flag("setup.connect.outcomeUnknown") &&
 			next.Count("connectors.secureMcp.generation") == before.Count("connectors.secureMcp.generation")+1

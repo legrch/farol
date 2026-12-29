@@ -132,7 +132,7 @@ func TestAQuitDuringATunnelStartLeavesNoClientAndTheNextOneStarts(t *testing.T) 
 			e.push(client, false)
 			e.choose(client)
 			hold := fx.write(t, filepath.Join("home", holdName), "")
-			connecting := e.start("computer.connector.connect", saved, "connect")
+			connecting := e.start("computer.connector.connect", e.shownConnect(saved), "connect")
 			address := fx.begun(t, 1)
 			if reported {
 				health := fx.healthFile(t)

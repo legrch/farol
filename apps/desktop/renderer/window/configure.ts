@@ -6,7 +6,7 @@ import {
   type ProductConfigurationCommand,
 } from "../../ipc/configuration/contract";
 import { isConnectorVerifyKey } from "../computer/connection/verifying";
-import { FLOW_STOP_INTENT } from "../command/feedback/stop";
+import { FLOW_STOP_INTENT, replacementStop } from "../command/feedback/stop";
 import { configurationEvidenceRevision } from "../command/dispatch/revision";
 import { type ConfigurationRequestOrder } from "./order";
 import {
@@ -218,7 +218,7 @@ export function createConfigure(
       },
     );
     if (steps.overtakes) dispatch.stopOver(steps.overtakes, sent);
-    // A confirmed Disconnect also settles a guide's earlier lost Stop.
+    // A confirmed Disconnect also settles earlier guide and replacement Stops.
     // Unknown writes and checks keep their own latches.
     if (command.kind === "connector.stop" && !command.resume)
       void sent.then((result) => {
@@ -226,7 +226,10 @@ export function createConfigure(
         const intents = { ...snapshot().intents };
         let cleared = false;
         for (const [key, intent] of Object.entries(intents)) {
-          if (intent.state !== "unknown" || intent.guide?.step !== "stop")
+          if (
+            !replacementStop(intent) &&
+            (intent.state !== "unknown" || intent.guide?.step !== "stop")
+          )
             continue;
           dispatch.release(key);
           delete intents[key];

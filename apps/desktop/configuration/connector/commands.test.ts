@@ -83,6 +83,8 @@ describe("connector configuration command routing", () => {
     expect(
       await f.handler.configureAdmittedConnector({
         kind: "connector.save-and-connect",
+        revision: 1,
+        computerId: "00000000-0000-4000-8000-000000000001",
         operationId: "11111111-1111-4111-8111-111111111111",
         buildId: "a".repeat(64),
         tunnelId: "fixture",
@@ -130,6 +132,8 @@ function setupFixture() {
   const snapshot = { status: "ready", settings } as const;
   const command = {
     kind: "connector.save-and-connect",
+    revision: settings.revision,
+    computerId: settings.computer.computerId,
     operationId: "11111111-1111-4111-8111-111111111111",
     buildId: fixtureBuildId,
     tunnelId: settings.connectors.secureMcp.tunnelId!,
@@ -157,6 +161,7 @@ function setupFixture() {
     desktopAdmission,
     configuration: () => ({ snapshot: () => snapshot }),
     buildIdentity: () => ({ buildId: fixtureBuildId }),
+    e2eTunnelClientExecutable: () => undefined,
     connectorCommands: () => ({ saveAndConnect, setupRefusal }),
     deliverConfigurationReply: delivered,
   };
@@ -265,6 +270,7 @@ async function harness({ recovered = false } = {}) {
       snapshot: service.snapshot(),
     });
   // Go's connection owner over the same core, told the desktop facts once.
+  const connect = vi.fn();
   let linked: { core: unknown; bridge: ConnectionBridge } | undefined;
   const connection = () => linked?.bridge ?? null;
   const link = async () => {
@@ -276,6 +282,11 @@ async function harness({ recovered = false } = {}) {
         refresh: () => core.documents.refresh(),
       }),
     };
+    const original = linked.bridge.connect.bind(linked.bridge);
+    vi.spyOn(linked.bridge, "connect").mockImplementation((input) => {
+      connect(input);
+      return original(input);
+    });
     await tell();
     // Go admits a start only over its own recovery of the execution fence, once
     // an engine; it needs no registry to conclude it.
@@ -304,23 +315,10 @@ async function harness({ recovered = false } = {}) {
       },
       { operationId: randomUUID() },
     );
-  const connect = vi.fn();
   // Statements scripted for the next save-and-connect; undefined: none came.
   const statements: (CredentialStatement | undefined)[] = [];
   const commands = createConnectorCommands({
-    connection: () => {
-      const bridge = connection();
-      return (
-        bridge && {
-          start: bridge.start.bind(bridge),
-          stop: bridge.stop.bind(bridge),
-          connect: (input) => {
-            connect(input);
-            return bridge.connect(input);
-          },
-        }
-      );
-    },
+    connection,
     desktopAdmission: admission,
     setStartInFlight: () => {},
     operationsStore: () => ({ record() {} }) as never,
@@ -335,6 +333,7 @@ async function harness({ recovered = false } = {}) {
     configurationFailure: failure,
     desktopAdmission: admission,
     buildIdentity: () => ({ buildId }),
+    e2eTunnelClientExecutable: () => undefined,
     connectorCommands: () => ({
       ...commands,
       saveAndConnect: (...args: Parameters<typeof commands.saveAndConnect>) => {
@@ -386,16 +385,21 @@ async function harness({ recovered = false } = {}) {
         tunnelId: string | null;
       } | null,
     ) =>
-      link().then(() =>
-        handler.configureSaveAndConnect({
+      link().then(() => {
+        const snapshot = service.snapshot();
+        if (snapshot.status !== "ready") throw new Error("settings missing");
+        const { revision, computer } = snapshot.settings;
+        return handler.configureSaveAndConnect({
+          revision,
+          computerId: computer.computerId,
           kind: "connector.save-and-connect",
           operationId: "11111111-1111-4111-8111-111111111111",
           buildId,
           tunnelId: "replacement",
           runtimeKey,
           ...(recovery ? { recovery } : {}),
-        }),
-      ),
+        });
+      }),
   };
 }
 
@@ -462,6 +466,11 @@ describe("a connector key change over the real core", () => {
   it("saves through the Setup form and asks Go to start over the saved key", async () => {
     const h = await harness();
 
+    expect(
+      await h.service.recordSecureMcpTunnelClient(
+        await standInTunnelClient(h.base),
+      ),
+    ).toMatchObject({ ok: true });
     const reply = await h.saveAndConnect(NEW_KEY);
 
     expect(await fs.readFile(h.keyFile, "utf8")).toBe(NEW_KEY);
@@ -708,9 +717,13 @@ describe("credential recovery publication", () => {
       );
       expect(commandAllowed(window(null), "connector.start")).toBe(false);
 
+      const current = h.service.snapshot();
+      if (current.status !== "ready") throw new Error("settings missing");
       await h.saveAndConnect(NEW_KEY, shown);
 
       expect(h.connect).toHaveBeenCalledExactlyOnceWith({
+        revision: String(recovery.revision),
+        computerId: current.settings.computer.computerId,
         tunnelId: "replacement",
         key: NEW_KEY,
         recovery: {
