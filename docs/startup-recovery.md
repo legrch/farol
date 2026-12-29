@@ -48,7 +48,7 @@ list/search/snapshot and two recovery-only archive reads, which have left the
 wire. The existing-only archive adapter remains composed by the normal runtime
 for retired replies.
 
-`ProductSettingsStore.loadExisting()` reads an existing stable private `config.json` with bounded descriptor/name checks, without creating defaults, directories, permission repairs, renames or migration. Unsafe, missing, corrupt or changed inputs cannot become a usable saved Settings snapshot. Existing-only Go storage selection never provisions a profile and does not require or repair old mutation journals; base profile roots still require their original physical qualification.
+With a compiled core and a run marker, the desktop calls Go’s `serve --check-settings` before archiving the marker. The probe checks the profile version, reads a stable private `config.json` if present and compares its Computer with the profile marker. It creates nothing. A refusal leaves the marker and run history in place. The native launch repeats the check and selects the Computer. Its handshake reports `savedSettings` when a document was present before launch. Without a compiled core the desktop skips the probe and shows `SETTINGS_NOT_FOUND`. The store in `tests/support/settings.ts` is for fixtures only.
 
 The saved-Settings runner also accepts `--run-native --saved-settings --force-quit`. It sends one SIGKILL through the first fresh test-owned Electron handle, waits for its exact observed direct children to disappear without child signals, then checks a second same-profile fresh Home and ordinary clean Quit. Original journal/UNKNOWN custody and failed-run copies are checked independently; any timeout retains the failure/profile without replay.
 

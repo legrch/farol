@@ -307,6 +307,51 @@ func TestServeTakesTheSavedComputer(t *testing.T) {
 	}
 }
 
+func TestFlagErrorsDoNotWaitForAHandshake(t *testing.T) {
+	for _, arg := range []string{"-h", "--help", "--unknown", "--shell-support-fd=bad"} {
+		t.Run(arg, func(t *testing.T) {
+			input, writer := io.Pipe()
+			defer input.Close()
+			defer writer.Close()
+			deps := (&spy{}).dependencies()
+			deps.Refuse = func(in io.Reader, _ io.Writer, _ string) error {
+				_, err := in.Read(make([]byte, 1))
+				return err
+			}
+			done := make(chan int, 1)
+			go func() { done <- New(deps).Run([]string{arg}, input, &stream{"out"}, io.Discard) }()
+			select {
+			case status := <-done:
+				if status != 2 {
+					t.Fatal(status)
+				}
+			case <-time.After(time.Second):
+				t.Fatal("waiting for input after a flag error")
+			}
+		})
+	}
+}
+
+func TestCheckSettingsRefusesBeforeOpening(t *testing.T) {
+	for schema, want := range map[string]string{"2": "SETTINGS_COMPUTER_MISMATCH", "3": string(profile.Newer)} {
+		state := private(t)
+		root := filepath.Join(state, "go-core")
+		if err := os.Mkdir(root, 0700); err != nil {
+			t.Fatal(err)
+		}
+		marker := `{"schema":"farol-native-profile/` + schema + `","profileId":"p","computerId":"0b0f8d5e-6c1a-4f0e-9d3b-1a2b3c4d5e6f"}`
+		if err := os.WriteFile(filepath.Join(root, "profile.json"), []byte(marker), 0600); err != nil {
+			t.Fatal(err)
+		}
+		before := tree(t, state)
+		s := &spy{saved: "1c1f9e6f-7d2b-4a1f-8e4c-2b3c4d5e6f70"}
+		status, _ := run(s, -1, "--profile=settings-check", "--check-settings="+state)
+		if status != 1 || s.serves != 0 || !slices.Equal(s.refused, []string{want}) || !slices.Equal(before, tree(t, state)) {
+			t.Error(schema, status, s.refused)
+		}
+	}
+}
+
 // Every refusal ends before the server, before the profile is opened and before
 // the descriptor is touched, with the descriptor asked for.
 func TestServeRefusesBeforeTheDescriptorAndTheServer(t *testing.T) {
@@ -317,13 +362,14 @@ func TestServeRefusesBeforeTheDescriptorAndTheServer(t *testing.T) {
 	}
 	for name, c := range map[string]struct {
 		args        []string
+		parseError  bool
 		readRefused bool
 		diagnostics string
 	}{
-		"parse":                   {args: asked("--unknown"), diagnostics: "flag provided but not defined: -unknown\n"},
-		"removed root":            {args: asked("--profile-root=/root"), diagnostics: "flag provided but not defined: -profile-root\n"},
-		"removed store mode":      {args: asked("--store-mode=open"), diagnostics: "flag provided but not defined: -store-mode\n"},
-		"removed mutations":       {args: asked("--settings-mutations"), diagnostics: "flag provided but not defined: -settings-mutations\n"},
+		"parse":                   {args: asked("--unknown"), parseError: true, diagnostics: "flag provided but not defined: -unknown\n"},
+		"removed root":            {args: asked("--profile-root=/root"), parseError: true, diagnostics: "flag provided but not defined: -profile-root\n"},
+		"removed store mode":      {args: asked("--store-mode=open"), parseError: true, diagnostics: "flag provided but not defined: -store-mode\n"},
+		"removed mutations":       {args: asked("--settings-mutations"), parseError: true, diagnostics: "flag provided but not defined: -settings-mutations\n"},
 		"positional":              {args: asked("extra"), readRefused: true},
 		"nothing":                 {args: []string{"--shell-support-fd=3"}, readRefused: true},
 		"profile with a state":    {args: asked("--profile=p"), readRefused: true},
@@ -357,7 +403,11 @@ func TestServeRefusesBeforeTheDescriptorAndTheServer(t *testing.T) {
 		descriptor := filled(t, "payload")
 		code, diagnostics := run(s, descriptor, c.args...)
 		// The flag package appends its usage to a parse refusal.
-		if code != 2 || !slices.Equal(s.refused, []string{string(profile.Invalid)}) || s.serves != 0 || s.decoded != nil || !strings.HasPrefix(diagnostics, c.diagnostics) || c.diagnostics == "" && diagnostics != "" {
+		want := []string{string(profile.Invalid)}
+		if c.parseError {
+			want = nil
+		}
+		if code != 2 || !slices.Equal(s.refused, want) || s.serves != 0 || s.decoded != nil || !strings.HasPrefix(diagnostics, c.diagnostics) || c.diagnostics == "" && diagnostics != "" {
 			t.Error(name, code, diagnostics)
 		}
 		left := make([]byte, 16)

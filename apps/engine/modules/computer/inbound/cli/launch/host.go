@@ -3,7 +3,6 @@ package launch
 import (
 	"context"
 	"errors"
-	"syscall"
 )
 
 var errRuntimeUnavailable = errors.New("native_runtime_unavailable")
@@ -27,11 +26,8 @@ func Host[R Read, S, M any, A Application[M]](ctx context.Context, launch *Launc
 	application, err := open(ctx, *launch, generation)
 	if err != nil {
 		code := refusalCode(err)
-		if errors.Is(err, syscall.EWOULDBLOCK) {
-			code = "PROFILE_IN_USE"
-			if launch.StartupMode == "fresh" {
-				code = "FRESH_SESSION_CLAIM_BUSY"
-			}
+		if code == "PROFILE_IN_USE" && launch.StartupMode == "fresh" {
+			code = "FRESH_SESSION_CLAIM_BUSY"
 		}
 		return &openingFailure{cause: err, code: code}
 	}

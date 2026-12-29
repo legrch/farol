@@ -17,6 +17,14 @@ func TestRefusalCodes(t *testing.T) {
 			t.Fatal(got)
 		}
 	}
+	for _, settled := range []error{profile.Fail(profile.Storage), settings.Unsafe, errComputerMismatch} {
+		if code := refusalCode(errors.Join(settled, profile.Fail(profile.CleanupUnknown))); code != "PROFILE_CLEANUP_UNKNOWN" {
+			t.Error(code)
+		}
+		if code := refusalCode(errors.Join(settled, Unconfirmed(errors.New("opening")))); code != "STARTUP_UNCONFIRMED" {
+			t.Error(code)
+		}
+	}
 	for _, reason := range []error{errors.New("private text"), profile.Fail("not_a_code")} {
 		if refusalCode(reason) != "STARTUP_UNCONFIRMED" {
 			t.Fatal("unclassified text crossed the pipe")

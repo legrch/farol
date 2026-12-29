@@ -99,8 +99,8 @@ func play(part string) int {
 		if part == "deafened" && request.Method != "core.handshake" {
 			time.Sleep(time.Minute)
 		}
-		if part == "refusing" {
-			response.Error = &wire.Fault{Code: -32001, Message: "PROFILE_BINDING_INVALID"}
+		if strings.HasPrefix(part, "refusing ") {
+			response.Error = &wire.Fault{Code: -32001, Message: strings.TrimPrefix(part, "refusing ")}
 		} else {
 			response.Result = outcome
 		}
@@ -111,7 +111,7 @@ func play(part string) int {
 		if ipc.WriteFrame(os.Stdout, encoded) != nil {
 			return 4
 		}
-		if part == "refusing" {
+		if strings.HasPrefix(part, "refusing ") {
 			return 1
 		}
 	}
@@ -374,13 +374,20 @@ func TestAnUndrainedCloseFails(t *testing.T) {
 }
 
 func TestARefusedHandshakeGivesTheCode(t *testing.T) {
-	engine, _ := start(t, "refusing")
-	_, err := engine.Greet(within(t))
-	if said, ok := err.(*failure.Error); !ok || said.Code() != "PROFILE_BINDING_INVALID" {
-		t.Fatal(err)
-	}
-	if left := exit(t, engine); left.Code != 1 || left.Signalled {
-		t.Fatal(left)
+	for code, kind := range map[string]failure.Kind{
+		"PROFILE_BINDING_INVALID":  failure.Refused,
+		"FRESH_SESSION_CLAIM_BUSY": failure.Refused,
+		"STARTUP_UNCONFIRMED":      failure.Unknown,
+		"PROFILE_CLEANUP_UNKNOWN":  failure.Unknown,
+	} {
+		engine, _ := start(t, "refusing "+code)
+		_, err := engine.Greet(within(t))
+		if said, ok := err.(*failure.Error); !ok || said.Code() != code || failure.Of(err) != kind {
+			t.Fatal(code, err, failure.Of(err))
+		}
+		if left := exit(t, engine); left.Code != 1 || left.Signalled {
+			t.Fatal(left)
+		}
 	}
 }
 

@@ -51,7 +51,7 @@ func (h Host) Start(ctx context.Context, command StartCommand) (*StartResult, er
 	session := &Session{engine: engine, timers: s.deps.Timers, now: s.deps.Now}
 	identity, err := engine.Greet(ctx)
 	if err != nil {
-		return nil, session.unserved(ctx, failure.Refused, err)
+		return nil, session.unserved(ctx, failure.Of(err), err)
 	}
 	if command.Connect {
 		if err := session.connect(ctx, facts); err != nil {

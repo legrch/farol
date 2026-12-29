@@ -94,8 +94,7 @@ func Acquire(ctx context.Context, original profile.Root, generation string) (*Se
 		}
 		if !directory {
 			if err := descriptor.Flock(ctx, fd, unix.LOCK_EX); err != nil {
-				_ = f.Close()
-				return nil, st, err
+				return nil, st, releaseClaim(f, err)
 			}
 		}
 		return f, st, nil
@@ -170,7 +169,7 @@ func Acquire(ctx context.Context, original profile.Root, generation string) (*Se
 		return fail()
 	}
 	if err := hold(locked, "fresh-session.claim", filepath.Join(original.Path, "fresh-session.claim"), true, false); err != nil {
-		if descriptor.Held(err) {
+		if descriptor.Held(err) || errors.Is(err, profile.CleanupUnknown) {
 			if cleanup := s.Close(); cleanup != nil {
 				return nil, errors.Join(errClaimUnconfirmed, profile.Fail(profile.CleanupUnknown), cleanup)
 			}
@@ -250,4 +249,13 @@ func Acquire(ctx context.Context, original profile.Root, generation string) (*Se
 		return fail()
 	}
 	return s, nil
+}
+
+// A contested file is not in the session yet. Keep both the lock error
+// and any uncertainty about releasing its descriptor.
+func releaseClaim(file *os.File, cause error) error {
+	if err := file.Close(); err != nil {
+		return errors.Join(cause, profile.Fail(profile.CleanupUnknown), err)
+	}
+	return cause
 }

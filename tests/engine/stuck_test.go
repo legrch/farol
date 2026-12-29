@@ -45,16 +45,43 @@ func (fx *fixture) refusedBeside(t *testing.T) string {
 	if reply.Error == nil || reply.Error.Message != "FRESH_SESSION_CLAIM_BUSY" {
 		t.Fatal("the second start was not refused", reply)
 	}
-	second.ended = true
-	select {
-	case <-second.exited:
-	case <-time.After(answerBound):
+	if !second.waitForRefusal(answerBound) {
 		t.Fatal("the second engine stayed")
 	}
 	if second.exit == nil {
 		t.Fatal("second core served the profile")
 	}
 	return second.stderr.String()
+}
+
+// A timeout leaves the harness responsible for ending and reaping the child.
+func (e *engine) waitForRefusal(limit time.Duration) bool {
+	select {
+	case <-e.exited:
+		e.ended = true
+		_ = e.input.Close() // Wait also closes the input pipe.
+		return true
+	case <-time.After(limit):
+		return false
+	}
+}
+
+func TestContestedEngineTimeoutLeavesCleanupArmed(t *testing.T) {
+	input, writer, err := os.Pipe()
+	must(t, err)
+	defer input.Close()
+	defer writer.Close()
+	second := &engine{input: writer, exited: make(chan struct{})}
+	if second.waitForRefusal(0) || second.ended {
+		t.Fatal("gave up ownership before exit")
+	}
+	close(second.exited)
+	if !second.waitForRefusal(answerBound) || !second.ended {
+		t.Fatal("missed the exit")
+	}
+	if _, err := writer.Stat(); !errors.Is(err, os.ErrClosed) {
+		t.Fatal(err)
+	}
 }
 
 // A core started beside one that lives owns nothing of the profile and writes

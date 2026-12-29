@@ -464,3 +464,17 @@ func TestAcquireWritesNothingIntoAReplacedRoot(t *testing.T) {
 		t.Fatal("replacement was written to", entries, err)
 	}
 }
+
+func TestReleaseClaimPreservesAnUncertainClose(t *testing.T) {
+	file, err := os.CreateTemp(t.TempDir(), "claim")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := releaseClaim(file, unix.EWOULDBLOCK); err != unix.EWOULDBLOCK {
+		t.Fatal(err)
+	}
+	err = releaseClaim(file, unix.EWOULDBLOCK)
+	if !errors.Is(err, unix.EWOULDBLOCK) || !errors.Is(err, profile.CleanupUnknown) || !errors.Is(err, os.ErrClosed) {
+		t.Fatal(err)
+	}
+}

@@ -117,6 +117,7 @@ describe("the handshake", () => {
     [-32600, "private diagnostic", "refused", "handshake_refused"],
     [-32600, "SETTINGS_CORRUPT", "refused", "handshake_refused"],
     [-32001, "SETTINGS_CORRUPT", "refused", "SETTINGS_CORRUPT"],
+    [-32001, "FRESH_SESSION_CLAIM_BUSY", "refused", "FRESH_SESSION_CLAIM_BUSY"],
     [-32001, "STARTUP_UNCONFIRMED", "unknown", "STARTUP_UNCONFIRMED"],
     [-32001, "PROFILE_CLEANUP_UNKNOWN", "unknown", "PROFILE_CLEANUP_UNKNOWN"],
   ] as const)(

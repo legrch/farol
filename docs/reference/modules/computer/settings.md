@@ -107,15 +107,16 @@ waits for the configuration's turn, so that a change under way ends, unknown, on
 the link it was asked of; from then the old link shows nothing. Nothing composed
 starts a second core yet.
 
-Before the core runs the desktop reads the file for the computer's identity,
-whether Setup can be offered and the fresh-start integrity check
-(`configuration/settings/store.ts`): it creates, repairs and migrates nothing. A first run
-has no settings to show, and names no computer to the core: the core takes the one
-its profile recorded, or makes one, writes the first document and shows it. Only
-the core makes that document. The start of a compiled core is held back by a file
-that cannot be read, or that vanishes while it is read, and not by an absent one.
-A build without a core shows `SETTINGS_NOT_FOUND` where there is no file and offers
-no edits: whether the settings were lost, only a core can tell.
+When a run marker remains, the desktop asks Go to check the profile and
+`config.json` before it archives the marker. The probe (`serve --check-settings`)
+reads only. It refuses a newer profile, an unsafe or unreadable document and a
+document that names a different Computer from the profile.
+
+The native launch checks again. Go takes the Computer from the profile or the
+saved document. If neither names one, Go makes an identity. The handshake's
+`savedSettings` says whether the document existed before launch. A build without
+a core skips the probe, shows `SETTINGS_NOT_FOUND` and offers no edits.
+`ProductSettingsStore` in `tests/support/settings.ts` serves test fixtures only.
 
 Go saves a first document only where the access store never held an approval.
 Where one was held, or the store cannot be asked, a missing file is a lost one:

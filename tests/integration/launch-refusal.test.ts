@@ -4,6 +4,8 @@ import { randomUUID } from "node:crypto";
 import { afterEach, expect, it } from "vitest";
 import { spawnCore } from "../../apps/desktop/bridge/spawn";
 import { unstatedProfile } from "../../apps/desktop/bridge/handshake";
+import { createStartup } from "../../apps/desktop/host/startup/startup";
+import { writeRunMarker } from "../../apps/desktop/recovery/marker";
 import { createRestartPolicy } from "../../apps/desktop/core/restart";
 import { goCoreExecutable } from "../support/rules";
 import { profileParent, writeSettings } from "../support/settings";
@@ -38,7 +40,16 @@ function fixture() {
       ...launch,
       ...overrides,
     });
-  return { state, home, start };
+  const check = () =>
+    spawnCore(
+      goCoreExecutable(),
+      "settings-check",
+      "development",
+      15000,
+      undefined,
+      state,
+    );
+  return { state, home, start, check };
 }
 
 async function refused(
@@ -125,29 +136,67 @@ it("checks the saved Computer and the fresh claim before serving a second host",
   }
 }, 30000);
 
-it("refuses a saved document from another Computer without a desktop hint", async () => {
-  const { state, start } = fixture();
-  const first = await start();
-  await first.close();
-  const other = firstSettings(randomUUID());
-  writeSettings(state, other);
-  const file = path.join(state, "config.json");
-  const before = fs.readFileSync(file);
-  await refused(start, "SETTINGS_COMPUTER_MISMATCH");
-  expect(fs.readFileSync(file)).toEqual(before);
-});
+it.each([
+  ["another Computer", "SETTINGS_COMPUTER_MISMATCH"],
+  ["a newer profile", "FAROL_PROFILE_NEWER_THAN_BUILD"],
+] as const)(
+  "preserves crash evidence when admission refuses %s",
+  async (_kind, code) => {
+    const { state, start, check } = fixture();
+    const first = await start();
+    await first.close();
+    if (code === "SETTINGS_COMPUTER_MISMATCH") {
+      writeSettings(state, firstSettings(randomUUID()));
+    } else {
+      fs.writeFileSync(
+        path.join(state, "go-core", "profile.json"),
+        JSON.stringify({ schema: "farol-native-profile/3" }),
+      );
+    }
+    await writeRunMarker(state, {
+      pid: 2 ** 31 - 1, // No process can hold this PID on macOS or Linux.
+      now: Date.now(),
+      bootTime: null,
+      processStart: null,
+    });
+    const marker = path.join(state, "running.json");
+    const history = path.join(state, "run-history");
+    const prior = path.join(history, randomUUID());
+    fs.mkdirSync(history, { mode: 0o700 });
+    fs.mkdirSync(prior, { mode: 0o700 });
+    fs.copyFileSync(marker, path.join(prior, "running.json"));
+    const evidence = () => ({
+      marker: fs.readFileSync(marker),
+      history: fs.readdirSync(history, { recursive: true }),
+      archived: fs.readFileSync(path.join(prior, "running.json")),
+      settings: fs.readFileSync(path.join(state, "config.json")),
+    });
+    const before = evidence();
+    const startup = createStartup({
+      app: { whenReady: async () => {}, hasSingleInstanceLock: () => true },
+      stateRoot: state,
+      compiledGoCore: {},
+      checkSettings: async () => {
+        const probe = await check();
+        await probe.close();
+      },
+      desktopAdmission: { quitInProgress: false },
+      primaryInstanceLock: () => true,
+      runtimeStopping: () => false,
+      startupStage: () => {},
+    });
+    await expect(startup.admit(async () => true)).rejects.toMatchObject({
+      state: "refused",
+      code,
+    });
+    expect(evidence()).toEqual(before);
+    await refused(start, code);
+    expect(evidence()).toEqual(before);
+  },
+);
 
 it("checks recovery without provisioning, and never substitutes defaults for corruption", async () => {
-  const { state, start } = fixture();
-  const check = () =>
-    spawnCore(
-      goCoreExecutable(),
-      "settings-check",
-      "development",
-      15000,
-      undefined,
-      state,
-    );
+  const { state, start, check } = fixture();
   const empty = await check();
   await empty.close();
   expect(fs.readdirSync(state)).toEqual(["home"]);
