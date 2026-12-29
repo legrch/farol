@@ -123,6 +123,8 @@ func Folders(folders *foldersvc.Service, state func(context.Context) (*computerv
 			computerv1connect.FolderServiceDiscardProcedure,
 			computerv1connect.FolderServicePickProcedure,
 			computerv1connect.FolderServiceCheckProcedure,
+			computerv1connect.FolderServiceGuideProcedure,
+			computerv1connect.FolderServiceObserveGuideProcedure,
 			computerv1connect.FolderServiceListProcedure,
 			computerv1connect.FolderServiceSearchProcedure,
 			computerv1connect.FolderServicePrepareProcedure,
@@ -133,7 +135,10 @@ func Folders(folders *foldersvc.Service, state func(context.Context) (*computerv
 			computerv1connect.FolderServiceAcknowledgeProcedure,
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
-			return []map[string]envelope.Method{envelope.When(folders != nil, func() map[string]envelope.Method { return folderrpc.Methods(opened, claim) })}
+			return []map[string]envelope.Method{
+				envelope.When(folders != nil, func() map[string]envelope.Method { return folderrpc.Methods(opened, claim) }),
+				envelope.When(admitted.Guide != nil, func() map[string]envelope.Method { return folderrpc.GuideMethods(opened, claim) }),
+			}
 		},
 	}
 }

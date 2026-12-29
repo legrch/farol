@@ -46,6 +46,10 @@ const (
 	FolderServiceObserveProcedure = "/farol.computer.v1.FolderService/Observe"
 	// FolderServiceAcknowledgeProcedure is the procedure name of the FolderService's Acknowledge RPC.
 	FolderServiceAcknowledgeProcedure = "/farol.computer.v1.FolderService/Acknowledge"
+	// FolderServiceGuideProcedure is the procedure name of the FolderService's Guide RPC.
+	FolderServiceGuideProcedure = "/farol.computer.v1.FolderService/Guide"
+	// FolderServiceObserveGuideProcedure is the procedure name of the FolderService's ObserveGuide RPC.
+	FolderServiceObserveGuideProcedure = "/farol.computer.v1.FolderService/ObserveGuide"
 )
 
 var (
@@ -126,6 +130,20 @@ var (
 			Procedure:  FolderServiceAcknowledgeProcedure,
 		}
 	})
+	folderServiceGuideSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_computer_v1_folder_proto.Services().ByName("FolderService").Methods().ByName("Guide"),
+			Procedure:  FolderServiceGuideProcedure,
+		}
+	})
+	folderServiceObserveGuideSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_computer_v1_folder_proto.Services().ByName("FolderService").Methods().ByName("ObserveGuide"),
+			Procedure:  FolderServiceObserveGuideProcedure,
+		}
+	})
 )
 
 // FolderServiceClient is a client for the farol.computer.v1.FolderService service.
@@ -152,6 +170,10 @@ type FolderServiceClient interface {
 	Observe(context.Context, *v1.FolderResultRequest) (*v1.FolderMutationAnswer, error)
 	// Says the owner saw the outcome of an edit, which clears it.
 	Acknowledge(context.Context, *v1.FolderResultRequest) (*v1.FolderAnswer, error)
+	// Applies the owner's access choices once for this operation.
+	Guide(context.Context, *v1.FolderGuideRequest) (*v1.FolderGuideAnswer, error)
+	// Reads progress without starting or repeating a change.
+	ObserveGuide(context.Context, *v1.FolderObserveGuideRequest) (*v1.FolderGuideAnswer, error)
 }
 
 // NewFolderServiceClient constructs a client for the farol.computer.v1.FolderService service.
@@ -184,6 +206,10 @@ type FolderServiceHandler interface {
 	Observe(context.Context, *v1.FolderResultRequest) (*v1.FolderMutationAnswer, error)
 	// Says the owner saw the outcome of an edit, which clears it.
 	Acknowledge(context.Context, *v1.FolderResultRequest) (*v1.FolderAnswer, error)
+	// Applies the owner's access choices once for this operation.
+	Guide(context.Context, *v1.FolderGuideRequest) (*v1.FolderGuideAnswer, error)
+	// Reads progress without starting or repeating a change.
+	ObserveGuide(context.Context, *v1.FolderObserveGuideRequest) (*v1.FolderGuideAnswer, error)
 }
 
 // RegisterFolderServiceHandler registers svc as the farol.computer.v1.FolderService implementation
@@ -202,6 +228,8 @@ func RegisterFolderServiceHandler(server *connect.Server, svc FolderServiceHandl
 		connect.Method{Spec: folderServiceApplySpec(), Handler: adapter.apply},
 		connect.Method{Spec: folderServiceObserveSpec(), Handler: adapter.observe},
 		connect.Method{Spec: folderServiceAcknowledgeSpec(), Handler: adapter.acknowledge},
+		connect.Method{Spec: folderServiceGuideSpec(), Handler: adapter.guide},
+		connect.Method{Spec: folderServiceObserveGuideSpec(), Handler: adapter.observeGuide},
 	)
 }
 
@@ -250,6 +278,14 @@ func (UnimplementedFolderServiceHandler) Observe(context.Context, *v1.FolderResu
 
 func (UnimplementedFolderServiceHandler) Acknowledge(context.Context, *v1.FolderResultRequest) (*v1.FolderAnswer, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "farol.computer.v1.FolderService.Acknowledge is not implemented")
+}
+
+func (UnimplementedFolderServiceHandler) Guide(context.Context, *v1.FolderGuideRequest) (*v1.FolderGuideAnswer, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "farol.computer.v1.FolderService.Guide is not implemented")
+}
+
+func (UnimplementedFolderServiceHandler) ObserveGuide(context.Context, *v1.FolderObserveGuideRequest) (*v1.FolderGuideAnswer, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "farol.computer.v1.FolderService.ObserveGuide is not implemented")
 }
 
 type folderServiceClient struct {
@@ -339,6 +375,22 @@ func (c *folderServiceClient) Observe(ctx context.Context, req *v1.FolderResultR
 func (c *folderServiceClient) Acknowledge(ctx context.Context, req *v1.FolderResultRequest) (*v1.FolderAnswer, error) {
 	var res v1.FolderAnswer
 	if err := c.client.CallUnary(ctx, folderServiceAcknowledgeSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *folderServiceClient) Guide(ctx context.Context, req *v1.FolderGuideRequest) (*v1.FolderGuideAnswer, error) {
+	var res v1.FolderGuideAnswer
+	if err := c.client.CallUnary(ctx, folderServiceGuideSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *folderServiceClient) ObserveGuide(ctx context.Context, req *v1.FolderObserveGuideRequest) (*v1.FolderGuideAnswer, error) {
+	var res v1.FolderGuideAnswer
+	if err := c.client.CallUnary(ctx, folderServiceObserveGuideSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -472,6 +524,30 @@ func (h folderServiceHandler) acknowledge(ctx context.Context, _ connect.Spec, s
 		return err
 	}
 	res, err := h.svc.Acknowledge(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h folderServiceHandler) guide(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.FolderGuideRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.Guide(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h folderServiceHandler) observeGuide(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.FolderObserveGuideRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ObserveGuide(ctx, &req)
 	if err != nil {
 		return err
 	}

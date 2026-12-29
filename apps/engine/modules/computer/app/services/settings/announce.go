@@ -7,7 +7,10 @@ import (
 )
 
 // AnnounceCommand is a change of the owner that is about to be made.
-type AnnounceCommand struct{ Change settings.Change }
+type AnnounceCommand struct {
+	Change     settings.Change
+	Generation *uint64
+}
 
 // AnnounceResult is its answer.
 type AnnounceResult struct{}
@@ -20,6 +23,8 @@ func (s *Service) Announce(ctx context.Context, command AnnounceCommand) (*Annou
 	defer s.turn.unlock()
 	switch {
 	case !byOwner(ctx) || command.Change == nil:
+	case command.Generation != nil && (!s.readable() || !matchesGeneration(s.current(), command.Generation)):
+		// A stale guide step has no reduction to mark.
 	case s.lost():
 		s.miss(ctx, command.Change)
 		s.record()

@@ -18,7 +18,8 @@ type StopCommand struct{ By Stopper }
 // asks to be saved is saved. Drain names an update's drain to CalledOff.
 type StopResult struct {
 	Outcome
-	Drain string
+	Drain      string
+	StopNumber uint64
 }
 
 // Stop takes a Stop at once: nothing is started after it began, by the owner or
@@ -37,6 +38,10 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 	// This Stop speaks for itself, whatever an earlier answer still owed; only
 	// what the owner's Stop is owed stays his under an update's and Quit's.
 	owners := command.By == Owner || command.By == renewed || s.owed != nil && s.owed.owner
+	if owners {
+		s.ownerStops++
+	}
+	stopNumber := s.ownerStops
 	s.owed = nil
 	s.withdraw(owners)
 	s.mu.unlock()
@@ -65,7 +70,7 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 	taken := capability.ConnectionDrain{WasRunning: s.deps.Starts.State().Running, Before: s.deps.Records.Current(kept)}
 	halted := s.deps.Starts.Stop(ctx, capability.ConnectionStop{Owner: command.By == Owner || command.By == renewed || command.By == Change,
 		Update: command.By == Update, Renewed: command.By == renewed, Change: command.By == Change})
-	result := &StopResult{Outcome: answered(halted.ConnectionAnswer)}
+	result := &StopResult{Outcome: answered(halted.ConnectionAnswer), StopNumber: stopNumber}
 	if owners && halted.Status != Refused {
 		saved = connector.StopUnsaved
 	}
@@ -134,6 +139,11 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 	}
 	if (owners || command.By == Change) && s.deps.Receipts.Clear(kept) != nil {
 		result.Outcome = Outcome{Status: Unknown, Code: codeReceipt}
+	}
+	if owners && result.Status == Done && result.Code == "" {
+		s.mu.lock()
+		s.confirmedStops = max(s.confirmedStops, stopNumber)
+		s.mu.unlock()
 	}
 	return result, nil
 }

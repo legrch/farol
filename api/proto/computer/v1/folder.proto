@@ -60,6 +60,50 @@ service FolderService {
   rpc Acknowledge(FolderResultRequest) returns (FolderAnswer) {
     option (farol.method.v1.outer_name) = "computer.folder.acknowledge";
   }
+  // Applies the owner's access choices once for this operation.
+  rpc Guide(FolderGuideRequest) returns (FolderGuideAnswer) {
+    option (farol.method.v1.outer_name) = "computer.folder.guide";
+  }
+  // Reads progress without starting or repeating a change.
+  rpc ObserveGuide(FolderObserveGuideRequest) returns (FolderGuideAnswer) {
+    option (farol.method.v1.outer_name) = "computer.folder.guide.observe";
+  }
+}
+
+message FolderGuideRequest {
+  string operation_id = 1;
+  string workspace_id = 2;
+  optional string access = 3;
+  optional string commands = 4;
+  optional string file_policy = 5;
+  optional bool git_history_approved = 6;
+  uint64 generation = 7;
+  uint64 connector_generation = 8;
+  repeated string folder_ids = 9;
+  string build_id = 10;
+  optional string tunnel_id = 11;
+  string credential = 12;
+  optional string executable_sha256 = 13;
+  optional string selected_app = 14;
+  // Only for the guide immediately following an acknowledged addition or removal.
+  optional string continues = 15;
+  // Runtime generation observed before that change, if connected.
+  optional string previous_runtime = 16;
+}
+
+message FolderObserveGuideRequest {
+  string operation_id = 1;
+}
+
+message FolderGuideAnswer {
+  string status = 1;
+  string operation_id = 2;
+  string state = 3;
+  optional string step = 4;
+  optional string code = 5;
+  optional string workspace_id = 6;
+  bool reconnected = 7;
+  bool left_stopped = 8;
 }
 
 message FolderDiscardRequest {}

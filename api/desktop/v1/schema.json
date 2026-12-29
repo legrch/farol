@@ -64,6 +64,8 @@
     "computer.folder.apply": "effect",
     "computer.folder.observe": "effect",
     "computer.folder.acknowledge": "effect",
+    "computer.folder.guide": "effect",
+    "computer.folder.guide.observe": "read",
     "computer.settings.list": "read",
     "chat.conversation.state": "read",
     "chat.history.list": "read",
@@ -4136,6 +4138,64 @@
       "fields": {
         "operationId": { "type": "id" },
         "deadlineMillis": { "type": "decimal" }
+      }
+    },
+    "FolderGuideRequest": {
+      "type": "object",
+      "fields": {
+        "operationId": { "type": "id" },
+        "workspaceId": { "type": "id" },
+        "access": { "type": "text", "optional": true },
+        "commands": { "type": "text", "optional": true },
+        "filePolicy": { "type": "text", "optional": true },
+        "gitHistoryApproved": { "type": "boolean", "optional": true },
+        "generation": { "type": "decimal" },
+        "connectorGeneration": { "type": "decimal" },
+        "folderIds": { "type": "text[]" },
+        "buildId": { "type": "text" },
+        "tunnelId": { "type": "string", "maxBytes": 1024, "optional": true },
+        "credential": {
+          "type": "text",
+          "values": ["missing", "stored"]
+        },
+        "executableSha256": { "type": "text", "optional": true },
+        "selectedApp": { "type": "text", "optional": true },
+        "continues": {
+          "type": "text",
+          "values": ["addition", "removal"],
+          "optional": true
+        },
+        "previousRuntime": { "type": "text", "optional": true }
+      }
+    },
+    "FolderObserveGuideRequest": {
+      "type": "object",
+      "fields": {
+        "operationId": { "type": "id" }
+      }
+    },
+    "FolderGuideAnswer": {
+      "type": "object",
+      "fields": {
+        "status": { "type": "text", "values": ["done", "refused", "unknown"] },
+        "operationId": { "type": "id" },
+        "state": {
+          "type": "text",
+          "values": [
+            "running",
+            "done",
+            "busy",
+            "changed",
+            "unknown",
+            "failed",
+            "refused"
+          ]
+        },
+        "step": { "type": "text", "optional": true },
+        "code": { "type": "text", "optional": true },
+        "workspaceId": { "type": "id", "optional": true },
+        "reconnected": { "type": "boolean" },
+        "leftStopped": { "type": "boolean" }
       }
     },
     "FolderAnswer": {

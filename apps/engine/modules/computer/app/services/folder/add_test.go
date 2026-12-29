@@ -16,6 +16,11 @@ func TestAPickIsUsedOnceAndMeasuredAgain(t *testing.T) {
 	expect(t, picked.Outcome, Done, "")
 	first := must[*AddResult](t)(s.Add(ctx, AddCommand{SelectionID: picked.SelectionID}))
 	expect(t, first.Outcome, Done, "")
+	g := NewGuide(s)
+	if g.NewlyAdded(folderA, s.addedGeneration) || g.NewlyAdded(first.WorkspaceID, s.addedGeneration+1) ||
+		!g.NewlyAdded(first.WorkspaceID, s.addedGeneration) || g.NewlyAdded(first.WorkspaceID, s.addedGeneration) {
+		t.Fatal("addition did not bind one guide")
+	}
 	if first.WorkspaceID == "" {
 		t.Fatal("the folder is not named")
 	}
@@ -25,6 +30,12 @@ func TestAPickIsUsedOnceAndMeasuredAgain(t *testing.T) {
 	second := must[*AddResult](t)(s.Add(ctx, AddCommand{Picked: &again}))
 	if second.WorkspaceID != first.WorkspaceID {
 		t.Fatal(second.WorkspaceID, first.WorkspaceID)
+	}
+	// A second pick of an abandoned addition does not take that one up.
+	s.addedID = first.WorkspaceID
+	must[*AddResult](t)(s.Add(ctx, AddCommand{Picked: &again}))
+	if g.NewlyAdded(first.WorkspaceID, s.addedGeneration) {
+		t.Fatal("the second pick inherits the first addition")
 	}
 	w.disk[added] = authority.RootIdentity{Device: "1", Inode: "41"}
 	writes := w.called("add")

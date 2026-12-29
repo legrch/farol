@@ -12,7 +12,11 @@ import (
 // that are gone precedes. Resume is the folder flow's of the window, which no
 // owner pressed: it gives back what a change ended, once, and ends no Stop of
 // his.
-type StartCommand struct{ Repair, Launch, Resume bool }
+type StartCommand struct {
+	Repair, Launch, Resume bool
+	// ownerStops binds a guide's Resume to the owner's word when it began.
+	ownerStops *uint64
+}
 
 // StartResult is its answer.
 type StartResult struct{ Outcome }
@@ -25,6 +29,9 @@ func (s *Service) Start(ctx context.Context, command StartCommand) (*StartResult
 		return &StartResult{refused(connector.RefusedRunning)}, nil
 	}
 	defer done()
+	if command.ownerStops != nil && *command.ownerStops != mine.ownerStops {
+		return &StartResult{refused(connector.RefusedDisconnected)}, nil
+	}
 	s.overtake()
 	ctx = mine.ctx
 	if s.deps.Desktop.Closed() {
@@ -33,6 +40,9 @@ func (s *Service) Start(ctx context.Context, command StartCommand) (*StartResult
 	if command.Resume {
 		if refusal := s.deps.Resume.GivesBack(); refusal != "" {
 			return &StartResult{refused(refusal)}, nil
+		}
+		if ctx.Err() != nil {
+			return &StartResult{refused(connector.RefusedDisconnected)}, nil
 		}
 		defer s.commanded(ctx)()
 		answer := s.deps.Starts.Start(ctx, capability.ConnectionStart{Change: true})

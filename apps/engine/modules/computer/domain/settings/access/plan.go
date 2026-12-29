@@ -1,0 +1,234 @@
+// Package access decides the next effect of one owner-approved folder change.
+// The caller runs it through the ordinary settings and connector owners.
+package access
+
+import (
+	"slices"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+)
+
+// Request binds the choices to the Computer and connector the owner saw.
+type Request struct {
+	// Only the engine knows whether the folder is that of the last addition.
+	NewlyAdded                                                   bool
+	Continues                                                    string
+	PreviousRuntime                                              string
+	OperationID, WorkspaceID, Access, Commands, FilePolicy       string
+	GitHistoryApproved                                           *bool
+	BuildID, TunnelID, Credential, ExecutableSHA256, SelectedApp string
+	Generation, ConnectorGeneration                              uint64
+	FolderIDs                                                    []string
+}
+
+// Step is one effect. The caller supplies a fresh CheckID for verify and check.
+type Step struct {
+	Kind, WorkspaceID, Value, CheckID string
+	Generation                        *uint64
+}
+
+// Plan advances only after the caller acknowledges the effect and supplies its
+// saved result. A settings revision alone says nothing about a folder grant.
+type Plan struct {
+	request     Request
+	saved       *document.Object
+	steps       []Step
+	previous    string
+	ready, owed bool
+}
+
+// Reduction is the one withdrawal the owner can still ask for over uncertainty.
+func Reduction(req Request) (Step, bool) {
+	if req.Access == "read" {
+		return Step{Kind: "access", WorkspaceID: req.WorkspaceID, Value: "read"}, true
+	}
+	if req.Commands == "none" {
+		return Step{Kind: "commands", Value: "none"}, true
+	}
+	return Step{}, false
+}
+
+const mcp = "connectors.secureMcp"
+
+// Live includes a saved unreachable process. It too must be stopped before a change.
+func Live(d *document.Object) bool {
+	return d.At(mcp+".runtime") != nil
+}
+
+func (r Request) connected(d *document.Object) bool {
+	c := d.At(mcp)
+	app := c.At("chatgptApp")
+	chosen := ""
+	if app != nil && app.Text("tunnelId") == c.Text("tunnelId") && app.Count("connectorGeneration") == c.Count("generation") {
+		chosen = app.Text("name")
+	}
+	return r.ConnectorGeneration == c.Count("generation") && r.TunnelID == c.Text("tunnelId") &&
+		r.Credential == c.Text("credential") && r.ExecutableSHA256 == c.Text("tunnelClient.executableSha256") &&
+		r.SelectedApp == chosen
+}
+
+func folders(d *document.Object) []*document.Object {
+	list := d.List("computer.workspaces")
+	out := make([]*document.Object, len(list))
+	for i, member := range list {
+		out[i], _ = member.(*document.Object)
+	}
+	return out
+}
+
+func folder(d *document.Object, id string) *document.Object {
+	for _, w := range folders(d) {
+		if w.Text("workspaceId") == id {
+			return w
+		}
+	}
+	return nil
+}
+
+// New compares consent before even asking for a pause. The listed IDs are a
+// set at admission. Once admitted, the saved order and roots bind every step.
+func New(req Request, buildID string, d *document.Object, owed bool) (*Plan, string) {
+	if (req.Continues != "" && req.Continues != "addition" && req.Continues != "removal") ||
+		(req.PreviousRuntime != "" && req.Continues == "") || req.WorkspaceID == "" || (req.Access != "" && req.Access != "read" && req.Access != "write") ||
+		(req.Commands != "" && req.Commands != "none" && req.Commands != "verification" && req.Commands != "workspace") ||
+		(req.FilePolicy != "" && req.FilePolicy != "approved-roots-v1") {
+		return nil, "refused"
+	}
+	if d == nil {
+		return nil, "unknown"
+	}
+	target := folder(d, req.WorkspaceID)
+	ids := []string{}
+	for _, w := range folders(d) {
+		ids = append(ids, w.Text("workspaceId"))
+	}
+	slices.Sort(ids)
+	consent := slices.Clone(req.FolderIDs)
+	slices.Sort(consent)
+	if target == nil || buildID == "" || req.BuildID != buildID || req.Generation != d.Count("computer.generation") ||
+		!req.connected(d) || !slices.Equal(ids, consent) || len(slices.Compact(ids)) != len(ids) {
+		return nil, "changed"
+	}
+	if uncertain(d) {
+		return nil, "unknown"
+	}
+	if req.Commands == "" && commandsReady(d, req) {
+		req.Commands = "workspace"
+	}
+	if req.GitHistoryApproved == nil && req.Commands == "workspace" {
+		req.GitHistoryApproved = new(true)
+	}
+	// A change that found no connection takes over none that an earlier one ended.
+	p := &Plan{request: req, saved: d, owed: req.PreviousRuntime != "" && owed, previous: d.Text(mcp + ".runtime.runtimeGeneration"), ready: d.Text(mcp+".runtime.state") == "ready"}
+	p.prepare(d, target)
+	return p, ""
+}
+
+func commandsReady(d *document.Object, req Request) bool {
+	if d.Text("computer.commands") != "workspace" || d.Text("computer.filePolicy") != "approved-roots-v1" {
+		return false
+	}
+	for _, w := range folders(d) {
+		// Adding a folder starts it without Git. Inherit only what was
+		// ready for every folder before this addition.
+		if req.NewlyAdded && w.Text("workspaceId") == req.WorkspaceID {
+			continue
+		}
+		if !w.Flag("gitHistoryApproved") {
+			return false
+		}
+	}
+	return true
+}
+
+func (p *Plan) prepare(d, target *document.Object) {
+	req := p.request
+	if Live(d) {
+		p.steps = append(p.steps, Step{Kind: "stop"})
+	}
+	accessChanged := req.Access != "" && req.Access != target.Text("access")
+	commandsChanged := req.Commands != "" && req.Commands != d.Text("computer.commands")
+	if accessChanged {
+		p.steps = append(p.steps, Step{Kind: "access", WorkspaceID: req.WorkspaceID, Value: req.Access})
+	}
+	if req.FilePolicy != "" && req.FilePolicy != d.Text("computer.filePolicy") {
+		p.steps = append(p.steps, Step{Kind: "policy", Value: req.FilePolicy})
+	}
+	if commandsChanged {
+		p.steps = append(p.steps, Step{Kind: "commands", Value: req.Commands})
+	}
+
+	// Access and Commands withdraw history on their own. An explicit withdrawal
+	// must otherwise land before a folder that cannot be opened is verified.
+	approved := target.Flag("gitHistoryApproved") && !accessChanged && !commandsChanged
+	git := req.GitHistoryApproved
+	if git != nil && !*git && approved {
+		p.steps = append(p.steps, Step{Kind: "git", WorkspaceID: req.WorkspaceID, Value: "false"})
+	}
+	p.steps = append(p.steps, Step{Kind: "verify", WorkspaceID: req.WorkspaceID})
+	if git != nil && *git && !approved {
+		p.steps = append(p.steps, Step{Kind: "git", WorkspaceID: req.WorkspaceID, Value: "true"}, Step{Kind: "verify", WorkspaceID: req.WorkspaceID})
+	}
+	if git != nil && *git && req.Commands == "workspace" {
+		for _, w := range folders(d) {
+			id := w.Text("workspaceId")
+			if id != req.WorkspaceID && (commandsChanged || !w.Flag("gitHistoryApproved")) {
+				p.steps = append(p.steps, Step{Kind: "verify", WorkspaceID: id}, Step{Kind: "git", WorkspaceID: id, Value: "true"})
+			}
+		}
+	}
+}
+
+func uncertain(d *document.Object) bool {
+	return d.Flag("setup.connect.outcomeUnknown") || settings.Unsettled(d)
+}
+
+func (p *Plan) current(d *document.Object) string {
+	if d == nil {
+		return "unknown"
+	}
+	if !p.request.connected(d) || !document.Same(d.At("computer").Without("name"), p.saved.At("computer").Without("name")) ||
+		!document.Same(d.At(mcp+".runtime"), p.saved.At(mcp+".runtime")) {
+		return "changed"
+	}
+	if uncertain(d) {
+		return "unknown"
+	}
+	return ""
+}
+
+// Next consults the current evidence after all grant changes. A generation
+// raised by one check may carry other checks forward.
+func (p *Plan) Next(d *document.Object) (Step, string) {
+	if state := p.current(d); state != "" {
+		return Step{}, state
+	}
+	if len(p.steps) > 0 {
+		return p.steps[0].bound(d), ""
+	}
+	for _, w := range folders(d) {
+		if !checked(d, w, p.request.BuildID) {
+			return Step{Kind: "check", WorkspaceID: w.Text("workspaceId")}.bound(d), ""
+		}
+	}
+	if p.ready || p.owed && configured(d) {
+		return Step{Kind: "start"}, ""
+	}
+	return Step{}, "done"
+}
+
+// Only withdrawals can safely cross a change in scope.
+func (s Step) bound(d *document.Object) Step {
+	switch {
+	case s.Kind == "stop", s.Kind == "access" && s.Value == "read", s.Kind == "commands" && s.Value == "none", s.Kind == "git" && s.Value == "false":
+	default:
+		s.Generation = new(d.Count("computer.generation"))
+	}
+	return s
+}
+
+func configured(d *document.Object) bool {
+	saved, err := settings.Restorable(d)
+	return err == nil && !saved.TaskRoute && saved.Settings.Connector.Configured()
+}

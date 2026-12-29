@@ -10,6 +10,7 @@ import (
 
 	"connectrpc.com/connect/v2"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	"github.com/legrch/farol/pkg/envelope"
@@ -36,6 +37,7 @@ var _ Commands = (*service.Service)(nil)
 
 // Admissions is what a command asks of the composition around the folder owner.
 type Admissions struct {
+	Guide *guide.Service
 	// Facts is what the desktop pushed of itself and what holds the connector's
 	// slot. No request says any of it. An edit under way is not in it, for every
 	// edit is made by the owner of the folders, who sees it.
@@ -83,5 +85,13 @@ func Methods(opened map[string]rpc.Method, claim func(string) error) map[string]
 		"computer.folder.apply":       applying.Once(claim, codeRepeated, refusal).Beside(),
 		"computer.folder.observe":     observing.Once(claim, codeRepeated, refusal).Beside(),
 		"computer.folder.acknowledge": acknowledging.Once(claim, codeRepeated, refusal).Beside(),
+	})
+}
+
+// GuideMethods opens the owner's changes and their read-only progress together.
+func GuideMethods(opened map[string]rpc.Method, claim func(string) error) map[string]envelope.Method {
+	return invocation.Opened(opened, map[string]invocation.Served{
+		"computer.folder.guide":         guiding.Once(claim, codeRepeated, refusal).Beside(),
+		"computer.folder.guide.observe": watching.Read(refusal).Beside(),
 	})
 }

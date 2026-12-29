@@ -22,6 +22,8 @@ type VerifyCommand struct {
 	// ExpectedRevision narrows: the result is recorded over exactly that
 	// document or not at all.
 	ExpectedRevision *uint64
+	// Generation pins a guide verification across unrelated settings revisions.
+	Generation *uint64
 	// Confirms is Farol's own check, which confirms and never grants: the folder
 	// has to be the one it measured and the Git layout the one already saved.
 	Confirms *authority.RootIdentity
@@ -56,6 +58,10 @@ func (s *Service) Verify(ctx context.Context, command VerifyCommand) (*VerifyRes
 		defer release()
 	}
 	state, shown := s.state(ctx)
+	generation := state.Computer.Generation
+	if shown && command.Generation != nil && *command.Generation != generation {
+		return v.refuse(rules.CodeRootChanged), nil
+	}
 	w := find(state, command.WorkspaceID)
 	if !shown || w == nil {
 		return v.refuse(rules.CodeNotFound), nil
@@ -105,8 +111,13 @@ func (s *Service) Verify(ctx context.Context, command VerifyCommand) (*VerifyRes
 		if w = find(state, command.WorkspaceID); !shown || w == nil {
 			return v.refuse(rules.CodeNotFound), nil
 		}
+		// Binding can itself advance the approval. A guide may follow that
+		// write, but never a later change to the approval.
+		generation = state.Computer.Generation
+		if command.Generation != nil && (bound.Document == nil || bound.Document.Count("computer.generation") != generation) {
+			return v.refuse(rules.CodeRootChanged), nil
+		}
 	}
-	generation := state.Computer.Generation
 	seen, code, lost, skipped := s.inspect(ctx, waiting, generation, *w, *measured)
 	switch {
 	case skipped:
