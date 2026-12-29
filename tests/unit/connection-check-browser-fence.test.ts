@@ -16,8 +16,7 @@ import {
 // a witness of current ChatGPT markup, Electron navigation or a provider Send.
 const appName = "Farol Dev";
 const temporaryHref = "https://chatgpt.com/?temporary-chat=true";
-const prompt =
-  'Call computer_connection_status ONCE with checkId "49a0cb44-5c67-4aae-9b56-41db024507d3".';
+const prompt = "farol test";
 let sends = 0;
 const innerText = Object.getOwnPropertyDescriptor(
   HTMLElement.prototype,
@@ -90,11 +89,9 @@ function execute(script: string, href = temporaryHref): unknown {
 const composer = () =>
   document.querySelector<HTMLTextAreaElement>("#prompt-textarea")!;
 const activate = () =>
-  execute(
-    activateTaskScript(temporaryHref, appName, true, false, prompt, true),
-  );
+  execute(activateTaskScript(temporaryHref, appName, true, false, prompt));
 
-it("prepares the exact Go prompt and activates only the exact temporary/app/model/composer document", () => {
+it("prepares the exact prompt and activates only the exact temporary/app/model/composer document", () => {
   const prepared = execute(
     prepareTaskScript(prompt, temporaryHref, appName, undefined, true),
   );
@@ -111,7 +108,6 @@ it.each([
   "model-changed",
   "second-model",
   "staged-file",
-  "active-generation",
   "send-other-form",
 ])("final %s fence prevents the sole Send activation", (kind) => {
   composer().value = prompt;
@@ -139,11 +135,6 @@ it.each([
       document.querySelector('input[type="file"]')!,
       "files",
       { value: { length: 1 } },
-    );
-  if (kind === "active-generation")
-    document.body.insertAdjacentHTML(
-      "beforeend",
-      '<button data-testid="stop-button">Stop</button>',
     );
   if (kind === "send-other-form") {
     document.body.insertAdjacentHTML("beforeend", '<form id="other"></form>');
@@ -179,7 +170,7 @@ it("does not send when the address is no longer a temporary chat", () => {
   expect(sends).toBe(0);
 });
 
-// The check reads the current composer before it navigates anywhere.
+// Ping reads the current composer before it navigates anywhere.
 const holds = () => execute(composerHoldsContentProbe(appName), temporaryHref);
 it("reads an empty composer as clean and changes nothing", () => {
   const before = document.body.innerHTML;

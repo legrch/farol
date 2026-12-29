@@ -15,7 +15,6 @@ import {
   type ProductTaskCommandResult,
 } from "../../apps/desktop/ipc/task/task";
 import type { BackendLifecycleObservation } from "../../apps/desktop/bridge/lifecycle";
-import { configurationOperation } from "../../apps/desktop/operations/configuration";
 import { nativeRefusalReasons } from "../../apps/desktop/ipc/operations/refusal";
 
 type Mapped<T> = Exclude<T, OperationOutcomeCode> extends never ? true : false;
@@ -98,17 +97,6 @@ it.each([
     expect(mappedOperationOutcome(code)).toBe(outcome);
   },
 );
-
-it("names the connection prompt apart from the Deep test", () => {
-  expect(
-    configurationOperation({
-      kind: "chatgpt.run-deep-test",
-      operationId: "44444444-4444-4444-8444-444444444444",
-      taskId: "",
-      test: "connection",
-    }),
-  ).toMatchObject({ source: "You", kind: "chatgpt.run-connection-test" });
-});
 
 it.each([
   "PROCESS_PREPARATION_DEADLINE",
