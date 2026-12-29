@@ -5,6 +5,7 @@ import {
   ProductConfigurationCommandSchema,
   type ProductConfigurationCommand,
 } from "../../ipc/configuration/contract";
+import { isConnectorVerifyKey } from "../computer/connection/verifying";
 import { FLOW_STOP_INTENT } from "../command/feedback/stop";
 import { configurationEvidenceRevision } from "../command/dispatch/revision";
 import { type ConfigurationRequestOrder } from "./order";
@@ -147,6 +148,17 @@ export function createConfigure(
       if (lost) return lost;
     }
     const intent = configurationIntent(intention, outcome, steps.carries);
+    // A lost claim can leave this window showing the pre-claim document.
+    // Hold this Send until the saved mark can fence it and permit recovery.
+    if (
+      isConnectorVerifyKey(intention) &&
+      intent.code === "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN" &&
+      !(
+        configuration?.status === "ready" &&
+        configuration.settings.connectors.secureMcp.appVerificationPending
+      )
+    )
+      return { ...intent, state: "unknown" };
     if (intent.guide?.step === "stop" && intent.state === "unknown") {
       const current = snapshot();
       patch(

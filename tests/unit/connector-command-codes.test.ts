@@ -26,6 +26,7 @@ const elsewhere = new Map([
   ["app/services/custody/attach.go", "the proof of the ChatGPT app"],
   ["app/services/custody/check.go", "the record of a connection check"],
   ["app/services/custody/clear.go", "the end of the ChatGPT app's claim"],
+  ["app/services/custody/report.go", "how the ChatGPT app's check ended"],
   ["app/services/custody/confirm.go", "the end of the ChatGPT app's check"],
   ["app/services/connection/admit.go", "whether a health check may begin"],
   ["app/services/connection/client.go", "the choice of a tunnel client"],

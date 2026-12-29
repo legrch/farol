@@ -1012,9 +1012,9 @@ describe("testConnectionCommand after the coordinator", () => {
   it.each([
     ["unsaved", "SETTINGS_WRITE_FAILED"],
     ["changed", "CONNECTION_CHECK_OUTCOME_UNKNOWN"],
-  ])("reads %s as %s", async (attachment, code) => {
+  ])("shows the live %s verdict %s after refresh", async (attachment, code) => {
     const f = build();
-    answering({ attachment });
+    answering({ state: "unknown", code, refresh: true, attachment });
     expect(await f.check.testConnectionCommand(command)).toEqual(failure(code));
     expect(refreshes(f)).toBe(1);
     expect(f.owner.custody).not.toHaveBeenCalled();

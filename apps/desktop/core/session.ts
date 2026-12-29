@@ -125,10 +125,10 @@ export class DesktopGoCore extends CoreBridges {
       throw new BridgeError("unavailable", "host_connection_check_unavailable");
     return this.connectionCheck.advance(input);
   }
-  observeConnectionCheck(operationId: string) {
+  observeConnectionCheck(operationId: string, replay = false) {
     if (this.coreLifetime.closing)
       throw new BridgeError("unavailable", "host_connection_check_unavailable");
-    return this.connectionCheck.observe(operationId);
+    return this.connectionCheck.observe(operationId, replay);
   }
   // Go serves the approval of the document it holds, under its own turn.
   async publishCurrent(): Promise<void> {

@@ -59,6 +59,7 @@ export type CustodyReply = SettingsReply &
     /** Only where Go says that a check may go on: it grants no Send. */
     begun?: ComputerCustodyBegun | undefined;
     evidence?: ComputerCustodyEvidence | undefined;
+    withdrawn?: boolean | undefined;
   }>;
 
 const custodyShapes: Readonly<Record<keyof CustodyCalls, string>> = {
@@ -214,6 +215,10 @@ export class SettingsDocuments {
       },
     );
     const reply = { status, ...(code === undefined ? {} : { code }) };
+    // A report requires Go's explicit answer about the pending mark.
+    // A transport-level refusal cannot describe a message already handed over.
+    if (call === "clear" && answer?.withdrawn === undefined)
+      return unknownReply;
     if (!answer) return reply;
     return {
       ...reply,
@@ -221,6 +226,7 @@ export class SettingsDocuments {
       stored: answer.stored,
       begun: answer.begun,
       evidence: answer.evidence,
+      ...(call === "clear" ? { withdrawn: answer.withdrawn } : {}),
     };
   }
 

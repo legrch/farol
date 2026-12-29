@@ -229,6 +229,16 @@ function fixture(mode: "bootstrap" | "status" = "bootstrap", empty = false) {
         return {
           operationId: originalId,
           phase,
+          ...(input.stage === "report"
+            ? {
+                outcome: "refused" as const,
+                code:
+                  input.page?.code === "CHATGPT_PAGE_UNREACHABLE"
+                    ? ("CHATGPT_ROUTE_UNAVAILABLE" as const)
+                    : (input.page?.code ??
+                      ("CONNECTION_CHECK_PREREQUISITES_REQUIRED" as const)),
+              }
+            : {}),
           sendAuthorized: input.stage === "dispatch",
         };
       },
@@ -247,6 +257,17 @@ function fixture(mode: "bootstrap" | "status" = "bootstrap", empty = false) {
             ? { receiptDigest: digest, attachment: "recorded" }
             : {}),
           delivery: "not_recorded",
+          outcome:
+            phase === "verified"
+              ? "verified"
+              : phase === "refused_before_send"
+                ? "refused"
+                : phase === "dispatch_intent"
+                  ? "observe"
+                  : "unknown",
+          ...(phase === "refused_before_send"
+            ? { code: "CONNECTION_CHECK_BLOCKED" as const }
+            : {}),
           settling: phase === "dispatch_intent",
         };
       },
@@ -462,7 +483,7 @@ it.each(["bootstrap", "status"] as const)(
       error: "CHATGPT_SIGN_IN_REQUIRED",
     });
     expect(f.sends()).toBe(0);
-    expect(f.events).toContain("refuse");
+    expect(f.events).toContain("report");
     expect(f.events).not.toContain("settings");
   },
 );

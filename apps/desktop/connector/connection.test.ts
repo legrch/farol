@@ -94,6 +94,16 @@ function fixture(mode: "bootstrap" | "status" = "bootstrap") {
         return {
           operationId: id,
           phase,
+          ...(input.stage === "report"
+            ? {
+                outcome: "refused" as const,
+                code:
+                  input.page?.code === "CHATGPT_PAGE_UNREACHABLE"
+                    ? ("CHATGPT_ROUTE_UNAVAILABLE" as const)
+                    : (input.page?.code ??
+                      ("CONNECTION_CHECK_PREREQUISITES_REQUIRED" as const)),
+              }
+            : {}),
           sendAuthorized: input.stage === "dispatch",
         };
       },
@@ -115,6 +125,17 @@ function fixture(mode: "bootstrap" | "status" = "bootstrap") {
             ? { receiptDigest: digest, attachment: "recorded" }
             : {}),
           delivery: "not_recorded",
+          outcome:
+            phase === "verified"
+              ? "verified"
+              : phase === "refused_before_send"
+                ? "refused"
+                : phase === "dispatch_intent" || phase === "send_acknowledged"
+                  ? "observe"
+                  : "unknown",
+          ...(phase === "refused_before_send"
+            ? { code: "CONNECTION_CHECK_BLOCKED" as const }
+            : {}),
           settling:
             phase === "dispatch_intent" || phase === "send_acknowledged",
         };
@@ -372,7 +393,7 @@ it.each(["draft", "attachments", "active-generation", "unrecognized-layout"])(
     expect(f.sends()).toBe(0);
     expect(f.go.prepare).not.toHaveBeenCalled();
     expect(f.browser.send).not.toHaveBeenCalled();
-    expect(f.stages()).toEqual(["refuse"]);
+    expect(f.stages()).toEqual(["report"]);
   },
 );
 // Ping is Farol's own best-effort check: no document, owner or page identity
@@ -420,7 +441,7 @@ it("reports a draft found before navigation and sends nothing", async () => {
   });
   expect(f.sends()).toBe(0);
   expect(f.browser.send).not.toHaveBeenCalled();
-  expect(f.stages()).toEqual(["refuse"]);
+  expect(f.stages()).toEqual(["report"]);
 });
 it("repeated browser dispatch callbacks do not obtain a second Go permit", async () => {
   const f = fixture();
@@ -463,6 +484,7 @@ it("answers a replay as verified only once the engine stopped settling", async (
   f.go.observe.mockImplementationOnce(async (operationId) => ({
     ...(await original(operationId)),
     settling: true,
+    outcome: "unknown",
   }));
   expect((await f.run()).state).toBe("unknown");
   expect(await f.run()).toMatchObject({ state: "verified", retained: true });
@@ -535,6 +557,30 @@ it("ends not confirmed once the engine settles the check as unknown, and publish
   expect(f.sends()).toBe(1);
   expect(f.stages()).toEqual(["dispatch", "sent"]);
 });
+it.each([
+  ["changed", "CONNECTION_CHECK_OUTCOME_UNKNOWN"],
+  ["unsaved", "SETTINGS_WRITE_FAILED"],
+] as const)(
+  "forwards Go's live %s verdict with a settings refresh",
+  async (attachment, code) => {
+    const f = sending();
+    f.proof(true);
+    const original = f.go.observe.getMockImplementation()!;
+    f.go.observe.mockImplementation(async (id) => ({
+      ...(await original(id)),
+      attachment,
+      outcome: "unknown",
+      code,
+    }));
+    f.start();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(f.settled()).toMatchObject({
+      state: "unknown",
+      code,
+      refresh: true,
+    });
+  },
+);
 it("does not take a verified phase for the answer while the engine still settles", async () => {
   const f = sending();
   f.proof(true);
@@ -543,7 +589,7 @@ it("does not take a verified phase for the answer while the engine still settles
   f.go.observe.mockImplementation(async (operationId) => {
     const { attachment, ...value } = await original(operationId);
     return settling
-      ? { ...value, settling }
+      ? { ...value, settling, outcome: "observe" as const }
       : { ...value, ...(attachment ? { attachment } : {}) };
   });
   f.start();
@@ -658,6 +704,7 @@ it("tells the page of a verified phase, settling or not, also after the check re
   f.go.observe.mockImplementation(async (operationId) => ({
     ...(await original(operationId)),
     settling,
+    outcome: settling ? "observe" : "verified",
   }));
   f.start();
   await vi.advanceTimersByTimeAsync(2_000);
@@ -805,5 +852,5 @@ it.each([
     code: said,
   });
   expect(f.sends()).toBe(0);
-  expect(f.stages()).toEqual(["refuse"]);
+  expect(f.stages()).toEqual(["report"]);
 });

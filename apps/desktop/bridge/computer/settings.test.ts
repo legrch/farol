@@ -304,6 +304,32 @@ describe("the settings document bridge", () => {
     });
     await expect(asked).resolves.toMatchObject({ status: "done", begun });
 
+    const report = {
+      scope: begun.scope,
+      claim: "done",
+      attempt: "claim-one",
+      page: { state: "outcome_unknown", acknowledged: false, dispatched: true },
+    } as const;
+    const unanswered = h.documents.custody("clear", report);
+    custody("clear")[0]!.answer(done("2"));
+    await expect(unanswered).resolves.toMatchObject({ status: "unknown" });
+    expect(custody("clear")).toHaveLength(1);
+    const observed = h.documents.custody("clear", {
+      ...report,
+      attempt: "claim-two",
+    });
+    custody("clear")[1]!.answer({
+      data: {
+        status: "done",
+        state: state("2"),
+        withdrawn: false,
+      } as unknown as Json,
+    });
+    await expect(observed).resolves.toMatchObject({
+      status: "done",
+      withdrawn: false,
+    });
+
     // A consumed operation says nothing about the key, and a lost answer
     // leaves the recovery unsaid.
     for (const lose of [

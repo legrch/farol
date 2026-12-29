@@ -372,8 +372,9 @@ func (x *CheckPrepareResponse) GetDocumentDigest() string {
 type CheckAdvanceRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The prepared attempt, which is not the operation of this call.
-	OperationId   string `protobuf:"bytes,1,opt,name=operation_id,json=operationId,proto3" json:"operation_id,omitempty"`
-	Stage         string `protobuf:"bytes,2,opt,name=stage,proto3" json:"stage,omitempty"`
+	OperationId   string     `protobuf:"bytes,1,opt,name=operation_id,json=operationId,proto3" json:"operation_id,omitempty"`
+	Stage         string     `protobuf:"bytes,2,opt,name=stage,proto3" json:"stage,omitempty"`
+	Page          *CheckPage `protobuf:"bytes,3,opt,name=page,proto3" json:"page,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -422,18 +423,112 @@ func (x *CheckAdvanceRequest) GetStage() string {
 	return ""
 }
 
+func (x *CheckAdvanceRequest) GetPage() *CheckPage {
+	if x != nil {
+		return x.Page
+	}
+	return nil
+}
+
+// The page reports only a state and a vocabulary code, never its text.
+type CheckPage struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	State         string                 `protobuf:"bytes,1,opt,name=state,proto3" json:"state,omitempty"`
+	Code          *string                `protobuf:"bytes,2,opt,name=code,proto3,oneof" json:"code,omitempty"`
+	Acknowledged  bool                   `protobuf:"varint,3,opt,name=acknowledged,proto3" json:"acknowledged,omitempty"`
+	Stage         *string                `protobuf:"bytes,4,opt,name=stage,proto3,oneof" json:"stage,omitempty"`
+	SignedOut     *bool                  `protobuf:"varint,5,opt,name=signed_out,json=signedOut,proto3,oneof" json:"signed_out,omitempty"`
+	Dispatched    *bool                  `protobuf:"varint,6,opt,name=dispatched,proto3,oneof" json:"dispatched,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CheckPage) Reset() {
+	*x = CheckPage{}
+	mi := &file_computer_v1_check_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CheckPage) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CheckPage) ProtoMessage() {}
+
+func (x *CheckPage) ProtoReflect() protoreflect.Message {
+	mi := &file_computer_v1_check_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CheckPage.ProtoReflect.Descriptor instead.
+func (*CheckPage) Descriptor() ([]byte, []int) {
+	return file_computer_v1_check_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *CheckPage) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *CheckPage) GetCode() string {
+	if x != nil && x.Code != nil {
+		return *x.Code
+	}
+	return ""
+}
+
+func (x *CheckPage) GetAcknowledged() bool {
+	if x != nil {
+		return x.Acknowledged
+	}
+	return false
+}
+
+func (x *CheckPage) GetStage() string {
+	if x != nil && x.Stage != nil {
+		return *x.Stage
+	}
+	return ""
+}
+
+func (x *CheckPage) GetSignedOut() bool {
+	if x != nil && x.SignedOut != nil {
+		return *x.SignedOut
+	}
+	return false
+}
+
+func (x *CheckPage) GetDispatched() bool {
+	if x != nil && x.Dispatched != nil {
+		return *x.Dispatched
+	}
+	return false
+}
+
 type CheckAdvanceResponse struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	OperationId    string                 `protobuf:"bytes,1,opt,name=operation_id,json=operationId,proto3" json:"operation_id,omitempty"`
 	Phase          string                 `protobuf:"bytes,2,opt,name=phase,proto3" json:"phase,omitempty"`
 	SendAuthorized bool                   `protobuf:"varint,3,opt,name=send_authorized,json=sendAuthorized,proto3" json:"send_authorized,omitempty"`
+	Outcome        *string                `protobuf:"bytes,4,opt,name=outcome,proto3,oneof" json:"outcome,omitempty"`
+	Code           *string                `protobuf:"bytes,5,opt,name=code,proto3,oneof" json:"code,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
 
 func (x *CheckAdvanceResponse) Reset() {
 	*x = CheckAdvanceResponse{}
-	mi := &file_computer_v1_check_proto_msgTypes[5]
+	mi := &file_computer_v1_check_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -445,7 +540,7 @@ func (x *CheckAdvanceResponse) String() string {
 func (*CheckAdvanceResponse) ProtoMessage() {}
 
 func (x *CheckAdvanceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_check_proto_msgTypes[5]
+	mi := &file_computer_v1_check_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -458,7 +553,7 @@ func (x *CheckAdvanceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckAdvanceResponse.ProtoReflect.Descriptor instead.
 func (*CheckAdvanceResponse) Descriptor() ([]byte, []int) {
-	return file_computer_v1_check_proto_rawDescGZIP(), []int{5}
+	return file_computer_v1_check_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *CheckAdvanceResponse) GetOperationId() string {
@@ -482,16 +577,31 @@ func (x *CheckAdvanceResponse) GetSendAuthorized() bool {
 	return false
 }
 
+func (x *CheckAdvanceResponse) GetOutcome() string {
+	if x != nil && x.Outcome != nil {
+		return *x.Outcome
+	}
+	return ""
+}
+
+func (x *CheckAdvanceResponse) GetCode() string {
+	if x != nil && x.Code != nil {
+		return *x.Code
+	}
+	return ""
+}
+
 type CheckObserveRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	OperationId   string                 `protobuf:"bytes,1,opt,name=operation_id,json=operationId,proto3" json:"operation_id,omitempty"`
+	Replay        *bool                  `protobuf:"varint,2,opt,name=replay,proto3,oneof" json:"replay,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *CheckObserveRequest) Reset() {
 	*x = CheckObserveRequest{}
-	mi := &file_computer_v1_check_proto_msgTypes[6]
+	mi := &file_computer_v1_check_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -503,7 +613,7 @@ func (x *CheckObserveRequest) String() string {
 func (*CheckObserveRequest) ProtoMessage() {}
 
 func (x *CheckObserveRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_check_proto_msgTypes[6]
+	mi := &file_computer_v1_check_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -516,7 +626,7 @@ func (x *CheckObserveRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckObserveRequest.ProtoReflect.Descriptor instead.
 func (*CheckObserveRequest) Descriptor() ([]byte, []int) {
-	return file_computer_v1_check_proto_rawDescGZIP(), []int{6}
+	return file_computer_v1_check_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *CheckObserveRequest) GetOperationId() string {
@@ -524,6 +634,13 @@ func (x *CheckObserveRequest) GetOperationId() string {
 		return x.OperationId
 	}
 	return ""
+}
+
+func (x *CheckObserveRequest) GetReplay() bool {
+	if x != nil && x.Replay != nil {
+		return *x.Replay
+	}
+	return false
 }
 
 type CheckObserveResponse struct {
@@ -540,13 +657,15 @@ type CheckObserveResponse struct {
 	// What became of the record of a verified attachment, for the attempt that
 	// this engine ended last.
 	Attachment    *string `protobuf:"bytes,8,opt,name=attachment,proto3,oneof" json:"attachment,omitempty"`
+	Outcome       string  `protobuf:"bytes,9,opt,name=outcome,proto3" json:"outcome,omitempty"`
+	Code          *string `protobuf:"bytes,10,opt,name=code,proto3,oneof" json:"code,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *CheckObserveResponse) Reset() {
 	*x = CheckObserveResponse{}
-	mi := &file_computer_v1_check_proto_msgTypes[7]
+	mi := &file_computer_v1_check_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -558,7 +677,7 @@ func (x *CheckObserveResponse) String() string {
 func (*CheckObserveResponse) ProtoMessage() {}
 
 func (x *CheckObserveResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_computer_v1_check_proto_msgTypes[7]
+	mi := &file_computer_v1_check_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -571,7 +690,7 @@ func (x *CheckObserveResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckObserveResponse.ProtoReflect.Descriptor instead.
 func (*CheckObserveResponse) Descriptor() ([]byte, []int) {
-	return file_computer_v1_check_proto_rawDescGZIP(), []int{7}
+	return file_computer_v1_check_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *CheckObserveResponse) GetOperationId() string {
@@ -630,6 +749,20 @@ func (x *CheckObserveResponse) GetAttachment() string {
 	return ""
 }
 
+func (x *CheckObserveResponse) GetOutcome() string {
+	if x != nil {
+		return x.Outcome
+	}
+	return ""
+}
+
+func (x *CheckObserveResponse) GetCode() string {
+	if x != nil && x.Code != nil {
+		return *x.Code
+	}
+	return ""
+}
+
 var File_computer_v1_check_proto protoreflect.FileDescriptor
 
 const file_computer_v1_check_proto_rawDesc = "" +
@@ -670,16 +803,38 @@ const file_computer_v1_check_proto_rawDesc = "" +
 	"\fscope_digest\x18\b \x01(\tR\vscopeDigest\x12'\n" +
 	"\x0fdocument_digest\x18\t \x01(\tR\x0edocumentDigestB\v\n" +
 	"\t_check_idB\x0f\n" +
-	"\r_workspace_id\"N\n" +
+	"\r_workspace_id\"\x80\x01\n" +
 	"\x13CheckAdvanceRequest\x12!\n" +
 	"\foperation_id\x18\x01 \x01(\tR\voperationId\x12\x14\n" +
-	"\x05stage\x18\x02 \x01(\tR\x05stage\"x\n" +
+	"\x05stage\x18\x02 \x01(\tR\x05stage\x120\n" +
+	"\x04page\x18\x03 \x01(\v2\x1c.farol.computer.v1.CheckPageR\x04page\"\xf3\x01\n" +
+	"\tCheckPage\x12\x14\n" +
+	"\x05state\x18\x01 \x01(\tR\x05state\x12\x17\n" +
+	"\x04code\x18\x02 \x01(\tH\x00R\x04code\x88\x01\x01\x12\"\n" +
+	"\facknowledged\x18\x03 \x01(\bR\facknowledged\x12\x19\n" +
+	"\x05stage\x18\x04 \x01(\tH\x01R\x05stage\x88\x01\x01\x12\"\n" +
+	"\n" +
+	"signed_out\x18\x05 \x01(\bH\x02R\tsignedOut\x88\x01\x01\x12#\n" +
+	"\n" +
+	"dispatched\x18\x06 \x01(\bH\x03R\n" +
+	"dispatched\x88\x01\x01B\a\n" +
+	"\x05_codeB\b\n" +
+	"\x06_stageB\r\n" +
+	"\v_signed_outB\r\n" +
+	"\v_dispatched\"\xc5\x01\n" +
 	"\x14CheckAdvanceResponse\x12!\n" +
 	"\foperation_id\x18\x01 \x01(\tR\voperationId\x12\x14\n" +
 	"\x05phase\x18\x02 \x01(\tR\x05phase\x12'\n" +
-	"\x0fsend_authorized\x18\x03 \x01(\bR\x0esendAuthorized\"8\n" +
+	"\x0fsend_authorized\x18\x03 \x01(\bR\x0esendAuthorized\x12\x1d\n" +
+	"\aoutcome\x18\x04 \x01(\tH\x00R\aoutcome\x88\x01\x01\x12\x17\n" +
+	"\x04code\x18\x05 \x01(\tH\x01R\x04code\x88\x01\x01B\n" +
+	"\n" +
+	"\b_outcomeB\a\n" +
+	"\x05_code\"`\n" +
 	"\x13CheckObserveRequest\x12!\n" +
-	"\foperation_id\x18\x01 \x01(\tR\voperationId\"\xc9\x02\n" +
+	"\foperation_id\x18\x01 \x01(\tR\voperationId\x12\x1b\n" +
+	"\x06replay\x18\x02 \x01(\bH\x00R\x06replay\x88\x01\x01B\t\n" +
+	"\a_replay\"\x85\x03\n" +
 	"\x14CheckObserveResponse\x12!\n" +
 	"\foperation_id\x18\x01 \x01(\tR\voperationId\x12\x14\n" +
 	"\x05phase\x18\x02 \x01(\tR\x05phase\x12\x17\n" +
@@ -690,11 +845,15 @@ const file_computer_v1_check_proto_rawDesc = "" +
 	"\bsettling\x18\a \x01(\bR\bsettling\x12#\n" +
 	"\n" +
 	"attachment\x18\b \x01(\tH\x03R\n" +
-	"attachment\x88\x01\x01B\a\n" +
+	"attachment\x88\x01\x01\x12\x18\n" +
+	"\aoutcome\x18\t \x01(\tR\aoutcome\x12\x17\n" +
+	"\x04code\x18\n" +
+	" \x01(\tH\x04R\x04code\x88\x01\x01B\a\n" +
 	"\x05_modeB\v\n" +
 	"\t_check_idB\x11\n" +
 	"\x0f_receipt_digestB\r\n" +
-	"\v_attachment2\xe6\x03\n" +
+	"\v_attachmentB\a\n" +
+	"\x05_code2\xe6\x03\n" +
 	"\fCheckService\x12n\n" +
 	"\x05Claim\x12$.farol.computer.v1.CheckClaimRequest\x1a%.farol.computer.v1.CheckClaimResponse\"\x18\xca\xf3\x18\x14computer.check.claim\x12v\n" +
 	"\aPrepare\x12&.farol.computer.v1.CheckPrepareRequest\x1a'.farol.computer.v1.CheckPrepareResponse\"\x1a\xca\xf3\x18\x16computer.check.prepare\x12v\n" +
@@ -713,31 +872,33 @@ func file_computer_v1_check_proto_rawDescGZIP() []byte {
 	return file_computer_v1_check_proto_rawDescData
 }
 
-var file_computer_v1_check_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_computer_v1_check_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_computer_v1_check_proto_goTypes = []any{
 	(*CheckClaimRequest)(nil),    // 0: farol.computer.v1.CheckClaimRequest
 	(*CheckClaimResponse)(nil),   // 1: farol.computer.v1.CheckClaimResponse
 	(*CheckPrepareRequest)(nil),  // 2: farol.computer.v1.CheckPrepareRequest
 	(*CheckPrepareResponse)(nil), // 3: farol.computer.v1.CheckPrepareResponse
 	(*CheckAdvanceRequest)(nil),  // 4: farol.computer.v1.CheckAdvanceRequest
-	(*CheckAdvanceResponse)(nil), // 5: farol.computer.v1.CheckAdvanceResponse
-	(*CheckObserveRequest)(nil),  // 6: farol.computer.v1.CheckObserveRequest
-	(*CheckObserveResponse)(nil), // 7: farol.computer.v1.CheckObserveResponse
+	(*CheckPage)(nil),            // 5: farol.computer.v1.CheckPage
+	(*CheckAdvanceResponse)(nil), // 6: farol.computer.v1.CheckAdvanceResponse
+	(*CheckObserveRequest)(nil),  // 7: farol.computer.v1.CheckObserveRequest
+	(*CheckObserveResponse)(nil), // 8: farol.computer.v1.CheckObserveResponse
 }
 var file_computer_v1_check_proto_depIdxs = []int32{
-	0, // 0: farol.computer.v1.CheckService.Claim:input_type -> farol.computer.v1.CheckClaimRequest
-	2, // 1: farol.computer.v1.CheckService.Prepare:input_type -> farol.computer.v1.CheckPrepareRequest
-	4, // 2: farol.computer.v1.CheckService.Advance:input_type -> farol.computer.v1.CheckAdvanceRequest
-	6, // 3: farol.computer.v1.CheckService.Observe:input_type -> farol.computer.v1.CheckObserveRequest
-	1, // 4: farol.computer.v1.CheckService.Claim:output_type -> farol.computer.v1.CheckClaimResponse
-	3, // 5: farol.computer.v1.CheckService.Prepare:output_type -> farol.computer.v1.CheckPrepareResponse
-	5, // 6: farol.computer.v1.CheckService.Advance:output_type -> farol.computer.v1.CheckAdvanceResponse
-	7, // 7: farol.computer.v1.CheckService.Observe:output_type -> farol.computer.v1.CheckObserveResponse
-	4, // [4:8] is the sub-list for method output_type
-	0, // [0:4] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	5, // 0: farol.computer.v1.CheckAdvanceRequest.page:type_name -> farol.computer.v1.CheckPage
+	0, // 1: farol.computer.v1.CheckService.Claim:input_type -> farol.computer.v1.CheckClaimRequest
+	2, // 2: farol.computer.v1.CheckService.Prepare:input_type -> farol.computer.v1.CheckPrepareRequest
+	4, // 3: farol.computer.v1.CheckService.Advance:input_type -> farol.computer.v1.CheckAdvanceRequest
+	7, // 4: farol.computer.v1.CheckService.Observe:input_type -> farol.computer.v1.CheckObserveRequest
+	1, // 5: farol.computer.v1.CheckService.Claim:output_type -> farol.computer.v1.CheckClaimResponse
+	3, // 6: farol.computer.v1.CheckService.Prepare:output_type -> farol.computer.v1.CheckPrepareResponse
+	6, // 7: farol.computer.v1.CheckService.Advance:output_type -> farol.computer.v1.CheckAdvanceResponse
+	8, // 8: farol.computer.v1.CheckService.Observe:output_type -> farol.computer.v1.CheckObserveResponse
+	5, // [5:9] is the sub-list for method output_type
+	1, // [1:5] is the sub-list for method input_type
+	1, // [1:1] is the sub-list for extension type_name
+	1, // [1:1] is the sub-list for extension extendee
+	0, // [0:1] is the sub-list for field type_name
 }
 
 func init() { file_computer_v1_check_proto_init() }
@@ -747,14 +908,17 @@ func file_computer_v1_check_proto_init() {
 	}
 	file_computer_v1_check_proto_msgTypes[2].OneofWrappers = []any{}
 	file_computer_v1_check_proto_msgTypes[3].OneofWrappers = []any{}
+	file_computer_v1_check_proto_msgTypes[5].OneofWrappers = []any{}
+	file_computer_v1_check_proto_msgTypes[6].OneofWrappers = []any{}
 	file_computer_v1_check_proto_msgTypes[7].OneofWrappers = []any{}
+	file_computer_v1_check_proto_msgTypes[8].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_computer_v1_check_proto_rawDesc), len(file_computer_v1_check_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   8,
+			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

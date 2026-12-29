@@ -334,6 +334,8 @@ export const unknownCodes = [
   "STARTUP_MAINTENANCE_RECEIPT_UNAVAILABLE",
   "STARTUP_MAINTENANCE_RECEIPT_UNCONFIRMED",
   "SAFE_TO_APPLY",
+  "observe",
+  "threw",
   "observing",
   "preparing",
   "OPERATION_OUTCOME_UNKNOWN",
