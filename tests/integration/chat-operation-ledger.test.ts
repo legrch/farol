@@ -177,17 +177,12 @@ async function run<T>(
 async function recover(ledger: OperationLedger, fresh = false) {
   let retained: ChatGptTaskJournalRecord | null = null;
   await recoverChatGptTask<ChatGptTaskJournalRecord>({
-    recover: async () =>
-      (await recoveredOperations(ledger, false, fresh))[0] ?? null,
+    recover: async () => (await recoveredOperations(ledger, fresh))[0] ?? null,
     setRecoverableTask: (task) => {
       retained = task;
     },
   });
-  const deep = await recoveredOperations(ledger, true, fresh);
-  return {
-    retained: retained as ChatGptTaskJournalRecord | null,
-    deep,
-  };
+  return { retained: retained as ChatGptTaskJournalRecord | null };
 }
 
 function acknowledgeThroughHandler(
@@ -294,26 +289,16 @@ async function converses(
         ).saved,
     ),
   ).resolves.toBe("retained");
-  done(await ledger.acknowledge(null, operationId));
+  done(await ledger.acknowledge(operationId));
 }
 
-/** Whether any call of the desktop still grants a Send of a stored operation. */
-async function granted(
-  ledger: OperationLedger,
-  host: DesktopGoCore,
-  operationId: string,
-) {
-  const answers = [
-    await ledger.permit(operationId),
-    await submit(host, operationId),
-  ] as const;
-  return (
-    answers[0].status === "done" ||
-    (answers[1].status === "done" && answers[1].value.granted)
-  );
+/** Whether a Send of a stored operation is still granted. */
+async function granted(host: DesktopGoCore, operationId: string) {
+  const answer = await submit(host, operationId);
+  return answer.status === "done" && answer.value.granted;
 }
 
-// One record as both journals hold it.
+// One record as the journal holds it.
 const journaled = (operationId: string, phase: string, state: string | null) =>
   Buffer.from(
     JSON.stringify({
@@ -371,7 +356,7 @@ it("publishes an interrupted result to Setup once across restart and acknowledge
         return;
       }
       expect(view.settings.revision).toBe(revision);
-      done(await ledger.acknowledge(null, operationId));
+      done(await ledger.acknowledge(operationId));
       await configuration.refresh();
       expect(configuration.snapshot()).toMatchObject({
         settings: { revision },
@@ -398,7 +383,7 @@ it.each([
           ok: false,
           code: "CHATGPT_TASK_JOURNAL_FAILED",
         });
-        expect(await granted(ledger, host, operationId)).toBe(false);
+        expect(await granted(host, operationId)).toBe(false);
         // The closed journal takes no new task either.
         expect((await attach(host, at)).status).toBe("refused");
       });
@@ -425,18 +410,16 @@ it.each([
       async (ledger, _bridge, host) => {
         const started = await recover(ledger, true);
         expect(started.retained).toBeNull();
-        expect(done(await ledger.read(null))?.phase).toBe(
-          "delivery_acknowledged",
-        );
+        expect(done(await ledger.read())?.phase).toBe("delivery_acknowledged");
         // Only the preview is rewritten; a delivered record is only read.
         expect(fs.readFileSync(sharedFile(at)).equals(bytes)).toBe(
           phase !== "prepared",
         );
-        expect(await granted(ledger, host, operationId)).toBe(false);
+        expect(await granted(host, operationId)).toBe(false);
         done(await attach(host, at, next));
         expect(done(await submit(host, next)).granted).toBe(true);
         done((await ends(host, next)).record);
-        done(await ledger.acknowledge(null, next));
+        done(await ledger.acknowledge(next));
       },
       true,
     );
@@ -468,8 +451,8 @@ it.each([
         const started = await recover(ledger);
         expect(started.retained?.result?.state ?? null).toBe(delivered);
 
-        expect(done(await ledger.read(null))?.phase).toBe(next);
-        expect(await granted(ledger, host, operationId)).toBe(false);
+        expect(done(await ledger.read())?.phase).toBe(next);
+        expect(await granted(host, operationId)).toBe(false);
       });
   },
   60_000,
@@ -485,84 +468,35 @@ it("keeps a new journal open for a fresh start without history", async () => {
   });
 });
 
-const attemptFile = (at: Profile, operationId: string) =>
-  path.join(at.state, `deep-test-${operationId}.json`);
-
-// No connector runs in these profiles, so Go begins no check in them.
-it("begins no check that no connector can carry, and stores nothing of it", async () => {
-  const at = profile();
-  const operationId = randomUUID();
-  await run(at, async (ledger, _bridge, host) => {
-    await recover(ledger);
-    const refused = (code: string) => ({ status: "refused", code });
-    // Go has to conclude first what an earlier version left of the fence.
-    expect(
-      await ledger.begin(operationId, "deep", { appName: null, unread: false }),
-    ).toEqual(refused("CONNECTION_CHECK_SETUP_UNRESOLVED"));
-    await host.liveTasks.recover();
-    expect(
-      await ledger.begin(operationId, "deep", { appName: null, unread: false }),
-    ).toEqual(refused("CONNECTION_CHECK_CONNECTOR_NOT_SET_UP"));
-    expect((await ledger.permit(operationId)).status).toBe("refused");
-    expect(done(await ledger.read(operationId))).toBeNull();
-  });
-  expect(fs.existsSync(attemptFile(at, operationId))).toBe(false);
-});
-
-// The shared journal and one deep test attempt go through the same phases. The
-// attempt is put there as a run left it, since only a running connector begins
-// one: tests/engine/check_test.go runs that.
-it.each([false, true])(
-  "recovers each phase a run was stopped in (deep=%s)",
-  async (deep) => {
-    for (const stoppedIn of [
-      "prepared",
-      "dispatch_intent",
-      "result_retained",
-      "delivery_acknowledged",
-    ]) {
-      const at = profile();
-      const operationId = randomUUID();
-      if (deep)
-        fs.writeFileSync(
-          attemptFile(at, operationId),
-          journaled(
-            operationId,
-            stoppedIn,
-            stoppedIn === "prepared" || stoppedIn === "dispatch_intent"
-              ? null
-              : "completed",
-          ),
-          { mode: 0o600, flag: "wx" },
-        );
-      else
-        await run(at, async (ledger, _bridge, host) => {
-          await recover(ledger);
-          done(await attach(host, at, operationId));
-          if (stoppedIn === "prepared") return;
-          expect(done(await submit(host, operationId)).granted).toBe(true);
-          if (stoppedIn === "dispatch_intent") return;
-          done((await ends(host, operationId)).record);
-          if (stoppedIn === "result_retained") return;
-          done(await ledger.acknowledge(null, operationId));
-        });
-      await run(at, async (ledger, _bridge, host) => {
-        const started = await recover(ledger);
-        const waiting = deep
-          ? (started.deep[0] ?? null)
-          : (started.retained ?? null);
-        if (stoppedIn === "dispatch_intent")
-          expect(waiting?.result).toMatchObject(interrupted);
-        else if (stoppedIn === "result_retained")
-          expect(waiting?.result).toMatchObject(
-            deep ? { state: "completed" } : completed,
-          );
-        else expect(waiting).toBeNull();
-        if (deep)
-          expect((await ledger.permit(operationId)).status).not.toBe("done");
-        else expect(await granted(ledger, host, operationId)).toBe(false);
-      });
-    }
+it.each([
+  "prepared",
+  "dispatch_intent",
+  "result_retained",
+  "delivery_acknowledged",
+])(
+  "recovers a run that was stopped in %s",
+  async (stoppedIn) => {
+    const at = profile();
+    const operationId = randomUUID();
+    await run(at, async (ledger, _bridge, host) => {
+      await recover(ledger);
+      done(await attach(host, at, operationId));
+      if (stoppedIn === "prepared") return;
+      expect(done(await submit(host, operationId)).granted).toBe(true);
+      if (stoppedIn === "dispatch_intent") return;
+      done((await ends(host, operationId)).record);
+      if (stoppedIn === "result_retained") return;
+      done(await ledger.acknowledge(operationId));
+    });
+    await run(at, async (ledger, _bridge, host) => {
+      const waiting = (await recover(ledger)).retained;
+      if (stoppedIn === "dispatch_intent")
+        expect(waiting?.result).toMatchObject(interrupted);
+      else if (stoppedIn === "result_retained")
+        expect(waiting?.result).toMatchObject(completed);
+      else expect(waiting).toBeNull();
+      expect(await granted(host, operationId)).toBe(false);
+    });
   },
   60_000,
 );
@@ -580,8 +514,8 @@ it("takes no change in a core that the desktop start did not recover", async () 
       status: "refused",
       code: "CHATGPT_TASK_JOURNAL_FAILED",
     });
-    expect(await granted(ledger, host, operationId)).toBe(false);
-    expect(done(await ledger.read(null))?.phase).toBe("prepared");
+    expect(await granted(host, operationId)).toBe(false);
+    expect(done(await ledger.read())?.phase).toBe("prepared");
   });
   expect(fs.readFileSync(sharedFile(at))).toEqual(bytes);
 });
@@ -589,8 +523,7 @@ it("takes no change in a core that the desktop start did not recover", async () 
 it("recovers once in a core process", async () => {
   await run(profile(), async (ledger) => {
     await recover(ledger);
-    expect((await ledger.recover(false, false)).status).toBe("refused");
-    expect((await ledger.recover(true, false)).status).toBe("refused");
+    expect((await ledger.recover(false)).status).toBe("refused");
   });
 });
 
@@ -624,7 +557,7 @@ it("sends nothing over an intent whose answer was lost and keeps it unknown", as
   });
   await run(at, async (ledger, _bridge, host) => {
     expect((await recover(ledger)).retained?.result).toMatchObject(interrupted);
-    expect(await granted(ledger, host, operationId)).toBe(false);
+    expect(await granted(host, operationId)).toBe(false);
   });
 });
 
@@ -801,6 +734,6 @@ it("forgets a finished result that a reset dismissed", async () => {
     });
     expect(waiting).toBeNull();
     expect(owner.view()).toBe("new");
-    expect(done(await ledger.read(null))?.phase).toBe("delivery_acknowledged");
+    expect(done(await ledger.read())?.phase).toBe("delivery_acknowledged");
   });
 }, 60_000);
