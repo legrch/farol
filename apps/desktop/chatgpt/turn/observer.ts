@@ -1,3 +1,4 @@
+import type { SubmissionPhase } from "./task";
 import type { BestEffortProfileResult } from "../profile/ping";
 import type { VisibleOutputItem } from "../output";
 
@@ -29,6 +30,8 @@ export type ChatGptTaskObserver = Readonly<{
   // Manual diagnostics end at the original click acknowledgement. This is not
   // evidence that the provider accepted the turn or completed a test.
   manualSubmissionOnly?: boolean;
+  // A Full check needs the click phase even if the script throws.
+  onCheckPhase?: (phase: SubmissionPhase) => void;
   // Only an app-bound connector check may finish from its exact
   // local receipt. This proves the connector effect, never a model answer.
   readConnectorReceipt?: () => Promise<boolean>;

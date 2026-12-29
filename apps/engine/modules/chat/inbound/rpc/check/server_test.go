@@ -29,10 +29,10 @@ const (
 	one   = "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90"
 	other = "7c2e9d14-8b5f-4a36-a0d7-13f4c9e82b6a"
 
-	begins = `{"operationId":"` + one + `","test":"connection","appName":"Farol"}`
+	begins = `{"operationId":"` + one + `","test":"connection","unread":false,"appName":"Farol"}`
 	key    = `{"operationId":"` + one + `"}`
-	ended  = `{"operationId":"` + one + `","state":"completed","deltaCount":"2","observedCharacters":"9007199254740991"}`
-	unsent = `{"operationId":"` + one + `","state":"failed_before_submit","code":"CHATGPT_SUBMIT_UNAVAILABLE","deltaCount":"0","observedCharacters":"0"}`
+	ended  = `{"operationId":"` + one + `","phase":"submitted","event":"CHATGPT_TASK_TIMEOUT","intentRefused":false,"notDispatched":false,"deltaCount":"2","observedCharacters":"9007199254740991"}`
+	unsent = `{"operationId":"` + one + `","phase":"not_attempted","intentRefused":false,"notDispatched":false,"event":"CHATGPT_SUBMIT_UNAVAILABLE","deltaCount":"0","observedCharacters":"0"}`
 
 	failed = "CHATGPT_TASK_JOURNAL_FAILED"
 )

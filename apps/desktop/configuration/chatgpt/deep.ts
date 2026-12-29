@@ -1,3 +1,5 @@
+import type { CheckPage } from "../../bridge/chat/operation";
+import { CheckInterruption } from "../../chatgpt/turn/run";
 import {
   ProductConfigurationResultSchema,
   type ProductConfigurationResult,
@@ -150,7 +152,7 @@ export function createConfigurationDeep(ports: ConfigurationDeepPorts) {
     // Each cause answers as itself, so that the owner is told the one thing to
     // do about it. Other work comes first: it ends by itself.
     type Code = Extract<ProductConfigurationResult, { ok: false }>["error"];
-    const log = (code: Code) =>
+    const log = (code: string) =>
       console.error(
         `FAROL_DEEP_TEST_REFUSED ${code} chatgpt=${desktopAdmission.occupied("chatgpt-task")} connector=${desktopAdmission.occupied("connector-task")} running=${connector?.isRunning() ?? false} page=${currentSurfaceLayout()?.pageVisible === true} section=${section()} overlay=${shellOverlay()} home=${browserHomeSurfaceOpen()} task=${routeTaskId}`,
       );
@@ -167,9 +169,6 @@ export function createConfigurationDeep(ports: ConfigurationDeepPorts) {
       connectorStartInFlight() !== null
     )
       return refuse("CHATGPT_TASK_IN_PROGRESS");
-    // It does not end by itself: the owner clears it from the refusal.
-    if (recoverableChatGptTask() !== null)
-      return refuse("CHATGPT_TASK_RESULT_UNREAD");
     if (
       !owner ||
       !core ||
@@ -222,10 +221,9 @@ export function createConfigurationDeep(ports: ConfigurationDeepPorts) {
     );
     let covered: Awaited<ReturnType<typeof authority.hold>> | null = null;
     let prepared = false;
-    let intent = false;
-    let unproven = false;
-    // Why nothing was sent, where the page only knows that it was not.
-    let unsent: Code | null = null;
+    const intent: { status: "waiting" | "requested" | "granted" | "refused" } =
+      { status: "waiting" };
+    let phase: CheckPage["phase"] = "not_attempted";
     try {
       const refused = await chatAdmission.refusal();
       if (refused) return configurationFailure(refused);
@@ -234,10 +232,15 @@ export function createConfigurationDeep(ports: ConfigurationDeepPorts) {
       // Nothing is stored yet, so a change seen here is only a refusal.
       if (!pageCurrent())
         return refuse("CONNECTOR_APP_VERIFICATION_STATE_CHANGED");
-      const begun = await operationLedger.begin(operationId, test, shown);
+      const begun = await operationLedger.begin(operationId, test, {
+        appName: shown,
+        unread: recoverableChatGptTask() !== null,
+      });
       // An unknown answer may have stored the attempt: it is not a refusal.
       prepared = begun.status !== "refused";
       if (begun.status === "refused") {
+        if (begun.code === "CHATGPT_TASK_RESULT_UNREAD")
+          return refuse(begun.code);
         const cause = goCause(begun.code);
         if (cause) return refuse(cause);
       }
@@ -253,21 +256,22 @@ export function createConfigurationDeep(ports: ConfigurationDeepPorts) {
           {
             manualDeepTest: true,
             manualSubmissionOnly: true,
+            onCheckPhase: (step) => {
+              phase = step;
+            },
             beforeSend: isCurrent,
             onDispatchIntent: async () => {
               if (!isCurrent()) throw new Error("DEEP_TEST_CHANGED");
-              if (!intent) {
+              if (intent.status !== "granted") {
+                if (intent.status !== "waiting")
+                  throw new Error("DEEP_TEST_UNAVAILABLE");
+                intent.status = "requested";
                 const permit = await operationLedger.permit(operationId);
                 if (permit.status !== "done") {
-                  unproven ||= permit.status === "unknown";
-                  if (permit.status === "refused") {
-                    unsent =
-                      goCause(permit.code) ?? "CHATGPT_TASK_JOURNAL_FAILED";
-                    log(unsent);
-                  }
+                  if (permit.status === "refused") intent.status = "refused";
                   throw new Error("DEEP_TEST_UNAVAILABLE");
                 }
-                intent = true;
+                intent.status = "granted";
               }
               if (!isCurrent()) throw new Error("DEEP_TEST_CHANGED");
             },
@@ -275,42 +279,59 @@ export function createConfigurationDeep(ports: ConfigurationDeepPorts) {
           "ordinary",
           { name: appName },
         );
-      const current = isCurrent();
-      if (!current) {
-        unsent = "CONNECTOR_APP_VERIFICATION_STATE_CHANGED";
-        log(unsent);
-      }
-      const result = current
-        ? await run()
-        : ({
-            state: "failed_before_submit",
-            code: "CHATGPT_SUBMIT_UNAVAILABLE",
+      const observe = async (): Promise<CheckPage> => {
+        if (!isCurrent())
+          return {
+            phase,
+            event: "session",
+            notDispatched: false,
             deltaCount: 0,
             observedCharacters: 0,
-          } as const);
+          };
+        try {
+          const page = await run();
+          return {
+            phase,
+            event: page.code ?? "click",
+            notDispatched: false,
+            deltaCount: page.deltaCount,
+            observedCharacters: page.observedCharacters,
+          };
+        } catch (error) {
+          if (!(error instanceof CheckInterruption)) throw error;
+          const { phase: step, documentChanged, notDispatched } = error.facts;
+          return {
+            phase: step,
+            event: documentChanged ? "document" : "throw",
+            notDispatched,
+            deltaCount: 0,
+            observedCharacters: 0,
+          };
+        }
+      };
+      const facts = await observe();
       // Nothing is recorded over an intent that may be stored: the next start
       // reads it back.
-      if (unproven) throw new Error("DEEP_TEST_UNAVAILABLE");
+      if (intent.status === "requested")
+        throw new Error("DEEP_TEST_UNAVAILABLE");
       const retained = await operationLedger.finish(operationId, {
-        state: result.state,
-        code: result.code,
-        deltaCount: result.deltaCount,
-        observedCharacters: result.observedCharacters,
+        ...facts,
+        intentRefused: intent.status === "refused",
       });
       if (retained.status !== "done")
         throw new Error("DEEP_TEST_RESULT_MISSING");
-      setRecoverableDeepTests([...recoverableDeepTests(), retained.value]);
+      const { record, cause } = retained.value;
+      if (!record.result) throw new Error("DEEP_TEST_RESULT_MISSING");
+      if (cause) log(cause);
+      setRecoverableDeepTests([...recoverableDeepTests(), record]);
       return ProductConfigurationResultSchema.parse({
         ok: true,
         snapshot: owner.snapshot(),
         evidence: {
           kind: "chatgpt.deep-test-result",
           operationId,
-          state: result.state,
-          code:
-            result.state === "failed_before_submit"
-              ? (unsent ?? result.code)
-              : result.code,
+          state: record.result.state,
+          code: cause ?? record.result.code,
         },
       });
     } catch {
