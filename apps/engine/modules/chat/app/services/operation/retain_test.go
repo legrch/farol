@@ -10,8 +10,8 @@ import (
 func TestRetainAnswersTheStoredResult(t *testing.T) {
 	d := profile(t)
 	s, _ := d.opened()
-	must(t, prepare(s, shared, one))
-	must(t, intent(s, shared, one))
+	must(t, prepare(s, one))
+	must(t, intent(s, one))
 	result := operation.Result{State: operation.OutcomeUnknown, Code: "CHATGPT_TASK_ERROR", Deltas: 2}
 	kept, err := s.Retain(background, service.RetainCommand{ID: one, Result: result})
 	must(t, err)

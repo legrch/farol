@@ -9,13 +9,11 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	conversation "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
-	connectionpeer "github.com/legrch/farol/apps/engine/modules/chat/infra/peers/connection"
 	computerport "github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
-	checksvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/check"
 	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
 	execution "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
@@ -29,7 +27,6 @@ import (
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
-	connectionct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/connection"
 	processct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
 	publicationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
@@ -77,7 +74,6 @@ type ComputerIngress struct {
 	// continuity is the same Store's record of folder changes.
 	continuity          computerrepo.ContinuityCustody
 	stopOwner           *stopsvc.Owner
-	checkOwner          *checksvc.Owner
 	intents             *intentsvc.Service // read intents over the root's gates
 	native              computerstore.Files
 	clock               computerport.Clock
@@ -96,7 +92,7 @@ type ComputerIngress struct {
 }
 
 // computerArea wires one backend's Computer: its file policies, ingress,
-// connector and the Stop and connection check owners.
+// connector and the Stop owner.
 type computerArea struct {
 	lifetime context.Context
 	buildID  string
@@ -111,7 +107,6 @@ type computerArea struct {
 	journals   assembly.Lazy[*accessrepo.ConnectorJournal]
 	connectors assembly.Lazy[*Connector]
 	stops      assembly.Once[*stopsvc.Owner]
-	checks     assembly.Once[*checksvc.Owner]
 }
 
 // readPolicies reads the file policies over HOME and the running image; the
@@ -166,17 +161,6 @@ func (a *computerArea) stopOwner() *stopsvc.Owner {
 				HostLifetimeID: a.launch.HostLifetimeID},
 		)
 	})
-}
-
-// A launch without settings cannot check a connection. Only startConnection
-// supplies a live owner, before either the peer or the RPC routes are bound.
-func (a *computerArea) checkOwner() *checksvc.Owner {
-	return a.checks.Get(checksvc.Disabled)
-}
-
-// connection is what the checks' owner says of its connection, as Chat asks it.
-func (s *ComputerIngress) connection() *connectionpeer.Peer {
-	return connectionpeer.New(connectionct.New(s.checkOwner))
 }
 
 // newComputerIngress composes one backend's root and attaches its Chat. Owner

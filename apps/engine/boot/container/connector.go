@@ -13,7 +13,6 @@ import (
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	auditsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
-	checksvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/check"
 	connectionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
 	custodysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
@@ -29,7 +28,6 @@ import (
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
-	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 	recoverypeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/continuity"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
@@ -109,22 +107,6 @@ func newAdmissions() (*hostservice.Service, *admission.Slot) {
 	return hostservice.New(hostservice.Dependencies{Recheck: tunnelinfra.Bundle(connectorMCP().Program)}), new(admission.Slot)
 }
 
-// checkOwner keeps the one settlement lifetime shared by Chat, RPC and Close.
-func (a *authorityArea) checkOwner() (*checksvc.Owner, error) {
-	return a.checks.Get(func() (*checksvc.Owner, error) {
-		r := a.runtime
-		return checksvc.New(checksvc.Dependencies{
-			Store: r.store, Native: sessionsvc.Checks{Sessions: r.connector.Service}, Digester: connectorinfra.Digest{},
-			Scope: checksvc.Scope{ProfileID: r.ingress.peer.ProfileId, OwnerID: r.ingress.ownerID, ComputerID: r.ingress.computerID},
-			Slot:  r.slot, Timers: systemclock.System{},
-			Readiness: checksvc.Readiness{
-				Records: settingssvc.Starts{Settings: a.settings}, Process: startsvc.Process{Tunnel: a.tunnel.State, Starts: a.starts},
-				Claims: r.claims, Recovered: a.facts, Attachments: custodysvc.Checks{Custody: r.custody}, BuildID: r.buildID,
-			},
-		})
-	})
-}
-
 // startConnection composes the change of the authority and the life of the
 // connection over the composed area. It starts the timer that checks a running
 // transport; nothing else runs until the desktop asks.
@@ -133,11 +115,6 @@ func (r *nativeRuntime) startConnection(area *authorityArea) error {
 	area.compose()
 	r.reserving.Authority, r.client = area.authority, area.tunnel
 	r.folders, r.folderAdmissions = area.folders, area.folderAdmissions()
-	checks, err := area.checkOwner()
-	if err != nil {
-		return err
-	}
-	r.ingress.checkOwner = checks
 	reservation := authoritysvc.Reservation{Authority: area.authority}
 	owner := area.starts.Service
 	resume := resumesvc.New(resumesvc.Dependencies{
@@ -270,10 +247,6 @@ func (r *nativeRuntime) withdrawAndCloseRead() error {
 	return errors.Join(withdrawn, r.closeCodexRead())
 }
 
-// closeChecks ends the settlement of a connection check, which may still write the
-// attachment that its receipt proved to the settings.
-func closeChecks(s *ComputerIngress) error { return s.checkOwner.Close(context.Background()) }
-
 // closeOwnWork ends the selected Codex read and then what Farol does by itself
 // with the connection and with the settings, before anything a start or a
 // publication would write to is frozen.
@@ -286,10 +259,6 @@ func (r *nativeRuntime) closeOwnWork() error {
 		lifetime.Owned(r.connection, closeConnection)(),
 		lifetime.Owned(r.folderAdmissions.Guide, closeGuide)(),
 	)
-	if err != nil {
-		return err
-	}
-	err = lifetime.Owned(r.ingress, closeChecks)()
 	if err != nil {
 		return err
 	}

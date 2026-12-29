@@ -6,7 +6,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 )
 
-type ReadQuery struct{ Journal operation.Journal }
+type ReadQuery struct{}
 
 // ReadResult has what the journal holds, if Found.
 type ReadResult struct {
@@ -16,16 +16,13 @@ type ReadResult struct {
 
 // Read answers the stored record. It permits nothing: a record that only could
 // be read may not survive a crash.
-func (s *Service) Read(ctx context.Context, query ReadQuery) (*ReadResult, error) {
+func (s *Service) Read(ctx context.Context, _ ReadQuery) (*ReadResult, error) {
 	s.parts.Gate.Lock()
 	defer s.parts.Gate.Unlock()
-	switch {
-	case ctx.Err() != nil:
+	if ctx.Err() != nil {
 		return nil, ErrUnavailable
-	case !query.Journal.Valid():
-		return nil, operation.ErrValue
 	}
-	record, found, err := s.parts.Records.Load(ctx, query.Journal)
+	record, found, err := s.parts.Records.Load(ctx)
 	if err != nil {
 		return nil, unread(err)
 	}

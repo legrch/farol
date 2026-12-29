@@ -8,7 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 )
 
-// RecoverCommand reads the shared journal back at the start of the app. Fresh is
+// RecoverCommand reads the journal back at the start of the app. Fresh is
 // a start that keeps the history of an earlier one as it is.
 type RecoverCommand struct {
 	Fresh     bool
@@ -39,7 +39,7 @@ func (s *Service) Recover(ctx context.Context, cmd RecoverCommand) (*RecoverResu
 	// The owner could dismiss the task while Computer held its writer turn.
 	s.parts.Gate.Lock()
 	defer s.parts.Gate.Unlock()
-	current, found, err := s.parts.Records.Load(ctx, operation.Journal{})
+	current, found, err := s.parts.Records.Load(ctx)
 	if err != nil {
 		s.shared.writable = false
 		return nil, ErrUnconfirmed
@@ -67,7 +67,7 @@ func (s *Service) openShared(ctx context.Context, cmd RecoverCommand) (*RecoverR
 		s.shared.writable = settled
 		return &RecoverResult{}, nil
 	}
-	record, outstanding, _, err := s.restarted(ctx, operation.Journal{}, nil)
+	record, outstanding, err := s.restarted(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -91,4 +91,17 @@ func (s *Service) reopened(ctx context.Context) (settled bool, err error) {
 		},
 	})
 	return settled, err
+}
+
+// restarted makes of the journal what a restart makes of it. The gate is held.
+func (s *Service) restarted(ctx context.Context) (record operation.Record, outstanding bool, err error) {
+	record, _, err = s.step(ctx, change{
+		preview: true,
+		rule: func(held operation.Record, found bool, at time.Time) (operation.Record, bool, error) {
+			next, write, waiting := operation.Recover(held, found, at)
+			outstanding = waiting
+			return next, write, nil
+		},
+	})
+	return record, outstanding, err
 }

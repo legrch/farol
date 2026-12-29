@@ -22,27 +22,18 @@ type directoryHandle struct {
 	path      string
 }
 
-// openFolder opens a directory of this user that is no symbolic link, as the
-// access allows.
-func openFolder(path string, how access) (folder, error) {
-	var making error
-	if how != listed {
-		making = os.MkdirAll(path, 0o700)
-	}
+// openFolder opens a directory of this user that is no symbolic link. It is made
+// if absent, and the access of others is taken back.
+func openFolder(path string) (folder, error) {
+	making := os.MkdirAll(path, 0o700)
 	var named unix.Stat_t
 	if err := unix.Lstat(path, &named); err != nil {
-		if how == listed && errors.Is(err, unix.ENOENT) {
-			return nil, fs.ErrNotExist
-		}
 		return nil, unreadable(errors.Join(making, err))
 	}
 	if uint32(named.Mode)&unix.S_IFMT != unix.S_IFDIR || int(named.Uid) != os.Geteuid() {
 		return nil, repo.ErrOperationUnsafe
 	}
 	if uint32(named.Mode)&0o077 != 0 {
-		if how != repaired {
-			return nil, repo.ErrOperationUnsafe
-		}
 		if err := unix.Chmod(path, 0o700); err != nil {
 			return nil, unreadable(err)
 		}
@@ -163,8 +154,6 @@ func (d directoryHandle) rename(from, to string) error {
 }
 
 func (d directoryHandle) remove(name string) error { return unix.Unlinkat(d.descriptor(), name, 0) }
-
-func (d directoryHandle) names() ([]string, error) { return d.directory.Readdirnames(-1) }
 
 func (d directoryHandle) sync() error { return d.directory.Sync() }
 

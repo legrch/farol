@@ -15,7 +15,7 @@ func discardPreview(t *testing.T) *service.Service {
 	t.Helper()
 	d := profile(t)
 	s, _ := d.opened()
-	must(t, prepare(s, shared, one))
+	must(t, prepare(s, one))
 	discarded, err := s.Discard(background, service.DiscardCommand{ID: one})
 	must(t, err)
 	if discarded.Record.Phase != operation.Acknowledged || discarded.Record.HasResult {

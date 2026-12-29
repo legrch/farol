@@ -15,7 +15,6 @@ import (
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	auditsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
-	checksvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/check"
 	custodysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	hostsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/host"
@@ -53,7 +52,6 @@ import (
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
 	routepeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/route"
 	settingsnative "github.com/legrch/farol/apps/engine/modules/task/infra/settings"
-	"github.com/legrch/farol/pkg/assembly"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/lifetime"
@@ -78,7 +76,6 @@ type authorityArea struct {
 	facts     hostsvc.Desktop
 	starts    *lateStarts
 	authority *authoritysvc.Service
-	checks    assembly.Lazy[*checksvc.Owner]
 	// resume is told what a change ended, once it is composed.
 	resume resumesvc.Connection
 }

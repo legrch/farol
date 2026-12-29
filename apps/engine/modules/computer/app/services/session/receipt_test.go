@@ -37,7 +37,7 @@ func TestTheStateDisclosesTheCurrentProofThroughTheLease(t *testing.T) {
 	} {
 		c := newCheckHarness(t, false)
 		c.owner.proof = test.proof
-		out, err := c.observe(nil, nil)
+		out, err := c.observe(nil)
 		if err != nil || out.State.Binding != c.binding || out.State.CheckID != nil || !test.check(c, out.State) {
 			t.Fatalf("%s: %+v, %v", test.name, out, err)
 		}
@@ -74,7 +74,7 @@ func TestAStateThatHasNoReceiptIsRefused(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			c := newCheckHarness(t, true)
 			test.set(c)
-			if out, err := c.observe(nil, nil); out != nil || !errors.Is(err, test.want) {
+			if out, err := c.observe(nil); out != nil || !errors.Is(err, test.want) {
 				t.Fatal(out, err)
 			}
 			if asked := slices.Contains(c.calls.take(), disclosed); asked != test.asked {
@@ -91,8 +91,5 @@ func (d constantDigest) ReceiptDigest(wire.VerificationReceipt) (string, error) 
 	return string(d), nil
 }
 func (d constantDigest) CatalogueReceiptDigest(wire.CatalogueReceipt) (string, error) {
-	return string(d), nil
-}
-func (d constantDigest) ProofDigest(connector.ConnectorVerification) (string, error) {
 	return string(d), nil
 }

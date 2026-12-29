@@ -9,9 +9,9 @@ import (
 
 func TestAcknowledgeAndDiscardEndAnOperation(t *testing.T) {
 	s := discardPreview(t)
-	must(t, prepare(s, shared, other))
-	must(t, intent(s, shared, other))
-	must(t, retain(s, shared, other))
+	must(t, prepare(s, other))
+	must(t, intent(s, other))
+	must(t, retain(s, other))
 	done, err := s.Acknowledge(background, service.AcknowledgeCommand{ID: other})
 	must(t, err)
 	if done.Record.Phase != operation.Acknowledged || !done.Record.HasResult {

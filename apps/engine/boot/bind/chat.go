@@ -6,7 +6,6 @@ import (
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	archiveapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/archive"
-	checkapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/check"
 	savedapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/conversation"
 	dispatchapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/dispatch"
 	handoffapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
@@ -17,7 +16,6 @@ import (
 	turnapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	archiverpc "github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/archive"
 	browserrpc "github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/browser"
-	checkrpc "github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/check"
 	conversationrpc "github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/conversation"
 	historyrpc "github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/history"
 	operationrpc "github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/operation"
@@ -39,7 +37,6 @@ type ChatServices struct {
 	History    *handoffapp.HistoryReader
 	Operations *operationapp.Service
 	Saved      *savedapp.Service
-	Checks     *checkapp.Service
 	Sender     *dispatchapp.Service
 	Tasks      *taskapp.Service
 	Retirement *handoffapp.Retirement
@@ -59,7 +56,6 @@ func Chat(services ChatServices) invocation.Group {
 			historyrpc.New(services.History, history).Register(server)
 			operationrpc.New(services.Operations).Register(server)
 			conversationrpc.New(services.Saved).Register(server)
-			checkrpc.New(services.Checks, operationrpc.Message).Register(server)
 			taskrpc.New(services.Tasks, tasks).Register(server)
 			retirementrpc.New(services.Retirement).Register(server)
 			turnrpc.New(services.Turns, services.Sender).Register(server)
@@ -76,9 +72,6 @@ func Chat(services ChatServices) invocation.Group {
 			chatv1connect.OperationServiceRecoverProcedure,
 			chatv1connect.ConversationServiceRecoverProcedure,
 			chatv1connect.ConversationServiceRemoveProcedure,
-			chatv1connect.CheckServiceBeginProcedure,
-			chatv1connect.CheckServiceIntentProcedure,
-			chatv1connect.CheckServiceFinishProcedure,
 			chatv1connect.TaskServiceRecoverProcedure,
 			chatv1connect.TaskServiceCurrentProcedure,
 			chatv1connect.TaskServicePrepareProcedure,
@@ -108,7 +101,6 @@ func Chat(services ChatServices) invocation.Group {
 				envelope.When(services.History != nil, func() map[string]envelope.Method { return historyrpc.Methods(opened) }),
 				envelope.When(services.Operations != nil, func() map[string]envelope.Method { return operationrpc.Methods(opened) }),
 				envelope.When(services.Saved != nil, func() map[string]envelope.Method { return conversationrpc.Methods(opened) }),
-				envelope.When(services.Checks != nil, func() map[string]envelope.Method { return checkrpc.Methods(opened) }),
 				envelope.When(services.Tasks != nil, func() map[string]envelope.Method { return taskrpc.Methods(opened) }),
 				envelope.When(services.Retirement != nil, func() map[string]envelope.Method { return retirementrpc.Methods(opened) }),
 				envelope.When(services.Turns != nil && services.Sender != nil, func() map[string]envelope.Method { return turnrpc.Methods(opened) }),

@@ -9,25 +9,19 @@ import (
 // ObserveVerificationQuery observes the current slot's verification state.
 // Slot is the connector socket's own slot; it is nil for the trusted host
 // observation, which observes whatever slot is current. Binding must equal
-// the slot's binding. A public MCP status call may carry the original
-// bounded CheckID; the socket can observe but never choose or replace the
-// Go-owned expectation.
+// the slot's binding.
 type ObserveVerificationQuery struct {
 	Slot    SlotHandle
 	Binding wire.Binding
-	CheckID *string
 }
 
-// ObserveVerificationResult is the disclosed state with the check ID the
-// observation reports, nil when none.
+// ObserveVerificationResult is the disclosed state.
 type ObserveVerificationResult struct {
 	State wire.VerificationState
 }
 
 // ObserveVerification discloses the current slot's verification under one
-// catalogue lease and, only after a successful disclosure, applies the
-// status acknowledgement rule: the slot's own socket may acknowledge its
-// armed check, the host observation never does.
+// catalogue lease.
 func (s *Service[A]) ObserveVerification(ctx context.Context, q ObserveVerificationQuery) (*ObserveVerificationResult, error) {
 	if err := s.enter(ctx); err != nil {
 		return nil, err
@@ -48,6 +42,5 @@ func (s *Service[A]) ObserveVerification(ctx context.Context, q ObserveVerificat
 	if err != nil {
 		return nil, err
 	}
-	state.CheckID = slot.armed.Observe(q.Slot != nil, q.CheckID)
 	return &ObserveVerificationResult{State: state}, nil
 }

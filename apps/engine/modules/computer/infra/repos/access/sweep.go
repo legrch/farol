@@ -9,7 +9,7 @@ import (
 
 // The private names under which this store's writes make a file before it is
 // published.
-var unpublished = regexp.MustCompile(`^(?:\.computer-(?:access|transition|connection-check|connection-check-history|stop-prerequisite)-(?:[0-9a-f]{32}|first))\.tmp$`)
+var unpublished = regexp.MustCompile(`^(?:\.computer-(?:access|transition|stop-prerequisite)-(?:[0-9a-f]{32}|first))\.tmp$`)
 
 // sweep removes what a killed or failed write of this store left under its
 // private name. The held lock makes this owner the only writer, so none is a

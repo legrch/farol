@@ -18,10 +18,6 @@ var (
 	ErrCorrupt = failure.New(failure.Refused, "CHATGPT_TASK_JOURNAL_CORRUPT")
 	// ErrExcluded reports lost or unavailable admission.
 	ErrExcluded = failure.New(failure.Refused, "CHATGPT_TASK_PROMOTION_PENDING")
-	// ErrHistory: the history of deep tests cannot take another attempt.
-	ErrHistory = failure.New(failure.Refused, "DEEP_TEST_UNAVAILABLE")
-	// ErrRecovery: the history of deep tests cannot be read back.
-	ErrRecovery = failure.New(failure.Refused, "DEEP_TEST_RECOVERY_UNAVAILABLE")
 	// ErrUnconfirmed: the record may be stored, or what is stored may not
 	// survive a crash. It is never answered as done or as refused.
 	ErrUnconfirmed = failure.New(failure.Unknown, "CHATGPT_TASK_JOURNAL_FAILED")

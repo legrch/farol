@@ -9,21 +9,18 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/check"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
-// Digest makes the digests of the connector's evidence, of a published approval
-// and of a connection check's scope. The desktop and a
-// stored journal compare them across versions, so the records below are frozen
+// Digest makes the digests of the connector's evidence and of a published
+// approval. The desktop and a stored journal compare them across versions, so the records below are frozen
 // here, apart from the generated wire: the same members, in the same order.
 type Digest struct{}
 
 var (
-	_ capability.ConnectorDigester   = Digest{}
-	_ capability.CloseDigester       = Digest{}
-	_ client.PublicationCodec        = Digest{}
-	_ client.ConnectionCheckDigester = Digest{}
+	_ capability.ConnectorDigester = Digest{}
+	_ capability.CloseDigester     = Digest{}
+	_ client.PublicationCodec      = Digest{}
 )
 
 type bindingRecord struct {
@@ -96,96 +93,9 @@ func catalogueReceiptOf(r wire.CatalogueReceipt) catalogueReceiptRecord {
 		CallIDSHA256: r.CallIDSHA256, WorkspaceCount: r.WorkspaceCount}
 }
 
-// The proof as its digest covers it: every field of the observation, the
-// challenge digest as a list of numbers.
-type proofRecord struct {
-	Host            proofHostRecord    `json:"Host"`
-	Binding         proofBindingRecord `json:"Binding"`
-	ChallengeDigest [32]byte           `json:"ChallengeDigest"`
-	WorkspaceID     string             `json:"WorkspaceID"`
-	CallID          string             `json:"CallID"`
-	EntryCount      uint32             `json:"EntryCount"`
-	Truncated       bool               `json:"Truncated"`
-	Catalogue       bool               `json:"Catalogue"`
-}
-type proofHostRecord struct {
-	ProfileID           string `json:"ProfileID"`
-	BackendGeneration   string `json:"BackendGeneration"`
-	BuildID             string `json:"BuildID"`
-	RuntimeID           string `json:"RuntimeID"`
-	LaunchDigest        string `json:"LaunchDigest"`
-	ConnectorGeneration uint64 `json:"ConnectorGeneration"`
-}
-type proofBindingRecord struct {
-	OwnerID       string `json:"OwnerID"`
-	SessionID     string `json:"SessionID"`
-	TaskID        string `json:"TaskID"`
-	TaskEpoch     uint64 `json:"TaskEpoch"`
-	ParticipantID string `json:"ParticipantID"`
-	TurnID        string `json:"TurnID"`
-}
-
-// ProofDigest digests one proof.
-func (Digest) ProofDigest(proof domain.ConnectorVerification) (string, error) {
-	h, b := proof.Host, proof.Binding
-	return digested(proofRecord{
-		Host: proofHostRecord{ProfileID: h.ProfileID, BackendGeneration: h.BackendGeneration, BuildID: h.BuildID,
-			RuntimeID: h.RuntimeID, LaunchDigest: h.LaunchDigest, ConnectorGeneration: h.ConnectorGeneration},
-		Binding: proofBindingRecord{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch,
-			ParticipantID: b.ParticipantID, TurnID: b.TurnID},
-		ChallengeDigest: proof.ChallengeDigest, WorkspaceID: proof.WorkspaceID, CallID: proof.CallID,
-		EntryCount: proof.EntryCount, Truncated: proof.Truncated, Catalogue: proof.Catalogue,
-	})
-}
-
 // ApprovalDigest digests one published approval.
 func (Digest) ApprovalDigest(a authority.Approval) (string, error) {
 	return digested(a)
-}
-
-// The scope digest's input. The request keeps its own tags; the selection and
-// the binding are written as the stored digests expect them.
-type checkScopeRecord struct {
-	Request  domain.Request       `json:"request"`
-	Selected checkSelectionRecord `json:"selected"`
-	Native   checkBindingRecord   `json:"native"`
-}
-type checkSelectionRecord struct {
-	Mode               check.Mode `json:"mode"`
-	AppName            string     `json:"appName"`
-	Model              string     `json:"model"`
-	TunnelID           string     `json:"tunnelId"`
-	WorkspaceID        string     `json:"workspaceId"`
-	Challenge          string     `json:"challenge"`
-	ChallengeDigest    string     `json:"challengeDigest"`
-	AttachmentDigest   string     `json:"attachmentDigest"`
-	ComputerGeneration string     `json:"computerGeneration"`
-	DocumentDigest     string     `json:"documentDigest"`
-}
-type checkBindingRecord struct {
-	BuildID             string `json:"BuildID"`
-	BackendGeneration   string `json:"BackendGeneration"`
-	RuntimeID           string `json:"RuntimeID"`
-	ConnectorGeneration string `json:"ConnectorGeneration"`
-	ComputerGeneration  string `json:"ComputerGeneration"`
-	ChallengeDigest     string `json:"ChallengeDigest"`
-	ProofDigest         string `json:"ProofDigest"`
-	ProofWorkspaceID    string `json:"ProofWorkspaceID"`
-	ProofCurrent        bool   `json:"ProofCurrent"`
-}
-
-// ScopeDigest digests one connection check's original scope.
-func (Digest) ScopeDigest(in client.ConnectionCheckScopeInput) (string, error) {
-	s, n := in.Selected, in.Native
-	return digested(checkScopeRecord{
-		Request: in.Request,
-		Selected: checkSelectionRecord{Mode: s.Mode, AppName: s.AppName, Model: s.Model, TunnelID: s.TunnelID, WorkspaceID: s.WorkspaceID,
-			Challenge: s.Challenge, ChallengeDigest: s.ChallengeDigest, AttachmentDigest: s.AttachmentDigest,
-			ComputerGeneration: s.ComputerGeneration, DocumentDigest: s.DocumentDigest},
-		Native: checkBindingRecord{BuildID: n.BuildID, BackendGeneration: n.BackendGeneration, RuntimeID: n.RuntimeID,
-			ConnectorGeneration: n.ConnectorGeneration, ComputerGeneration: n.ComputerGeneration, ChallengeDigest: n.ChallengeDigest,
-			ProofDigest: n.ProofDigest, ProofWorkspaceID: n.ProofWorkspaceID, ProofCurrent: n.ProofCurrent},
-	})
 }
 
 // digested is the hexadecimal SHA-256 of a record's JSON.

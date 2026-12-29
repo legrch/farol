@@ -25,8 +25,7 @@ func TestSlotAccessorsReturnCopies(t *testing.T) {
 	if slot.Opened().AdmissionOperationID == "changed" || slot.Host().RuntimeID != "runtime" || slot.Publication().Fence != "1" || slot.Attachment().name != "first" {
 		t.Fatal("an accessor exposed slot state")
 	}
-	if slot.Transport() != h.transport || slot.Closing() || slot.StartupUncertain() || slot.ChallengeDigest() != "challenge" ||
-		slot.CheckParentID() != "" || slot.ExpectedStatusCheckID() != "" || slot.StatusCheckID() != "" || slot.StatusSendRecorded() {
+	if slot.Transport() != h.transport || slot.Closing() || slot.StartupUncertain() || slot.ChallengeDigest() != "challenge" {
 		t.Fatal("started slot", slot)
 	}
 	if slot.Opened().Endpoint != (connector.Endpoint{Binding: h.binding, SocketPath: "/fixture.sock", Token: "token"}) {

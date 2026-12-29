@@ -59,9 +59,7 @@ type Dependencies[A any] struct {
 	Journal  repo.AccessRepository
 	Observer client.ConnectorObserver[A]
 
-	// Checks and Verifier serve the connection check and the verification;
-	// a nil port refuses the operation that needs it.
-	Checks   repo.CheckStore
+	// Verifier serves the verification; a nil port refuses the operation.
 	Verifier capability.ConnectorVerifier[A]
 	// Digests makes the digests of the evidence the Service holds.
 	Digests capability.ConnectorDigester
@@ -86,7 +84,6 @@ type Service[A any] struct {
 	parts        capability.ConnectorParts[A, *Slot[A]]
 	journal      repo.AccessRepository
 	observer     client.ConnectorObserver[A]
-	checks       repo.CheckStore
 	verifier     capability.ConnectorVerifier[A]
 	digests      capability.ConnectorDigester
 
@@ -114,7 +111,7 @@ func New[A any](d Dependencies[A]) (*Service[A], error) {
 	return &Service[A]{lifetime: d.Lifetime, cancel: d.Cancel, admission: d.Admission, clock: d.Clock, timers: d.Timers, root: d.Root,
 		originalStop: d.OriginalStop, restriction: d.Restriction, unavailable: d.Unavailable, settings: d.Settings, gate: d.Gate,
 		home: d.Home, ids: d.IDs, codec: d.Codec, parts: d.Parts, journal: d.Journal, observer: d.Observer,
-		checks: d.Checks, verifier: d.Verifier, digests: d.Digests}, nil
+		verifier: d.Verifier, digests: d.Digests}, nil
 }
 
 // enter takes the one admission. A nil or ended context, or one that ends

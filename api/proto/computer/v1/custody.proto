@@ -2,7 +2,6 @@ syntax = "proto3";
 
 package farol.computer.v1;
 
-import "computer/v1/check.proto";
 import "computer/v1/document.proto";
 import "method/v1/name.proto";
 
@@ -117,6 +116,16 @@ message CustodyClaim {
   CustodyScope scope = 1;
   CustodySeparate separate = 2;
   optional string attempt = 3;
+}
+
+// The page reports only a state and a vocabulary code, never its text.
+message CheckPage {
+  string state = 1;
+  optional string code = 2;
+  bool acknowledged = 3;
+  optional string stage = 4;
+  optional bool signed_out = 5;
+  optional bool dispatched = 6;
 }
 
 message CustodyClear {

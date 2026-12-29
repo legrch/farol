@@ -13,7 +13,7 @@ option go_package = "github.com/legrch/farol/gen/chat/v1;chatv1";
 // api/desktop/v1/schema.json decides which bodies are admitted. A message has
 // the name of its shape there without the word Chat, and the same JSON fields.
 service OperationService {
-  // Reads what a journal holds. It permits nothing.
+  // Reads what the journal holds. It permits nothing.
   rpc Read(OperationRead) returns (OperationFound) {
     option (farol.method.v1.outer_name) = "chat.operation.read";
   }
@@ -21,18 +21,14 @@ service OperationService {
   rpc Acknowledge(OperationKey) returns (OperationRecord) {
     option (farol.method.v1.outer_name) = "chat.operation.acknowledge";
   }
-  // Reads the journals back at the start of the app, once for the shared one and
-  // once for the deep tests, and answers what waits for delivery. It sends
-  // nothing.
+  // Reads the journal back once at the start of the app and answers what waits
+  // for delivery. It sends nothing.
   rpc Recover(OperationRecover) returns (OperationRecovered) {
     option (farol.method.v1.outer_name) = "chat.operation.recover";
   }
 }
 
-message OperationRead {
-  // The deep-test attempt whose journal is meant, absent for the shared one.
-  optional string attempt = 1;
-}
+message OperationRead {}
 
 message OperationFound {
   // Absent when the journal holds nothing.
@@ -40,16 +36,14 @@ message OperationFound {
 }
 
 message OperationKey {
-  optional string attempt = 1;
-  string operation_id = 2;
+  string operation_id = 1;
 }
 
 message OperationRecover {
-  bool deep = 1;
   // A start that keeps the history of an earlier one as it is.
-  bool fresh = 2;
-  // The isolated page's partition, supplied by the window for the shared journal.
-  optional string partition = 3;
+  bool fresh = 1;
+  // The isolated page's partition, supplied by the window.
+  optional string partition = 2;
 }
 
 message OperationRecovered {

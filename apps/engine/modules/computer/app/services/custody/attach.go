@@ -14,9 +14,6 @@ type AttachCommand struct {
 	Wanted *connector.Wanted
 	// Scope is what the check was asked over, nil when it has none.
 	Scope *connector.AppScope
-	// Admit is asked up to the write itself, or before an attachment that stands
-	// is answered again; nil where nothing can withdraw it.
-	Admit func() bool
 }
 
 // AttachResult holds Evidence only where its status is done.
@@ -60,9 +57,6 @@ func (s *Service) attach(ctx context.Context, command AttachCommand) (Outcome, *
 		return s.refused(ctx, codeChanged), nil
 	}
 	if held := connector.CurrentAttachment(record, s.deps.BuildID, command.Wanted); held != nil {
-		if command.Admit != nil && !command.Admit() {
-			return s.refused(ctx, codeChanged), nil
-		}
 		return s.done(ctx), &Evidence{RuntimeGeneration: held.RuntimeGeneration, ComputerGeneration: held.ComputerGeneration,
 			WorkspaceID: held.WorkspaceID, ChallengeSHA256: held.ChallengeSHA256, ReceiptSHA256: held.ReceiptSHA256}
 	}
@@ -105,7 +99,7 @@ func (s *Service) attach(ctx context.Context, command AttachCommand) (Outcome, *
 		WorkspaceID: proof.WorkspaceID, RuntimeGeneration: runtime.RuntimeGeneration,
 		ComputerGeneration: runtime.ComputerGeneration, BuildID: runtime.BuildID,
 		ChallengeSHA256: proof.ChallengeSHA256, ReceiptSHA256: proof.ReceiptSHA256,
-	}, command.Scope, s.deps.Now(), command.Admit)
+	}, command.Scope, s.deps.Now())
 	if attached.Status != Done {
 		return s.passed(ctx, attached), nil
 	}

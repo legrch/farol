@@ -100,8 +100,6 @@ func (h *harness) requireAdmissionFree() {
 type observedState struct {
 	current                         *Slot[parts]
 	closing, uncertain              bool
-	expected, acknowledged, parent  string
-	sendRecorded                    bool
 	closed                          Closed[parts]
 	hasClosed, hasRetained          bool
 	opens                           int
@@ -112,8 +110,7 @@ func (h *harness) state() observedState {
 	state := observedState{current: h.service.current, opens: len(h.service.recentOpens), digest: h.service.closedDigest, closedParent: h.service.closedParentID,
 		operation: h.service.closedOperationID, hasRetained: h.service.retained != nil}
 	if slot := state.current; slot != nil {
-		state.closing, state.uncertain, state.sendRecorded = slot.Closing(), slot.StartupUncertain(), slot.StatusSendRecorded()
-		state.expected, state.acknowledged, state.parent = slot.ExpectedStatusCheckID(), slot.StatusCheckID(), slot.CheckParentID()
+		state.closing, state.uncertain = slot.Closing(), slot.StartupUncertain()
 	}
 	if closed := h.service.closed; closed != nil {
 		state.closed, state.hasClosed = *closed, true

@@ -16,8 +16,6 @@ import (
 
 	recoverydomain "github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 	recoverynative "github.com/legrch/farol/apps/engine/modules/chat/infra/native/recovery"
-	check "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/pkg/profile"
 )
 
@@ -41,7 +39,7 @@ func (fx *fixture) recovery(t *testing.T) error {
 	return recoverynative.Namespaces(context.Background(), root(filepath.Join(fx.profile, "computer")), root(chat), root(task), 1)
 }
 
-// A profile in which the owner stopped and checked the connector is still one the
+// A profile in which the owner stopped the connector and that holds old checks is still one the
 // closed profile's recovery reads. Any other file in the Computer root refuses
 // it.
 func TestTheRecoveryReadsAComputerRootItsWritersUsed(t *testing.T) {
@@ -51,18 +49,14 @@ func TestTheRecoveryReadsAComputerRootItsWritersUsed(t *testing.T) {
 	e.authority("add-another", fx.another(t))
 	e.end(t)
 	computer := filepath.Join(fx.profile, "computer")
-	store, err := accessrepo.Open(computer, accessrepo.Binding{ProfileID: profileID, OwnerID: ownerID, ComputerID: computerID}, accessrepo.Clock{})
-	must(t, err)
-	_, first, err := store.ClaimConnectionCheck(context.Background(), check.Request{OperationID: "00000000-0000-4000-8000-000000000001",
-		Fingerprint: digest("check"), ProfileID: profileID, OwnerID: ownerID, ComputerID: computerID})
-	must(t, err)
-	must(t, store.Close())
-	if !first {
-		t.Fatal("no connection check was claimed")
+	// An earlier build left the files of its connection checks. Nothing reads
+	// them, and the recovery still admits them.
+	for _, name := range []string{"computer-connection-check-history.json", "computer-connection-check-history.present"} {
+		must(t, os.WriteFile(filepath.Join(computer, name), []byte("{}"), 0o600))
 	}
 	for _, name := range []string{"computer-stop-prerequisite.json", "computer-connection-check-history.json"} {
 		if _, err := os.Lstat(filepath.Join(computer, name)); err != nil {
-			t.Fatal("the writers made no", name, err)
+			t.Fatal("the profile has no", name, err)
 		}
 	}
 	if err := fx.recovery(t); err != nil {

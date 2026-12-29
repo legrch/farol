@@ -12,17 +12,17 @@ import (
 func TestDismissEndsAnUnsettledOperationAlsoOnAClosedJournal(t *testing.T) {
 	d := profile(t)
 	first, _ := d.opened()
-	must(t, prepare(first, shared, one))
-	held := d.file(shared)
-	if kept, err := first.Dismiss(background, service.DismissCommand{}); err != nil || kept.Dismissed != "" || d.file(shared) != held {
+	must(t, prepare(first, one))
+	held := d.file()
+	if kept, err := first.Dismiss(background, service.DismissCommand{}); err != nil || kept.Dismissed != "" || d.file() != held {
 		t.Fatal("a preview was dismissed", err)
 	}
-	must(t, intent(first, shared, one))
+	must(t, intent(first, one))
 
 	s, _ := d.process()
 	_, err := s.Recover(background, service.RecoverCommand{Fresh: true})
 	must(t, err)
-	if err := acknowledge(s, shared, one); err == nil {
+	if err := acknowledge(s, one); err == nil {
 		t.Fatal("the journal of a fresh start took a change")
 	}
 	dismissed, err := s.Dismiss(background, service.DismissCommand{})
@@ -30,10 +30,10 @@ func TestDismissEndsAnUnsettledOperationAlsoOnAClosedJournal(t *testing.T) {
 	if dismissed.Dismissed != one || dismissed.Record.Phase != operation.Acknowledged || dismissed.Record.Result.Code != operation.Interrupted {
 		t.Fatal(dismissed.Record)
 	}
-	kept := d.file(shared)
+	kept := d.file()
 	again, err := s.Dismiss(background, service.DismissCommand{})
 	must(t, err)
-	if again.Dismissed != "" || again.Record.Phase != operation.Acknowledged || d.file(shared) != kept {
+	if again.Dismissed != "" || again.Record.Phase != operation.Acknowledged || d.file() != kept {
 		t.Fatal(again.Record)
 	}
 }
@@ -41,7 +41,7 @@ func TestDismissEndsAnUnsettledOperationAlsoOnAClosedJournal(t *testing.T) {
 func TestDismissOfNothingWritesNothing(t *testing.T) {
 	d := profile(t)
 	s, _ := d.opened()
-	if _, err := s.Dismiss(background, service.DismissCommand{}); err != nil || d.file(shared) != "" {
-		t.Fatal(err, d.file(shared))
+	if _, err := s.Dismiss(background, service.DismissCommand{}); err != nil || d.file() != "" {
+		t.Fatal(err, d.file())
 	}
 }

@@ -13,9 +13,9 @@ var reading = invocation.Call[wire.ChatOperationRead, *chatv1.OperationFound]{
 	Request: "ChatOperationRead", Response: "ChatOperationFound", Ended: ended[wire.ChatOperationRead],
 }
 
-// Read answers what a journal holds. It permits nothing.
-func (s *Server) Read(ctx context.Context, in *chatv1.OperationRead) (*chatv1.OperationFound, error) {
-	answer, err := s.ledger.Read(ctx, ledger.ReadQuery{Journal: journal(in.Attempt)})
+// Read answers what the journal holds. It permits nothing.
+func (s *Server) Read(ctx context.Context, _ *chatv1.OperationRead) (*chatv1.OperationFound, error) {
+	answer, err := s.ledger.Read(ctx, ledger.ReadQuery{})
 	if err != nil || !answer.Found {
 		return &chatv1.OperationFound{}, err
 	}

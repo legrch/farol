@@ -10,10 +10,10 @@ func TestReadAnswersWhatIsStored(t *testing.T) {
 	h := started(t, private(t))
 	var none, found wire.ChatOperationFound
 	h.ok("chat.operation.read", `{}`, "ChatOperationFound", &none)
-	h.preview(shared, one)
+	h.preview(one)
 	h.ok("chat.operation.read", `{}`, "ChatOperationFound", &found)
 	if none.Record != nil || found.Record == nil || found.Record.Phase != "prepared" {
 		t.Fatal(none, found)
 	}
-	h.refused("chat.operation.read", `{"attempt":"`+one+`x"}`, "invalid_ingress_request")
+	h.refused("chat.operation.read", `{"attempt":"`+one+`"}`, "invalid_ingress_request")
 }

@@ -76,7 +76,6 @@ type fake struct {
 	onProof             func()
 	reading             func(context.Context) error
 	scoped              *connector.AppScope
-	admitted            func() bool
 	refusal             string
 	reserved            int
 }
@@ -128,8 +127,8 @@ func (f *fake) MarkPending(_ context.Context, scope connector.AppScope, separate
 func (f *fake) ClearPending(_ context.Context, expected connector.PendingExpectation) connector.Recorded {
 	return f.change("clear", func(s connector.Settings) (connector.Delta, error) { return connector.ClearPending(s, expected) })
 }
-func (f *fake) Attach(_ context.Context, proof connector.AttachmentProof, scope *connector.AppScope, _ time.Time, admit func() bool) connector.Recorded {
-	f.scoped, f.admitted = scope, admit
+func (f *fake) Attach(_ context.Context, proof connector.AttachmentProof, scope *connector.AppScope, _ time.Time) connector.Recorded {
+	f.scoped = scope
 	return f.change("attach", func(s connector.Settings) (connector.Delta, error) { return connector.Attach(s, proof, "now") })
 }
 

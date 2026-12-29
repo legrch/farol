@@ -8,7 +8,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/check"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
@@ -36,7 +35,6 @@ type Slot[A any] struct {
 	renewalCancel    context.CancelFunc
 	renewalDone      chan struct{}
 
-	armed           check.Armed
 	challengeDigest string // original constructor challenge, not caller input
 
 	// Known only after a successful Open; a clean ordinary Close retains it.
@@ -142,15 +140,3 @@ func (s *Slot[A]) StartupUncertain() bool { return s.startupUncertain }
 
 // ChallengeDigest is the original constructor challenge of the slot's Open.
 func (s *Slot[A]) ChallengeDigest() string { return s.challengeDigest }
-
-// CheckParentID is the original C8 check armed in this slot.
-func (s *Slot[A]) CheckParentID() string { return s.armed.ParentID }
-
-// ExpectedStatusCheckID is the status check ID a durable C8 dispatch armed.
-func (s *Slot[A]) ExpectedStatusCheckID() string { return s.armed.Expected }
-
-// StatusCheckID is the socket's acknowledgement of the armed status check.
-func (s *Slot[A]) StatusCheckID() string { return s.armed.Acknowledged }
-
-// StatusSendRecorded reports the durable Send of the armed status check.
-func (s *Slot[A]) StatusSendRecorded() bool { return s.armed.Sent }

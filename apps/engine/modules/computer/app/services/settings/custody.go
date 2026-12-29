@@ -91,7 +91,7 @@ func (r Credentials) ClearPending(ctx context.Context, expected connector.Pendin
 }
 
 // Attach records the answered challenge, which proves what became of the check.
-func (r Credentials) Attach(ctx context.Context, proof connector.AttachmentProof, scope *connector.AppScope, at time.Time, admit func() bool) connector.Recorded {
+func (r Credentials) Attach(ctx context.Context, proof connector.AttachmentProof, scope *connector.AppScope, at time.Time) connector.Recorded {
 	now := stamp(at)
 	command := rule(func(s connector.Settings) (connector.Delta, error) { return connector.Attach(s, proof, now) })
 	// The settings may have moved since the proof was read: the writer asks in
@@ -100,6 +100,6 @@ func (r Credentials) Attach(ctx context.Context, proof connector.AttachmentProof
 		held, err := settings.Held(d)
 		return err == nil && held.Computer.Selected(proof.WorkspaceID) && (scope == nil || scope.Current(held))
 	}
-	command.Admit, command.Proven = admit, true
+	command.Proven = true
 	return r.change(ctx, command)
 }
