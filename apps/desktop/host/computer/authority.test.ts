@@ -434,7 +434,7 @@ describe("a guided withdrawal", () => {
       step: "access",
     });
     expect(h.authority.unanswered()).toEqual(withdrawals);
-    // The guide has ended, so a later change settles them as any other.
+    // The guide has ended, so a later change settles them.
     await h.authority.change(rename, effect);
     expect(h.authority.unanswered()).toEqual([]);
   });
