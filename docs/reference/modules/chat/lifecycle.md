@@ -144,16 +144,6 @@ account/profile qualification remains open.
 | M09 lost admission/replay              | `TestChatStartDuplicateOperationIncludingLostJournalOutcomeNeverCreatesSecondOwner` in `apps/engine/modules/chat/inbound/rpc/turn/start_test.go`; authorized-start cases in `apps/desktop/bridge/chat/conversation.test.ts`                                 | Go injected publication and TS injected transport; neither proves provider uncertainty recovery.          |
 | Explicit confirmation                  | `apps/desktop/chat/account/confirmation.test.ts` and `apps/desktop/chat/account/verification.test.ts`                                                                                                                                                       | Mechanical current-binding/principal comparison and retained attempts; no real browser account authority. |
 
-The assembled M07 and known-command-repeat M09 subsets use
-`go-core-startup.e2e.mjs --chat-two-turn --chat-typed --chat-history-reopen --run-native`
-with exact source/build pins. At `56ed3941`, actual React first Send and Follow
-produced exactly two accepted fixture Sends; explicit ACK and Go settlement/release
-preceded Follow. Original inspect/start replay and changed-prompt refusal left
-the provider ledger, journal, configuration and current UI unchanged. Independent
-Computer observations found no grants or participants. This does not establish
-provider-unknown recovery or every transient native operation; those retain their
-separate lower-layer and live qualification requirements.
-
 The injected `TestChatAccountAuthorization*` tests in
 `apps/engine/modules/chat/app/services/turn/consent_test.go` map the M03 account-recheck subset to
 actual private approval and final Send capabilities. They include requested

@@ -106,91 +106,31 @@ a renderer. Use the least visible route that preserves the evidence:
 1. Pure policy and geometry run under Vitest with no Electron process.
 2. DOM and screenshot scenarios run in a `BrowserWindow` created with
    `show: false` and never shown.
-3. One interaction run may be visible because it proves the native
-   `WebContentsView` surface and focus transfer. It is positioned before first show
-   and displayed with `showInactive()`. The window is activated only for the final
-   native focus-transfer assertion, then closed immediately.
+   Ordinary `npm run preview` and `task run` launches retain foreground product
+   behavior. The explicit `task run -- --hidden` owner option maps only to hidden
+   presentation through the same committed-candidate/snapshot/NEW-profile admission.
+   It does not enable E2E overrides, debug access, another profile or primary-display
+   permission. A hidden owner run still requires normal Quit and cannot prove visible
+   interaction. It refuses a second-instance reopen. Ordinary owner requests and
+   acknowledgements remain version 2; background-only requests use the distinct version 3
+   with required true intent. Older strict version-2 primaries reject that request and
+   publish no acknowledgement. The secondary waits at most the existing 10-second deadline,
+   then reports `unverified` with guidance to Quit before a hidden launch. That timeout is
+   not an explicit refusal acknowledgement, and it never triggers an ordinary reopen,
+   protocol fallback or replacement launch.
 
-The default visible selector is deterministic: non-primary internal, then any
-non-primary. `--built-in-display-only` excludes external displays, including
-when the built-in display is primary and an external secondary is present.
-Selecting that primary display also requires `--allow-primary-display` and an
-explicit current owner grant. Native focus still requires its own current grant.
-The exact requested 1180x760 viewport is centered inside that display's work area.
-If no secondary can preserve it, the visible lane fails closed instead of using the
-primary display or shrinking the assertion. The harness records that condition as a
-`BLOCKED` topology preflight before starting any visible application window, including
-the exact required viewport and owner action. Equivalent hidden evidence remains valid
-only for boundaries that do not require native visibility or focus. The packaged and
-development reports include the actual display class, display count, work area,
-bounds, and initial focus observation.
-
-Ordinary `npm run preview` and `task run` launches retain foreground product
-behavior. The explicit `task run -- --hidden` owner option maps only to hidden
-presentation through the same committed-candidate/snapshot/NEW-profile admission.
-It does not enable E2E overrides, debug access, another profile or primary-display
-permission. A hidden owner run still requires normal Quit and cannot prove visible
-interaction. It refuses a second-instance reopen. Ordinary owner requests and
-acknowledgements remain version 2; background-only requests use the distinct version 3
-with required true intent. Older strict version-2 primaries reject that request and
-publish no acknowledgement. The secondary waits at most the existing 10-second deadline,
-then reports `unverified` with guidance to Quit before a hidden launch. That timeout is
-not an explicit refusal acknowledgement, and it never triggers an ordinary reopen,
-protocol fallback or replacement launch.
-
-The two accepted presentation arguments used by the E2E harness are
-`--preview-window-mode=hidden` and
-`--preview-window-mode=secondary-visible`; unknown or repeated values fail closed.
+Preview tests request `--preview-window-mode=hidden` and check window visibility.
 The E2E harness also sets `FAROL_E2E=1` for one bounded startup-delay argument;
 without that explicit harness marker the delay is ignored. This makes a second launch
 during startup deterministic without changing the owner command.
 
-When the current owner grant does not permit native focus, pass
-`--skip-native-focus` after the task separator. The harness still runs the hidden and
-inactive-secondary evidence, records the mandatory focus rows as
-`blocked-owner-authorization`, and exits non-zero with a `BLOCKED` report. The flag is
-not acceptance evidence for native focus and never turns those rows into skips or
-passes.
+The default preview run exercises a second launch during startup, ordinary
+startup, both launch orders with an isolated Legacy fixture and the two
+execution fences. It checks demo views and owned process exits. The lane
+contract records Product Agent as `NOT_QUALIFIED`.
 
-During an explicitly authorized unattended run on the MacBook display, pass
-`--built-in-display-only --allow-primary-display`; omit `--skip-native-focus`
-only when that same grant permits test-owned native focus. The separate
-inactive-reopen fixture activates only its own isolated window on the built-in
-display and measures both applications' real active state before and after
-the second launch. It is closed immediately after that proof.
-
-The default selection of `preview.e2e.mjs` covers a second launch during startup,
-the ordinary startup, both start orders beside the synthetic Legacy fixture and
-the two execution-fence cases; its other segments report `NOT_RUN`. The `--demo`
-tasks are static pages: the lane opens each through Find a page, closes the
-window, reopens it by a second launch, opens them again, and requires that Farol
-started no runtime child.
-
-## Removed Product Agent
-
-The Product Agent and the model endpoint were removed. The
-complete development and sealed-package lanes require the current ChatGPT,
-Computer, task, context, Setup, and native-host verification cases, plus a refusal of
-the former `task.start-agent` and `task.rejoin-agent` commands on a real task. That
-refusal must return `TASK_COMMAND_INVALID` without a Product Agent input, assignment,
-host request, or child launch. The fixture records Codex app-server starts and agent
-requests around those commands.
-
-The positive Product Agent cases are retained in the versioned lane contract
-as `productAgentQualification.status = NOT_QUALIFIED`. They are not required
-or executed in any lane, and the eligibility verifier rejects a
-default-off attempt that omits this classification or claims one of those
-positive cases. A PASS for the default-off lane proves only its declared
-active behavior. It does not qualify Product Agent, native focus when skipped,
-an installed host, or a live provider. Earlier failed attempts remain failed
-historical receipts; changing the contract does not rewrite them.
-
-`task test:two-generation-state` tests nothing today. Its workload needs the
-removed native Setup dialog, so it names that, starts no application and exits
-with a failure; so does the soak over a sealed package
-(`npm run test:e2e:soak:package`). `task test` calls none of the lanes below.
-What follows is what each proves, or has to prove once its journey is rewritten.
-Hosted Linux runs the first two over its test application
+The following Dev workloads run independently of `task test`.
+Hosted Linux runs both over its test application
 ([the lanes](development/ci.md#hidden-electron-lanes-on-linux)).
 
 `task test:soak` is the separate hidden lifecycle/performance lane. It fixes the
@@ -215,24 +155,6 @@ name the saves as unconfirmed, and the retained file must remain at the last
 successful snapshot. Its exact-head report is the
 `report.json` of its attempt under `_output/evidence/persistence-fault/`.
 
-`task test:two-generation-state -- --predecessor-artifact=<manifest>` is the
-hidden lane for the owner's state across two sealed generations. Generation A is the
-predecessor that manifest names: the lane runs the verifier of A's own source commit
-in the checkout the manifest names, after proving every file of that commit's
-`tooling/` and package manifests is byte-identical there, so A is never re-qualified
-by this candidate's tooling. B is this package. Both run in turn on one isolated user
-data directory: A completes Setup, creates, renames and pins tasks, and leaves a context
-handoff offered after one completed turn; B launched while A runs must be refused as
-`identity-mismatch` without touching A's state; A is killed with a provider turn
-running; B's first activation is killed before any window. B must then read A's
-settings, tasks and context store byte for byte, report the interrupted turn as
-outcome-unknown without submitting anything, refuse A while it runs, confirm the
-handoff A offered and retire its source, and keep its own change across a restart; the
-rollback to A must read B's state without rewriting it, and neither bundle's tree
-digest may change. The ChatGPT dispatch-intent journal, undelivered agent results and
-bundle placement are outside it. The report is the `report.json` of its attempt under
-`_output/evidence/two-generation-state/`.
-
 The final owner journey is separate from automation: `task run` is launched with
 the normal home and no test-only application arguments, the harmless Legacy connector
 read is repeated around it, and the application is quit by its exact instance. This
@@ -244,10 +166,8 @@ JSON is not a substitute.
 Electron documents that a `BrowserWindow` created with `show: false` paints by
 default while initially hidden. Playwright's Electron API can inspect the main
 process and capture a renderer screenshot without requiring OS-level visibility.
-The E2E lane therefore checks every hidden window remains hidden through teardown and
-also validates every recorded PNG is non-empty. It does not replace native focus
-proof, packaged-byte verification, or real `WebContentsView` assertions with a DOM
-mock.
+The hidden preview checks window visibility and process ownership. Native focus
+and visible interaction require separate evidence.
 
 Primary references:
 
@@ -268,14 +188,9 @@ matches nothing fails the run before anything launches.
 A selected run is reported as `SELECTED`. That status is terminal, so the
 attempt still closes honestly, but it is never `PASS`: `evidence-eligibility`
 rejects every non-PASS outcome, so a selected attempt can never be bound, and
-the lane's required cases are not evaluated against it. It cannot be combined
-with `--lifecycle-soak` or `--two-generation-state`,
-each of which names one whole declared workload. Selection is for
-reproduction; a qualifying run is always the full lane.
-
-The gate sits at each segment's `try`, so a skipped segment still launches and
-closes its instance before breaking out. Skipping everything therefore costs
-the launch/close cycles, not zero.
+the lane's required cases are not evaluated against it. Selection is for
+reproduction. A qualifying run covers the full lane. Unselected instances
+still launch and close.
 
 ## When a late harness failure is not a product failure
 

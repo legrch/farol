@@ -48,11 +48,15 @@ message OperationRecover {
   bool deep = 1;
   // A start that keeps the history of an earlier one as it is.
   bool fresh = 2;
+  // The isolated page's partition, supplied by the window for the shared journal.
+  optional string partition = 3;
 }
 
 message OperationRecovered {
   // At most 256.
   repeated OperationRecord records = 1;
+  // Delivery succeeded even if the separate settings effect is uncertain.
+  optional bool observation_unknown = 2;
 }
 
 message OperationRecord {

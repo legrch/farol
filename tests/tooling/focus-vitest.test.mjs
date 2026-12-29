@@ -60,7 +60,7 @@ describe("a focused Vitest run on Linux", () => {
 
   it("takes Vitest's filters and says what it left out", () => {
     const { runs, left } = focusRuns(
-      ["unregistered-app-copy", "go-connector-launch", "tests/unit/lock-flags"],
+      ["chat-operation-ledger", "go-connector-launch", "tests/unit/lock-flags"],
       files,
     );
     expect(runs.map((run) => run.files)).toEqual([
@@ -68,19 +68,19 @@ describe("a focused Vitest run on Linux", () => {
       ["tests/integration/go-connector-launch.test.ts"],
     ]);
     expect(excluded(runs[0]).sort()).toEqual([
+      "tests/integration/chat-operation-ledger.test.ts",
       "tests/integration/go-connector-launch.test.ts",
-      "tests/unit/unregistered-app-copy.test.mjs",
     ]);
     const lines = describeLeftOut(left);
     expect(lines).toHaveLength(2);
     expect(lines.join("\n")).toContain(
-      "left out on Linux: tests/unit/unregistered-app-copy.test.mjs (macOS",
+      "left out on Linux: tests/integration/chat-operation-ledger.test.ts (Darwin",
     );
     expect(lines.join("\n")).toContain("Go connector launch TS loader");
   });
 
   it("runs nothing, rather than everything, when all of it is left out", () => {
-    const { runs, left } = focusRuns(["unregistered-app-copy"], files);
+    const { runs, left } = focusRuns(["chat-operation-ledger"], files);
     expect(runs).toEqual([]);
     expect(left).toHaveLength(1);
   });
@@ -187,7 +187,7 @@ describe("a focused Vitest run on Linux", () => {
       // Only a case that is left out on Linux.
       ["build-provenance", "-t", left],
       ["tests/unit/lock-flags", "-t", "no such case"],
-      ["unregistered-app-copy"],
+      ["chat-operation-ledger"],
     ]) {
       const { status, out } = focus(...args);
       expect(status, out).toBe(1);

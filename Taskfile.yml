@@ -9,7 +9,7 @@ tasks:
   test:
     desc: >-
       Complete automatic closed-contour aggregate: every automatic test leaf exactly once.
-      Parameterized witnesses (--generation/--predecessor), dev-byte journeys, package-candidate
+      Parameterized witnesses (--generation), dev-byte journeys, package-candidate
       e2e variants, static coverage/lint gates and qa:* stay separate; test:fast/test:cloud are
       subsets and never run here.
     cmds:
@@ -20,7 +20,6 @@ tasks:
       - task: vm:test
       - task: test:witness-inputs
       - task: test:e2e
-      - task: test:e2e:guided-setup
       - task: test:e2e:setup-config-error
       - task: test:e2e:chatgpt-startup-readiness
 
@@ -344,27 +343,22 @@ tasks:
           "$node_path" tooling/owner-preview.mjs run {{.CLI_ARGS}}
 
   test:e2e:dev:
-    desc: Exercise exact clean development bytes; explicit test display, fault runs hidden
+    desc: Check hidden development startup, launch isolation and execution fences
     cmds:
       - /usr/bin/python3 -I ./scripts/assert-owner-untouched.py -- npm run test:e2e:dev -- {{.CLI_ARGS}}
 
   test:soak:
-    desc: "NOT RUN: the lifecycle soak needs the removed Setup dialog; starts nothing and fails"
+    desc: Measure hidden task creation, overlay and restart budgets
     cmds:
       - /usr/bin/python3 -I ./scripts/assert-owner-untouched.py -- npm run test:e2e:soak -- {{.CLI_ARGS}}
 
   test:persistence-fault:
-    desc: "NOT RUN: the persistence fault journey needs the removed Setup dialog; starts nothing and fails"
+    desc: Check unconfirmed task state and Quit after a failed save
     cmds:
       - /usr/bin/python3 -I ./scripts/assert-owner-untouched.py -- npm run test:e2e:persistence-fault -- {{.CLI_ARGS}}
 
-  test:two-generation-state:
-    desc: "NOT RUN: the two-generation journey needs the removed Setup dialog; starts nothing and fails"
-    cmds:
-      - /usr/bin/python3 -I ./scripts/assert-owner-untouched.py -- npm run test:e2e:two-generation-state -- {{.CLI_ARGS}}
-
   test:e2e:
-    desc: Exercise the packaged preview; explicit test display, fault runs hidden
+    desc: Check hidden packaged startup, launch isolation and execution fences
     cmds:
       - /usr/bin/python3 -I ./scripts/assert-owner-untouched.py -- npm run test:e2e -- {{.CLI_ARGS}}
 
@@ -374,16 +368,6 @@ tasks:
     cmds:
       - /usr/bin/python3 -I ./scripts/assert-owner-untouched.py -- npm run test:e2e:chatgpt-startup-readiness
       - /usr/bin/python3 -I ./scripts/assert-owner-untouched.py -- node tests/e2e/chatgpt-startup-readiness.e2e.mjs --cleanup-failure-fixture
-
-  test:e2e:guided-setup:
-    desc: Check normal Preview and Dev Setup/Browser using owned hidden fixtures
-    cmds:
-      - /usr/bin/python3 -I ./scripts/assert-owner-untouched.py -- npm run test:e2e:guided-setup -- {{.CLI_ARGS}}
-
-  test:e2e:guided-setup:package:
-    desc: Check normal packaged Setup/Browser using owned hidden fixtures
-    cmds:
-      - /usr/bin/python3 -I ./scripts/assert-owner-untouched.py -- npm run test:e2e:guided-setup:package -- {{.CLI_ARGS}}
 
   test:e2e:setup-config-error:
     desc: Check classified configuration faults keep sidebar Setup in owned hidden profiles

@@ -5,11 +5,15 @@
 // the serving authority the same things in the same order, leave the same bytes
 // in config.json and show the same document.
 //
-// Go differs from it on purpose in two places of the document:
+// Go differs from it on purpose in three places of the document:
+//
+//   - setup.chatgpt.observedAt: every page observation is dated, so that
+//     redelivery cannot undo a later sign-out or check;
 //
 //   - nativeHosts.taskRoute: a check of the Codex host which is refused or
 //     cannot run sets the route aside, where the desktop removed it, and a later
 //     check may take it back;
+//
 //   - setup.hosts.unavailable: the sentence for an unsupported version names a
 //     version and not a build.
 //
@@ -27,9 +31,9 @@
 // It also recorded a check of a native Agent, a change the product no longer
 // makes (agent_test.go).
 //
-// The rows where the two places show are listed in settings-document-differs.json with
+// The rows where the three places show are listed in settings-document-differs.json with
 // the digest of what Go does there. Each of them must still be the recorded row
-// once the two are undone. Every other row is the recording's.
+// once the three are undone. Every other row is the recording's.
 package settings_test
 
 import (
@@ -97,7 +101,7 @@ type desktop struct {
 	service *service.Service
 	file    *store.File
 	events  []string
-	// plain are the same calls with the two differences undone, and dropped
+	// plain are the same calls with the three differences undone, and dropped
 	// the routes the desktop removed while Go keeps them.
 	plain   []string
 	dropped map[string]bool
@@ -118,8 +122,9 @@ const (
 	ownSentence      = "This Codex version is not supported yet."
 )
 
-// undone is a document without the two places where Go differs.
+// undone is a document without the three places where Go differs.
 func (d *desktop) undone(held *document.Object) *document.Object {
+	held = held.Without("setup.chatgpt.observedAt")
 	if held.Text("setup.hosts.unavailable") == ownSentence {
 		held = held.With("setup.hosts.unavailable", recordedSentence)
 	}
@@ -138,7 +143,7 @@ func (d *desktop) undone(held *document.Object) *document.Object {
 	return held.With("nativeHosts.taskRoute", nil)
 }
 
-// undoneFile is the digest of config.json without the two differences.
+// undoneFile is the digest of config.json without the three differences.
 func (d *desktop) undoneFile() string {
 	raw, err := os.ReadFile(filepath.Join(d.root, "config.json"))
 	if err != nil {
@@ -153,7 +158,7 @@ func (d *desktop) undoneFile() string {
 	return digest(raw)
 }
 
-// told records one call, and the same call without the two differences.
+// told records one call, and the same call without the three differences.
 func (d *desktop) told(event, plain string) {
 	d.events = append(d.events, event)
 	d.plain = append(d.plain, plain)
@@ -541,7 +546,7 @@ func (d *desktop) stop(ctx context.Context) (string, service.Status) {
 	d.arg(0, &selection)
 	// The window selects the document it is shown, and the journal binds it and
 	// the next one by their digests. Where Go's differ, the desktop's are those
-	// of the same documents without the two differences.
+	// of the same documents without the three differences.
 	digests := map[string]string{}
 	undigested := func(held *document.Object) string {
 		own := settings.DocumentDigest(held)
@@ -838,7 +843,7 @@ func TestDocumentRows(t *testing.T) {
 				} else {
 					held, fault := d.snapshot(ctx)
 					if plain := strings.Join(d.plain, " "); plain != calls || d.undoneFile() != step.D || plainView != step.V {
-						t.Fatalf("%s: differs beyond the two places: asked %q, the desktop %q\n%s\n%s",
+						t.Fatalf("%s: differs beyond the three places: asked %q, the desktop %q\n%s\n%s",
 							where, events, calls, fault, document.Indented(held))
 					}
 					if own := digest([]byte(events + "\n" + file + "\n" + view)); own != pinned {
@@ -865,7 +870,12 @@ func TestDocumentRows(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				sources["rich"] = saved
+				// Derived profiles start from the historical file, before observations were dated.
+				held, err := document.Read(saved)
+				if err != nil {
+					t.Fatal(err)
+				}
+				sources["rich"] = document.File(held.Without("setup.chatgpt.observedAt"))
 			}
 		})
 		if !ok {

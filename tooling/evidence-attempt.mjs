@@ -269,6 +269,14 @@ function attemptIdsSync(laneRoot) {
   return names.filter((name) => ATTEMPT_ID.test(name)).sort();
 }
 
+function byproduct(relative, bytes) {
+  return {
+    path: relative,
+    bytes: bytes.length,
+    sha256: createHash("sha256").update(bytes).digest("hex"),
+  };
+}
+
 function byproductsSync(directory, prefix = "") {
   const entries = fsSync
     .readdirSync(path.join(directory, prefix), { withFileTypes: true })
@@ -282,12 +290,12 @@ function byproductsSync(directory, prefix = "") {
     if (entry.isDirectory()) {
       records.push(...byproductsSync(directory, relative));
     } else if (entry.isFile()) {
-      const bytes = fsSync.readFileSync(path.join(directory, relative));
-      records.push({
-        path: relative,
-        bytes: bytes.length,
-        sha256: createHash("sha256").update(bytes).digest("hex"),
-      });
+      records.push(
+        byproduct(
+          relative,
+          fsSync.readFileSync(path.join(directory, relative)),
+        ),
+      );
     } else {
       records.push({ path: relative, bytes: null, sha256: null });
     }
@@ -366,6 +374,20 @@ class EvidenceAttempt {
       // An empty capture can never certify a passing run.
       this.recordFailure("evidence", `EVIDENCE_EMPTY_BYPRODUCT:${empty.path}`);
       outcome = "FAIL";
+    }
+    // Seal the report with the validated outcome in the same inventory.
+    if (details.report) {
+      const bytes = Buffer.from(
+        serialize({ ...details.report, status: outcome }),
+      );
+      fsSync.writeFileSync(this.path("report.json"), bytes, {
+        flag: "wx",
+        mode: 0o600,
+      });
+      byproducts.push(byproduct("report.json", bytes));
+      byproducts.sort((left, right) =>
+        left.path < right.path ? -1 : left.path > right.path ? 1 : 0,
+      );
     }
     const tracked = this.readRecords();
     const raw = [...(details.cases ?? tracked.cases ?? [])].map(String);

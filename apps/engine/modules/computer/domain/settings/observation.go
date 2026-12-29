@@ -38,6 +38,6 @@ func Observe(observed Sighting, now string, preserve bool) Change {
 		}
 		return step(bumped(d), "chatgpt", kv("visited", true), kv("skipped", false), kv("configured", configured),
 			kv("reachable", reachable), kv("verified", verified), kv("needsAction", needs),
-			kv("unavailable", unavailable), kv("outcomeUnknown", unknown)), nil
+			kv("unavailable", unavailable), kv("outcomeUnknown", unknown), kv("observedAt", now)), nil
 	}
 }

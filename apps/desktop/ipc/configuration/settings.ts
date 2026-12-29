@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { IdentifierSchema } from "./scalar.ts";
+import { CanonicalTimestampSchema, IdentifierSchema } from "./scalar.ts";
 import {
   ApprovedProductWorkspaceSchema,
   PendingWorkspaceEditDeliverySchema,
@@ -67,7 +67,9 @@ export const ProductSettingsSchema = z.strictObject({
         dismissed: z.boolean(),
       })
       .default({ currentStep: "chatgpt", dismissed: false }),
-    chatgpt: SetupReadinessSchema,
+    chatgpt: SetupReadinessSchema.extend({
+      observedAt: CanonicalTimestampSchema.optional(),
+    }),
     computer: SetupReadinessSchema,
     connect: SetupReadinessSchema,
     hosts: SetupReadinessSchema,

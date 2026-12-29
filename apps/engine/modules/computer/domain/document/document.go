@@ -430,20 +430,24 @@ var connector = strict(nil,
 	field{"lastVerifiedAttachment", otherwise(null, attachment)},
 )
 
-var step = strict(nil,
-	field{"visited", boolean()},
-	field{"skipped", boolean()},
-	field{"configured", boolean()},
-	field{"reachable", oneOf("unknown", "reachable", "unreachable")},
-	field{"verified", nullable(strict(nil,
-		field{"profile", sized(1, 160)}, field{"configRevision", positive()}, field{"workspaceId", nullable(identifier)},
-		field{"runtimeGeneration", sized(1, 160)}, field{"buildId", digest}, field{"protocol", sized(1, 160)},
-		field{"verifiedAt", timestamp}))},
-	field{"needsAction", nullable(sized(1, 240))},
-	field{"unavailable", nullable(sized(1, 240))},
-	field{"outcomeUnknown", boolean()},
-	field{"recovery", optional(exactly("rejoin_agent"))},
-)
+func readinessStep(extra ...field) check {
+	return strict(nil, append([]field{
+		field{"visited", boolean()},
+		field{"skipped", boolean()},
+		field{"configured", boolean()},
+		field{"reachable", oneOf("unknown", "reachable", "unreachable")},
+		field{"verified", nullable(strict(nil,
+			field{"profile", sized(1, 160)}, field{"configRevision", positive()}, field{"workspaceId", nullable(identifier)},
+			field{"runtimeGeneration", sized(1, 160)}, field{"buildId", digest}, field{"protocol", sized(1, 160)},
+			field{"verifiedAt", timestamp}))},
+		field{"needsAction", nullable(sized(1, 240))},
+		field{"unavailable", nullable(sized(1, 240))},
+		field{"outcomeUnknown", boolean()},
+		field{"recovery", optional(exactly("rejoin_agent"))},
+	}, extra...)...)
+}
+
+var step = readinessStep()
 
 var stepID = oneOf("chatgpt", "computer", "connect", "hosts", "verify")
 
@@ -464,7 +468,7 @@ var settings = strict(nil,
 		strict(nil, field{"secureMcp", connector}))},
 	field{"setup", strict(nil,
 		field{"journey", otherwise(firstStep, strict(nil, field{"currentStep", stepID}, field{"dismissed", boolean()}))},
-		field{"chatgpt", step},
+		field{"chatgpt", readinessStep(field{"observedAt", optional(timestamp)})},
 		field{"computer", step},
 		field{"connect", step},
 		field{"hosts", step},

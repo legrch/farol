@@ -31,12 +31,6 @@ const defaults: ConfigurationChatgptPorts = {
   setPendingChatGptReadonlyTask: fn("setPendingChatGptReadonlyTask"),
   recoverableChatGptTask: fn("recoverableChatGptTask"),
   setRecoverableChatGptTask: fn("setRecoverableChatGptTask"),
-  recoverableChatGptObservationPersisted: fn(
-    "recoverableChatGptObservationPersisted",
-  ),
-  setRecoverableChatGptObservationPersisted: fn(
-    "setRecoverableChatGptObservationPersisted",
-  ),
   retainedConversation: {
     remove: fn("retainedConversation.remove"),
     refusal: fn("retainedConversation.refusal"),
@@ -70,7 +64,6 @@ const defaults: ConfigurationChatgptPorts = {
     "chatGptConversationAdmissionFailure",
   ),
   retainChatGptConversation: fn("retainChatGptConversation"),
-  chatGptJournalObservation: fn("chatGptJournalObservation"),
   chatGptReadonlyTaskPreview: fn("chatGptReadonlyTaskPreview"),
   discardPreparedReadonlyTask: fn("discardPreparedReadonlyTask"),
   readonlyAccountCurrent: fn("readonlyAccountCurrent"),

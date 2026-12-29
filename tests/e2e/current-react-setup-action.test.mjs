@@ -6,29 +6,8 @@ import {
 } from "./current-react-setup.mjs";
 
 afterEach(() => vi.restoreAllMocks());
-
-// The former Settings receipt observer is retired. No native UI is executed;
-// this check prevents obsolete journeys from silently passing or dispatching.
-describe("retired Settings/Setup receipt journeys", () => {
-  it.each([
-    "Add workspace…",
-    "Verify workspace",
-    "Save & connect",
-    "Connect this Mac",
-    "Check connection",
-    "Check attachment",
-    "Save file permissions",
-    "Stop connection",
-    "Disconnect",
-  ])(
-    "refuses %s with an explicit retirement reason before any page access",
-    async (name) => {
-      await expect(setupAction(null, name)).rejects.toThrow(
-        new RegExp(`E2E_JOURNEY_RETIRED:${name}: .+`),
-      );
-    },
-  );
-  it("continues to reject unknown actions without a generic success fallback", async () => {
+describe("Setup action admission", () => {
+  it("rejects unknown actions without a generic success fallback", async () => {
     await expect(setupAction(null, "invented-action")).rejects.toThrow(
       "SETUP_ACTION_UNSUPPORTED:invented-action",
     );

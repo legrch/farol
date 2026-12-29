@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	"maps"
 	"os"
 	"slices"
@@ -73,7 +74,7 @@ func serve(t *testing.T, directory string) host {
 		t.Fatal(err)
 	}
 	service, err := ledger.New(ledger.Dependencies{
-		Gate: &sync.Mutex{}, Records: repository, Lease: held, Clock: clock.System{}, Log: silent{},
+		SaveObservation: savedObservation, Gate: &sync.Mutex{}, Records: repository, Lease: held, Clock: clock.System{}, Log: silent{},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -260,7 +261,7 @@ func (a ask) run(t *testing.T) recorded {
 	if held.held == nil {
 		held.held = map[operation.Journal]operation.Record{}
 	}
-	service, err := ledger.New(ledger.Dependencies{Gate: &sync.Mutex{}, Records: &held, Lease: &held, Clock: noon{}, Log: silent{}})
+	service, err := ledger.New(ledger.Dependencies{SaveObservation: savedObservation, Gate: &sync.Mutex{}, Records: &held, Lease: &held, Clock: noon{}, Log: silent{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -447,7 +448,7 @@ func TestAnEffectWhoseAnswerIsLostIsUnknownAndDoneOnce(t *testing.T) {
 	} {
 		for _, before := range []bool{false, true} {
 			held := at(nil)
-			service, err := ledger.New(ledger.Dependencies{Gate: &sync.Mutex{}, Records: &held, Lease: &held, Clock: noon{}, Log: silent{}})
+			service, err := ledger.New(ledger.Dependencies{SaveObservation: savedObservation, Gate: &sync.Mutex{}, Records: &held, Lease: &held, Clock: noon{}, Log: silent{}})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -478,3 +479,5 @@ func TestAnEffectWhoseAnswerIsLostIsUnknownAndDoneOnce(t *testing.T) {
 		}
 	}
 }
+
+func savedObservation(context.Context, peer.Observation) error { return nil }
