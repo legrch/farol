@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { qualifyHandshake } from "./handshake.ts";
+import { qualifyHandshake, startupCode } from "./handshake.ts";
 import type { Handshake, Identity, Outcome } from "./wire.ts";
 
 const expected: Handshake = {
@@ -100,4 +100,9 @@ describe("qualifyHandshake", () => {
       ),
     ).toEqual(wrong);
   });
+});
+
+it("takes only closed launch codes from a handshake fault", () => {
+  expect(startupCode("SETTINGS_CORRUPT")).toBe("SETTINGS_CORRUPT");
+  expect(startupCode("private path")).toBe("handshake_refused");
 });

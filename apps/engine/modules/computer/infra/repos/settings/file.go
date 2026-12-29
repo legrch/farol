@@ -41,7 +41,8 @@ type File struct {
 	root string
 	// unknown latches after a conditional publication whose outcome is unknown:
 	// bytes that can be seen do not settle it.
-	unknown atomic.Bool
+	unknown   atomic.Bool
+	afterRead func() // tests may change the document before the final stats
 }
 
 var _ repo.Documents = (*File)(nil)
@@ -161,6 +162,9 @@ func (f *File) Existing() (*document.Object, error) {
 	read, err := file.ReadAt(raw, 0)
 	if err != nil && !errors.Is(err, io.EOF) {
 		return nil, err
+	}
+	if f.afterRead != nil {
+		f.afterRead()
 	}
 	if err := unix.Fstat(int(file.Fd()), &after); err != nil {
 		return nil, err

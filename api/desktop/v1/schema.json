@@ -236,6 +236,10 @@
         "maxFrameBytes": {
           "type": "uint32"
         },
+        "savedSettings": {
+          "type": "boolean",
+          "optional": true
+        },
         "profileMutations": {
           "type": "boolean",
           "optional": true

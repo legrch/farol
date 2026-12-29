@@ -1,21 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 
-// The Settings service composition over a recording service constructor: the
-// store root, and how task-model answers are
-// bound to the Go core they started on.
+// The Settings service composition over a recording service constructor: how
+// task-model answers are bound to the Go core they started on.
 
 const captured = vi.hoisted(() => ({
-  root: "",
   options: null as null | Record<string, (...args: never[]) => unknown>,
 }));
 vi.mock("../product", () => ({
-  ProductSettingsStore: class {
-    constructor(options: { root: string }) {
-      captured.root = options.root;
-    }
-  },
   ProductConfigurationService: class {
-    constructor(_store: unknown, options: typeof captured.options) {
+    constructor(options: typeof captured.options) {
       captured.options = options;
     }
   },
@@ -29,18 +22,12 @@ function core(): Core {
 }
 function build(current: () => Core | null) {
   createConfigurationService({
-    root: "/state",
     desktopGoCore: current as never,
   });
   return { options: captured.options! };
 }
 
 describe("configuration service", () => {
-  it("reads Settings under the given root", () => {
-    build(() => null);
-    expect(captured.root).toBe("/state");
-  });
-
   const policy = (options: typeof captured.options) =>
     options!.taskModelPolicy as (...a: unknown[]) => Promise<unknown>;
 

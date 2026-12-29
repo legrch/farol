@@ -330,7 +330,7 @@ func TestHostIsRefusedOverADirectoryInUse(t *testing.T) {
 		}
 	}
 	second := fx.host(t, fx.state)
-	second.left(t, 1, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE")
+	second.left(t, 1, "FRESH_SESSION_CLAIM_BUSY")
 	if after := entries(t, fx.state); !slices.Equal(before, after) {
 		t.Fatal("the refused host changed the profile")
 	}

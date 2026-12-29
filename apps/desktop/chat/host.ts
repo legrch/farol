@@ -59,7 +59,9 @@ export function createDesktopChatBrowser(
         }
       : undefined;
   };
-  const delegate = ports.driver(lookup);
+  // Startup links the first Go settings publication before any browser work.
+  let driverInstance: BrowserDriver | undefined;
+  const delegate = () => (driverInstance ??= ports.driver(lookup));
   const current = (lease: BrowserLease): Slot => {
     const slot = slots.get(lease.slotOrdinal);
     if (!scoped(lease) || !slot || !isDeepStrictEqual(slot.lease, lease))
@@ -114,25 +116,26 @@ export function createDesktopChatBrowser(
         destroyed: false,
         uncertain: false,
       };
+      const browser = delegate();
       slots.set(input.lease.slotOrdinal, slot);
       return run(slot.lease, async () => {
         if (!slot.api) slot.api = await ports.create(structuredClone(input));
         if (!scoped(slot.lease) || now() >= deadline)
           throw new BridgeError("unknown", "host_browser_creation_unconfirmed");
-        return delegate.prepare(input);
+        return browser.prepare(input);
       });
     },
     verifySend: (input) =>
-      run(input.binding.lease, () => delegate.verifySend(input)),
+      run(input.binding.lease, () => delegate().verifySend(input)),
     send: (input) =>
       run(input.binding.lease, async (slot) => {
-        const reply = await delegate.send(input);
+        const reply = await delegate().send(input);
         if (reply.status === "unknown") slot.uncertain = true;
         return reply;
       }),
     observe: (input) =>
       run(input.binding.lease, async (slot) => {
-        const reply = await delegate.observe(input);
+        const reply = await delegate().observe(input);
         if (
           validate("BrowserObserved", reply) &&
           reply.events.some(
@@ -146,7 +149,7 @@ export function createDesktopChatBrowser(
       }),
     cancel: (input) =>
       run(input.binding.lease, async (slot) => {
-        const reply = await delegate.cancel(input);
+        const reply = await delegate().cancel(input);
         if (
           validate("BrowserCancelled", reply) &&
           isDeepStrictEqual(reply.binding.lease, slot.lease) &&
@@ -159,7 +162,7 @@ export function createDesktopChatBrowser(
       }),
     dispose: (input) =>
       run(input.lease, async (slot) => {
-        const reply = await delegate.dispose(input);
+        const reply = await delegate().dispose(input);
         if (
           validate("BrowserDisposed", reply) &&
           reply.confirmed &&

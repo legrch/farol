@@ -13,8 +13,8 @@ import { ProductSettingsSchema } from "../../apps/desktop/ipc/configuration/cont
 import { BuildIdentitySchema } from "../../apps/desktop/ipc/shell/identity.ts";
 import { createDesktopChatBrowser } from "../../apps/desktop/chat/host.ts";
 import { GoChatBrowserDriver } from "../../apps/desktop/browser/chat.ts";
-import { ProductSettingsStore } from "../../apps/desktop/configuration/product.ts";
 import {
+  ProductSettingsStore,
   approving,
   OwnerConfigurationService,
   tellCore,
@@ -456,7 +456,6 @@ async function dispatch(command: Command): Promise<unknown> {
         const configuration = new OwnerConfigurationService(
           new ProductSettingsStore({ root: config.stateRoot }),
         );
-        await configuration.initialize();
         configuration.attachDocuments(approving(host.documents));
         await host.publishCurrent();
         // No desktop runs here to push what it knows.

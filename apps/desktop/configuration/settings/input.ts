@@ -1,8 +1,6 @@
 import type { ProductConfigurationSnapshot } from "../../ipc/configuration/contract";
 import type { TaskModelPolicyResolver } from "../../bridge/task/policy";
 
-export type ProductSettingsStoreOptions = Readonly<{ root: string }>;
-
 export type ProductConfigurationDependencies = Readonly<{
   taskModelPolicy?: TaskModelPolicyResolver;
   now?: () => string;

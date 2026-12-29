@@ -156,6 +156,10 @@ export class Client {
     return this.identity.capabilities;
   }
 
+  get savedSettings(): boolean {
+    return this.identity?.savedSettings === true;
+  }
+
   // Whether the engine said in its hello that its profile takes mutations.
   get verifiedProfileMutations(): boolean {
     void this.verifiedContext;

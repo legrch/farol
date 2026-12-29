@@ -16,7 +16,7 @@ import { Decoder, frame, parseJSON } from "../../apps/desktop/bridge/frame.ts";
 import { SettingsDocuments } from "../../apps/desktop/bridge/computer/settings.ts";
 import { TaskModelPolicyBridge } from "../../apps/desktop/bridge/task/policy.ts";
 import { resolveOwnerTaskModel } from "../fixtures/owner-task-model.ts";
-import { ProductSettingsStore } from "../../apps/desktop/configuration/product.ts";
+import { ProductSettingsStore } from "../support/settings.ts";
 import { RuledConfigurationService as ProductConfigurationService } from "../support/rules.ts";
 import { taskPolicy } from "../fixtures/task-policy.ts";
 import {
@@ -230,7 +230,7 @@ describe("K0 real inherited-pipe process", () => {
         ),
       ).rejects.toMatchObject({
         state: "refused",
-        code: "incompatible backend identity",
+        code: "handshake_refused",
       });
     } finally {
       await client.close();

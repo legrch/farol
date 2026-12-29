@@ -75,12 +75,14 @@ func TestAFirstStartOverAFileSizeLimitStartsAgain(t *testing.T) {
 			full.Env, full.Dir = serve.Env, serve.Dir
 			said := &bytes.Buffer{}
 			full.Stderr = said
-			// Where it must be refused its input stays open, so only a refusal ends
-			// it. Elsewhere the end of its input ends an engine that did start.
+			// Where it must be refused its input stays open after the greeting, so
+			// only the refusal ends it. Elsewhere the end of its input ends an engine
+			// that did start.
 			if blocks == 0 {
 				input, err := full.StdinPipe()
 				must(t, err)
 				defer func() { _ = input.Close() }()
+				newPeer(t, input, strings.NewReader("")).start("core.handshake", greeting(), "")
 			}
 			err := full.Run()
 			t.Logf("with %d blocks: %v %s", blocks, err, said)

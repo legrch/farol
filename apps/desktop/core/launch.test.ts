@@ -4,7 +4,6 @@ import { launchGoCore, restartSettings, type CoreSettings } from "./launch";
 function fixture(
   overrides: {
     compiled?: unknown;
-    launch?: object;
     environment?: string;
     /** The call after which Quit has begun. */
     quitAfter?: string;
@@ -15,7 +14,6 @@ function fixture(
   let given!: CoreSettings;
   const configuration = {
     snapshot: () => shown,
-    launch: () => overrides.launch ?? { kind: "absent" },
   } as never;
   const ports = {
     compiled: "compiled" in overrides ? overrides.compiled : {},
@@ -48,10 +46,7 @@ function fixture(
 }
 
 describe("Go core at startup", () => {
-  it.each([
-    { compiled: null },
-    { launch: { kind: "fault", code: "SETTINGS_CORRUPT" } },
-  ])("starts nothing for %o", async (overrides) => {
+  it.each([{ compiled: null }])("starts nothing for %o", async (overrides) => {
     const { calls, ports } = fixture(overrides);
     await launchGoCore(ports);
     expect(calls).toEqual([]);
@@ -88,13 +83,10 @@ describe("Go core at startup", () => {
 
   const saved = (computerId: string) => ({ computer: { computerId } });
 
-  it("names the computer of the saved file, and none where there is none", async () => {
+  it("leaves the first Computer selection to the engine", async () => {
     const first = fixture();
     await launchGoCore(first.ports);
     expect(first.given().computerId()).toBeUndefined();
-    const later = fixture({ launch: { kind: "saved", settings: saved("a") } });
-    await launchGoCore(later.ports);
-    expect(later.given().computerId()).toBe("a");
   });
 
   it("reads settings when asked and refuses while none are shown", async () => {

@@ -9,11 +9,11 @@ import {
 import { unstatedProfile } from "../../apps/desktop/bridge/handshake";
 import { SettingsDocuments } from "../../apps/desktop/bridge/computer/settings";
 import {
+  ProductSettingsStore,
   approving,
   openSettingsCore,
   OwnerConfigurationService,
 } from "../support/settings";
-import { ProductSettingsStore } from "../../apps/desktop/configuration/product";
 
 type RecoveryFixtureInput = Readonly<{
   stateRoot: string;
@@ -54,7 +54,6 @@ export async function prepareRecoverySettings(input: RecoveryFixtureInput) {
   const service = new OwnerConfigurationService(store, {
     homeDirectory: input.home,
   });
-  await service.initialize();
   service.attachDocuments(approving(seed.documents));
   assert.equal((await seed.documents.publish()).status, "done");
   const added = await service.addReadonlyWorkspace({

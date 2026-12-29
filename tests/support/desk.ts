@@ -265,6 +265,7 @@ export async function launch(mac: Machine) {
   const nothing = async () => undefined;
   const no = () => false;
   let started = false;
+  let windowOpened = false;
   const { configurationFailure: failure } = configurationFailures(
     cells.desk.configuration.get,
   );
@@ -333,7 +334,8 @@ export async function launch(mac: Machine) {
     reportQualificationObservation: none,
     codexHostProcessHomePath: async () => mac.at("home"),
     // No task is live here, so Go concludes and answers no state.
-    recoverTaskContexts: async () => void (await core().liveTasks.recover()),
+    recoverTaskContexts: async () =>
+      void (await cells.desk.goCore.get()?.liveTasks.recover()),
     modelHost: {},
     chatGptWindowPresentationOption: () => ({}),
     applyLayout: none,
@@ -342,7 +344,9 @@ export async function launch(mac: Machine) {
     installApplicationMenu: none,
     nativeMenuBarEnabled: no,
     startRuntime: nothing,
-    ensureWindow: nothing,
+    ensureWindow: async () => {
+      windowOpened = true;
+    },
     reconcileVisibleTestDisplay: none,
     reopenWindow: none,
     closeLiveTaskSaves: nothing,
@@ -482,7 +486,8 @@ export async function launch(mac: Machine) {
       webContents: { send: none },
     } as never);
     started = true;
-    await waitFor("the connector's launch", () => resumes() === 1);
+    if (cells.desk.goCore.get())
+      await waitFor("the connector's launch", () => resumes() === 1);
   });
 
   // The next run asks whether the process of this one still runs, and that is
@@ -499,6 +504,7 @@ export async function launch(mac: Machine) {
 
   return {
     link,
+    windowOpened: () => windowOpened,
     cells,
     core,
     settings,

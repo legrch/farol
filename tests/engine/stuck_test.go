@@ -40,26 +40,47 @@ func (fx *fixture) tree(t *testing.T) map[string][sha256.Size]byte {
 // waits for it to leave.
 func (fx *fixture) refusedBeside(t *testing.T) string {
 	t.Helper()
-	command := fx.serve("second")
-	var said bytes.Buffer
-	command.Stderr = &said
-	input, err := command.StdinPipe()
+	second := fx.launch(t)
+	reply := second.await(second.start("core.handshake", greeting(), ""))
+	if reply.Error == nil || reply.Error.Message != "FRESH_SESSION_CLAIM_BUSY" {
+		t.Fatal("the second start was not refused", reply)
+	}
+	if !second.waitForRefusal(answerBound) {
+		t.Fatal("the second engine stayed")
+	}
+	if second.exit == nil {
+		t.Fatal("second core served the profile")
+	}
+	return second.stderr.String()
+}
+
+// A timeout leaves the harness responsible for ending and reaping the child.
+func (e *engine) waitForRefusal(limit time.Duration) bool {
+	select {
+	case <-e.exited:
+		e.ended = true
+		_ = e.input.Close() // Wait also closes the input pipe.
+		return true
+	case <-time.After(limit):
+		return false
+	}
+}
+
+func TestContestedEngineTimeoutLeavesCleanupArmed(t *testing.T) {
+	input, writer, err := os.Pipe()
 	must(t, err)
 	defer input.Close()
-	must(t, command.Start())
-	left := make(chan error, 1)
-	go func() { left <- command.Wait() }()
-	select {
-	case err := <-left:
-		if err == nil {
-			t.Fatal("a second core served the profile:", said.String())
-		}
-		return said.String()
-	case <-time.After(answerBound):
-		_ = command.Process.Kill()
-		<-left
-		t.Fatal("the second core did not leave:", said.String())
-		return ""
+	defer writer.Close()
+	second := &engine{input: writer, exited: make(chan struct{})}
+	if second.waitForRefusal(0) || second.ended {
+		t.Fatal("gave up ownership before exit")
+	}
+	close(second.exited)
+	if !second.waitForRefusal(answerBound) || !second.ended {
+		t.Fatal("missed the exit")
+	}
+	if _, err := writer.Stat(); !errors.Is(err, os.ErrClosed) {
+		t.Fatal(err)
 	}
 }
 

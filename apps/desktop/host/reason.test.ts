@@ -687,3 +687,15 @@ describe("a window that could not open after startup", () => {
     }
   });
 });
+
+it.each([
+  "FRESH_SESSION_CLAIM_BUSY",
+  "PROFILE_BINDING_INVALID",
+  "PROFILE_PATH_REFUSED",
+])("shows the startup refusal %s in the engine notice", (code) => {
+  const reported = desktopStartupFailureCode(new BridgeError("refused", code));
+  expect(reported).toBe("GO_CORE_" + code);
+  expect(desktopStartupFailureNotice(reported)?.message).toContain(
+    "Code: " + reported,
+  );
+});

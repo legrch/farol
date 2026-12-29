@@ -5,9 +5,9 @@ import type { ProductConfigurationService } from "../configuration/product";
 import { SecureMcpConnectorRuntime } from "../connector/remote";
 import { channels } from "../ipc/channels";
 import { selectChatGptHome } from "../chat/startup/home";
-import { chatStartupProfile, readySettings } from "../chat/startup/profile";
+import { chatStartupProfile, savedSettings } from "../chat/startup/profile";
 import { createCoreBrowser } from "../core/browser";
-import { launchGoCore, type CoreSettings } from "../core/launch";
+import { launchGoCore, launchOwner, type CoreSettings } from "../core/launch";
 import { connectGoSettings, type GoSettingsPorts } from "../core/settings";
 import { startGoCore, type GoCoreStartPorts } from "../core/start";
 import { GoChatBrowserDriver } from "../browser/chat";
@@ -122,25 +122,20 @@ export async function startOwners(
   );
   cells.chat.homeUrl.set(chatGptUrl);
   cells.chat.e2eOrigin.set(e2eChatGptOrigin);
-  cells.chat.startupProfile.set(
-    chatStartupProfile({
-      environment: runtimeEnvironment,
-      e2e: process.env.FAROL_E2E === "1",
-      origin: cells.chat.e2eOrigin.get(),
-      settings: () => readySettings(configuration),
-      capture: captureChatStartupProfile,
-    }),
-  );
   await launchGoCore({
     compiled: declarations.compiledGoCore,
     configuration,
-    start: async (currentSettings) => {
-      const core = await runDesktopStartupBoundary("go-core", () =>
-        startEngine(base, done, admission, currentSettings),
-      );
-      cells.desk.goCore.set(core);
-      follow(core);
-    },
+    start: (currentSettings) =>
+      runDesktopStartupBoundary("go-core", () =>
+        launchOwner(
+          configuration,
+          () => startEngine(base, done, admission, currentSettings),
+          (core) => {
+            cells.desk.goCore.set(core);
+            follow(core);
+          },
+        ),
+      ),
     audit: () => noticeInterrupted(base, done),
     proceed,
     environment: runtimeEnvironment,
@@ -151,7 +146,18 @@ export async function startOwners(
       runDesktopStartupBoundary("go-settings", () =>
         connectGoSettings(settingsPorts(base, done)),
       ),
-    capture: () => configuration.captureLiveAttachment(),
+    capture: () => {
+      cells.chat.startupProfile.set(
+        chatStartupProfile({
+          environment: runtimeEnvironment,
+          e2e: process.env.FAROL_E2E === "1",
+          origin: cells.chat.e2eOrigin.get(),
+          settings: () => savedSettings(cells.desk.goCore.get(), configuration),
+          capture: captureChatStartupProfile,
+        }),
+      );
+      return configuration.captureLiveAttachment();
+    },
   });
   proceed();
   const homePath = await done.codexHostProcessHomePath();

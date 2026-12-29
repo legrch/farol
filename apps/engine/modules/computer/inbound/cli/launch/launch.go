@@ -31,6 +31,7 @@ type Launch[R Read, S any] struct {
 	HostLifetimeID, ChildLaunchID string
 	PreviousHostDrainConfirmed    bool
 	SettingsMutations             bool
+	SavedSettings                 bool
 	CodexRead                     R
 	// StateDirectory is the one directory holding the native profile, the live
 	// tasks and the shared admission lease. serve always names one; a

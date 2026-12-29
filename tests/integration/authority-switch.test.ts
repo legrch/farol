@@ -18,10 +18,8 @@ import { changeAuthority } from "../../apps/desktop/bridge/computer/authority";
 import { ConnectionBridge } from "../../apps/desktop/bridge/computer/connection";
 import { DesktopFactsBridge } from "../../apps/desktop/bridge/computer/facts";
 import { createAuthorityCommands } from "../../apps/desktop/configuration/computer/authority";
-import {
-  ProductConfigurationService,
-  ProductSettingsStore,
-} from "../../apps/desktop/configuration/product";
+import { ProductSettingsStore } from "../support/settings";
+import { OwnerConfigurationService as ProductConfigurationService } from "../support/settings";
 import {
   launchSettings,
   restartSettings,

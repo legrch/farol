@@ -2,9 +2,11 @@ package launch
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"os"
 
 	"github.com/legrch/farol/pkg/pipe"
 	"github.com/legrch/farol/pkg/profile"
@@ -44,11 +46,10 @@ type Dependencies[F any, P Flag[F], R Read, S any] struct {
 	Serve func(ctx context.Context, profileID string, launch *Launch[R, S], in io.ReadCloser, out io.WriteCloser) error
 }
 
-// New returns the serve command. Every refused launch exits 2 before the server
-// starts: silently, except for the flag package's own message, an invalid Codex
-// read pair and invalid Shell metadata. Descriptor 3 is read only after every
-// flag check and only when asked for. A server failure exits 1 with its error;
-// a finished server exits 0. Stdout belongs to the server.
+// New returns the serve command. Flag errors exit 2 without a handshake.
+// Inconsistent launch options also exit 2 and answer the handshake. Diagnostics
+// stay on stderr. Descriptor 3 is read only after the flag checks and only
+// when requested. A server failure exits 1, a clean stop 0.
 func New[F any, P Flag[F], R Read, S any](dependencies Dependencies[F, P, R, S]) command.Command {
 	return command.Command{Name: Name, Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
 		return serve(telling(dependencies, diagnostics), shellDescriptor, args, in, out, diagnostics)
@@ -69,8 +70,15 @@ func telling[F any, P Flag[F], R Read, S any](dependencies Dependencies[F, P, R,
 // serve takes the descriptor the Shell payload is read from; the flag that asks
 // for it names only 3.
 func serve[F any, P Flag[F], R Read, S any](dependencies Dependencies[F, P, R, S], descriptor int, args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
+	defer pipe.BrokenPipeIsAnError()()
+	invalid := func() int {
+		_ = dependencies.Refuse(in, out, profile.Invalid.Error())
+		return 2
+	}
 	flags := flag.NewFlagSet(Name, flag.ContinueOnError)
 	flags.SetOutput(diagnostics)
+	var check once
+	flags.Var(&check, "check-settings", "check saved settings before recovery without opening a native profile")
 	id := flags.String("profile", "", "exact backend profile ID of a start without a state directory")
 	owner := flags.String("owner", "", "trusted current owner identity")
 	computer := flags.String("computer", "", "trusted current Computer identity; empty takes the one the profile or the settings record, else a new one")
@@ -88,32 +96,40 @@ func serve[F any, P Flag[F], R Read, S any](dependencies Dependencies[F, P, R, S
 	var codexReadHost, codexReadTemp F
 	flags.Var(P(&codexReadHost), "codex-read-host", "optional trusted selected Codex host slot; requires codex-read-temp")
 	flags.Var(P(&codexReadTemp), "codex-read-temp", "exact canonical trusted temp parent for the optional Codex read selection")
-	if err := flags.Parse(args); err != nil || flags.NArg() != 0 {
+	if err := flags.Parse(args); err != nil {
 		return 2
+	}
+	if flags.NArg() != 0 {
+		return invalid()
 	}
 	// A state directory is what makes a start native, and it names the profile
 	// itself. Given at all, it is one absolute, clean path.
 	native := state.count != 0
 	if !build.optional() || !account.optional() ||
 		!validModel(native, build.value, account.value) {
-		return 2
+		return invalid()
 	}
 	if native && (state.count != 1 || *id != "" || !profile.ValidPath(state.value)) {
-		return 2
+		return invalid()
 	}
 	if !native && (*id == "" || *owner != "" || *computer != "" || *home != "" || *hostLifetime != "" || *childLaunch != "" || *previousDrain || *shellFD != 0) {
-		return 2
+		return invalid()
+	}
+	if !native && !dependencies.Identifier(*id) {
+		fmt.Fprintln(diagnostics, "farol backend: invalid Identity")
+		_ = dependencies.Refuse(in, out, profile.Invalid.Error())
+		return 1
 	}
 	if (*startupMode != "normal" && *startupMode != "fresh") || (*shellFD != 0 && *shellFD != shellDescriptor) {
-		return 2
+		return invalid()
 	}
 	codexRead, err := dependencies.DecodeRead(codexReadHost, codexReadTemp, native)
 	if err != nil {
 		fmt.Fprintln(diagnostics, err)
-		return 2
+		return invalid()
 	}
 	if *startupMode == "fresh" && (!native || *hostLifetime == "" || *childLaunch == "" || *previousDrain) {
-		return 2
+		return invalid()
 	}
 	// The Shell payload is taken before the profile is opened, so that the
 	// launcher's write completes whatever the opening answers.
@@ -121,13 +137,19 @@ func serve[F any, P Flag[F], R Read, S any](dependencies Dependencies[F, P, R, S
 	if *shellFD == shellDescriptor {
 		if payload, err = shellPayload(descriptor, dependencies.ShellLimit); err != nil {
 			fmt.Fprintln(diagnostics, err)
-			return 2
+			return invalid()
 		}
 	}
-	// The desktop may be gone with both ends of its pipe. A reply or the
-	// diagnostic line then fails as a write and does not end the process before
-	// serve has saved and closed what it owns.
-	defer pipe.BrokenPipeIsAnError()()
+	// Inspect the profile and settings before crash history moves.
+	// A successful check serves the ordinary profile-free handshake.
+	if check.count != 0 {
+		if check.count != 1 || native || *id != "settings-check" || !profile.ValidPath(check.value) {
+			return invalid()
+		}
+		if _, _, err := inspect(check.value, dependencies.Computer, nil); err != nil {
+			return refuse(dependencies.Refuse, err, in, out, diagnostics)
+		}
+	}
 	var launch *Launch[R, S]
 	if native {
 		launch = &Launch[R, S]{
@@ -143,10 +165,10 @@ func serve[F any, P Flag[F], R Read, S any](dependencies Dependencies[F, P, R, S
 		*id = launch.Profile.ProfileID
 	}
 	// A profile without mutation storage has no Shell; its payload is dropped.
-	if payload != nil && launch.SettingsMutations {
+	if payload != nil && launch != nil && launch.SettingsMutations {
 		if launch.Shell, err = decodeShell(dependencies, payload, *launch); err != nil {
 			fmt.Fprintln(diagnostics, err)
-			return 2
+			return invalid()
 		}
 	}
 	if native {
@@ -155,6 +177,10 @@ func serve[F any, P Flag[F], R Read, S any](dependencies Dependencies[F, P, R, S
 		}
 	}
 	if err := dependencies.Serve(context.Background(), *id, launch, in, out); err != nil {
+		var rejected *openingFailure
+		if errors.As(err, &rejected) {
+			_ = dependencies.Refuse(in, out, rejected.code)
+		}
 		fmt.Fprintln(diagnostics, "farol backend:", err)
 		return 1
 	}
@@ -165,7 +191,7 @@ func serve[F any, P Flag[F], R Read, S any](dependencies Dependencies[F, P, R, S
 // the reason its handshake is answered with.
 func refuse(answer func(io.Reader, io.Writer, string) error, reason error, in io.Reader, out io.Writer, diagnostics io.Writer) int {
 	fmt.Fprintln(diagnostics, "farol backend:", reason)
-	_ = answer(in, out, reason.Error())
+	_ = answer(in, out, refusalCode(reason))
 	return 1
 }
 
@@ -175,20 +201,26 @@ func refuse(answer func(io.Reader, io.Writer, string) error, reason error, in io
 // one child of it, so a launch that names none gets no guarded mutations and no
 // Shell; the settings document is written without one.
 func open[R Read, S any](launch *Launch[R, S], valid func(string) bool, saved func(string) (string, error)) error {
-	if err := profile.RefuseNewer(launch.StateDirectory); err != nil {
-		return err
-	}
-	if err := launch.Arguments(valid); err != nil {
-		return err
-	}
-	if err := profile.AdmitHome(launch.Home); err != nil {
-		return err
-	}
-	computer, err := computerOf(launch.ComputerID, launch.StateDirectory, saved)
+	computer, recorded, err := inspect(launch.StateDirectory, saved, func() error {
+		if err := launch.Arguments(valid); err != nil {
+			return err
+		}
+		return profile.AdmitHome(launch.Home)
+	})
 	if err != nil {
 		return err
 	}
-	launch.ComputerID = computer
+	launch.SavedSettings = recorded
+	if launch.ComputerID != "" && computer != "" && launch.ComputerID != computer {
+		return errComputerMismatch
+	}
+	if computer != "" {
+		launch.ComputerID = computer
+	} else if launch.ComputerID == "" {
+		launch.ComputerID = profile.NewID()
+	} else if !profile.ValidNewID(launch.ComputerID) {
+		return profile.Fail(profile.Invalid)
+	}
 	opened, err := profile.Open(launch.StateDirectory, launch.ComputerID)
 	if err != nil {
 		return err
@@ -202,31 +234,32 @@ func open[R Read, S any](launch *Launch[R, S], valid func(string) bool, saved fu
 	return nil
 }
 
-// computerOf is the one Computer of a state directory. The one named to this
-// start, the profile's marker and the saved settings agree wherever they name
-// one; only where none does is a new one made. A document that cannot be read is
-// refused, never taken to name none.
-func computerOf(named, directory string, saved func(string) (string, error)) (string, error) {
+// inspect reads the recorded Computer and whether settings were saved. Only
+// a native launch has arguments to check. A newer profile takes precedence.
+func inspect(directory string, saved func(string) (string, error), validate func() error) (string, bool, error) {
+	if err := profile.RefuseNewer(directory); err != nil {
+		return "", false, err
+	}
+	if validate != nil {
+		if err := validate(); err != nil {
+			return "", false, err
+		}
+	}
 	document, err := saved(directory)
+	if errors.Is(err, os.ErrNotExist) {
+		return "", false, profile.Fail(profile.Storage)
+	}
 	if err != nil {
-		return "", profile.Fail(profile.Storage)
+		return "", false, documentFailure(err)
 	}
 	held := profile.Recorded(directory)
 	if held == "" {
 		held = document
 	}
-	if document != "" && document != held || named != "" && held != "" && named != held {
-		return "", profile.Fail(profile.Storage)
+	if document != "" && document != held {
+		return "", false, errComputerMismatch
 	}
-	switch {
-	case held != "":
-		return held, nil
-	case named == "":
-		return profile.NewID(), nil
-	case !profile.ValidNewID(named):
-		return "", profile.Fail(profile.Invalid)
-	}
-	return named, nil
+	return held, document != "", nil
 }
 
 // once is a flag that knows how often it was given, so that a repeated or

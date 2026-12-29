@@ -21,7 +21,6 @@ var (
 	errUnexplainedEntry = errors.New("unexplained entry")
 	errInputInvalid     = errors.New("FRESH_SESSION_INPUT_INVALID")
 	errClaimUnsafe      = errors.New("unsafe claim")
-	errClaimBusy        = errors.New("busy claim")
 )
 
 // scanBatch bounds the names held at once while the root is listed.
@@ -93,9 +92,10 @@ func Acquire(ctx context.Context, original profile.Root, generation string) (*Se
 			_ = f.Close()
 			return nil, st, errClaimUnsafe
 		}
-		if !directory && descriptor.Flock(ctx, fd, unix.LOCK_EX) != nil {
-			_ = f.Close()
-			return nil, st, errClaimBusy
+		if !directory {
+			if err := descriptor.Flock(ctx, fd, unix.LOCK_EX); err != nil {
+				return nil, st, releaseClaim(f, err)
+			}
 		}
 		return f, st, nil
 	}
@@ -168,7 +168,13 @@ func Acquire(ctx context.Context, original profile.Root, generation string) (*Se
 	case e != nil:
 		return fail()
 	}
-	if hold(locked, "fresh-session.claim", filepath.Join(original.Path, "fresh-session.claim"), true, false) != nil {
+	if err := hold(locked, "fresh-session.claim", filepath.Join(original.Path, "fresh-session.claim"), true, false); err != nil {
+		if descriptor.Held(err) || errors.Is(err, profile.CleanupUnknown) {
+			if cleanup := s.Close(); cleanup != nil {
+				return nil, errors.Join(errClaimUnconfirmed, profile.Fail(profile.CleanupUnknown), cleanup)
+			}
+			return nil, errors.Join(errClaimUnconfirmed, err)
+		}
 		return fail()
 	}
 	if s.held[len(s.held)-1].Sync() != nil {
@@ -243,4 +249,13 @@ func Acquire(ctx context.Context, original profile.Root, generation string) (*Se
 		return fail()
 	}
 	return s, nil
+}
+
+// A contested file is not in the session yet. Keep both the lock error
+// and any uncertainty about releasing its descriptor.
+func releaseClaim(file *os.File, cause error) error {
+	if err := file.Close(); err != nil {
+		return errors.Join(cause, profile.Fail(profile.CleanupUnknown), err)
+	}
+	return cause
 }

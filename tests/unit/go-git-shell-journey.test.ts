@@ -5,7 +5,7 @@ import {
   runGitShellJourney,
   verifyGitWorkspaceScopes,
 } from "../e2e/go-git-shell-journey.ts";
-import { ProductSettingsStore } from "../../apps/desktop/configuration/product.ts";
+import { ProductSettingsStore } from "../support/settings.ts";
 import { RuledConfigurationService as ProductConfigurationService } from "../support/rules.ts";
 import { ownerSettingsComputerApproval } from "../support/approval";
 import { profileParent } from "../support/settings.ts";
