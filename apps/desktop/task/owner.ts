@@ -39,15 +39,16 @@ export type TaskFact =
   | Readonly<{ conversation: string | null }>
   | Readonly<{ context: ProductTaskContext | null }>;
 
-export type TaskTicket = Readonly<{ revision: number; ticket: string }>;
+export type TaskCancelResult = "cancelled" | "outcome_unknown";
 
-export type TaskEdit =
-  Readonly<{ label: string }> | Readonly<{ pinned: boolean }>;
+type TaskTicket = Readonly<{ revision: number; ticket: string }>;
+
+type TaskEdit = Readonly<{ label: string }> | Readonly<{ pinned: boolean }>;
 
 /** A command with what only the desktop knows of it. */
 export type TaskQuery = TaskRegistryCommand;
 
-export type TaskSteps =
+type TaskSteps =
   | Readonly<{ ok: true; steps: readonly string[] }>
   | Readonly<{
       ok: false;
@@ -86,7 +87,7 @@ export interface TaskOwner {
   cancel(task: TaskRef): Promise<RegistryAnswer<TaskTicket>>;
   cancelled(
     ticket: string,
-    result: "cancelled" | "outcome_unknown",
+    result: TaskCancelResult,
   ): Promise<RegistryAnswer<ProductTask>>;
   observe(task: TaskRef, fact: TaskFact): Promise<RegistryAnswer<ProductTask>>;
   edit(task: TaskRef, change: TaskEdit): Promise<RegistryAnswer<ProductTask>>;
@@ -102,6 +103,33 @@ export interface TaskOwner {
   /** Quit: the revision everything stored is at. */
   drain(): Promise<RegistryAnswer<number>>;
 }
+
+type Route = Readonly<{ dispose: () => void }>;
+
+// The Go registry's client. Once it is not usable what it holds is only shown.
+// After giveUp it sends no request it could not send before.
+export type TaskRegistryClient = TaskOwner &
+  Readonly<{ usable: boolean; giveUp: () => void }>;
+
+export type RemoteTaskOwnerPorts = Readonly<{
+  // The Go registry's client; null while there is no Go core. A core started
+  // after another is opened like the first.
+  registry: () => TaskRegistryClient | null;
+  // The routes of the tasks found at open, and the selected task: the first of
+  // them at the start, and another once a new core holds it no longer.
+  createLiveChatGptRoute: (
+    taskId: string,
+    label: string,
+    initialUrl?: string,
+  ) => Route;
+  liveTaskRoutes: Map<string, Route>;
+  chatGptHomeUrl: () => string;
+  selectedTaskId: () => string;
+  setSelectedTaskId: (value: string) => void;
+  // The selection moved off a task that is gone: the window is laid out again.
+  selectionMoved: () => void;
+  publishTasksState: () => void;
+}>;
 
 /** The published tasks, none while the owner holds none. */
 export function tasksOf(

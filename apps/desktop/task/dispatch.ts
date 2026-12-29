@@ -4,15 +4,13 @@ import {
   type ProductTaskCommandResult,
 } from "../ipc/task/task";
 import { observeOperation } from "../operations/observe";
-import { createTaskCommands } from "./command";
+import { createTaskCommands, type TaskCommandsPorts } from "./command";
 
 // The `task.*` entry: the command owner of task/command.ts, built once on first
 // use, behind the operation record of a command that parses. The surrounding
 // assembly lends its owners and helpers.
 
-type CommandPorts = Parameters<
-  typeof createTaskCommands<ProductTaskCommandResult>
->[0];
+type CommandPorts = TaskCommandsPorts<ProductTaskCommandResult>;
 
 export type DispatchAssemblyPorts = Pick<
   CommandPorts,

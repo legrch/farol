@@ -13,7 +13,7 @@
 // claim, and a handle frees only the claim it is still holding.
 
 /** A claim on the gate. Freeing it twice, or after it was lost, does nothing. */
-export type TaskMutationHandle = Readonly<{ release: () => void }>;
+type TaskMutationHandle = Readonly<{ release: () => void }>;
 
 export class TaskMutationGate {
   private holder: symbol | null = null;

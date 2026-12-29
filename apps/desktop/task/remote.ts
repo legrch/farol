@@ -2,45 +2,22 @@ import type { ProductTask, ProductTasksState } from "../ipc/task/task";
 import { withinQuitDeadline } from "../quit/drain";
 import type {
   RegistryAnswer,
-  TaskEdit,
+  RemoteTaskOwnerPorts,
   TaskFact,
   TaskOwner,
   TaskRef,
 } from "./owner";
+import { createOpening } from "./opening";
+import { createOutbox, type Report } from "./outbox";
+import { createRecovery } from "./recovery";
 
-// The task owner over the Go registry, which holds the tasks, their rules and
-// their file. This file only orders the commands, publishes what Go answered,
-// classifies what did not end as done and keeps the reports Go did not store.
+// The Go registry owns the tasks and their file. The desktop orders commands,
+// publishes answers and sends reports the registry could not store.
 // Go serves requests concurrently, so one command is sent at a time, in call
 // order. Nothing is changed here ahead of an answer, and nothing that may have
 // been stored is sent twice.
 
-type Route = Readonly<{ dispose: () => void }>;
-
-// The Go registry's client. Once it is not usable what it holds is only shown.
-// After giveUp it sends no request it could not send before.
-export type TaskRegistryClient = TaskOwner &
-  Readonly<{ usable: boolean; giveUp: () => void }>;
-
-export type RemoteTaskOwnerPorts = Readonly<{
-  // The Go registry's client; null while there is no Go core. A core started
-  // after another is opened like the first.
-  registry: () => TaskRegistryClient | null;
-  // The routes of the tasks found at open, and the selected task: the first of
-  // them at the start, and another once a new core holds it no longer.
-  createLiveChatGptRoute: (
-    taskId: string,
-    label: string,
-    initialUrl?: string,
-  ) => Route;
-  liveTaskRoutes: Map<string, Route>;
-  chatGptHomeUrl: () => string;
-  selectedTaskId: () => string;
-  setSelectedTaskId: (value: string) => void;
-  // The selection moved off a task that is gone: the window is laid out again.
-  selectionMoved: () => void;
-  publishTasksState: () => void;
-}>;
+export type { RemoteTaskOwnerPorts, TaskRegistryClient } from "./owner";
 
 export type RemoteTaskOwner = TaskOwner &
   Readonly<{
@@ -68,29 +45,9 @@ const UNAVAILABLE = {
   code: "TASK_STATE_UNAVAILABLE",
 } as const;
 
-// How long after an open that gave no tasks the next one is asked for.
-const openPauseMs = 5_000;
-
-// What a Cancel or a page reports. One Go provably did not store is owed to it,
-// and is sent again before anything else about its task.
-type Report = "cancelled" | "activity" | "window" | "conversation";
-// A page's activity or window, after which Go's result depends on it alone.
-const decisive: readonly string[] = ["running", "outcome_unknown", "failed"];
-
-type Owed = Readonly<{
-  report: Report;
-  // What a page or a window showed.
-  value?: string | undefined;
-  // Reported after Quit had taken the last command.
-  late: boolean;
-  send: (go: TaskOwner) => Promise<RegistryAnswer<unknown>>;
-}>;
-
-// What a command reports about which task.
 type About = Readonly<{
   taskId?: string | undefined;
-  report?: Report;
-  value?: string | undefined;
+  report?: Report | undefined;
 }>;
 
 type NotSent = Extract<
@@ -113,53 +70,183 @@ const classified = <T>(answer: RegistryAnswer<T>): RegistryAnswer<T> =>
 export function createRemoteTaskOwner(
   ports: RemoteTaskOwnerPorts,
 ): RemoteTaskOwner {
-  // Open did not give this run the tasks.
-  let closedOff = false;
-  // The client whose open gave them. Once its core is gone what it holds is
-  // shown until the next one has read the file.
-  let given: TaskRegistryClient | null = null;
-  // From when an open that gave no tasks may be asked for again. Null while none
-  // is wanted: none was asked, one is under way, or the last one gave the tasks
-  // or is unknown, which is never repeated.
-  let openAgainAt: number | null = null;
-  // An open has been asked for, so no later one is the start's.
-  let asked = false;
-  // The client whose open was answered unknown.
-  let doubtedBy: TaskRegistryClient | null = null;
-  // A change may still be unsaved: open was unknown, or gave this run the tasks.
-  let reached = false;
-  let restored = false;
-  // Quit: no command is taken, and then none that still waits is sent.
-  let sealed = false;
-  let gaveUp = false;
-  // An answer was unknown: what the file holds is not known to this run.
-  let unconfirmed = false;
-  // The client whose recovery has not ended: it may still store. `recovery`
-  // settles once that is over, and never where its engine is gone first.
-  let recovering: TaskRegistryClient | null = null;
-  let recovery: Promise<void> = Promise.resolve();
-  // The reports each task owes, and the tasks of which one was answered
-  // unknown: that is never sent again.
-  const owed = new Map<string, readonly Owed[]>();
-  const lost = new Set<string>();
-  const doubted = (taskId: string): boolean =>
-    owed.has(taskId) || lost.has(taskId);
-  // The renderer takes a changed state only under a higher revision, so every
-  // change of what is shown as doubted adds one to Go's.
-  let shownSteps = 0;
+  let quit: "accepting" | "draining" | "finished" = "accepting";
+  const sealed = () => quit !== "accepting";
+  const outbox = createOutbox();
+  const opening = createOpening(ports, {
+    sealed,
+    shownRevision: () => view()?.revision ?? 0,
+    ask: (go) => ask(() => go.open()),
+    unavailable: UNAVAILABLE,
+    takeOver,
+  });
+  const { current, held, source } = opening;
+  const recovery = createRecovery(() => ports.registry(), opening.doubt);
   // Each task's latest Cancel ticket until its result is answered, to know
   // what that result is about. Go keeps one per task as well.
   const tickets = new Map<string, string>();
   let tail: Promise<unknown> = Promise.resolve();
 
-  const source = (): TaskRegistryClient | null => given ?? ports.registry();
-  const held = (): ProductTasksState | null =>
-    closedOff ? null : (source()?.state ?? null);
-  // Where a request may go: the core that gave the tasks, or the one there is
-  // while none gave any. Another one is sent nothing before its open.
-  const current = (): TaskRegistryClient | null => {
-    const go = ports.registry();
-    return given === null || given === go ? go : null;
+  return {
+    get state() {
+      return view();
+    },
+    ref: (taskId) => (held() === null ? null : (source()?.ref(taskId) ?? null)),
+    conversationUrl: (taskId) =>
+      held() === null ? null : (source()?.conversationUrl(taskId) ?? null),
+    open,
+    read,
+    // A judgement changes nothing, so it waits behind no command.
+    steps: (query) => {
+      // Nothing goes behind Quit's drain. A desktop that takes no command
+      // says what Go would have said first.
+      if (sealed()) {
+        return Promise.resolve<RegistryAnswer<readonly string[]>>(
+          query.closed
+            ? { status: "refused", code: "TASK_OPERATION_IN_PROGRESS" }
+            : UNAVAILABLE,
+        );
+      }
+      openAgain();
+      const go = current();
+      return go
+        ? ask(() => go.steps(query))
+        : Promise.resolve<RegistryAnswer<readonly string[]>>(UNAVAILABLE);
+    },
+    admit: () => command((go) => go.admit()),
+    cancel: (task) =>
+      command(
+        // A new ticket would make Go refuse the result still owed for the
+        // older one, so none is asked for while one is owed.
+        async (go) =>
+          outbox.owes(task.taskId, "cancelled") ? UNAVAILABLE : go.cancel(task),
+        { taskId: task.taskId },
+        async (answer) => {
+          if (answer.status === "done") {
+            tickets.set(task.taskId, answer.value.ticket);
+          }
+        },
+      ),
+    cancelled: (ticket, result) => {
+      // Known once the ticket was answered, which the caller waited for.
+      const taskId = [...tickets].find(([, latest]) => latest === ticket)?.[0];
+      return command(
+        (go) => go.cancelled(ticket, result),
+        { taskId, report: { kind: "cancelled", ticket, result } },
+        async () => {
+          if (taskId !== undefined && tickets.get(taskId) === ticket) {
+            tickets.delete(taskId);
+          }
+        },
+      );
+    },
+    observe: (task, fact) =>
+      command((go) => observe(go, task, fact), {
+        taskId: task.taskId,
+        report:
+          "activity" in fact
+            ? { kind: "activity", task, fact }
+            : "window" in fact
+              ? { kind: "window", task, fact }
+              : "conversation" in fact
+                ? { kind: "conversation", task, fact }
+                : undefined,
+      }),
+    edit: (task, change) =>
+      command((go) => go.edit(task, change), { taskId: task.taskId }),
+    close: (task) =>
+      command(
+        (go) => go.close(task),
+        { taskId: task.taskId },
+        async (answer) => {
+          if (answer.status !== "done") return;
+          tickets.delete(task.taskId);
+          outbox.close(task.taskId);
+        },
+      ),
+    drain: () => command((go) => go.drain()),
+    // Both may wait long for Go's execution fence, so they go behind no
+    // command. A recovery is the engine's, also one whose tasks this run was
+    // not given.
+    recover: () =>
+      published(async () => {
+        const go = ports.registry();
+        if (!go || sealed()) return UNAVAILABLE;
+        const answer = await recovery.start(go, () => ask(() => go.recover()));
+        if (answer.status === "unknown" && answer.later) {
+          void published(async () => {
+            await recovery.ended;
+            if (!sealed()) await ask(() => go.read());
+          });
+        }
+        return answer;
+      }),
+    deleteContext: async (taskId) => {
+      const go = ports.registry();
+      if (!go || sealed()) return "failed";
+      try {
+        return await go.deleteContext(taskId);
+      } catch {
+        return "failed";
+      }
+    },
+    writable: () => held() !== null && current()?.usable === true,
+    loaded: () => current() !== null && held() !== null && opening.restored,
+    saved: async () => {
+      // An open still running is waited for, like any command.
+      await enqueue(async () => undefined);
+      // A run that was never given the tasks sends no change, and an open that
+      // was answered has ended its write, so nothing of it is being saved.
+      // Holding an update here would keep a build that cannot open them from
+      // being replaced. Only a recovery may still store, or may have.
+      if (!opening.reached) return !opening.unconfirmed && !recovery.underWay;
+      await repayAll();
+      // Go answers a read after the change it was running.
+      return (
+        (await command((go) => go.read())).status === "done" &&
+        outbox.empty &&
+        !opening.unconfirmed &&
+        !recovery.underWay
+      );
+    },
+    seal: async (deadlineAt) => {
+      const ended = async (): Promise<void> => {
+        let last: Promise<unknown>;
+        do {
+          void repayAll();
+          await (last = tail);
+        } while (last !== tail);
+        // In the tick the queue was seen idle: the drain is the last command.
+        if (quit !== "finished") quit = "draining";
+        const go = current();
+        if (quit !== "finished" && go && held() !== null) {
+          const drained = await ask(() => go.drain());
+          if (drained.status !== "done") {
+            throw new Error(
+              drained.status === "refused"
+                ? "LIVE_TASK_SAVE_FAILED"
+                : "LIVE_TASK_SAVE_UNCONFIRMED",
+            );
+          }
+        }
+        // The drain still lets a recovery store what it found.
+        if (recovery.underWay) await recovery.ended;
+      };
+      try {
+        await withinQuitDeadline(
+          ended(),
+          deadlineAt,
+          "LIVE_TASK_SAVE_UNCONFIRMED",
+        );
+      } finally {
+        quit = "finished";
+        ports.registry()?.giveUp();
+      }
+      if (opening.unconfirmed) throw new Error("LIVE_TASK_SAVE_UNCONFIRMED");
+      if (outbox.dueAtQuit) {
+        throw new Error("LIVE_TASK_SAVE_FAILED");
+      }
+    },
   };
 
   // What Go last answered, with the doubted tasks shown as unknown. It is for
@@ -168,9 +255,11 @@ export function createRemoteTaskOwner(
     const state = held();
     if (!state) return null;
     return {
-      revision: state.revision + shownSteps,
+      revision: state.revision + outbox.shownSteps,
       tasks: state.tasks.map((task) =>
-        doubted(task.taskId) ? { ...task, lifecycle: "outcome_unknown" } : task,
+        outbox.doubted(task.taskId)
+          ? { ...task, lifecycle: "outcome_unknown" }
+          : task,
       ),
     };
   }
@@ -186,58 +275,6 @@ export function createRemoteTaskOwner(
       }
     }
     return result;
-  }
-
-  const shown = (taskId: string): boolean =>
-    held()?.tasks.some((task) => task.taskId === taskId) === true;
-
-  // A change of what is owed, counted where it changes what is shown.
-  function mark(taskId: string, change: () => void): void {
-    const was = doubted(taskId);
-    change();
-    if (was !== doubted(taskId)) shownSteps += 1;
-  }
-
-  function keep(taskId: string, list: readonly Owed[]): void {
-    mark(taskId, () => {
-      if (list.length > 0) owed.set(taskId, list);
-      else owed.delete(taskId);
-    });
-  }
-
-  // Which owed reports a new one makes say nothing. Cancels keep theirs. An
-  // address is only where it is now. A page's activity and window count in
-  // order with the Cancels' results, so none is replaced across one: there a
-  // decisive report stands for all of its kind, an idle or an opened one only
-  // for an earlier one like it.
-  function replaced(list: readonly Owed[], item: Owed): ReadonlySet<Owed> {
-    if (item.report === "cancelled") return new Set();
-    const address = item.report === "conversation";
-    const turned = list.map((other) => other.report === "cancelled");
-    return new Set(
-      list
-        .slice(address ? 0 : turned.lastIndexOf(true) + 1)
-        .filter(
-          (other) =>
-            other.report === item.report &&
-            (address ||
-              decisive.includes(item.value!) ||
-              other.value === item.value),
-        ),
-    );
-  }
-
-  // Only a task that is shown can owe anything.
-  function owe(taskId: string, item: Owed): void {
-    if (!shown(taskId)) return;
-    const list = owed.get(taskId) ?? [];
-    const dropped = replaced(list, item);
-    // A late report takes nothing from what Quit still has to answer for.
-    const late = item.late && [...dropped].every((other) => other.late);
-    keep(taskId, [
-      ...list.filter((other) => !dropped.has(other)),
-      { ...item, late },
-    ]);
   }
 
   async function ask<T>(
@@ -270,7 +307,7 @@ export function createRemoteTaskOwner(
     late = false,
   ): Promise<RegistryAnswer<T>> {
     const go = current();
-    return late || gaveUp || !go || held() === null
+    return late || quit === "finished" || !go || held() === null
       ? UNAVAILABLE
       : ask(() => send(go));
   }
@@ -278,27 +315,28 @@ export function createRemoteTaskOwner(
   // Sends what a task owes, in order; the answer that stopped it, if one did.
   async function repay(taskId: string): Promise<NotSent | null> {
     for (;;) {
-      const item = owed.get(taskId)?.[0];
+      const item = outbox.first(taskId);
       if (!item) return null;
       // Quit's drain is the last request, also beside an update that waits.
-      if (sealed) return UNAVAILABLE;
-      const answer = await sendNow(item.send);
+      if (sealed()) return UNAVAILABLE;
+      const answer = await sendNow((go) => sendReport(go, item.report));
       if (notStored(answer)) return answer;
       // Stored, or refused as no longer of the task, or unknown.
       if (answer.status === "unknown") {
-        unconfirmed = true;
-        mark(taskId, () => lost.add(taskId));
+        opening.loseAnswer();
+        outbox.lose(taskId);
       }
-      keep(taskId, owed.get(taskId)?.filter((other) => other !== item) ?? []);
+      outbox.remove(taskId, item);
     }
   }
 
-  const repayAll = () =>
-    enqueue(() =>
+  function repayAll() {
+    return enqueue(() =>
       published(async () => {
-        for (const taskId of [...owed.keys()]) await repay(taskId);
+        for (const taskId of outbox.tasks()) await repay(taskId);
       }),
     );
+  }
 
   // A page reports its address four times a second. One Go already holds, with
   // none owed or unknown, is answered here while Go is there.
@@ -307,16 +345,26 @@ export function createRemoteTaskOwner(
     fact: TaskFact,
   ): RegistryAnswer<ProductTask> | null {
     const go = current();
-    if (!("conversation" in fact) || lost.has(task.taskId) || !go?.usable)
+    if (!("conversation" in fact) || outbox.lost(task.taskId) || !go?.usable)
       return null;
     const known = held()?.tasks.find(
       (item) => item.taskId === task.taskId && item.turnId === task.turnId,
     );
     return known &&
-      !owed.get(task.taskId)?.some((item) => item.report === "conversation") &&
+      !outbox.owes(task.taskId, "conversation") &&
       go.conversationUrl(task.taskId) === fact.conversation
       ? { status: "done", value: known }
       : null;
+  }
+
+  function sendReport(go: TaskOwner, report: Report) {
+    return report.kind === "cancelled"
+      ? go.cancelled(report.ticket, report.result)
+      : observe(go, report.task, report.fact);
+  }
+
+  async function observe(go: TaskOwner, task: TaskRef, fact: TaskFact) {
+    return heldAddress(task, fact) ?? go.observe(task, fact);
   }
 
   function command<T>(
@@ -325,21 +373,25 @@ export function createRemoteTaskOwner(
     after?: (answer: RegistryAnswer<T>) => Promise<void>,
   ): Promise<RegistryAnswer<T>> {
     openAgain();
-    const late = sealed;
+    const late = sealed();
     const run = () =>
       published(async () => {
-        const { taskId, report, value } = about;
+        const { taskId, report } = about;
         const behind =
           taskId === undefined || late ? null : await repay(taskId);
         // Behind what is owed a report waits its turn.
         const answer: RegistryAnswer<T> =
           behind && report ? behind : await sendNow(send, late);
-        if (answer.status === "unknown") unconfirmed = true;
+        if (answer.status === "unknown") opening.loseAnswer();
         if (taskId !== undefined) {
           if (answer.status === "unknown" && report) {
-            mark(taskId, () => lost.add(taskId));
-          } else if (report && notStored(answer)) {
-            owe(taskId, { report, value, late, send });
+            outbox.lose(taskId);
+          } else if (
+            report &&
+            notStored(answer) &&
+            held()?.tasks.some((task) => task.taskId === taskId)
+          ) {
+            outbox.owe(taskId, report, late);
           }
         }
         await after?.(answer);
@@ -349,336 +401,32 @@ export function createRemoteTaskOwner(
     return late ? run() : enqueue(run);
   }
 
-  // A route for every task that has none, or no new one.
-  function restore(
-    go: TaskOwner,
-    state: ProductTasksState,
-    start: boolean,
-  ): void {
-    const staged = new Map<string, Route>();
-    try {
-      for (const { taskId, label } of state.tasks) {
-        if (ports.liveTaskRoutes.has(taskId)) continue;
-        staged.set(
-          taskId,
-          ports.createLiveChatGptRoute(
-            taskId,
-            label,
-            go.conversationUrl(taskId) ?? ports.chatGptHomeUrl(),
-          ),
-        );
-      }
-    } catch (error) {
-      for (const route of staged.values()) route.dispose();
-      throw error;
-    }
-    for (const [taskId, route] of staged) {
-      ports.liveTaskRoutes.set(taskId, route);
-    }
-    // A file that was never written has revision 0 and no task. Only the open
-    // of the start selects: a later one leaves the selection as the owner has
-    // it, who may be on the home page.
-    restored = state.revision > 0 || state.tasks.length > 0;
-    if (restored && start) {
-      ports.setSelectedTaskId(state.tasks[0]?.taskId ?? "");
-    }
-  }
-
-  // Another core has read the file, which decides what the last one did not
-  // answer, so the doubts of the run end. Of what was owed, certainly not
-  // stored, an address is still sent, and what a page did unless the file holds
-  // the task's outcome as unknown, which stays unknown.
   async function takeOver(
-    state: ProductTasksState,
-    before: ProductTasksState | null,
+    kept: ReadonlyMap<string, ProductTask["lifecycle"]>,
+    revision: number,
     shown: number,
   ): Promise<void> {
-    const kept = new Map(
-      state.tasks.map((task) => [task.taskId, task.lifecycle]),
-    );
-    for (const { taskId } of before?.tasks ?? []) {
-      if (kept.has(taskId)) continue;
-      ports.liveTaskRoutes.get(taskId)?.dispose();
-      ports.liveTaskRoutes.delete(taskId);
-    }
-    const selected = ports.selectedTaskId();
-    if (selected !== "" && !kept.has(selected)) {
-      ports.setSelectedTaskId(state.tasks[0]?.taskId ?? "");
-      ports.selectionMoved();
-    }
-    for (const [taskId, list] of owed) {
-      const lifecycle = kept.get(taskId);
-      const still = list.filter(
-        (item) =>
-          item.report === "conversation" ||
-          (item.report === "activity" && lifecycle !== "outcome_unknown"),
-      );
-      if (lifecycle !== undefined && still.length > 0) owed.set(taskId, still);
-      else owed.delete(taskId);
-    }
-    lost.clear();
+    outbox.takeOver(kept, revision, shown);
     tickets.clear();
-    unconfirmed = false;
-    // A changed view is taken only under a higher revision than the one shown.
-    shownSteps = Math.max(shownSteps, shown - state.revision) + 1;
-    for (const taskId of [...owed.keys()]) await repay(taskId);
-  }
-
-  async function opening(
-    start: boolean,
-  ): Promise<RegistryAnswer<ProductTasksState>> {
-    const go = ports.registry();
-    // Nothing of the tasks is shown before their routes exist.
-    if (given === null) closedOff = true;
-    if (!go || sealed) return UNAVAILABLE;
-    const shown = view()?.revision ?? 0;
-    const answer = await ask(() => go.open());
-    reached ||= answer.status === "unknown";
-    if (answer.status === "unknown") {
-      unconfirmed = true;
-      doubtedBy = go;
-    }
-    if (answer.status !== "done") return answer;
-    try {
-      restore(go, answer.value, start);
-    } catch {
-      return UNAVAILABLE;
-    }
-    const last = given;
-    given = go;
-    closedOff = false;
-    reached = true;
-    if (last === null) {
-      // What another core's open left unknown, this one has read.
-      if (doubtedBy !== null && doubtedBy !== go) unconfirmed = false;
-    } else if (last !== go) {
-      await takeOver(answer.value, last.state, shown);
-    }
-    return answer;
+    opening.confirm();
+    for (const taskId of outbox.tasks()) await repay(taskId);
   }
 
   function open(): Promise<RegistryAnswer<ProductTasksState>> {
-    openAgainAt = null;
-    const start = !asked;
-    asked = true;
-    return enqueue(() =>
-      published(async () => {
-        const answer = await opening(start);
-        if (answer.status === "refused" || answer.status === "unavailable") {
-          openAgainAt = performance.now() + openPauseMs;
-        }
-        return answer;
-      }),
-    );
+    const run = opening.request();
+    return enqueue(() => published(run));
   }
 
-  // A refusal at open may pass, so a later read or command asks for the tasks
-  // again, ahead of itself in the queue.
   function openAgain(): void {
-    if (!sealed && openAgainAt !== null && performance.now() >= openAgainAt) {
-      void open();
-    }
-  }
-
-  // The engine there is may still store what it recovers.
-  const underWay = (): boolean =>
-    recovering !== null && recovering === ports.registry();
-
-  // How a recovery ended. What a later core's open has read is not in doubt.
-  function recovered(
-    go: TaskRegistryClient,
-    status: RegistryAnswer<unknown>["status"],
-  ): void {
-    if (recovering !== go || ports.registry() !== go) return;
-    recovering = null;
-    if (status !== "unknown") return;
-    unconfirmed = true;
-    doubtedBy = go;
+    if (!sealed() && opening.retryDue) void open();
   }
 
   // For display: it does not wait for the commands.
-  const read = (): Promise<RegistryAnswer<ProductTasksState>> => {
+  function read(): Promise<RegistryAnswer<ProductTasksState>> {
     openAgain();
     return published(async () => {
       const go = current();
       return !go || held() === null ? UNAVAILABLE : ask(() => go.read());
     });
-  };
-
-  return {
-    get state() {
-      return view();
-    },
-    ref: (taskId) => (held() === null ? null : (source()?.ref(taskId) ?? null)),
-    conversationUrl: (taskId) =>
-      held() === null ? null : (source()?.conversationUrl(taskId) ?? null),
-    open,
-    read,
-    // A judgement changes nothing, so it waits behind no command.
-    steps: (query) => {
-      // Nothing goes behind Quit's drain. A desktop that takes no command
-      // says what Go would have said first.
-      if (sealed || gaveUp) {
-        return Promise.resolve<RegistryAnswer<readonly string[]>>(
-          query.closed
-            ? { status: "refused", code: "TASK_OPERATION_IN_PROGRESS" }
-            : UNAVAILABLE,
-        );
-      }
-      openAgain();
-      const go = current();
-      return go
-        ? ask(() => go.steps(query))
-        : Promise.resolve<RegistryAnswer<readonly string[]>>(UNAVAILABLE);
-    },
-    admit: () => command((go) => go.admit()),
-    cancel: (task: TaskRef) =>
-      command(
-        // A new ticket would make Go refuse the result still owed for the
-        // older one, so none is asked for while one is owed.
-        async (go) =>
-          owed.get(task.taskId)?.some((item) => item.report === "cancelled")
-            ? UNAVAILABLE
-            : go.cancel(task),
-        { taskId: task.taskId },
-        async (answer) => {
-          if (answer.status === "done") {
-            tickets.set(task.taskId, answer.value.ticket);
-          }
-        },
-      ),
-    cancelled: (ticket, result) => {
-      // Known once the ticket was answered, which the caller waited for.
-      const taskId = [...tickets].find(([, latest]) => latest === ticket)?.[0];
-      return command(
-        (go) => go.cancelled(ticket, result),
-        { taskId, report: "cancelled" },
-        async () => {
-          if (taskId !== undefined && tickets.get(taskId) === ticket) {
-            tickets.delete(taskId);
-          }
-        },
-      );
-    },
-    observe: (task, fact: TaskFact) =>
-      command(async (go) => heldAddress(task, fact) ?? go.observe(task, fact), {
-        taskId: task.taskId,
-        ...("activity" in fact
-          ? { report: "activity", value: fact.activity }
-          : "window" in fact
-            ? { report: "window", value: fact.window }
-            : "conversation" in fact
-              ? { report: "conversation" }
-              : {}),
-      }),
-    edit: (task, change: TaskEdit) =>
-      command((go) => go.edit(task, change), { taskId: task.taskId }),
-    close: (task) =>
-      command(
-        (go) => go.close(task),
-        { taskId: task.taskId },
-        async (answer) => {
-          if (answer.status !== "done") return;
-          tickets.delete(task.taskId);
-          mark(task.taskId, () => {
-            owed.delete(task.taskId);
-            lost.delete(task.taskId);
-          });
-        },
-      ),
-    drain: () => command((go) => go.drain()),
-    // Both may wait long for Go's execution fence, so they go behind no
-    // command. A recovery is the engine's, also one whose tasks this run was
-    // not given.
-    recover: () =>
-      published(async () => {
-        const go = ports.registry();
-        if (!go || sealed) return UNAVAILABLE;
-        recovering = go;
-        const answered = ask(() => go.recover());
-        recovery = answered.then(async (answer) =>
-          recovered(
-            go,
-            answer.status === "unknown" && answer.later
-              ? await answer.later
-              : answer.status,
-          ),
-        );
-        const answer = await answered;
-        if (answer.status === "unknown" && answer.later) {
-          void published(async () => {
-            await recovery;
-            if (!sealed) await ask(() => go.read());
-          });
-        }
-        return answer;
-      }),
-    deleteContext: async (taskId) => {
-      const go = ports.registry();
-      if (!go || sealed) return "failed";
-      try {
-        return await go.deleteContext(taskId);
-      } catch {
-        return "failed";
-      }
-    },
-    writable: () => held() !== null && current()?.usable === true,
-    loaded: () => current() !== null && held() !== null && restored,
-    saved: async () => {
-      // An open still running is waited for, like any command.
-      await enqueue(async () => undefined);
-      // A run that was never given the tasks sends no change, and an open that
-      // was answered has ended its write, so nothing of it is being saved.
-      // Holding an update here would keep a build that cannot open them from
-      // being replaced. Only a recovery may still store, or may have.
-      if (!reached) return !unconfirmed && !underWay();
-      await repayAll();
-      // Go answers a read after the change it was running.
-      return (
-        (await command((go) => go.read())).status === "done" &&
-        owed.size + lost.size === 0 &&
-        !unconfirmed &&
-        !underWay()
-      );
-    },
-    seal: async (deadlineAt) => {
-      const ended = async (): Promise<void> => {
-        let last: Promise<unknown>;
-        do {
-          void repayAll();
-          await (last = tail);
-        } while (last !== tail);
-        // In the tick the queue was seen idle: the drain is the last command.
-        sealed = true;
-        const go = current();
-        if (!gaveUp && go && held() !== null) {
-          const drained = await ask(() => go.drain());
-          if (drained.status !== "done") {
-            throw new Error(
-              drained.status === "refused"
-                ? "LIVE_TASK_SAVE_FAILED"
-                : "LIVE_TASK_SAVE_UNCONFIRMED",
-            );
-          }
-        }
-        // The drain still lets a recovery store what it found.
-        if (underWay()) await recovery;
-      };
-      try {
-        await withinQuitDeadline(
-          ended(),
-          deadlineAt,
-          "LIVE_TASK_SAVE_UNCONFIRMED",
-        );
-      } finally {
-        sealed = true;
-        gaveUp = true;
-        ports.registry()?.giveUp();
-      }
-      if (unconfirmed) throw new Error("LIVE_TASK_SAVE_UNCONFIRMED");
-      if ([...owed.values()].flat().some((item) => !item.late)) {
-        throw new Error("LIVE_TASK_SAVE_FAILED");
-      }
-    },
-  };
+  }
 }
