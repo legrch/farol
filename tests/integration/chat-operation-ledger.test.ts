@@ -8,12 +8,12 @@ import {
   createOperationLedger,
   type LedgerBridge,
   type OperationLedger,
-} from "../../apps/desktop/chat/ledger";
+} from "../../apps/desktop/chat/task/ledger";
 import {
   recoverChatGptTask,
   recoveredOperations,
-} from "../../apps/desktop/chat/recover";
-import { createRetainedConversation } from "../../apps/desktop/chat/retained";
+} from "../../apps/desktop/chat/task/recover";
+import { createRetainedConversation } from "../../apps/desktop/chat/history/retained";
 import { createConfigurationChatgpt } from "../../apps/desktop/configuration/chatgpt";
 import {
   startDesktopGoCore,

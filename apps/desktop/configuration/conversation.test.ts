@@ -4,7 +4,7 @@ import {
   steadyRecord,
 } from "../../../tests/support/chatgpt-configuration-ports";
 import { ledgerBridge } from "../../../tests/support/ledger";
-import { createOperationLedger } from "../chat/ledger";
+import { createOperationLedger } from "../chat/task/ledger";
 import {
   failureOf,
   sliceScene,

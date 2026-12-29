@@ -26,7 +26,7 @@ import {
   ProductConfigurationResultSchema,
   type ProductConfigurationResult,
 } from "../../apps/desktop/ipc/configuration/contract.ts";
-import type { ChatGptTaskObserver } from "../../apps/desktop/chatgpt/observer.ts";
+import type { ChatGptTaskObserver } from "../../apps/desktop/chatgpt/turn/observer.ts";
 import type {
   ComputerCheckPrepareRequest,
   ComputerCheckAdvanceRequest,

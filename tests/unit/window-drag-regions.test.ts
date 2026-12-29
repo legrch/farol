@@ -24,8 +24,8 @@ it("About declares draggable top chrome with controls excluded", () => {
 });
 it("embedded provider and sign-in popup window kinds retain native draggable titlebars", () => {
   const source = [
-    "apps/desktop/chatgpt/surface.ts",
-    "apps/desktop/chat/harden.ts",
+    "apps/desktop/chatgpt/surface/surface.ts",
+    "apps/desktop/chatgpt/surface/harden.ts",
   ]
     .map((file) => fs.readFileSync(file, "utf8"))
     .join("\n");

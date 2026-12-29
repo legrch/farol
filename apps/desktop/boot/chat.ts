@@ -1,11 +1,11 @@
 import type { ProductConfigurationResult } from "../ipc/configuration/contract";
 import type { PendingChatGptReadonlyTask } from "../configuration/chatgpt";
 import { assembleChatTasks } from "../chat/assembly";
-import { readonlyAccountCurrent as readonlyAccountCurrentCheck } from "../chat/current";
-import { ReadAccountCommands } from "../chat/commands";
-import { createLostChat } from "../chat/lost";
+import { readonlyAccountCurrent as readonlyAccountCurrentCheck } from "../chat/account/current";
+import { ReadAccountCommands } from "../chat/account/commands";
+import { createLostChat } from "../chat/task/lost";
 import type { ReadonlyDiscard } from "../chat/readonly";
-import type { ReadAccountConfirmation } from "../chat/verification";
+import type { ReadAccountConfirmation } from "../chat/account/verification";
 import type { DesktopBase } from "./base";
 import type { ServiceStep } from "./services";
 

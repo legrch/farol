@@ -8,16 +8,16 @@ import type { ChatGptRoute } from "../chatgpt/route";
 import type {
   ChatGptSignInBlockLedger,
   ChatGptSignInOutcomeDiagnostic,
-} from "../chat/signin";
+} from "../chatgpt/profile/signin";
 import type {
   ChatGptTaskJournalRecord,
   ChatGptTaskJournalResult,
 } from "../chatgpt/record";
-import type { OperationLedger } from "../chat/ledger";
-import type { PreparedTasks } from "../chat/prepared";
-import type { RetainedConversation } from "../chat/retained";
+import type { OperationLedger } from "../chat/task/ledger";
+import type { PreparedTasks } from "../chat/task/prepared";
+import type { RetainedConversation } from "../chat/history/retained";
 import type { ProductConfigurationService } from "./product";
-import type { AccountObservationConfirmation } from "../chat/confirmation";
+import type { AccountObservationConfirmation } from "../chat/account/confirmation";
 import type {
   ReadConversationClient,
   ReadConversationProjection,
@@ -25,9 +25,9 @@ import type {
 import type { RetainedAnswer } from "../bridge/chat/retained";
 import type { ChatTaskPage } from "../bridge/wire";
 import type { DesktopGoCore } from "../core/host";
-import type { captureChatStartupProfile } from "../chat/startup";
+import type { captureChatStartupProfile } from "../chat/startup/startup";
 import type { DesktopAdmission } from "../host/admission";
-import type { ReadAccountConfirmation } from "../chat/verification";
+import type { ReadAccountConfirmation } from "../chat/account/verification";
 
 export type ChatgptConfigurationCommand = Exclude<
   Extract<ProductConfigurationCommand, { kind: `chatgpt.${string}` }>,

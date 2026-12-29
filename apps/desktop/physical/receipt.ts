@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { ChatGptAccountObservationSchema } from "../chat/account";
-import { PublicTurnFrameSchema } from "../chatgpt/turn";
+import { ChatGptAccountObservationSchema } from "../chatgpt/observation/account";
+import { PublicTurnFrameSchema } from "../chatgpt/scripts/public/turn";
 import {
   bindingSchema,
   code,
@@ -26,7 +26,7 @@ export const rawWitnessSchema = z.strictObject({
   sourceProfile: z.literal("message-anchors-v1"),
   baselineUserIds: z.array(id).max(512),
 });
-export const correlationSchema = z.strictObject({
+const correlationSchema = z.strictObject({
   userTurnId: id.nullable(),
   replyId: id.nullable(),
 });

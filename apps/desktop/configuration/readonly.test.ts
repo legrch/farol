@@ -11,7 +11,7 @@ import { ReadConversationClient } from "../bridge/chat/conversation";
 import { ReadonlyTaskBridge } from "../bridge/chat/readonly";
 import type { Json, Outcome } from "../bridge/wire";
 import { ConnectorSetupReplies } from "../connector/setup";
-import { ReadAccountCommands } from "../chat/commands";
+import { ReadAccountCommands } from "../chat/account/commands";
 import {
   createConfigurationObserved,
   type ConfigurationObservedPorts,

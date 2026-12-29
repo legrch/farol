@@ -2,7 +2,7 @@ import {
   ProductConfigurationResultSchema,
   type ProductConfigurationResult,
 } from "../../ipc/configuration/contract";
-import type { OperationLedger } from "../../chat/ledger";
+import type { OperationLedger } from "../../chat/task/ledger";
 import type { ChatGptRoute } from "../../chatgpt/route";
 import {
   ChatGptTaskJournalOperationIdSchema,

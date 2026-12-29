@@ -1,10 +1,10 @@
 import { windowHost } from "../support/window-host";
-import { SUBMIT_WINDOW_MS } from "../../apps/desktop/chat/task";
+import { SUBMIT_WINDOW_MS } from "../../apps/desktop/chatgpt/turn/task";
 import { EventEmitter } from "node:events";
 import vm from "node:vm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { StagedChatGptAttachment } from "../../apps/desktop/chatgpt/staging";
+import type { StagedChatGptAttachment } from "../../apps/desktop/chatgpt/attachment/staging";
 import { channels } from "../../apps/desktop/ipc/channels";
 import { WindowController } from "../../apps/desktop/renderer/window/controller";
 import type { PreloadApi } from "../../apps/desktop/renderer/contract/preload";
@@ -28,7 +28,7 @@ vi.mock("electron", () => ({
   },
 }));
 
-vi.mock("../../apps/desktop/chatgpt/upload", () => ({
+vi.mock("../../apps/desktop/chatgpt/attachment/upload", () => ({
   uploadChatGptAttachments: attachmentMock.upload,
 }));
 
@@ -38,16 +38,16 @@ import {
   ChatGptSignInBlockLedger,
   type ChatGptSignInOutcomeDiagnostic,
   type ChatGptSignInBlockedDiagnostic,
-} from "../../apps/desktop/chat/signin";
+} from "../../apps/desktop/chatgpt/profile/signin";
 import {
   classifyChatGptProviderError,
   resolveChatGptWindowPresentation,
-} from "../../apps/desktop/chat/policy";
-import type { ChatGptRouteSurfaceFactory } from "../../apps/desktop/chatgpt/surface";
+} from "../../apps/desktop/chatgpt/surface/policy";
+import type { ChatGptRouteSurfaceFactory } from "../../apps/desktop/chatgpt/surface/surface";
 import type {
   ChatGptUpdateAdmissionDiagnostic,
   ChatGptUpdateIdleEffectGuard,
-} from "../../apps/desktop/chat/admission";
+} from "../../apps/desktop/chatgpt/update/admission";
 import {
   activateTaskScript,
   bindChatGptAppScript,

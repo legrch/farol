@@ -4,7 +4,7 @@ import { BridgeError } from "../bridge/errors";
 import type { BrowserPrepare } from "../bridge/wire";
 import { GoChatBrowserDriver } from "../browser/chat";
 import { createDesktopChatBrowser } from "../chat/host";
-import { captureChatStartupProfile } from "../chat/startup";
+import { captureChatStartupProfile } from "../chat/startup/startup";
 import type { OperationsRecorder } from "../operations/recorder";
 import type { ChatGptRoute } from "../chatgpt/route";
 

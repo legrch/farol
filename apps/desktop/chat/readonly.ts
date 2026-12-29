@@ -1,4 +1,4 @@
-import type { ReadAccountConfirmation } from "./verification";
+import type { ReadAccountConfirmation } from "./account/verification";
 import type {
   PendingChatGptReadonlyTask,
   ReadonlyDiscard,

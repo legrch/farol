@@ -6,13 +6,13 @@ import {
 import { deepFixture, type DeepObserver } from "../support/deep-test-fixture";
 import { randomUUID } from "node:crypto";
 import { expect, it, vi } from "vitest";
-import { createOperationLedger } from "../../apps/desktop/chat/ledger";
+import { createOperationLedger } from "../../apps/desktop/chat/task/ledger";
 import { ledgerBridge } from "../support/ledger";
 import { guidedSettingsFixture } from "../fixtures/guided-onboarding";
 import { preparedBridge } from "../support/prepared";
 import { ReadConversationClient } from "../../apps/desktop/bridge/chat/conversation";
 import type { GoReadonlyConversation } from "../../apps/desktop/configuration/ports";
-import { createPreparedTasks } from "../../apps/desktop/chat/prepared";
+import { createPreparedTasks } from "../../apps/desktop/chat/task/prepared";
 import { createCleanups } from "../../apps/desktop/host/quit/cleanups";
 import { createConfigurationChatgpt } from "../../apps/desktop/configuration/chatgpt";
 

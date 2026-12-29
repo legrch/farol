@@ -13,7 +13,7 @@ import path from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
 
 import { RetainedConversationBridge } from "../../apps/desktop/bridge/chat/retained";
-import { createRetainedConversation } from "../../apps/desktop/chat/retained";
+import { createRetainedConversation } from "../../apps/desktop/chat/history/retained";
 import { createChatGptSession } from "../../apps/desktop/chat/session";
 import {
   assembleConfiguration,

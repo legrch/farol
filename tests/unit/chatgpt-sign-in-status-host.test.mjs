@@ -1,5 +1,5 @@
 import { signInCells } from "../../apps/desktop/host/state";
-import { startupRouteOptions } from "../../apps/desktop/chat/route.ts";
+import { startupRouteOptions } from "../../apps/desktop/chat/startup/route.ts";
 import { admissionFixture } from "../support/desktop-admission";
 import { scriptedChatgptPorts } from "../support/chatgpt-configuration-ports";
 import fs from "node:fs";
@@ -16,7 +16,7 @@ import {
 import { deriveSurfaceLayout } from "../../apps/desktop/window/layout.ts";
 import { surfaceLayout } from "../../apps/desktop/shell/navigation.ts";
 import { navigationHost } from "../support/navigation-host.ts";
-import { signInOutcomeRecorder } from "../../apps/desktop/chat/outcome.ts";
+import { signInOutcomeRecorder } from "../../apps/desktop/chat/startup/outcome.ts";
 import { createConfigurationChatgpt } from "../../apps/desktop/configuration/chatgpt.ts";
 
 // Actual host code with injected route mechanics. The ChatGPT command handler,

@@ -1,6 +1,6 @@
 import { createPageNotice } from "../chat/notice";
 import { embeddedBrowserSelected } from "../ipc/configuration/browser";
-import { chatGptAdmissionReady } from "../chat/outcome";
+import { chatGptAdmissionReady } from "../chat/startup/outcome";
 import type {
   readCompiledDeclarations,
   readDesktopEnvironment,

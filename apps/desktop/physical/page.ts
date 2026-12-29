@@ -1,7 +1,7 @@
 import type {
   ChatGptAccountObservation,
   readChatGptAccount,
-} from "../chat/account";
+} from "../chatgpt/observation/account";
 import type {
   PhysicalBinding,
   PhysicalCorrelation,
@@ -25,8 +25,8 @@ import type {
 import type {
   publicContentVisible,
   readPublicAssistantMessages,
-} from "../chatgpt/turn";
-import type { publicMarkdownBlock } from "../chatgpt/markdown";
+} from "../chatgpt/scripts/public/turn";
+import type { publicMarkdownBlock } from "../chatgpt/scripts/public/markdown";
 
 /** Self-contained serialization: no module closures or hidden provider state. */
 export async function physicalPage(

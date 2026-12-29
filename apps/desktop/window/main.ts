@@ -6,7 +6,7 @@ import type {
 } from "electron";
 import { channels } from "../ipc/channels";
 import type { WindowState } from "../ipc/shell/state";
-import type { ChatGptWindowPresentation } from "../chat/policy";
+import type { ChatGptWindowPresentation } from "../chatgpt/surface/policy";
 import {
   containWindowOpenFailure,
   presentationAction,

@@ -2,9 +2,9 @@ import vm from "node:vm";
 import { describe, expect, it, vi } from "vitest";
 vi.mock("electron", () => ({ BrowserWindow: class {}, session: {} }));
 import { taskProbeScript } from "../../apps/desktop/chatgpt/scripts";
-import { ChatGptPublicTurn } from "../../apps/desktop/chatgpt/turn";
-import { publicMarkdownBlock } from "../../apps/desktop/chatgpt/markdown";
-import { readPublicAssistantMessages } from "../../apps/desktop/chatgpt/turn";
+import { ChatGptPublicTurn } from "../../apps/desktop/chatgpt/scripts/public/turn";
+import { publicMarkdownBlock } from "../../apps/desktop/chatgpt/scripts/public/markdown";
+import { readPublicAssistantMessages } from "../../apps/desktop/chatgpt/scripts/public/turn";
 
 // Synthetic DOM API fixture, deliberately not native Chromium/layout evidence.
 class ElementFixture {

@@ -19,7 +19,7 @@ type Slot = {
   destroyed: boolean;
   uncertain: boolean;
 };
-export type DesktopChatBrowserPorts = Readonly<{
+type DesktopChatBrowserPorts = Readonly<{
   context: Readonly<Context>;
   partition: PhysicalPartition;
   // Creates one dedicated hidden route for the exact Go-assigned target.

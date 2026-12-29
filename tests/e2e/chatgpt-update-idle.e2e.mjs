@@ -21,7 +21,7 @@ try {
       contents: `
 import assert from 'node:assert/strict';
 import { app, BrowserWindow, WebContentsView } from 'electron';
-import { chatGptUpdateIdleProbe } from './apps/desktop/chatgpt/idle.ts';
+import { chatGptUpdateIdleProbe } from './apps/desktop/chatgpt/update/idle.ts';
 import { ChatGptRoute } from './apps/desktop/chatgpt/route.ts';
 import { activateTaskScript, bindChatGptAppScript, prepareTaskScript, taskProbeScript } from './apps/desktop/chatgpt/scripts.ts';
 import { NativeViewVisibility } from './apps/desktop/window/visibility.ts';

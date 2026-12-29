@@ -4,7 +4,7 @@ import type {
   OperationAttempt,
   OperationRecord,
 } from "../../apps/desktop/bridge/chat/operation";
-import type { LedgerBridge } from "../../apps/desktop/chat/ledger";
+import type { LedgerBridge } from "../../apps/desktop/chat/task/ledger";
 
 // Test-only. A scripted Go ledger: each call answers done unless the test gives
 // its own, and is recorded. It stores nothing and judges nothing.

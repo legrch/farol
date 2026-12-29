@@ -8,8 +8,8 @@ import {
 import { createAuthorityCommands } from "./computer/authority";
 import { createConfigurationDispatch } from "./dispatch";
 import { createConfigurationRequest } from "./request";
-import { createOperationLedger } from "../chat/ledger";
-import { createPreparedTasks } from "../chat/prepared";
+import { createOperationLedger } from "../chat/task/ledger";
+import { createPreparedTasks } from "../chat/task/prepared";
 import { preparedBridge } from "../../../tests/support/prepared";
 import { openAdmission } from "../../../tests/support/desktop-admission";
 import {

@@ -4,7 +4,7 @@ import type { ChatGptRoute } from "../chatgpt/route";
 import type {
   ChatGptSignInBlockLedger,
   ChatGptSignInOutcomeDiagnostic,
-} from "../chat/signin";
+} from "../chatgpt/profile/signin";
 import type { ChatGptTaskJournalRecord } from "../chatgpt/record";
 import type { readRuntimeBuildIdentity } from "../host/boot/build";
 import type { e2eBudget } from "../configuration/fault";

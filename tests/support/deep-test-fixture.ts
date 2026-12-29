@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { vi } from "vitest";
 import { createConfigurationDeep } from "../../apps/desktop/configuration/chatgpt/deep";
 import type { OperationRecord } from "../../apps/desktop/bridge/chat/operation";
-import { createOperationLedger } from "../../apps/desktop/chat/ledger";
+import { createOperationLedger } from "../../apps/desktop/chat/task/ledger";
 import { memoryLedger } from "./ledger";
 import {
   fixtureBuildId,

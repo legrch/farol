@@ -2,7 +2,7 @@ import type { ChatGptRoute } from "../chatgpt/route";
 import type { ChatGptTaskJournalResult } from "../chatgpt/record";
 import type { RetainedAnswer } from "../bridge/chat/retained";
 import type { ChatTaskFinish, ChatTaskPage } from "../bridge/wire";
-import type { RetainedConversation } from "./retained";
+import type { RetainedConversation } from "./history/retained";
 
 // The ChatGPT conversation the owner is continuing and the journal beside it:
 // whether the conversation is new, retained or waiting for review, why a new

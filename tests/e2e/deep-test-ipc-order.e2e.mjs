@@ -25,7 +25,7 @@ try {
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { app, BrowserWindow, ipcMain } from 'electron';
-import { createOperationLedger } from './apps/desktop/chat/ledger.ts';
+import { createOperationLedger } from './apps/desktop/chat/task/ledger.ts';
 import { DesktopAdmission } from './apps/desktop/host/admission.ts';
 import { createConfigurationDeep } from './apps/desktop/configuration/chatgpt/deep.ts';
 import { fixtureBuildId, guidedSettingsFixture } from './tests/fixtures/guided-onboarding.ts';
