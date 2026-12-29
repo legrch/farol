@@ -53,7 +53,12 @@ function ordinaryBootProfile(
   return { result, calls };
 }
 function isolatedAppData() {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), "farol-e2e-home-"));
+  const home = fs.mkdtempSync(
+    path.join(
+      process.env.FAROL_TEST_NATIVE_TEMP ?? os.tmpdir(),
+      "farol-e2e-home-",
+    ),
+  );
   const appData = path.join(home, "farol-e2e-app-data");
   fs.mkdirSync(appData, { mode: 0o700 });
   const proof = randomUUID();
@@ -699,7 +704,12 @@ describe("fresh review profile selection", () => {
 describe("native-layout disposable E2E app-data admission", () => {
   function fixture() {
     const root = fs.realpathSync.native(
-      fs.mkdtempSync(path.join(os.tmpdir(), "farol-e2e-home-")),
+      fs.mkdtempSync(
+        path.join(
+          process.env.FAROL_TEST_NATIVE_TEMP ?? os.tmpdir(),
+          "farol-e2e-home-",
+        ),
+      ),
     );
     isolatedHomes.push(root);
     fs.chmodSync(root, 0o700);

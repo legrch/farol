@@ -15,9 +15,11 @@ import {
 
 const roots: string[] = [];
 async function root(): Promise<string> {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "farol-quit-trace-"));
+  // The trace itself is a socket in the non-regular target case. Keep
+  // its full path inside Darwin's sockaddr_un limit under the run root.
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "farol-q-"));
   roots.push(dir);
-  const state = path.join(dir, "state");
+  const state = path.join(dir, "s");
   await fs.mkdir(state, { mode: 0o700 });
   return state;
 }

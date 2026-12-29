@@ -35,6 +35,7 @@ export default defineConfig({
         ]
       : [],
   test: {
+    globalSetup: "./tests/support/run-scratch.mjs",
     environment: "node",
     // The electron package downloads its binary on first import when an install
     // skipped it, as Linux checks do. A test must not reach the network, so it
