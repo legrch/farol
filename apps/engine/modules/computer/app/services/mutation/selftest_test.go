@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 )
@@ -26,10 +26,10 @@ func TestSelfTestRenewsBeforeAuthority(t *testing.T) {
 			return nil
 		}
 		o := SelfTest{Renew: func(context.Context) error { return step("renew") },
-			Authority: func(context.Context, connector.Publication) (capability.CurrentOwnerApproval, error) {
+			Authority: func(context.Context, wire.Publication) (capability.CurrentOwnerApproval, error) {
 				return nil, step("authority")
 			}}
-		engines, err := o.Authorize(context.Background(), "op", connector.Publication{})
+		engines, err := o.Authorize(context.Background(), "op", wire.Publication{})
 		want := []string{"renew", "authority"}
 		if failing == "renew" {
 			want = want[:1]

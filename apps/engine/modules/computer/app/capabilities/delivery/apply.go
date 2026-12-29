@@ -4,13 +4,13 @@ import (
 	"context"
 	"strconv"
 
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 // ApplyCommand is one original edit under the publication it was previewed in.
 type ApplyCommand struct {
 	OperationID string
-	Publication connector.Publication
+	Publication wire.Publication
 	WorkspaceID string
 	Operation   Edit
 }

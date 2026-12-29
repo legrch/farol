@@ -8,7 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 )
@@ -22,7 +22,7 @@ type SelfTest struct {
 	// Launch is the trusted shell selection, nil when none was composed.
 	Launch func() capability.ShellSelection
 	// Confirm confirms execution is still the slot's live one.
-	Confirm func(context.Context, connector.Execution) error
+	Confirm func(context.Context, wire.Execution) error
 }
 
 var _ capability.SelfTestCommands = SelfTest{}
@@ -45,7 +45,7 @@ func (s SelfTest) Select(command client.SelfTestCommand) (capability.SelfTestPro
 type selected struct {
 	SelfTest
 	command   client.SelfTestCommand
-	execution connector.Execution
+	execution wire.Execution
 	launch    capability.ShellSelection
 }
 

@@ -3,14 +3,14 @@ package session
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/check"
 )
 
 // RetireCheckCommand retires one original check after VERIFIED was durably
 // published.
 type RetireCheckCommand struct {
 	ParentID string
-	Scope    connector.Scope
+	Scope    check.Scope
 }
 
 // RetireCheckResult reports a retired check.
@@ -35,6 +35,6 @@ func (s *Service[A]) RetireCheck(ctx context.Context, cmd RetireCheckCommand) (*
 		return nil, s.unavailable()
 	}
 	slot.armStatusCheck("")
-	slot.checkParentID, slot.checkScope = "", connector.Scope{}
+	slot.checkParentID, slot.checkScope = "", check.Scope{}
 	return &RetireCheckResult{}, nil
 }

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/pkg/fake"
 )
 
@@ -144,7 +145,7 @@ type harness struct {
 	digests   *digesterDouble
 	lifetime  context.Context
 	service   *Service[parts]
-	binding   connector.Binding
+	binding   wire.Binding
 }
 
 func newHarness(t *testing.T) *harness {
@@ -153,7 +154,7 @@ func newHarness(t *testing.T) *harness {
 	h := &harness{t: t, calls: c, admission: fake.NewAdmission(), clock: &clockDouble{now: time.UnixMilli(1900000000000)},
 		root: &rootDouble{calls: c}, stop: &stopDouble{calls: c},
 		owner:   &ownerDouble{calls: c},
-		binding: connector.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "7"}}
+		binding: wire.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "7"}}
 	h.transport = &transportDouble{calls: c, endpoint: connector.Endpoint{Binding: h.binding, SocketPath: "/fixture.sock", Token: "token"}}
 	h.ports = newOpenPorts(c, h.clock.now)
 	h.observer = &observerDouble{calls: c, admission: h.admission}
@@ -213,7 +214,7 @@ func (h *harness) started(name string, renewal func(context.Context)) *Slot[part
 	}
 	defer release()
 	slot := h.service.install(slotSpec[parts]{Guard: guardDouble{h.calls}, Host: connector.Host{RuntimeID: h.binding.RuntimeID},
-		Publication: connector.Publication{Fence: "1", Generation: "3"}, Owner: h.owner, ChallengeDigest: "challenge", Attachment: parts{name}})
+		Publication: wire.Publication{Fence: "1", Generation: "3"}, Owner: h.owner, ChallengeDigest: "challenge", Attachment: parts{name}})
 	slot.transport = h.transport
 	slot.opened = connector.Opened{Endpoint: h.transport.endpoint}
 	slot.startupUncertain = false

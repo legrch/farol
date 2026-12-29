@@ -3,14 +3,14 @@ package session
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/check"
 )
 
 // RecordCheckSendCommand records that the Access Store durably recorded the
 // browser's Send for one armed status check.
 type RecordCheckSendCommand struct {
 	ParentID string
-	Scope    connector.Scope
+	Scope    check.Scope
 }
 
 // RecordCheckSendResult reports a recorded Send.
@@ -24,10 +24,10 @@ type RecordCheckSendResult struct{}
 // compared, so a Send of another slot's check never opens this window.
 func (s *Service[A]) RecordCheckSend(ctx context.Context, cmd RecordCheckSendCommand) (*RecordCheckSendResult, error) {
 	scope := cmd.Scope
-	if scope.Mode != connector.Status {
+	if scope.Mode != check.Status {
 		return &RecordCheckSendResult{}, nil
 	}
-	if !connector.ValidScope(scope) || scope.CheckID == "" || cmd.ParentID == "" {
+	if !check.ValidScope(scope) || scope.CheckID == "" || cmd.ParentID == "" {
 		return nil, s.unavailable()
 	}
 	if err := s.enter(ctx); err != nil {

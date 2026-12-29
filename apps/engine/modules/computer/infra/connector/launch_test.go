@@ -12,6 +12,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 // published writes a launch file as the engine encodes it, beside where its
@@ -20,7 +21,7 @@ func published(t *testing.T) (file, content string) {
 	t.Helper()
 	root := private(t, connectorParent, "farol-mcp-")
 	data, err := Codec{}.EncodeLaunch(opened(domain.Endpoint{SocketPath: filepath.Join(root, socketName), Token: secret,
-		Binding: domain.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "1"}}),
+		Binding: wire.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "1"}}),
 		"/var/lifecycle", strings.Repeat("c", 64))
 	if err != nil {
 		t.Fatal(err)

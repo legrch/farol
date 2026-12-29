@@ -3,7 +3,7 @@ package publication
 import (
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 func (g *announcedGate) Lock() {
@@ -16,7 +16,7 @@ func TestKnownFenceIsAbsentWithoutARecord(t *testing.T) {
 	if fence, published := absent.Fence(); published || fence != "" {
 		t.Fatal(fence, published)
 	}
-	if fence, published := (&Known{Publication: connector.Publication{Fence: "7"}}).Fence(); !published || fence != "7" {
+	if fence, published := (&Known{Publication: wire.Publication{Fence: "7"}}).Fence(); !published || fence != "7" {
 		t.Fatal(fence, published)
 	}
 	if fence, published := (&Known{}).Fence(); !published || fence != "" {

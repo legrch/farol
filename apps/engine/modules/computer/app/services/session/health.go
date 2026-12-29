@@ -5,7 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 )
 
@@ -15,7 +15,7 @@ import (
 // observations only, never authority or trusted owner-stop, recovery or
 // reconnecting state.
 type HealthQuery struct {
-	Binding            connector.Binding
+	Binding            wire.Binding
 	ExpectedInstanceID string
 	Snapshot           *connection.Sample
 }
@@ -94,6 +94,6 @@ func healthResultOf(h *client.ConnectorHealth) *HealthResult {
 
 // observable reports that the slot may answer an observation naming binding:
 // no Close has begun, its Open completed, and the binding is its own.
-func (s *Slot[A]) observable(binding connector.Binding) bool {
+func (s *Slot[A]) observable(binding wire.Binding) bool {
 	return !s.closing && !s.startupUncertain && s.opened.Endpoint.Binding == binding
 }

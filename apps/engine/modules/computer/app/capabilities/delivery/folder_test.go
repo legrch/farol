@@ -16,7 +16,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -146,14 +146,14 @@ func (p *pended) Observe(context.Context, delivery.Selection, delivery.Observati
 // looks is what the delivery asks of the publication: a look, answered by the
 // function of the moment.
 type looks struct {
-	look func(context.Context, uint64) (connector.Publication, error)
+	look func(context.Context, uint64) (wire.Publication, error)
 }
 
-func (l *looks) Published(ctx context.Context, generation uint64) (connector.Publication, error) {
+func (l *looks) Published(ctx context.Context, generation uint64) (wire.Publication, error) {
 	return l.look(ctx, generation)
 }
 func (*looks) Renew(context.Context) error { return errors.New("SYNTHETIC_RENEWAL") }
-func (*looks) Lease(context.Context, connector.Publication) (capability.CurrentOwnerApproval, error) {
+func (*looks) Lease(context.Context, wire.Publication) (capability.CurrentOwnerApproval, error) {
 	return nil, errors.New("SYNTHETIC_LEASE")
 }
 
@@ -170,8 +170,8 @@ func edits(t *testing.T) (delivery.Folders, *pended) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return delivery.Folders{Delivery: owner, Publication: &looks{func(_ context.Context, generation uint64) (connector.Publication, error) {
-		return connector.Publication{Fence: "2", StoreRevision: "3", SettingsRevision: "4",
+	return delivery.Folders{Delivery: owner, Publication: &looks{func(_ context.Context, generation uint64) (wire.Publication, error) {
+		return wire.Publication{Fence: "2", StoreRevision: "3", SettingsRevision: "4",
 			Generation: strconv.FormatUint(generation, 10), ApprovalDigest: "digest", PublishOperationID: "publish"}, nil
 	}}}, port
 }
@@ -282,13 +282,13 @@ func answered(t *testing.T, label string, got service.Outcome, status service.St
 
 // sought is a publication that waits for the request to end.
 func sought(e *delivery.Folders, end func()) {
-	e.Publication.(*looks).look = func(ctx context.Context, _ uint64) (connector.Publication, error) {
+	e.Publication.(*looks).look = func(ctx context.Context, _ uint64) (wire.Publication, error) {
 		end()
 		select {
 		case <-ctx.Done():
-			return connector.Publication{}, ctx.Err()
+			return wire.Publication{}, ctx.Err()
 		case <-time.After(2 * time.Second):
-			return connector.Publication{}, errors.New("SYNTHETIC_STALLED")
+			return wire.Publication{}, errors.New("SYNTHETIC_STALLED")
 		}
 	}
 }

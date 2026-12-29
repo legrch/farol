@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
-	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -17,7 +17,7 @@ import (
 type wireVerificationState = wire.ComputerConnectorVerificationState
 
 // heldBinding is sessionBinding as the session holds it.
-var heldBinding = connectordomain.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "9007199254740993"}
+var heldBinding = connectorwire.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "9007199254740993"}
 
 func healthString(value string) *string { return &value }
 
@@ -145,19 +145,19 @@ func TestASecondThatIsNoNumberDropsTheRead(t *testing.T) {
 func TestADisclosedStateIsTheWiresOwn(t *testing.T) {
 	binding, check := heldBinding, "check"
 	digest, challenge, call := strings.Repeat("a", 64), strings.Repeat("b", 64), strings.Repeat("c", 64)
-	e := connectordomain.Execution{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "participant", TurnID: "turn", Generation: "1"}
+	e := connectorwire.Execution{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "participant", TurnID: "turn", Generation: "1"}
 	spelled := wire.ComputerConnectorExecution{OwnerId: "owner", SessionId: "session", TaskId: "task", TaskEpoch: "1", ParticipantId: "participant", TurnId: "turn", Generation: "1"}
 	for _, test := range []struct {
-		state connectordomain.VerificationState
+		state connectorwire.VerificationState
 		want  wireVerificationState
 	}{
-		{connectordomain.VerificationState{Binding: binding}, wireVerificationState{Binding: sessionBinding}},
-		{connectordomain.VerificationState{Binding: binding, CheckID: &check, ReceiptSHA256: &digest,
-			Receipt: &connectordomain.VerificationReceipt{Binding: binding, Execution: e, ChallengeSHA256: challenge, WorkspaceID: "work", CallIDSHA256: call, EntryCount: 2, Truncated: true}},
+		{connectorwire.VerificationState{Binding: binding}, wireVerificationState{Binding: sessionBinding}},
+		{connectorwire.VerificationState{Binding: binding, CheckID: &check, ReceiptSHA256: &digest,
+			Receipt: &connectorwire.VerificationReceipt{Binding: binding, Execution: e, ChallengeSHA256: challenge, WorkspaceID: "work", CallIDSHA256: call, EntryCount: 2, Truncated: true}},
 			wireVerificationState{Binding: sessionBinding, CheckId: &check, ReceiptSha256: &digest,
 				Receipt: &wire.ComputerConnectorVerificationReceipt{Binding: sessionBinding, Execution: spelled, ChallengeSha256: challenge, WorkspaceId: "work", CallIdSha256: call, EntryCount: 2, Truncated: true}}},
-		{connectordomain.VerificationState{Binding: binding,
-			CatalogueReceipt: &connectordomain.CatalogueReceipt{Binding: binding, Execution: e, ChallengeSHA256: challenge, CallIDSHA256: call, WorkspaceCount: 3}},
+		{connectorwire.VerificationState{Binding: binding,
+			CatalogueReceipt: &connectorwire.CatalogueReceipt{Binding: binding, Execution: e, ChallengeSHA256: challenge, CallIDSHA256: call, WorkspaceCount: 3}},
 			wireVerificationState{Binding: sessionBinding,
 				CatalogueReceipt: &wire.ComputerConnectorCatalogueVerificationReceipt{Binding: sessionBinding, Execution: spelled, ChallengeSha256: challenge, CallIdSha256: call, WorkspaceCount: 3}}},
 	} {

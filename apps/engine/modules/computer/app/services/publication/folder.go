@@ -6,7 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
 
@@ -36,13 +36,13 @@ func unpublished() *rules.Failure {
 }
 
 // Published answers the receipt of the publication in force at the generation.
-func (f Folders) Published(ctx context.Context, generation uint64) (connector.Publication, error) {
+func (f Folders) Published(ctx context.Context, generation uint64) (wire.Publication, error) {
 	if f.Root == nil {
-		return connector.Publication{}, unpublished()
+		return wire.Publication{}, unpublished()
 	}
 	found, err := f.Root.Published(ctx, PublishedQuery{Generation: generation})
 	if err != nil {
-		return connector.Publication{}, refused(err)
+		return wire.Publication{}, refused(err)
 	}
 	return found.Publication, nil
 }
@@ -59,7 +59,7 @@ func (f Folders) Renew(ctx context.Context) error {
 }
 
 // Lease takes the lease of exactly that receipt.
-func (f Folders) Lease(ctx context.Context, publication connector.Publication) (capability.CurrentOwnerApproval, error) {
+func (f Folders) Lease(ctx context.Context, publication wire.Publication) (capability.CurrentOwnerApproval, error) {
 	if f.Root == nil {
 		return nil, unpublished()
 	}

@@ -3,7 +3,7 @@ package settings
 import (
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
@@ -157,5 +157,5 @@ const (
 // explicit empty approval, or one that grants folders.
 type Served struct {
 	Kind        string
-	Publication *connector.Publication
+	Publication *wire.Publication
 }

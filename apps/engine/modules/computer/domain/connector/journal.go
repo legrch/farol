@@ -1,5 +1,9 @@
 package connector
 
+import (
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/check"
+)
+
 import "github.com/legrch/farol/apps/engine/kernel/domain/digest"
 
 type Phase string
@@ -23,10 +27,10 @@ type Receipt struct {
 // Entry is the durable source of truth. A terminal response is separate from
 // historical delivery to the original UI. Unknown effects remain restricted.
 type Entry struct {
-	Request Request  `json:"request"`
-	Phase   Phase    `json:"phase"`
-	Scope   *Scope   `json:"scope,omitempty"`
-	Receipt *Receipt `json:"receipt,omitempty"`
+	Request Request      `json:"request"`
+	Phase   Phase        `json:"phase"`
+	Scope   *check.Scope `json:"scope,omitempty"`
+	Receipt *Receipt     `json:"receipt,omitempty"`
 }
 
 // Journal is the complete operation history. It is never trimmed: an attempt,
@@ -50,7 +54,7 @@ func (e Entry) Valid() bool {
 	if !ValidRequest(e.Request) {
 		return false
 	}
-	if e.Scope != nil && !ValidScope(*e.Scope) {
+	if e.Scope != nil && !check.ValidScope(*e.Scope) {
 		return false
 	}
 	if e.Receipt != nil {

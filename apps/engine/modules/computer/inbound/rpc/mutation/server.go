@@ -12,7 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	mutationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/mutation"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
@@ -31,12 +31,12 @@ type Server struct {
 	writes func() service.Slotted
 	slot   capability.Slot
 	// check confirms that a request's execution still names the live slot.
-	check func(context.Context, domain.Execution) error
+	check func(context.Context, wire.Execution) error
 }
 
 // New returns the server of slot. connector returns the write operations over
 // the root's current state.
-func New(connector func() *service.Connector, slot capability.Slot, check func(context.Context, domain.Execution) error) *Server {
+func New(connector func() *service.Connector, slot capability.Slot, check func(context.Context, wire.Execution) error) *Server {
 	return &Server{writes: func() service.Slotted { return service.For(connector(), slot) }, slot: slot, check: check}
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/check"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -66,9 +67,9 @@ func (s *Service) Begin(ctx context.Context, query BeginQuery) (*BeginResult, er
 	case attempted:
 		return refused(codeAttempted)
 	}
-	asked := connector.Scope{Mode: connector.Bootstrap, AppName: scope.AppName, Challenge: record.Connector.Challenge.Value}
+	asked := check.Scope{Mode: check.Bootstrap, AppName: scope.AppName, Challenge: record.Connector.Challenge.Value}
 	if scope.WorkspaceID != nil {
 		asked.WorkspaceID = *scope.WorkspaceID
 	}
-	return &BeginResult{Outcome: s.done(ctx), Scope: scope, Prompt: connector.Prompt(asked)}, nil
+	return &BeginResult{Outcome: s.done(ctx), Scope: scope, Prompt: check.Prompt(asked)}, nil
 }

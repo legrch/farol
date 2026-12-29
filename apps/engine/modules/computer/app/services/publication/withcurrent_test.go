@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 // WithCurrent holds F, then R, across one inspection of a copy, and returns
@@ -13,7 +13,7 @@ import (
 func TestWithCurrentInspectsUnderTheFenceAndStateGates(t *testing.T) {
 	h := newHarness(t)
 	h.svc.revision, h.svc.active, h.svc.exhausted, h.svc.unknown = 3, true, true, true
-	h.svc.known = &Known{Publication: connector.Publication{Fence: "3"}, RefreshCount: 2}
+	h.svc.known = &Known{Publication: wire.Publication{Fence: "3"}, RefreshCount: 2}
 	var seen Current
 	var fence, state bool
 	if _, err := h.svc.WithCurrent(context.Background(), WithCurrentQuery{Inspect: func(c Current) error {

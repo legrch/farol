@@ -8,7 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
@@ -16,10 +16,10 @@ import (
 // selfTestSlot is a slot whose execution can be replaced.
 type selfTestSlot struct {
 	capability.Slot
-	execution connector.Execution
+	execution wire.Execution
 }
 
-func (s *selfTestSlot) Execution() connector.Execution { return s.execution }
+func (s *selfTestSlot) Execution() wire.Execution { return s.execution }
 
 func shellCode(t *testing.T, err error) mutation.SelfTestShellFailure {
 	t.Helper()
@@ -44,9 +44,9 @@ func TestSelfTestSelectsNothingWithoutAShell(t *testing.T) {
 // The process keeps the execution it was selected under, and confirms it before
 // a read or a cancellation reaches the connector.
 func TestSelfTestConfirmsItsSelectedExecutionFirst(t *testing.T) {
-	selected := connector.Execution{TaskEpoch: "7"}
+	selected := wire.Execution{TaskEpoch: "7"}
 	slot := &selfTestSlot{execution: selected}
-	var confirmed []connector.Execution
+	var confirmed []wire.Execution
 	var refusal error
 	reached := 0
 	process, ok := SelfTest{Slot: slot, Connector: func() *Connector { reached++; return nil },
@@ -55,14 +55,14 @@ func TestSelfTestConfirmsItsSelectedExecutionFirst(t *testing.T) {
 				return nil, nil, nil
 			}
 		},
-		Confirm: func(_ context.Context, e connector.Execution) error {
+		Confirm: func(_ context.Context, e wire.Execution) error {
 			confirmed = append(confirmed, e)
 			return refusal
 		}}.Select(client.SelfTestCommand{OperationID: "op", CallID: "call", CancelOperationID: "cancel", Input: process.ShellInput{WorkspaceID: "work", RelativeCwd: "."}})
 	if !ok || len(confirmed) != 0 || reached != 0 {
 		t.Fatal("selection", ok, confirmed, reached)
 	}
-	slot.execution = connector.Execution{TaskEpoch: "8"}
+	slot.execution = wire.Execution{TaskEpoch: "8"}
 	calls := []func() error{
 		func() error { _, err := process.Read(context.Background(), "handle"); return err },
 		func() error { _, err := process.Cancel(context.Background(), "handle"); return err },

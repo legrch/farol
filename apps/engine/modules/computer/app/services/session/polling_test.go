@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 func (h *harness) polling(q PollingQuery) (*PollingResult, error) {
@@ -61,18 +61,18 @@ func TestPollingReturnsTheOwnersRefusalUnchanged(t *testing.T) {
 // Only a slot that is current, started, not closing and named by exactly its
 // own binding answers; a closed slot has no polling at all.
 func TestPollingRefusesEverySlotThatIsNotCurrentStartedAndNamed(t *testing.T) {
-	foreign := func(change func(*connector.Binding)) func(*harness, *PollingQuery) {
+	foreign := func(change func(*wire.Binding)) func(*harness, *PollingQuery) {
 		return func(_ *harness, q *PollingQuery) { change(&q.Binding) }
 	}
 	for name, arrange := range map[string]func(*harness, *PollingQuery){
 		"no slot":            func(h *harness, _ *PollingQuery) { h.service.current = nil },
 		"closing":            func(h *harness, _ *PollingQuery) { h.service.current.closing = true },
 		"startup uncertain":  func(h *harness, _ *PollingQuery) { h.service.current.startupUncertain = true },
-		"foreign build":      foreign(func(b *connector.Binding) { b.BuildID = "foreign" }),
-		"foreign profile":    foreign(func(b *connector.Binding) { b.ProfileID = "foreign" }),
-		"foreign backend":    foreign(func(b *connector.Binding) { b.BackendGeneration = "foreign" }),
-		"foreign runtime":    foreign(func(b *connector.Binding) { b.RuntimeID = "foreign" }),
-		"foreign generation": foreign(func(b *connector.Binding) { b.ConnectorGeneration = "1" }),
+		"foreign build":      foreign(func(b *wire.Binding) { b.BuildID = "foreign" }),
+		"foreign profile":    foreign(func(b *wire.Binding) { b.ProfileID = "foreign" }),
+		"foreign backend":    foreign(func(b *wire.Binding) { b.BackendGeneration = "foreign" }),
+		"foreign runtime":    foreign(func(b *wire.Binding) { b.RuntimeID = "foreign" }),
+		"foreign generation": foreign(func(b *wire.Binding) { b.ConnectorGeneration = "1" }),
 		"closed by ordinary close": func(h *harness, _ *PollingQuery) {
 			if _, err := h.close("close", nil); err != nil {
 				h.t.Fatal(err)

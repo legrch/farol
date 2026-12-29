@@ -9,10 +9,10 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
-var leasePublication = connector.Publication{Fence: "1", StoreRevision: "4", SettingsRevision: "8", Generation: "3"}
+var leasePublication = wire.Publication{Fence: "1", StoreRevision: "4", SettingsRevision: "8", Generation: "3"}
 
 // leasing is a harness with one published record at fence 1 and an owner read
 // that answers with the status and approval it holds.
@@ -46,17 +46,17 @@ func (h *leasing) lease(t *testing.T) *Lease {
 func TestLeaseIsTakenOnlyForTheCurrentReceipt(t *testing.T) {
 	dead, cancel := context.WithCancel(context.Background())
 	cancel()
-	for name, take := range map[string]func(*leasing) (context.Context, connector.Publication){
-		"nil context":  func(*leasing) (context.Context, connector.Publication) { return nil, leasePublication },
-		"dead context": func(*leasing) (context.Context, connector.Publication) { return dead, leasePublication },
-		"other receipt": func(*leasing) (context.Context, connector.Publication) {
-			return context.Background(), connector.Publication{Fence: "1"}
+	for name, take := range map[string]func(*leasing) (context.Context, wire.Publication){
+		"nil context":  func(*leasing) (context.Context, wire.Publication) { return nil, leasePublication },
+		"dead context": func(*leasing) (context.Context, wire.Publication) { return dead, leasePublication },
+		"other receipt": func(*leasing) (context.Context, wire.Publication) {
+			return context.Background(), wire.Publication{Fence: "1"}
 		},
-		"unknown": func(h *leasing) (context.Context, connector.Publication) {
+		"unknown": func(h *leasing) (context.Context, wire.Publication) {
 			h.svc.unknown = true
 			return context.Background(), leasePublication
 		},
-		"no record": func(h *leasing) (context.Context, connector.Publication) {
+		"no record": func(h *leasing) (context.Context, wire.Publication) {
 			h.svc.known = nil
 			return context.Background(), leasePublication
 		},
@@ -162,7 +162,7 @@ func TestLeaseRefusesBeforeTheStoreRead(t *testing.T) {
 	dead, cancel := context.WithCancel(context.Background())
 	cancel()
 	inspect := func(*authority.Approval) error { t.Fatal("inspected"); return nil }
-	for name, publication := range map[string]connector.Publication{
+	for name, publication := range map[string]wire.Publication{
 		"zero fence":    {Fence: "0", StoreRevision: "4"},
 		"bad fence":     {Fence: "x", StoreRevision: "4"},
 		"zero revision": {Fence: "1", StoreRevision: "0"},

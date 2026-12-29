@@ -11,26 +11,10 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
-// The connector and its checks share the same wire identities and receipts.
-type (
-	Binding             = wire.Binding
-	Execution           = wire.Execution
-	Publication         = wire.Publication
-	VerificationReceipt = wire.VerificationReceipt
-	CatalogueReceipt    = wire.CatalogueReceipt
-	VerificationState   = wire.VerificationState
-)
-
-// ValidID reports an identifier of the wire.
-func ValidID(value string) bool { return wire.ValidID(value) }
-
-// ValidDecimal reports the canonical decimal of a 64-bit number.
-func ValidDecimal(value string) bool { return wire.ValidDecimal(value) }
-
 // Endpoint is the exact socket a connector listens on and the token that
 // admits it, under its binding.
 type Endpoint struct {
-	Binding    Binding
+	Binding    wire.Binding
 	SocketPath string
 	Token      string
 }
@@ -70,7 +54,7 @@ type CodexRead struct {
 // optional pointers are absent until the owner that sets them has run.
 type Opened struct {
 	Endpoint             Endpoint
-	Execution            Execution
+	Execution            wire.Execution
 	AdmissionOperationID string
 	CodexRead            *CodexRead
 	LaunchFile           *string
@@ -122,7 +106,7 @@ func ParseGeneration(text string) (uint64, bool) {
 // PublicationFence is the activation fence a publication was acknowledged
 // under, exactly as strconv reads it: text that is not decimal reads as zero
 // and an overflowing value as the largest one.
-func PublicationFence(p Publication) uint64 {
+func PublicationFence(p wire.Publication) uint64 {
 	fence, _ := strconv.ParseUint(p.Fence, 10, 64)
 	return fence
 }

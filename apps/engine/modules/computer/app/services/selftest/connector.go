@@ -6,7 +6,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 )
@@ -69,9 +69,9 @@ type Connector struct {
 	Identity func() Owner
 	Slot     capability.SelfTestAttachment
 	// Confirm confirms execution is still the slot's live one.
-	Confirm func(context.Context, connector.Execution) error
+	Confirm func(context.Context, wire.Execution) error
 	// Authority refuses a publication without current settings authority.
-	Authority func(context.Context, connector.Publication) error
+	Authority func(context.Context, wire.Publication) error
 	// Files, Commands and Checks are the owners of the mutations, the commands
 	// and the workspaces as they answer for this slot. Checks is read at each
 	// check, so it is made over the slot's route as it is then.
@@ -84,7 +84,7 @@ type Connector struct {
 // and the publication it was selected under.
 type origin struct {
 	slot        capability.SelfTestAttachment
-	publication connector.Publication
+	publication wire.Publication
 }
 
 func (c Connector) scratch() Scratch {
@@ -98,7 +98,7 @@ func (c Connector) joined() bool { return c.complete() && c.Joined != nil && c.J
 
 func (c Connector) present() bool { return c.Slot != nil && c.Slot.Present() }
 
-func (c Connector) guarded(publication connector.Publication) bool {
+func (c Connector) guarded(publication wire.Publication) bool {
 	return c.present() && c.Slot.Guarded() && c.Slot.Publication() == publication
 }
 
@@ -107,7 +107,7 @@ func (c Connector) confirm(ctx context.Context) error { return c.Confirm(ctx, c.
 // opening wires one selection to the slot as it is now: its live check, the
 // requested publication's settings authority, the repository and the slot's
 // steps.
-func (c Connector) opening(owner Scratch, workspace, operation string, publication connector.Publication) connectorOpening {
+func (c Connector) opening(owner Scratch, workspace, operation string, publication wire.Publication) connectorOpening {
 	return connectorOpening{operation: operation, workspace: workspace, generation: publication.Generation,
 		ready: c.joined() && c.guarded(publication),
 		owner: c.Identity(), valid: c.Valid,
@@ -120,7 +120,7 @@ func (c Connector) opening(owner Scratch, workspace, operation string, publicati
 // Open selects only the current already-qualified connector. It performs no
 // journal write, approval renewal or native filesystem effect. The caller
 // keeps the returned execution for its entire lifetime.
-func (c Connector) Open(ctx context.Context, workspace, operation string, publication connector.Publication) (*Execution, error) {
+func (c Connector) Open(ctx context.Context, workspace, operation string, publication wire.Publication) (*Execution, error) {
 	owner := c.scratch()
 	if owner.Service == nil {
 		return nil, c.unavailable()
@@ -131,7 +131,7 @@ func (c Connector) Open(ctx context.Context, workspace, operation string, public
 // Select retains the original in-memory owner across duplicate calls through
 // the service's bounded registry. It never turns a lost admission into a new
 // execution.
-func (c Connector) Select(ctx context.Context, workspace, operation string, publication connector.Publication) (*Execution, error) {
+func (c Connector) Select(ctx context.Context, workspace, operation string, publication wire.Publication) (*Execution, error) {
 	owner := c.scratch()
 	if owner.Service == nil {
 		return nil, c.unavailable()
@@ -141,7 +141,7 @@ func (c Connector) Select(ctx context.Context, workspace, operation string, publ
 
 // Reserved returns only the parent this process's original reservation
 // retained: a new selection never reconstructs the in-memory permit.
-func (c Connector) Reserved(workspace, operation string, publication connector.Publication) (*Execution, error) {
+func (c Connector) Reserved(workspace, operation string, publication wire.Publication) (*Execution, error) {
 	if !c.guarded(publication) {
 		return nil, c.invalid()
 	}

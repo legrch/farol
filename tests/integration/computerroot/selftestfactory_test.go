@@ -6,7 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
-	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
@@ -71,11 +71,11 @@ func (s *computerConnector) selfTest(slot *connectorSlot) selftestsvc.Connector 
 	return s.root.selfTestOver(s.Connector)(slot)
 }
 
-func (s *computerConnector) newConnectorSelfTest(ctx context.Context, slot *connectorSlot, workspace, operation string, publication connectordomain.Publication) (*selftestsvc.Execution, error) {
+func (s *computerConnector) newConnectorSelfTest(ctx context.Context, slot *connectorSlot, workspace, operation string, publication connectorwire.Publication) (*selftestsvc.Execution, error) {
 	return s.selfTest(slot).Open(ctx, workspace, operation, publication)
 }
 
-func (s *computerConnector) selectSelfTest(ctx context.Context, slot *connectorSlot, workspace, operation string, publication connectordomain.Publication) (*selftestsvc.Execution, error) {
+func (s *computerConnector) selectSelfTest(ctx context.Context, slot *connectorSlot, workspace, operation string, publication connectorwire.Publication) (*selftestsvc.Execution, error) {
 	return s.selfTest(slot).Select(ctx, workspace, operation, publication)
 }
 
@@ -91,7 +91,7 @@ func (s *computerConnector) observeConnectorSelfTest(ctx context.Context, slot *
 	return s.selfTest(slot).Observe(ctx, binding)
 }
 
-func connectorSelfTestSteps(connector *computerConnector, slot *connectorSlot, publication connectordomain.Publication) selftestsvc.Steps {
+func connectorSelfTestSteps(connector *computerConnector, slot *connectorSlot, publication connectorwire.Publication) selftestsvc.Steps {
 	return connector.selfTest(slot).Steps(publication)
 }
 

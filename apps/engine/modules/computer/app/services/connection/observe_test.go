@@ -6,6 +6,7 @@ import (
 	"time"
 
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 func watch(t *testing.T, s *Service, after uint64) *WatchResult {
@@ -50,7 +51,7 @@ func TestAWatchAnswersWhatIsNewAndOtherwiseWaits(t *testing.T) {
 		break
 	}
 	// A session that only closed is news too.
-	bound := connector.Session{Binding: connector.Binding{RuntimeID: "r"}, Open: true}
+	bound := connector.Session{Binding: wire.Binding{RuntimeID: "r"}, Open: true}
 	for want, session := range []connector.Session{bound, {Binding: bound.Binding, Ended: connector.EndedByLoss}} {
 		w.set(func() { w.state.Session = session })
 		if got := watch(t, s, uint64(want)+2); got.Sequence != uint64(want)+3 || got.Session != session {

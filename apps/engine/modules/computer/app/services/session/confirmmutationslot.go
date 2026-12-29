@@ -3,14 +3,14 @@ package session
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 // ConfirmMutationSlotQuery names the slot a connector mutation request was
 // routed to and the execution the request carries. Slot is nil for no slot.
 type ConfirmMutationSlotQuery struct {
 	Slot      SlotHandle
-	Execution connector.Execution
+	Execution wire.Execution
 }
 
 // ConfirmMutationSlotResult confirms the slot; it carries nothing.

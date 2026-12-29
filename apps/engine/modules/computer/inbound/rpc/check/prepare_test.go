@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	connectorcheck "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/check"
 )
 
 func pipeCheckPrepareBody(op string) string {
@@ -18,7 +19,7 @@ func prepareCases() []hostPipeCase {
 
 	const prepare = "computer.check.prepare"
 	// The answer names the folder the check is over, not the one that was asked.
-	over := func(folder string) *domain.Scope {
+	over := func(folder string) *connectorcheck.Scope {
 		scope := pipeCheckScope(pipeCheckID)
 		scope.WorkspaceID = folder
 		return scope
@@ -66,7 +67,7 @@ func TestPrepareForwardsTheDecodedRequest(t *testing.T) {
 		want: hostPipeWant{status: "ok", data: `{"operationId":"` + pipeParent + `","phase":"prepared","mode":"status","checkId":"` + pipeCheckID + `","prompt":"the prompt","promptDigest":"` + pipeDigest("2") +
 			`","scopeDigest":"` + pipeDigest("1") + `","documentDigest":"` + pipeDigest("e") + `"}`}})
 	got := prepared.prepared
-	if prepared.preparedID != pipeParent || got.Mode != domain.Status || got.AppName != "Farol" || got.Model != "temporary-instant" || got.TunnelID != "tunnel-1" ||
+	if prepared.preparedID != pipeParent || got.Mode != connectorcheck.Status || got.AppName != "Farol" || got.Model != "temporary-instant" || got.TunnelID != "tunnel-1" ||
 		got.WorkspaceID != "ws-1" || got.ChallengeDigest != pipeDigest("d") || got.ComputerGeneration != "7" || got.DocumentDigest != pipeDigest("e") ||
 		got.Challenge != "" || got.AttachmentDigest != "" {
 		t.Fatalf("selection was not forwarded: %q %+v", prepared.preparedID, got)

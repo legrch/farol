@@ -2,6 +2,7 @@ package connector
 
 import (
 	"errors"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"reflect"
 	"strings"
 	"testing"
@@ -57,7 +58,7 @@ func TestParseGenerationAcceptsOnlyPositiveDecimal(t *testing.T) {
 
 func TestPublicationFenceReadsDecimalOrZero(t *testing.T) {
 	for text, want := range map[string]uint64{"7": 7, "0": 0, "": 0, "x": 0, "18446744073709551616": 18446744073709551615} {
-		if got := PublicationFence(Publication{Fence: text}); got != want {
+		if got := PublicationFence(wire.Publication{Fence: text}); got != want {
 			t.Fatal(text, got)
 		}
 	}

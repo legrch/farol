@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/check"
 )
 
 func TestRetireCheckClearsTheMatchingCheckEvenOfAClosingSlot(t *testing.T) {
@@ -44,7 +44,7 @@ func TestRetireCheckClearsTheMatchingCheckEvenOfAClosingSlot(t *testing.T) {
 		t.Run(row.name, func(t *testing.T) {
 			c := newCheckHarness(t, true)
 			retired(c)
-			cmd := RetireCheckCommand{ParentID: testParent, Scope: c.scope(connector.Status, testCheck)}
+			cmd := RetireCheckCommand{ParentID: testParent, Scope: c.scope(check.Status, testCheck)}
 			slot, armed := c.slot(), c.slot().checkScope
 			if armed != cmd.Scope {
 				t.Fatal("the armed scope is not kept", armed)
@@ -54,7 +54,7 @@ func TestRetireCheckClearsTheMatchingCheckEvenOfAClosingSlot(t *testing.T) {
 			_, err := c.service.RetireCheck(context.Background(), cmd)
 			// A retirement clears the armed scope with the parent; a refusal
 			// keeps it.
-			if row.ok && (err != nil || c.state() != cleared || slot.checkScope != connector.Scope{}) ||
+			if row.ok && (err != nil || c.state() != cleared || slot.checkScope != check.Scope{}) ||
 				!row.ok && (!errors.Is(err, errUnavailable) || c.state() != before || slot.checkScope != armed) {
 				t.Fatal(err, c.state(), slot.checkScope)
 			}

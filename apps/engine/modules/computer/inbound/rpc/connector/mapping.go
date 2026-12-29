@@ -6,29 +6,29 @@ import (
 	"strings"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
-	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 )
 
-func binding(in *computerv1.ConnectorBinding) connectordomain.Binding {
-	return connectordomain.Binding{BuildID: in.GetBuildId(), ProfileID: in.GetProfileId(), BackendGeneration: in.GetBackendGeneration(),
+func binding(in *computerv1.ConnectorBinding) wire.Binding {
+	return wire.Binding{BuildID: in.GetBuildId(), ProfileID: in.GetProfileId(), BackendGeneration: in.GetBackendGeneration(),
 		RuntimeID: in.GetRuntimeId(), ConnectorGeneration: in.GetConnectorGeneration()}
 }
 
 // bindingMessage is the binding of a disclosed state. All but the build's name
 // are identifiers.
-func bindingMessage(held connectordomain.Binding) *computerv1.ConnectorBinding {
+func bindingMessage(held wire.Binding) *computerv1.ConnectorBinding {
 	return &computerv1.ConnectorBinding{BuildId: strings.ToValidUTF8(held.BuildID, "\uFFFD"), ProfileId: held.ProfileID, BackendGeneration: held.BackendGeneration,
 		RuntimeId: held.RuntimeID, ConnectorGeneration: held.ConnectorGeneration}
 }
 
-func executionMessage(held connectordomain.Execution) *computerv1.ConnectorExecution {
+func executionMessage(held wire.Execution) *computerv1.ConnectorExecution {
 	return &computerv1.ConnectorExecution{OwnerId: held.OwnerID, SessionId: held.SessionID, TaskId: held.TaskID, TaskEpoch: held.TaskEpoch,
 		ParticipantId: held.ParticipantID, TurnId: held.TurnID, Generation: held.Generation}
 }
 
 // state is a disclosed state, whose limits the session has judged.
-func state(held connectordomain.VerificationState) *computerv1.ConnectorVerificationState {
+func state(held wire.VerificationState) *computerv1.ConnectorVerificationState {
 	answer := &computerv1.ConnectorVerificationState{Binding: bindingMessage(held.Binding), CheckId: held.CheckID, ReceiptSha256: held.ReceiptSHA256}
 	if r := held.Receipt; r != nil {
 		answer.Receipt = &computerv1.ConnectorVerificationReceipt{Binding: bindingMessage(r.Binding), Execution: executionMessage(r.Execution),

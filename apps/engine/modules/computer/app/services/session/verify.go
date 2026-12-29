@@ -6,6 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 // VerifyCommand runs the slot's one original verification. Slot is the
@@ -22,7 +23,7 @@ type VerifyCommand struct {
 
 // VerifyResult is the disclosed state.
 type VerifyResult struct {
-	State connector.VerificationState
+	State wire.VerificationState
 }
 
 // Verify proves the slot once: it renews the approval, preflights the

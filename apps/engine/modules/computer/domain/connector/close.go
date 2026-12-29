@@ -1,17 +1,21 @@
 package connector
 
+import (
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+)
+
 import "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 
 // Acknowledges reports that a Close result closed exactly the original binding.
 // Anything else is no evidence that the connector stopped.
-func Acknowledges(closed bool, acknowledged, original Binding) bool {
+func Acknowledges(closed bool, acknowledged, original wire.Binding) bool {
 	return closed && acknowledged == original
 }
 
 // CloseReceipt is what the session acknowledged of one close. Recovery is its
 // word on what may be opened next, empty where it says nothing.
 type CloseReceipt struct {
-	Binding  Binding
+	Binding  wire.Binding
 	Recovery string
 }
 
@@ -49,7 +53,7 @@ const (
 // one, or the last one with why it was closed. The zero value is none. It
 // carries no endpoint and no secret.
 type Session struct {
-	Binding Binding
+	Binding wire.Binding
 	// Open until its close is acknowledged: a close of unknown outcome leaves it.
 	Open  bool
 	Ended SessionEnd
@@ -59,7 +63,7 @@ type Session struct {
 // false where nothing was closed; the rest then says nothing.
 type Closure struct {
 	Closed  bool
-	Binding Binding
+	Binding wire.Binding
 	// Recovery is the receipt's own word on what may be opened next.
 	Recovery string
 	// OperationID names this close and Digest is that of its reply, which the

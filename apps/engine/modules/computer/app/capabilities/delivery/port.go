@@ -8,7 +8,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
@@ -28,7 +28,7 @@ type EditInput struct {
 	Operation   Edit
 	// Authority is the publication the original Apply reserved. The delivery
 	// sets it at dispatch and the edit is made under it alone.
-	Authority connector.Publication
+	Authority wire.Publication
 }
 
 // Observation names the original edit whose outcome is read.

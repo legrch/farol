@@ -12,6 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
@@ -97,14 +98,14 @@ type mutationSlot struct {
 func (s *mutationSlot) Host() connector.Host {
 	return connector.Host{ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", ConnectorGeneration: 2}
 }
-func (s *mutationSlot) Publication() connector.Publication {
-	return connector.Publication{Generation: "7"}
+func (s *mutationSlot) Publication() wire.Publication {
+	return wire.Publication{Generation: "7"}
 }
-func (s *mutationSlot) Execution() connector.Execution { return connector.Execution{Generation: "90"} }
-func (s *mutationSlot) Binding() connector.Binding     { return connector.Binding{} }
-func (s *mutationSlot) Sealed() authority.Approval     { return authority.Approval{} }
-func (s *mutationSlot) Routed() bool                   { return s.ready }
-func (s *mutationSlot) Ready() bool                    { return s.ready }
+func (s *mutationSlot) Execution() wire.Execution  { return wire.Execution{Generation: "90"} }
+func (s *mutationSlot) Binding() wire.Binding      { return wire.Binding{} }
+func (s *mutationSlot) Sealed() authority.Approval { return authority.Approval{} }
+func (s *mutationSlot) Routed() bool               { return s.ready }
+func (s *mutationSlot) Ready() bool                { return s.ready }
 func (s *mutationSlot) Current(_ context.Context, inspect func(bool) error) error {
 	return inspect(true)
 }

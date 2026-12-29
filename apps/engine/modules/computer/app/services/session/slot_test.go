@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 func hostOf(runtime string) connector.Host { return connector.Host{RuntimeID: runtime} }
@@ -38,7 +39,7 @@ func TestSlotAccessorsReturnCopies(t *testing.T) {
 func TestSlotNarrowReadsKeepTheirValueAcrossTheLaunchRecord(t *testing.T) {
 	h := newHarness(t)
 	slot := h.service.install(slotSpec[parts]{Guard: guardDouble{h.calls}, Owner: h.owner, Attachment: parts{"first"}})
-	execution := connector.Execution{OwnerID: "owner", TurnID: "turn", Generation: "1"}
+	execution := wire.Execution{OwnerID: "owner", TurnID: "turn", Generation: "1"}
 	slot.opened = connector.Opened{Endpoint: h.transport.endpoint, Execution: execution}
 	file, digest := "launch.json", "digest"
 	slot.opened.LaunchFile, slot.opened.LaunchSHA256 = &file, &digest

@@ -31,6 +31,7 @@ import (
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	mutationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/mutation"
 	processct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
@@ -284,7 +285,7 @@ func (c *Connector) Methods() map[string]envelope.Method {
 }
 
 // Guard builds the slot's host guard; the slot's parts hold it from here on.
-func (c *Connector) Guard(host connectordomain.Host, bound connectordomain.Publication, fence uint64) (*ConnectorParts, computercapability.ConnectorRevocation) {
+func (c *Connector) Guard(host connectordomain.Host, bound connectorwire.Publication, fence uint64) (*ConnectorParts, computercapability.ConnectorRevocation) {
 	guard := publication.NewGuard(c.root, &sync.Mutex{}, c.Lifetime, host, bound, fence)
 	return &ConnectorParts{Guard: guard}, guard
 }
@@ -343,11 +344,11 @@ func (c *Connector) Route(parts *ConnectorParts, slot *sessionsvc.Slot[*Connecto
 }
 
 // Confirm confirms that a request's execution still names slot.
-func (c *Connector) Confirm(slot *sessionsvc.Slot[*ConnectorParts]) func(context.Context, connectordomain.Execution) error {
+func (c *Connector) Confirm(slot *sessionsvc.Slot[*ConnectorParts]) func(context.Context, connectorwire.Execution) error {
 	return sessionsvc.Confirmation[*ConnectorParts]{Sessions: c.Service, Slot: slot}.Confirm
 }
 
 // Start starts the slot's endpoint with its socket methods.
-func (c *Connector) Start(lifetime context.Context, parts *ConnectorParts, binding connectordomain.Binding) (computerclient.ConnectorTransport, error) {
+func (c *Connector) Start(lifetime context.Context, parts *ConnectorParts, binding connectorwire.Binding) (computerclient.ConnectorTransport, error) {
 	return c.Dial(lifetime, connectorinfra.BindingToWire(binding), parts.Methods)
 }

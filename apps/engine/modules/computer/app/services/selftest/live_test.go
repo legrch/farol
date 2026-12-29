@@ -8,7 +8,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 )
 
@@ -29,7 +29,7 @@ func TestStepsSelectionAndRouteFollowTheSlot(t *testing.T) {
 	if steps.Selected() {
 		t.Fatal("unguarded slot selected")
 	}
-	slot.guarded, slot.publication = true, connector.Publication{Generation: "4"}
+	slot.guarded, slot.publication = true, wire.Publication{Generation: "4"}
 	if steps.Selected() {
 		t.Fatal("replaced publication selected")
 	}
@@ -76,7 +76,7 @@ func TestStepsClassifyAndCheckThroughTheSlot(t *testing.T) {
 	var asked []string
 	read := 0
 	c := Connector{Boundary: boundary(), Slot: slot,
-		Confirm: func(context.Context, connector.Execution) error { return cause },
+		Confirm: func(context.Context, wire.Execution) error { return cause },
 		Files:   filesDouble{err: cause},
 		Checks: func() capability.SelfTestChecks {
 			read++

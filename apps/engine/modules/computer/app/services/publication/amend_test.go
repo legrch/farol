@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 // An amendment replaces what one publication carries for another owner. The
@@ -21,7 +21,7 @@ func TestAmendReplacesOnlyTheCarriedSelection(t *testing.T) {
 	}
 	before := h.svc.knownCopy()
 	selected := func(context.Context, authority.Approval) (any, error) { return &selection{name: "amended"}, nil }
-	amend := func(publication connector.Publication, sel func(context.Context, authority.Approval) (any, error)) (bool, error) {
+	amend := func(publication wire.Publication, sel func(context.Context, authority.Approval) (any, error)) (bool, error) {
 		got, err := h.svc.Amend(context.Background(), AmendCommand{Publication: publication, Select: sel})
 		if err != nil {
 			return false, err

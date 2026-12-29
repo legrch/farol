@@ -5,7 +5,7 @@ import (
 	"strconv"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -23,7 +23,7 @@ type drain struct {
 	// The settings the change was admitted over, as current reads them.
 	revision, computer, connector uint64
 	consent                       string
-	binding                       connector.Binding
+	binding                       wire.Binding
 	request                       journal.StopRequest
 	// admitted says the journal was asked to hold the stop: from there a
 	// change that is not applied reads as unknown, not as refused.

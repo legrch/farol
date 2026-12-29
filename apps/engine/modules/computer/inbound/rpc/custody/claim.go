@@ -4,7 +4,7 @@ import (
 	"context"
 
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 )
 
@@ -15,7 +15,7 @@ func (s *Server) Claim(ctx context.Context, in *computerv1.CustodyClaim) (*compu
 		b := asked.GetBinding()
 		command.Separate = &service.Separate{
 			Scope: separateScope(asked.GetExpected()),
-			Binding: connector.Binding{BuildID: b.GetBuildId(), ProfileID: b.GetProfileId(), BackendGeneration: b.GetBackendGeneration(),
+			Binding: wire.Binding{BuildID: b.GetBuildId(), ProfileID: b.GetProfileId(), BackendGeneration: b.GetBackendGeneration(),
 				RuntimeID: b.GetRuntimeId(), ConnectorGeneration: b.GetConnectorGeneration()},
 		}
 	}

@@ -14,6 +14,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 func TestAStartOpensAndClosesTheRealSession(t *testing.T) {
@@ -29,7 +30,7 @@ func TestAStartOpensAndClosesTheRealSession(t *testing.T) {
 	if err != nil || opened != (capability.Opened{LaunchFile: "/launch.json", LaunchSHA256: strings.Repeat("d", 64)}) {
 		t.Fatal(opened, err)
 	}
-	want := connector.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "first", ConnectorGeneration: "7"}
+	want := wire.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "first", ConnectorGeneration: "7"}
 	if binding, open := s.Binding(); !open || binding != want {
 		t.Fatal(binding, open)
 	}
@@ -357,7 +358,7 @@ func TestASecondCloseSendsNothing(t *testing.T) {
 // owner's by its order, and digests exactly the receipt it answers.
 func TestACloseDigestsTheReceiptItAnswers(t *testing.T) {
 	ctx := context.Background()
-	binding := connector.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "9007199254740993"}
+	binding := wire.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "9007199254740993"}
 	for name, tc := range map[string]struct {
 		order               capability.CloseOrder
 		ordinary, ownerStop bool
@@ -411,7 +412,7 @@ func TestARefusedCloseAnswersNothing(t *testing.T) {
 		"no shape": {parent: "a parent", err: errUnavailable, asked: 1},
 	} {
 		s, _ := started(t)
-		sessions := &startSessions{open: openedAs(connector.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend",
+		sessions := &startSessions{open: openedAs(wire.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend",
 			RuntimeID: "runtime", ConnectorGeneration: "7"}), onClose: func(cmd CloseCommand) error {
 			if _, err := cmd.Acknowledge("settled"); err != nil {
 				return err

@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 // The bounds of the desktop's own requests, and of what is composed beside
@@ -61,7 +62,7 @@ type Starts struct {
 	Home client.ConnectorHome
 	// Publication is the acknowledged settings publication of one Computer
 	// generation.
-	Publication func(ctx context.Context, generation uint64) (connector.Publication, error)
+	Publication func(ctx context.Context, generation uint64) (wire.Publication, error)
 	// LifecycleRoot is the folder the launch contract is written for.
 	LifecycleRoot string
 	// NewID names one close, which the journal of an original stop takes as a UUID
@@ -81,7 +82,7 @@ type Starts struct {
 	// pending: an open is being asked. blocked: an open or a close ended unknown,
 	// which the owner's Stop alone can settle.
 	pending, blocked bool
-	current          *connector.Binding
+	current          *wire.Binding
 	// closure is the last acknowledged close; one open after it consumes it.
 	closure  *connector.CloseReceipt
 	consumed bool
@@ -191,11 +192,11 @@ func (s *Starts) request(ctx context.Context, in capability.OpenRequest) (OpenCo
 
 // Binding is the open session's. A close that ended unknown leaves it: the
 // session is not known to be closed.
-func (s *Starts) Binding() (connector.Binding, bool) {
+func (s *Starts) Binding() (wire.Binding, bool) {
 	s.State.Lock()
 	defer s.State.Unlock()
 	if s.current == nil {
-		return connector.Binding{}, false
+		return wire.Binding{}, false
 	}
 	return *s.current, true
 }

@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	mutationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/mutation"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
@@ -17,12 +17,12 @@ import (
 
 var errResultCrossed = errors.New("connector_mutation_result_crossed")
 
-func execution(in *computerv1.ConnectorExecution) domain.Execution {
-	return domain.Execution{OwnerID: in.GetOwnerId(), SessionID: in.GetSessionId(), TaskID: in.GetTaskId(), TaskEpoch: in.GetTaskEpoch(),
+func execution(in *computerv1.ConnectorExecution) connectorwire.Execution {
+	return connectorwire.Execution{OwnerID: in.GetOwnerId(), SessionID: in.GetSessionId(), TaskID: in.GetTaskId(), TaskEpoch: in.GetTaskEpoch(),
 		ParticipantID: in.GetParticipantId(), TurnID: in.GetTurnId(), Generation: in.GetGeneration()}
 }
 
-func executionMessage(held domain.Execution) *computerv1.ConnectorExecution {
+func executionMessage(held connectorwire.Execution) *computerv1.ConnectorExecution {
 	return &computerv1.ConnectorExecution{OwnerId: held.OwnerID, SessionId: held.SessionID, TaskId: held.TaskID, TaskEpoch: held.TaskEpoch,
 		ParticipantId: held.ParticipantID, TurnId: held.TurnID, Generation: held.Generation}
 }
@@ -61,8 +61,8 @@ func MutationResult(slot capability.Slot, call, operation, workspace, path strin
 		return invalid()
 	}
 	current := slot.Execution()
-	binding := domain.Binding{BuildID: o.BuildID, ProfileID: slot.Binding().ProfileID, BackendGeneration: o.BackendGeneration, RuntimeID: o.RuntimeID, ConnectorGeneration: envelope.Decimal(o.ConnectorGeneration)}
-	original := domain.Execution{OwnerID: current.OwnerID, SessionID: o.SessionID, TaskID: o.TaskID, TaskEpoch: envelope.Decimal(o.TaskEpoch), ParticipantID: o.ParticipantID, TurnID: o.TurnID, Generation: envelope.Decimal(o.Generation)}
+	binding := connectorwire.Binding{BuildID: o.BuildID, ProfileID: slot.Binding().ProfileID, BackendGeneration: o.BackendGeneration, RuntimeID: o.RuntimeID, ConnectorGeneration: envelope.Decimal(o.ConnectorGeneration)}
+	original := connectorwire.Execution{OwnerID: current.OwnerID, SessionID: o.SessionID, TaskID: o.TaskID, TaskEpoch: envelope.Decimal(o.TaskEpoch), ParticipantID: o.ParticipantID, TurnID: o.TurnID, Generation: envelope.Decimal(o.Generation)}
 	var before *string
 	if input != nil {
 		_, kind := target(input)
@@ -83,7 +83,7 @@ func MutationResult(slot capability.Slot, call, operation, workspace, path strin
 	origin := &computerv1.ConnectorMutationOrigin{
 		Binding: &computerv1.ConnectorBinding{BuildId: text(binding.BuildID), ProfileId: text(binding.ProfileID), BackendGeneration: text(binding.BackendGeneration),
 			RuntimeId: text(binding.RuntimeID), ConnectorGeneration: binding.ConnectorGeneration},
-		Execution: executionMessage(domain.Execution{OwnerID: text(original.OwnerID), SessionID: text(original.SessionID), TaskID: text(original.TaskID), TaskEpoch: original.TaskEpoch,
+		Execution: executionMessage(connectorwire.Execution{OwnerID: text(original.OwnerID), SessionID: text(original.SessionID), TaskID: text(original.TaskID), TaskEpoch: original.TaskEpoch,
 			ParticipantID: text(original.ParticipantID), TurnID: text(original.TurnID), Generation: original.Generation}),
 		CallId: text(o.CallID), Operation: text(o.Operation),
 	}

@@ -7,6 +7,7 @@ import (
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
 	connectiondomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 )
 
@@ -55,7 +56,7 @@ func evidence(held *connectiondomain.Evidence) *computerv1.ConnectorEvidence {
 		ComputerGeneration: held.ComputerGeneration, BuildId: text(held.BuildID)}
 }
 
-func binding(held connector.Binding) *computerv1.ConnectorBinding {
+func binding(held wire.Binding) *computerv1.ConnectorBinding {
 	return &computerv1.ConnectorBinding{BuildId: text(held.BuildID), ProfileId: text(held.ProfileID),
 		BackendGeneration: text(held.BackendGeneration), RuntimeId: text(held.RuntimeID),
 		ConnectorGeneration: text(held.ConnectorGeneration)}

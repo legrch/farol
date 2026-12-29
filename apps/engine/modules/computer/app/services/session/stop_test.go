@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 // stopSessions records each query and answers with err.
@@ -35,7 +35,7 @@ func (s *stopSessions) VerifyOriginalClose(_ context.Context, q VerifyOriginalCl
 }
 
 // slotBinding names one slot in the tests of the session's evidence.
-var slotBinding = connector.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "9007199254740993"}
+var slotBinding = wire.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "9007199254740993"}
 
 // The stop binding drops the profile and keeps every other identity field; the
 // acknowledgement query keeps its argument order. Each passes the session's

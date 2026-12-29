@@ -12,7 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/pkg/clock"
 )
 
@@ -52,7 +52,7 @@ func published(t *testing.T) (*app.Service, *Contract) {
 	fixture := app.FixtureOf(service)
 	fixture.SetRevision(3)
 	fixture.SetActive(true)
-	fixture.SetKnown(&app.Known{Publication: connector.Publication{Fence: "3"}, Task: "carried"})
+	fixture.SetKnown(&app.Known{Publication: wire.Publication{Fence: "3"}, Task: "carried"})
 	return service, New(service)
 }
 
@@ -213,7 +213,7 @@ func TestAWithdrawalThatWaitsIsTold(t *testing.T) {
 	service := rooted(t, effects, func() authority.PublicationIdentity { return authority.PublicationIdentity{} })
 	fixture := app.FixtureOf(service)
 	fixture.SetRevision(3)
-	fixture.SetKnown(&app.Known{Publication: connector.Publication{Fence: "3"}, Task: "carried"})
+	fixture.SetKnown(&app.Known{Publication: wire.Publication{Fence: "3"}, Task: "carried"})
 	c := New(service)
 	if current(t, c).Withdrawing {
 		t.Fatal("no withdrawal was asked")

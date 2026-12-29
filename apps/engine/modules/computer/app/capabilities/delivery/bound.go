@@ -4,7 +4,7 @@ import (
 	"strconv"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
@@ -40,7 +40,7 @@ func (e *Edits) shaped(operation string, in EditInput) bool {
 	return true
 }
 
-func (e *Edits) published(p connector.Publication) bool {
+func (e *Edits) published(p wire.Publication) bool {
 	return decimal(p.Fence) && decimal(p.StoreRevision) && decimal(p.SettingsRevision) && decimal(p.Generation) &&
 		mutation.SHA256(p.ApprovalDigest) && e.d.Valid(p.PublishOperationID)
 }
@@ -67,7 +67,7 @@ func (e *Edits) bound(in EditInput) (uint64, error) {
 }
 
 // publicationSize is the encoded size of a publication.
-func publicationSize(p connector.Publication) int {
+func publicationSize(p wire.Publication) int {
 	return publicationFrame + len(p.Fence) + len(p.StoreRevision) + len(p.SettingsRevision) + len(p.Generation) + len(p.ApprovalDigest) + len(p.PublishOperationID)
 }
 

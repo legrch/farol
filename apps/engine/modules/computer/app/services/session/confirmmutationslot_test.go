@@ -7,6 +7,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/pkg/fake"
 )
 
@@ -28,7 +29,7 @@ func TestConfirmMutationSlotConfirmsOnlyTheExactLiveSlot(t *testing.T) {
 	h := newHarness(t)
 	h.ports.composition = client.ConnectorComposition{Write: true}
 	slot := h.openedWith("first", mutationExecution)
-	confirm := func(handle SlotHandle, execution connector.Execution) error {
+	confirm := func(handle SlotHandle, execution wire.Execution) error {
 		_, err := h.service.ConfirmMutationSlot(context.Background(), ConfirmMutationSlotQuery{Slot: handle, Execution: execution})
 		return err
 	}
@@ -36,25 +37,25 @@ func TestConfirmMutationSlotConfirmsOnlyTheExactLiveSlot(t *testing.T) {
 		t.Fatal("exact slot refused", err)
 	}
 	var typedNil *Slot[parts]
-	for name, arrange := range map[string]func() (SlotHandle, connector.Execution){
-		"no handle":                   func() (SlotHandle, connector.Execution) { return nil, mutationExecution },
-		"typed nil handle":            func() (SlotHandle, connector.Execution) { return typedNil, mutationExecution },
-		"other slot with equal state": func() (SlotHandle, connector.Execution) { return h.copyCurrent(), mutationExecution },
-		"owner":                       func() (SlotHandle, connector.Execution) { e := mutationExecution; e.OwnerID = "other"; return slot, e },
-		"session": func() (SlotHandle, connector.Execution) {
+	for name, arrange := range map[string]func() (SlotHandle, wire.Execution){
+		"no handle":                   func() (SlotHandle, wire.Execution) { return nil, mutationExecution },
+		"typed nil handle":            func() (SlotHandle, wire.Execution) { return typedNil, mutationExecution },
+		"other slot with equal state": func() (SlotHandle, wire.Execution) { return h.copyCurrent(), mutationExecution },
+		"owner":                       func() (SlotHandle, wire.Execution) { e := mutationExecution; e.OwnerID = "other"; return slot, e },
+		"session": func() (SlotHandle, wire.Execution) {
 			e := mutationExecution
 			e.SessionID = "other"
 			return slot, e
 		},
-		"task":       func() (SlotHandle, connector.Execution) { e := mutationExecution; e.TaskID = "other"; return slot, e },
-		"task epoch": func() (SlotHandle, connector.Execution) { e := mutationExecution; e.TaskEpoch = "2"; return slot, e },
-		"participant": func() (SlotHandle, connector.Execution) {
+		"task":       func() (SlotHandle, wire.Execution) { e := mutationExecution; e.TaskID = "other"; return slot, e },
+		"task epoch": func() (SlotHandle, wire.Execution) { e := mutationExecution; e.TaskEpoch = "2"; return slot, e },
+		"participant": func() (SlotHandle, wire.Execution) {
 			e := mutationExecution
 			e.ParticipantID = "other"
 			return slot, e
 		},
-		"turn":       func() (SlotHandle, connector.Execution) { e := mutationExecution; e.TurnID = "other"; return slot, e },
-		"generation": func() (SlotHandle, connector.Execution) { e := mutationExecution; e.Generation = "2"; return slot, e },
+		"turn":       func() (SlotHandle, wire.Execution) { e := mutationExecution; e.TurnID = "other"; return slot, e },
+		"generation": func() (SlotHandle, wire.Execution) { e := mutationExecution; e.Generation = "2"; return slot, e },
 	} {
 		handle, execution := arrange()
 		if err := confirm(handle, execution); !errors.Is(err, errUnavailable) {

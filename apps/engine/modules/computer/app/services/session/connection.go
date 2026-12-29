@@ -5,7 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/check"
 )
 
 // CheckSessions is what Checks asks of the Service.
@@ -39,20 +39,20 @@ func (c Checks) CurrentConnectionCheck(ctx context.Context) (client.ConnectionCh
 
 // ArmOriginalStatusCheck is invoked once per owner check, after the *existing
 // protected* Access Store confirmed that check's original dispatch intent.
-func (c Checks) ArmOriginalStatusCheck(ctx context.Context, parentID, checkID string, scope connector.Scope) error {
+func (c Checks) ArmOriginalStatusCheck(ctx context.Context, parentID, checkID string, scope check.Scope) error {
 	_, err := c.Sessions.ArmCheck(ctx, ArmCheckCommand{ParentID: parentID, CheckID: checkID, Scope: scope})
 	return err
 }
 
 // RecordOriginalStatusSend is invoked only after the Access Store durably
 // recorded that the browser clicked Send for this exact armed status check.
-func (c Checks) RecordOriginalStatusSend(ctx context.Context, parentID string, scope connector.Scope) error {
+func (c Checks) RecordOriginalStatusSend(ctx context.Context, parentID string, scope check.Scope) error {
 	_, err := c.Sessions.RecordCheckSend(ctx, RecordCheckSendCommand{ParentID: parentID, Scope: scope})
 	return err
 }
 
 // ConfirmOriginalConnectionCheck supplies the sole positive Go-side receipt.
-func (c Checks) ConfirmOriginalConnectionCheck(ctx context.Context, parentID string, scope connector.Scope) (string, error) {
+func (c Checks) ConfirmOriginalConnectionCheck(ctx context.Context, parentID string, scope check.Scope) (string, error) {
 	out, err := c.Sessions.ConfirmCheck(ctx, ConfirmCheckQuery{ParentID: parentID, Scope: scope})
 	if err != nil {
 		return "", err
@@ -62,7 +62,7 @@ func (c Checks) ConfirmOriginalConnectionCheck(ctx context.Context, parentID str
 
 // RetireOriginalConnectionCheck is the trusted application owner's callback
 // only, after VERIFIED was durably published.
-func (c Checks) RetireOriginalConnectionCheck(ctx context.Context, parentID string, scope connector.Scope) error {
+func (c Checks) RetireOriginalConnectionCheck(ctx context.Context, parentID string, scope check.Scope) error {
 	_, err := c.Sessions.RetireCheck(ctx, RetireCheckCommand{ParentID: parentID, Scope: scope})
 	return err
 }

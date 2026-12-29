@@ -18,6 +18,7 @@ import (
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	startapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -69,7 +70,7 @@ type outside struct {
 	slot        *admission.Slot
 
 	running, unresolved, stuck, pending, unsafe bool
-	binding                                     *connector.Binding
+	binding                                     *wire.Binding
 	// sending runs while the tunnel client is started.
 	sending func()
 }
@@ -106,13 +107,13 @@ func (o *outside) ConfirmStop(context.Context, connector.StartRevision) error {
 	return nil
 }
 func (o *outside) Open(_ context.Context, request capability.OpenRequest) (capability.Opened, error) {
-	o.binding = &connector.Binding{BuildID: strings.Repeat("a", 64), ProfileID: "profile",
+	o.binding = &wire.Binding{BuildID: strings.Repeat("a", 64), ProfileID: "profile",
 		BackendGeneration: "successor", RuntimeID: request.RuntimeID, ConnectorGeneration: "1"}
 	return capability.Opened{LaunchFile: "/launch", LaunchSHA256: strings.Repeat("a", 64)}, nil
 }
-func (o *outside) Binding() (connector.Binding, bool) {
+func (o *outside) Binding() (wire.Binding, bool) {
 	if o.binding == nil {
-		return connector.Binding{}, false
+		return wire.Binding{}, false
 	}
 	return *o.binding, true
 }

@@ -4,15 +4,15 @@ import (
 	"strings"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 )
 
 // text is a text that a message may hold.
 func text(held string) string { return strings.ToValidUTF8(held, "\uFFFD") }
 
-func publication(in *computerv1.AuthorityPublication) connector.Publication {
-	return connector.Publication{Fence: in.GetFence(), StoreRevision: in.GetStoreRevision(), SettingsRevision: in.GetSettingsRevision(),
+func publication(in *computerv1.AuthorityPublication) wire.Publication {
+	return wire.Publication{Fence: in.GetFence(), StoreRevision: in.GetStoreRevision(), SettingsRevision: in.GetSettingsRevision(),
 		Generation: in.GetGeneration(), ApprovalDigest: in.GetApprovalDigest(), PublishOperationID: in.GetPublishOperationId()}
 }
 

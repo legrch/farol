@@ -9,7 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 )
@@ -102,11 +102,11 @@ func TestFixtureAdaptersRefuseOtherPathsBeforeTheNative(t *testing.T) {
 }
 
 func TestSelfTestRefusesBeforeItsCall(t *testing.T) {
-	execution := connector.Execution{OwnerID: "owner", TaskEpoch: "1", Generation: "2"}
+	execution := wire.Execution{OwnerID: "owner", TaskEpoch: "1", Generation: "2"}
 	selected := 0
 	refuse := &mutation.SelfTestFailure{}
 	var calls []capability.SelfTestCall
-	w := SelfTest{Execution: func() connector.Execution { return execution }, Native: &struct{ store.Workspace }{},
+	w := SelfTest{Execution: func() wire.Execution { return execution }, Native: &struct{ store.Workspace }{},
 		Call: func(_ context.Context, call capability.SelfTestCall) (*client.SelfTestCheck, error) {
 			selected++
 			calls = append(calls, call)

@@ -6,7 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 // Renewals are the renewal scopes of one connector slot: the one its route was
@@ -19,7 +19,7 @@ type Renewals struct{ Built, Renewal *Renewal }
 type Session[A comparable] struct {
 	Publications *Service
 	// Authority takes the Settings authority of one publication.
-	Authority func(context.Context, connector.Publication) (capability.CurrentOwnerApproval, error)
+	Authority func(context.Context, wire.Publication) (capability.CurrentOwnerApproval, error)
 	// Slot is the renewal scopes of an attachment that is not the zero one.
 	Slot func(A) *Renewals
 }
@@ -32,14 +32,14 @@ func (s Session[A]) HoldPublication(fn func() error) error {
 }
 
 // SettingsCurrent refuses a publication without current Settings authority.
-func (s Session[A]) SettingsCurrent(ctx context.Context, publication connector.Publication) error {
+func (s Session[A]) SettingsCurrent(ctx context.Context, publication wire.Publication) error {
 	_, err := s.Authority(ctx, publication)
 	return err
 }
 
 // WithApproval inspects the approval behind the current Settings publication
 // under its hold.
-func (s Session[A]) WithApproval(ctx context.Context, publication connector.Publication, inspect func(*authority.Approval) error) error {
+func (s Session[A]) WithApproval(ctx context.Context, publication wire.Publication, inspect func(*authority.Approval) error) error {
 	current, err := s.Authority(ctx, publication)
 	if err != nil {
 		return err

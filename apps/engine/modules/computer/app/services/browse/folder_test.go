@@ -10,7 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
 
@@ -49,11 +49,11 @@ func (b browser) snapshot(_ context.Context, workspaceID, relativePath string) (
 // fails them all.
 type published struct{ err error }
 
-func (p published) Published(context.Context, uint64) (connector.Publication, error) {
-	return connector.Publication{}, p.err
+func (p published) Published(context.Context, uint64) (wire.Publication, error) {
+	return wire.Publication{}, p.err
 }
 func (p published) Renew(context.Context) error { return p.err }
-func (p published) Lease(context.Context, connector.Publication) (capability.CurrentOwnerApproval, error) {
+func (p published) Lease(context.Context, wire.Publication) (capability.CurrentOwnerApproval, error) {
 	return nil, p.err
 }
 

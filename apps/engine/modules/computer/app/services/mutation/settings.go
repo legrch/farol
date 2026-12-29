@@ -10,7 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
@@ -20,7 +20,7 @@ import (
 type settings struct {
 	OwnerID, ProfileID, ComputerID string
 	// Authority resolves the settings authority of a publication.
-	Authority  func(context.Context, connector.Publication) (capability.CurrentOwnerApproval, error)
+	Authority  func(context.Context, wire.Publication) (capability.CurrentOwnerApproval, error)
 	Repository repo.ScratchRepository
 	Native     store.MutableWorkspace
 	Digester   client.MutationDigester
@@ -46,7 +46,7 @@ func (o settings) Reader(operation string, generation uint64) (repo.SettingsObse
 }
 
 // Open implements capability.SettingsEngine.
-func (o settings) Open(ctx context.Context, operation string, generation uint64, publication connector.Publication) (capability.SettingsExecution, error) {
+func (o settings) Open(ctx context.Context, operation string, generation uint64, publication wire.Publication) (capability.SettingsExecution, error) {
 	current, err := o.Authority(ctx, publication)
 	if err != nil {
 		return nil, err

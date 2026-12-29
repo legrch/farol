@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/check"
 )
 
 type checkSessions struct {
@@ -53,7 +53,7 @@ func TestChecksMapTheSessionsConnectionCheck(t *testing.T) {
 	ctx := context.Background()
 	sessions := &checkSessions{}
 	checks := Checks{Sessions: sessions}
-	scope := connector.Scope{Mode: "mode", ScopeDigest: "scope"}
+	scope := check.Scope{Mode: "mode", ScopeDigest: "scope"}
 	binding, err := checks.CurrentConnectionCheck(ctx)
 	want := client.ConnectionCheckBinding{BuildID: "build", BackendGeneration: "backend", RuntimeID: "runtime",
 		ConnectorGeneration: slotBinding.ConnectorGeneration, ComputerGeneration: "computer-generation", ChallengeDigest: "challenge",

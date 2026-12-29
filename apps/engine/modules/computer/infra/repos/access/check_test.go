@@ -9,12 +9,13 @@ import (
 	"testing"
 
 	check "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	connectorcheck "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/check"
 	"golang.org/x/sys/unix"
 )
 
 func TestConnectionCheckStatusNeverClaimsBootstrapAndRequiresExactOriginalReceipt(t *testing.T) {
 	f := checkFixture(t)
-	e := prepareCheck(t, f, check.Status)
+	e := prepareCheck(t, f, connectorcheck.Status)
 	ctx := context.Background()
 	if _, first, err := f.store.AdvanceConnectionCheck(ctx, e.Request.OperationID, check.DispatchIntent, nil); err != nil || !first {
 		t.Fatal(err)
@@ -41,7 +42,7 @@ func TestConnectionCheckStatusNeverClaimsBootstrapAndRequiresExactOriginalReceip
 }
 func TestConnectionCheckIntentSyncFailureRetainsOriginalAcrossReopen(t *testing.T) {
 	f := checkFixture(t)
-	e := prepareCheck(t, f, check.Status)
+	e := prepareCheck(t, f, connectorcheck.Status)
 	f.store.disk.syncDirectory = func(int) error { return unix.EIO }
 	if _, permit, err := f.store.AdvanceConnectionCheck(context.Background(), e.Request.OperationID, check.DispatchIntent, nil); !OutcomeUnknown(err) || permit {
 		t.Fatal("uncertain intent permitted Send", err)

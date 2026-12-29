@@ -10,6 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	checksvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/check"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	connectorcheck "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/check"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
@@ -189,11 +190,11 @@ func pipeInvalidCases(method string, requiresIdentity bool, validBody string, sc
 	return cases
 }
 
-func pipeCheckScope(checkID string) *domain.Scope {
-	return &domain.Scope{Mode: domain.Status, ScopeDigest: pipeDigest("1"), PromptDigest: pipeDigest("2"), DocumentDigest: pipeDigest("e"), CheckID: checkID}
+func pipeCheckScope(checkID string) *connectorcheck.Scope {
+	return &connectorcheck.Scope{Mode: connectorcheck.Status, ScopeDigest: pipeDigest("1"), PromptDigest: pipeDigest("2"), DocumentDigest: pipeDigest("e"), CheckID: checkID}
 }
 
-func pipeCheckEntry(phase domain.Phase, scope *domain.Scope) domain.Entry {
+func pipeCheckEntry(phase domain.Phase, scope *connectorcheck.Scope) domain.Entry {
 	return domain.Entry{Request: domain.Request{OperationID: pipeParent}, Phase: phase, Scope: scope}
 }
 

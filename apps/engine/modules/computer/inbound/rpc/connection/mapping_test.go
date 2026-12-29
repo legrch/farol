@@ -7,11 +7,12 @@ import (
 	"time"
 
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"google.golang.org/protobuf/encoding/protojson"
 )
 
 func TestASessionIsShownWithItsBindingAndNothingMore(t *testing.T) {
-	bound := connector.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "3"}
+	bound := wire.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "3"}
 	const named = `"binding":{"buildId":"build","profileId":"profile","backendGeneration":"backend","runtimeId":"runtime","connectorGeneration":"3"}`
 	if session(connector.Session{}) != nil {
 		t.Fatal("made up")

@@ -9,6 +9,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/check"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 // Digest makes the digests of the connector's evidence, of a published approval
@@ -75,21 +77,21 @@ func closeOf(r domain.CloseReceipt) closeRecord {
 }
 
 // ReceiptDigest digests one workspace receipt.
-func (Digest) ReceiptDigest(r domain.VerificationReceipt) (string, error) {
+func (Digest) ReceiptDigest(r wire.VerificationReceipt) (string, error) {
 	return digested(receiptOf(r))
 }
 
-func receiptOf(r domain.VerificationReceipt) receiptRecord {
+func receiptOf(r wire.VerificationReceipt) receiptRecord {
 	return receiptRecord{Binding: bindingRecord(r.Binding), Execution: executionRecord(r.Execution), ChallengeSHA256: r.ChallengeSHA256,
 		WorkspaceID: r.WorkspaceID, CallIDSHA256: r.CallIDSHA256, EntryCount: r.EntryCount, Truncated: r.Truncated}
 }
 
 // CatalogueReceiptDigest digests one catalogue receipt.
-func (Digest) CatalogueReceiptDigest(r domain.CatalogueReceipt) (string, error) {
+func (Digest) CatalogueReceiptDigest(r wire.CatalogueReceipt) (string, error) {
 	return digested(catalogueReceiptOf(r))
 }
 
-func catalogueReceiptOf(r domain.CatalogueReceipt) catalogueReceiptRecord {
+func catalogueReceiptOf(r wire.CatalogueReceipt) catalogueReceiptRecord {
 	return catalogueReceiptRecord{Binding: bindingRecord(r.Binding), Execution: executionRecord(r.Execution), ChallengeSHA256: r.ChallengeSHA256,
 		CallIDSHA256: r.CallIDSHA256, WorkspaceCount: r.WorkspaceCount}
 }
@@ -149,16 +151,16 @@ type checkScopeRecord struct {
 	Native   checkBindingRecord   `json:"native"`
 }
 type checkSelectionRecord struct {
-	Mode               domain.Mode `json:"mode"`
-	AppName            string      `json:"appName"`
-	Model              string      `json:"model"`
-	TunnelID           string      `json:"tunnelId"`
-	WorkspaceID        string      `json:"workspaceId"`
-	Challenge          string      `json:"challenge"`
-	ChallengeDigest    string      `json:"challengeDigest"`
-	AttachmentDigest   string      `json:"attachmentDigest"`
-	ComputerGeneration string      `json:"computerGeneration"`
-	DocumentDigest     string      `json:"documentDigest"`
+	Mode               check.Mode `json:"mode"`
+	AppName            string     `json:"appName"`
+	Model              string     `json:"model"`
+	TunnelID           string     `json:"tunnelId"`
+	WorkspaceID        string     `json:"workspaceId"`
+	Challenge          string     `json:"challenge"`
+	ChallengeDigest    string     `json:"challengeDigest"`
+	AttachmentDigest   string     `json:"attachmentDigest"`
+	ComputerGeneration string     `json:"computerGeneration"`
+	DocumentDigest     string     `json:"documentDigest"`
 }
 type checkBindingRecord struct {
 	BuildID             string `json:"BuildID"`

@@ -3,7 +3,7 @@ package session
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/check"
 )
 
 // ArmCheckCommand arms the current slot for one original check after the
@@ -11,7 +11,7 @@ import (
 type ArmCheckCommand struct {
 	ParentID string
 	CheckID  string
-	Scope    connector.Scope
+	Scope    check.Scope
 }
 
 // ArmCheckResult reports an armed slot.
@@ -25,7 +25,7 @@ type ArmCheckResult struct{}
 // socket cannot choose by making a status read.
 func (s *Service[A]) ArmCheck(ctx context.Context, cmd ArmCheckCommand) (*ArmCheckResult, error) {
 	scope := cmd.Scope
-	if !connector.ValidScope(scope) || scope.DocumentDigest == "" || cmd.ParentID == "" {
+	if !check.ValidScope(scope) || scope.DocumentDigest == "" || cmd.ParentID == "" {
 		return nil, s.unavailable()
 	}
 	if err := s.enter(ctx); err != nil {
@@ -50,7 +50,7 @@ func (s *Service[A]) ArmCheck(ctx context.Context, cmd ArmCheckCommand) (*ArmChe
 		return nil, err
 	}
 	switch scope.Mode {
-	case connector.Status:
+	case check.Status:
 		if proof == nil || cmd.CheckID == "" || scope.AttachmentDigest == "" {
 			return nil, s.unavailable()
 		}
@@ -59,7 +59,7 @@ func (s *Service[A]) ArmCheck(ctx context.Context, cmd ArmCheckCommand) (*ArmChe
 			return nil, s.unavailable()
 		}
 		slot.armStatusCheck(cmd.CheckID)
-	case connector.Bootstrap:
+	case check.Bootstrap:
 		if proof != nil || cmd.CheckID != "" || scope.Challenge == "" {
 			return nil, s.unavailable()
 		}

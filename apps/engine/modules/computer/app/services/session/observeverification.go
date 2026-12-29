@@ -3,7 +3,8 @@ package session
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/check"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 // ObserveVerificationQuery observes the current slot's verification state.
@@ -14,14 +15,14 @@ import (
 // Go-owned expectation.
 type ObserveVerificationQuery struct {
 	Slot    SlotHandle
-	Binding connector.Binding
+	Binding wire.Binding
 	CheckID *string
 }
 
 // ObserveVerificationResult is the disclosed state with the check ID the
 // observation reports, nil when none.
 type ObserveVerificationResult struct {
-	State connector.VerificationState
+	State wire.VerificationState
 }
 
 // ObserveVerification discloses the current slot's verification under one
@@ -48,7 +49,7 @@ func (s *Service[A]) ObserveVerification(ctx context.Context, q ObserveVerificat
 	if err != nil {
 		return nil, err
 	}
-	acknowledge, echo := connector.ObserveStatus(slot.expectedStatusCheckID, slot.statusCheckID, slot.statusSendRecorded, q.Slot != nil, q.CheckID)
+	acknowledge, echo := check.ObserveStatus(slot.expectedStatusCheckID, slot.statusCheckID, slot.statusSendRecorded, q.Slot != nil, q.CheckID)
 	if acknowledge {
 		slot.statusCheckID = slot.expectedStatusCheckID
 	}

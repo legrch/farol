@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"testing"
 
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 func TestDeliveryApplyDispatchesOnceAndOffersOneReceipt(t *testing.T) {
@@ -70,7 +70,7 @@ func TestDeliveryApplyPublicationReplayRules(t *testing.T) {
 	t.Run("full", func(t *testing.T) {
 		f := deliveryUnder(t)
 		for i := range MaxAttempts {
-			f.publications[strconv.Itoa(i)] = connector.Publication{}
+			f.publications[strconv.Itoa(i)] = wire.Publication{}
 		}
 		if _, err := f.apply("one"); !errors.Is(err, ErrConsumed) || f.store.loads != 0 {
 			t.Fatal(err, f.store.loads)

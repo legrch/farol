@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )
@@ -20,7 +20,7 @@ func TestVerifyValidatesTheWireBeforeTheSession(t *testing.T) {
 	var got []session.VerifyCommand
 	methods := served(t, sessionDouble{verify: func(_ context.Context, cmd session.VerifyCommand) (*session.VerifyResult, error) {
 		got = append(got, cmd)
-		return &session.VerifyResult{State: domain.VerificationState{Binding: heldBinding}}, nil
+		return &session.VerifyResult{State: connectorwire.VerificationState{Binding: heldBinding}}, nil
 	}}, slot)
 	want, _ := json.Marshal(disclosed)
 	for _, test := range []struct {

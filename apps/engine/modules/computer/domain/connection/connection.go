@@ -3,7 +3,9 @@
 // recovery of the connection.
 package connection
 
-import "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+import (
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+)
 
 // Sample contains detached, normalized observations, not authority.
 type Sample struct {
@@ -176,7 +178,7 @@ type Evidence struct {
 
 // Report is the content-free account of one recovery.
 type Report struct {
-	Binding                                 connector.Binding
+	Binding                                 wire.Binding
 	ComputerGeneration, ConnectorGeneration uint64
 	Code, Disposition                       string
 }

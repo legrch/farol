@@ -21,6 +21,7 @@ import (
 	fences "github.com/legrch/farol/apps/engine/modules/computer/app/services/fence"
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	server "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	members "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/lifecycle"
 	files "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/fence"
@@ -153,7 +154,7 @@ func compose(t *testing.T) *product {
 
 func opened(endpoint domain.Endpoint) domain.Opened {
 	return domain.Opened{Endpoint: endpoint, AdmissionOperationID: "admission",
-		Execution: domain.Execution{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "participant", TurnID: "turn", Generation: "1"}}
+		Execution: connectorwire.Execution{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "participant", TurnID: "turn", Generation: "1"}}
 }
 
 func write(operation string) client.MemberCall {

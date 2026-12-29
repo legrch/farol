@@ -6,6 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -165,7 +166,7 @@ type ExecutionConnector interface {
 	// EndChecks ends the hold of every check that lasts between its calls.
 	EndChecks()
 	// Binding is the running connector's; false where none runs.
-	Binding() (connector.Binding, bool)
+	Binding() (wire.Binding, bool)
 	// Halt stops the connector under the original stop, as the one owner of its
 	// stops does: the lifecycle, the tunnel, what is served and the connector. An
 	// error is a stop that is not confirmed. A close that left no receipt answers

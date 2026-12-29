@@ -4,16 +4,16 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 )
 
 func TestAPublicationKeepsEveryPart(t *testing.T) {
 	if got := publication(&computerv1.AuthorityPublication{Fence: "1", StoreRevision: "2", SettingsRevision: "3", Generation: "4", ApprovalDigest: "5", PublishOperationId: "6"}); got !=
-		(connector.Publication{Fence: "1", StoreRevision: "2", SettingsRevision: "3", Generation: "4", ApprovalDigest: "5", PublishOperationID: "6"}) {
+		(wire.Publication{Fence: "1", StoreRevision: "2", SettingsRevision: "3", Generation: "4", ApprovalDigest: "5", PublishOperationID: "6"}) {
 		t.Fatal(got)
 	}
-	if publication(nil) != (connector.Publication{}) {
+	if publication(nil) != (wire.Publication{}) {
 		t.Fatal("made up")
 	}
 }

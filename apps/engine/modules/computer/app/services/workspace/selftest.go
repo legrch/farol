@@ -9,7 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 )
@@ -28,7 +28,7 @@ var (
 // path.
 type SelfTest struct {
 	// Execution is the slot's current execution.
-	Execution func() connector.Execution
+	Execution func() wire.Execution
 	// Native is the route's workspace. Scratch reads the run's fixture in the
 	// same files; a root without a workspace has neither.
 	Native  store.Workspace

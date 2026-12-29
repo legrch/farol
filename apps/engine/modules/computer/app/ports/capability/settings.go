@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
@@ -13,7 +13,7 @@ import (
 type SettingsEngine interface {
 	// Open selects the engine of the one attempt of operation under the current
 	// approval of the publication. It performs no native effect.
-	Open(ctx context.Context, operation string, generation uint64, publication connector.Publication) (SettingsExecution, error)
+	Open(ctx context.Context, operation string, generation uint64, publication wire.Publication) (SettingsExecution, error)
 	// Reader reads one original edit this lifetime keeps no record of, from the
 	// journal alone. It needs no current write authority.
 	Reader(operation string, generation uint64) (repo.SettingsObserver, error)

@@ -15,6 +15,7 @@ import (
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -28,14 +29,14 @@ const private = "fixture-private-content"
 type slotStub struct{}
 
 func (slotStub) Host() domain.Host { return domain.Host{} }
-func (slotStub) Publication() domain.Publication {
-	return domain.Publication{Generation: "3"}
+func (slotStub) Publication() connectorwire.Publication {
+	return connectorwire.Publication{Generation: "3"}
 }
-func (slotStub) Execution() domain.Execution {
-	return domain.Execution{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "participant", TurnID: "turn", Generation: "2"}
+func (slotStub) Execution() connectorwire.Execution {
+	return connectorwire.Execution{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "participant", TurnID: "turn", Generation: "2"}
 }
-func (slotStub) Binding() domain.Binding {
-	return domain.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "4"}
+func (slotStub) Binding() connectorwire.Binding {
+	return connectorwire.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "4"}
 }
 func (slotStub) Sealed() authority.Approval                      { return authority.Approval{} }
 func (slotStub) Routed() bool                                    { return false }
@@ -62,7 +63,7 @@ func route(t *testing.T) *routed {
 	New(func() *service.Connector {
 		r.built++
 		return service.NewConnector(service.ConnectorDependencies{Valid: envelope.ValidID, Unavailable: workspacect.StoreUnavailable})
-	}, slotStub{}, func(context.Context, domain.Execution) error {
+	}, slotStub{}, func(context.Context, connectorwire.Execution) error {
 		r.checked++
 		return r.fails
 	}).Register(server)

@@ -6,25 +6,25 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 func TestASlotStatesAtMostOneProof(t *testing.T) {
 	digest := "receipt-digest"
-	binding := connector.Binding{BuildID: "build", ConnectorGeneration: "3"}
-	folder := &connector.VerificationReceipt{Binding: binding, ChallengeSHA256: "folder", WorkspaceID: "workspace"}
-	catalogue := &connector.CatalogueReceipt{Binding: binding, ChallengeSHA256: "catalogue"}
+	binding := wire.Binding{BuildID: "build", ConnectorGeneration: "3"}
+	folder := &wire.VerificationReceipt{Binding: binding, ChallengeSHA256: "folder", WorkspaceID: "workspace"}
+	catalogue := &wire.CatalogueReceipt{Binding: binding, ChallengeSHA256: "catalogue"}
 
-	got := proven(connector.VerificationState{Receipt: folder, ReceiptSHA256: &digest})
+	got := proven(wire.VerificationState{Receipt: folder, ReceiptSHA256: &digest})
 	if got == nil || got.ChallengeSHA256 != "folder" || got.WorkspaceID == nil || *got.WorkspaceID != "workspace" ||
 		got.BuildID != "build" || got.ConnectorGeneration != "3" || got.ReceiptSHA256 != digest {
 		t.Fatal(got)
 	}
-	got = proven(connector.VerificationState{CatalogueReceipt: catalogue})
+	got = proven(wire.VerificationState{CatalogueReceipt: catalogue})
 	if got == nil || got.ChallengeSHA256 != "catalogue" || got.WorkspaceID != nil || got.BuildID != "build" || got.ReceiptSHA256 != "" {
 		t.Fatal(got)
 	}
-	for _, state := range []connector.VerificationState{{}, {Receipt: folder, CatalogueReceipt: catalogue}} {
+	for _, state := range []wire.VerificationState{{}, {Receipt: folder, CatalogueReceipt: catalogue}} {
 		if got := proven(state); got != nil {
 			t.Fatal(got)
 		}

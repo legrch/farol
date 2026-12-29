@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 )
 
@@ -13,11 +13,11 @@ import (
 // every step.
 type liveSteps struct {
 	connector   Connector
-	publication connector.Publication
+	publication wire.Publication
 }
 
 // Steps returns the plan steps under publication.
-func (c Connector) Steps(publication connector.Publication) Steps {
+func (c Connector) Steps(publication wire.Publication) Steps {
 	return liveSteps{connector: c, publication: publication}
 }
 

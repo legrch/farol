@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 // The state carries the receipt of the current proof and its digest, and is
@@ -17,19 +18,19 @@ func TestTheStateDisclosesTheCurrentProofThroughTheLease(t *testing.T) {
 	for _, test := range []struct {
 		name  string
 		proof *connector.ConnectorVerification
-		check func(*checkHarness, connector.VerificationState) bool
+		check func(*checkHarness, wire.VerificationState) bool
 	}{
-		{"no proof", nil, func(_ *checkHarness, s connector.VerificationState) bool {
+		{"no proof", nil, func(_ *checkHarness, s wire.VerificationState) bool {
 			return s.Receipt == nil && s.CatalogueReceipt == nil && s.ReceiptSHA256 == nil
 		}},
-		{"workspace", &connector.ConnectorVerification{ChallengeDigest: digest, WorkspaceID: "work", CallID: "call", EntryCount: 2, Truncated: true}, func(c *checkHarness, s connector.VerificationState) bool {
-			want := connector.VerificationReceipt{Binding: c.binding, Execution: checkExecution, ChallengeSHA256: hex.EncodeToString(digest[:]),
+		{"workspace", &connector.ConnectorVerification{ChallengeDigest: digest, WorkspaceID: "work", CallID: "call", EntryCount: 2, Truncated: true}, func(c *checkHarness, s wire.VerificationState) bool {
+			want := wire.VerificationReceipt{Binding: c.binding, Execution: checkExecution, ChallengeSHA256: hex.EncodeToString(digest[:]),
 				WorkspaceID: "work", CallIDSHA256: call, EntryCount: 2, Truncated: true}
 			sum, _ := c.digests.ReceiptDigest(want)
 			return s.Receipt != nil && *s.Receipt == want && s.CatalogueReceipt == nil && s.ReceiptSHA256 != nil && *s.ReceiptSHA256 == sum
 		}},
-		{"catalogue", &connector.ConnectorVerification{ChallengeDigest: digest, CallID: "call", Catalogue: true}, func(c *checkHarness, s connector.VerificationState) bool {
-			want := connector.CatalogueReceipt{Binding: c.binding, Execution: checkExecution, ChallengeSHA256: hex.EncodeToString(digest[:]), CallIDSHA256: call}
+		{"catalogue", &connector.ConnectorVerification{ChallengeDigest: digest, CallID: "call", Catalogue: true}, func(c *checkHarness, s wire.VerificationState) bool {
+			want := wire.CatalogueReceipt{Binding: c.binding, Execution: checkExecution, ChallengeSHA256: hex.EncodeToString(digest[:]), CallIDSHA256: call}
 			sum, _ := c.digests.CatalogueReceiptDigest(want)
 			return s.CatalogueReceipt != nil && *s.CatalogueReceipt == want && s.Receipt == nil && s.ReceiptSHA256 != nil && *s.ReceiptSHA256 == sum
 		}},
@@ -86,10 +87,10 @@ func TestAStateThatHasNoReceiptIsRefused(t *testing.T) {
 // constantDigest answers every digest with one text.
 type constantDigest string
 
-func (d constantDigest) ReceiptDigest(connector.VerificationReceipt) (string, error) {
+func (d constantDigest) ReceiptDigest(wire.VerificationReceipt) (string, error) {
 	return string(d), nil
 }
-func (d constantDigest) CatalogueReceiptDigest(connector.CatalogueReceipt) (string, error) {
+func (d constantDigest) CatalogueReceiptDigest(wire.CatalogueReceipt) (string, error) {
 	return string(d), nil
 }
 func (d constantDigest) ProofDigest(connector.ConnectorVerification) (string, error) {

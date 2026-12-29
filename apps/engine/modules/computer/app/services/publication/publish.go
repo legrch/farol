@@ -7,7 +7,7 @@ import (
 	"strconv"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 // PublishCommand publishes one approval under one operation ID. Prepare
@@ -21,7 +21,7 @@ type PublishCommand struct {
 
 // PublishResult is the acknowledged receipt identity.
 type PublishResult struct {
-	Publication connector.Publication
+	Publication wire.Publication
 }
 
 // Publish writes one approval to the Store and installs its record at the
@@ -87,7 +87,7 @@ func (s *Service) Publish(ctx context.Context, cmd PublishCommand) (*PublishResu
 		s.poison()
 		return nil, err
 	}
-	identity := connector.Publication{Fence: in.Fence, StoreRevision: strconv.FormatUint(status.Revision, 10), SettingsRevision: in.SettingsRevision,
+	identity := wire.Publication{Fence: in.Fence, StoreRevision: strconv.FormatUint(status.Revision, 10), SettingsRevision: in.SettingsRevision,
 		Generation: strconv.FormatUint(approval.Generation, 10), ApprovalDigest: digest, PublishOperationID: cmd.OperationID}
 	known := &Known{Publication: identity, Approval: approval.Clone(), Task: in.Task, Renewable: in.Renewable}
 	if _, err := s.Commit(ctx, CommitCommand{Fence: fence, Install: func() { s.known = known; s.published(fence) }}); err != nil {

@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	connectorcheck "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/check"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -26,7 +26,7 @@ func (s *Server) Prepare(ctx context.Context, in *computerv1.CheckPrepareRequest
 		return nil, workspacect.StoreUnavailable()
 	}
 	entry, prompt, err := s.owner.Prepare(ctx, in.GetOperationId(), client.ConnectionCheckSelection{
-		Mode: domain.Mode(in.GetMode()), AppName: in.GetAppName(), Model: in.GetModel(),
+		Mode: connectorcheck.Mode(in.GetMode()), AppName: in.GetAppName(), Model: in.GetModel(),
 		TunnelID: in.GetTunnelId(), WorkspaceID: in.GetWorkspaceId(),
 		Challenge: in.GetChallenge(), ChallengeDigest: in.GetChallengeDigest(),
 		AttachmentDigest:   in.GetAttachmentDigest(),

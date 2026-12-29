@@ -9,6 +9,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 func asked() connector.AppScope {
@@ -22,7 +23,7 @@ func separateOf(scope connector.AppScope) *Separate {
 		Scope: connector.SeparateScope{TunnelID: scope.TunnelID, AppName: scope.AppName, ConnectorGeneration: 2,
 			ComputerGeneration: 3, RuntimeGeneration: scope.RuntimeGeneration, ChallengeSHA256: scope.ChallengeSHA256,
 			BuildID: scope.BuildID, WorkspaceID: scope.WorkspaceID},
-		Binding: connector.Binding{BuildID: scope.BuildID, ProfileID: "profile", BackendGeneration: "backend",
+		Binding: wire.Binding{BuildID: scope.BuildID, ProfileID: "profile", BackendGeneration: "backend",
 			RuntimeID: "runtime", ConnectorGeneration: "2"},
 	}
 }

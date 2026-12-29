@@ -2,15 +2,15 @@ package client
 
 import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 // ConnectorRecoveryOrigin is what a recovery Open checks of the closed slot
 // it recovers: its binding and publication, the owner and computer it was
 // closed under, and the mutation ledger its Close named.
 type ConnectorRecoveryOrigin struct {
-	Binding     connector.Binding
-	Publication connector.Publication
+	Binding     wire.Binding
+	Publication wire.Publication
 	OwnerID     string
 	ComputerID  string
 	Ledger      repo.ConnectorLedger

@@ -5,6 +5,7 @@ import (
 	"time"
 
 	check "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	connectorcheck "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/check"
 )
 
 const (
@@ -126,7 +127,7 @@ func (o *Owner) Close(ctx context.Context) error {
 
 // await settles the armed check in the background. The hold is the settlement's
 // from here on and ends with it; ended closes where somebody else ended it.
-func (o *Owner) await(next *settlement, scope check.Scope, ended <-chan struct{}) {
+func (o *Owner) await(next *settlement, scope connectorcheck.Scope, ended <-chan struct{}) {
 	window, stopWindow := o.holds.timers.Timer(receiptWindow)
 	ticks, stopTicks := o.holds.timers.Ticker(receiptPoll)
 	go func() {
@@ -143,7 +144,7 @@ func (o *Owner) await(next *settlement, scope check.Scope, ended <-chan struct{}
 // receipt waits for the receipt of the check id and publishes the one phase that
 // ends it. Each publication is tried once. Whoever ends the hold settles the
 // attempt himself, so nothing is published then, nor after a Close.
-func (o *Owner) receipt(id string, scope check.Scope, ticks, window <-chan time.Time, ended <-chan struct{}) check.AttachmentRecord {
+func (o *Owner) receipt(id string, scope connectorcheck.Scope, ticks, window <-chan time.Time, ended <-chan struct{}) check.AttachmentRecord {
 	// The store takes a cancelled write as one of unknown outcome, so no Close
 	// cancels a publication.
 	kept := context.WithoutCancel(o.settlements.lifetime)
@@ -195,7 +196,7 @@ type look struct {
 
 // look asks once. The native owner can be busy with a start for long, so the
 // question is cancelled when its time runs out or the check ends.
-func (o *Owner) look(id string, scope check.Scope, until <-chan time.Time, ended <-chan struct{}) look {
+func (o *Owner) look(id string, scope connectorcheck.Scope, until <-chan time.Time, ended <-chan struct{}) look {
 	asking, cancel := context.WithCancel(o.settlements.lifetime)
 	defer cancel()
 	answer := make(chan string, 1)

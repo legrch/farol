@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/tests/support/mapping"
 )
@@ -73,7 +74,7 @@ var sessionBinding = wire.ComputerConnectorBinding{BuildId: "build", ProfileId: 
 func codecOpened() domain.Opened {
 	return domain.Opened{
 		Endpoint: domain.Endpoint{Binding: mapping.BindingFromWire(sessionBinding), SocketPath: "/private/tmp/fixture.sock", Token: strings.Repeat("a", 64)},
-		Execution: domain.Execution{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "participant",
+		Execution: connectorwire.Execution{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "participant",
 			TurnID: "turn", Generation: "3"},
 		AdmissionOperationID: "admission",
 	}

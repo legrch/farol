@@ -11,6 +11,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
@@ -43,8 +44,8 @@ func (o *owners) StopIdle(context.Context, StopIdleCommand) (*StopIdleResult, er
 	}
 	return &o.idle, o.err
 }
-func (o *owners) Binding() (connector.Binding, bool) {
-	return connector.Binding{RuntimeID: "runtime"}, !o.unbound
+func (o *owners) Binding() (wire.Binding, bool) {
+	return wire.Binding{RuntimeID: "runtime"}, !o.unbound
 }
 
 type running struct{ o *owners }
@@ -80,7 +81,7 @@ func TestAHaltIsConfirmedOrAnError(t *testing.T) {
 	revision := connector.StartRevision{Lifetime: "host", Stop: 2}
 	o := &owners{halted: HaltResult{Revision: revision, Closure: connector.Closure{Closed: true,
 		OperationID: "close", Digest: "digest", Recovery: "settled",
-		Binding: connector.Binding{BackendGeneration: "backend", RuntimeID: "runtime"}}}}
+		Binding: wire.Binding{BackendGeneration: "backend", RuntimeID: "runtime"}}}}
 	ended := 0
 	c := Connector{Starts: o, Ended: func(live bool) {
 		if live {

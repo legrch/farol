@@ -19,7 +19,7 @@ import (
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
-	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	mutationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/mutation"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
@@ -151,7 +151,7 @@ func TestConnectorReadsItsRootWhenCalled(t *testing.T) {
 	if generation != in.store.approval.Generation || !present || err != nil || c.Edits().Identity().OwnerID != in.held.ownerID {
 		t.Fatal("root facts", generation, present, err, c.Edits().Identity())
 	}
-	if c.SettingsCurrent(context.Background(), connectordomain.Publication{}) == nil || c.WithApproval(context.Background(), connectordomain.Publication{}, nil) == nil {
+	if c.SettingsCurrent(context.Background(), connectorwire.Publication{}) == nil || c.WithApproval(context.Background(), connectorwire.Publication{}, nil) == nil {
 		t.Fatal("a publication without authority was accepted")
 	}
 	if got := c.Methods(); len(got) != 0 {

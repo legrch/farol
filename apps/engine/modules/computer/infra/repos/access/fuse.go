@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 
 	check "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	connectorcheck "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/check"
 	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/limit"
 	"golang.org/x/sys/unix"
@@ -29,7 +30,7 @@ type checkFuseDirectory struct {
 
 func (d *disk) publishConnectionCheckFuse(entry check.Entry) (err error) {
 	if !entry.Valid() || entry.Phase != check.Prepared || entry.Scope == nil ||
-		entry.Scope.Mode != check.Bootstrap || entry.Scope.DocumentDigest == "" {
+		entry.Scope.Mode != connectorcheck.Bootstrap || entry.Scope.DocumentDigest == "" {
 		return check.ErrRefused
 	}
 	if err = d.check(); err != nil {

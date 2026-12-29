@@ -4,7 +4,7 @@ import (
 	"context"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 )
 
@@ -38,7 +38,7 @@ func authorizeRead(ctx context.Context, resolve workspacect.Factory[workspacect.
 // whole tells whether in is a read of a whole file that the wire would admit.
 func whole(in workspacect.ReadRequest) bool {
 	for _, id := range []string{in.OwnerID, in.SessionID, in.TaskID, in.ParticipantID, in.TurnID, in.CallID, in.WorkspaceID} {
-		if !connector.ValidID(id) {
+		if !wire.ValidID(id) {
 			return false
 		}
 	}
