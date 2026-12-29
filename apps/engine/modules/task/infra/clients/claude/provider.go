@@ -8,6 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/child"
 	processpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/process"
 )
 
@@ -27,6 +28,56 @@ type ProviderOptions struct {
 // turn's route.
 type NativeHost interface {
 	Provider(Selection, string, repo.SelectedJournal) (client.Provider, error)
+}
+
+// checkHost refuses a deferred native host with any prerequisite absent.
+func checkHost(refuse func(string) error, prerequisites ...any) error {
+	for _, v := range prerequisites {
+		if child.Missing(v) {
+			return refuse("TASK_RUNTIME_CLAUDE_HOST_UNAVAILABLE")
+		}
+	}
+	return nil
+}
+
+// DeferredHost chooses the reservation of the selected route before composing a provider.
+type DeferredHost[R any] struct {
+	Refusals child.Refusals
+	// Reservations is composition's explicit port. Nil selects the durable one of
+	// the turn's route.
+	Reservations R
+	Durable      func(repo.SelectedReservation) (R, error)
+	// Prerequisites are the other native prerequisites.
+	Prerequisites []any
+	// Compose builds the lazy provider once nothing is absent.
+	Compose func(Selection, string, R) (client.Provider, error)
+}
+
+// Provider selects the reservation, refuses an incomplete host and composes the
+// deferred provider, in that order.
+func (h DeferredHost[R]) Provider(selected Selection, operation string, route repo.SelectedJournal) (client.Provider, error) {
+	reservations, err := chosen(h.Reservations, func() (R, error) { return h.Durable(route) })
+	if err != nil {
+		return nil, err
+	}
+	if err := checkHost(h.Refusals.Refuse, append([]any{reservations}, h.Prerequisites...)...); err != nil {
+		return nil, err
+	}
+	provider, err := h.Compose(selected, operation, reservations)
+	if err != nil {
+		return nil, h.Refusals.Classify(err)
+	}
+	return provider, nil
+}
+
+// chosen keeps the port composition chose, a typed nil included, and builds the
+// default only when none was given: an invalid port is not a request for
+// another owner.
+func chosen[T any](explicit T, build func() (T, error)) (T, error) {
+	if any(explicit) == nil {
+		return build()
+	}
+	return explicit, nil
 }
 
 // Deferred is one selected operation and what composition holds to run it.

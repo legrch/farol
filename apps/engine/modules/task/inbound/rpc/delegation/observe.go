@@ -3,6 +3,7 @@ package delegation
 import (
 	"context"
 
+	controlct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/control"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	taskv1 "github.com/legrch/farol/gen/task/v1"
 	"github.com/legrch/farol/pkg/invocation"
@@ -25,4 +26,24 @@ func (s *Server) Observe(ctx context.Context, in *taskv1.DelegationRouted) (*tas
 		return nil, err
 	}
 	return status(found), nil
+}
+
+// Observe explicitly polls only the current selected Task. Exact dispatch reads
+// never call this method, poll a provider or settle an unknown mutation.
+func (g *Ingress) Observe(ctx context.Context) (*controlct.StatusResponse, error) {
+	return enter(ctx, g, activeTurn, func() (*controlct.StatusResponse, error) {
+		out, err := g.control.Status(ctx, controlct.TaskRequest{TaskID: g.scope.TaskID})
+		if err != nil {
+			return nil, err
+		}
+		if out.TaskID != g.scope.TaskID || out.Binding != g.binding {
+			return nil, &Failure{Code: "TASK_IDENTITY_MISMATCH"}
+		}
+		// A known terminal observation may close this admission. A different active
+		// turn is never returned as if it belonged to this selected facade.
+		if err := g.selectedAdmission(ctx, false); err != nil {
+			return nil, err
+		}
+		return out, nil
+	})
 }

@@ -28,39 +28,6 @@ func NewOwned(j repo.SelectedJournal, a peer.Authority, providers map[task.Provi
 	return s, nil
 }
 
-func (s *Service) prepareAdmission(before task.Task, intent *task.Intent) (task.Task, error) {
-	if s.owned == nil {
-		return before, nil
-	}
-	if before.ID != s.selected.TaskID || intent.TaskID != s.selected.TaskID {
-		return before, task.ErrIdentity
-	}
-	intent.Admission = s.selected
-	switch intent.Action {
-	case task.Create:
-		if before.Admission != (task.ExecutionAdmission{}) {
-			return before, task.ErrState
-		}
-		before.Admission = task.ExecutionAdmission{Binding: s.selected, State: task.AdmissionActive}
-	case task.Continue, task.Resume:
-		if !s.selected.Advances(before.Admission.Binding) || before.Admission.State == task.AdmissionActive {
-			return before, task.ErrState
-		}
-		before.Admission = task.ExecutionAdmission{Binding: s.selected, State: task.AdmissionActive}
-	default:
-		if before.Admission.Binding != s.selected {
-			return before, task.ErrIdentity
-		}
-		if intent.Action == task.Message && before.Admission.State != task.AdmissionActive {
-			return before, task.ErrState
-		}
-		if intent.Action == task.Cancel {
-			before.Admission.State = task.AdmissionRevoked
-		}
-	}
-	return before, nil
-}
-
 func (s *Service) fence() {
 	if s.owned != nil {
 		s.owned.Fence()
@@ -77,13 +44,4 @@ func (s *Service) sendable(action task.Action) error {
 		s.fence()
 	}
 	return err
-}
-
-func closeAdmission(next *task.Task) {
-	if next.Admission.Binding == (task.AdmissionBinding{}) {
-		return
-	}
-	if next.Admission.State != task.AdmissionRevoked && (next.Lifecycle.Terminal() || next.Lifecycle == task.Refused) {
-		next.Admission.State = task.AdmissionClosed
-	}
 }

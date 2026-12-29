@@ -17,7 +17,6 @@ import (
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
-	tasksvc "github.com/legrch/farol/apps/engine/modules/task/app/services/task"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/admission"
 	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/control"
@@ -308,7 +307,6 @@ type taskRuntimeTestFixture struct {
 	owner                    *taskrepo.Owner
 	delivery                 *taskRuntimeTestDeliveryBoundary
 	provider                 *taskRuntimeTestBoundary
-	service                  *tasksvc.Service
 	facade                   *control.Contract
 	runtime                  *TaskRuntime
 	route                    *taskrepo.Route
@@ -348,7 +346,6 @@ func (f *taskRuntimeTestFixture) selectRoute(epoch uint64) {
 		f.t.Fatal(err)
 	}
 	f.provider.admission = f.runtime.Admission()
-	f.service = f.runtime.Service()
 	f.facade = f.runtime.Control()
 }
 
@@ -429,7 +426,7 @@ func TestTaskRuntimeSameOwnerFacadesAndExactFollowup(t *testing.T) {
 			oldFacade := f.facade
 			beforeResolves := f.taskRuntimeTestAuthority.resolves
 			beforeSupports := f.provider.supports
-			reconnected, err := control.New(f.service)
+			reconnected, err := f.runtime.Reconnect()
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -483,7 +480,7 @@ func TestTaskRuntimeUnknownReconnectNeverDispatchesOrReselects(t *testing.T) {
 			// Recompose the service/facades on the SAME existing owner and store.
 			var err error
 			f.selectRoute(1) // same original Owner/Route; no new journal or admission engine
-			f.facade, err = control.New(f.service)
+			f.facade, err = f.runtime.Reconnect()
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -82,7 +82,7 @@ func TestComposeBuildsOneOwnedServiceOnOneRoute(t *testing.T) {
 	var delivery peer.Delivery
 	in.Provider, in.Delivery = provider, delivery
 	r, err := Compose(in)
-	if err != nil || r.Service() == nil || r.Control() == nil || r.Observation() == nil || r.Admission() == nil {
+	if err != nil || r.service == nil || r.Control() == nil || r.Observation() == nil || r.Admission() == nil {
 		t.Fatal(r, err)
 	}
 	ctx := context.Background()
@@ -102,8 +102,19 @@ func TestComposeBuildsOneOwnedServiceOnOneRoute(t *testing.T) {
 	if err != nil || current == nil || current.TurnID != "turn-1" || current.TaskEpoch != 1 {
 		t.Fatal("admission left the selected route", current, err)
 	}
+	reconnected, err := r.Reconnect()
+	if err != nil || reconnected == nil || reconnected == r.Control() {
+		t.Fatal(reconnected, err)
+	}
+	op, err := reconnected.Operation(ctx, controlct.OperationRequest{OperationID: "create"})
+	if err != nil || op.TaskID != "task" || provider.observed != 1 {
+		t.Fatal(op, err, provider.observed)
+	}
 	var absent *Runtime
-	if absent.Service() != nil || absent.Control() != nil || absent.Observation() != nil || absent.Admission() != nil {
+	if got, err := absent.Reconnect(); got != nil || err == nil {
+		t.Fatal(got, err)
+	}
+	if absent.Control() != nil || absent.Observation() != nil || absent.Admission() != nil {
 		t.Fatal("absent runtime published a facade")
 	}
 }
@@ -119,77 +130,6 @@ func TestCheckSelectionAndHostRefuseBeforeConstruction(t *testing.T) {
 	delegationTestComposed(t, checkSelection(in.Route, in.Binding, other, scope), "TASK_RUNTIME_IDENTITY_MISMATCH")
 	scope.TaskEpoch++
 	delegationTestComposed(t, checkSelection(in.Route, in.Binding, in.Binding, scope), "TASK_RUNTIME_IDENTITY_MISMATCH")
-	if err := checkHost(&delegationTestProvider{}, 1); err != nil {
-		t.Fatal(err)
-	}
-	var typed *delegationTestProvider
-	delegationTestComposed(t, checkHost(1, typed), "TASK_RUNTIME_CLAUDE_HOST_UNAVAILABLE")
-}
-
-func TestHostSelectsTheReservationThenChecksThenComposes(t *testing.T) {
-	_, in := runtimeTestComposition(t)
-	var (
-		asked    []string
-		journals []repo.SelectedReservation
-		held     client.Provider
-	)
-	route := in.Route
-	durable := &delegationTestProvider{}
-	explicit := &delegationTestProvider{}
-	composed := &delegationTestProvider{}
-	refused := profilesvc.Refuse("TASK_RUNTIME_RESERVATION_UNAVAILABLE")
-	base := Host[string, client.Provider]{
-		Durable: func(journal repo.SelectedReservation) (client.Provider, error) {
-			asked, journals = append(asked, "durable"), append(journals, journal)
-			return durable, nil
-		},
-		Prerequisites: []any{1, "present"},
-		Compose: func(selected, operation string, reservations client.Provider) (client.Provider, error) {
-			asked, held = append(asked, "compose "+selected+" "+operation), reservations
-			return composed, nil
-		},
-	}
-	ask := func(h Host[string, client.Provider], turn repo.SelectedJournal) (client.Provider, error) {
-		asked, journals, held = nil, nil, nil
-		return h.Provider("selected", "operation", turn)
-	}
-	got, err := ask(base, route)
-	if err != nil || got != client.Provider(composed) || held != client.Provider(durable) || journals[0] != repo.SelectedReservation(route) || !slices.Equal(asked, []string{"durable", "compose selected operation"}) {
-		t.Fatal(got, err, asked, journals)
-	}
-	chosen := base
-	chosen.Reservations = explicit
-	if _, err := ask(chosen, route); err != nil || held != client.Provider(explicit) || !slices.Equal(asked, []string{"compose selected operation"}) {
-		t.Fatal(err, asked)
-	}
-	// A typed nil is an invalid choice, never replaced by the route's own.
-	var typed *delegationTestProvider
-	chosen.Reservations = typed
-	got, err = ask(chosen, route)
-	if got != nil || asked != nil {
-		t.Fatal(got, asked)
-	}
-	delegationTestComposed(t, err, "TASK_RUNTIME_CLAUDE_HOST_UNAVAILABLE")
-	incomplete := base
-	incomplete.Prerequisites = []any{1, typed}
-	got, err = ask(incomplete, route)
-	if got != nil || !slices.Equal(asked, []string{"durable"}) {
-		t.Fatal(got, asked)
-	}
-	delegationTestComposed(t, err, "TASK_RUNTIME_CLAUDE_HOST_UNAVAILABLE")
-	// The default's own refusal comes first and unchanged.
-	unopened := incomplete
-	unopened.Durable = func(repo.SelectedReservation) (client.Provider, error) { return nil, refused }
-	if got, err = ask(unopened, route); got != nil || err != refused {
-		t.Fatal(got, err)
-	}
-	failing := base
-	failing.Compose = func(string, string, client.Provider) (client.Provider, error) { return typed, task.ErrInvalid }
-	got, err = ask(failing, route)
-	if got != nil {
-		t.Fatal("failed composition published a provider", got)
-	}
-	delegationTestComposed(t, err, "TASK_RUNTIME_INPUT_INVALID")
 }
 
 // openTestClaude scripts one selected invocation and records what was asked.
@@ -281,18 +221,6 @@ func TestOpenAsksTheSelectedInvocationInOrder(t *testing.T) {
 	in.Claude = &openTestClaude{binding: in.Binding, scope: scope, native: 1, provider: provider}
 	if r, err := Open(in, composed.Fingerprint, composed.Progress); err != nil || r.Control() == nil {
 		t.Fatal(r, err)
-	}
-}
-
-func TestChosenKeepsAnExplicitPortAndATypedNil(t *testing.T) {
-	builds := 0
-	build := func() (client.Provider, error) { builds++; return &delegationTestProvider{}, nil }
-	var typed *delegationTestProvider
-	if got, err := Chosen(client.Provider(typed), build); err != nil || got != client.Provider(typed) || builds != 0 {
-		t.Fatal("invalid explicit port selected another owner", got, err)
-	}
-	if got, err := Chosen(client.Provider(nil), build); err != nil || got == nil || builds != 1 {
-		t.Fatal(got, err)
 	}
 }
 

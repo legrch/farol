@@ -6,7 +6,6 @@ import (
 	"time"
 
 	admissioncap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/admission"
-	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/binding"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
@@ -18,16 +17,6 @@ import (
 	controlct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/control"
 	observationct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/observation"
 )
-
-// Chosen keeps the port composition chose, a typed nil included, and builds the
-// default only when none was given: an invalid port is not a request for
-// another owner.
-func Chosen[T any](explicit T, build func() (T, error)) (T, error) {
-	if any(explicit) == nil {
-		return build()
-	}
-	return explicit, nil
-}
 
 // Missing reports an absent port, including a typed nil inside an interface.
 func Missing(v any) bool {
@@ -68,49 +57,6 @@ func checkSelection(route repo.SelectedJournal, selected, invocation task.Bindin
 		return profilesvc.Refuse("TASK_RUNTIME_IDENTITY_MISMATCH")
 	}
 	return nil
-}
-
-// checkHost refuses a deferred native host with any prerequisite absent.
-func checkHost(prerequisites ...any) error {
-	for _, v := range prerequisites {
-		if Missing(v) {
-			return profilesvc.Refuse("TASK_RUNTIME_CLAUDE_HOST_UNAVAILABLE")
-		}
-	}
-	return nil
-}
-
-// Host is the deferred native host of one trusted composition, as a selected
-// Claude invocation composes it: S is that invocation and R the process
-// reservation port of its executor. None of its values is a request or a
-// positive native grant, and the receiver is a copy, so composing never rewrites
-// them.
-type Host[S, R any] struct {
-	// Reservations is composition's explicit port. Nil selects the durable one of
-	// the turn's route.
-	Reservations R
-	Durable      func(repo.SelectedReservation) (R, error)
-	// Prerequisites are the other native prerequisites.
-	Prerequisites []any
-	// Compose builds the lazy provider once nothing is absent.
-	Compose func(S, string, R) (client.Provider, error)
-}
-
-// Provider selects the reservation, refuses an incomplete host and composes the
-// deferred provider, in that order.
-func (h Host[S, R]) Provider(selected S, operation string, route repo.SelectedJournal) (client.Provider, error) {
-	reservations, err := Chosen(h.Reservations, func() (R, error) { return h.Durable(route) })
-	if err != nil {
-		return nil, err
-	}
-	if err := checkHost(append([]any{reservations}, h.Prerequisites...)...); err != nil {
-		return nil, err
-	}
-	provider, err := h.Compose(selected, operation, reservations)
-	if err != nil {
-		return nil, profilesvc.RuntimeFailure(err)
-	}
-	return provider, nil
 }
 
 // Inputs is trusted Root composition of one turn, never a wire request. Route
@@ -234,7 +180,7 @@ func Compose(in Composition) (*Runtime, error) {
 		delivery = nil
 	}
 	providers := map[task.Provider]client.Provider{in.Binding.Provider: budget.New(time.Now, context.WithDeadline).Provider(in.Provider)}
-	service, err := tasksvc.NewOwned(in.Route, binding.New(in.Binding, in.Authority), providers, delivery, in.Fingerprint, in.Progress)
+	service, err := tasksvc.NewOwned(in.Route, bindAuthority(in.Binding, in.Authority), providers, delivery, in.Fingerprint, in.Progress)
 	if err != nil {
 		return nil, profilesvc.RuntimeFailure(err)
 	}
@@ -253,14 +199,14 @@ func Compose(in Composition) (*Runtime, error) {
 	return &Runtime{service: service, control: control, observation: observation, admission: admissionct.New(controller)}, nil
 }
 
-// Service is the owned Task service behind the contracts, for trusted
-// composition that recomposes a facade over the same owner.
-func (r *Runtime) Service() *tasksvc.Service {
+// Reconnect builds a fresh facade without opening another route or provider.
+func (r *Runtime) Reconnect() (*controlct.Contract, error) {
 	if r == nil {
-		return nil
+		return controlct.New(nil)
 	}
-	return r.service
+	return controlct.New(r.service)
 }
+
 func (r *Runtime) Control() *controlct.Contract {
 	if r == nil {
 		return nil

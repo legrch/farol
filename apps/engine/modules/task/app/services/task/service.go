@@ -32,34 +32,6 @@ func New(j repo.TurnJournal, a peer.Authority, providers map[task.Provider]clien
 	return &Service{journal: j, authority: a, providers: copy, delivery: d, fingerprint: fingerprint, progress: progress}, nil
 }
 
-type ResolveQuery struct{ Selection task.Selection }
-type ResolveResult struct {
-	Binding      task.Binding
-	Capabilities task.Capabilities
-}
-
-func (s *Service) Resolve(ctx context.Context, req ResolveQuery) (*ResolveResult, error) {
-	binding, err := s.authority.Resolve(ctx, req.Selection)
-	if err != nil {
-		return nil, err
-	}
-	if !binding.Valid() || binding.Provider != req.Selection.Provider || binding.ProjectID != req.Selection.ProjectID || binding.WorkspaceID != req.Selection.WorkspaceID || binding.ModelAlias != req.Selection.ModelAlias || binding.Effort != req.Selection.Effort {
-		return nil, task.ErrIdentity
-	}
-	provider := s.providers[binding.Provider]
-	if provider == nil {
-		return nil, task.ErrUnavailable
-	}
-	caps, err := provider.Supports(ctx, binding)
-	if err != nil {
-		return nil, err
-	}
-	if err := s.recheck(ctx, binding); err != nil {
-		return nil, err
-	}
-	return &ResolveResult{binding, caps}, nil
-}
-
 type mutationCommand struct {
 	OperationID, TaskID, Message string
 	Action                       task.Action
@@ -149,10 +121,11 @@ func (s *Service) executeWithDispatch(ctx context.Context, req mutationCommand, 
 	if err := s.admissible(ctx, intent.Action, intent.Binding, intent.Parent); err != nil {
 		return nil, err
 	}
-	prepared, err := s.prepareAdmission(before.Task, &intent)
+	turn, err := before.Task.Prepare(intent, s.selected)
 	if err != nil {
 		return nil, err
 	}
+	prepared, intent := turn.Prepared()
 	intent.Digest = s.fingerprint(intent, req.Message, expectedDispatchID)
 	admitted, err := s.admit(ctx, intent, before, prepared)
 	if err != nil {
@@ -179,11 +152,10 @@ func (s *Service) executeWithDispatch(ctx context.Context, req mutationCommand, 
 	// Recheck after durable admission and directly before the one effect call.
 	if err := s.permitted(ctx, intent.Action, intent.Binding, intent.Parent); err != nil {
 		receipt := task.Receipt{State: task.Rejected, Code: "TASK_AUTHORITY_REFUSED"}
-		next := prepared
-		if req.Action == task.Create {
-			next.Lifecycle = task.Refused
+		next, err := turn.Apply(receipt)
+		if err != nil {
+			return unknown, nil
 		}
-		closeAdmission(&next)
 		if s.journal.Finish(ctx, intent.OperationID, receipt, next) != nil {
 			return unknown, nil
 		}
@@ -192,11 +164,7 @@ func (s *Service) executeWithDispatch(ctx context.Context, req mutationCommand, 
 	provider := s.providers[intent.Binding.Provider]
 	var lineage task.Reference
 	progress := s.progress(func(ctx context.Context, ref task.Reference) error {
-		if !lineage.Extend(ref, intent.Binding.Provider) ||
-			(intent.Binding.Provider == task.Claude && (req.Action == task.Create || req.Action == task.Resume) && ref.InvocationID != "" && ref.InvocationID != intent.OperationID) ||
-			(req.Action != task.Create && !intent.Expected.SameSession(ref, intent.Binding.Provider)) ||
-			((req.Action == task.Message || req.Action == task.Cancel) && ref != intent.Expected) ||
-			((req.Action == task.Continue || req.Action == task.Resume) && ref == intent.Expected) {
+		if !turn.Accepts(lineage, ref) {
 			s.fence()
 			return task.ErrIdentity
 		}
@@ -222,7 +190,7 @@ func (s *Service) executeWithDispatch(ctx context.Context, req mutationCommand, 
 	if s.recheckParent(ctx, intent.Parent) != nil || s.sendable(intent.Action) != nil {
 		_ = progress.Close(func() error { return nil })
 		if intent.Parent == (task.Parent{}) {
-			return s.unsent(ctx, intent, prepared), nil
+			return s.unsent(ctx, intent, turn), nil
 		}
 		return unknown, nil
 	}
@@ -230,22 +198,18 @@ func (s *Service) executeWithDispatch(ctx context.Context, req mutationCommand, 
 	// Join in-flight callbacks and seal the operation before reading lineage.
 	// A callback failure remains binding even if the provider ignores it.
 	progressErr := progress.Close(func() error {
-		if (receipt.State == task.Known && !lineage.Extend(receipt.Reference, intent.Binding.Provider)) ||
-			(receipt.State == task.Rejected && !receipt.RefusesAfter(req.Action, lineage)) {
-			return task.ErrIdentity
-		}
-		return nil
+		return turn.CheckReceipt(lineage, receipt)
 	})
 	if dispatchErr != nil || receipt.State == task.Uncertain || progressErr != nil {
 		s.fence()
 		return unknown, nil
 	}
-	next, err := apply(prepared, intent, receipt)
+	next, err := turn.Apply(receipt)
 	if err != nil {
 		s.fence()
 		return unknown, nil
 	}
-	closeAdmission(&next)
+
 	if s.journal.Finish(ctx, intent.OperationID, receipt, next) != nil {
 		return unknown, nil
 	}
@@ -265,11 +229,10 @@ func (s *Service) executeWithDispatch(ctx context.Context, req mutationCommand, 
 // unsent settles a stored effect that never reached its provider, so that it does
 // not hold the task and its folder. The caller may be gone by then. What the
 // journal cannot store stays unknown.
-func (s *Service) unsent(ctx context.Context, intent task.Intent, prepared task.Task) *mutationResult {
+func (s *Service) unsent(ctx context.Context, intent task.Intent, turn task.Turn) *mutationResult {
 	receipt := task.Receipt{State: task.Rejected, Code: task.NotSent}
-	next, err := apply(prepared, intent, receipt)
+	next, err := turn.Apply(receipt)
 	if err == nil {
-		closeAdmission(&next)
 		err = s.journal.Finish(context.WithoutCancel(ctx), intent.OperationID, receipt, next)
 	}
 	if err != nil {
@@ -298,46 +261,6 @@ func withheld[T any](unknown *T, receipt task.Receipt, err error) (*T, error) {
 	}
 	return unknown, nil
 }
-func apply(before task.Task, intent task.Intent, r task.Receipt) (task.Task, error) {
-	next := before
-	if r.State == task.Rejected {
-		if !task.ID(r.Code) {
-			return before, task.ErrInvalid
-		}
-		if intent.Action == task.Create {
-			next.Lifecycle = task.Refused
-		}
-		return next, nil
-	}
-	if r.State != task.Known || !r.Reference.Complete(intent.Binding.Provider) || (intent.Binding.Provider == task.Claude && (intent.Action == task.Create || intent.Action == task.Resume) && r.Reference.InvocationID != intent.OperationID) {
-		return before, task.ErrIdentity
-	}
-	switch intent.Action {
-	case task.Create, task.Continue, task.Resume:
-		if !r.Lifecycle.Valid() || r.Lifecycle == task.Unknown || r.Lifecycle == task.Refused || len(r.Result) > 65536 || !validResult(r.Result) {
-			return before, task.ErrInvalid
-		}
-		if intent.Action != task.Create && (!intent.Expected.SameSession(r.Reference, intent.Binding.Provider) || intent.Expected == r.Reference) {
-			return before, task.ErrIdentity
-		}
-		next.Reference, next.Lifecycle, next.Result, next.DispatchID, next.CancelRequested = r.Reference, r.Lifecycle, r.Result, intent.OperationID, false
-		next.DeliveryDispatchID = ""
-	case task.Message:
-		if r.Reference != intent.Expected || r.Lifecycle != task.Running || r.Result != "" || r.CancelRequested {
-			return before, task.ErrIdentity
-		}
-	case task.Cancel:
-		if r.Reference != intent.Expected || r.Lifecycle != task.Running || !r.CancelRequested || r.Result != "" {
-			return before, task.ErrIdentity
-		}
-		// Cancellation acknowledgement is only requested, never terminal proof.
-		next.CancelRequested = true
-	default:
-		return before, task.ErrInvalid
-	}
-	return next, nil
-}
-func validResult(text string) bool { return text == "" || task.Text(text, 65536) }
 func classifiedRead(err error) error {
 	if errors.Is(err, task.ErrNotFound) {
 		return task.ErrNotFound

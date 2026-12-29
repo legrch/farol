@@ -150,7 +150,7 @@ func NewTaskIngress(in delegation.Inputs, parent controlct.Parent) (*delegation.
 // no host yet.
 func NewClaudeHost(issuer *execution.Service, preparer processsvc.InvocationPreparer, reservations processsvc.Reservation, clock computerport.Clock,
 	recheck func(context.Context, claude.Selection) (task.Capabilities, error), output func(context.Context, task.Reference, string) error) claude.NativeHost {
-	return delegation.Host[claude.Selection, processsvc.Reservation]{Reservations: reservations, Durable: TaskReservation, Prerequisites: []any{issuer, preparer, clock, recheck},
+	return claude.DeferredHost[processsvc.Reservation]{Refusals: taskchild.Refusals{Refuse: profilesvc.Refuse, Classify: profilesvc.RuntimeFailure}, Reservations: reservations, Durable: TaskReservation, Prerequisites: []any{issuer, preparer, clock, recheck},
 		Compose: func(selected claude.Selection, operation string, reservations processsvc.Reservation) (clientport.Provider, error) {
 			return claude.NewProvider(claude.ProviderOptions{Selection: selected, OperationID: operation, Recheck: recheck, Output: output, Clock: clock.Now,
 				Admit: processpeer.Admit(processct.NewAdmission(operation, issuer, preparer, reservations, clock, &sync.Mutex{}))})
@@ -221,7 +221,7 @@ func NewTaskProfile(lifetime *profilesvc.Service, chat *ChatIngress, journal *ta
 // turn is trusted Root selection, never a renderer or wire body.
 func (p *TaskProfile) SelectCodex(ctx context.Context, turn capability.ProfileTurn) (*delegation.Ingress, error) {
 	return delegation.Select(ctx, p != nil, p.service(), turn, func(route repo.SelectedJournal, client clientport.ProfileClient, authority peerport.Authority) (*delegation.Ingress, error) {
-		return NewTaskIngress(delegation.Inputs{Route: taskrepo.ProfileRoute(route), Binding: turn.Selection.Binding(), Authority: authority, Delivery: turn.Delivery, Codex: delegation.ChatCodex(codexclient.ProfileClient(client))}, controlct.Parent(turn.Parent))
+		return NewTaskIngress(delegation.Inputs{Route: taskrepo.ProfileRoute(route), Binding: turn.Selection.Binding(), Authority: authority, Delivery: turn.Delivery, Codex: codexclient.ForChat(codexclient.ProfileClient(client))}, controlct.Parent(turn.Parent))
 	})
 }
 
@@ -257,7 +257,12 @@ func (p *TaskProfile) NewWorkflow(ctx context.Context, in profilesvc.CaptureComm
 // NewTaskSelector joins Task's selector to a surface composed over the same
 // profile. No production code calls it yet.
 func NewTaskSelector(surface *delegation.Surface[capability.ProfileTurn], profile *TaskProfile) (*profilesvc.Selector, error) {
-	return delegation.NewSelector(surface, profile, profile.service(), &sync.Mutex{})
+	lifetime := profile.service()
+	addresses, err := delegation.NewSelector(surface, profile, lifetime)
+	if err != nil {
+		return nil, err
+	}
+	return profilesvc.NewSelector(lifetime, profilesvc.SelectorDependencies{Gate: &sync.Mutex{}, NewID: envelope.NewID, ValidID: envelope.ValidID, Surface: addresses.Handle})
 }
 
 // taskPublication is Task's view of a root's publication; a missing root has

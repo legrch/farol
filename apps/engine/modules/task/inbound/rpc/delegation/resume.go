@@ -3,6 +3,7 @@ package delegation
 import (
 	"context"
 
+	controlct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/control"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	taskv1 "github.com/legrch/farol/gen/task/v1"
 	"github.com/legrch/farol/pkg/invocation"
@@ -24,4 +25,12 @@ func (s *Server) Resume(ctx context.Context, in *taskv1.DelegationRoutedFollow) 
 		return nil, err
 	}
 	return mutation(made), nil
+}
+
+// Resume selects the exact terminal Claude dispatch. The Task owner guards
+// that parent in the same journal CAS; the body cannot choose a provider session.
+func (g *Ingress) Resume(ctx context.Context, operationID string, req ResumeRequest) (*controlct.MutationResponse, error) {
+	return enter(ctx, g, selectedTurn, func() (*controlct.MutationResponse, error) {
+		return g.control.ResumeExact(ctx, controlct.ResumeExactRequest{OperationID: operationID, TaskID: g.scope.TaskID, Message: req.Message, ExpectedDispatchID: req.DispatchID})
+	})
 }

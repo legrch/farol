@@ -24,3 +24,7 @@ func (s *Server) Result(ctx context.Context, in *taskv1.DelegationRoutedDispatch
 	}
 	return dispatched(found), nil
 }
+
+func (g *Ingress) Result(ctx context.Context, req DispatchRequest) (*DispatchResponse, error) {
+	return g.dispatch(ctx, req, true)
+}

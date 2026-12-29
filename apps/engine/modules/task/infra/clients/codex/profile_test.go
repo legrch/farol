@@ -15,6 +15,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/control"
 	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/thread"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/child"
 )
 
 type foreignSelection struct{ clientport.ProfileSelection }
@@ -401,5 +402,22 @@ func TestPublishedOwnerReadsUnderItsGate(t *testing.T) {
 	gated = task.ErrUnknown
 	if out, err = owner(context.Background()); err != task.ErrUnknown || out != (peer.SelectedPublication{}) || reads != 3 {
 		t.Fatal("gate refusal", out, err, reads)
+	}
+}
+
+type profileTestStoppable struct{ *Client }
+
+func (profileTestStoppable) Supports(context.Context, task.Binding) (task.Capabilities, error) {
+	return task.Capabilities{Create: true, Continue: true, Message: true, Cancel: true}, nil
+}
+
+func TestChatCodexOffersNoStop(t *testing.T) {
+	stoppable := profileTestStoppable{&Client{}}
+	got, err := ForChat(stoppable).Supports(context.Background(), task.Binding{})
+	if err != nil || got != (task.Capabilities{Create: true, Continue: true, Message: true}) {
+		t.Fatal(got, err)
+	}
+	if !child.Missing(ForChat(nil)) || !child.Missing(ForChat((*Client)(nil))) {
+		t.Fatal("an absent provider was wrapped into a present one")
 	}
 }

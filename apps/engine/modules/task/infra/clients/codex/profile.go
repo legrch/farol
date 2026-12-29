@@ -10,6 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	controlct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/control"
 	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/thread"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/child"
 )
 
 // ProfileSelection is the comparable selection a profile lifetime seals.
@@ -234,4 +235,24 @@ func readSelection(b task.Binding, ref controlct.Reference) thread.Selection {
 		ProjectID: b.ProjectID, WorkspaceID: b.WorkspaceID, Project: root(b.Project), Writer: root(b.Writer),
 		ModelAlias: b.ModelAlias, Model: b.Model, Effort: b.Effort, ConfigDigest: b.ConfigDigest,
 	}, Reference: ref}
+}
+
+// ForChat is the provider of a Chat turn's task in a profile lifetime. The
+// lifetime's write hook refuses a stop of such a task, and an admitted stop that
+// is never sent stays unknown for good, so none is advertised. Whoever stops
+// tasks of its own composes its service over the client itself. An absent
+// provider stays absent.
+func ForChat(provider clientport.Provider) clientport.Provider {
+	if child.Missing(provider) {
+		return provider
+	}
+	return chatCodex{provider}
+}
+
+type chatCodex struct{ clientport.Provider }
+
+func (c chatCodex) Supports(ctx context.Context, binding task.Binding) (task.Capabilities, error) {
+	out, err := c.Provider.Supports(ctx, binding)
+	out.Cancel = false
+	return out, err
 }

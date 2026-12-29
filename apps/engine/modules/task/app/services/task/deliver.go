@@ -17,30 +17,6 @@ func (s *Service) Deliver(ctx context.Context, req DeliverCommand) (*DeliverResu
 	return s.deliver(ctx, req, "", nil)
 }
 
-type DeliverExactCommand struct {
-	OperationID, TaskID, ExpectedDispatchID string
-	ExpectedReference                       task.Reference
-}
-
-// DeliverExactResult is the receipt of one admitted DeliverExact operation.
-type DeliverExactResult struct {
-	OperationID, TaskID string
-	Receipt             task.Receipt
-}
-
-// DeliverExact admits the same terminal snapshot checked against both target
-// identities. It never substitutes a newer dispatch after a separate read.
-func (s *Service) DeliverExact(ctx context.Context, req DeliverExactCommand) (*DeliverExactResult, error) {
-	if !exactTargetValid(req.ExpectedDispatchID, req.ExpectedReference) {
-		return nil, task.ErrInvalid
-	}
-	out, err := s.deliver(ctx, DeliverCommand{req.OperationID, req.TaskID}, req.ExpectedDispatchID, &req.ExpectedReference)
-	if err != nil {
-		return nil, err
-	}
-	return (*DeliverExactResult)(out), nil
-}
-
 func (s *Service) deliver(ctx context.Context, req DeliverCommand, expectedDispatchID string, expectedReference *task.Reference) (*DeliverResult, error) {
 	if !task.ID(req.OperationID) || !task.ID(req.TaskID) {
 		return nil, task.ErrInvalid
@@ -97,10 +73,11 @@ func (s *Service) deliver(ctx context.Context, req DeliverCommand, expectedDispa
 	if expectedReference != nil {
 		intent.ExactDispatchID = expectedDispatchID
 	}
-	current, err = s.prepareAdmission(current, &intent)
+	turn, err := current.Prepare(intent, s.selected)
 	if err != nil {
 		return nil, err
 	}
+	current, intent = turn.Prepared()
 	intent.Digest = s.fingerprint(intent, current.Result, "")
 	admitted, err := s.journal.Admit(ctx, intent, before.Revision, current)
 	if err != nil {
@@ -134,16 +111,13 @@ func (s *Service) deliver(ctx context.Context, req DeliverCommand, expectedDispa
 		return unknown, nil
 	}
 	receipt, err := s.delivery.Send(ctx, current.Parent, req.OperationID, current.Reference, current.Result)
-	if err != nil || (receipt.State != task.Known && receipt.State != task.Rejected) {
+	if err != nil {
 		return unknown, nil
 	}
-	if receipt.State == task.Known && receipt.Reference != current.Reference {
+	current, err = turn.Apply(receipt)
+	if err != nil {
 		return unknown, nil
 	}
-	if receipt.State == task.Rejected && !task.ID(receipt.Code) {
-		return unknown, nil
-	}
-	current.DeliveryDispatchID = current.DispatchID
 	if s.journal.Finish(ctx, req.OperationID, receipt, current) != nil {
 		return unknown, nil
 	}

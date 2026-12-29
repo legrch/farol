@@ -3,13 +3,16 @@ package claude
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
 	computerprocess "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/child"
 	processpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/process"
 )
 
@@ -297,5 +300,99 @@ func TestDeferredPreselectValidatesTheContract(t *testing.T) {
 	d.OperationID, d.Computer = "operation", nil
 	if err := d.Preselect(); err != task.ErrUnavailable {
 		t.Fatal(err)
+	}
+}
+
+func requireHostFailure(t *testing.T, err error, code string) {
+	t.Helper()
+	failure, ok := err.(*profilesvc.Failure)
+	if !ok || failure.Code != code || err.Error() != code {
+		t.Fatalf("error=%v want=%s", err, code)
+	}
+}
+
+func TestHostPrerequisites(t *testing.T) {
+	if err := checkHost(profilesvc.Refuse, &Provider{}, 1); err != nil {
+		t.Fatal(err)
+	}
+	var typed *Provider
+	requireHostFailure(t, checkHost(profilesvc.Refuse, 1, typed), "TASK_RUNTIME_CLAUDE_HOST_UNAVAILABLE")
+}
+
+func TestHostSelectsTheReservationThenChecksThenComposes(t *testing.T) {
+	type journal struct{ repo.SelectedJournal }
+	var (
+		asked    []string
+		journals []repo.SelectedReservation
+		held     client.Provider
+	)
+	route := &journal{}
+	durable := &Provider{}
+	explicit := &Provider{}
+	composed := &Provider{}
+	refused := profilesvc.Refuse("TASK_RUNTIME_RESERVATION_UNAVAILABLE")
+	base := DeferredHost[client.Provider]{Refusals: child.Refusals{Refuse: profilesvc.Refuse, Classify: profilesvc.RuntimeFailure},
+		Durable: func(journal repo.SelectedReservation) (client.Provider, error) {
+			asked, journals = append(asked, "durable"), append(journals, journal)
+			return durable, nil
+		},
+		Prerequisites: []any{1, "present"},
+		Compose: func(selected Selection, operation string, reservations client.Provider) (client.Provider, error) {
+			asked, held = append(asked, "compose "+selected.RuntimeID+" "+operation), reservations
+			return composed, nil
+		},
+	}
+	ask := func(h DeferredHost[client.Provider], turn repo.SelectedJournal) (client.Provider, error) {
+		asked, journals, held = nil, nil, nil
+		return h.Provider(Selection{RuntimeID: "selected"}, "operation", turn)
+	}
+	got, err := ask(base, route)
+	if err != nil || got != client.Provider(composed) || held != client.Provider(durable) || journals[0] != repo.SelectedReservation(route) || !slices.Equal(asked, []string{"durable", "compose selected operation"}) {
+		t.Fatal(got, err, asked, journals)
+	}
+	chosen := base
+	chosen.Reservations = explicit
+	if _, err := ask(chosen, route); err != nil || held != client.Provider(explicit) || !slices.Equal(asked, []string{"compose selected operation"}) {
+		t.Fatal(err, asked)
+	}
+	// A typed nil is an invalid choice, never replaced by the route's own.
+	var typed *Provider
+	chosen.Reservations = typed
+	got, err = ask(chosen, route)
+	if got != nil || asked != nil {
+		t.Fatal(got, asked)
+	}
+	requireHostFailure(t, err, "TASK_RUNTIME_CLAUDE_HOST_UNAVAILABLE")
+	incomplete := base
+	incomplete.Prerequisites = []any{1, typed}
+	got, err = ask(incomplete, route)
+	if got != nil || !slices.Equal(asked, []string{"durable"}) {
+		t.Fatal(got, asked)
+	}
+	requireHostFailure(t, err, "TASK_RUNTIME_CLAUDE_HOST_UNAVAILABLE")
+	// The default's own refusal comes first and unchanged.
+	unopened := incomplete
+	unopened.Durable = func(repo.SelectedReservation) (client.Provider, error) { return nil, refused }
+	if got, err = ask(unopened, route); got != nil || err != refused {
+		t.Fatal(got, err)
+	}
+	failing := base
+	failing.Compose = func(Selection, string, client.Provider) (client.Provider, error) { return typed, task.ErrInvalid }
+	got, err = ask(failing, route)
+	if got != nil {
+		t.Fatal("failed composition published a provider", got)
+	}
+	requireHostFailure(t, err, "TASK_RUNTIME_INPUT_INVALID")
+}
+
+func TestChosenKeepsAnExplicitPortAndATypedNil(t *testing.T) {
+	builds := 0
+	build := func() (client.Provider, error) { builds++; return &Provider{}, nil }
+	var typed *Provider
+	if got, err := chosen(client.Provider(typed), build); err != nil || got != client.Provider(typed) || builds != 0 {
+		t.Fatal("invalid explicit port selected another owner", got, err)
+	}
+	if got, err := chosen(client.Provider(nil), build); err != nil || got == nil || builds != 1 {
+		t.Fatal(got, err)
 	}
 }

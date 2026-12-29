@@ -3,6 +3,7 @@ package delegation
 import (
 	"context"
 
+	controlct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/control"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	taskv1 "github.com/legrch/farol/gen/task/v1"
 	"github.com/legrch/farol/pkg/invocation"
@@ -23,4 +24,17 @@ func (s *Server) Operation(ctx context.Context, in *taskv1.DelegationRoutedOpera
 		return nil, err
 	}
 	return operation(found), nil
+}
+
+func (g *Ingress) Operation(ctx context.Context, req OperationRequest) (*controlct.OperationResponse, error) {
+	return enter(ctx, g, retainedRead, func() (*controlct.OperationResponse, error) {
+		out, err := g.control.Operation(ctx, controlct.OperationRequest{OperationID: req.OperationID})
+		if err != nil {
+			return nil, err
+		}
+		if out.TaskID != g.scope.TaskID {
+			return nil, &Failure{Code: "TASK_IDENTITY_MISMATCH"}
+		}
+		return out, nil
+	})
 }
