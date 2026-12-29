@@ -2,7 +2,7 @@ import type { ConfigurationAssemblyPorts } from "./composition";
 export type { ConfigurationAssemblyPorts } from "./composition";
 import { assembleComputer } from "./computer/assembly";
 import { assembleChatgpt } from "./chatgpt/assembly";
-import { changesComputerAuthority } from "./computer/authority";
+import { changesComputerAuthority, readsGuide } from "./computer/authority";
 import { ConnectorSetupReplies } from "../connector/setup";
 import { answeredCommands } from "../connector/launch";
 import { createConnectorStops } from "../connector/stops";
@@ -12,10 +12,9 @@ import {
   rollbackFarolModelProviderSelection,
 } from "../model/block";
 import { channels } from "../ipc/channels";
-import {
-  ProductConfigurationCommandSchema,
-  type ProductConfigurationCommand,
-  type ProductConfigurationResult,
+import type {
+  ProductConfigurationCommand,
+  ProductConfigurationResult,
 } from "../ipc/configuration/contract";
 import { createConfigurationConnector } from "./connector/commands";
 import { createConfigurationDispatch } from "./dispatch";
@@ -54,13 +53,8 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
     value: unknown,
   ): Promise<ProductConfigurationResult> {
     // Reading a receipt must not register a stop or wake the connector.
-    const parsed = ProductConfigurationCommandSchema.safeParse(value);
-    if (
-      parsed.success &&
-      parsed.data.kind === "computer.guide-folder" &&
-      parsed.data.observe
-    )
-      return configurationDispatch().configureProduct(parsed.data);
+    if (readsGuide(value))
+      return configurationDispatch().configureProduct(value);
     return around(() =>
       connectorStops.around(value, () =>
         configurationDispatch().configureProduct(value),

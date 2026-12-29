@@ -11,15 +11,17 @@ const effect = { change: { kind: "rename", now: "n", input: "{}" } };
 
 function harness(answer: object = { status: "done", answer: { state: {} } }) {
   const order: string[] = [];
-  const state = { told: true };
   const ask = vi.fn(async (method: string) => {
     order.push(method);
     return answer;
   });
   const warn = vi.fn();
+  // Each engine has its own link.
+  const engine = () =>
+    ({ ask, refresh: async () => {} }) as unknown as SettingsDocuments;
+  const state = { told: true, link: engine() };
   const authority = createDesktopAuthority({
-    link: () =>
-      ({ ask, refresh: async () => {} }) as unknown as SettingsDocuments,
+    link: () => state.link,
     facts: {
       changed: async () => {
         order.push("facts");
@@ -28,7 +30,7 @@ function harness(answer: object = { status: "done", answer: { state: {} } }) {
     },
     warn,
   });
-  return { authority, ask, order, state, warn };
+  return { authority, ask, order, state, warn, engine };
 }
 
 describe("the desktop's change of the authority", () => {
@@ -417,6 +419,74 @@ describe("a guided withdrawal", () => {
       expect(h.authority.unanswered()).toEqual([]);
     },
   );
+
+  it("keeps a withdrawal whose poll was lost through another change until it is read", async () => {
+    const h = harness();
+    h.ask.mockResolvedValueOnce({ status: "unknown" });
+    h.ask.mockResolvedValueOnce({ status: "unknown" });
+    await h.authority.guide.submit(request);
+    await h.authority.change(rename, effect);
+    expect(h.authority.unanswered()).toEqual(withdrawals);
+    h.authority.guide.answered({
+      ...answer,
+      status: "unknown",
+      state: "unknown",
+      step: "access",
+    });
+    expect(h.authority.unanswered()).toEqual(withdrawals);
+    // The guide has ended, so a later change settles them as any other.
+    await h.authority.change(rename, effect);
+    expect(h.authority.unanswered()).toEqual([]);
+  });
+
+  it("leaves the withdrawals of an engine that is gone to the next one", async () => {
+    const h = harness();
+    h.ask.mockResolvedValueOnce({ status: "unknown", gone: true });
+    await h.authority.guide.submit(request);
+    expect(h.authority.unanswered()).toEqual(withdrawals);
+    h.state.link = h.engine();
+    await h.authority.change(rename, effect);
+    expect(h.authority.unanswered()).toEqual([]);
+  });
+
+  it.each(["verify", "check"])(
+    "is settled by a guide that failed only at its %s",
+    async (step) => {
+      const h = harness({
+        status: "done",
+        answer: { ...answer, state: "failed", step, code: "WORKSPACE_MISSING" },
+      });
+      await h.authority.guide.submit(request);
+      expect(h.authority.unanswered()).toEqual([]);
+    },
+  );
+
+  it("ends with a later guide that decides the same anew", async () => {
+    const h = harness({
+      status: "done",
+      answer: { ...answer, state: "failed", step: "access" },
+    });
+    await h.authority.guide.submit(request);
+    const { gitHistoryApproved: _, commands: __, ...grant } = request;
+    const next = { ...grant, operationId: "later", access: "write" } as const;
+    h.ask.mockResolvedValueOnce({
+      status: "done",
+      answer: { ...answer, operationId: "later", state: "done" },
+    });
+    await h.authority.guide.submit(next);
+    expect(h.authority.unanswered()).toEqual(withdrawals.slice(1));
+    h.ask.mockResolvedValueOnce({
+      status: "done",
+      answer: { ...answer, operationId: "other", state: "done" },
+    });
+    await h.authority.guide.submit({
+      ...next,
+      operationId: "other",
+      workspaceId: "another",
+      gitHistoryApproved: true,
+    });
+    expect(h.authority.unanswered()).toEqual(withdrawals.slice(1));
+  });
 
   it("sends nothing without current facts and never publishes a grant", async () => {
     const h = harness({ status: "unknown", gone: true });

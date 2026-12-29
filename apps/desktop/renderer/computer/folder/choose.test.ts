@@ -43,8 +43,9 @@ describe("choosing a folder", () => {
     const w = folderWindow();
     const { workspaceId } = w.saved().computer.workspaces[0]!;
     const { computer } = w.saved();
-    // The engine saves nothing over it, and names the folder it holds.
+    // The engine ends the connection, saves nothing over it and names the folder.
     w.answers[ADD] = () => {
+      w.apply({ kind: "connector.stop" });
       w.move({
         evidence: {
           revision: w.saved().revision,
@@ -58,6 +59,7 @@ describe("choosing a folder", () => {
     expect(w.commands.at(-1)).toMatchObject({
       workspaceId,
       generation: computer.generation,
+      previousRuntime: "b".repeat(64),
     });
   });
 

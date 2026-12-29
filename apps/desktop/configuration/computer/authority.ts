@@ -1,4 +1,5 @@
 import {
+  ProductConfigurationCommandSchema,
   ProductConfigurationResultSchema,
   type ProductConfigurationCommand,
   type ProductConfigurationResult,
@@ -39,6 +40,12 @@ export type AuthorityCommand = Extract<
 /** What the command is to Go is Go's to say; this only names its route. */
 export function changesComputerAuthority(kind: string): boolean {
   return (kinds as readonly string[]).includes(kind);
+}
+
+/** Whether a command only reads what became of an earlier folder change. */
+export function readsGuide(value: unknown): boolean {
+  const { data } = ProductConfigurationCommandSchema.safeParse(value);
+  return data?.kind === "computer.guide-folder" && data.observe === true;
 }
 
 /** The commands that have Go check a Codex and save what it found. */

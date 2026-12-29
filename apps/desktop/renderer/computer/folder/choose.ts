@@ -53,14 +53,14 @@ export async function chooseFolder(port: FolderPort): Promise<void> {
       selection?.kind !== "computer.workspace-selection" ||
       current.configuration?.status !== "ready" ||
       current.evidence?.revision !== current.configuration.settings.revision ||
-      // Picking a folder that is already approved changes nothing, and checks it.
-      !sameScope(
-        picking,
-        current,
-        workspaces.some((item) => item.workspaceId === selection.workspaceId)
-          ? undefined
-          : { kind: "addition", workspaceId: selection.workspaceId },
-      )
+      !sameScope(picking, current, {
+        kind: workspaces.some(
+          (item) => item.workspaceId === selection.workspaceId,
+        )
+          ? "approved"
+          : "addition",
+        workspaceId: selection.workspaceId,
+      })
     )
       return;
     const command = guideFolder(current, selection.workspaceId);

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  guideHistoryKey,
   unresolvedWorkspaceRootChange,
   workspaceRootChangeRemedy,
 } from "./root";
@@ -152,4 +153,17 @@ it("keeps a guide refusal tied to its own workspace", () => {
       [later.id]: 2,
     }),
   ).toBe(guide);
+});
+
+it("clears the refusal of the folder a guide was asked for, whichever it checked last", () => {
+  const id = "settings:computer.guide-folder:workspace-a";
+  const guide = { ...refused, id: `${id}:prior:refused` };
+  const later = { ...verified, id, guide: { workspaceId: "workspace-b" } };
+  expect(guideHistoryKey(later)).toBe(`${id}:prior:applied`);
+  expect(
+    unresolvedWorkspaceRootChange([guide, later], {
+      [guide.id]: 1,
+      [later.id]: 2,
+    }),
+  ).toBeUndefined();
 });

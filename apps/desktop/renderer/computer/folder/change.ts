@@ -19,7 +19,11 @@ export type FolderPort = Readonly<{
 export function sameScope(
   rendered: WindowSnapshot,
   current: WindowSnapshot,
-  change?: { kind: "addition" | "removal"; workspaceId: string },
+  change?: {
+    /** Approved: the folder was picked again, which only ends a connection. */
+    kind: "addition" | "removal" | "approved";
+    workspaceId: string;
+  },
 ): boolean {
   if (
     rendered.status !== "current" ||
@@ -44,7 +48,7 @@ export function sameScope(
     return false;
 
   const expected = { ...before.computer };
-  if (change) {
+  if (change && change.kind !== "approved") {
     expected.generation++;
     const retained = expected.workspaces.filter(
       (item) => item.workspaceId !== change.workspaceId,

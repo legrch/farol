@@ -43,10 +43,11 @@ type WorkspaceCheckIntent = Readonly<{
 
 const guidePrefix = "settings:computer.guide-folder:";
 
-// The guide can stop while verifying a different folder in the same scope.
-function checkedWorkspace(intent: WorkspaceCheckIntent) {
-  return intent.guide?.workspaceId ?? intent.id.split(":")[2];
-}
+// A guide can stop at another folder of the scope: that one it refuses. One that
+// is done has checked the folder it was asked for, whichever came last.
+const askedFor = (intent: WorkspaceCheckIntent) => intent.id.split(":")[2];
+const lastChecked = (intent: WorkspaceCheckIntent) =>
+  intent.guide?.workspaceId ?? askedFor(intent);
 
 export function rootRefusal(intent: WorkspaceCheckIntent) {
   return (
@@ -59,8 +60,9 @@ export function rootRefusal(intent: WorkspaceCheckIntent) {
 /** Keep the latest displaced refusal and verification for each subject. */
 export function guideHistoryKey(intent: WorkspaceCheckIntent): string | null {
   if (!intent.id.startsWith(guidePrefix)) return null;
-  if (!rootRefusal(intent) && intent.state !== "applied") return null;
-  const workspaceId = checkedWorkspace(intent);
+  const refused = rootRefusal(intent);
+  if (!refused && intent.state !== "applied") return null;
+  const workspaceId = refused ? lastChecked(intent) : askedFor(intent);
   return workspaceId
     ? `${guidePrefix}${workspaceId}:prior:${intent.state}`
     : null;
@@ -81,7 +83,7 @@ export function unresolvedWorkspaceRootChange<T extends WorkspaceCheckIntent>(
 ): T | undefined {
   return intents.find((intent) => {
     if (!rootRefusal(intent)) return false;
-    const workspaceId = checkedWorkspace(intent);
+    const workspaceId = lastChecked(intent);
     if (
       !workspaceId ||
       (currentWorkspaceIds !== undefined &&
@@ -96,7 +98,7 @@ export function unresolvedWorkspaceRootChange<T extends WorkspaceCheckIntent>(
       const confirmedAt = order?.[later.id];
       return (
         later.id.startsWith(guidePrefix) &&
-        checkedWorkspace(later) === workspaceId &&
+        [askedFor(later), lastChecked(later)].includes(workspaceId) &&
         later.state === "applied" &&
         validOrder(refusedAt) &&
         validOrder(confirmedAt) &&
