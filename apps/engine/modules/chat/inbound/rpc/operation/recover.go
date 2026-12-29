@@ -27,9 +27,12 @@ func (s *Server) Recover(ctx context.Context, in *chatv1.OperationRecover) (*cha
 		}
 		return out, nil
 	}
-	answer, err := s.ledger.Recover(ctx, ledger.RecoverCommand{Fresh: in.GetFresh()})
+	answer, err := s.ledger.Recover(ctx, ledger.RecoverCommand{Fresh: in.GetFresh(), Partition: in.GetPartition()})
 	if err != nil {
 		return nil, err
+	}
+	if answer.ObservationUnknown {
+		out.ObservationUnknown = &answer.ObservationUnknown
 	}
 	if answer.Outstanding {
 		out.Records = append(out.Records, Message(answer.Record))

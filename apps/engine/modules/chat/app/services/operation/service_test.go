@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	"os"
 	"path/filepath"
 	"slices"
@@ -113,6 +114,7 @@ func landsUnknown(write func() error, _ repo.OperationHold) error {
 
 // disk is one profile: its state directory, its clock and what it logged.
 type disk struct {
+	save  peer.SaveObservation
 	t     *testing.T
 	state string
 	clock *fixed
@@ -121,7 +123,7 @@ type disk struct {
 
 func profile(t *testing.T) *disk {
 	t.Helper()
-	return &disk{
+	return &disk{save: savedObservation,
 		t: t, state: filepath.Join(t.TempDir(), "farol-state"),
 		clock: &fixed{time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)}, log: &logged{},
 	}
@@ -135,7 +137,7 @@ func (d *disk) process() (*service.Service, *store) {
 	admission, err := lease.NewAdmission(d.state, "test-build")
 	must(d.t, err)
 	kept := &store{Operations: records}
-	s, err := service.New(service.Dependencies{Gate: gate.New(), Records: kept, Lease: admission, Clock: d.clock, Log: d.log})
+	s, err := service.New(service.Dependencies{SaveObservation: d.save, Gate: gate.New(), Records: kept, Lease: admission, Clock: d.clock, Log: d.log})
 	must(d.t, err)
 	return s, kept
 }
@@ -350,8 +352,8 @@ func TestEveryPortIsRequired(t *testing.T) {
 	d := profile(t)
 	admission, err := lease.NewAdmission(d.state, "test-build")
 	must(t, err)
-	full := service.Dependencies{Gate: gate.New(), Records: &store{}, Lease: admission, Clock: d.clock, Log: d.log}
-	for i, parts := range []service.Dependencies{full, full, full, full, full} {
+	full := service.Dependencies{SaveObservation: savedObservation, Gate: gate.New(), Records: &store{}, Lease: admission, Clock: d.clock, Log: d.log}
+	for i, parts := range []service.Dependencies{full, full, full, full, full, full} {
 		switch i {
 		case 0:
 			parts.Gate = nil
@@ -363,6 +365,8 @@ func TestEveryPortIsRequired(t *testing.T) {
 			parts.Clock = nil
 		case 4:
 			parts.Log = nil
+		case 5:
+			parts.SaveObservation = nil
 		}
 		if s, err := service.New(parts); s != nil || !errors.Is(err, service.ErrDependencies) {
 			t.Error(i, err)
@@ -550,7 +554,7 @@ func TestTheLeaseAroundAStep(t *testing.T) {
 		records, err := operationrepo.New(d.state)
 		must(t, err)
 		kept := &store{Operations: records}
-		s, err := service.New(service.Dependencies{Gate: gate.New(), Records: kept, Lease: c.lease, Clock: d.clock, Log: d.log})
+		s, err := service.New(service.Dependencies{SaveObservation: savedObservation, Gate: gate.New(), Records: kept, Lease: c.lease, Clock: d.clock, Log: d.log})
 		must(t, err)
 		_, err = s.Recover(background, service.RecoverCommand{})
 		must(t, err)
@@ -634,3 +638,5 @@ func TestTwoWriters(t *testing.T) {
 		t.Fatal(kept.calls)
 	}
 }
+
+func savedObservation(context.Context, peer.Observation) error { return nil }

@@ -517,7 +517,10 @@ describe("EV-03/EV-08 evidence eligibility", () => {
         {
           id: "OP-10",
           witnesses: [
-            { lane: "sealed-package", cases: ["workspace-app-list-search"] },
+            {
+              lane: "sealed-package",
+              cases: ["ordinary-launch-has-no-synthetic-tasks"],
+            },
           ],
         },
         {
@@ -525,7 +528,7 @@ describe("EV-03/EV-08 evidence eligibility", () => {
           witnesses: [
             {
               lane: "sealed-package",
-              cases: ["workspace-guarded-edit-atomic"],
+              cases: ["connector-refuses-unheld-summary-fence"],
             },
           ],
         },
@@ -533,7 +536,10 @@ describe("EV-03/EV-08 evidence eligibility", () => {
           id: "OP-05",
           minimumBoundary: { provider: "live", connector: "authenticated" },
           witnesses: [
-            { lane: "sealed-package", cases: ["computer-exact-correlation"] },
+            {
+              lane: "sealed-package",
+              cases: ["quit-terminates-exact-owned-processes"],
+            },
           ],
         },
         {

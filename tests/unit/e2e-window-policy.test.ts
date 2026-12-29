@@ -15,37 +15,9 @@ describe("the native E2E window policy", () => {
     );
   });
 
-  it("offers an explicit no-focus lane without accepting native focus proof", () => {
-    expect(e2eSource).toContain(
-      'const skipNativeFocus = process.argv.includes("--skip-native-focus")',
-    );
-    expect(e2eSource).toMatch(
-      /skipNativeFocus\s*\?\s*"blocked-owner-authorization"/u,
-    );
-  });
-
-  it("does not request the duplicate sidebar fullscreen proof in the no-focus lane", () => {
-    const start = e2eSource.indexOf("ux34SidebarToggleSegment:");
-    const end = e2eSource.indexOf("// UX34-08 / UX34-07", start);
-    const segment = e2eSource.slice(start, end);
-    const focusGuard = segment.indexOf("if (nativeWindowProofAvailable)");
-    const fullScreenRequest = segment.indexOf("shell?.setFullScreen(true)");
-
-    expect(start).toBeGreaterThan(-1);
-    expect(end).toBeGreaterThan(start);
-    expect(focusGuard).toBeGreaterThan(-1);
-    expect(fullScreenRequest).toBeGreaterThan(focusGuard);
-  });
-
-  it("records an unavailable secondary topology before any visible launch", () => {
-    const preflight = e2eSource.indexOf(
-      "await writeWindowTopologyBlockedReport(ordinary.presentation)",
-    );
-    const visibleLaunch = e2eSource.indexOf(
-      'const ordinaryLiveTasks = await launch([], "secondary-visible", "ordinary")',
-    );
-
-    expect(preflight).toBeGreaterThan(-1);
-    expect(visibleLaunch).toBeGreaterThan(preflight);
+  it("keeps every application launch hidden", () => {
+    expect(e2eSource).toContain('const windowMode = "hidden"');
+    expect(e2eSource).toContain("assert.equal(last.visible, false)");
+    expect(e2eSource).not.toContain("setFullScreen(true)");
   });
 });

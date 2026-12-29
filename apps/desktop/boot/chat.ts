@@ -17,7 +17,7 @@ export function composeChat(
   services: Pick<ServiceStep, "preparedTasks" | "retainedConversation">,
 ) {
   const { cells } = base;
-  const { activeDesktopIdentity, buildIdentity } = base.environment;
+  const { buildIdentity } = base.environment;
   const readonlyAccountCommands = new ReadAccountCommands();
   const readonlyAccountConfirmations = new WeakMap<
     PendingChatGptReadonlyTask,
@@ -50,8 +50,6 @@ export function composeChat(
     desktopGoCore: cells.desk.goCore.get,
     readonlyAccountConfirmations,
     readonlyDiscardAttempts,
-    activeDesktopIdentity,
-    buildIdentity,
     configurationFailure: base.configurationFailure,
   });
   const readonlyAccountCurrent = readonlyAccountCurrentCheck({

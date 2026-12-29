@@ -1,4 +1,3 @@
-import type { ChatGptTaskJournalResult } from "../chatgpt/record";
 import type { ProductConfigurationResult } from "../ipc/configuration/contract";
 import type { PendingChatGptReadonlyTask } from "../configuration/chatgpt";
 import type { chatTaskCells } from "../host/state";
@@ -20,8 +19,6 @@ export type ChatAssemblyPorts = Pick<
   | "chatGptRoute"
   | "goReadonlyConversation"
   | "directChatStart"
-  | "activeDesktopIdentity"
-  | "buildIdentity"
   | "configurationFailure"
 > &
   Pick<
@@ -46,8 +43,6 @@ export function assembleChatTasks(ports: ChatAssemblyPorts) {
         chatGptRoute: ports.chatGptRoute,
         goReadonlyConversation: ports.goReadonlyConversation,
         directChatStart: ports.directChatStart,
-        activeDesktopIdentity: ports.activeDesktopIdentity,
-        buildIdentity: ports.buildIdentity,
         configurationFailure: ports.configurationFailure,
       }));
   }
@@ -83,9 +78,6 @@ export function assembleChatTasks(ports: ChatAssemblyPorts) {
       ...task: Parameters<ReturnType<typeof chatGptSession>["retain"]>
     ): ReturnType<ReturnType<typeof chatGptSession>["retain"]> {
       return chatGptSession().retain(...task);
-    },
-    chatGptJournalObservation(result: ChatGptTaskJournalResult) {
-      return chatGptSession().journalObservation(result);
     },
     discardPreparedReadonlyTask(
       pending: PendingChatGptReadonlyTask,

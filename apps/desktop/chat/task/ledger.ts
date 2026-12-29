@@ -99,6 +99,7 @@ export function ledgerFailure(
 
 export function createOperationLedger(
   bridge: () => LedgerBridge | null,
+  partition?: string,
 ): OperationLedger {
   // A call of this run may have changed a file.
   let reached = false;
@@ -136,7 +137,12 @@ export function createOperationLedger(
       .catch((): LedgerAnswer<T> => ({ status: "unknown", code: FAILED }))
       .then((result) => {
         if (writes && result.status !== "refused") reached = true;
-        if (writes && result.status === "unknown") unknowns += 1;
+        if (
+          writes &&
+          (result.status === "unknown" ||
+            (result.status === "done" && result.observationUnknown))
+        )
+          unknowns += 1;
         return result;
       });
     flying.add(answer);
@@ -171,7 +177,11 @@ export function createOperationLedger(
   }
 
   const recover = (deep: boolean, fresh: boolean) =>
-    call<readonly OperationRecord[]>((go) => go.recover(deep, fresh));
+    call<readonly OperationRecord[]>((go) =>
+      partition && !deep
+        ? go.recover(deep, fresh, partition)
+        : go.recover(deep, fresh),
+    );
 
   return {
     begin: async (operationId, test, appName) => {

@@ -326,15 +326,23 @@ claim is refused before Chat is asked.
 `tests/fixtures/settings-document-cases.json` holds calls of the former
 TypeScript writer with their answers, the order of the serving calls and the
 digest of the file. It is frozen; `tests/integration/settings` replays it. Where
-Go differs on purpose, in a Task route set aside and in the sentence for an
-unsupported version, `settings-document-differs.json` beside it lists each such
+Go differs on purpose, in a Task route set aside, the sentence for an
+unsupported version and the time of a ChatGPT observation, `settings-document-differs.json` beside it lists each such
 row with a digest of what Go does there; such a row must still be the recorded
-one once those two differences are undone. The recorded checks of a native Agent
+one once those three differences are undone. The recorded checks of a native Agent
 (`codexAgent`, `codexAgentFailure`) are retired: the product reads what they wrote
 and has no such change, and the replay makes them itself.
 The rows after a failed withdrawal no longer hold: the desktop then showed no
 settings, where Go shows them and saves what only takes access away. The replay
 checks that and goes on at the next recorded start.
+
+Chat saves the shared journal's page observation here on recovery and before
+acknowledging delivery. The settings writer compares the retained update time
+with `setup.chatgpt.observedAt` and the saved verification time. An equal or
+later observation already covers the result. Live checks also date signed-out
+and unreachable pages. Older files can date only a verified page. A failed
+save leaves the result available. A lost answer blocks delivery until recovery
+can check the saved file. Deep tests keep their own evidence.
 
 A write that was submitted and never read back leaves the document from before
 it shown, and nothing more. Nothing is judged, served or saved over that

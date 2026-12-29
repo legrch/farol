@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	domainowner "github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
@@ -24,8 +25,8 @@ import (
 
 // Dependencies are a Service's ports; all are required.
 type Dependencies struct {
-	// Gate is held for one whole command, so that no other one of this process
-	// comes between reading a record and replacing it.
+	SaveObservation peer.SaveObservation
+	// Gate protects each journal change. A call to Computer runs outside it.
 	Gate    domainowner.Gate
 	Records repo.Operations
 	// Lease excludes other processes.
@@ -40,6 +41,10 @@ type Service struct {
 	parts Dependencies
 	// The gate guards the fields below.
 	shared, deep restart
+	partition    string
+	observing    bool
+	uncertain    operation.Record
+	unknownSave  error
 	// doubted has every intent that may or may not be stored. No Send is allowed
 	// for one in this process, so none is ever removed.
 	doubted map[intended]bool
@@ -57,7 +62,7 @@ type restart struct{ ran, writable bool }
 
 // New is inert: it calls no port.
 func New(parts Dependencies) (*Service, error) {
-	if parts.Gate == nil || parts.Records == nil || parts.Lease == nil || parts.Clock == nil || parts.Log == nil {
+	if parts.SaveObservation == nil || parts.Gate == nil || parts.Records == nil || parts.Lease == nil || parts.Clock == nil || parts.Log == nil {
 		return nil, ErrDependencies
 	}
 	return &Service{parts: parts, doubted: map[intended]bool{}}, nil

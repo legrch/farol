@@ -81,37 +81,13 @@ copies only the named client and notices, not the separate cloudflared executabl
 Native packaged checks remain separate:
 
 ```sh
-task test:e2e:guided-setup:package -- --behavior
 task test:e2e:setup-config-error:package
 ```
 
-These consume the sealed package, except that the retired guided composite reports
-`NOT_RUN` and supplies no acceptance evidence. The current source-build Setup
-journey uses disposable state and a local attachment fixture; it does not qualify
-the packaged UI or external ChatGPT. Configuration-fault tests do not prove an installed application. See [test scopes](testing-standalone.md) for the current boundaries.
-
-The broader preview fixture suite has separate display requirements:
-
-```sh
-task test:e2e -- --skip-native-focus
-```
-
-The first command requires an eligible secondary display. For an explicitly
-authorized unattended run on the built-in display, use
-`task test:e2e -- --built-in-display-only --allow-primary-display --skip-native-focus`.
-The built-in-only flag excludes external monitors even when they are connected.
-Omit `--skip-native-focus` only when the current owner grant explicitly permits
-native focus of isolated test-owned windows. The inactive-reopen focus fixture
-runs only with that grant and the explicit built-in-display flags. Skipped
-focus rows are not native focus acceptance. Native fixtures are not
-live-provider or daily-driver acceptance. Keep each run's report and cleanup
-result, including failures and blocked rows.
-
-Each complete lane records the positive cases of the removed Product Agent
-separately as `NOT_QUALIFIED`. The lane still requires its active feature cases
-and proves that the former start/rejoin commands are refused as
-`TASK_COMMAND_INVALID` without host or child effects. A selected run never substitutes for either complete
-lane, and a default-off lane result never qualifies Product Agent.
+These checks consume the sealed package. The broader hidden preview suite
+runs with `task test:e2e` and checks startup, launch isolation and execution
+fences. A run with `--only=<selector>` qualifies for reproduction only. Keep the
+report and cleanup result for each attempt. See [test scopes](testing-standalone.md).
 
 The GitHub workflow is manual-only, has `contents: read`, retains complete history,
 and does not persist checkout credentials or publish artifacts. It uses the

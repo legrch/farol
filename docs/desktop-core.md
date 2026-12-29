@@ -1,12 +1,7 @@
 # Desktop/Core checkpoint K0
 
-> Current UI note (2026-10-22): the Setup and Settings redesign retires the
-> Diagnostics page and its standalone Chat/account/history acceptance forms.
-> Their renderer components and component-only tests are removed; backend, IPC,
-> controller and retained-result capabilities remain. Historical witnesses below
-> still describe their pinned candidates, not the new Setup UI. Native journeys
-> that require those forms or their old source-input paths must be migrated and
-> qualified against the current UI before they can provide new acceptance.
+> The desktop renderer uses React Setup and Settings. The candidate results below
+> apply only to their pinned builds.
 
 K0 is an additive backend foundation. The installed Electron application still uses its existing backend. Only the trusted host imports `apps/desktop/bridge/client.ts`; React and remote pages do not receive this client or its pipe.
 
@@ -189,10 +184,8 @@ It remains unsigned `io.github.legrch.farol`, version `0.1.10-owner.beta.1`,
 build `12`. It is a local candidate, separate from the installed access hotfix;
 no installation, release or live-provider qualification is claimed.
 
-Harness `a4fb1a98f41f6df54c4bf0605a5251859bbe149d` used the existing startup
-fixture with `--run-native --reopen --settings-edit-mutation` and exact
-package/source/build/artifact pins. Normal configuration granted and verified a
-disposable write workspace. Actual React **Prepare edit…**, **Old text**,
+The pinned package used disposable configuration with a verified writable workspace.
+Actual React **Prepare edit…**, **Old text**,
 **New text** and **Apply edit** controls performed one unique replacement.
 Independent reads found 94 resulting bytes, the expected before/after hashes,
 and exactly one canonical owner-v2 record. There was no synthetic Task,
@@ -238,13 +231,11 @@ legacy-profile migration, cross-build update, all conflict/revocation/failure pa
 create/write/shell/Git journeys, native focus or hermetic network containment.
 Normal Chat Send still requires qualified model/control composition.
 
-| Obligation                                   | Executable evidence                                                                                                                                  | Exact layer                                                                                | Remaining boundary                                                |
-| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------- |
-| Exact-hash edit and retained receipt         | `TestNativeSettingsMutation*` in `apps/engine/boot/container/settingsmutationnative_test.go`; `mutationEffectWitness` and `--settings-edit-mutation` | Native Go module plus this exact packaged React/Go happy path                              | Packaged conflict, revocation and uncertain publication witnesses |
-| No repeated edit after transport uncertainty | `tests/unit/go-settings-mutation.test.ts`; `tests/unit/core-host-context.test.ts`                                                                    | Closed transport and serialized in-memory pipes; branded-proof sensitivity failure         | Broader native timeout/cancel/reconnect matrix                    |
-| Result retention versus UI delivery          | `mutationReplyWitness`, `mutationUiAckWitness`, `mutationTerminalWitness` in `tests/e2e/lib/settings-mutation-witness.mjs`                           | Same-package ordinary Quit/reopen and actual UI ACK; independent file/journal/config reads | Go-owned pending/ACK and cross-build recovery                     |
-| C07 independent expectations, partial        | `mutationEffectWitness` self-tests reject changed identity, hash, journal, duplicate records and fabricated task metadata                            | Browser-free oracle sensitivity plus independently read packaged facts                     | Provider generation/DOM variants remain separate                  |
-| C12 one active owner, partial                | Normal source-selected Go Apply/Observe, host no-fallback tests and no TS record in this packaged witness                                            | Source/transport plus normal packaged Go route                                             | Go-owned delivery policy and remaining shared Computer routes     |
+| Obligation                                   | Executable evidence                                                                                       | Exact layer                                                                        | Remaining boundary                                            |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| Exact-hash edit and retained receipt         | `TestNativeSettingsMutation*` in `apps/engine/boot/container/settingsmutationnative_test.go`              | Native Go module                                                                   | Packaged conflict, revocation and uncertain publication       |
+| No repeated edit after transport uncertainty | `tests/unit/go-settings-mutation.test.ts`; `tests/unit/core-host-context.test.ts`                         | Closed transport and serialized in-memory pipes; branded-proof sensitivity failure | Broader native timeout/cancel/reconnect matrix                |
+| C12 one active owner, partial                | Normal source-selected Go Apply/Observe, host no-fallback tests and no TS record in this packaged witness | Source/transport plus normal packaged Go route                                     | Go-owned delivery policy and remaining shared Computer routes |
 
 ### Retired Settings TS execution
 
@@ -353,8 +344,7 @@ the complete outstanding cutover range.
 | One pending admission and one original effect    | `TestConcurrentBeginOnePending`, `TestOriginalEditAndSingleConsumedAttempt`, `TestRestoredPendingObserverOnlyAndOriginalGeneration` in `apps/engine/modules/computer/app/capabilities/delivery/owner_test.go`; `TestSettingsDeliveryRootApplyThenExactACK` in `tests/integration/computerroot/settingsdelivery_test.go` | Pure/injected ports and framed root at `8644de8`; exact packaged happy path at `bef6d56`                                       | Full packaged conflict/revocation/cancellation matrix                           |
 | Exact result offer/ACK and permanent uncertainty | `TestOfferAndACKExactReceipt`, `TestACKNeverClearsNewOrForeignPending`, `TestLostACKPermanentlyFencesDespiteLaterReadback`, `TestOutcomeRetentionAndUIACKCannotSettleEffectFence`                                                                                                                                       | Pure Go app at `8644de8`; real-process rejoin in `tests/integration/go-core-startup.test.ts`; packaged normal ACK at `bef6d56` | Cross-build migration and storage/power-failure qualification                   |
 | Typed mechanical adapter, C08 partial            | `apps/desktop/bridge/computer/settings.test.ts`                                                                                                                                                                                                                                                                         | A scripted peer only: no core, no file and no crossed ACK                                                                      | Browser worker allocation and provider Send policy are separate C08 obligations |
-| Independent evidence, C07 partial                | `mutationEffectWitness`, `mutationUiAckWitness`, `mutationTerminalWitness` and their self-tests in `tests/e2e/lib/settings-mutation-witness.mjs`                                                                                                                                                                        | Independent file/journal/config reads and exact `bef6d56` package, not an independent Go RPC counter                           | Streaming oracle, DOM corpus and provider generation remain separate            |
-| One normal Settings owner, C12 partial           | `TestSettingsDeliveryRootRestoredMissingRecordNeverExecutes`, bridge no-repeat tests and source-bound `--settings-edit-mutation`                                                                                                                                                                                        | Normal Go pending/offer/ACK route plus negative source tests                                                                   | Packaged qualification                                                          |
+| One normal Settings owner, C12 partial           | `TestSettingsDeliveryRootRestoredMissingRecordNeverExecutes`, bridge no-repeat tests                                                                                                                                                                                                                                    | Normal Go pending/offer/ACK route plus negative source tests                                                                   | Packaged qualification                                                          |
 
 ## Owner Settings edit snapshot through Go
 
@@ -378,9 +368,7 @@ process. Full
 snapshots are bounded to 256 KiB; larger files are refused, never silently paged
 or truncated. The native digest includes any initial UTF-8 BOM and line endings.
 
-Harness `0d4296d1bc9149aea143f43b4af26d7cc1ca0bd4` adds `--edit-snapshot` to
-`tests/e2e/go-core-startup.e2e.mjs --run-native --reopen --read-discard --read-account`,
-with exact source/build/artifact pins. It uses the existing disposable UTF-8 canary
+The pinned snapshot candidate used an isolated UTF-8 canary
 and controlled site. Ordinary configuration commands grant write access, verify
 the folder, prepare the snapshot and cancel that exact preview. Independent file
 reads confirm 92 unchanged raw bytes and digest
@@ -417,7 +405,7 @@ defects in the snapshot cutover; full-range formal acceptance remains open.
 | Full metadata and no Chat admission    | In process: `TestSnapshotFullReadMetadata` and `TestSnapshotPreservesNativeDigest` in `apps/engine/modules/computer/app/services/browse/snapshot_test.go`. Removed route: `settingsSnapshotWitness` in `tests/e2e/lib/settings-snapshot-witness.mjs` | App service tests. The physical file/hash observations are of the removed route in the package above; native size/BOM edges remain separate.                                                                     |
 | Current authority before disclosure    | In process: `TestSnapshotFinalPolicyChanges` and `TestSnapshotCancellationAndDependencies` in `apps/engine/modules/computer/app/services/browse/snapshot_test.go`                                                                                    | App service evidence. The framed withdrawal tests of the removed route, and the 13 regressions that removing its final authority gate caused, are history; real mid-read revocation is not this package witness. |
 | Exact host correlation and no fallback | Removed route. `apps/desktop/core/authority.test.ts` covers the Settings listing, not the snapshot.                                                                                                                                                  | History: closed request/backend/publication/workspace/root/generation checks, one request, no legacy dispatch.                                                                                                   |
-| Normal Prepare/Cancel/reopen           | Opt-in `--edit-snapshot --read-account` with the pinned package/harness above                                                                                                                                                                        | Packaged preload + real Go/file system and React account controls. This older snapshot-only witness does not cover Apply; the newer guarded-edit witness above does.                                             |
+| Normal Prepare/Cancel/reopen           | `--reopen --read-discard --edit-snapshot`                                                                                                                                                                                                            | Packaged preload and Go filesystem with a disposable workspace.                                                                                                                                                  |
 
 ## React read-preview and explicit account confirmation
 
@@ -429,9 +417,7 @@ artifact SHA-256:
 It retains the unsigned preview identity, version `0.1.9-owner.beta.1`, build
 `11`. The package is preserved independently of the older milestones above.
 
-The exact harness `dc45d27c4dc5555195d6487ee2fe97ec7581a7ec` ran
-`tests/e2e/go-core-startup.e2e.mjs --run-native --reopen --read-discard --read-account`
-with explicit source/build/artifact pins. The account mode uses the existing
+The pinned package used an isolated profile with a
 controlled loopback site and a synthetic session endpoint. After ordinary
 preload workspace setup, an explicit Diagnostics refresh updates the React
 controller. The subsequent Choose file, Inspect current account, Use this
@@ -476,12 +462,11 @@ or a Chat Send. Normal Go Send still refuses until that composition is qualified
 Window receipts survive component remounts, not host restarts. Provider-used turn
 retirement, persisted result bodies and cross-build recovery remain open.
 
-| Obligation                                   | Executable evidence                                                                                                                                                                                                                                                            | Boundary and remaining witness                                                                                                                               |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| M03 current account approval                 | `separates inspection, explicit confirmation, fresh observation and Go approval` in `apps/desktop/chat/account/verification.test.ts`; `TestReadIntentAccountExplicitApprovalIsRequiredAndRetained` in `tests/integration/task/readintentaccount_test.go`; pinned package above | Injected host/Go policy plus real packaged confirmation. Live account change at actual Send remains unqualified.                                             |
-| M09 retained outcome, account-command subset | `retains an unknown approval before fresh current checks after expiry/retirement` in `apps/desktop/chat/account/commands.test.ts`; known duplicate commands in `--read-account`                                                                                                | Exact IPC outcome retention and zero extra physical account reads. This does not qualify Responses replay or unknown provider Send recovery.                 |
-| M11 truthful confirmation                    | `never upgrades inspection to approval without explicit confirmation` and `does not display approval until its evidence intention is settled applied` in `apps/desktop/renderer/chat/readonly/page.test.tsx`; pinned React confirmation/remount witness                        | Component guards have pre-fix failure evidence; actual package displays only the correlated confirmation. This is not model or entitlement attestation.      |
-| C07 independent expectations                 | `accountLedgerWitness` / `accountUiWitness` in `tests/e2e/lib/read-account-ui-witness.mjs`, exercised by the pinned packaged harness                                                                                                                                           | Separate fixture ledger, UI metadata and journal observations; no production expected-answer injection. Zero Sends does not test duplicate-Send sensitivity. |
+| Obligation                                   | Executable evidence                                                                                                                                                                                                                                                            | Boundary and remaining witness                                                                                                                          |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| M03 current account approval                 | `separates inspection, explicit confirmation, fresh observation and Go approval` in `apps/desktop/chat/account/verification.test.ts`; `TestReadIntentAccountExplicitApprovalIsRequiredAndRetained` in `tests/integration/task/readintentaccount_test.go`; pinned package above | Injected host/Go policy plus real packaged confirmation. Live account change at actual Send remains unqualified.                                        |
+| M09 retained outcome, account-command subset | `retains an unknown approval before fresh current checks after expiry/retirement` in `apps/desktop/chat/account/commands.test.ts`                                                                                                                                              | Exact IPC outcome retention and zero extra physical account reads. This does not qualify Responses replay or unknown provider Send recovery.            |
+| M11 truthful confirmation                    | `never upgrades inspection to approval without explicit confirmation` and `does not display approval until its evidence intention is settled applied` in `apps/desktop/renderer/chat/readonly/page.test.tsx`; pinned React confirmation/remount witness                        | Component guards have pre-fix failure evidence; actual package displays only the correlated confirmation. This is not model or entitlement attestation. |
 
 ## Wire and generation
 
@@ -937,8 +922,7 @@ The current ordinary typed Chat witness is source
 `36631f24990c837d31cf2317642deb1564acc22123dc5160475916ef4fd34fd9`,
 paired unsigned app digest
 `87c88f8b035a4d520334ca5ab3e356901a05430ad509efcd310d74c650e614bb`.
-The existing harness adds `--chat-typed` to Dev `--chat-two-turn`, optionally with
-`--chat-history-reopen`. Actual React **Check account**, **First message** and
+The pinned Dev build used typed input and a history reopen. Actual React **Check account**, **First message** and
 **Use this account and send** reach the existing Go resolver, private account
 approval and conversation owner without a workspace, file read or Computer grant.
 The same client owns useful early output, retained result, explicit ACK,
@@ -1025,7 +1009,7 @@ cutover, live-provider, installation, app-restart or historical UI acceptance.
 
 Earlier source `5724af71e3bd8f97b6d5de8e594723998615a566` passed the controlled two-turn
 journey through normal `main.cjs`, the real Go child, physical browser adapter and
-React Home UI. `tests/e2e/go-core-startup.e2e.mjs --chat-two-turn` uses the existing
+React Home UI. The pinned Dev candidate used the
 loopback behavioral site, synthetic account and an explicit Dev-only control and
 settled-output profile. The test-side generator withholds future output and
 counts physically accepted Sends independently of the production adapter.
@@ -1056,12 +1040,9 @@ expectation incorrectly rejected escaped punctuation in the earlier witness.
 The oracle now uses independent expected Markdown kept outside the provider
 scenario; production receives no expected answer. Focused evidence includes:
 
-| Layer                       | Executable check                                                                                                      | Boundary                                                                                      |
-| --------------------------- | --------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| Parser / witness            | `tests/unit/read-conversation-witness.test.ts`, real public DOM parser and semantic reducer; all four segment vectors | Exact early text, no future text in raw or encoded form, content-free timeout diagnostics     |
-| React / controller          | `apps/desktop/renderer/chat/readonly/page.test.tsx`, two automatic polls through the real projection                  | Cursor 0 → 1 → 4, useful text while running, one Send, no result ACK or Follow                |
-| Pure harness                | `go-core-startup.e2e.mjs --self-test`                                                                                 | Exact logical ownership, physical Send counts, result ACK and Go settlement/release witnesses |
-| Assembled controlled native | `go-core-startup.e2e.mjs --chat-two-turn --run-native` with exact candidate/build identity                            | Normal startup, both UI turns and clean Quit pass at05ffee4; earlier5724 Quit remains failed  |
+| Layer              | Executable check                                                                                     | Boundary                                                                       |
+| ------------------ | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| React / controller | `apps/desktop/renderer/chat/readonly/page.test.tsx`, two automatic polls through the real projection | Cursor 0 → 1 → 4, useful text while running, one Send, no result ACK or Follow |
 
 Earlier memory-only candidates retained answers within a backend lifetime.
 Current source composes the bounded native result store, with the same
@@ -1098,14 +1079,12 @@ command intents. Context withdrawal, runtime gaps and failed/incompatible
 bootstrap invalidate cached text and pending replies, including recovery with the
 same context. History actions remain explicit; remount does not issue reads.
 
-| Layer                                    | Executable evidence                                                                                                                                        | Covered source or artifact / remaining boundary                                                                                                                                                        |
-| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Pure authority and closed history policy | `apps/engine/modules/chat/app/services/handoff/history_test.go`, `apps/engine/modules/chat/app/capabilities/history/capability_test.go`                    | Current reader scope, guard-wait revocation, late outcomes, original receipt identity; no native host claim                                                                                            |
-| Native repository                        | `apps/engine/modules/chat/infra/repos/handoff/disk_test.go`                                                                                                | Real disposable files, roots, complete chain, missing/corrupt/unknown fences; no Electron process claim                                                                                                |
-| Normal Go boot and wire                  | `tests/engine/history_test.go`, `apps/engine/modules/chat/inbound/rpc/history/`, `gen/desktop/v1/wire_test.go`                                             | Two original results through two successors and exact typed mapping; browser facts are fixtures                                                                                                        |
-| Desktop and React                        | `tests/unit/chat-history-{bridge,view,wire}.test.ts`, `apps/desktop/renderer/chat/history/*.test.ts{,x}`, `tests/renderer/chat-history-controller.test.ts` | Current context, bounded payloads, no effect commands, cache/late-reply invalidation; no native focus claim                                                                                            |
-| Assembled native                         | `go-core-startup.e2e.mjs --chat-two-turn --chat-history-reopen --run-native`                                                                               | Exact `e31c636` Dev candidate, two physical Sends, both clean Quits and React historical reads; installation, cross-build recovery and live-provider qualification remain open                         |
-| Assembled typed Chat                     | Same command with `--chat-typed` and exact source/build pins                                                                                               | Exact `56ed3941` Dev candidate: typed first message, two physical Sends, retained command replay/refusal, zero Computer authority, both Quits and historical reads; same higher boundaries remain open |
+| Layer                                    | Executable evidence                                                                                                                                        | Covered source or artifact / remaining boundary                                                             |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Pure authority and closed history policy | `apps/engine/modules/chat/app/services/handoff/history_test.go`, `apps/engine/modules/chat/app/capabilities/history/capability_test.go`                    | Current reader scope, guard-wait revocation, late outcomes, original receipt identity; no native host claim |
+| Native repository                        | `apps/engine/modules/chat/infra/repos/handoff/disk_test.go`                                                                                                | Real disposable files, roots, complete chain, missing/corrupt/unknown fences; no Electron process claim     |
+| Normal Go boot and wire                  | `tests/engine/history_test.go`, `apps/engine/modules/chat/inbound/rpc/history/`, `gen/desktop/v1/wire_test.go`                                             | Two original results through two successors and exact typed mapping; browser facts are fixtures             |
+| Desktop and React                        | `tests/unit/chat-history-{bridge,view,wire}.test.ts`, `apps/desktop/renderer/chat/history/*.test.ts{,x}`, `tests/renderer/chat-history-controller.test.ts` | Current context, bounded payloads, no effect commands, cache/late-reply invalidation; no native focus claim |
 
 Production translations and output profiles remain
 unqualified. External Responses new-user-turn delivery/settlement and selected

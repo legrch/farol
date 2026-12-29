@@ -671,7 +671,6 @@ function fixture(
     recordChatGptSignInOutcome: () => {},
     chatGptSignInBlocked: { current: () => null },
     applyLayout: () => {},
-    chatGptJournalObservation: () => ({}),
     liveTaskRegistry: {},
     initializeLiveTaskState: opened("task-state"),
     installIpc: () => void log.push("ipc"),

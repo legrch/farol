@@ -58,6 +58,17 @@ function core(...replies: (Partial<Outcome> | Error)[]) {
 const failed = "CHATGPT_TASK_JOURNAL_FAILED";
 
 describe("the operation ledger bridge", () => {
+  it("reports an unknown observation beside successful recovery", async () => {
+    const c = core(ok({ records: [], observationUnknown: true }));
+    expect(
+      await c.bridge.recover(false, false, "persist:farol-dev-chatgpt"),
+    ).toEqual({ status: "done", value: [], observationUnknown: true });
+    expect(c.calls[0]?.body).toEqual({
+      deep: false,
+      fresh: false,
+      partition: "persist:farol-dev-chatgpt",
+    });
+  });
   it("answers done with the record in the file's shape", async () => {
     const page = {
       state: "completed",

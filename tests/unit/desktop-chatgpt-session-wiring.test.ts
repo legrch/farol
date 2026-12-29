@@ -75,8 +75,6 @@ describe("ChatGPT session wiring in main", () => {
   it("shares each const owner and helper by reference", async () => {
     const { body, lent } = await factoryBody();
     for (const [name, lending] of [
-      ["activeDesktopIdentity", " activeDesktopIdentity,"],
-      ["buildIdentity", " buildIdentity,"],
       [
         "configurationFailure",
         " configurationFailure: base.configurationFailure,",
@@ -95,7 +93,6 @@ describe("ChatGPT session wiring in main", () => {
       "admissionFailure()",
       "continuity()",
       "retain(...task)",
-      "journalObservation(result)",
     ])
       expect(flatOwner).toContain(`{ return chatGptSession().${call}; }`);
     // Each keeps the name main binds, over that call.
@@ -104,7 +101,6 @@ describe("ChatGPT session wiring in main", () => {
       ["chatGptConversationAdmissionFailure", "admissionFailure"],
       ["chatGptConversationContinuity", "continuity"],
       ["retainChatGptConversation", "retain"],
-      ["chatGptJournalObservation", "journalObservation"],
     ]) {
       const at = flatOwner.indexOf(` ${name}(`);
       expect(at, name).toBeGreaterThanOrEqual(0);
@@ -122,15 +118,11 @@ describe("ChatGPT session wiring in main", () => {
       " chatGptConversationState: done.chatGptConversationState,",
     );
     const recovery = composition("recover").replace(/\s+/g, " ");
-    expect(recovery).toContain(
-      "recordObservation: (result: ChatGptTaskJournalResult) => configuration.recordChatGptObservation( done.chatGptJournalObservation(result), ),",
-    );
     // Startup recovery writes each owner through its own setter: a swapped or
     // dropped mapping would publish state to the wrong owner.
     // Neither does once the recovery was given up on.
     for (const [setter, value, member] of [
       ["setRecoverableTask", "task", "task"],
-      ["setObservationPersisted", "persisted", "observationPersisted"],
     ])
       expect(recovery).toContain(
         ` ${setter}: (${value}) => { current(); cells.recovery.${member}.set(${value}); },`,
@@ -162,7 +154,6 @@ describe("ChatGPT session wiring in main", () => {
       "chatGptConversationContinuity",
       "chatGptConversationAdmissionFailure",
       "retainChatGptConversation",
-      "chatGptJournalObservation",
     ]) {
       expect(composition("configuration").replace(/\s+/g, " ")).toContain(
         ` ${lent}: done.${lent},`,
