@@ -37,6 +37,10 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 	// This Stop speaks for itself, whatever an earlier answer still owed; only
 	// what the owner's Stop is owed stays his under an update's and Quit's.
 	owners := command.By == Owner || command.By == renewed || s.owed != nil && s.owed.owner
+	if owners {
+		s.ownerStops++
+	}
+	stopNumber := s.ownerStops
 	s.owed = nil
 	s.withdraw(owners)
 	s.mu.unlock()
@@ -70,6 +74,11 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 		saved = connector.StopUnsaved
 	}
 	if command.By == Change && halted.Status == Done {
+		if live && taken.Before != nil {
+			s.mu.lock()
+			s.previousRuntime = taken.Before.Text("connectors.secureMcp.runtime.runtimeGeneration")
+			s.mu.unlock()
+		}
 		s.deps.Resume.Ended(live)
 	}
 	if halted.Left && owners {
@@ -134,6 +143,11 @@ func (s *Service) Stop(ctx context.Context, command StopCommand) (*StopResult, e
 	}
 	if (owners || command.By == Change) && s.deps.Receipts.Clear(kept) != nil {
 		result.Outcome = Outcome{Status: Unknown, Code: codeReceipt}
+	}
+	if owners && result.Status == Done && result.Code == "" {
+		s.mu.lock()
+		s.confirmedStops = max(s.confirmedStops, stopNumber)
+		s.mu.unlock()
 	}
 	return result, nil
 }

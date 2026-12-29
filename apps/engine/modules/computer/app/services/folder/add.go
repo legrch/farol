@@ -52,8 +52,9 @@ func (s *Service) Add(ctx context.Context, command AddCommand) (*AddResult, erro
 	identity := picked.Identity
 	kept, cancel := s.kept(ctx)
 	defer cancel()
+	newID := s.deps.NewID()
 	recorded := s.deps.Records.Add(kept, settings.AddCommand{
-		WorkspaceID: s.deps.NewID(), Root: picked.Root, Label: label, Home: s.deps.Home, Access: access,
+		WorkspaceID: newID, Root: picked.Root, Label: label, Home: s.deps.Home, Access: access,
 		RootIdentity: &identity,
 	})
 	if recorded.Status != Done || recorded.Document == nil {
@@ -69,5 +70,11 @@ func (s *Service) Add(ctx context.Context, command AddCommand) (*AddResult, erro
 	if at < 0 {
 		return &AddResult{Outcome: Outcome{Status: Done, Code: rules.CodeSelection}}, nil
 	}
-	return &AddResult{Outcome: done(), WorkspaceID: state.Computer.Workspaces[at].WorkspaceID}, nil
+	id := state.Computer.Workspaces[at].WorkspaceID
+	if id == newID {
+		s.mu.lock()
+		s.addedID, s.addedGeneration = id, state.Computer.Generation
+		s.mu.unlock()
+	}
+	return &AddResult{Outcome: done(), WorkspaceID: id}, nil
 }

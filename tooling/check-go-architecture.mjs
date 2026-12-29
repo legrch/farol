@@ -198,7 +198,7 @@ const words = new Set(
   retirement session
   descriptor digest exchange failure fake fence limit profile root
   contract doc server service unsupported
-  cleanup custody remove stable stage
+  cleanup custody guide remove stable stage
   host macho measure mount namespace path platform python scope spawn watchdog
   integration startup updater error detail selftest json codec
   owner search observe list prepare retained preservation cancel runtime

@@ -1,0 +1,55 @@
+package authority
+
+import (
+	"context"
+	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
+)
+
+func TestGuideUsesOnlyMatchingOwnerCommands(t *testing.T) {
+	s, w := open(t)
+	g := NewGuide(s, func(string) { t.Fatal("unchanged identity") })
+	for _, row := range []struct {
+		step                 access.Step
+		kind, command, input string
+	}{
+		{access.Step{Kind: "access", WorkspaceID: "w", Value: "write"}, "access", "computer.update-access", `{"workspaceId":"w","access":"write"}`},
+		{access.Step{Kind: "policy", Value: "approved-roots-v1"}, "policy", "computer.update-file-policy", `{"filePolicy":"approved-roots-v1"}`},
+		{access.Step{Kind: "commands", Value: "workspace"}, "commands", "computer.update-commands", `{"commands":"workspace"}`},
+		{access.Step{Kind: "git", WorkspaceID: "w", Value: "false"}, "history", "computer.update-git-history", `{"workspaceId":"w","approved":false}`},
+		{access.Step{Kind: "git", WorkspaceID: "w", Value: "true"}, "history", "computer.update-git-history", `{"workspaceId":"w","approved":true}`},
+	} {
+		asked, ok := g.request(row.step)
+		if !ok || asked.Change == nil || asked.Change.Kind != row.kind || string(asked.Change.Input) != row.input || asked.Command != `{"kind":"`+row.command+`",`+row.input[1:] {
+			t.Fatal(row.step, asked)
+		}
+		if _, ok := s.read(asked, &ApplyResult{}); !ok {
+			t.Fatal(asked)
+		}
+	}
+	ctx := context.Background()
+	if got := g.ApplyGuide(ctx, access.Step{Kind: "verify", WorkspaceID: "w", CheckID: "c"}); got.Status != "done" || len(w.verified) != 1 || w.verified[0].WorkspaceID != "w" || w.verified[0].CheckID != "c" {
+		t.Fatal(got, w.verified)
+	}
+	if got := g.ApplyGuide(ctx, access.Step{Kind: "commands", Value: "workspace"}); got.Status != "unknown" || got.Code != "LOST" {
+		t.Fatal(got)
+	}
+	for _, step := range []access.Step{{Kind: "git", Value: "yes"}, {Kind: "start"}} {
+		if got := g.ApplyGuide(ctx, step); got.Status != "refused" {
+			t.Fatal(got)
+		}
+	}
+}
+
+func TestGuideReportsOnlyObservedDrift(t *testing.T) {
+	var lines []string
+	g := NewGuide(nil, func(line string) { lines = append(lines, line) })
+	g.report("same")
+	g.report("device-renumbered")
+	g.report("different-object")
+	g.report("other")
+	if len(lines) != 2 || lines[0] != `FAROL_WORKSPACE_ROOT_OBSERVED:{"drift":"device-renumbered"}` || lines[1] != `FAROL_WORKSPACE_ROOT_OBSERVED:{"drift":"different-object"}` {
+		t.Fatal(lines)
+	}
+}

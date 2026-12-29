@@ -100,13 +100,15 @@ func (g gate) unlock() { <-g }
 
 // Service is the one owner of the folder commands.
 type Service struct {
-	deps     Dependencies
-	mu       gate
-	picked   *pick
-	choosing *choice
-	preview  *preview
-	receipts map[string]capability.FolderReceipt
-	editing  bool
+	deps            Dependencies
+	mu              gate
+	picked          *pick
+	addedID         string
+	addedGeneration uint64
+	choosing        *choice
+	preview         *preview
+	receipts        map[string]capability.FolderReceipt
+	editing         bool
 	// measuring are the launch check's measurements under way, by root.
 	measuring map[string]*measurement
 	// left are the reads a command stopped waiting for that still run.

@@ -276,7 +276,9 @@ func (r *nativeRuntime) release() error {
 		func() error { r.historyAuthority.Close(); return nil },
 		r.lifetime.Cancel,
 		// Nothing is started or checked by itself any more.
+		desktoplifetime.Owned(r.folderAdmissions.Guide, sealGuide),
 		desktoplifetime.Owned(r.connection, closeConnection),
+		desktoplifetime.Owned(r.folderAdmissions.Guide, closeGuide),
 		desktoplifetime.Owned(r.ingress, closeChecks),
 		desktoplifetime.Owned(r.settings, retireSettings),
 		// The updater ends its channel to the desktop and drains, so no effect

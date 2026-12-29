@@ -143,9 +143,14 @@ type Service struct {
 	// stopping counts the Stops under way, starts holds the withdrawal of each
 	// start of the owner under way, and connecting says that one of them is a
 	// save-and-connect.
-	stopping   int
-	starts     map[*begun]struct{}
-	connecting bool
+	stopping int
+	// ownerStops counts Disconnects, including those refused or not saved.
+	// A folder guide may only return a connection under its original count.
+	ownerStops      uint64
+	previousRuntime string
+	confirmedStops  uint64
+	starts          map[*begun]struct{}
+	connecting      bool
 	// spent says that the one launch is under way or was made; looks, that it still
 	// looks at the folders; launching, that a start of it is still to come.
 	spent, looks, launching bool

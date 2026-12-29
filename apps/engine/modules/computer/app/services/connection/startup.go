@@ -15,6 +15,9 @@ const (
 type begun struct {
 	ctx, word          context.Context
 	cancel, contradict context.CancelFunc
+	// ownerStops is captured under the same lock as registration. Every
+	// Disconnect after this point withdraws ctx.
+	ownerStops uint64
 }
 
 // begin registers one start of the owner, which a Stop then finds. Of those that
@@ -25,7 +28,7 @@ func (s *Service) begin(ctx context.Context, connects bool) (*begun, func(), boo
 	if s.closed || s.stopping > 0 || connects && s.connecting {
 		return nil, nil, false
 	}
-	mine := new(begun)
+	mine := &begun{ownerStops: s.ownerStops}
 	mine.word, mine.contradict = context.WithCancel(ctx)
 	mine.ctx, mine.cancel = context.WithCancel(mine.word)
 	s.starts[mine] = struct{}{}

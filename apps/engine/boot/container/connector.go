@@ -3,6 +3,8 @@ package container
 import (
 	"context"
 	"errors"
+	"fmt"
+	"os"
 	"time"
 
 	"connectrpc.com/connect/v2"
@@ -15,6 +17,7 @@ import (
 	connectionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
 	custodysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
+	guidesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
 	hostservice "github.com/legrch/farol/apps/engine/modules/computer/app/services/host"
 	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
@@ -158,6 +161,11 @@ func (r *nativeRuntime) startConnection(area *authorityArea) error {
 			return r.connector.Commands().CommandsEnded(ctx, within)
 		},
 	})
+	r.folderAdmissions.Guide = guidesvc.New(guidesvc.Dependencies{
+		Settings: settingssvc.NewGuide(area.settings), Authority: authoritysvc.NewGuide(area.authority, func(line string) { _, _ = fmt.Fprintln(os.Stderr, line) }),
+		Folder: foldersvc.NewGuide(area.folders), Connection: connectionsvc.NewGuide(r.connection),
+		Resume: resumesvc.NewGuide(resume), BuildID: r.buildID, NewID: profile.NewID,
+	})
 	r.judge = tunnelJudge{r.connection}
 	r.codexRoute = area.codexRoutes(r.connectionCommanded)
 	return nil
@@ -190,6 +198,16 @@ func (r *nativeRuntime) connectionMoved() {
 // authority begins, or that it was answered.
 func (r *nativeRuntime) connectionCommanded(ctx context.Context, answered bool) {
 	_, _ = r.connection.Commanded(context.WithoutCancel(ctx), connectionsvc.CommandedCommand{Answered: answered})
+}
+
+func sealGuide(s *guidesvc.Service) error {
+	_, err := s.Close(context.Background(), guidesvc.CloseCommand{SealOnly: true})
+	return err
+}
+
+func closeGuide(s *guidesvc.Service) error {
+	_, err := s.Close(context.Background(), guidesvc.CloseCommand{})
+	return err
 }
 
 // closeConnection ends what Farol does by itself with the connection. It stops
@@ -266,7 +284,11 @@ func (r *nativeRuntime) closeOwnWork() error {
 	if err := r.closeCodexRead(); err != nil {
 		return err
 	}
-	err := lifetime.Owned(r.connection, closeConnection)()
+	err := errors.Join(
+		lifetime.Owned(r.folderAdmissions.Guide, sealGuide)(),
+		lifetime.Owned(r.connection, closeConnection)(),
+		lifetime.Owned(r.folderAdmissions.Guide, closeGuide)(),
+	)
 	if err != nil {
 		return err
 	}
