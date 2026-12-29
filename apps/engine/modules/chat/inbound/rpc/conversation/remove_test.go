@@ -22,3 +22,22 @@ func TestRemoveAnswersDoneRefusedOrUnknown(t *testing.T) {
 		}
 	}
 }
+
+func TestRemoveRefusalCodesReachTheDesktop(t *testing.T) {
+	for _, row := range []struct {
+		pending, review bool
+		want            string
+	}{
+		{true, true, "CHATGPT_TASK_PREVIEW_PENDING"},
+		{false, true, "CHATGPT_TASK_REQUIRES_REVIEW"},
+	} {
+		records := &shelf{answer: repo.SavedConversationWritten, pending: row.pending, review: row.review}
+		methods := savedMethods(t, records)
+		ask(t, methods, "recover", "{}")
+		before := records.reached
+		status, code, data := ask(t, methods, "remove", "{}")
+		if status != "refused" || code != row.want || data != "" || records.reached != before {
+			t.Error(status, code, data, records.reached)
+		}
+	}
+}

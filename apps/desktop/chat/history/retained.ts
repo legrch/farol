@@ -64,8 +64,14 @@ export type RetainedConversation = Readonly<{
     outcome: ChatTaskFinish["state"],
     send: (keep: boolean) => Promise<RetainedAnswer | null>,
   ): Promise<ChatSaved["continuity"]>;
-  /** The owner's reset; null unless Go proved the record gone. */
-  remove(): Promise<Removal | null>;
+  /** Only a confirmed reset names the operation it dismissed. */
+  remove(): Promise<
+    | Removal
+    | "CHATGPT_TASK_IN_PROGRESS"
+    | "CHATGPT_TASK_PREVIEW_PENDING"
+    | "CHATGPT_TASK_REQUIRES_REVIEW"
+    | null
+  >;
   /**
    * For an installed update: every call was answered and none may have left a
    * write unproven.
@@ -239,6 +245,13 @@ export function createRetainedConversation(
         ask((go) => go.remove()),
         true,
       );
+      if (
+        answer.status === "refused" &&
+        (answer.code === "CHATGPT_TASK_IN_PROGRESS" ||
+          answer.code === "CHATGPT_TASK_PREVIEW_PENDING" ||
+          answer.code === "CHATGPT_TASK_REQUIRES_REVIEW")
+      )
+        return answer.code;
       return answer.status === "done"
         ? { dismissed: answer.value.dismissed ?? null }
         : null;

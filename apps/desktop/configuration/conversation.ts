@@ -332,16 +332,6 @@ export function createChatgptConversation(ports: ConversationPorts) {
         if (desktopAdmission.occupied("chatgpt-task")) {
           return configurationFailure("CHATGPT_TASK_IN_PROGRESS");
         }
-        if (pendingChatGptReadonlyTask()) {
-          return configurationFailure("CHATGPT_TASK_PREVIEW_PENDING");
-        }
-        const snapshot = configuration()!.snapshot();
-        if (
-          snapshot.status === "ready" &&
-          snapshot.settings.setup.chatgpt.outcomeUnknown
-        ) {
-          return configurationFailure("CHATGPT_TASK_REQUIRES_REVIEW");
-        }
         // Reset, preparation and a submit take the one lane in turn, so no
         // task is admitted over a record that is being removed.
         const chatAdmission = desktopAdmission.reserveAdmitted("chatgpt-task");
@@ -352,6 +342,7 @@ export function createChatgptConversation(ports: ConversationPorts) {
           const removed = chatGptRoute()
             ? await retainedConversation.remove()
             : null;
+          if (typeof removed === "string") return configurationFailure(removed);
           if (!removed) {
             return configurationFailure("CHATGPT_CONVERSATION_STATE_FAILED");
           }

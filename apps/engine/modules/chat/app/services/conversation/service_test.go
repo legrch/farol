@@ -110,6 +110,18 @@ type silent struct{}
 
 func (silent) Println(...any) {}
 
+type outcome struct {
+	unknown bool
+	changed chan struct{}
+	err     error
+}
+
+func (o outcome) Observe(context.Context) (bool, <-chan struct{}, error) {
+	return o.unknown, o.changed, o.err
+}
+
+func idlePreview() (bool, func(), error) { return false, func() {}, nil }
+
 func stored() *conversation.Record {
 	return &conversation.Record{State: conversation.RecordRetained, OperationID: operation, Address: address, UpdatedAt: "2026-12-22T10:00:00.000Z"}
 }
@@ -117,7 +129,7 @@ func stored() *conversation.Record {
 // started is one run of the app over the disk.
 func started(t *testing.T, d *disk) *Service {
 	t.Helper()
-	service, err := New(Dependencies{Gate: new(sync.Mutex), Records: d, Shared: &d.shared, Clock: stopped{}, Log: silent{}})
+	service, err := New(Dependencies{Reserve: idlePreview, Settings: outcome{changed: make(chan struct{})}, Gate: new(sync.Mutex), Records: d, Shared: &d.shared, Clock: stopped{}, Log: silent{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,13 +141,15 @@ func written(record *conversation.Record) *disk {
 }
 
 func TestNewNeedsEveryPort(t *testing.T) {
-	whole := Dependencies{Gate: new(sync.Mutex), Records: &disk{}, Shared: &ledger{}, Clock: stopped{}, Log: silent{}}
+	whole := Dependencies{Reserve: idlePreview, Settings: outcome{changed: make(chan struct{})}, Gate: new(sync.Mutex), Records: &disk{}, Shared: &ledger{}, Clock: stopped{}, Log: silent{}}
 	for name, without := range map[string]func(*Dependencies){
-		"gate":    func(p *Dependencies) { p.Gate = nil },
-		"records": func(p *Dependencies) { p.Records = nil },
-		"shared":  func(p *Dependencies) { p.Shared = nil },
-		"clock":   func(p *Dependencies) { p.Clock = nil },
-		"log":     func(p *Dependencies) { p.Log = nil },
+		"reserve":  func(p *Dependencies) { p.Reserve = nil },
+		"settings": func(p *Dependencies) { p.Settings = nil },
+		"gate":     func(p *Dependencies) { p.Gate = nil },
+		"records":  func(p *Dependencies) { p.Records = nil },
+		"shared":   func(p *Dependencies) { p.Shared = nil },
+		"clock":    func(p *Dependencies) { p.Clock = nil },
+		"log":      func(p *Dependencies) { p.Log = nil },
 	} {
 		parts := whole
 		without(&parts)

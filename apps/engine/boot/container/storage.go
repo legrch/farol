@@ -10,7 +10,6 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/check"
-	chatsaved "github.com/legrch/farol/apps/engine/modules/chat/app/services/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/dispatch"
 	chathandoff "github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
 	chatoperation "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
@@ -22,7 +21,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
 	chatlease "github.com/legrch/farol/apps/engine/modules/chat/infra/lease"
 	fencepeer "github.com/legrch/farol/apps/engine/modules/chat/infra/peers/fence"
-	savedrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/conversation"
 	handoffrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/handoff"
 	chatrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 	operationrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/operation"
@@ -291,21 +289,6 @@ func (s sharedOperation) Dismiss(ctx context.Context) (string, error) {
 	return got.Dismissed, nil
 }
 
-// savedChat is the one owner of the saved ChatGPT conversation, over the same
-// state directory and beside the ledger. It reads nothing until the host asks; a
-// launch without a state directory has none, and its calls are refused.
-func savedChat(state func(func(string) error) error, ledger *chatoperation.Service) (owned *chatsaved.Service, err error) {
-	err = state(func(directory string) error {
-		records, err := savedrepo.New(directory)
-		if err != nil {
-			return err
-		}
-		owned, err = chatsaved.New(chatsaved.Dependencies{Gate: gate.New(), Records: records, Shared: sharedOperation{ledger}, Clock: turnclock.System{}, Log: log.Default()})
-		return err
-	})
-	return owned, err
-}
-
 // openOperations wires the ledger of one-shot ChatGPT operations and, beside it,
 // the owners of the saved conversation, of the prepared task, of the manual check
 // and of the read-only task. All act when asked.
@@ -314,7 +297,7 @@ func (r *owners) openOperations(state func(func(string) error) error, buildID st
 	if err != nil {
 		return err
 	}
-	r.savedChat, err = savedChat(state, r.operations)
+	r.savedChat, err = r.savedChatOwner(state)
 	if err != nil {
 		return err
 	}
