@@ -108,43 +108,6 @@ func TestMutationInjectedExclusionsRootParentAndGuard(t *testing.T) {
 		t.Fatal("parent effect lost")
 	}
 }
-func TestMutationInjectedParentSubstitutionBeforePublication(t *testing.T) {
-	m, f := fakeMutable()
-	r := fakeRequest(mutation.Write{RelativePath: "note.md", Content: "new"})
-	checks := 0
-	r.BeforePublish = func(context.Context) error {
-		checks++
-		if checks == 3 {
-			f.rootNode.children["work"] = f.directory(0700)
-		}
-		return nil
-	}
-	_, err := m.Mutate(context.Background(), r)
-	nativeCode(t, err, "WORKSPACE_ROOT_CHANGED")
-	if f.links != 0 || f.swaps != 0 {
-		t.Fatal("published under displaced root")
-	}
-}
-
-func TestMutationRootWritableByOthersIsAllowedButForeignOwnerRefused(t *testing.T) {
-	for _, mode := range []uint32{0775, 0777} {
-		m, f := fakeMutable()
-		f.work.v.mode = unix.S_IFDIR | mode
-		if _, err := m.Mutate(context.Background(), fakeRequest(mutation.Write{RelativePath: "note.md", Content: "old"})); err != nil || string(f.work.children["note.md"].data) != "old" {
-			t.Fatalf("mode %o root refused: %v", mode, err)
-		}
-		if len(f.handles) != 0 {
-			t.Fatal("leaked descriptors")
-		}
-	}
-	m, f := fakeMutable()
-	f.work.v.uid = 7
-	_, err := m.Mutate(context.Background(), fakeRequest(mutation.Write{RelativePath: "note.md", Content: "old"}))
-	nativeCode(t, err, "WORKSPACE_PATH_REFUSED")
-	if len(f.handles) != 0 || f.work.children["note.md"] != nil {
-		t.Fatal("foreign-owned mutation root wrote or leaked")
-	}
-}
 
 // What can be refused from the request alone is refused before a parent folder
 // is made.

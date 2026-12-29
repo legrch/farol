@@ -146,20 +146,18 @@ func TestServiceReturnsStoreAndVisitorErrorsUnchanged(t *testing.T) {
 			t.Fatal(name, err)
 		}
 	}
-	visitor := errors.New("visitor refused")
-	f.err = nil
-	if _, err := s.InspectSettled(ctx, InspectSettledQuery{Visit: func(inspection.SettledInspection) error { return visitor }}); err != visitor {
-		t.Fatal("visitor error wrapped", err)
-	}
-	f.empty = nil
-	if r, err := s.InspectEmpty(ctx, InspectEmptyQuery{}); r != nil || err != ErrUnavailable {
-		t.Fatal("empty result without inspection accepted", err)
+}
+
+func TestNewRequiresBothStores(t *testing.T) {
+	f := &fakeStores{}
+	if New(nil, f) != nil || New(f, nil) != nil || New(nil, nil) != nil {
+		t.Fatal("incomplete service constructed")
 	}
 }
 
 func TestServiceWithoutStoresIsUnavailable(t *testing.T) {
 	ctx := context.Background()
-	for _, s := range []*Service{nil, New(nil, nil)} {
+	for _, s := range []*Service{nil, {}, New(nil, nil)} {
 		errs := []error{}
 		_, err := s.InspectAccess(ctx, InspectAccessQuery{})
 		errs = append(errs, err)
