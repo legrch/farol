@@ -86,11 +86,11 @@ func raise(s *Service, id, task string) error {
 
 func admitted(t *testing.T, s *Service) error {
 	t.Helper()
-	result, err := s.Acquire(ctx, AcquireCommand{})
+	result, err := Borrow(s).Admit(ctx, nil)
 	if err != nil {
 		return err
 	}
-	if err := result.Lock.Release(); err != nil {
+	if err := result.Release(); err != nil {
 		t.Fatal(err)
 	}
 	return nil

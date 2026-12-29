@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/fence"
 	lifetimes "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
@@ -226,22 +227,22 @@ func fence(t *testing.T, root string) owner {
 		return service.New(repo, time.Now)
 	}
 	current := open()
-	var held *service.AcquireResult
+	var held repo.FenceLock
 	return func(method string, args []string) string {
 		first := argument(args, 0)
 		switch method {
 		case "admit", "hold":
-			result, err := current.Acquire(ctx, service.AcquireCommand{})
+			result, err := service.Borrow(current).Admit(ctx, nil)
 			if err == nil {
 				if method == "hold" {
 					held = result
 				} else {
-					err = result.Lock.Release()
+					err = result.Release()
 				}
 			}
 			return said(err, "admitted")
 		case "drop":
-			return said(held.Lock.Release(), "done")
+			return said(held.Release(), "done")
 		case "raise":
 			_, err := current.Raise(ctx, service.RaiseCommand{Operation: domain.Operation{ID: first, Task: argument(args, 1)}})
 			return said(err, "done")

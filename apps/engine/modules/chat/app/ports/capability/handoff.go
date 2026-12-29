@@ -18,11 +18,10 @@ type RecoveryHandoffs interface {
 	Open(repo.HandoffStore) (RecoveryHandoff, error)
 }
 
-// HandoffRecorder records one terminal observation of an acknowledged
-// publication as a provisional step, which the caller settles by whether the
-// host confirmed the reply.
+// HandoffRecorder completes a provisional observation only after the host
+// confirms the reply. A failed confirmation leaves the publication unknown.
 type HandoffRecorder interface {
-	ObserveTerminal(ctx context.Context, t handoff.Terminal) (repo.HandoffPreparation, error)
+	ObserveTerminal(ctx context.Context, t handoff.Terminal, confirm func(context.Context) error) error
 }
 
 // HandoffRecorders opens the handoff owner over an open store as a recorder.

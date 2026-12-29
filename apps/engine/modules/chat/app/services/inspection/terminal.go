@@ -80,29 +80,20 @@ func (s *Service) record(ctx context.Context, cmd RecordCommand) (result error) 
 	}
 	binding := handoff.Binding{ProfileID: cmd.Profile.ProfileID, BackendGeneration: in.BackendGeneration, BuildID: s.deps.Rules.BuildID, HostLifetimeID: in.HostLifetimeID, ChildLaunchID: in.ChildLaunchID,
 		ParentRoot: journal.Root{Device: cmd.Profile.Device, Inode: cmd.Profile.Inode, OwnerUID: chat.OwnerUID}, ChatRoot: journal.Root{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}}
-	step, err := recorder.ObserveTerminal(ctx, handoff.Terminal{
+	return recorder.ObserveTerminal(ctx, handoff.Terminal{
 		Publication:    handoff.Publication{Binding: binding, HandoffID: in.HandoffID, ReceiptDigest: digest},
 		KnownACKDigest: ack, Kind: handoff.NormalExit, StopMode: mode,
 		ExitCode: code, Signal: in.Signal,
-	})
-	if err != nil {
+	}, func(ctx context.Context) error {
+		var err error
+		if cmd.Acknowledge == nil {
+			err = handoff.Invalid
+		} else {
+			err = cmd.Acknowledge(recovery.Acknowledgement{HandoffID: in.HandoffID, ReceiptDigest: in.ReceiptDigest, AckDigest: in.AckDigest})
+		}
+		if deadline, ok := ctx.Deadline(); ok && !s.deps.Now().Before(deadline) {
+			err = errors.Join(err, context.DeadlineExceeded)
+		}
 		return err
-	}
-	if cmd.Acknowledge == nil {
-		err = handoff.Invalid
-	} else {
-		err = cmd.Acknowledge(recovery.Acknowledgement{HandoffID: in.HandoffID, ReceiptDigest: in.ReceiptDigest, AckDigest: in.AckDigest})
-	}
-	if deadline, ok := ctx.Deadline(); ok && !s.deps.Now().Before(deadline) {
-		err = errors.Join(err, context.DeadlineExceeded)
-	}
-	if err != nil || ctx.Err() != nil {
-		return errors.Join(handoff.Unknown, err, ctx.Err(), step.Abandon(context.WithoutCancel(ctx)))
-	}
-	// The host confirmed in time. A failed completion is unknown and has
-	// fenced the store; it is never retried.
-	if _, err := step.Finalize(context.WithoutCancel(ctx)); err != nil {
-		return errors.Join(handoff.Unknown, err)
-	}
-	return nil
+	})
 }

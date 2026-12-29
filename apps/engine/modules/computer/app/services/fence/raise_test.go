@@ -44,14 +44,14 @@ func TestARaiseThatMayHaveLandedIsUnknownAndOneThatDidNotIsRefused(t *testing.T)
 
 func TestRaiseExcludesAnAdmittedEffectAndIsExcludedByADrain(t *testing.T) {
 	s, _, _ := fixture(t)
-	held, err := s.Acquire(ctx, AcquireCommand{})
+	held, err := Borrow(s).Admit(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := raise(s, "1", "t"); !errors.Is(err, domain.ErrBusy) {
 		t.Fatal(err)
 	}
-	if err := held.Lock.Release(); err != nil {
+	if err := held.Release(); err != nil {
 		t.Fatal(err)
 	}
 	drain, err := s.Drain(ctx, DrainCommand{})
@@ -111,11 +111,11 @@ func TestACallerThatGivesUpEndsTheWaitAndNotTheRaise(t *testing.T) {
 	if err := os.Remove(left); err != nil {
 		t.Fatal(err)
 	}
-	tool, err := s.Acquire(ctx, AcquireCommand{})
+	tool, err := Borrow(s).Admit(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	time.AfterFunc(30*time.Millisecond, func() { _ = tool.Lock.Release() })
+	time.AfterFunc(30*time.Millisecond, func() { _ = tool.Release() })
 	giving, give := context.WithCancel(ctx)
 	if _, err := New(cancelled{repo, give}, time.Now).Raise(giving, command); err != nil {
 		t.Fatal("a held raise was given up", err)

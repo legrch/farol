@@ -2,17 +2,55 @@ package handoff
 
 import (
 	"context"
+	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	domainhandoff "github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 )
 
-// ObserveTerminal is intended for boot's root-qualified recorder mode of the
-// same attested executable. It creates no runtime, Chat owner or provider.
-// The Terminated stage it returns is provisional: the caller finalizes it only
-// after the host confirmed the reply, and abandons it otherwise.
-func (s *Service) ObserveTerminal(ctx context.Context, cmd ObserveTerminalCommand) (*ObserveTerminalResult, error) {
-	t := cmd.Terminal
+// For binds the host's confirmation to one terminal observation.
+func For(s *Service, confirm func(context.Context) error) Observer {
+	return Observer{service: s, confirm: confirm}
+}
+
+type Observer struct {
+	service *Service
+	confirm func(context.Context) error
+	// A confirmed host reply commits even if the recorder times out afterwards.
+	host bool
+}
+
+// ObserveTerminal keeps the attempt open while the host confirms the reply.
+// The host may need the service guard, so only store operations run under it.
+func (o Observer) ObserveTerminal(ctx context.Context, cmd ObserveTerminalCommand) (result *ObserveTerminalResult, err error) {
+	p, err := o.service.prepare(ctx, cmd.Terminal)
+	if err != nil {
+		return nil, err
+	}
+	// A panic during confirmation must also give up the step.
+	cleanup := context.WithoutCancel(ctx)
+	defer func() {
+		if p.step != nil {
+			err = errors.Join(Unknown, err, p.abandon(cleanup))
+		}
+	}()
+	if o.confirm == nil {
+		return nil, Invalid
+	}
+	if err := o.confirm(ctx); err != nil || ctx.Err() != nil {
+		return nil, errors.Join(err, ctx.Err())
+	}
+	if o.host {
+		ctx = cleanup
+	}
+	head, err := p.finalize(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &ObserveTerminalResult{Head: *head}, nil
+}
+
+func (s *Service) prepare(ctx context.Context, t domainhandoff.Terminal) (*preparation, error) {
 	if s == nil || s.guard == nil {
 		return nil, Invalid
 	}
@@ -36,9 +74,12 @@ func (s *Service) ObserveTerminal(ctx context.Context, cmd ObserveTerminalComman
 	step, err := s.store.Prepare(ctx, h.Digest, domainhandoff.CopyRecord(r))
 	if err != nil || ctx.Err() != nil || step == nil {
 		s.markUnknown(ctx)
+		if step != nil {
+			_ = step.Abandon(context.WithoutCancel(ctx))
+		}
 		return nil, Unknown
 	}
-	return &ObserveTerminalResult{Preparation: &preparation{service: s, step: step, head: h, record: r, want: want}}, nil
+	return &preparation{service: s, step: step, head: h, record: r, want: want}, nil
 }
 
 // preparation holds the store's provisional Terminated step to the same reply
@@ -51,7 +92,7 @@ type preparation struct {
 	want    [32]byte
 }
 
-func (p *preparation) Finalize(ctx context.Context) (*domainhandoff.Head, error) {
+func (p *preparation) finalize(ctx context.Context) (*domainhandoff.Head, error) {
 	s := p.service
 	s.guard.Lock()
 	defer s.guard.Unlock()
@@ -60,12 +101,14 @@ func (p *preparation) Finalize(ctx context.Context) (*domainhandoff.Head, error)
 	if s.uncertain {
 		return nil, Unknown
 	}
-	got, err := p.step.Finalize(ctx)
+	// A failed completion already fences the store. Never settle it twice.
+	step := p.step
+	p.step = nil
+	got, err := step.Finalize(ctx)
 	return s.confirm(ctx, p.head, p.record, p.want, got, err)
 }
 
-// Abandon fences the store through the step, and leaves this owner unknown.
-func (p *preparation) Abandon(ctx context.Context) error {
+func (p *preparation) abandon(ctx context.Context) error {
 	p.service.guard.Lock()
 	defer p.service.guard.Unlock()
 	p.service.uncertain = true

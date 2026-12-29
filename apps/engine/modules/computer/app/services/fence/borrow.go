@@ -28,11 +28,20 @@ func (b Borrowed) Preserve(ctx context.Context) (bool, error) {
 	return result.Interrupted, nil
 }
 
-// Admit is Service.Acquire.
+// Admit lends the lock until the member finishes its call. A reader must
+// stay registered until it gives the lock back, even if release fails.
 func (b Borrowed) Admit(ctx context.Context, giveWay func(why error)) (repo.FenceLock, error) {
-	result, err := b.s.Acquire(ctx, AcquireCommand{GiveWay: giveWay})
+	if giveWay == nil {
+		return b.s.acquire(ctx)
+	}
+	joined, err := b.s.join(ctx, giveWay)
 	if err != nil {
 		return nil, err
 	}
-	return result.Lock, nil
+	lock, err := b.s.acquire(ctx)
+	if err != nil {
+		b.s.leave(joined)
+		return nil, err
+	}
+	return read{lock, func() { b.s.leave(joined) }}, nil
 }

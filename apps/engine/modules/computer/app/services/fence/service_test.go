@@ -16,7 +16,7 @@ import (
 func TestADroppedAdmissionStillHoldsTheFence(t *testing.T) {
 	s, _, _ := fixture(t)
 	func() {
-		if _, err := s.Acquire(ctx, AcquireCommand{}); err != nil {
+		if _, err := Borrow(s).Admit(ctx, nil); err != nil {
 			t.Fatal(err)
 		}
 	}()
