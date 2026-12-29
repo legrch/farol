@@ -2,6 +2,7 @@ package dispatch
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -122,13 +123,13 @@ func (e tools) Call(ctx context.Context, _ string, arguments []byte) ([]byte, er
 
 func started(t *testing.T) (*Session, *entry, *fake.Timers) {
 	t.Helper()
-	e, timers, service := opening("")
-	session, err := Open(context.Background(), service, OpenCommand{File: "file"})
+	e, timers, service := opening(t, "")
+	opened, err := service.Open(context.Background(), OpenCommand{File: "file"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(e.end)
-	return session, e, timers
+	return opened.Session, e, timers
 }
 
 // fire waits for the nth timer of a length and lets it pass.
@@ -157,5 +158,21 @@ func TestStartJoinsAndOpensTheTools(t *testing.T) {
 	}
 	if got := string(session.Tools()); got != "the tools" {
 		t.Fatal(got)
+	}
+}
+
+func TestNewRequiresEveryDependency(t *testing.T) {
+	_, _, service := opening(t, "")
+	for name, omit := range map[string]func(*Dependencies){
+		"Entry":       func(d *Dependencies) { d.Entry = nil },
+		"Tools":       func(d *Dependencies) { d.Tools = nil },
+		"Timers":      func(d *Dependencies) { d.Timers = nil },
+		"WithTimeout": func(d *Dependencies) { d.WithTimeout = nil },
+	} {
+		deps := service.dependencies
+		omit(&deps)
+		if got, err := New(deps); got != nil || err == nil || !strings.Contains(err.Error(), name) {
+			t.Errorf("missing %s: %v, %v", name, got, err)
+		}
 	}
 }

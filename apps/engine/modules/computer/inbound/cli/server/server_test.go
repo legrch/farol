@@ -114,7 +114,11 @@ func newEngine() *engine {
 }
 
 func (e *engine) run(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
-	return New(dispatch.New(dispatch.Dependencies{Entry: e, Tools: tools{engine: e}, Timers: clock.System{}, WithTimeout: context.WithTimeout})).Run(args, in, out, diagnostics)
+	service, err := dispatch.New(dispatch.Dependencies{Entry: e, Tools: tools{engine: e}, Timers: clock.System{}, WithTimeout: context.WithTimeout})
+	if err != nil {
+		panic(err)
+	}
+	return New(service).Run(args, in, out, diagnostics)
 }
 
 func TestWrongArgumentsAndAFailedStartSayOneFixedLine(t *testing.T) {

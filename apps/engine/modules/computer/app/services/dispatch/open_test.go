@@ -30,10 +30,15 @@ func (e tools) Open(_ context.Context, session capability.ToolSession) (capabili
 	return e, func(context.Context) { e.settled++ }, nil
 }
 
-func opening(fails string) (*entry, *fake.Timers, *Service) {
+func opening(t *testing.T, fails string) (*entry, *fake.Timers, *Service) {
+	t.Helper()
 	e := &entry{fails: fails, member: &member{observed: make(chan error, 4), requests: make(chan request), done: make(chan struct{})}}
 	timers := &fake.Timers{}
-	return e, timers, New(Dependencies{Entry: members{e}, Tools: tools{e}, Timers: timers, WithTimeout: context.WithTimeout})
+	service, err := New(Dependencies{Entry: members{e}, Tools: tools{e}, Timers: timers, WithTimeout: context.WithTimeout})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return e, timers, service
 }
 
 func TestAFailedStartLeavesNothingBehind(t *testing.T) {
@@ -42,11 +47,11 @@ func TestAFailedStartLeavesNothingBehind(t *testing.T) {
 		closed, left int
 	}{{"load", 0, 0}, {"open", 0, 0}, {"join", 1, 0}, {"tools", 1, 1}} {
 		t.Run(c.fails, func(t *testing.T) {
-			e, _, service := opening(c.fails)
+			e, _, service := opening(t, c.fails)
 			if c.fails == "join" {
 				e.join = errStep
 			}
-			if _, err := Open(context.Background(), service, OpenCommand{}); !errors.Is(err, errStep) {
+			if _, err := service.Open(context.Background(), OpenCommand{}); !errors.Is(err, errStep) {
 				t.Fatal(err)
 			}
 			if e.closed != c.closed || len(e.left) != c.left || slices.Contains(e.left, true) {

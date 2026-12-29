@@ -123,9 +123,12 @@ func (c *Call) Undelivered() {
 // Cancelled reports whether nobody waits for the answer.
 func (c *Call) Cancelled() bool { return c.ctx.Err() != nil }
 
+// The call in the context owns its session. The gate holds no live ports.
+type gate struct{}
+
 // Pass is the gate of the tools: it runs the work of the call that the context
 // belongs to and classifies its outcome.
-func (s *Session) Pass(ctx context.Context, work capability.ToolWork) *document.Object {
+func (gate) Pass(ctx context.Context, work capability.ToolWork) *document.Object {
 	call, _ := ctx.Value(held{}).(*Call)
 	if call == nil {
 		return work.Fail(capability.ToolAttempt{}, statusRefused, codeHandler)

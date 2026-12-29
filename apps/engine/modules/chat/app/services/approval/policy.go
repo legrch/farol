@@ -7,7 +7,6 @@ package approval
 
 import (
 	"context"
-	"strings"
 	"unicode"
 	"unicode/utf8"
 
@@ -17,7 +16,7 @@ import (
 	domainowner "github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 )
 
-const maxSafeMillis = uint64(1<<53 - 1)
+const maxSafeMillis = domainapproval.MaxSafeMillis
 
 // Service must be retained by pointer, never copied. All state is protected by
 // its dedicated injected Gate; no concrete synchronization belongs to app.
@@ -75,24 +74,15 @@ func (s *Service) ready(ctx context.Context) error {
 // safe-integer checks. Rollback is refused, including between callback samples.
 // Failed observations may advance the clock watermark, never approval state.
 func (s *Service) fresh(observation domainapproval.AccountObservation) error {
-	switch observation.State {
-	case "unknown":
-		return domainapproval.Unavailable
-	case "observed":
-	default:
-		return domainapproval.Invalid
-	}
-	if observation.Source != "provider-session-v1" || len(observation.PrincipalKey) != 64 || strings.IndexFunc(observation.PrincipalKey, func(ch rune) bool {
-		return !((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f'))
-	}) >= 0 || observation.ObservedAtMillis == 0 || observation.ObservedAtMillis > maxSafeMillis || observation.ExpiresAtMillis > maxSafeMillis || observation.ExpiresAtMillis <= observation.ObservedAtMillis {
-		return domainapproval.Invalid
+	if err := observation.Validate(domainapproval.Invalid); err != nil {
+		return err
 	}
 	now := s.clock.NowMillis()
 	if now == 0 || now > maxSafeMillis || now < s.lastNow {
 		return domainapproval.Stale
 	}
 	s.lastNow = now
-	if now < observation.ObservedAtMillis || now >= observation.ExpiresAtMillis || now-observation.ObservedAtMillis > domainapproval.MaxObservationAgeMs {
+	if !observation.FreshAt(now) {
 		return domainapproval.Stale
 	}
 	return nil

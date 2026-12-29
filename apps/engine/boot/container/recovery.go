@@ -112,7 +112,7 @@ func ComputerHost(buildID string) *run.Service {
 
 // ComputerServer is the role of the command that serves the Computer tools to a
 // client of the Model Context Protocol.
-func ComputerServer() *dispatch.Service {
+func ComputerServer() (*dispatch.Service, error) {
 	clock, ids := systemclock.System{}, connectorinfra.IDs{}
 	journals := journal.NewEntry(journal.Dependencies{IDs: ids, Timers: clock, Clock: clock, WithTimeout: context.WithTimeout})
 	tools := registry.NewEntry(registry.Dependencies{Shapes: connectorinfra.Shapes{}, IDs: ids, Timers: clock, Clock: clock, Journals: journals})

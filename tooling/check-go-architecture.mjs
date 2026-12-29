@@ -2447,6 +2447,22 @@ function structureReports(files, bootTestdata, behavior, clauses, report) {
     report("GO_BOOT_TEST", directory, "Boot has no test data");
 }
 
+// ADR-0002: an operation owns its input and result, including grouped types.
+// Services have no required constructor file.
+function operationTypes(files, operations, refuse) {
+  for (const { name, tokens } of files)
+    for (const spec of typeSpecs(tokens)) {
+      const match = /^(.+)(?:Command|Query|Result)$/u.exec(spec.name);
+      if (!match) continue;
+      const owner = operations.get(match[1]);
+      if (owner && owner !== name)
+        refuse(
+          name,
+          `${spec.name} belongs with Service.${match[1]} in ${path.posix.basename(owner)}`,
+        );
+    }
+}
+
 // ADR-0004: a capability and a typed server are found by one path. The package
 // app/capabilities/<name> declares Capability and New in capability.go, the
 // package inbound/rpc/<service> declares Server, New and Server.Register in server.go.
@@ -2458,7 +2474,8 @@ function roleReports(sources, report) {
     const [, , outer, ...own] = inEngine(directory).split("/");
     const [layer, first, ...rest] = outer === "inbound" ? own : [outer, ...own];
     let role;
-    if (layer === "app" && first === "capabilities" && rest.length === 1)
+    if (classify(directory).service) role = { type: "Service" };
+    else if (layer === "app" && first === "capabilities" && rest.length === 1)
       role = { file: "capability.go", type: "Capability", own: [] };
     else if (layer === "rpc" && first && !rest.length)
       role = { file: "server.go", type: "Server", own: ["Register"] };
@@ -2468,6 +2485,7 @@ function roleReports(sources, report) {
   }
   for (const [directory, { role, files }] of packages) {
     const refuse = (file, detail) => report("GO_ROLE_FILE", file, detail);
+    const operations = new Map();
     let found = false;
     for (const { name, tokens } of files) {
       const { functions } = declarations(tokens);
@@ -2479,7 +2497,9 @@ function roleReports(sources, report) {
             receiverType(tokens, fn.receiver) === role.type,
         )
         .map((fn) => fn.name);
-      if (path.posix.basename(name) !== role.file) {
+      if (role.type === "Service")
+        for (const method of methods) operations.set(method, name);
+      if (!role.file || path.posix.basename(name) !== role.file) {
         if (methods.length > 1)
           refuse(name, `One file for each method: ${methods.join(", ")}`);
         continue;
@@ -2507,7 +2527,8 @@ function roleReports(sources, report) {
       if (others.length)
         refuse(name, `Belongs in its own file: ${others.join(", ")}`);
     }
-    if (!found) refuse(directory, `Missing ${role.file}`);
+    if (role.type === "Service") operationTypes(files, operations, refuse);
+    else if (!found) refuse(directory, `Missing ${role.file}`);
   }
 }
 

@@ -432,3 +432,40 @@ func TestOwnerSearchCancellationAndDependencies(t *testing.T) {
 		ownerSearchFailure(t, out, err, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE")
 	}
 }
+
+func TestSearchBounds(t *testing.T) {
+	for _, tc := range []struct {
+		pattern string
+		line    uint64
+		text    string
+		want    bool
+	}{
+		{"", 1, "", false},
+		{"a\t", 1, "", false},
+		{"a\x7f", 1, "", false},
+		{"\xff", 1, "", false},
+		{strings.Repeat("🌊", 1024), 1, "", true},
+		{strings.Repeat("🌊", 1025), 1, "", false},
+		{strings.Repeat("🌊", 2048), 1, "", false},
+		{strings.Repeat("🌊", 2049), 1, "", false},
+		{"a", 0, "", false},
+		{"a", 1<<53 - 1, strings.Repeat("🌊", 500), true},
+		{"a", 1 << 53, "", false},
+		{"a", 1, strings.Repeat("🌊", 501), false},
+		{"a", 1, "\t", true},
+		{"a", 1, "\n", false},
+		{"a", 1, "\x7f", false},
+		{"a", 1, "\xff", false},
+	} {
+		f, n := ownerSearchFixture()
+		n.search = func(ctx context.Context, r store.SearchRequest) (*store.SearchResponse, error) {
+			out, err := ownerSearchOutput(ctx, r)
+			out.Matches[0].Line, out.Matches[0].Text = tc.line, tc.text
+			return out, err
+		}
+		out, err := f.service.search(context.Background(), "work", ".", tc.pattern)
+		if (err == nil) != tc.want || (out != nil) != tc.want {
+			t.Errorf("pattern bytes %d, line %d, text bytes %d: %v", len(tc.pattern), tc.line, len(tc.text), err)
+		}
+	}
+}
