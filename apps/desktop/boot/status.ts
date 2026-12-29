@@ -1,5 +1,4 @@
 import { app, dialog, ipcMain, nativeImage, shell } from "electron";
-import os from "node:os";
 import {
   WORKSPACE_EDIT_ACK_HOLD_ENV,
   WORKSPACE_EDIT_ACK_HOLD_INVALID,
@@ -146,7 +145,6 @@ export function composeStatus(
     env: process.env,
     app,
     dialog,
-    os,
     window: cells.view.window.get,
     buildIdentity,
     buildEnvironment,

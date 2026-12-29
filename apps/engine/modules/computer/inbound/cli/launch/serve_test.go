@@ -165,6 +165,7 @@ func TestServeCarriesEveryFlagAndTheOpenedProfileIntoTheLaunch(t *testing.T) {
 	s := &spy{read: &readSelection{valid: true}}
 	const computer = "0b0f8d5e-6c1a-4f0e-9d3b-1a2b3c4d5e6f"
 	args, state := native(t,
+		"--build-environment=preview", "--codex-config=/e2e/config.toml", "--account-home=/owner",
 		"--computer="+computer, "--startup-mode=normal",
 		"--host-lifetime=h", "--child-launch=k", "--previous-host-drain-confirmed",
 		"--codex-read-host=a", "--codex-read-host=b", "--codex-read-temp=/tmp")
@@ -176,7 +177,7 @@ func TestServeCarriesEveryFlagAndTheOpenedProfileIntoTheLaunch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := testLaunch{Profile: opened.Binding, OwnerID: "o", ComputerID: computer, Home: state,
+	want := testLaunch{Profile: opened.Binding, OwnerID: "o", ComputerID: computer, Home: state, BuildEnvironment: "preview", CodexConfig: "/e2e/config.toml", AccountHome: "/owner",
 		StoreMode: "create", StartupMode: "normal", HostLifetimeID: "h", ChildLaunchID: "k", PreviousHostDrainConfirmed: true, SettingsMutations: true, CodexRead: s.read, StateDirectory: state}
 	if *s.launch != want || s.profile != opened.Binding.ProfileID || !s.native || s.decoded != nil {
 		t.Fatalf("%q %+v", s.profile, s.launch)
@@ -340,6 +341,17 @@ func TestServeRefusesBeforeTheDescriptorAndTheServer(t *testing.T) {
 		"unclean state":           {args: []string{"--state-directory=/state/../state", "--shell-support-fd=3"}},
 		"trailing slash state":    {args: []string{"--state-directory=/state/", "--shell-support-fd=3"}},
 		"control in state":        {args: []string{"--state-directory=/st\nate", "--shell-support-fd=3"}},
+		"profile build":           {args: []string{"--profile=p", "--build-environment=dev", "--shell-support-fd=3"}},
+		"profile override":        {args: []string{"--profile=p", "--codex-config=/fixture", "--shell-support-fd=3"}},
+		"empty build":             {args: asked("--build-environment=")},
+		"unknown build":           {args: asked("--build-environment=other")},
+		"duplicate build":         {args: asked("--build-environment=dev", "--build-environment=preview")},
+		"empty override":          {args: asked("--codex-config=")},
+		"relative override":       {args: asked("--codex-config=other")},
+		"unclean override":        {args: asked("--codex-config=/dir/../other")},
+		"duplicate override":      {args: asked("--codex-config=/one", "--codex-config=/two")},
+		"account without preview": {args: asked("--account-home=/owner")},
+		"account relative":        {args: asked("--build-environment=preview", "--account-home=relative")},
 		"repeated state":          {args: asked("--state-directory=/state")},
 	} {
 		s := &spy{}

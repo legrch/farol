@@ -3,12 +3,14 @@ package bind
 import (
 	"connectrpc.com/connect/v2"
 	handoffapp "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
+	modelapp "github.com/legrch/farol/apps/engine/modules/task/app/services/model"
 	registryapp "github.com/legrch/farol/apps/engine/modules/task/app/services/registry"
 	routeapp "github.com/legrch/farol/apps/engine/modules/task/app/services/route"
 	selectionapp "github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
 	codexrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/codex"
 	delegationrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/delegation"
 	handoffrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/handoff"
+	modelrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/model"
 	policyrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/policy"
 	registryrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/registry"
 	routerpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/route"
@@ -37,6 +39,17 @@ func Policy(owner policyrpc.Owner) invocation.Group {
 		Procedures: []string{taskv1connect.PolicyServiceResolveProcedure, taskv1connect.PolicyServiceDescribeProcedure},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{policyrpc.Methods(opened)}
+		},
+	}
+}
+
+// Model opens the profile edit only for a launch that owns settings.
+func Model(owner *modelapp.Service, claim func(string) error) invocation.Group {
+	return invocation.Group{
+		Register:   func(server *connect.Server) { modelrpc.New(owner).Register(server) },
+		Procedures: []string{taskv1connect.ModelServiceRollbackProcedure},
+		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
+			return []map[string]envelope.Method{envelope.When(owner != nil, func() map[string]envelope.Method { return modelrpc.Methods(opened, claim) })}
 		},
 	}
 }

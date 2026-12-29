@@ -34,6 +34,8 @@ export function engineEnvironment(
   const kept = { ...environment };
   delete kept["SSL_CERT_FILE"];
   delete kept["SSL_CERT_DIR"];
+  delete kept.FAROL_DESKTOP_BUILD_ENVIRONMENT;
+  delete kept.FAROL_MODEL_E2E_CODEX_CONFIG_PATH;
   return kept;
 }
 

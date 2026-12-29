@@ -34,7 +34,10 @@ type Launch[R Read, S any] struct {
 	// StateDirectory is the one directory holding the native profile, the live
 	// tasks and the shared admission lease. serve always names one; a
 	// composition of its own may not.
-	StateDirectory string `json:",omitempty"`
+	StateDirectory   string `json:",omitempty"`
+	BuildEnvironment string `json:"-"`
+	CodexConfig      string `json:"-"`
+	AccountHome      string `json:"-"`
 	// Shell is set only by the bounded inherited-host decoder of serve. It is
 	// never read from or written to an encoded launch.
 	Shell S `json:"-"`
@@ -49,6 +52,9 @@ func (l Launch[R, S]) Arguments(valid func(string) bool) error {
 		return refusal
 	}
 	if l.StartupMode == "fresh" && (l.PreviousHostDrainConfirmed || l.HostLifetimeID == "" || l.ChildLaunchID == "") {
+		return refusal
+	}
+	if !validModel(l.StateDirectory != "", l.BuildEnvironment, l.CodexConfig, l.AccountHome) {
 		return refusal
 	}
 	var none R
@@ -104,4 +110,22 @@ func (l Launch[R, S]) State(compose func(directory string) error) error {
 		return nil
 	}
 	return compose(l.StateDirectory)
+}
+
+func validModel(native bool, build, override, account string) bool {
+	if !native {
+		return build == "" && override == "" && account == ""
+	}
+	if override != "" && !profile.ValidPath(override) {
+		return false
+	}
+	if account != "" && (build != "preview" || !profile.ValidPath(account)) {
+		return false
+	}
+	switch build {
+	case "", "dev", "preview", "owner-preview":
+		return true
+	default:
+		return false
+	}
 }

@@ -45,7 +45,6 @@ describe("Codex host path wiring in main", () => {
     for (const name of [
       "app",
       "dialog",
-      "os",
       "buildIdentity",
       "buildEnvironment",
       "activeDesktopIdentity",
@@ -65,7 +64,7 @@ describe("Codex host path wiring in main", () => {
       )
     ).replace(/\s+/g, " ");
     expect(assembly).toContain(
-      "createModelHost({ ...ports, desktopCodexConfigPath, desktopCodexChildHomes, });",
+      "createModelHost({ ...ports, desktopCodexChildHomes, });",
     );
   });
 
@@ -77,7 +76,6 @@ describe("Codex host path wiring in main", () => {
       "SUPPORT_EXPORT_E2E_TARGET_INVALID",
       "Farol-Support-",
       "showSaveDialog",
-      "FAROL_MODEL_E2E_CODEX_CONFIG_PATH",
       "CODEX_HOST_HOME_UNSAFE",
       "CODEX_HOST_PROCESS_HOME_UNSAFE",
       "desktopCodexChildHomes(buildEnvironment",
@@ -89,13 +87,10 @@ describe("Codex host path wiring in main", () => {
 
   it("keeps the old names, each reaching the one owner", () => {
     const configuration = composition("configuration");
-    for (const name of [
-      "selectedSupportExportTarget",
-      "farolModelCodexConfigPath",
-    ]) {
-      expect(configuration).toContain(`${name}: done.modelHost.${name},`);
-      expect(everyStep()).not.toContain(`function ${name}(`);
-    }
+    expect(configuration).toContain(
+      "selectedSupportExportTarget: done.modelHost.selectedSupportExportTarget,",
+    );
+    expect(everyStep()).not.toContain("function selectedSupportExportTarget(");
     // The host's home also serves the connector code.
     const source = composition("status");
     const wrapper = (header: string, call: string) => {
@@ -125,7 +120,7 @@ describe("Codex host path wiring in main", () => {
       await readFile(configurationAssemblySource, "utf8")
     ).replace(/\s+/g, " ");
     expect(assembly).toContain(
-      " farolModelCodexConfigPath: ports.farolModelCodexConfigPath, rollbackFarolModelConfigBlock, rollbackFarolModelProviderSelection,",
+      "createConfigurationModel({ configuration, configurationFailure, desktopGoCore, }));",
     );
     expect(configuration).toContain(
       "openExternal: (url) => shell.openExternal(url),",

@@ -37,6 +37,7 @@ export function startEngine(
   const {
     buildIdentity,
     runtimeEnvironment,
+    buildEnvironment,
     activeDesktopIdentity,
     displayProductName,
   } = base.environment;
@@ -49,6 +50,7 @@ export function startEngine(
     compiledResources: declarations.compiledGoResources,
     compiledShell: declarations.compiledGoShell,
     runtimeEnvironment,
+    buildEnvironment,
     directory,
     executablePath: () => process.execPath,
     realpathSync,

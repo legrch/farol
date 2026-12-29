@@ -37,6 +37,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
+	modelsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/model"
 	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	routesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/route"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
@@ -95,8 +96,9 @@ type connectionOwners struct {
 	client     tunnelsvc.Client
 	connection *connectionsvc.Service
 	// judge is connection as the tunnel's owner asks it, nil without one.
-	judge      computercapability.TunnelJudge
-	codexRoute *routesvc.Service
+	judge         computercapability.TunnelJudge
+	modelRollback *modelsvc.Service
+	codexRoute    *routesvc.Service
 	// log is the operations log of this backend.
 	log *auditsvc.Lifetime
 }

@@ -168,3 +168,14 @@ func TestRegisteredMethodSetMatchesTheGolden(t *testing.T) {
 		})
 	}
 }
+
+func TestModelBuildAdmission(t *testing.T) {
+	for _, build := range []string{"", "dev", "preview", "owner-preview"} {
+		l := stateful(t, launchFixture(t, true))
+		l.BuildEnvironment = build
+		names, _ := registeredMethods(t, l)
+		if slices.Contains(names, "task.model.rollback") != (build != "") {
+			t.Errorf("rollback availability for %q", build)
+		}
+	}
+}

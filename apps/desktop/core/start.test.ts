@@ -93,6 +93,7 @@ function build(init: Partial<Fixture> = {}) {
     buildIdentity,
     stateRoot: "/synthetic/state",
     home: () => "/synthetic/home",
+    buildEnvironment: "owner-preview",
     settings,
     computerId,
     reportOwnedBackendLifecycle,
@@ -129,6 +130,7 @@ describe("argument object", () => {
       "artifactRoot",
       "stateRoot",
       "home",
+      "buildEnvironment",
       "settings",
       "computerId",
       "onLifecycleObservation",
@@ -141,6 +143,7 @@ describe("argument object", () => {
       artifactRoot: rawDirectory,
       stateRoot: "/synthetic/state",
       home: "/synthetic/home",
+      buildEnvironment: "owner-preview",
     });
     expect(selection.compiledShell).toBe(compiledShell);
     expect(selection.build).toBe(buildIdentity);
@@ -196,6 +199,7 @@ describe("argument object", () => {
       "artifactRoot",
       "stateRoot",
       "home",
+      "buildEnvironment",
       "settings",
       "computerId",
       "onLifecycleObservation",

@@ -1,5 +1,6 @@
+import { homedir } from "node:os";
 import { PassThrough } from "node:stream";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { BridgeError } from "./errors.ts";
 import {
   copyNativeCodexReadLaunch,
@@ -266,5 +267,44 @@ describe("writeShellMetadata", () => {
       state: "unavailable",
       code: "shell_metadata_delivery_failed",
     });
+  });
+});
+
+describe("model launch facts", () => {
+  it("uses the supplied home alone when both home readers agree", () => {
+    expect(
+      nativeArguments(launch({ buildEnvironment: "preview", home: homedir() })),
+    ).not.toContain("--account-home");
+  });
+  it.each(["dev", "owner-preview", "preview"] as const)(
+    "keeps native home for %s",
+    (buildEnvironment) => {
+      const given = launch({ buildEnvironment, home: "/isolated" });
+      const args = nativeArguments(given);
+      expect(args[args.indexOf("--home") + 1]).toBe("/isolated");
+      expect(args[args.indexOf("--build-environment") + 1]).toBe(
+        buildEnvironment,
+      );
+      if (buildEnvironment === "preview" && homedir() !== given.home)
+        expect(args[args.indexOf("--account-home") + 1]).toBe(homedir());
+      else expect(args).not.toContain("--account-home");
+    },
+  );
+  it.each([
+    ["0", "/fixture", false],
+    ["1", "relative", false],
+    ["1", "", false],
+    ["1", "/fixture", true],
+  ] as const)("gates the test override (%s, %s)", (e2e, path, enabled) => {
+    try {
+      vi.stubEnv("FAROL_E2E", e2e);
+      vi.stubEnv("FAROL_MODEL_E2E_CODEX_CONFIG_PATH", path);
+      const args = nativeArguments(launch({ buildEnvironment: "dev" }));
+      expect(args.includes("--codex-config")).toBe(enabled);
+      if (enabled) expect(args[args.indexOf("--codex-config") + 1]).toBe(path);
+      expect(nativeArguments(launch())).not.toContain("--codex-config");
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });

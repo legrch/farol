@@ -108,7 +108,6 @@ export function composeConfiguration(
     workspaceReadFailure: done.workspaceReadFailure,
     reverifyDiscoveredCandidate: done.reverifyDiscoveredCandidate,
     selectedSupportExportTarget: done.modelHost.selectedSupportExportTarget,
-    farolModelCodexConfigPath: done.modelHost.farolModelCodexConfigPath,
     selectedCodexExecutable: done.selectedCodexExecutable,
     e2eCodexExecutable: done.e2eCodexExecutable,
     e2eTunnelClientExecutable: done.e2eTunnelClientExecutable,

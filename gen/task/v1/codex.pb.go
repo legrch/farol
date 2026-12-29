@@ -22,6 +22,110 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type ModelRollback struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ModelRollback) Reset() {
+	*x = ModelRollback{}
+	mi := &file_task_v1_codex_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ModelRollback) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ModelRollback) ProtoMessage() {}
+
+func (x *ModelRollback) ProtoReflect() protoreflect.Message {
+	mi := &file_task_v1_codex_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ModelRollback.ProtoReflect.Descriptor instead.
+func (*ModelRollback) Descriptor() ([]byte, []int) {
+	return file_task_v1_codex_proto_rawDescGZIP(), []int{0}
+}
+
+type ModelRolledBack struct {
+	state                     protoimpl.MessageState `protogen:"open.v1"`
+	Status                    string                 `protobuf:"bytes,1,opt,name=status,proto3" json:"status,omitempty"`
+	Code                      *string                `protobuf:"bytes,2,opt,name=code,proto3,oneof" json:"code,omitempty"`
+	ProviderBlockRestored     *bool                  `protobuf:"varint,3,opt,name=provider_block_restored,json=providerBlockRestored,proto3,oneof" json:"provider_block_restored,omitempty"`
+	ProviderSelectionRestored *bool                  `protobuf:"varint,4,opt,name=provider_selection_restored,json=providerSelectionRestored,proto3,oneof" json:"provider_selection_restored,omitempty"`
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
+}
+
+func (x *ModelRolledBack) Reset() {
+	*x = ModelRolledBack{}
+	mi := &file_task_v1_codex_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ModelRolledBack) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ModelRolledBack) ProtoMessage() {}
+
+func (x *ModelRolledBack) ProtoReflect() protoreflect.Message {
+	mi := &file_task_v1_codex_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ModelRolledBack.ProtoReflect.Descriptor instead.
+func (*ModelRolledBack) Descriptor() ([]byte, []int) {
+	return file_task_v1_codex_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *ModelRolledBack) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *ModelRolledBack) GetCode() string {
+	if x != nil && x.Code != nil {
+		return *x.Code
+	}
+	return ""
+}
+
+func (x *ModelRolledBack) GetProviderBlockRestored() bool {
+	if x != nil && x.ProviderBlockRestored != nil {
+		return *x.ProviderBlockRestored
+	}
+	return false
+}
+
+func (x *ModelRolledBack) GetProviderSelectionRestored() bool {
+	if x != nil && x.ProviderSelectionRestored != nil {
+		return *x.ProviderSelectionRestored
+	}
+	return false
+}
+
 type CodexDiscover struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -30,7 +134,7 @@ type CodexDiscover struct {
 
 func (x *CodexDiscover) Reset() {
 	*x = CodexDiscover{}
-	mi := &file_task_v1_codex_proto_msgTypes[0]
+	mi := &file_task_v1_codex_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -42,7 +146,7 @@ func (x *CodexDiscover) String() string {
 func (*CodexDiscover) ProtoMessage() {}
 
 func (x *CodexDiscover) ProtoReflect() protoreflect.Message {
-	mi := &file_task_v1_codex_proto_msgTypes[0]
+	mi := &file_task_v1_codex_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -55,7 +159,7 @@ func (x *CodexDiscover) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CodexDiscover.ProtoReflect.Descriptor instead.
 func (*CodexDiscover) Descriptor() ([]byte, []int) {
-	return file_task_v1_codex_proto_rawDescGZIP(), []int{0}
+	return file_task_v1_codex_proto_rawDescGZIP(), []int{2}
 }
 
 type CodexDiscovered struct {
@@ -70,7 +174,7 @@ type CodexDiscovered struct {
 
 func (x *CodexDiscovered) Reset() {
 	*x = CodexDiscovered{}
-	mi := &file_task_v1_codex_proto_msgTypes[1]
+	mi := &file_task_v1_codex_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -82,7 +186,7 @@ func (x *CodexDiscovered) String() string {
 func (*CodexDiscovered) ProtoMessage() {}
 
 func (x *CodexDiscovered) ProtoReflect() protoreflect.Message {
-	mi := &file_task_v1_codex_proto_msgTypes[1]
+	mi := &file_task_v1_codex_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -95,7 +199,7 @@ func (x *CodexDiscovered) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CodexDiscovered.ProtoReflect.Descriptor instead.
 func (*CodexDiscovered) Descriptor() ([]byte, []int) {
-	return file_task_v1_codex_proto_rawDescGZIP(), []int{1}
+	return file_task_v1_codex_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *CodexDiscovered) GetCandidates() []*CodexCandidate {
@@ -135,7 +239,7 @@ type CodexCandidate struct {
 
 func (x *CodexCandidate) Reset() {
 	*x = CodexCandidate{}
-	mi := &file_task_v1_codex_proto_msgTypes[2]
+	mi := &file_task_v1_codex_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -147,7 +251,7 @@ func (x *CodexCandidate) String() string {
 func (*CodexCandidate) ProtoMessage() {}
 
 func (x *CodexCandidate) ProtoReflect() protoreflect.Message {
-	mi := &file_task_v1_codex_proto_msgTypes[2]
+	mi := &file_task_v1_codex_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -160,7 +264,7 @@ func (x *CodexCandidate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CodexCandidate.ProtoReflect.Descriptor instead.
 func (*CodexCandidate) Descriptor() ([]byte, []int) {
-	return file_task_v1_codex_proto_rawDescGZIP(), []int{2}
+	return file_task_v1_codex_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *CodexCandidate) GetRequestedPath() string {
@@ -232,7 +336,7 @@ type CodexRouteApprove struct {
 
 func (x *CodexRouteApprove) Reset() {
 	*x = CodexRouteApprove{}
-	mi := &file_task_v1_codex_proto_msgTypes[3]
+	mi := &file_task_v1_codex_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -244,7 +348,7 @@ func (x *CodexRouteApprove) String() string {
 func (*CodexRouteApprove) ProtoMessage() {}
 
 func (x *CodexRouteApprove) ProtoReflect() protoreflect.Message {
-	mi := &file_task_v1_codex_proto_msgTypes[3]
+	mi := &file_task_v1_codex_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -257,7 +361,7 @@ func (x *CodexRouteApprove) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CodexRouteApprove.ProtoReflect.Descriptor instead.
 func (*CodexRouteApprove) Descriptor() ([]byte, []int) {
-	return file_task_v1_codex_proto_rawDescGZIP(), []int{3}
+	return file_task_v1_codex_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *CodexRouteApprove) GetWorkspaceId() string {
@@ -303,7 +407,7 @@ type CodexRouteRevoke struct {
 
 func (x *CodexRouteRevoke) Reset() {
 	*x = CodexRouteRevoke{}
-	mi := &file_task_v1_codex_proto_msgTypes[4]
+	mi := &file_task_v1_codex_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -315,7 +419,7 @@ func (x *CodexRouteRevoke) String() string {
 func (*CodexRouteRevoke) ProtoMessage() {}
 
 func (x *CodexRouteRevoke) ProtoReflect() protoreflect.Message {
-	mi := &file_task_v1_codex_proto_msgTypes[4]
+	mi := &file_task_v1_codex_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -328,7 +432,7 @@ func (x *CodexRouteRevoke) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CodexRouteRevoke.ProtoReflect.Descriptor instead.
 func (*CodexRouteRevoke) Descriptor() ([]byte, []int) {
-	return file_task_v1_codex_proto_rawDescGZIP(), []int{4}
+	return file_task_v1_codex_proto_rawDescGZIP(), []int{6}
 }
 
 type CodexRouteAnswer struct {
@@ -348,7 +452,7 @@ type CodexRouteAnswer struct {
 
 func (x *CodexRouteAnswer) Reset() {
 	*x = CodexRouteAnswer{}
-	mi := &file_task_v1_codex_proto_msgTypes[5]
+	mi := &file_task_v1_codex_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -360,7 +464,7 @@ func (x *CodexRouteAnswer) String() string {
 func (*CodexRouteAnswer) ProtoMessage() {}
 
 func (x *CodexRouteAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_task_v1_codex_proto_msgTypes[5]
+	mi := &file_task_v1_codex_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -373,7 +477,7 @@ func (x *CodexRouteAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CodexRouteAnswer.ProtoReflect.Descriptor instead.
 func (*CodexRouteAnswer) Descriptor() ([]byte, []int) {
-	return file_task_v1_codex_proto_rawDescGZIP(), []int{5}
+	return file_task_v1_codex_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *CodexRouteAnswer) GetStatus() string {
@@ -423,6 +527,15 @@ var File_task_v1_codex_proto protoreflect.FileDescriptor
 const file_task_v1_codex_proto_rawDesc = "" +
 	"\n" +
 	"\x13task/v1/codex.proto\x12\rfarol.task.v1\x1a\x14method/v1/name.proto\"\x0f\n" +
+	"\rModelRollback\"\x89\x02\n" +
+	"\x0fModelRolledBack\x12\x16\n" +
+	"\x06status\x18\x01 \x01(\tR\x06status\x12\x17\n" +
+	"\x04code\x18\x02 \x01(\tH\x00R\x04code\x88\x01\x01\x12;\n" +
+	"\x17provider_block_restored\x18\x03 \x01(\bH\x01R\x15providerBlockRestored\x88\x01\x01\x12C\n" +
+	"\x1bprovider_selection_restored\x18\x04 \x01(\bH\x02R\x19providerSelectionRestored\x88\x01\x01B\a\n" +
+	"\x05_codeB\x1a\n" +
+	"\x18_provider_block_restoredB\x1e\n" +
+	"\x1c_provider_selection_restored\"\x0f\n" +
 	"\rCodexDiscover\"\xa0\x01\n" +
 	"\x0fCodexDiscovered\x12=\n" +
 	"\n" +
@@ -472,7 +585,9 @@ const file_task_v1_codex_proto_rawDesc = "" +
 	"\r_project_rootB\x14\n" +
 	"\x12_expires_at_millis2q\n" +
 	"\fCodexService\x12a\n" +
-	"\bDiscover\x12\x1c.farol.task.v1.CodexDiscover\x1a\x1e.farol.task.v1.CodexDiscovered\"\x17\xca\xf3\x18\x13task.codex.discover2\xe3\x01\n" +
+	"\bDiscover\x12\x1c.farol.task.v1.CodexDiscover\x1a\x1e.farol.task.v1.CodexDiscovered\"\x17\xca\xf3\x18\x13task.codex.discover2q\n" +
+	"\fModelService\x12a\n" +
+	"\bRollback\x12\x1c.farol.task.v1.ModelRollback\x1a\x1e.farol.task.v1.ModelRolledBack\"\x17\xca\xf3\x18\x13task.model.rollback2\xe3\x01\n" +
 	"\fRouteService\x12j\n" +
 	"\aApprove\x12 .farol.task.v1.CodexRouteApprove\x1a\x1f.farol.task.v1.CodexRouteAnswer\"\x1c\xca\xf3\x18\x18task.codex.route.approve\x12g\n" +
 	"\x06Revoke\x12\x1f.farol.task.v1.CodexRouteRevoke\x1a\x1f.farol.task.v1.CodexRouteAnswer\"\x1b\xca\xf3\x18\x17task.codex.route.revokeB,Z*github.com/legrch/farol/gen/task/v1;taskv1b\x06proto3"
@@ -489,25 +604,29 @@ func file_task_v1_codex_proto_rawDescGZIP() []byte {
 	return file_task_v1_codex_proto_rawDescData
 }
 
-var file_task_v1_codex_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_task_v1_codex_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_task_v1_codex_proto_goTypes = []any{
-	(*CodexDiscover)(nil),     // 0: farol.task.v1.CodexDiscover
-	(*CodexDiscovered)(nil),   // 1: farol.task.v1.CodexDiscovered
-	(*CodexCandidate)(nil),    // 2: farol.task.v1.CodexCandidate
-	(*CodexRouteApprove)(nil), // 3: farol.task.v1.CodexRouteApprove
-	(*CodexRouteRevoke)(nil),  // 4: farol.task.v1.CodexRouteRevoke
-	(*CodexRouteAnswer)(nil),  // 5: farol.task.v1.CodexRouteAnswer
+	(*ModelRollback)(nil),     // 0: farol.task.v1.ModelRollback
+	(*ModelRolledBack)(nil),   // 1: farol.task.v1.ModelRolledBack
+	(*CodexDiscover)(nil),     // 2: farol.task.v1.CodexDiscover
+	(*CodexDiscovered)(nil),   // 3: farol.task.v1.CodexDiscovered
+	(*CodexCandidate)(nil),    // 4: farol.task.v1.CodexCandidate
+	(*CodexRouteApprove)(nil), // 5: farol.task.v1.CodexRouteApprove
+	(*CodexRouteRevoke)(nil),  // 6: farol.task.v1.CodexRouteRevoke
+	(*CodexRouteAnswer)(nil),  // 7: farol.task.v1.CodexRouteAnswer
 }
 var file_task_v1_codex_proto_depIdxs = []int32{
-	2, // 0: farol.task.v1.CodexDiscovered.candidates:type_name -> farol.task.v1.CodexCandidate
-	0, // 1: farol.task.v1.CodexService.Discover:input_type -> farol.task.v1.CodexDiscover
-	3, // 2: farol.task.v1.RouteService.Approve:input_type -> farol.task.v1.CodexRouteApprove
-	4, // 3: farol.task.v1.RouteService.Revoke:input_type -> farol.task.v1.CodexRouteRevoke
-	1, // 4: farol.task.v1.CodexService.Discover:output_type -> farol.task.v1.CodexDiscovered
-	5, // 5: farol.task.v1.RouteService.Approve:output_type -> farol.task.v1.CodexRouteAnswer
-	5, // 6: farol.task.v1.RouteService.Revoke:output_type -> farol.task.v1.CodexRouteAnswer
-	4, // [4:7] is the sub-list for method output_type
-	1, // [1:4] is the sub-list for method input_type
+	4, // 0: farol.task.v1.CodexDiscovered.candidates:type_name -> farol.task.v1.CodexCandidate
+	2, // 1: farol.task.v1.CodexService.Discover:input_type -> farol.task.v1.CodexDiscover
+	0, // 2: farol.task.v1.ModelService.Rollback:input_type -> farol.task.v1.ModelRollback
+	5, // 3: farol.task.v1.RouteService.Approve:input_type -> farol.task.v1.CodexRouteApprove
+	6, // 4: farol.task.v1.RouteService.Revoke:input_type -> farol.task.v1.CodexRouteRevoke
+	3, // 5: farol.task.v1.CodexService.Discover:output_type -> farol.task.v1.CodexDiscovered
+	1, // 6: farol.task.v1.ModelService.Rollback:output_type -> farol.task.v1.ModelRolledBack
+	7, // 7: farol.task.v1.RouteService.Approve:output_type -> farol.task.v1.CodexRouteAnswer
+	7, // 8: farol.task.v1.RouteService.Revoke:output_type -> farol.task.v1.CodexRouteAnswer
+	5, // [5:9] is the sub-list for method output_type
+	1, // [1:5] is the sub-list for method input_type
 	1, // [1:1] is the sub-list for extension type_name
 	1, // [1:1] is the sub-list for extension extendee
 	0, // [0:1] is the sub-list for field type_name
@@ -519,18 +638,19 @@ func file_task_v1_codex_proto_init() {
 		return
 	}
 	file_task_v1_codex_proto_msgTypes[1].OneofWrappers = []any{}
-	file_task_v1_codex_proto_msgTypes[2].OneofWrappers = []any{}
 	file_task_v1_codex_proto_msgTypes[3].OneofWrappers = []any{}
+	file_task_v1_codex_proto_msgTypes[4].OneofWrappers = []any{}
 	file_task_v1_codex_proto_msgTypes[5].OneofWrappers = []any{}
+	file_task_v1_codex_proto_msgTypes[7].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_task_v1_codex_proto_rawDesc), len(file_task_v1_codex_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   6,
+			NumMessages:   8,
 			NumExtensions: 0,
-			NumServices:   2,
+			NumServices:   3,
 		},
 		GoTypes:           file_task_v1_codex_proto_goTypes,
 		DependencyIndexes: file_task_v1_codex_proto_depIdxs,

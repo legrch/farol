@@ -1,7 +1,4 @@
-import {
-  desktopCodexChildHomes,
-  desktopCodexConfigPath,
-} from "../host/settings";
+import { desktopCodexChildHomes } from "../host/settings";
 import { createModelHost, type ModelHostPorts } from "../runtime/model";
 
 // Binds the model host of apps/desktop/runtime/model.ts to the pure
@@ -12,7 +9,6 @@ export type ModelAssemblyPorts = Pick<
   | "env"
   | "app"
   | "dialog"
-  | "os"
   | "window"
   | "buildIdentity"
   | "buildEnvironment"
@@ -22,7 +18,6 @@ export type ModelAssemblyPorts = Pick<
 export function assembleModelHost(ports: ModelAssemblyPorts) {
   return createModelHost({
     ...ports,
-    desktopCodexConfigPath,
     desktopCodexChildHomes,
   });
 }

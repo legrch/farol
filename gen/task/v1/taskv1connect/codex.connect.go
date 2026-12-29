@@ -14,6 +14,8 @@ import (
 const (
 	// CodexServiceName is the fully-qualified name of the CodexService service.
 	CodexServiceName = "farol.task.v1.CodexService"
+	// ModelServiceName is the fully-qualified name of the ModelService service.
+	ModelServiceName = "farol.task.v1.ModelService"
 	// RouteServiceName is the fully-qualified name of the RouteService service.
 	RouteServiceName = "farol.task.v1.RouteService"
 )
@@ -28,6 +30,8 @@ const (
 const (
 	// CodexServiceDiscoverProcedure is the procedure name of the CodexService's Discover RPC.
 	CodexServiceDiscoverProcedure = "/farol.task.v1.CodexService/Discover"
+	// ModelServiceRollbackProcedure is the procedure name of the ModelService's Rollback RPC.
+	ModelServiceRollbackProcedure = "/farol.task.v1.ModelService/Rollback"
 	// RouteServiceApproveProcedure is the procedure name of the RouteService's Approve RPC.
 	RouteServiceApproveProcedure = "/farol.task.v1.RouteService/Approve"
 	// RouteServiceRevokeProcedure is the procedure name of the RouteService's Revoke RPC.
@@ -100,6 +104,74 @@ func (h codexServiceHandler) discover(ctx context.Context, _ connect.Spec, strea
 		return err
 	}
 	res, err := h.svc.Discover(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+var (
+	modelServiceRollbackSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_task_v1_codex_proto.Services().ByName("ModelService").Methods().ByName("Rollback"),
+			Procedure:  ModelServiceRollbackProcedure,
+		}
+	})
+)
+
+// ModelServiceClient is a client for the farol.task.v1.ModelService service.
+type ModelServiceClient interface {
+	Rollback(context.Context, *v1.ModelRollback) (*v1.ModelRolledBack, error)
+}
+
+// NewModelServiceClient constructs a client for the farol.task.v1.ModelService service. Multiple
+// service clients may share a single connect.Client.
+func NewModelServiceClient(client *connect.Client) ModelServiceClient {
+	return &modelServiceClient{client: client}
+}
+
+// ModelServiceHandler is an implementation of the farol.task.v1.ModelService service.
+type ModelServiceHandler interface {
+	Rollback(context.Context, *v1.ModelRollback) (*v1.ModelRolledBack, error)
+}
+
+// RegisterModelServiceHandler registers svc as the farol.task.v1.ModelService implementation on
+// server.
+func RegisterModelServiceHandler(server *connect.Server, svc ModelServiceHandler) {
+	adapter := modelServiceHandler{svc: svc}
+	server.Register(
+		connect.Method{Spec: modelServiceRollbackSpec(), Handler: adapter.rollback},
+	)
+}
+
+// UnimplementedModelServiceHandler returns CodeUnimplemented from all methods.
+type UnimplementedModelServiceHandler struct{}
+
+func (UnimplementedModelServiceHandler) Rollback(context.Context, *v1.ModelRollback) (*v1.ModelRolledBack, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "farol.task.v1.ModelService.Rollback is not implemented")
+}
+
+type modelServiceClient struct {
+	client *connect.Client
+}
+
+func (c *modelServiceClient) Rollback(ctx context.Context, req *v1.ModelRollback) (*v1.ModelRolledBack, error) {
+	var res v1.ModelRolledBack
+	if err := c.client.CallUnary(ctx, modelServiceRollbackSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+type modelServiceHandler struct{ svc ModelServiceHandler }
+
+func (h modelServiceHandler) rollback(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ModelRollback
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.Rollback(ctx, &req)
 	if err != nil {
 		return err
 	}

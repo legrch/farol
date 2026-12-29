@@ -39,9 +39,12 @@ import (
 	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
+	modelsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/model"
+	modelconfig "github.com/legrch/farol/apps/engine/modules/task/domain/config"
 	probect "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/probe"
 	taskid "github.com/legrch/farol/apps/engine/modules/task/infra/id"
 	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
+	configrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/config"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/assembly"
 	systemclock "github.com/legrch/farol/pkg/clock"
@@ -294,6 +297,17 @@ func (r *nativeRuntime) startFolders(area *settingsArea, directory string) error
 		Connector: folderConnector{r}, BuildID: r.buildID, Home: area.launch.Home, Now: time.Now,
 		NewID: profile.NewID, WithTimeout: context.WithTimeout, Slot: r.slot, Authority: &r.reserving,
 	})
+	if area.launch.BuildEnvironment != "" {
+		home := area.launch.Home
+		if area.launch.AccountHome != "" {
+			home = area.launch.AccountHome
+		}
+		target := modelconfig.Path(area.launch.BuildEnvironment, home, directory)
+		if area.launch.CodexConfig != "" {
+			target = area.launch.CodexConfig
+		}
+		r.modelRollback = modelsvc.New(configrepo.Open(target))
+	}
 	return r.startConnection(newAuthority(r, directory, area.launch.Home, area.writer, commands))
 }
 
@@ -327,6 +341,7 @@ func (r *nativeRuntime) typed() (map[string]envelope.Method, error) {
 		}),
 		bind.Session(r.fresh != nil, r.session),
 		bind.Route(r.codexRoute, claim),
+		bind.Model(r.modelRollback, claim),
 		bind.Registry(r.liveTasks),
 		bind.HandoffOwner(r.handoff.Owner()),
 		bind.Launch(r.launch.lifetime, r.launch.fence),
