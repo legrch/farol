@@ -22,12 +22,14 @@ type Root struct {
 	Inode              string
 	GitCommonDirectory string
 }
+
 type Followup struct {
 	Kind             string
 	Protocol         string
 	BaseSchemaSHA256 string
 	SchemaSHA256     string
 }
+
 type CodexSource struct {
 	ProjectID                  string
 	WorkspaceID                string
@@ -58,12 +60,8 @@ type CodexSource struct {
 	Access                     string
 	ProjectBoundCreateStatus   bool
 }
+
 type ReadReference struct {
 	ThreadID string
 	TurnID   string
-}
-type ResolveResult struct {
-	Status string
-	Source *CodexSource
-	Read   *ReadReference
 }
