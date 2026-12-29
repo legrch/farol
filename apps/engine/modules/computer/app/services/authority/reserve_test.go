@@ -55,17 +55,20 @@ func TestAPanicFreesTheReservation(t *testing.T) {
 		}()
 		run()
 	}
-	for _, point := range []string{"status", "freed"} {
+	for _, point := range []string{"status", "read", "freed"} {
 		s, w := open(t)
 		w.on[point] = func() { panic(point) }
 		panics(func() {
 			reserved, _ := s.Reserve(context.Background(), ReserveCommand{})
 			reserved.Release()
 		})
+		if point == "read" {
+			panics(func() { _, _ = s.ReservePublication(context.Background(), ReservePublicationCommand{}) })
+		}
 		if held, _ := s.Hold(context.Background(), HoldCommand{Holder: ConnectorStart}); held.Release == nil {
 			t.Error(point, "the authority is kept")
 		}
-		if point == "status" && w.claimed {
+		if point != "freed" && w.claimed {
 			t.Error(point, "the slot is kept")
 		}
 	}

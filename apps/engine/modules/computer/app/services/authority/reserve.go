@@ -58,10 +58,11 @@ func (s *Service) reserve(ctx context.Context) *ReserveResult {
 	case err != nil:
 		return &ReserveResult{Outcome: s.refused(ctx, codeTransition)}
 	}
-	granted = true
 	both := func() {
 		defer release()
 		free()
 	}
-	return &ReserveResult{Outcome: s.answer(ctx, Done, ""), Release: both}
+	reserved := &ReserveResult{Outcome: s.answer(ctx, Done, ""), Release: both}
+	granted = true
+	return reserved
 }

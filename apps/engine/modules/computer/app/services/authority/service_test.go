@@ -96,7 +96,12 @@ func (w *world) reached(point string) error {
 	return nil
 }
 
-func (w *world) Current(context.Context) *document.Object { return w.saved }
+func (w *world) Current(context.Context) *document.Object {
+	if run := w.on["read"]; run != nil {
+		run()
+	}
+	return w.saved
+}
 
 func (w *world) Missed(context.Context) { w.missed++ }
 
