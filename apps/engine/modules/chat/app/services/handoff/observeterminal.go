@@ -37,6 +37,9 @@ func (o Observer) ObserveTerminal(ctx context.Context, cmd ObserveTerminalComman
 	if o.confirm == nil {
 		return nil, Invalid
 	}
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
 	if err := o.confirm(ctx); err != nil || ctx.Err() != nil {
 		return nil, errors.Join(err, ctx.Err())
 	}

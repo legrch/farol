@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
+	domainowner "github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 )
 
 func TestTerminalRejectsUnknownSignalForcedAndBeforeKnownACK(t *testing.T) {
@@ -89,9 +90,20 @@ func TestTerminalStaysProvisionalUntilFinalized(t *testing.T) {
 	}
 }
 
+// cancellingGuard ends the call as soon as the store's work is prepared.
+type cancellingGuard struct {
+	domainowner.Gate
+	cancel context.CancelFunc
+}
+
+func (g *cancellingGuard) Unlock() {
+	g.Gate.Unlock()
+	g.cancel()
+}
+
 func TestAbandonedTerminalIsNeverCompleted(t *testing.T) {
 	lost := errors.New("lost reply")
-	for _, end := range []string{"error", "cancel", "panic", "missing"} {
+	for _, end := range []string{"error", "early", "cancel", "panic", "missing"} {
 		t.Run(end, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
@@ -109,8 +121,11 @@ func TestAbandonedTerminalIsNeverCompleted(t *testing.T) {
 				return lost
 			}
 			var want error = lost
-			if end == "cancel" {
+			if end == "cancel" || end == "early" {
 				want = context.Canceled
+			}
+			if end == "early" {
+				s.guard = &cancellingGuard{Gate: s.guard, cancel: cancel}
 			}
 			if end == "missing" {
 				confirm = nil
@@ -129,7 +144,11 @@ func TestAbandonedTerminalIsNeverCompleted(t *testing.T) {
 					t.Fatal("lost confirmation", result, err)
 				}
 			}()
-			if (end == "missing" && calls != 0) || (end != "missing" && calls != 1) {
+			asked := 1
+			if end == "missing" || end == "early" {
+				asked = 0
+			}
+			if calls != asked {
 				t.Fatal("confirmation count", calls)
 			}
 			if !m.fenced || m.abandoned != 1 || m.finalized != 0 || m.head.Record.Stage != handoff.Acknowledged {
