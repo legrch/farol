@@ -42,7 +42,6 @@ const failures = [
   ["CHATGPT_TASK_PREVIEW_NOT_FOUND", "refused"],
   ["CHATGPT_TASK_PREVIEW_EXPIRED", "refused"],
   ["CHATGPT_TASK_REQUIRES_REVIEW", "refused"],
-  ["CHATGPT_TASK_RESULT_UNREAD", "refused"],
   ["CHATGPT_TASK_JOURNAL_FAILED", "refused"],
   ["CHATGPT_TASK_PROMOTION_PENDING", "refused"],
   ["CHATGPT_TASK_RESULT_NOT_FOUND", "refused"],
@@ -175,17 +174,7 @@ const failures = [
   ["CONNECTOR_APP_VERIFICATION_UNAVAILABLE", "refused"],
   ["CONNECTOR_APP_TARGET_REQUIRED", "refused"],
   ["CONNECTOR_APP_VERIFICATION_NOT_READY", "refused"],
-  ["CONNECTION_CHECK_PREREQUISITES_REQUIRED", "refused"],
-  ["CONNECTION_CHECK_HOST_NOT_READY", "refused"],
-  ["CONNECTION_CHECK_CONNECTOR_NOT_SET_UP", "refused"],
-  ["CONNECTION_CHECK_RUNTIME_NOT_RUNNING", "refused"],
-  ["CONNECTION_CHECK_PENDING", "refused"],
-  ["CONNECTION_CHECK_SETUP_UNRESOLVED", "refused"],
-  ["CONNECTION_CHECK_BLOCKED", "refused"],
   ["CONNECTION_CHECK_OUTCOME_UNKNOWN", "unknown"],
-  ["CONNECTION_CHECK_UNCONFIRMED", "unknown"],
-  ["CONNECTION_CHECK_ALREADY_ATTEMPTED", "refused"],
-  ["CONNECTION_CHECK_OWNER_CHANGED", "refused"],
   ["CONNECTOR_APP_VERIFICATION_OWNER_CONSENT_REQUIRED", "skipped"],
   ["CONNECTOR_APP_VERIFICATION_ALREADY_ATTEMPTED", "refused"],
   ["CONNECTOR_APP_VERIFICATION_STATE_UNAVAILABLE", "refused"],
@@ -201,6 +190,8 @@ const failures = [
   ["CHATGPT_COMPOSER_DRAFT_PRESENT", "refused"],
   ["CHATGPT_COMPOSER_UNAVAILABLE", "refused"],
   ["CHATGPT_UI_UNRECOGNIZED", "refused"],
+  ["CHATGPT_SUBMIT_UNAVAILABLE", "refused"],
+  ["CHATGPT_TASK_NAVIGATED_BEFORE_SUBMIT", "refused"],
   ["CHATGPT_TEMPORARY_CHAT_REQUIRED", "refused"],
   ["CHATGPT_INSTANT_MODEL_REQUIRED", "refused"],
   ["MODEL_CONFIG_ROLLBACK_FAILED", "unknown"],
@@ -320,18 +311,5 @@ export function configurationEffect(
     if (result.connectorAttempt?.outcome === "unknown") return "unknown";
     return effects.get(result.error) ?? "unknown";
   }
-  if (result.evidence?.kind !== "chatgpt.deep-test-result") return "applied";
-  const state = result.evidence.state;
-  switch (state) {
-    case "completed":
-    case "send_requested":
-      return "applied";
-    case "not_authenticated":
-    case "failed_before_submit":
-      return "refused";
-    case "outcome_unknown":
-      return "unknown";
-    default:
-      return state satisfies never;
-  }
+  return "applied";
 }

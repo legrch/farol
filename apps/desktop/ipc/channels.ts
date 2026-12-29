@@ -1,6 +1,5 @@
 export const channels = Object.freeze({
   operations: "farol:operations",
-  selfTest: "farol:self-test",
   bootstrap: "farol:bootstrap",
   engine: "farol:engine",
   configuration: "farol:configuration",

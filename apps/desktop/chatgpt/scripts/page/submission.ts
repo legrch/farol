@@ -2,9 +2,8 @@ import {
   composerSelectors,
   selectedModelControlPredicate,
   sendControlSelectors,
-  stopControlSelectorList,
 } from "../selectors";
-import { manualDeepTestDraftGuard } from "./draft";
+import { draftGuard } from "./draft";
 import {
   chatgptTemporaryToggleLabels as temporaryToggleLabels,
   instantModelLabelPattern,
@@ -27,8 +26,7 @@ export function prepareTaskScript(
   expectedHref: string,
   requiredAppName?: string,
   guard?: Readonly<{ deadlineAt: number; budgetMs: number }>,
-  manualDeepTest = false,
-  relaxUnknownControls = false,
+  ping = false,
 ): string {
   // Two bounds, and the script refuses when either is reached. The wall
   // instant (main's Date.now at dispatch plus the time left) also counts the
@@ -56,9 +54,9 @@ export function prepareTaskScript(
     const prompt = ${JSON.stringify(prompt)};
     ${requiredAppName ? appSelectionPrelude(requiredAppName) : ""}
     ${requiredAppName ? 'if (appSelection().state !== "bound") return { appSelectionLost: true };' : ""}
-    ${manualDeepTest && requiredAppName ? manualDeepTestDraftGuard("", undefined, "initial", undefined, relaxUnknownControls) : ""}
+    ${ping && requiredAppName ? draftGuard("") : ""}
     ${
-      manualDeepTest && requiredAppName
+      ping && requiredAppName
         ? `const manualInitialText = manualText;
     if (manualInitialText.length + prompt.length > ${MAX_PREPARED_COMPOSER_CHARACTERS}) return { draftPresent: true };`
         : ""
@@ -123,10 +121,10 @@ export function prepareTaskScript(
       }
     }
     ${
-      manualDeepTest && requiredAppName
+      ping && requiredAppName
         ? `{
       if (appSelection().state !== "bound") return { appSelectionLost: true };
-      ${manualDeepTestDraftGuard("", undefined, "exact", "manualInitialText + prompt", relaxUnknownControls)}
+      ${draftGuard("", undefined, "exact", "manualInitialText + prompt")}
       return { ready: true, baselineAssistantCount, baselineUserCount, baselineMessageIds, preparedComposerText: manualText };
     }`
         : ""
@@ -140,8 +138,7 @@ export function activateTaskScript(
   requiredAppName?: string,
   requireTemporaryInstant = false,
   requireOrdinaryInstant = false,
-  manualDeepTestPrompt?: string,
-  explicitConnectionCheck = false,
+  pingPrompt?: string,
 ): string {
   return `(() => {
     const expectedHref = ${JSON.stringify(expectedHref)};
@@ -172,7 +169,7 @@ export function activateTaskScript(
     }
     ${requiredAppName ? appSelectionPrelude(requiredAppName) : ""}
     ${requiredAppName ? 'if (appSelection().state !== "bound") return { appSelectionLost: true };' : ""}
-    ${manualDeepTestPrompt !== undefined && requiredAppName ? manualDeepTestDraftGuard(manualDeepTestPrompt, undefined, "exact", undefined, explicitConnectionCheck) : ""}
+    ${pingPrompt !== undefined && requiredAppName ? draftGuard(pingPrompt, undefined, "exact") : ""}
     const visible = (element) => {
       if (!(element instanceof HTMLElement)) return false;
       const style = getComputedStyle(element);
@@ -182,8 +179,7 @@ export function activateTaskScript(
     const send = ${JSON.stringify(sendControlSelectors)}.map((selector) => document.querySelector(selector))
       .find((element) => visible(element) && element instanceof HTMLButtonElement && !element.disabled);
     if (!(send instanceof HTMLButtonElement)) return { activated: false };
-    ${manualDeepTestPrompt !== undefined && requiredAppName ? "if (send.form !== manualForm) return { draftPresent: true };" : ""}
-    ${explicitConnectionCheck ? `if ([...document.querySelectorAll(${JSON.stringify(stopControlSelectorList)})].some(visible)) return { activated: false };` : ""}
+    ${pingPrompt !== undefined && requiredAppName ? "if (send.form !== manualForm) return { draftPresent: true };" : ""}
     send.click();
     return { activated: true };
   })()`;

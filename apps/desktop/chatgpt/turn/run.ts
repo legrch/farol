@@ -37,23 +37,13 @@ export async function runTurn(
     if ("refused" in prepared) return prepared.refused;
     const sent = await sendTurn(turn, prepared);
     if (sent !== "submitted") return sent;
-    if (call.observer.manualSubmissionOnly) return turn.seen.sendRequested();
+    if (call.observer.ping) return turn.seen.sendRequested();
     return await followTurn(turn, prepared);
   } catch (error) {
-    if (call.observer.manualSubmissionOnly && call.observer.onCheckPhase)
-      throw new CheckInterruption(turn.seen.interruption(error));
     return turn.seen.thrown(error);
   } finally {
     turn.timing("finished");
     route.leave(turn.active, call.local);
-    call.observer.onCheckPhase?.(turn.seen.phase);
-  }
-}
-
-// Carries physical facts only. Never forward the script error or page text.
-export class CheckInterruption extends Error {
-  constructor(readonly facts: ReturnType<TurnSeen["interruption"]>) {
-    super("DEEP_TEST_INTERRUPTED");
   }
 }
 
@@ -68,9 +58,7 @@ function refuseCall(
     profile,
     hasAppTarget: Boolean(appTarget),
     attachmentCount: attachments.length,
-    connectionCheck: Boolean(observer.connectionCheck),
-    manualDeepTest: Boolean(observer.manualDeepTest),
-    manualSubmissionOnly: Boolean(observer.manualSubmissionOnly),
+    ping: Boolean(observer.ping),
     hasConnectorReceipt: Boolean(observer.readConnectorReceipt),
   });
   if (unfit !== null) return refusedCall(unfit);

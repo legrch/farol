@@ -118,12 +118,10 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
   };
   const { configurationComputer, configurationHost, workspaceFiles } =
     assembleComputer(ports, shared, connectorRunning);
-  const { configurationDeep, configurationChatgpt } = assembleChatgpt(ports, {
+  const { configurationChatgpt } = assembleChatgpt(ports, {
     ...shared,
     recovery,
     signIn,
-    secureMcpConnectorRuntime,
-    connectorStartInFlight,
     connectorServing,
     workspaceFiles,
   });
@@ -165,8 +163,6 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
 
   function configurationObserved() {
     return (configurationObservedCache ??= createConfigurationObserved({
-      deepTestAcknowledgements: ports.deepTestAcknowledgements,
-      deepTestRequests: ports.deepTestRequests,
       configureNewProductRequest,
       configurationFailure,
       cancelStartupConnectorResume: () => {
@@ -218,8 +214,7 @@ export function assembleConfiguration(ports: ConfigurationAssemblyPorts) {
         configurationObserved().configureProductObserved(value),
       operationsStore,
       configurationReplyFault,
-      connectorCheck: () => connector.check(),
-      configurationDeep: () => configurationDeep(),
+      connectorPing: () => connector.ping(),
       configurationComputer: () => configurationComputer(),
       configurationChatgpt: () => configurationChatgpt(),
       configurationSupport: () => configurationSupport(),

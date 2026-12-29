@@ -3,29 +3,30 @@ import { appSelectionPrelude } from "./selection";
 
 // Read-only. "held" when the current composer holds anything the owner could
 // lose by leaving the page (typed text, a staged attachment or file), or cannot
-// be read as empty; "clean" otherwise. The connection check asks this before
-// it navigates anywhere, and never again types over or clears what it finds.
+// be read as empty; "clean" otherwise. Ping asks this before it navigates
+// anywhere, and never types over or clears what it finds.
 export function composerHoldsContentProbe(appName: string): string {
   return `(() => {
     ${appSelectionPrelude(appName)}
-    ${manualDeepTestDraftGuard("", "return 'held';", "initial", undefined, true)}
+    ${draftGuard("", "return 'held';", "initial", undefined, true)}
     return 'clean';
   })()`;
 }
 
-export function manualDeepTestDraftGuard(
+export function draftGuard(
   expectedText: string,
   refusal = "return { draftPresent: true };",
   mode: "initial" | "exact" = "initial",
   expectedExpression?: string,
-  // Connection Ping must survive ChatGPT renaming composer chrome. Draft text,
-  // attachments and a missing composer still refuse. Deep test stays strict.
+  // The look before Ping leaves the page must survive ChatGPT renaming composer
+  // chrome. Draft text, attachments and a missing composer still refuse. The
+  // guard of the send stays strict.
   relaxUnknownControls = false,
 ): string {
   return `
     const manualComposer = findComposer();
     const manualForm = manualComposer instanceof HTMLElement ? manualComposer.closest('form') : null;
-    // Ping may run on the home composer, which has no <form> and no file input.
+    // The home composer may have no <form> and no file input.
     // Walk up to the toolbar that holds the add-files button and look there.
     const manualShell = manualForm || ${
       relaxUnknownControls

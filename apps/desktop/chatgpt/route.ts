@@ -6,7 +6,6 @@ import {
   createRouteReset,
   routeOwnsContents,
   routeTitle,
-  type ConnectionCheckDocument,
   type ConversationUrls,
   type ManualTargets,
   type TaskCancelOutcome,
@@ -19,6 +18,7 @@ import {
   composerHoldsContent,
   navigateDocument,
   navigationHistory,
+  openOrdinaryChat,
   openTemporaryChat,
   retryFailedOpen,
   travelHistory,
@@ -67,7 +67,6 @@ export class ChatGptRoute {
   private opening: Promise<ChatGptOpenResult> | null = null;
   private readonly access: SurfaceAccess;
   private readonly prepareTemporaryInstantProfile;
-  private readonly prepareConnectionCheckProfile;
   private entryUrl: string;
   private displayTitle: string;
   private signInMode = false;
@@ -169,7 +168,6 @@ export class ChatGptRoute {
       navigate: this.navigate,
     });
     this.prepareTemporaryInstantProfile = preparation.prepareInstantProfile;
-    this.prepareConnectionCheckProfile = preparation.prepareCheckProfile;
     this.turns = this.createTurns();
     this.resetRoute = createRouteReset(options.homeUrl, {
       setEntryUrl: (url) => {
@@ -228,8 +226,6 @@ export class ChatGptRoute {
       runScript: this.runTaskScript,
       prepareInstantProfile: (...args) =>
         this.prepareTemporaryInstantProfile(...args),
-      prepareCheckProfile: (...args) =>
-        this.prepareConnectionCheckProfile(...args),
     });
   }
 
@@ -339,11 +335,19 @@ export class ChatGptRoute {
   }
 
   openTemporaryChat(): Promise<ChatGptOpenResult> {
-    return openTemporaryChat(this.live, {
+    return openTemporaryChat(this.live, this.newChatPorts());
+  }
+
+  openOrdinaryChat(): Promise<ChatGptOpenResult> {
+    return openOrdinaryChat(this.live, this.newChatPorts());
+  }
+
+  private newChatPorts() {
+    return {
       taskInFlight: () => this.taskInFlight,
       open: () => this.open(),
       navigate: this.navigate,
-    });
+    };
   }
 
   private readonly navigate = (
@@ -432,8 +436,7 @@ export class ChatGptRoute {
     prompt: string,
     attachments: readonly StagedChatGptAttachment[],
     observer: ChatGptTaskObserver & {
-      manualDeepTest: true;
-      manualSubmissionOnly: true;
+      ping: true;
     },
     profile: "ordinary",
     appTarget: Readonly<{ name: string }>,
@@ -526,17 +529,6 @@ export class ChatGptRoute {
 
   resetConversation(): void {
     this.resetRoute();
-  }
-
-  // The host hashes this content-free physical reference; no draft or URL is
-  // persisted in the Go attempt. The original closure remains the final fence.
-  captureConnectionCheckDocument(): ConnectionCheckDocument | null {
-    return this.manualTargets.captureDocument();
-  }
-
-  // Pin the exact existing manual document before an asynchronous UI transition.
-  captureManualTaskTarget(): (() => boolean) | null {
-    return this.manualTargets.captureTarget();
   }
 
   observeAccount() {

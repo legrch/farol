@@ -1,4 +1,3 @@
-import type { ProductConfigurationResult } from "../ipc/configuration/contract";
 import type { PendingChatGptReadonlyTask } from "../configuration/chatgpt";
 import { assembleChatTasks } from "../chat/assembly";
 import { readonlyAccountCurrent as readonlyAccountCurrentCheck } from "../chat/account/current";
@@ -26,18 +25,6 @@ export function composeChat(
   const readonlyDiscardAttempts = new WeakMap<
     PendingChatGptReadonlyTask,
     Promise<ReadonlyDiscard>
-  >();
-  const deepTestRequests = new Map<
-    string,
-    {
-      taskId: string;
-      test: "connection" | "deep";
-      promise: Promise<ProductConfigurationResult>;
-    }
-  >();
-  const deepTestAcknowledgements = new Map<
-    string,
-    Promise<ProductConfigurationResult>
   >();
   // See apps/desktop/chat/assembly.ts.
   const chatTasks = assembleChatTasks({
@@ -73,8 +60,6 @@ export function composeChat(
     lostChat,
     readonlyAccountCommands,
     readonlyAccountConfirmations,
-    deepTestRequests,
-    deepTestAcknowledgements,
     ...chatTasks,
     readonlyAccountCurrent,
   };

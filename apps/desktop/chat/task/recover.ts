@@ -1,4 +1,4 @@
-// ChatGPT state recovery at startup: the operation ledger's journals, which Go
+// ChatGPT state recovery at startup: the operation ledger's journal, which Go
 // recovers once and before anything can send. Main keeps every owner; each step
 // reports its outcome and no failure aborts startup, because each falls back to
 // an empty state that the rest of the profile already handles. Nothing here
@@ -27,10 +27,9 @@ export async function recoverChatGptTask<Task>(
 /** The records a recovery answered; one that was not done is thrown. */
 export async function recoveredOperations(
   ledger: Pick<OperationLedger, "recover">,
-  deep: boolean,
   fresh: boolean,
 ): Promise<readonly OperationRecord[]> {
-  const answer = await ledger.recover(deep, fresh);
+  const answer = await ledger.recover(fresh);
   if (answer.status !== "done") throw new Error(answer.code);
   return answer.value;
 }
@@ -56,44 +55,10 @@ export async function recoverWithin<T>(
   }
 }
 
-/** The two reads of a recovery out of one reopen, for a later engine. */
+/** The read of a recovery out of one reopen, for a later engine. */
 export function reopenedLedger(
   ledger: Pick<OperationLedger, "reopen">,
   current: () => void,
 ): Pick<OperationLedger, "recover"> {
-  let reopened: ReturnType<OperationLedger["reopen"]> | undefined;
-  return {
-    recover: async (deep, fresh) => {
-      const answers = await (reopened ??= ledger.reopen(fresh, current));
-      return deep ? answers.deep : answers.task;
-    },
-  };
-}
-
-type DeepTestRecovery<Attempt> =
-  | Readonly<{ ready: true; tests: readonly Attempt[] }>
-  | Readonly<{ ready: false }>;
-
-// The recovered attempts are known only when the whole scan succeeded; a
-// failure answers not ready and leaves the caller's attempts as they were.
-export async function recoverDeepTests<Attempt>(
-  recover: () => Promise<readonly Attempt[]>,
-): Promise<DeepTestRecovery<Attempt>> {
-  try {
-    return { ready: true, tests: await recover() };
-  } catch {
-    return { ready: false };
-  }
-}
-
-/** Publishes the recovered deep tests; a failed scan keeps the earlier ones. */
-export function publishDeepTests<Attempt>(
-  recovery: DeepTestRecovery<Attempt>,
-  ports: Readonly<{
-    setTests: (tests: readonly Attempt[]) => void;
-    setReady: (ready: boolean) => void;
-  }>,
-): void {
-  if (recovery.ready) ports.setTests(recovery.tests);
-  ports.setReady(recovery.ready);
+  return { recover: (fresh) => ledger.reopen(fresh, current) };
 }

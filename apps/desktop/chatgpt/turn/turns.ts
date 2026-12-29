@@ -36,7 +36,6 @@ export type RouteTurnsPorts = Readonly<{
     | "readiness"
     | "runScript"
     | "prepareInstantProfile"
-    | "prepareCheckProfile"
   >;
 
 /**

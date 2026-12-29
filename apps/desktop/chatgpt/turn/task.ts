@@ -26,24 +26,24 @@ export type SubmissionPhase =
 
 // Budgets ------------------------------------------------------------------
 
-export const MANUAL_SUBMISSION_BUDGET_MS = 15_000;
+export const PING_BUDGET_MS = 15_000;
 export const DEFAULT_TASK_TIMEOUT_MS = 180_000;
 export const SUBMIT_WINDOW_MS = 5_000;
 export const DEFAULT_TASK_POLL_MS = 250;
 // A reply is complete only after this many consecutive stable polls.
 export const STABLE_POLLS_REQUIRED = 3;
 
-// A manual diagnostic ends at the click acknowledgement, so it gets a short
-// budget; every other task, and every observation, gets the configured one.
+// A Ping ends at the click acknowledgement, so it gets a short budget; every
+// other task, and every observation, gets the configured one.
 export function taskDeadline(
   now: number,
-  manualSubmissionOnly: boolean,
+  ping: boolean,
   taskTimeoutMs: number | undefined,
 ): number {
   return (
     now +
-    (manualSubmissionOnly
-      ? MANUAL_SUBMISSION_BUDGET_MS
+    (ping
+      ? PING_BUDGET_MS
       : (taskTimeoutMs ?? DEFAULT_TASK_TIMEOUT_MS))
   );
 }
@@ -81,33 +81,18 @@ export type TaskCallFacts = Readonly<{
   profile: TaskProfile;
   hasAppTarget: boolean;
   attachmentCount: number;
-  connectionCheck: boolean;
-  manualDeepTest: boolean;
-  manualSubmissionOnly: boolean;
+  ping: boolean;
   hasConnectorReceipt: boolean;
 }>;
 
-// A connection check is exactly one temporary-instant, app-bound call without
-// attachments or manual flags, and a manual submission is exactly a manual deep
-// test with an app target, no attachments and no connector receipt. Any other
-// mix is refused before anything is touched.
+// A Ping is one app-bound send without attachments or a connector receipt. Any
+// other mix is refused before anything is touched.
 export function taskCallRefusal(
   facts: TaskCallFacts,
 ): "CHATGPT_SUBMIT_UNAVAILABLE" | null {
   if (
-    facts.connectionCheck &&
-    (facts.profile !== "temporary-instant" ||
-      !facts.hasAppTarget ||
-      facts.attachmentCount !== 0 ||
-      !facts.hasConnectorReceipt ||
-      facts.manualDeepTest ||
-      facts.manualSubmissionOnly)
-  )
-    return "CHATGPT_SUBMIT_UNAVAILABLE";
-  if (
-    facts.manualSubmissionOnly &&
-    (!facts.manualDeepTest ||
-      !facts.hasAppTarget ||
+    facts.ping &&
+    (!facts.hasAppTarget ||
       facts.attachmentCount !== 0 ||
       facts.hasConnectorReceipt)
   )
@@ -222,7 +207,7 @@ type PreparedDecision =
         | "CHATGPT_APP_SELECTION_LOST"
         | "CHATGPT_COMPOSER_DRAFT_PRESENT";
     }>
-  // The composer is not ready, or an explicit check has no text fence.
+  // The composer is not ready, or a Ping has no text fence.
   | Readonly<{ kind: "unavailable" }>
   | Readonly<{ kind: "ready"; task: PreparedSnapshot }>;
 

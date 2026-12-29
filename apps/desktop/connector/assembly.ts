@@ -14,6 +14,7 @@ import type { DesktopAdmission } from "../host/admission";
 import type { connectorCells } from "../host/state";
 import type { OperationsStore } from "../operations/store";
 import { createConnectorCheck } from "./check";
+import { createConnectorPing } from "./ping";
 import { createConnectorCommands } from "./command";
 import { ComputerLifetime } from "./lifetime";
 import { connectorSupervisor } from "./supervisor";
@@ -33,9 +34,7 @@ export type ConnectorAssemblyPorts = Readonly<{
   configuration: () => ProductConfigurationService | null;
   desktopGoCore: () => DesktopGoCore | null;
   window: () => BrowserWindow | null;
-  selectedTaskId: () => string;
   chatGptRoute: () => ChatGptRoute | null;
-  liveTaskRoutes: () => Map<string, ChatGptRoute>;
   powerMonitor: () => Pick<PowerMonitor, "on" | "removeListener">;
   desktopAdmission: DesktopAdmission;
   buildIdentity: Readonly<{ buildId: string }>;
@@ -71,8 +70,6 @@ export function assembleConnector(ports: ConnectorAssemblyPorts) {
     window: ports.window,
     quitInProgress: () => desktopAdmission.quitInProgress,
     connectorTaskAdmission: () => desktopAdmission.occupied("connector-task"),
-    connectorTaskAdmissionPurpose: () =>
-      desktopAdmission.connectorTaskAdmissionPurpose,
     workspaceMutationAdmission: () =>
       desktopAdmission.occupied("workspace-mutation"),
     operationsStore,
@@ -118,22 +115,23 @@ export function assembleConnector(ports: ConnectorAssemblyPorts) {
     return (connectorCheckCache ??= createConnectorCheck({
       configuration: ports.configuration,
       secureMcpConnectorRuntime: state.runtime.get,
-      desktopGoCore: ports.desktopGoCore,
-      chatGptRoute: ports.chatGptRoute,
-      window: ports.window,
-      selectedTaskId: ports.selectedTaskId,
-      liveTaskRoutes: ports.liveTaskRoutes(),
       desktopAdmission,
-      buildIdentity,
-      connectorVerificationProof,
       configurationFailure,
-      embeddedBrowserEnabled,
-      connectorConnection: supervisor.connectorConnection,
-      currentConnectionStatus: supervisor.currentConnectionStatus,
     }));
   }
   let connectorCheckCache: ReturnType<typeof createConnectorCheck> | null =
     null;
+
+  function connectorPing() {
+    return (connectorPingCache ??= createConnectorPing({
+      configuration: ports.configuration,
+      chatGptRoute: ports.chatGptRoute,
+      desktopAdmission,
+      configurationFailure,
+      embeddedBrowserEnabled,
+    }));
+  }
+  let connectorPingCache: ReturnType<typeof createConnectorPing> | null = null;
 
   function connectorVerify() {
     return (connectorVerifyCache ??= createConnectorVerify({
@@ -142,7 +140,6 @@ export function assembleConnector(ports: ConnectorAssemblyPorts) {
       secureMcpConnectorRuntime: state.runtime.get,
       desktopGoCore: ports.desktopGoCore,
       window: ports.window,
-      selectedTaskId: ports.selectedTaskId,
       desktopAdmission,
       buildIdentity,
       runtimeEnvironment: ports.runtimeEnvironment,
@@ -151,7 +148,7 @@ export function assembleConnector(ports: ConnectorAssemblyPorts) {
       embeddedBrowserEnabled,
       chatGptTaskAdmissionReady: ports.chatGptTaskAdmissionReady,
       showMessageBox: ports.showMessageBox,
-      connectorCheck,
+      connectorPing,
       connectorConnection: supervisor.connectorConnection,
       currentConnectionStatus: supervisor.currentConnectionStatus,
       connectorVerificationProof,
@@ -168,5 +165,6 @@ export function assembleConnector(ports: ConnectorAssemblyPorts) {
     verifySecureMcpApp,
     commands: connectorCommands,
     check: connectorCheck,
+    ping: connectorPing,
   };
 }

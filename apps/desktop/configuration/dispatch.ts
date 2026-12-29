@@ -3,7 +3,7 @@ import {
   type ProductConfigurationCommand,
   type ProductConfigurationResult,
 } from "../ipc/configuration/contract";
-import type { createConnectorCheck } from "../connector/check";
+import type { createConnectorPing } from "../connector/ping";
 import {
   configurationOperation,
   configurationResultTarget,
@@ -16,7 +16,6 @@ import type {
   createConfigurationComputer,
 } from "./computer/commands";
 import type { createConfigurationConnector } from "./connector/commands";
-import type { createConfigurationDeep } from "./chatgpt/deep";
 import type { createConfigurationHost } from "./computer/host";
 import type { createConfigurationModel } from "./model/commands";
 import type { createConfigurationSupport } from "./support/commands";
@@ -42,14 +41,7 @@ export type ConfigurationDispatchPorts = Readonly<{
     commandKind: string,
     result: ProductConfigurationResult,
   ) => "deliver" | "drop";
-  connectorCheck: () => Pick<
-    ReturnType<typeof createConnectorCheck>,
-    "testConnectionCommand"
-  >;
-  configurationDeep: () => Pick<
-    ReturnType<typeof createConfigurationDeep>,
-    "runManualDeepTest" | "deepTestStatus" | "acknowledgeDeepTest"
-  >;
+  connectorPing: () => Pick<ReturnType<typeof createConnectorPing>, "ping">;
   configurationComputer: () => Pick<
     ReturnType<typeof createConfigurationComputer>,
     "configureAdmittedComputer"
@@ -92,8 +84,7 @@ export function createConfigurationDispatch(ports: ConfigurationDispatchPorts) {
     configureProductObserved,
     operationsStore,
     configurationReplyFault,
-    connectorCheck,
-    configurationDeep,
+    connectorPing,
     configurationComputer,
     configurationChatgpt,
     configurationSupport,
@@ -165,17 +156,7 @@ export function createConfigurationDispatch(ports: ConfigurationDispatchPorts) {
     if (!configuration() && command.kind !== "support.export")
       return configurationFailure("SETTINGS_UNAVAILABLE");
     if (command.kind === "connector.test-connection")
-      return connectorCheck().testConnectionCommand(command);
-    if (command.kind === "chatgpt.run-deep-test")
-      return configurationDeep().runManualDeepTest(
-        command.operationId,
-        command.taskId,
-        command.test ?? "deep",
-      );
-    if (command.kind === "chatgpt.deep-test-status")
-      return configurationDeep().deepTestStatus();
-    if (command.kind === "chatgpt.ack-deep-test")
-      return configurationDeep().acknowledgeDeepTest(command.operationId);
+      return connectorPing().ping();
     if (isComputerCommand(command)) {
       return configurationComputer().configureAdmittedComputer(command);
     }

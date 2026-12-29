@@ -20,7 +20,6 @@ import type { DesktopGoCore } from "../core/host";
 import type { EnginePort } from "../runtime/status";
 import type { OperationsStore } from "../operations/store";
 import type { readRetiredRepliesView } from "../chat/history/retired";
-import type { runSelfTestCommand } from "../window/diagnostic";
 
 // The renderer-to-main IPC table: every channel the one trusted main window may
 // speak on, in the order main registered them, each with the sender check it
@@ -53,7 +52,6 @@ export type IpcPorts = Readonly<{
   >;
   startupConnectionChecking: () => boolean;
   connectionAdmissionInProgress: () => boolean;
-  runSelfTestCommand: typeof runSelfTestCommand;
   desktopGoCore: () => DesktopGoCore | null;
   bootstrap: () => unknown;
   engine: EnginePort;
@@ -92,7 +90,6 @@ export function createIpc(ports: IpcPorts) {
     operationsStore,
     startupConnectionChecking,
     connectionAdmissionInProgress,
-    runSelfTestCommand,
     desktopGoCore,
     bootstrap,
     engine,
@@ -138,16 +135,6 @@ export function createIpc(ports: IpcPorts) {
         ),
       };
     });
-    ipcMain.handle(channels.selfTest, (event, value: unknown) =>
-      isTrustedIpcSender(event, window()) &&
-      event.senderFrame === event.sender.mainFrame
-        ? runSelfTestCommand(
-            () => desktopGoCore(),
-            () => !desktopAdmission.closed(),
-            value,
-          )
-        : { ok: false, code: "SELF_TEST_UNAVAILABLE" },
-    );
     ipcMain.handle(channels.bootstrap, (event, settle: unknown) => {
       if (!isTrustedIpcSender(event, window()))
         return { error: "IPC_SENDER_DENIED" };

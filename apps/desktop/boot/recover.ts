@@ -3,9 +3,7 @@ import type { ProductConfigurationService } from "../configuration/product";
 import type { OperationLedger } from "../chat/task/ledger";
 import type { RetainedConversation } from "../chat/history/retained";
 import {
-  publishDeepTests,
   recoverChatGptTask,
-  recoverDeepTests,
   recoveredOperations,
 } from "../chat/task/recover";
 import { startupRouteOptions } from "../chat/startup/route";
@@ -50,7 +48,7 @@ export async function recoverEngineRecords(
   current();
   await recoverChatGptTask({
     recover: async () =>
-      (await recoveredOperations(reads.ledger, false, freshStartup))[0] ?? null,
+      (await recoveredOperations(reads.ledger, freshStartup))[0] ?? null,
     setRecoverableTask: (task) => {
       current();
       cells.recovery.task.set(task);
@@ -58,15 +56,6 @@ export async function recoverEngineRecords(
   });
   proceed();
   current();
-  const deepTests = await recoverDeepTests(() =>
-    recoveredOperations(reads.ledger, true, freshStartup),
-  );
-  current();
-  publishDeepTests(deepTests, {
-    setTests: cells.recovery.deepTests.set,
-    setReady: cells.recovery.deepTestsReady.set,
-  });
-  proceed();
   // Go removes the attachment copies that an earlier run left.
   await done.preparedTasks.recover();
   proceed();

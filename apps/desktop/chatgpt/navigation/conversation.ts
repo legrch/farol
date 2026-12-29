@@ -599,17 +599,9 @@ type ManualTargetPorts<Surface extends ManualTargetSurface> = Readonly<{
   e2eOrigin: () => string | null;
 }>;
 
-export type ConnectionCheckDocument = Readonly<{
-  identity: string;
-  current: () => boolean;
-}>;
-
 export type ManualTargets = Readonly<{
   // Pins the exact existing document; the closure rechecks every fact live.
   captureTarget: () => (() => boolean) | null;
-  // The host hashes this content-free physical reference; no draft or URL is
-  // persisted in the Go attempt. The original closure remains the final fence.
-  captureDocument: () => ConnectionCheckDocument | null;
 }>;
 
 export function createManualTargets<Surface extends ManualTargetSurface>(
@@ -635,20 +627,5 @@ export function createManualTargets<Surface extends ManualTargetSurface>(
       ports.documentGeneration() === generation &&
       surface.webContents.getURL() === url;
   };
-  return {
-    captureTarget,
-    captureDocument: () => {
-      const current = captureTarget();
-      const surface = ports.surface();
-      if (!current || !surface) return null;
-      return Object.freeze({
-        identity: JSON.stringify([
-          surface.webContents.id,
-          ports.documentGeneration(),
-          surface.webContents.getURL(),
-        ]),
-        current,
-      });
-    },
-  };
+  return { captureTarget };
 }

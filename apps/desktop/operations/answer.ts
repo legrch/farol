@@ -15,7 +15,6 @@ const compared = new Set([
   "ETIMEDOUT",
   "AbortError",
   "ABORT_ERR",
-  "chatgpt.deep-test-result",
   "completed",
   "confirmed",
   "exited",

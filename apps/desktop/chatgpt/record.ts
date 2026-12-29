@@ -1,11 +1,7 @@
 import { z } from "zod";
 
 export const CHATGPT_TASK_JOURNAL_FILE_NAME = "chatgpt-task-journal.json";
-export const DEEP_TEST_JOURNAL_PREFIX = "deep-test-";
 export const MAX_CHATGPT_TASK_JOURNAL_BYTES = 64 * 1_024;
-// History is retained for no-replay.
-export const MAX_DEEP_TEST_HISTORY_RECORDS = 16_384;
-export const MAX_DEEP_TEST_HISTORY_BYTES = 32 * 1_024 * 1_024;
 
 const canonicalTimestampSchema = z.string().refine((value) => {
   const parsed = new Date(value);

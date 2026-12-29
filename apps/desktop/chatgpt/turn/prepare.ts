@@ -33,11 +33,8 @@ type Refused = Readonly<{ refused: Refusal }>;
 // The exact page a turn is bound to, from its validation to its Send.
 export type TurnTarget = Readonly<{
   candidate: ChatGptRouteSurface;
-  // The address that was validated.
+  // The address that was validated, to which every script is addressed.
   url: string;
-  // The page the next script is addressed to. Ping addresses whatever page is
-  // current; every other turn addresses the validated identity.
-  href: () => string;
   // Why nothing may act on the page any more, or null. Read live, and called
   // with nothing awaited between it and the effect it guards.
   refusal: () => Refusal | null;
@@ -65,11 +62,8 @@ export async function prepareTurn(turn: Turn): Promise<PreparedTurn | Refused> {
       return { refused: turn.seen.notReady(readinessRefusal(state)) };
   }
   const target = bindTarget(turn, candidate);
-  // Ping types and sends regardless of what the page is doing.
-  if (!turn.ping) {
-    const running = await refuseRunningPage(turn, candidate);
-    if (running) return { refused: running };
-  }
+  const running = await refuseRunningPage(turn, candidate);
+  if (running) return { refused: running };
   const beforeBinding = target.refusal();
   if (beforeBinding) return { refused: beforeBinding };
   if (turn.requiredAppName !== undefined) {
@@ -116,35 +110,20 @@ async function prepareProfile(
   candidate: ChatGptRouteSurface,
 ): Promise<Refusal | null> {
   const { route, seen, deadline, generation } = turn;
-  const { observer, profile } = turn.call;
-  let failure: InstantProfileRefusal | null;
-  if (turn.ping) {
-    // The explicit connection check never refuses for a profile step.
-    const prepared = await route.prepareCheckProfile(
-      candidate,
-      deadline,
-      generation,
-    );
-    try {
-      observer.onProfileSteps?.(prepared.steps);
-    } catch {
-      // Reporting cannot change what is sent.
-    }
-    failure = prepared.refusal;
-  } else {
-    const activity = await turn
-      .execute(candidate.webContents, activityProbe)
-      .then((answer) => activityProbeSchema.safeParse(answer))
-      .catch(() => activityProbeSchema.safeParse(null));
-    if (!activity.success || activity.data.running)
-      return seen.refused("CHATGPT_TASK_IN_PROGRESS");
-    failure = await route.prepareInstantProfile(
+  const { profile } = turn.call;
+  const activity = await turn
+    .execute(candidate.webContents, activityProbe)
+    .then((answer) => activityProbeSchema.safeParse(answer))
+    .catch(() => activityProbeSchema.safeParse(null));
+  if (!activity.success || activity.data.running)
+    return seen.refused("CHATGPT_TASK_IN_PROGRESS");
+  const failure: InstantProfileRefusal | null =
+    await route.prepareInstantProfile(
       candidate,
       profile === "temporary-instant",
       deadline,
       generation,
     );
-  }
   return failure === null
     ? null
     : seen.refused(instantProfileFailureCode(profile, failure));
@@ -167,7 +146,6 @@ function bindTarget(turn: Turn, candidate: ChatGptRouteSurface): TurnTarget {
 
   const identityLost = (): boolean => {
     const active = route.surface();
-    if (turn.ping) return !active || active.isDestroyed();
     return (
       !active ||
       active !== candidate ||
@@ -178,7 +156,6 @@ function bindTarget(turn: Turn, candidate: ChatGptRouteSurface): TurnTarget {
     );
   };
   const unready = (): Refusal | null => {
-    if (turn.ping) return null;
     const latest = route.readiness.latest();
     if (identityLost()) return null;
     const current =
@@ -198,7 +175,6 @@ function bindTarget(turn: Turn, candidate: ChatGptRouteSurface): TurnTarget {
   return {
     candidate,
     url,
-    href: () => (turn.ping ? candidate.webContents.getURL() : url),
     refusal: () =>
       unready() ??
       (identityLost()
@@ -236,8 +212,8 @@ async function bindApp(
       target.candidate.webContents,
       bindChatGptAppScript(
         appName,
-        target.href(),
-        turn.call.observer.manualDeepTest === true,
+        target.url,
+        turn.call.observer.ping === true,
       ),
     );
   } catch {
@@ -268,11 +244,10 @@ async function fillComposer(
       target.candidate.webContents,
       prepareTaskScript(
         prompt,
-        target.href(),
+        target.url,
         turn.requiredAppName,
         bounds(remainingMs(turn.deadline, monotonicNow())),
-        observer.manualDeepTest === true || observer.connectionCheck === true,
-        observer.connectionCheck === true,
+        observer.ping === true,
       ),
     ),
   );
@@ -281,9 +256,7 @@ async function fillComposer(
   // The page compared its own location against the validated identity before
   // touching the composer. Where it found another page, nothing was typed.
   const decision = preparedTaskDecision(prepared.data, {
-    requiresComposerText: Boolean(
-      observer.manualDeepTest || observer.connectionCheck,
-    ),
+    requiresComposerText: Boolean(observer.ping),
   });
   if (decision.kind === "refused")
     return { refused: seen.refused(decision.code) };

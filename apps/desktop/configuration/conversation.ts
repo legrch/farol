@@ -361,7 +361,6 @@ export function createChatgptConversation(ports: ConversationPorts) {
       }
       case "chatgpt.ack-task-result": {
         const acknowledged = await operationLedger.acknowledge(
-          null,
           command.operationId,
         );
         if (acknowledged.status !== "done") {

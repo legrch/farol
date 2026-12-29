@@ -28,10 +28,7 @@ export async function sendTurn(
   const { observer } = turn.call;
   const { target } = prepared;
   const submitDeadline = monotonicNow() + SUBMIT_WINDOW_MS;
-  let attempted = false;
   while (monotonicNow() < submitDeadline) {
-    if (observer.connectionCheck && attempted) break;
-    attempted = true;
     // A Cancel may have ended the turn while the page was prepared, or in the
     // pause before another try. The intent spends the owner's permit, so an
     // ended turn never asks for it.
@@ -106,7 +103,7 @@ async function verifyApp(
   const selected = appBindingSchema.safeParse(
     await turn.execute(
       target.candidate.webContents,
-      verifyChatGptAppScript(appName, target.href()),
+      verifyChatGptAppScript(appName, target.url),
     ),
   );
   if (!selected.success) return turn.seen.refused("CHATGPT_UI_UNRECOGNIZED");
@@ -162,14 +159,11 @@ function handOver(
     turn.execute(
       target.candidate.webContents,
       activateTaskScript(
-        target.href(),
+        target.url,
         turn.requiredAppName,
-        profile === "temporary-instant" && !turn.ping,
+        profile === "temporary-instant",
         profile === "connector-instant",
-        observer.manualDeepTest || observer.connectionCheck
-          ? task.preparedComposerText
-          : undefined,
-        observer.connectionCheck === true,
+        observer.ping ? task.preparedComposerText : undefined,
       ),
       true,
       gate,

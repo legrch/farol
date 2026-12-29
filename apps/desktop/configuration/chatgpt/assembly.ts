@@ -2,11 +2,8 @@ import { captureChatStartupProfile } from "../../chat/startup/startup";
 import { AccountObservationConfirmation } from "../../chat/account/confirmation";
 import { ReadAccountConfirmation } from "../../chat/account/verification";
 import { ReadConversationClient } from "../../bridge/chat/conversation";
-import { selectedConnectorApp } from "../../ipc/configuration/selected";
 import { createConfigurationChatgpt } from "../chatgpt";
-import { createConfigurationDeep } from "./deep";
 import type { ConfigurationAssemblyPorts } from "../composition";
-import type { ConfigurationDeepPorts } from "./deep";
 import type { ConfigurationChatgptPorts } from "../chatgpt";
 
 export function assembleChatgpt(
@@ -19,11 +16,7 @@ export function assembleChatgpt(
     | "desktopAdmission"
     | "recovery"
     | "signIn"
-  > &
-    Pick<
-      ConfigurationDeepPorts,
-      "secureMcpConnectorRuntime" | "connectorStartInFlight"
-    > & {
+  > & {
       connectorServing: () => boolean;
       workspaceFiles: () => Pick<
         ConfigurationChatgptPorts,
@@ -38,44 +31,9 @@ export function assembleChatgpt(
     desktopAdmission,
     recovery,
     signIn,
-    secureMcpConnectorRuntime,
-    connectorStartInFlight,
     connectorServing,
     workspaceFiles,
   } = shared;
-  function configurationDeep() {
-    return (configurationDeepCache ??= createConfigurationDeep({
-      authority: ports.desktopAuthority,
-      configuration,
-      desktopGoCore,
-      secureMcpConnectorRuntime,
-      chatGptRoute: ports.chatGptRoute,
-      liveTaskRoutes: ports.liveTaskRoutes,
-      selectedTaskId: ports.selectedTaskId,
-      section: ports.section,
-      shellOverlay: ports.shellOverlay,
-      browserHomeSurfaceOpen: ports.browserHomeSurfaceOpen,
-      setBrowserHomeSurfaceOpen: ports.setBrowserHomeSurfaceOpen,
-      deepTestRecoveryReady: recovery.deepTestsReady.get,
-      setDeepTestRecoveryReady: recovery.deepTestsReady.set,
-      recoverableDeepTests: recovery.deepTests.get,
-      setRecoverableDeepTests: recovery.deepTests.set,
-      pendingChatGptReadonlyTask: ports.pendingChatGptReadonlyTask,
-      recoverableChatGptTask: recovery.task.get,
-      connectorStartInFlight,
-      desktopAdmission,
-      operationLedger: ports.operationLedger,
-      configurationFailure,
-      directChatStart: ports.directChatStart,
-      goReadonlyConversation: ports.goReadonlyConversation,
-      currentSurfaceLayout: ports.currentSurfaceLayout,
-      selectedConnectorApp,
-    }));
-  }
-  let configurationDeepCache: ReturnType<
-    typeof createConfigurationDeep
-  > | null = null;
-
   function configurationChatgpt() {
     return (configurationChatgptCache ??= createConfigurationChatgpt({
       configuration,
@@ -133,5 +91,5 @@ export function assembleChatgpt(
     typeof createConfigurationChatgpt
   > | null = null;
 
-  return { configurationDeep, configurationChatgpt };
+  return { configurationChatgpt };
 }
