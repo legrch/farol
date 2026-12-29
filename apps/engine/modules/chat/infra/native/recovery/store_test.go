@@ -66,7 +66,9 @@ func TestAdaptersPassQualifiedRootsToTheStore(t *testing.T) {
 
 	// The store comes first: it makes the claim that the inspection reads.
 	for _, open := range []func(recovery.RecoveryRoot) (interface{ Close() error }, error){
-		func(c recovery.RecoveryRoot) (interface{ Close() error }, error) { return (Stores{}).Handoffs(ctx, p, c) },
+		func(c recovery.RecoveryRoot) (interface{ Close() error }, error) {
+			return (Stores{}).Handoffs(ctx, p, c)
+		},
 		func(c recovery.RecoveryRoot) (interface{ Close() error }, error) {
 			return (PreservedJournals{}).Handoff(ctx, p, c, journal.Scope{ProfileID: "p1", BackendGeneration: "g"})
 		},
