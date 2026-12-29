@@ -1,5 +1,6 @@
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { folderSetup } from "../../apps/desktop/renderer/computer/folder/flow";
 import { deferred, settings } from "./fixture";
 import {
   mount,
@@ -203,6 +204,39 @@ describe("Workspace rows", () => {
     expect(h.host.querySelectorAll(".setup-success")).toHaveLength(1);
     expect(h.button("Check access")).toBeTruthy();
   });
+  it("offers Check access on the first row when a newer revision overtakes Add", async () => {
+    const h = await mount({ step: "folders" });
+    const added = readySettings();
+    added.connectors = settings().connectors;
+    added.revision++;
+    added.computer.generation++;
+    added.computer.workspaces[0]!.accessCheck = null;
+    added.setup.computer.verified = null;
+    h.reply(async (command) => {
+      if (command.kind === "computer.choose-workspace")
+        return {
+          ok: true,
+          snapshot: h.configuration(),
+          evidence: { kind: "computer.workspace-pick", selectionId },
+        };
+      if (command.kind !== "computer.add-workspace")
+        throw new Error("unexpected command");
+      await h.publish({ ...added, revision: added.revision + 1 });
+      return {
+        ok: true,
+        snapshot: { status: "ready", settings: added },
+        evidence: { kind: "computer.workspace-selection", workspaceId },
+      };
+    });
+    await h.click("+ Add workspace");
+    await act(async () => {
+      await vi.waitFor(() => expect(folderSetup(h.c).busy).toBe(false));
+    });
+    expect(h.button("Check access")?.disabled).toBe(false);
+    expect(h.f.api.configure).toHaveBeenCalledTimes(2);
+    expect(h.button("Continue")?.disabled).toBe(true);
+  });
+
   it("verifies immediately after the native picker and approval", async () => {
     const h = await mount({ step: "folders" });
     let value = settings();

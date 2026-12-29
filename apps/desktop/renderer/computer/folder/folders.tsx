@@ -16,6 +16,7 @@ export function Folders({ settings, facade, snapshot, actions }: PageProps) {
     flow,
     rendered: snapshot,
     snapshot: () => facade.getSnapshot(),
+    refresh: () => facade.refresh(),
     run: (command) => actions.run(command),
     runClassified: (command) => actions.runClassified(command),
   };
