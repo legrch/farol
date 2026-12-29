@@ -29,7 +29,7 @@ func TestAFreshStartReclaimsAnEmptyMutationDirectory(t *testing.T) {
 		return err
 	}
 	// Beside an effect nothing is proven about who made it.
-	effect, err := s.Acquire(ctx, AcquireCommand{})
+	effect, err := Borrow(s).Admit(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +43,7 @@ func TestAFreshStartReclaimsAnEmptyMutationDirectory(t *testing.T) {
 	if _, err := os.Stat(left); err != nil {
 		t.Fatal("a directory was taken beside an effect", err)
 	}
-	if err := effect.Lock.Release(); err != nil {
+	if err := effect.Release(); err != nil {
 		t.Fatal(err)
 	}
 

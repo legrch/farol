@@ -26,7 +26,7 @@ func TestMain(m *testing.M) {
 	if role := os.Getenv("FENCE_HOLDER_ROLE"); role != "" {
 		os.Exit(hold(owner, repo, role))
 	}
-	held, err := owner.Acquire(ctx, AcquireCommand{})
+	held, err := Borrow(owner).Admit(ctx, nil)
 	if err != nil {
 		os.Exit(3)
 	}
@@ -35,7 +35,7 @@ func TestMain(m *testing.M) {
 	}
 	_, _ = os.Stdout.WriteString("held\n")
 	_, _ = io.Copy(io.Discard, os.Stdin)
-	_ = held.Lock.Release()
+	_ = held.Release()
 	os.Exit(0)
 }
 

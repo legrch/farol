@@ -155,11 +155,8 @@ func nativeActualRetireSuccessor(t *testing.T, withdrawRead, crossBuild bool) {
 	recorder := openRepo(t, roots)
 	service, _ = policy.New(recorder)
 	zero := 0
-	step, err := observed(service, ctx, handoff.Terminal{Publication: *publication, KnownACKDigest: ack, Kind: handoff.NormalExit, StopMode: handoff.GracefulStop, ExitCode: &zero})
+	_, err = observed(service, ctx, handoff.Terminal{Publication: *publication, KnownACKDigest: ack, Kind: handoff.NormalExit, StopMode: handoff.GracefulStop, ExitCode: &zero})
 	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := step.Finalize(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if err = recorder.Close(); err != nil {

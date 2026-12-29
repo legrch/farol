@@ -28,12 +28,11 @@ func (o owner) Acknowledge(ctx context.Context, ack handoff.ACK) ([32]byte, erro
 	return result.Digest, nil
 }
 
-func (o owner) ObserveTerminal(ctx context.Context, terminal handoff.Terminal) (repo.HandoffPreparation, error) {
-	result, err := o.service.ObserveTerminal(ctx, ObserveTerminalCommand{Terminal: terminal})
-	if err != nil {
-		return nil, err
-	}
-	return result.Preparation, nil
+func (o owner) ObserveTerminal(ctx context.Context, terminal handoff.Terminal, confirm func(context.Context) error) error {
+	observer := For(o.service, confirm)
+	observer.host = true
+	_, err := observer.ObserveTerminal(ctx, ObserveTerminalCommand{Terminal: terminal})
+	return err
 }
 
 var (

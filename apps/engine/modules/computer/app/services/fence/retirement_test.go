@@ -18,10 +18,10 @@ func TestADrainIsHeldUntilItIsReleasedOrThePeerGoes(t *testing.T) {
 	s, _, _ := fixture(t)
 	kept := Keep(s, &closedRecords{settled: true})
 	// Under an effect nothing is drained.
-	effect, err := s.Acquire(ctx, AcquireCommand{})
+	effect, err := Borrow(s).Admit(ctx, nil)
 	expectKept(t, err, nil)
 	expectKept(t, drainKept(kept), domain.ErrBusy)
-	expectKept(t, effect.Lock.Release(), nil)
+	expectKept(t, effect.Release(), nil)
 
 	expectKept(t, drainKept(kept), nil)
 	expectKept(t, drainKept(kept), domain.ErrBusy)

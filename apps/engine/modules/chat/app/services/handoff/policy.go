@@ -148,8 +148,8 @@ type CaptureResult struct{ Publication domainhandoff.Publication }
 // ObserveTerminalCommand is the trusted host's observation of its exact child.
 type ObserveTerminalCommand struct{ Terminal domainhandoff.Terminal }
 
-// ObserveTerminalResult is the provisional step its caller settles.
-type ObserveTerminalResult struct{ Preparation repo.HandoffPreparation }
+// ObserveTerminalResult carries the verified head after confirmation.
+type ObserveTerminalResult struct{ Head domainhandoff.Head }
 
 // ConsumeCommand consumes the recorded terminated publication for one successor.
 type ConsumeCommand struct {

@@ -28,14 +28,14 @@ func TestATakerEndsTheCallsThatOnlyRead(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			s, _, _ := fixture(t)
 			ended := make(chan error, 1)
-			held, err := s.Acquire(ctx, AcquireCommand{GiveWay: func(why error) { ended <- why }})
+			held, err := Borrow(s).Admit(ctx, func(why error) { ended <- why })
 			if err != nil {
 				t.Fatal(err)
 			}
 			told := make(chan error, 1)
 			go func() {
 				why := <-ended
-				told <- errors.Join(why, held.Lock.Release())
+				told <- errors.Join(why, held.Release())
 			}()
 			if err := taker.take(s); err != nil {
 				t.Fatal("the read held the taker off:", err)
@@ -53,12 +53,12 @@ func reading(t *testing.T, s *Service) <-chan struct{} {
 	admitted := make(chan struct{})
 	go func() {
 		defer close(admitted)
-		held, err := s.Acquire(ctx, AcquireCommand{GiveWay: func(error) {}})
+		held, err := Borrow(s).Admit(ctx, func(error) {})
 		if err != nil {
 			t.Error(err)
 			return
 		}
-		if err := held.Lock.Release(); err != nil {
+		if err := held.Release(); err != nil {
 			t.Error(err)
 		}
 	}()
@@ -96,14 +96,14 @@ func TestAReadWaitsWhileTheFenceIsTakenAndNoLongerThanTheTaker(t *testing.T) {
 func TestATakerDoesNotWaitForAReadThatStays(t *testing.T) {
 	s, _, _ := fixture(t)
 	s.yield = 50 * time.Millisecond
-	held, err := s.Acquire(ctx, AcquireCommand{GiveWay: func(error) {}})
+	held, err := Borrow(s).Admit(ctx, func(error) {})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Drain(ctx, DrainCommand{}); !errors.Is(err, domain.ErrBusy) {
 		t.Fatal(err)
 	}
-	if err := held.Lock.Release(); err != nil {
+	if err := held.Release(); err != nil {
 		t.Fatal(err)
 	}
 }

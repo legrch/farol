@@ -63,17 +63,17 @@ func TestDrainClosedRefusesBusyAndShell(t *testing.T) {
 	for _, reason := range []string{"busy", "shell"} {
 		t.Run(reason, func(t *testing.T) {
 			s, _, root := fixture(t)
-			live, err := s.Acquire(ctx, AcquireCommand{})
+			live, err := Borrow(s).Admit(ctx, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if reason == "busy" {
-				defer live.Lock.Release()
+				defer live.Release()
 			} else {
 				if _, err := s.Reserve(ctx, ReserveCommand{OperationID: "closed-shell"}); err != nil {
 					t.Fatal(err)
 				}
-				if err := live.Lock.Release(); err != nil {
+				if err := live.Release(); err != nil {
 					t.Fatal(err)
 				}
 			}

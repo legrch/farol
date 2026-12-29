@@ -29,6 +29,7 @@ type memoryStore struct {
 	calls  int
 	// finalized counts completions of prepared steps.
 	finalized int
+	abandoned int
 	inside    *bool
 }
 
@@ -138,7 +139,11 @@ func (p *memoryStep) Finalize(ctx context.Context) (*handoff.Head, error) {
 	}
 	return p.store.commit(ctx, p.record)
 }
-func (p *memoryStep) Abandon(context.Context) error {
+func (p *memoryStep) Abandon(ctx context.Context) error {
+	p.store.abandoned++
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
 	p.store.fenced = true
 	return nil
 }
@@ -146,11 +151,7 @@ func (p *memoryStep) Abandon(context.Context) error {
 // observe records the terminal and completes it at once, as the recorder does
 // when the host confirms its reply.
 func observe(ctx context.Context, s *Service, t handoff.Terminal) error {
-	step, err := observed(s, ctx, t)
-	if err != nil {
-		return err
-	}
-	_, err = step.Finalize(ctx)
+	_, err := observed(s, ctx, t)
 	return err
 }
 
@@ -723,15 +724,15 @@ func acked(s *Service, ctx context.Context, ack handoff.ACK) ([32]byte, error) {
 	return out.Digest, nil
 }
 
-func observed(s *Service, ctx context.Context, terminal handoff.Terminal) (repo.HandoffPreparation, error) {
-	out, err := s.ObserveTerminal(ctx, ObserveTerminalCommand{Terminal: terminal})
+func observed(s *Service, ctx context.Context, terminal handoff.Terminal) (*ObserveTerminalResult, error) {
+	out, err := For(s, func(context.Context) error { return nil }).ObserveTerminal(ctx, ObserveTerminalCommand{Terminal: terminal})
 	if (out == nil) == (err == nil) {
 		panic("observation result disagrees with its refusal")
 	}
 	if err != nil {
 		return nil, err
 	}
-	return out.Preparation, nil
+	return out, nil
 }
 
 func consumeOnce(s *Service, ctx context.Context, publication handoff.Publication, consumption handoff.Consumption) (*ConsumeResult, error) {

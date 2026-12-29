@@ -357,9 +357,9 @@ func (r stoppingRecorders) Open(store repo.HandoffStore) (capability.HandoffReco
 
 type stoppingRecorder struct{ capability.HandoffRecorder }
 
-func (stoppingRecorder) ObserveTerminal(context.Context, handoff.Terminal) (repo.HandoffPreparation, error) {
+func (stoppingRecorder) ObserveTerminal(context.Context, handoff.Terminal, func(context.Context) error) error {
 	terminalEntered()
-	return nil, chathandoff.Refused
+	return chathandoff.Refused
 }
 
 type stoppingConfirmation struct{ inspectioncommand.Confirmation }
