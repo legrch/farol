@@ -31,12 +31,14 @@ func (s *Server) Prepare(ctx context.Context, in *chatv1.ReadPrepare) (*chatv1.R
 	}
 	digest := sha256.Sum256(raw)
 	p := in.GetPublication()
-	out, err := s.reads.Prepare(ctx, service.PrepareCommand{
+	cmd := service.PrepareCommand{
 		OperationID: operation, ID: in.GetOperationId(), Shown: in.GetShownId(), SessionID: in.GetSessionId(), TurnID: in.GetTurnId(),
-		Workspace: in.GetWorkspaceId(), Label: in.GetWorkspaceLabel(), Path: in.GetRelativePath(), Facts: s.mapping.Facts(in.GetFacts()), Digest: hex.EncodeToString(digest[:]),
+		Workspace: in.GetWorkspaceId(), Label: in.GetWorkspaceLabel(), Path: in.GetRelativePath(), Digest: hex.EncodeToString(digest[:]),
 		Publication: domainread.Publication{Fence: p.GetFence(), StoreRevision: p.GetStoreRevision(), SettingsRevision: p.GetSettingsRevision(),
 			Generation: p.GetGeneration(), ApprovalDigest: p.GetApprovalDigest(), PublishOperationID: p.GetPublishOperationId()},
-	})
+	}
+	s.mapping.Prepare(in.GetFacts(), &cmd)
+	out, err := s.reads.Prepare(ctx, cmd)
 	if err != nil {
 		return nil, err
 	}

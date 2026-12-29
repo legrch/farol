@@ -80,7 +80,7 @@ func observed() recovery.PreservedRecoveryInput {
 }
 
 func (h *harness) service() *Service {
-	return New(Dependencies{Profiles: h, Namespaces: h, Journals: h, Inventory: h, Archive: h, Stores: stores{h}, Retirement: h, Handoffs: h, Empty: h, Records: h, Computers: h, ValidID: func(id string) bool { return id != "" }, BuildID: "build", Now: time.Now})
+	return New(Dependencies{Profiles: h, Namespaces: h, Journals: h, Inventory: h, Archive: h, Stores: stores{h}, Retirement: h, Handoffs: h, Empty: h, Computers: h, ValidID: func(id string) bool { return id != "" }, BuildID: "build", Now: time.Now})
 }
 
 func bounded(t *testing.T) context.Context {
@@ -308,14 +308,13 @@ func (o owner) Acknowledge(_ context.Context, a handoff.ACK) ([32]byte, error) {
 	return [32]byte{9}, o.h.record("acknowledge")
 }
 
-// Planner and record rules.
-func (h *harness) Select(s recovery.EmptyRecoverySelection, o recovery.EmptyRecoveryObservation, _ capability.EmptyRecoveryRecordValidator) (*recovery.EmptyRecoveryPlan, error) {
+// Planner.
+func (h *harness) Select(s recovery.EmptyRecoverySelection, o recovery.EmptyRecoveryObservation) (*recovery.EmptyRecoveryPlan, error) {
 	if s.HeadDigest != digests[0] || s.LifecycleDigest != digests[1] || o.Scope != scope || o.Root != chatID {
 		return nil, errors.New("plan input")
 	}
 	return &recovery.EmptyRecoveryPlan{ArchiveName: "chat-retired-x"}, h.record("plan")
 }
-func (h *harness) Validate(handoff.Record) error { return nil }
 
 // Computer peer: each inspection holds its claim across visit.
 func (h *harness) InspectAccess(_ context.Context, root string, b recovery.ComputerAccessBinding, expected [32]byte, visit func(recovery.ComputerAccessInspection) error) error {

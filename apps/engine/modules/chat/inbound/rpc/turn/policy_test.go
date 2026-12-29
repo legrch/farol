@@ -5,6 +5,8 @@ import (
 	"reflect"
 	"testing"
 
+	readsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -16,7 +18,7 @@ func mappedPolicy(t *testing.T, policy wire.ChatModelPolicy, profiles []wire.Cha
 	if err := contract(map[string]any{"policy": policy, "profiles": profiles}, in); err != nil {
 		t.Fatal(err)
 	}
-	return Policy(in.GetPolicy(), in.GetProfiles())
+	return modelPolicy(in.GetPolicy(), in.GetProfiles())
 }
 
 func TestChatModelPolicyBoundsItsWireArrays(t *testing.T) {
@@ -115,5 +117,25 @@ func TestChatModelPolicyKeepsEveryMappedValue(t *testing.T) {
 	policy.Harnesses = nil
 	if _, got, err := mappedPolicy(t, policy, profiles); err == nil || err.Error() != "chat_model_selection_invalid" || got != nil {
 		t.Fatal("refusal changed", got, err)
+	}
+}
+
+func TestConfigureReadOnlyAppliesAnAdmittedQuestion(t *testing.T) {
+	in := &chatv1.ReadSubmit{}
+	source := startModel()
+	if err := contract(map[string]any{"policy": source.Policy, "profiles": source.Profiles}, in); err != nil {
+		t.Fatal(err)
+	}
+	var cmd readsvc.SubmitCommand
+	if err := ConfigureRead(in, &cmd); err != nil {
+		t.Fatal(err)
+	}
+	policy, profiles, err := modelPolicy(in.Policy, in.Profiles)
+	if err != nil || !reflect.DeepEqual(cmd.Policy, policy) || !reflect.DeepEqual(cmd.Profiles, profiles) {
+		t.Fatal(cmd, err)
+	}
+	in.Policy.Harnesses = append(in.Policy.Harnesses, in.Policy.Harnesses[0])
+	if err := ConfigureRead(in, &cmd); err != errModelSelectionInvalid || !reflect.DeepEqual(cmd.Policy, policy) || !reflect.DeepEqual(cmd.Profiles, profiles) {
+		t.Fatal(cmd, err)
 	}
 }

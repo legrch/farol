@@ -57,7 +57,7 @@ func TestTerminatedHoldsEveryClaimAcrossTwoRechecks(t *testing.T) {
 	}
 	for _, ancestor := range []bool{false, true} {
 		in, h := terminatedFixture(ancestor)
-		if err := h.Validate(*h.h.Head.Record); err != nil {
+		if err := h.h.Head.Record.Validate(); err != nil {
 			t.Fatal("fixture record is not canonical", err)
 		}
 		var seen []recovery.TerminatedProfileInspection
@@ -209,7 +209,7 @@ func TestTerminatedRefusesUnjoinedObservations(t *testing.T) {
 			case "wrong-ack":
 				h.h.Head.Record.Terminal.KnownACKDigest[0]++
 			case "invalid-record":
-				h.fail = map[string]error{"validate": errors.New("invalid record")}
+				h.h.Head.Record.Version++
 			case "missing-retirement":
 				h.l.Retirement = nil
 			case "retirement-bytes":

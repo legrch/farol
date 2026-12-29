@@ -691,7 +691,7 @@ func TestHistoryValidIDBoundsAndNeverDispatchedExcluded(t *testing.T) {
 	if got, err := repoFixture(d).HistoryFind(context.Background(), a, ownerID, historyKey(r.Receipt.Write.Turns[1])); got != nil || err != nil {
 		t.Fatal("never-dispatched turn became history", err)
 	}
-	if err := policy.ValidateRecord(r); err != nil {
+	if err := r.Validate(); err != nil {
 		t.Fatal("fixture weakened closed policy", err)
 	}
 }

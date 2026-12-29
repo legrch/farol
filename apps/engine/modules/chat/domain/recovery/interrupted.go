@@ -37,8 +37,8 @@ func interrupted(s InterruptedRetirementSelection) bool {
 // fresh live owner must produce its own retirement; this plan cannot retire it.
 // Native leases, full profile inventory, process closure, Computer preservation
 // and effect execution remain prerequisites owned by trusted composition.
-func SelectInterrupted(s InterruptedRetirementSelection, o InterruptedRetirementObservation, validator RecordValidator) (*EmptyRecoveryPlan, error) {
-	if !interrupted(s) || validator == nil {
+func SelectInterrupted(s InterruptedRetirementSelection, o InterruptedRetirementObservation) (*EmptyRecoveryPlan, error) {
+	if !interrupted(s) {
 		return nil, InterruptedRefused
 	}
 	b, h := s.Current, o.Head
@@ -47,7 +47,7 @@ func SelectInterrupted(s InterruptedRetirementSelection, o InterruptedRetirement
 		return nil, InterruptedRefused
 	}
 	r := h.Record
-	if validator.Validate(handoff.CopyRecord(*r)) != nil || r.Stage != handoff.Acknowledged || r.Origin != handoff.LiveOwner || r.Publication.Binding != b || r.Publication.HandoffID != s.OriginalHandoffID || r.ACK == nil || r.ACK.Publication != r.Publication || r.Terminal != nil || r.Consumption != nil {
+	if r.Validate() != nil || r.Stage != handoff.Acknowledged || r.Origin != handoff.LiveOwner || r.Publication.Binding != b || r.Publication.HandoffID != s.OriginalHandoffID || r.ACK == nil || r.ACK.Publication != r.Publication || r.Terminal != nil || r.Consumption != nil {
 		return nil, InterruptedRefused
 	}
 	if o.Scope != scope || o.Root != b.ChatRoot || o.LifecycleDigest != s.LifecycleDigest || o.WriteCount != 0 || o.TurnCount != 0 || !o.RetirementPresent || o.Retirement == nil || o.ResultCount != 0 || o.ResultsRoot != b.ChatRoot || !o.ResultsStorageRoot.Valid() || o.ResultsStorageRoot == b.ChatRoot || o.ResultsStorageRoot.Device != b.ChatRoot.Device || o.ResultsStorageRoot.OwnerUID != b.ChatRoot.OwnerUID {

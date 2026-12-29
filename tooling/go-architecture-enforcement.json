@@ -542,21 +542,6 @@
       "detail": "errors.New(\"watchdog output unavailable\")"
     },
     {
-      "code": "GO_INBOUND_VALUE",
-      "file": "apps/engine/modules/chat/inbound/rpc/task/mapping.go",
-      "detail": "Facts answers task.Facts: an adapter gives out only its own responses"
-    },
-    {
-      "code": "GO_INBOUND_VALUE",
-      "file": "apps/engine/modules/chat/inbound/rpc/turn/policy.go",
-      "detail": "Policy answers selection.BrowserProfile: an adapter gives out only its own responses"
-    },
-    {
-      "code": "GO_INBOUND_VALUE",
-      "file": "apps/engine/modules/chat/inbound/rpc/turn/policy.go",
-      "detail": "Policy answers selection.TaskPolicy: an adapter gives out only its own responses"
-    },
-    {
       "code": "GO_INFRA_SERVICE",
       "file": "apps/engine/modules/computer/infra/process/cancel.go",
       "detail": "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"

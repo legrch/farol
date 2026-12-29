@@ -35,7 +35,6 @@ type Dependencies struct {
 	Handoffs   repo.TerminatedHandoffs
 	Stores     repo.RecoveryStores
 	Recorders  capability.HandoffRecorders
-	Records    capability.EmptyRecoveryRecordValidator
 	// Computers reaches Computer only through its published closed inspections.
 	Computers peer.ComputerInspection
 	Rules     Rules

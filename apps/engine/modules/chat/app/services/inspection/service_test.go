@@ -12,7 +12,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	chathandoff "github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
@@ -68,7 +67,7 @@ func (h *harness) service() *Service {
 	if now == nil {
 		now = time.Now
 	}
-	return New(Dependencies{Profiles: h, Namespaces: h, Journals: journals{h}, Handoffs: h, Stores: stores{h}, Recorders: h, Records: h, Computers: h,
+	return New(Dependencies{Profiles: h, Namespaces: h, Journals: journals{h}, Handoffs: h, Stores: stores{h}, Recorders: h, Computers: h,
 		Rules:   Rules{Valid: func(p recovery.RecoveryProfile) bool { return p.ProfileID != "" && p.Device != 0 && p.Inode != 0 }, ValidID: validID, BuildID: "build"},
 		Now:     now,
 		Invalid: errInvalid, Unavailable: errUnavailable})
@@ -233,14 +232,6 @@ func (p preparation) Finalize(context.Context) (*handoff.Head, error) {
 	return nil, p.h.record("finalize")
 }
 func (p preparation) Abandon(context.Context) error { return p.h.record("fence") }
-
-// Record rules: the handoff owner's canonical validator unless a test fails it.
-func (h *harness) Validate(r handoff.Record) error {
-	if err := h.fail["validate"]; err != nil {
-		return err
-	}
-	return chathandoff.ValidateRecord(r)
-}
 
 // Computer peer: each inspection holds its claim across visit.
 func (h *harness) InspectAccess(_ context.Context, _ string, _ recovery.ComputerAccessBinding, _ [32]byte, visit func(recovery.ComputerAccessInspection) error) error {

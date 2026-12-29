@@ -205,7 +205,7 @@ func (a *storageArea) openJournal(ctx context.Context, chats *chatArea) error {
 // a consumed predecessor. The repository is recorded from its construction, so
 // a later failure still closes it.
 func (a *storageArea) openHandoff(ctx context.Context, chats *chatArea) error {
-	roots := handoffrepo.RootsOf(a.launch.Profile, a.chat, chathandoff.RecordValidator{})
+	roots := handoffrepo.RootsOf(a.launch.Profile, a.chat)
 	var err error
 	a.owned.handoffRepo, err = handoffrepo.New(ctx, roots)
 	if err != nil {

@@ -95,10 +95,10 @@ func TestInspectPreparedRefusesTheOriginalChat(t *testing.T) {
 
 func TestPreparedObservationRefusesAMissingHeadOrSnapshot(t *testing.T) {
 	in := preparedInput()
-	if v, err := PreparedObservation(in, newChatRoot, nil, &recovery.LifecycleInspection{}, repo.RecoveryResultsObservation{}, nil, nil, nil, "observer"); err != handoff.Refused || v != (recovery.PreparedEmptyInspection{}) {
+	if v, err := PreparedObservation(in, newChatRoot, nil, &recovery.LifecycleInspection{}, repo.RecoveryResultsObservation{}, nil, nil, "observer"); err != handoff.Refused || v != (recovery.PreparedEmptyInspection{}) {
 		t.Fatalf("missing head = %+v, %v", v, err)
 	}
-	if v, err := PreparedObservation(in, chatRoot, &handoff.Head{}, nil, repo.RecoveryResultsObservation{}, nil, nil, nil, "observer"); err != handoff.Refused || v != (recovery.PreparedEmptyInspection{}) {
+	if v, err := PreparedObservation(in, chatRoot, &handoff.Head{}, nil, repo.RecoveryResultsObservation{}, nil, nil, "observer"); err != handoff.Refused || v != (recovery.PreparedEmptyInspection{}) {
 		t.Fatalf("original chat = %+v, %v", v, err)
 	}
 }
@@ -142,7 +142,7 @@ func TestPreparedObservationHashInputBytes(t *testing.T) {
 	storage.Inode++
 	results := repo.RecoveryResultsObservation{Scope: s.Next, Root: root, StorageRoot: storage, ClaimDigest: [32]byte{1}}
 	files := map[string]store.RecoveryFile{"b<&>": {Device: 18446744073709551615, Inode: 2, Mode: 0600, OwnerUID: 501, SHA256: [32]byte{255}}, "a": {}}
-	got, err := PreparedObservation(in, newChatRoot, head, life, results, files, &harness{}, &harness{}, "observer")
+	got, err := PreparedObservation(in, newChatRoot, head, life, results, files, &harness{}, "observer")
 	sum := sha256.Sum256([]byte(archive))
 	if err != nil || got.ArchiveDigest != hex.EncodeToString(sum[:]) {
 		a, _ := json.Marshal(value)

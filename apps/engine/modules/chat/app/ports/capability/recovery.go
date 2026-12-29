@@ -16,7 +16,7 @@ type RecoveryRetirement interface {
 
 // EmptyRecoveryPlanner selects the plan of a consumed empty Chat.
 type EmptyRecoveryPlanner interface {
-	Select(domainrecovery.EmptyRecoverySelection, domainrecovery.EmptyRecoveryObservation, EmptyRecoveryRecordValidator) (*domainrecovery.EmptyRecoveryPlan, error)
+	Select(domainrecovery.EmptyRecoverySelection, domainrecovery.EmptyRecoveryObservation) (*domainrecovery.EmptyRecoveryPlan, error)
 }
 
 // RecordedEmptyRetirement contains independently inspected lifecycle metadata.

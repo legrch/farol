@@ -149,7 +149,7 @@ func TestPreservedProfileDiscoveryNativeRetiredEmptyDailyHistory(t *testing.T) {
 				case "unknown":
 					o.ResultsUnresolved = true
 				}
-				if p, err := preservation.SelectRetiredEmpty(s, o, head, retired, emptyRecoveryRecordValidator{}); p != nil || err == nil {
+				if p, err := preservation.SelectRetiredEmpty(s, o, head, retired); p != nil || err == nil {
 					t.Fatal("invalid retired selection admitted", fault, err)
 				}
 			})

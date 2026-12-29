@@ -12,12 +12,12 @@ import (
 // selector; nonempty history to SelectNonempty. It selects only
 // archive metadata under the same retained native claims; process exclusion,
 // durable intent and a new real ACK and terminal remain separate.
-func Select(s recovery.PreservedRecoverySelection, o store.PreservedRecoveryObservation, head *domainhandoff.Head, retired *capability.RecordedEmptyRetirement, records capability.EmptyRecoveryRecordValidator, empty capability.EmptyRecoveryPlanner) (*recovery.PreservedRecoveryPlan, error) {
+func Select(s recovery.PreservedRecoverySelection, o store.PreservedRecoveryObservation, head *domainhandoff.Head, retired *capability.RecordedEmptyRetirement, empty capability.EmptyRecoveryPlanner) (*recovery.PreservedRecoveryPlan, error) {
 	switch (recovery.PreservedHistory{WriteCount: o.WriteCount, TurnCount: o.TurnCount, PlanCount: o.PlanCount, ResultCount: o.ResultCount, ResultsUnresolved: o.ResultsUnresolved, RetirementPresent: o.RetirementPresent}).Route() {
 	case recovery.PreservedNonempty:
 		return SelectNonempty(s, o)
 	case recovery.PreservedRetiredEmpty:
-		return SelectRetiredEmpty(s, o, head, retired, records)
+		return SelectRetiredEmpty(s, o, head, retired)
 	}
 	// The empty policy validates consumed history and lifetime uniqueness. Keep
 	// the enclosing selection's additional complete-results/stage comparisons.
@@ -29,7 +29,7 @@ func Select(s recovery.PreservedRecoverySelection, o store.PreservedRecoveryObse
 	if e.Current.ParentRoot != s.Current.ParentRoot || e.Current.ChatRoot != s.Current.ChatRoot {
 		return nil, recovery.Refused
 	}
-	plan, err := empty.Select(e, v, records)
+	plan, err := empty.Select(e, v)
 	if err != nil {
 		return nil, err
 	}

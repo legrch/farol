@@ -8,7 +8,6 @@ import (
 	"context"
 	"path/filepath"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 	"github.com/legrch/farol/pkg/profile"
@@ -43,15 +42,10 @@ type File struct {
 }
 
 // Archive lends the preservation, its recheck and the prepared evidence reads
-// to the recovery service as its port. Rules are the handoff store's canonical
-// record rules, which the archived chain is judged by.
+// to the recovery service as its port.
 type Archive struct {
 	Digests
-	rules capability.HandoffRules
 }
-
-// NewArchive binds the record rules, so no composition can omit them.
-func NewArchive(rules capability.HandoffRules) Archive { return Archive{rules: rules} }
 
 var _ store.RecoveryArchive = Archive{}
 
@@ -92,8 +86,8 @@ func (Archive) Pending(in recovery.PreparedEmptyInput) (store.RecoveryFile, erro
 }
 
 // Archived reads the original Chat archive of a prepared recovery.
-func (a Archive) Archived(ctx context.Context, in recovery.PreparedEmptyInput) (map[string]store.RecoveryFile, error) {
-	files, err := archived(ctx, in, a.rules)
+func (Archive) Archived(ctx context.Context, in recovery.PreparedEmptyInput) (map[string]store.RecoveryFile, error) {
+	files, err := archived(ctx, in)
 	if err != nil {
 		return nil, err
 	}

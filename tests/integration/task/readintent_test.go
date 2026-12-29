@@ -18,6 +18,7 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/selection"
 	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
+	readsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
 	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	domainselection "github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	chatturn "github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
@@ -1183,11 +1184,12 @@ func (s *ComputerIngress) resolveRead(ctx context.Context, operation string, in 
 			if err := protojson.Unmarshal(shown, asked); err != nil {
 				return nil, err
 			}
-			policy, profiles, err := turnrpc.Policy(asked.GetPolicy(), asked.GetProfiles())
+			var cmd readsvc.SubmitCommand
+			err = turnrpc.ConfigureRead(asked, &cmd)
 			if err != nil {
 				return nil, err
 			}
-			return readCatalogue{policy, profiles}, nil
+			return readCatalogue{cmd.Policy, cmd.Profiles}, nil
 		},
 		Valid: func(intentdomain.Capture) bool { return true }})
 	if err != nil {

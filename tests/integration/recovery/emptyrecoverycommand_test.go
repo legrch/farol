@@ -14,7 +14,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot"
 	"github.com/legrch/farol/apps/engine/boot/container"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/recovery"
 	domainhandoff "github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	domainrecovery "github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
@@ -29,7 +28,6 @@ import (
 var emptyRecoveryCanonicalFields = ipc.CanonicalFields
 
 type (
-	emptyRecoveryRecordValidator = handoff.RecordValidator
 	emptyRecoveryFile            = recoverynative.File
 	emptyRecoveryInspectionInput = domainrecovery.EmptyRecoveryInput
 	emptyRecoveryProfile         = domainrecovery.RecoveryProfile

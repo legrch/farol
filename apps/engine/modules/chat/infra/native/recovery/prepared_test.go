@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
-	handoffpolicy "github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
@@ -47,11 +46,11 @@ func TestPendingReadsOnlyTheSelectedIntent(t *testing.T) {
 func TestArchivedRefusesAnAbsentOrForeignArchive(t *testing.T) {
 	parent := recoveryRoot(t, "", "go-core")
 	in := recovery.PreparedEmptyInput{Original: recovery.EmptyRecoveryInput{Profile: recovery.RecoveryProfile{ProfileID: "p1", Root: parent.Path}, Selection: recovery.EmptyRecoverySelection{OperationID: "op", Current: handoff.Binding{ChatRoot: journal.Root{Device: 1, Inode: 2}}}}, OriginalSteps: 1}
-	if files, err := archived(context.Background(), in, handoffpolicy.RecordValidator{}); files != nil || err == nil {
+	if files, err := archived(context.Background(), in); files != nil || err == nil {
 		t.Fatal(files, err)
 	}
 	recoveryRoot(t, parent.Path, "chat-retired-op")
-	if files, err := NewArchive(handoffpolicy.RecordValidator{}).Archived(context.Background(), in); files != nil || err == nil {
+	if files, err := (Archive{}).Archived(context.Background(), in); files != nil || err == nil {
 		t.Fatal("foreign archive accepted", files, err)
 	}
 }

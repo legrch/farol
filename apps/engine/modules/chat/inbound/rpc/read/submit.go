@@ -24,8 +24,8 @@ func (s *Server) Submit(ctx context.Context, in *chatv1.ReadSubmit) (*chatv1.Rea
 	if err != nil {
 		return nil, err
 	}
-	policy, profiles, err := s.mapping.Policy(in.GetPolicy(), in.GetProfiles())
-	if err != nil {
+	var cmd service.SubmitCommand
+	if err := s.mapping.Configure(in, &cmd); err != nil {
 		return nil, rules.ErrRefused
 	}
 	// The digest is that of the model question alone. The lists keep their order
@@ -35,10 +35,13 @@ func (s *Server) Submit(ctx context.Context, in *chatv1.ReadSubmit) (*chatv1.Rea
 		return nil, err
 	}
 	asked := in.GetRequested()
-	out, err := s.reads.Submit(ctx, service.SubmitCommand{OperationID: operation, ID: in.GetOperationId(), Facts: s.mapping.Facts(in.GetFacts()), Saved: in.GetSaved(), Confirmed: in.GetConfirmed(),
-		Policy: policy, Profiles: profiles, Digest: sha256.Sum256(raw),
-		Request: domainselection.ModelRequest{Harness: asked.Harness, Model: asked.Model, Effort: asked.Effort, RequestedMode: asked.Mode},
-		Valid:   s.answerable})
+	cmd.OperationID, cmd.ID = operation, in.GetOperationId()
+	s.mapping.Submit(in.GetFacts(), &cmd)
+	cmd.Saved, cmd.Confirmed = in.GetSaved(), in.GetConfirmed()
+	cmd.Digest = sha256.Sum256(raw)
+	cmd.Request = domainselection.ModelRequest{Harness: asked.Harness, Model: asked.Model, Effort: asked.Effort, RequestedMode: asked.Mode}
+	cmd.Valid = s.answerable
+	out, err := s.reads.Submit(ctx, cmd)
 	if err != nil {
 		return nil, err
 	}

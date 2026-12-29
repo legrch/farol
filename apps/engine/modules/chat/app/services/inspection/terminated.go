@@ -65,7 +65,7 @@ func (s *Service) matches(in recovery.TerminatedProfileInput, chat recovery.Reco
 		return false
 	}
 	record := h.Head.Record
-	if s.deps.Records.Validate(*record) != nil || record.Stage != handoff.Terminated || record.Publication != in.Publication || record.Terminal.KnownACKDigest != in.KnownACKDigest || record.Consumption != nil ||
+	if record.Validate() != nil || record.Stage != handoff.Terminated || record.Publication != in.Publication || record.Terminal.KnownACKDigest != in.KnownACKDigest || record.Consumption != nil ||
 		l.Scope != scope || l.Root != root || l.Retirement == nil || l.Revision != 1 || l.SnapshotDigest != in.Publication.ReceiptDigest ||
 		!journal.SameRetirement(record.Receipt.Write, *l.Retirement) || len(l.Incarnations) != (h.Steps+1)/4 || l.Incarnations[len(l.Incarnations)-1] != scope.BackendGeneration ||
 		r.Scope != scope || r.Root != root || r.ResultCount != 0 || r.ClaimDigest == ([32]byte{}) || r.StorageRoot.Device != root.Device || r.StorageRoot.Inode == 0 || r.StorageRoot == root || r.StorageRoot.OwnerUID != root.OwnerUID {

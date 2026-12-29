@@ -71,20 +71,20 @@ func (a *recoveryArea) computers() peer.ComputerInspection {
 }
 
 func (a *recoveryArea) journals() recoverynative.Journals {
-	return recoverynative.NewJournals(chathandoff.RecordValidator{})
+	return recoverynative.Journals{}
 }
 
 func (a *recoveryArea) stores() recoverynative.Stores {
-	return recoverynative.NewStores(chathandoff.RecordValidator{})
+	return recoverynative.Stores{}
 }
 
 func (a *recoveryArea) preservation() recoverycommand.Dependencies {
-	service := preservation.New(preservation.Dependencies{Profiles: recoverynative.Profiles{}, Namespaces: recoverynative.Inventory{}, Journals: recoverynative.NewPreservedJournals(chathandoff.RecordValidator{}), Inventory: recoverynative.PreservedInventory{}, Archive: recoverynative.PreservedArchive{}, Stores: a.stores(), Retirement: chatlifecycle.Retirer{}, Handoffs: chathandoff.Opener{}, Empty: recovery.Planner{}, Records: chathandoff.RecordValidator{}, Computers: a.computers(), ValidID: envelope.ValidID, BuildID: a.buildID, Now: time.Now})
+	service := preservation.New(preservation.Dependencies{Profiles: recoverynative.Profiles{}, Namespaces: recoverynative.Inventory{}, Journals: recoverynative.PreservedJournals{}, Inventory: recoverynative.PreservedInventory{}, Archive: recoverynative.PreservedArchive{}, Stores: a.stores(), Retirement: chatlifecycle.Retirer{}, Handoffs: chathandoff.Opener{}, Empty: recovery.Planner{}, Computers: a.computers(), ValidID: envelope.ValidID, BuildID: a.buildID, Now: time.Now})
 	return recoverycommand.Dependencies{Observe: service.Observe, Discover: service.Discover, Preserve: service.Preserve, BuildID: a.buildID, Now: time.Now}
 }
 
 func (a *recoveryArea) recovery() recoverycommand.Dependencies {
-	service := recovery.New(recovery.Dependencies{Profiles: recoverynative.Profiles{}, Namespaces: recoverynative.Inventory{}, Journals: a.journals(), Archive: recoverynative.NewArchive(chathandoff.RecordValidator{}), Stores: a.stores(), Retirement: chatlifecycle.Retirer{}, Handoffs: chathandoff.Opener{}, Records: chathandoff.RecordValidator{}, Computers: a.computers(), ValidID: envelope.ValidID, BuildID: a.buildID})
+	service := recovery.New(recovery.Dependencies{Profiles: recoverynative.Profiles{}, Namespaces: recoverynative.Inventory{}, Journals: a.journals(), Archive: recoverynative.Archive{}, Stores: a.stores(), Retirement: chatlifecycle.Retirer{}, Handoffs: chathandoff.Opener{}, Computers: a.computers(), ValidID: envelope.ValidID, BuildID: a.buildID})
 	return recoverycommand.Dependencies{Inspect: service.Inspect, Prepare: service.Prepare, InspectPrepared: service.InspectPrepared, BuildID: a.buildID, Now: time.Now}
 }
 
@@ -92,7 +92,7 @@ func (a *recoveryArea) recovery() recoverycommand.Dependencies {
 // refusals under their codes.
 func (a *recoveryArea) inspection() inspectioncommand.Dependencies {
 	rules := chatinspection.Rules{Valid: recoverynative.Profiles{}.Valid, ValidID: envelope.ValidID, BuildID: a.buildID}
-	service := chatinspection.New(chatinspection.Dependencies{Profiles: recoverynative.Profiles{}, Namespaces: recoverynative.Inventory{}, Journals: a.journals(), Handoffs: recoverynative.NewTerminatedHandoffs(chathandoff.RecordValidator{}), Stores: a.stores(), Recorders: chathandoff.Recorder{}, Records: chathandoff.RecordValidator{}, Computers: a.computers(), Rules: rules, Now: time.Now, Invalid: profile.Fail(profile.Invalid), Unavailable: profile.Fail(profile.Unavailable)})
+	service := chatinspection.New(chatinspection.Dependencies{Profiles: recoverynative.Profiles{}, Namespaces: recoverynative.Inventory{}, Journals: a.journals(), Handoffs: recoverynative.TerminatedHandoffs{}, Stores: a.stores(), Recorders: chathandoff.Recorder{}, Computers: a.computers(), Rules: rules, Now: time.Now, Invalid: profile.Fail(profile.Invalid), Unavailable: profile.Fail(profile.Unavailable)})
 	return inspectioncommand.Dependencies{State: service.State, Terminated: service.Terminated, Record: service.Record, Admissible: rules.Terminated, BuildID: a.buildID, Now: time.Now}
 }
 

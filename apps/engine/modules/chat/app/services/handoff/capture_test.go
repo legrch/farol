@@ -2,15 +2,20 @@ package handoff
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"math"
+	"strings"
 	"sync"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
-	domainhandoff "github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
@@ -18,9 +23,256 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/intent"
 )
 
+func TestNeverDispatchedReceiptRejectsEachBoundaryBeforePublication(t *testing.T) {
+	mutations := map[string]func(*journal.RetirementTurn){
+		"profile":                 func(r *journal.RetirementTurn) { r.Binding.ProfileID = "other" },
+		"backend":                 func(r *journal.RetirementTurn) { r.Binding.BackendGeneration = "other" },
+		"owner":                   func(r *journal.RetirementTurn) { r.Binding.OwnerID = ""; r.Snapshot.Identity.OwnerID = "" },
+		"session":                 func(r *journal.RetirementTurn) { r.Binding.SessionID = ""; r.Snapshot.Identity.SessionID = "" },
+		"task":                    func(r *journal.RetirementTurn) { r.Binding.TaskID = ""; r.Snapshot.Identity.TaskID = "" },
+		"participant":             func(r *journal.RetirementTurn) { r.Binding.ParticipantID = "" },
+		"turn":                    func(r *journal.RetirementTurn) { r.Binding.TurnID = ""; r.Snapshot.Identity.TurnID = "" },
+		"operation":               func(r *journal.RetirementTurn) { r.Binding.OperationID = ""; r.Snapshot.Identity.OperationID = "" },
+		"generation":              func(r *journal.RetirementTurn) { r.Binding.TurnGeneration = 0; r.Snapshot.Identity.Generation = 0 },
+		"identity-profile":        func(r *journal.RetirementTurn) { r.Snapshot.Identity.ProfileID = "other" },
+		"identity-owner":          func(r *journal.RetirementTurn) { r.Snapshot.Identity.OwnerID = "other" },
+		"identity-session":        func(r *journal.RetirementTurn) { r.Snapshot.Identity.SessionID = "other" },
+		"identity-task":           func(r *journal.RetirementTurn) { r.Snapshot.Identity.TaskID = "other" },
+		"identity-turn":           func(r *journal.RetirementTurn) { r.Snapshot.Identity.TurnID = "other" },
+		"identity-operation":      func(r *journal.RetirementTurn) { r.Snapshot.Identity.OperationID = "other" },
+		"identity-generation":     func(r *journal.RetirementTurn) { r.Snapshot.Identity.Generation++ },
+		"not-closed-phase":        func(r *journal.RetirementTurn) { r.Snapshot.Phase = turn.Admitted },
+		"unknown-phase":           func(r *journal.RetirementTurn) { r.Snapshot.Phase = turn.Unknown },
+		"delivered-phase":         func(r *journal.RetirementTurn) { r.Snapshot.Phase = turn.Delivered },
+		"reserved":                func(r *journal.RetirementTurn) { r.Snapshot.Reserved = true },
+		"stale-reservation":       func(r *journal.RetirementTurn) { r.Snapshot.Reservation.Ordinal = 1 },
+		"bound":                   func(r *journal.RetirementTurn) { r.Snapshot.Bound = true },
+		"stale-binding":           func(r *journal.RetirementTurn) { r.Snapshot.Binding.Reservation.Ordinal = 1 },
+		"provider-home":           func(r *journal.RetirementTurn) { r.Snapshot.Binding.Document.ProviderState = turn.ProviderHome },
+		"provider-conversation":   func(r *journal.RetirementTurn) { r.Snapshot.Binding.Document.ConversationID = "conversation" },
+		"send-intent":             func(r *journal.RetirementTurn) { r.Snapshot.SendIntent = true },
+		"accepted":                func(r *journal.RetirementTurn) { r.Snapshot.Accepted = true },
+		"delta":                   func(r *journal.RetirementTurn) { r.Snapshot.DeltaCount = 1 },
+		"sequence":                func(r *journal.RetirementTurn) { r.Snapshot.LastSequence = 1 },
+		"outstanding-call":        func(r *journal.RetirementTurn) { r.Snapshot.OutstandingCallID = "call" },
+		"missing-result":          func(r *journal.RetirementTurn) { r.Snapshot.HasResult = false },
+		"missing-result-id":       func(r *journal.RetirementTurn) { r.Snapshot.Result.ID = "" },
+		"unknown-outcome":         func(r *journal.RetirementTurn) { r.Snapshot.Result.Outcome = turn.UnknownOutcome },
+		"completed-outcome":       func(r *journal.RetirementTurn) { r.Snapshot.Result.Outcome = turn.Completed },
+		"wrong-code":              func(r *journal.RetirementTurn) { r.Snapshot.Result.Code = "CANCEL_AFTER_SEND" },
+		"unacknowledged":          func(r *journal.RetirementTurn) { r.Snapshot.DeliveryAcknowledged = false },
+		"unsettled":               func(r *journal.RetirementTurn) { r.Snapshot.LifecycleSettled = false },
+		"missing-ack-revision":    func(r *journal.RetirementTurn) { r.AcknowledgedRevision = 0 },
+		"early-ack-revision":      func(r *journal.RetirementTurn) { r.AcknowledgedRevision = 2 },
+		"retirement-ack-revision": func(r *journal.RetirementTurn) { r.AcknowledgedRevision = 4 },
+		"settled-revision":        func(r *journal.RetirementTurn) { r.SettledRevision = 1 },
+		"released-revision":       func(r *journal.RetirementTurn) { r.ReleasedRevision = 2 },
+		"quiescence":              func(r *journal.RetirementTurn) { r.Quiescence.Confirmed = true },
+		"stale-quiescence":        func(r *journal.RetirementTurn) { r.Quiescence.ResultID = "result" },
+		"disposal":                func(r *journal.RetirementTurn) { r.Disposal.Confirmed = true },
+		"stale-disposal":          func(r *journal.RetirementTurn) { r.Disposal.ResultID = "result" },
+		"invented-publication": func(r *journal.RetirementTurn) {
+			r.ResultPublication = completedReceipt(binding()).Write.Turns[0].ResultPublication
+		},
+	}
+	for name, mutate := range mutations {
+		t.Run(name, func(t *testing.T) {
+			b := binding()
+			r := cancelledReceipt(b)
+			mutate(&r.Write.Turns[0])
+			m := &memoryStore{}
+			s, _ := New(m)
+			if p, err := captured(s, context.Background(), b, "handoff", &fixtureOrigin{receipt: r}); p != nil || !errors.Is(err, Nonempty) || m.calls != 0 {
+				t.Fatal("unsafe turn admitted or published", err)
+			}
+		})
+	}
+}
+
+func TestNeverDispatchedReceiptIdentitySyntaxAndRevisionBounds(t *testing.T) {
+	for _, name := range []string{"whitespace", "control", "invalid-utf8", "oversized", "missing-history", "short-history", "revision-gap", "overflow", "zero-digest", "scope", "root", "nil-turns"} {
+		t.Run(name, func(t *testing.T) {
+			b := binding()
+			r := cancelledReceipt(b)
+			switch name {
+			case "whitespace":
+				r.Write.Turns[0].Binding.ParticipantID = "bad id"
+			case "control":
+				r.Write.Turns[0].Binding.ParticipantID = "bad\x7f"
+			case "invalid-utf8":
+				r.Write.Turns[0].Binding.ParticipantID = string([]byte{255})
+			case "oversized":
+				r.Write.Turns[0].Binding.ParticipantID = strings.Repeat("x", 121)
+			case "missing-history":
+				r.Write.PreviousRevision, r.Write.Revision = 0, 1
+			case "short-history":
+				r.Write.PreviousRevision, r.Write.Revision = 2, 3
+			case "revision-gap":
+				r.Write.Revision++
+			case "overflow":
+				r.Write.PreviousRevision, r.Write.Revision = math.MaxUint64-1, math.MaxUint64
+			case "zero-digest":
+				r.PublicationDigest = [32]byte{}
+			case "scope":
+				r.Write.Scope.BackendGeneration = "other"
+			case "root":
+				r.Write.Root.Inode++
+			case "nil-turns":
+				r.Write.Turns = nil
+			}
+			m := &memoryStore{}
+			s, _ := New(m)
+			if p, err := captured(s, context.Background(), b, "handoff", &fixtureOrigin{receipt: r}); p != nil || err == nil || m.calls != 0 {
+				t.Fatal("invalid receipt admitted", err)
+			}
+		})
+	}
+}
+func TestCaptureRejectsMissingOriginAndNonempty(t *testing.T) {
+	for _, name := range []string{"nil-origin", "nil-turns", "nonempty-turns", "zero-digest", "scope", "root", "revision", "prior-history"} {
+		t.Run(name, func(t *testing.T) {
+			m := &memoryStore{}
+			s, _ := New(m)
+			b := binding()
+			r := receipt(b)
+			var o repo.CleanRetirement
+			switch name {
+			case "nil-origin":
+			case "nil-turns":
+				r.Write.Turns = nil
+			case "nonempty-turns":
+				r.Write.Turns = []journal.RetirementTurn{{}}
+			case "zero-digest":
+				r.PublicationDigest = [32]byte{}
+			case "scope":
+				r.Write.Scope.BackendGeneration = "other"
+			case "root":
+				r.Write.Root.Inode++
+			case "revision":
+				r.Write.Revision++
+			case "prior-history":
+				r.Write.PreviousRevision = 1
+				r.Write.Revision = 2
+			}
+			if name != "nil-origin" {
+				o = &fixtureOrigin{receipt: r}
+			}
+			if _, err := captured(s, context.Background(), b, "handoff", o); err == nil || m.calls != 0 {
+				t.Fatal("invalid origin admitted", err)
+			}
+		})
+	}
+}
+func TestNextCaptureRequiresConsumedGeneration(t *testing.T) {
+	s, m, p := terminated(t)
+	if _, err := consumeOnce(s, context.Background(), p, consumption()); err != nil {
+		t.Fatal(err)
+	}
+	b := binding()
+	b.HostLifetimeID = "host-2"
+	b.ChildLaunchID = "child-2"
+	if _, err := captured(s, context.Background(), b, "handoff-2", &fixtureOrigin{receipt: receipt(b)}); err != Refused {
+		t.Fatal("old generation origin", err)
+	}
+	b.BackendGeneration = "generation-2"
+	if _, err := captured(s, context.Background(), b, "handoff-2", &fixtureOrigin{receipt: receipt(b)}); err != nil || m.head.Record.Stage != handoff.Captured {
+		t.Fatal("matching actual successor refused", err)
+	}
+}
+
+func TestNeverDispatchedRegistryOrderUniquenessAndEveryTurn(t *testing.T) {
+	b := binding()
+	r := cancelledReceipt(b)
+	first := r.Write.Turns[0]
+	second := first
+	first.Binding.OperationID, first.Binding.TurnID = "a", "a"
+	first.Snapshot.Identity.OperationID, first.Snapshot.Identity.TurnID = "a", "a"
+	second.Binding.OperationID, second.Binding.TurnID = "z", "z"
+	second.Snapshot.Identity.OperationID, second.Snapshot.Identity.TurnID = "z", "z"
+	second.AcknowledgedRevision = 6
+	r.Write.PreviousRevision, r.Write.Revision = 6, 7
+	r.Write.Turns = []journal.RetirementTurn{first, second}
+	for _, name := range []string{"valid", "unordered", "duplicate-operation", "duplicate-logical-turn", "duplicate-ACK", "unsafe-second", "short-history"} {
+		t.Run(name, func(t *testing.T) {
+			bad := r
+			bad.Write = journal.CopyRetirement(r.Write)
+			switch name {
+			case "unordered":
+				bad.Write.Turns[0], bad.Write.Turns[1] = bad.Write.Turns[1], bad.Write.Turns[0]
+			case "duplicate-operation":
+				bad.Write.Turns[1].Binding.OperationID = "a"
+				bad.Write.Turns[1].Snapshot.Identity.OperationID = "a"
+			case "duplicate-logical-turn":
+				bad.Write.Turns[1].Binding.TurnID = "a"
+				bad.Write.Turns[1].Snapshot.Identity.TurnID = "a"
+			case "duplicate-ACK":
+				bad.Write.Turns[1].AcknowledgedRevision = 3
+			case "unsafe-second":
+				bad.Write.Turns[1].Snapshot.SendIntent = true
+			case "short-history":
+				bad.Write.PreviousRevision, bad.Write.Revision = 5, 6
+				bad.Write.Turns[1].AcknowledgedRevision = 5
+			}
+			m := &memoryStore{}
+			s, _ := New(m)
+			p, err := captured(s, context.Background(), b, "handoff", &fixtureOrigin{receipt: bad})
+			if name == "valid" {
+				if err != nil || p == nil || m.calls != 1 {
+					t.Fatal("complete ordered turns refused", err)
+				}
+			} else if err == nil || p != nil || m.calls != 0 {
+				t.Fatal("unsafe registry admitted", err)
+			}
+		})
+	}
+}
+
+func TestNeverDispatchedRegistryCannotExceedLiveQueueCapacity(t *testing.T) {
+	b := binding()
+	r := cancelledReceipt(b)
+	first := r.Write.Turns[0]
+	r.Write.Turns = make([]journal.RetirementTurn, turn.MaxRequests+1)
+	for n := range r.Write.Turns {
+		actual := first
+		id := fmt.Sprintf("operation-%04d", n)
+		actual.Binding.OperationID, actual.Binding.TurnID = id, id
+		actual.Snapshot.Identity.OperationID, actual.Snapshot.Identity.TurnID = id, id
+		actual.AcknowledgedRevision = 3 * (uint64(n) + 1)
+		r.Write.Turns[n] = actual
+	}
+	r.Write.PreviousRevision = 3 * uint64(len(r.Write.Turns))
+	r.Write.Revision = r.Write.PreviousRevision + 1
+	m := &memoryStore{}
+	s, _ := New(m)
+	if p, err := captured(s, context.Background(), b, "handoff", &fixtureOrigin{receipt: r}); p != nil || !errors.Is(err, Nonempty) || m.calls != 0 {
+		t.Fatal("impossible live registry admitted", err)
+	}
+}
+
+func TestActualLiveRetireCopiesBeforePersistence(t *testing.T) {
+	b := binding()
+	g := &trackingGate{}
+	actual, err := lifecycle.New(context.Background(), journal.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}, lifecycle.Dependencies{Gate: g, Journal: liveJournal{root: b.ChatRoot}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	proof, err := retired(actual, context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := &memoryStore{inside: &g.inside}
+	s, _ := New(m)
+	if _, err = captured(s, context.Background(), b, "handoff", proof); err != nil {
+		t.Fatal(err)
+	}
+	if m.head.Record.Receipt.Write.Turns == nil || len(m.head.Record.Receipt.Write.Turns) != 0 {
+		t.Fatal("lost actual explicit empty registry")
+	}
+}
+
 // Constructed hostile-record fixtures do not establish live origin, storage,
 // actual browser cleanup, process terminal or host-drain evidence.
-func completedReceipt(b domainhandoff.Binding) journal.RetirementReceipt {
+func completedReceipt(b handoff.Binding) journal.RetirementReceipt {
 	r := cancelledReceipt(b)
 	a := &r.Write.Turns[0]
 	slot := turn.Reservation{Identity: a.Snapshot.Identity, Ordinal: 1, Generation: 1, BackendGeneration: b.BackendGeneration}
@@ -263,8 +515,8 @@ func TestActualTwoTurnRetirementCarriesDurableResultsThroughHandoff(t *testing.T
 		t.Fatal("retirement lost result or repeated provider work")
 	}
 	store := &memoryStore{}
-	handoff, _ := New(store)
-	p, err := captured(handoff, ctx, bound, "handoff", origin)
+	service, _ := New(store)
+	p, err := captured(service, ctx, bound, "handoff", origin)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -277,14 +529,14 @@ func TestActualTwoTurnRetirementCarriesDurableResultsThroughHandoff(t *testing.T
 			t.Fatal("original publication or cleanup revision lost")
 		}
 	}
-	ack, err := acked(handoff, ctx, domainhandoff.ACK{Publication: *p})
+	ack, err := acked(service, ctx, handoff.ACK{Publication: *p})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := observe(ctx, handoff, terminal(*p, ack)); err != nil {
+	if err := observe(ctx, service, terminal(*p, ack)); err != nil {
 		t.Fatal(err)
 	}
-	next, err := consumeOnce(handoff, ctx, *p, consumption())
+	next, err := consumeOnce(service, ctx, *p, consumption())
 	if err != nil {
 		t.Fatal(err)
 	}
