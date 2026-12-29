@@ -456,7 +456,6 @@ async function dispatch(command: Command): Promise<unknown> {
         const configuration = new OwnerConfigurationService(
           new ProductSettingsStore({ root: config.stateRoot }),
         );
-        await configuration.initialize();
         configuration.attachDocuments(approving(host.documents));
         await host.publishCurrent();
         // No desktop runs here to push what it knows.

@@ -54,7 +54,6 @@ export async function prepareRecoverySettings(input: RecoveryFixtureInput) {
   const service = new OwnerConfigurationService(store, {
     homeDirectory: input.home,
   });
-  await service.initialize();
   service.attachDocuments(approving(seed.documents));
   assert.equal((await seed.documents.publish()).status, "done");
   const added = await service.addReadonlyWorkspace({
