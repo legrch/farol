@@ -9,6 +9,23 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 )
 
+func TestObservationCanBeSavedAfterTheConnectorSettles(t *testing.T) {
+	saved := unsettled(t).With("connectors.secureMcp.generation", uint64(2))
+	s, w := open(t, saved)
+	cmd := SaveObservationCommand{State: "outcome_unknown", Updated: time.Date(2026, 12, 24, 0, 0, 0, 0, time.UTC)}
+	var own *failure.Error
+	if _, err := s.SaveObservation(context.Background(), cmd); !errors.As(err, &own) || own.Kind() != failure.Refused || own.Code() != codeUncertain {
+		t.Fatal(err)
+	}
+	if w.file != saved {
+		t.Fatal("refusal changed settings")
+	}
+	outcome(t, settle(t, s), Done, "")
+	if _, err := s.SaveObservation(context.Background(), cmd); err != nil || !w.file.Flag("setup.chatgpt.outcomeUnknown") {
+		t.Fatal(err, w.order())
+	}
+}
+
 func TestObservationSavedOnceThroughTheWriter(t *testing.T) {
 	w := &world{}
 	s, _ := initialize(t, w)

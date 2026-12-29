@@ -29,13 +29,26 @@ type RecoverResult struct {
 // leaves the journal closed.
 func (s *Service) Recover(ctx context.Context, cmd RecoverCommand) (*RecoverResult, error) {
 	result, err := s.openShared(ctx, cmd)
-	if err == nil && result.Outstanding {
-		// Delivery remains available even when Setup could not be updated.
-		if save := s.observe(ctx, result.Record); save != nil {
-			result.ObservationUnknown = failure.Of(save) == failure.Unknown
-		}
+	if err != nil || !result.Outstanding || !result.Record.HasResult {
+		return result, err
 	}
-	return result, err
+	// Delivery remains available even when Setup could not be updated.
+	if save := s.observe(ctx, result.Record); save != nil {
+		result.ObservationUnknown = failure.Of(save) == failure.Unknown
+	}
+	// The owner could dismiss the task while Computer held its writer turn.
+	s.parts.Gate.Lock()
+	defer s.parts.Gate.Unlock()
+	current, found, err := s.parts.Records.Load(ctx, operation.Journal{})
+	if err != nil {
+		s.shared.writable = false
+		return nil, ErrUnconfirmed
+	}
+	if !found || durable(current) != durable(result.Record) {
+		result.Outstanding = false
+		result.Record = operation.Record{}
+	}
+	return result, nil
 }
 
 func (s *Service) openShared(ctx context.Context, cmd RecoverCommand) (*RecoverResult, error) {

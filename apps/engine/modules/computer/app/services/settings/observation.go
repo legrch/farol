@@ -27,9 +27,6 @@ func (s *Service) SaveObservation(ctx context.Context, cmd SaveObservationComman
 	if err != nil {
 		return nil, err
 	}
-	if answer.Code == codeUncertain {
-		return nil, failure.New(failure.Unknown, codeUncertain)
-	}
 	switch answer.Status {
 	case Done:
 		return &SaveObservationResult{}, nil
@@ -38,7 +35,7 @@ func (s *Service) SaveObservation(ctx context.Context, cmd SaveObservationComman
 		switch code {
 		case codeWriteFailed:
 			code = "SETTINGS_NOT_SAVED"
-		case codeInvalid, codeAuthority, codeIncomplete:
+		case codeInvalid, codeAuthority, codeIncomplete, codeUncertain:
 		default:
 			code = codeUnavailable
 		}

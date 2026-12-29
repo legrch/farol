@@ -2,8 +2,11 @@ package operation_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"os"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
@@ -65,6 +68,103 @@ func TestRecoveryKeepsDeliveryAndAckWaitsForProof(t *testing.T) {
 				t.Fatal(held)
 			}
 		})
+	}
+}
+
+func TestInterruptedIntentDoesNotRetryAnUnknownSave(t *testing.T) {
+	d := profile(t)
+	first, _ := d.opened()
+	must(t, prepare(first, shared, one))
+	must(t, intent(first, shared, one))
+	d.clock.at = d.clock.at.Add(1234567 * time.Nanosecond).In(time.FixedZone("local", 3600))
+	lost := failure.New(failure.Unknown, "SETTINGS_WRITE_FAILED")
+	calls := 0
+	d.save = func(context.Context, peer.Observation) error {
+		calls++
+		if calls == 1 {
+			return lost
+		}
+		return nil
+	}
+	s, _ := d.process()
+	got, err := s.Recover(background, service.RecoverCommand{})
+	must(t, err)
+	if !got.Outstanding || !got.ObservationUnknown || got.Record.Result.State != operation.OutcomeUnknown {
+		t.Fatal(got)
+	}
+	before := d.file(shared)
+	if err := acknowledge(s, shared, one); err != lost || calls != 1 || d.file(shared) != before {
+		t.Fatal(err, calls, d.file(shared))
+	}
+}
+
+func TestRecoveryWithoutAResultLeavesSetupAlone(t *testing.T) {
+	data, err := os.ReadFile("../../../../../../../tests/fixtures/chatgpt-task-journal.json")
+	must(t, err)
+	var cases struct {
+		Reading []struct{ Name, Content string }
+	}
+	must(t, json.Unmarshal(data, &cases))
+	for _, c := range cases.Reading {
+		if c.Name != "a retained phase with no result" {
+			continue
+		}
+		d := retainedTask(t)
+		must(t, os.WriteFile(d.path(shared), []byte(c.Content), 0o600))
+		d.save = func(context.Context, peer.Observation) error {
+			t.Fatal("no page evidence to save")
+			return nil
+		}
+		s, _ := d.process()
+		got, err := s.Recover(background, service.RecoverCommand{})
+		must(t, err)
+		if !got.Outstanding || got.Record.HasResult || got.Record.ID != one || d.file(shared) != c.Content {
+			t.Fatal(got)
+		}
+		return
+	}
+	t.Fatal("missing retained journal fixture")
+}
+
+func TestRecoveryRechecksDeliveryAfterTheSave(t *testing.T) {
+	for _, replace := range []bool{false, true} {
+		d := retainedTask(t)
+		var s *service.Service
+		d.save = func(ctx context.Context, _ peer.Observation) error {
+			_, err := s.Dismiss(ctx, service.DismissCommand{})
+			must(t, err)
+			if replace {
+				must(t, prepare(s, shared, other))
+				must(t, intent(s, shared, other))
+				must(t, retain(s, shared, other))
+				return failure.New(failure.Unknown, "SETTINGS_WRITE_FAILED")
+			}
+			return nil
+		}
+		s, _ = d.process()
+		got, err := s.Recover(background, service.RecoverCommand{})
+		must(t, err)
+		if got.Outstanding || got.Record != (operation.Record{}) || got.ObservationUnknown != replace {
+			t.Error(replace, got)
+		}
+	}
+}
+
+func TestRecoveryClosesTheJournalWhenItCannotRecheckTheResult(t *testing.T) {
+	d := retainedTask(t)
+	var kept *store
+	d.save = func(context.Context, peer.Observation) error {
+		kept.loaded = func() error { return repo.ErrOperationUnreadable }
+		return nil
+	}
+	s, kept := d.process()
+	got, err := s.Recover(background, service.RecoverCommand{})
+	if got != nil || !errors.Is(err, service.ErrUnconfirmed) {
+		t.Fatal(got, err)
+	}
+	kept.loaded = nil
+	if err := acknowledge(s, shared, one); !errors.Is(err, service.ErrUnavailable) {
+		t.Fatal(err)
 	}
 }
 

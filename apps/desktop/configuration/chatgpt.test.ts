@@ -375,6 +375,7 @@ function scene() {
   });
   const configuration = {
     snapshot: vi.fn(() => state.snapshot),
+    refresh: vi.fn(async () => {}),
     markSetupVisited: vi.fn(async (step: string) => {
       events.push(`markSetupVisited:${step}`);
       return okResult();
@@ -1273,6 +1274,37 @@ describe("chatgpt.ack-task-result", () => {
     expect(failureOf(await s.run(ack))).toBe("CHATGPT_TASK_JOURNAL_FAILED");
     expect(s.state.recoverable).not.toBeNull();
   });
+
+  it.each(["done", "refused"] as const)(
+    "refreshes the reply before a delayed settings notification (%s)",
+    async (status) => {
+      const s = scene();
+      s.state.recoverable = retained();
+      s.state.snapshot = ready({ revision: 8 });
+      if (status === "refused") {
+        s.state.ledger!.acknowledge.mockResolvedValue(
+          refused("CONNECTOR_RUNTIME_OUTCOME_UNKNOWN"),
+        );
+      }
+      s.configuration.refresh.mockImplementation(async () => {
+        expect(s.state.ledger!.acknowledge).toHaveBeenCalledOnce();
+        await Promise.resolve();
+        s.state.snapshot = ready({
+          revision: 9,
+          chatgpt: { outcomeUnknown: true },
+        });
+      });
+      expect(await s.run(ack)).toMatchObject({
+        ok: status === "done",
+        snapshot: {
+          settings: {
+            revision: 9,
+            setup: { chatgpt: { outcomeUnknown: true } },
+          },
+        },
+      });
+    },
+  );
 
   it("acknowledges through Go and clears only the delivered task", async () => {
     const s = scene();

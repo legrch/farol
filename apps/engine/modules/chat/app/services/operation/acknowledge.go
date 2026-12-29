@@ -35,7 +35,7 @@ func (s *Service) Acknowledge(ctx context.Context, cmd AcknowledgeCommand) (*Ack
 		journal: cmd.Journal, leased: cmd.Journal.Deep(),
 		rule: func(held operation.Record, found bool, at time.Time) (operation.Record, bool, error) {
 			// A reset or replacement may have run while Computer answered.
-			if !cmd.Journal.Deep() && found && held.Phase == operation.Retained && held.ID == cmd.ID && held != observed {
+			if !cmd.Journal.Deep() && found && held.Phase == operation.Retained && held.ID == cmd.ID && durable(held) != durable(observed) {
 				return operation.Record{}, false, operation.ErrConflict
 			}
 			return operation.Acknowledge(held, found, cmd.ID, at)

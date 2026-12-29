@@ -373,6 +373,7 @@ export function createChatgptConversation(ports: ConversationPorts) {
             case "SETUP_INCOMPLETE":
             case "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN":
             case "SETTINGS_WRITE_FAILED":
+              await configuration()?.refresh();
               return configurationFailure(acknowledged.code);
             default:
               return configurationFailure(ledgerFailure(acknowledged));
@@ -381,6 +382,8 @@ export function createChatgptConversation(ports: ConversationPorts) {
         if (recoverableChatGptTask()?.operationId === command.operationId) {
           setRecoverableChatGptTask(null);
         }
+        // Go may have saved the observation before its notification arrives.
+        await configuration()!.refresh();
         return ProductConfigurationResultSchema.parse({
           ok: true,
           snapshot: configuration()!.snapshot(),

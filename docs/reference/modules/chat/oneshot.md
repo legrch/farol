@@ -163,10 +163,12 @@ nor the desktop begins another check in that process.
 | ----------------------------- | ------------------------------------------------------------------------------------------- | ------- | ----------------------------------------- |
 | `chatgpt.reset-conversation`  | remove the saved conversation and give its operation up in one command, then empty the page | Go      | the record gone; the page is empty anyhow |
 | `chatgpt.recover-task-result` | show the result that the start read from the ledger                                         | desktop | nothing: it writes nothing                |
-| `chatgpt.ack-task-result`     | record what the result says of ChatGPT in the settings, then acknowledge in the ledger      | desktop | the settings written, the result kept     |
+| `chatgpt.ack-task-result`     | record what the result says of ChatGPT in the settings, then acknowledge in the ledger      | Go      | the settings written, the result kept     |
 
-A reset is one Go command and the emptying of the page. The other two write the
-settings, whose owner is not Chat's.
+A reset is one Go command and the emptying of the page. At startup and again
+on acknowledgement, Chat asks Computer to save the observation when the record
+has a result. The desktop shows the recovered result. Go coordinates the save
+and the ledger acknowledgement.
 
 No control of the window sends the reset. It is kept because nothing else ends a
 stored `dispatch_intent` that has no result: the start leaves it and
