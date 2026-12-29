@@ -88,11 +88,11 @@ func (s *Service) Prepare(ctx context.Context, request PrepareCommand) (*Prepare
 	return s.preparation(ctx)
 }
 
-const MaximumInput = 1024 * 1024
+const maximumInput = 1024 * 1024
 
-const MaximumArguments = 256
+const maximumArguments = 256
 
-const MaximumArgumentBytes = 64 * 1024
+const maximumArgumentBytes = 64 * 1024
 
 // NewForInvocation captures the selected runtime scope and SAME admitted lease.
 // It starts no process and supplies no native qualification. New remains the
@@ -129,7 +129,7 @@ func validScope(s Scope) bool {
 }
 
 func validInvocation(v Invocation) bool {
-	if !identifier(v.RuntimeID) || !identifier(v.SessionID) || !identifier(v.ModelID) || !identifier(v.AdmissionID) || len(v.Arguments) > MaximumArguments || len(v.Input) > MaximumInput {
+	if !identifier(v.RuntimeID) || !identifier(v.SessionID) || !identifier(v.ModelID) || !identifier(v.AdmissionID) || len(v.Arguments) > maximumArguments || len(v.Input) > maximumInput {
 		return false
 	}
 	size := 0
@@ -138,7 +138,7 @@ func validInvocation(v Invocation) bool {
 			return false
 		}
 		size += len(arg)
-		if size > MaximumArgumentBytes {
+		if size > maximumArgumentBytes {
 			return false
 		}
 	}

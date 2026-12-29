@@ -2,12 +2,10 @@ package authority
 
 import (
 	"context"
-	"errors"
-
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 // Holder is what holds the reservation: a change of the authority or a
@@ -25,44 +23,6 @@ const (
 type Held struct {
 	HeldBy  Holder
 	Running admission.Command
-}
-
-// HoldCommand asks for the reservation.
-type HoldCommand struct{ Holder Holder }
-
-// HoldResult carries the release of a reservation that was free; Release is nil
-// where it was held, and Held says by whom.
-type HoldResult struct {
-	Release func()
-	Held
-}
-
-// ErrHolder refuses a hold for neither of the two holders.
-var ErrHolder = errors.New("no such holder of the authority")
-
-// Hold takes the reservation without waiting for it. It does not refuse over a
-// closed desktop: an update that a Quit applies is held after that Quit, and a
-// start's end is recorded after it. Whoever admits new work under a hold asks
-// the desktop itself.
-func (s *Service) Hold(_ context.Context, command HoldCommand) (*HoldResult, error) {
-	switch command.Holder {
-	case AuthorityChange, ConnectorStart:
-	default:
-		return &HoldResult{}, ErrHolder
-	}
-	release, held := s.try(command.Holder, "")
-	return &HoldResult{Release: release, Held: held}, nil
-}
-
-// TakenQuery asks whether the reservation is held, and takes nothing.
-type TakenQuery struct{}
-
-// TakenResult says whether somebody holds it now.
-type TakenResult struct{ Taken bool }
-
-// Taken answers without waiting for the reservation.
-func (s *Service) Taken(context.Context, TakenQuery) (*TakenResult, error) {
-	return &TakenResult{Taken: s.taken()}, nil
 }
 
 func (s *Service) taken() bool {

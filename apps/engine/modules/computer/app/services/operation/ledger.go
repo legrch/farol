@@ -69,7 +69,7 @@ type withheld struct {
 // NewLedger returns an empty ledger over its ports.
 func NewLedger[P Record[P]](d LedgerDependencies) (*Ledger[P], error) {
 	if d.Gate == nil || d.Claims == nil || d.Staging.Ready == nil || d.Staging.Pending == nil || d.Staging.Parent == nil || d.Staging.Retire == nil {
-		return nil, ErrDependencies
+		return nil, errDependencies
 	}
 	return &Ledger[P]{gate: d.Gate, claims: d.Claims, staging: d.Staging, records: make(map[string]P), rested: make(map[string]P)}, nil
 }

@@ -45,6 +45,7 @@ func (systemTimers) Timer(d time.Duration) (<-chan time.Time, func() bool) {
 	t := time.NewTimer(d)
 	return t.C, t.Stop
 }
+
 func (systemTimers) Ticker(d time.Duration) (<-chan time.Time, func()) {
 	t := time.NewTicker(d)
 	return t.C, t.Stop
@@ -89,6 +90,7 @@ func (h ledgerHeld) Attempt(id string) (*Attempt, bool) {
 	}
 	return r.attempt, true
 }
+
 func (h ledgerHeld) Entry(id string) ledger.Entry {
 	r := h.l.records[id]
 	if r == nil {
@@ -101,16 +103,24 @@ func (h ledgerHeld) Entry(id string) ledger.Entry {
 	}
 	return entry
 }
+
 func (h ledgerHeld) Failure(id string) error { return h.l.records[id].failure }
+
 func (h ledgerHeld) Finish(id string, o ledger.Outcome) {
 	r := h.l.records[id]
 	r.failure, r.pending, r.settled = o.Failure, false, o.Settled
 }
-func (h ledgerHeld) Fail(id string, err error)      { h.l.records[id].failure = err }
+
+func (h ledgerHeld) Fail(id string, err error) { h.l.records[id].failure = err }
+
 func (h ledgerHeld) Settle(id string, settled bool) { h.l.records[id].settled = settled }
-func (h ledgerHeld) State() *ledger.State           { return &h.l.state }
-func (h ledgerHeld) ScratchPending() bool           { return false }
-func (h ledgerHeld) Len() int                       { return len(h.l.records) }
+
+func (h ledgerHeld) State() *ledger.State { return &h.l.state }
+
+func (h ledgerHeld) ScratchPending() bool { return false }
+
+func (h ledgerHeld) Len() int { return len(h.l.records) }
+
 func (h ledgerHeld) Records() func(func(string, ledger.Entry, *ledger.RunToken) bool) {
 	return func(yield func(string, ledger.Entry, *ledger.RunToken) bool) {
 		for id, r := range h.l.records {
@@ -120,6 +130,7 @@ func (h ledgerHeld) Records() func(func(string, ledger.Entry, *ledger.RunToken) 
 		}
 	}
 }
+
 func (h ledgerHeld) Attempts() func(func(string, *Attempt) bool) {
 	return func(yield func(string, *Attempt) bool) {
 		for id, r := range h.l.records {
@@ -129,6 +140,7 @@ func (h ledgerHeld) Attempts() func(func(string, *Attempt) bool) {
 		}
 	}
 }
+
 func (h ledgerHeld) Entries() ledger.Entries {
 	return func(yield func(ledger.Entry) bool) {
 		for id := range h.l.records {
@@ -190,15 +202,6 @@ func (h *harness) begin(t *testing.T) *Run {
 	return out.Run
 }
 
-// owns reports whether run owns admission, with the ledger gate held.
-func (h *harness) owns(run *Run) (owns bool) {
-	h.l.With(func(repo.LedgerHeld[*Attempt]) {
-		out, _ := h.v.Owns(context.Background(), OwnsQuery{Run: run})
-		owns = out.Owns
-	})
-	return owns
-}
-
 // created is a run whose scratch creation completed durably, settled with
 // its engine, and whose scratch directory custody it keeps.
 func (h *harness) created(t *testing.T, custody store.ScratchDirectoryCustody) *Run {
@@ -223,7 +226,8 @@ type custodyDouble struct {
 }
 
 func (c custodyDouble) Check(mutation.DirectoryIdentity) error { return nil }
-func (c custodyDouble) Close() error                           { *c.log = append(*c.log, c.name); return nil }
+
+func (c custodyDouble) Close() error { *c.log = append(*c.log, c.name); return nil }
 
 // admit inserts the pending scratch record of id, of run when set.
 // attempt is a new attempt of h's service for id's scratch path.
@@ -241,10 +245,10 @@ func (h *harness) admit(t *testing.T, run *Run, id string) *Attempt {
 }
 
 func TestNewRequiresEveryDependency(t *testing.T) {
-	if _, err := NewState(nil); !errors.Is(err, ErrDependencies) {
+	if _, err := NewState(nil); !errors.Is(err, errDependencies) {
 		t.Fatal("state without a gate factory", err)
 	}
-	if _, err := NewState(func() Gate { return nil }); !errors.Is(err, ErrDependencies) {
+	if _, err := NewState(func() Gate { return nil }); !errors.Is(err, errDependencies) {
 		t.Fatal("state without a gate", err)
 	}
 	state, _ := NewState(func() Gate { return &sync.Mutex{} })
@@ -260,7 +264,7 @@ func TestNewRequiresEveryDependency(t *testing.T) {
 	} {
 		d := full
 		edit(&d)
-		if _, err := New(d); !errors.Is(err, ErrDependencies) {
+		if _, err := New(d); !errors.Is(err, errDependencies) {
 			t.Fatal("missing dependency accepted", name)
 		}
 	}
@@ -280,34 +284,6 @@ func TestBindSelectsTheStageOwner(t *testing.T) {
 	if h.begin(t) == nil {
 		t.Fatal("configured run refused")
 	}
-}
-
-func TestOwnsOnlyInsideTheCurrentRunsCall(t *testing.T) {
-	h := newHarness(t, context.Background())
-	if h.owns(nil) {
-		t.Fatal("no run owns admission")
-	}
-	run := h.begin(t)
-	if h.owns(run) {
-		t.Fatal("idle run owns admission")
-	}
-	call, err := h.v.beginScratch(context.Background(), run, original, "work")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !h.owns(run) {
-		t.Fatal("active run does not own admission")
-	}
-	h.v.s.stagePending = true
-	if h.owns(run) {
-		t.Fatal("run owns admission beside a held stage")
-	}
-	h.v.s.stagePending = false
-	other := newHarness(t, context.Background())
-	if out, _ := other.v.Owns(context.Background(), OwnsQuery{Run: run}); out.Owns {
-		t.Fatal("run owns another service's admission")
-	}
-	call.End()
 }
 
 func TestRetireAbandonsAnIdleRunAndReportsHeldWork(t *testing.T) {
@@ -363,7 +339,7 @@ func TestFencedStepsRefuseBesideAHeldStageOrClosedLedger(t *testing.T) {
 
 func TestNewRefusesAStateNewStateDidNotBuild(t *testing.T) {
 	gate := func() Gate { return &sync.Mutex{} }
-	if _, err := New(Dependencies{State: &State{}, Ledger: newLedgerDouble(), Gate: gate, Collectors: func(string) []string { return nil }, Valid: func(string) bool { return true }, AfterFunc: context.AfterFunc, Timers: systemTimers{}}); !errors.Is(err, ErrDependencies) {
+	if _, err := New(Dependencies{State: &State{}, Ledger: newLedgerDouble(), Gate: gate, Collectors: func(string) []string { return nil }, Valid: func(string) bool { return true }, AfterFunc: context.AfterFunc, Timers: systemTimers{}}); !errors.Is(err, errDependencies) {
 		t.Fatal("service over a State NewState did not build", err)
 	}
 }

@@ -30,7 +30,9 @@ type execution struct {
 }
 
 func (e *execution) Binding() authority.Binding { return e.binding }
-func (e *execution) Deadline() time.Time        { return e.deadline }
+
+func (e *execution) Deadline() time.Time { return e.deadline }
+
 func (e *execution) WithSnapshot(_ context.Context, _ string, inspect func(port.AccessSnapshot) error) error {
 	if e.rawError != nil {
 		return e.rawError
@@ -96,6 +98,7 @@ type prepared struct {
 func (*prepared) MatchesPolicy(port.AccessSnapshot) bool { return true }
 
 func (p *prepared) Seal() Seal { return p.seal }
+
 func (p *prepared) Spawn(ctx context.Context, r SpawnRequest) (Child, error) {
 	if p.e.inCallback {
 		panic("spawn under authority gate")
@@ -130,6 +133,7 @@ func (c *child) Handle() string {
 	}
 	return "owned-child"
 }
+
 func (c *child) Read(_ context.Context, w Window) (*Observation, error) {
 	if c.e.inCallback {
 		panic("native read under authority gate")
@@ -147,6 +151,7 @@ func (c *child) Read(_ context.Context, w Window) (*Observation, error) {
 	out.StderrOffset = w.StderrOffset
 	return &out, nil
 }
+
 func (c *child) Cancel(context.Context) (*CancelReceipt, error) {
 	c.cancels++
 	if c.cancelError != nil {
@@ -154,6 +159,7 @@ func (c *child) Cancel(context.Context) (*CancelReceipt, error) {
 	}
 	return &CancelReceipt{Handle: c.Handle(), Status: c.cancelStatus}, nil
 }
+
 func setup(t *testing.T) (*Service, *clock, *execution, *reservation, *prepared) {
 	t.Helper()
 	now := time.UnixMilli(1900000000000)
@@ -172,6 +178,7 @@ func setup(t *testing.T) (*Service, *clock, *execution, *reservation, *prepared)
 	}
 	return service, c, e, r, p
 }
+
 func start(t *testing.T, s *Service) {
 	t.Helper()
 	out, err := s.Dispatch(context.Background(), DispatchCommand{"operation"})
@@ -179,208 +186,12 @@ func start(t *testing.T, s *Service) {
 		t.Fatalf("start: %v %v", out, err)
 	}
 }
+
 func unknown(t *testing.T, err error) {
 	t.Helper()
 	var failure *Failure
 	if !errors.As(err, &failure) || !failure.Unknown {
 		t.Fatalf("not classified unknown: %v", err)
-	}
-}
-func TestOneAttemptAndImmutableDeadline(t *testing.T) {
-	s, _, e, r, p := setup(t)
-	original := e.deadline
-	e.deadline = e.deadline.Add(time.Hour)
-	start(t, s)
-	start(t, s)
-	if p.calls != 1 || r.calls != 1 || !p.deadline.Equal(original) {
-		t.Fatalf("replayed/reset deadline: %d %d %v", p.calls, r.calls, p.deadline)
-	}
-	if _, err := s.Dispatch(context.Background(), DispatchCommand{"other"}); err == nil {
-		t.Fatal("crossed operation")
-	}
-	if p.calls != 1 {
-		t.Fatal("crossed operation executed")
-	}
-}
-func TestPublicationUnknownExistingAndLostSpawnACKNeverReplay(t *testing.T) {
-	for _, mode := range []string{"existing", "publication-error", "crossed-receipt", "spawn-unknown", "spawn-refused", "filesystem-refused", "filesystem-unknown"} {
-		t.Run(mode, func(t *testing.T) {
-			s, _, _, r, p := setup(t)
-			switch mode {
-			case "existing":
-				r.status = Existing
-			case "publication-error":
-				r.err = errors.New("publish ACK lost")
-			case "crossed-receipt":
-				r.corrupt = true
-			case "spawn-unknown":
-				p.err = &NativeFailure{Unknown: true}
-			case "spawn-refused":
-				p.err = &NativeFailure{}
-			case "filesystem-refused":
-				p.err = &NativeFailure{FilesystemUnsupported: true}
-			case "filesystem-unknown":
-				p.err = &NativeFailure{Unknown: true, FilesystemUnsupported: true}
-			}
-			_, first := s.Dispatch(context.Background(), DispatchCommand{"operation"})
-			if first == nil {
-				t.Fatal("accepted")
-			}
-			if mode != "spawn-refused" && mode != "filesystem-refused" {
-				unknown(t, first)
-			}
-			if mode == "filesystem-refused" && first.Error() != "PROCESS_FILESYSTEM_UNSUPPORTED" {
-				t.Fatal("filesystem refusal lost", first)
-			}
-			_, second := s.Dispatch(context.Background(), DispatchCommand{"operation"})
-			if second != first {
-				t.Fatal("forgot irreversible outcome")
-			}
-			if r.calls != 1 || p.calls > 1 {
-				t.Fatal("replayed")
-			}
-		})
-	}
-}
-func TestRestartObservesExistingReservationOnly(t *testing.T) {
-	s, c, e, r, p := setup(t)
-	start(t, s)
-	r.status = Existing
-	restarted, err := New("operation", e, p, r, &sync.Mutex{}, c)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = restarted.Dispatch(context.Background(), DispatchCommand{"operation"})
-	unknown(t, err)
-	if p.calls != 1 {
-		t.Fatal("restart redispatched")
-	}
-}
-func TestRevocationGenerationAndClockExpiryBeforeEffect(t *testing.T) {
-	for _, mode := range []string{"revoked", "generation", "expiry", "reserve-revoke", "final-guard-revoke"} {
-		t.Run(mode, func(t *testing.T) {
-			s, c, e, r, p := setup(t)
-			switch mode {
-			case "revoked":
-				e.revoked = true
-			case "generation":
-				e.a.Generation++
-			case "expiry":
-				c.now = e.deadline
-			case "reserve-revoke":
-				r.before = func() { e.revoked = true }
-			case "final-guard-revoke":
-				p.before = func() { e.revoked = true }
-			}
-			if out, err := s.Dispatch(context.Background(), DispatchCommand{"operation"}); err == nil || out != nil {
-				t.Fatal("accepted stale authority")
-			}
-			if mode != "final-guard-revoke" && p.calls != 0 {
-				t.Fatal("native attempt after denial")
-			}
-			if _, err := s.Dispatch(context.Background(), DispatchCommand{"operation"}); err == nil {
-				t.Fatal("refusal reset")
-			}
-			if p.calls > 1 {
-				t.Fatal("retried final guard")
-			}
-		})
-	}
-}
-func TestCurrentOwnerContractFailuresDoNotDiscloseOrExecute(t *testing.T) {
-	for _, mode := range []string{"twice", "zero", "raw-error"} {
-		t.Run(mode, func(t *testing.T) {
-			s, _, e, _, p := setup(t)
-			if mode == "twice" {
-				e.count = 2
-			} else if mode == "zero" {
-				e.count = -1
-			} else {
-				e.rawError = errors.New("private owner unavailable")
-			}
-			out, err := s.Dispatch(context.Background(), DispatchCommand{"operation"})
-			if out != nil || err == nil || p.calls != 0 {
-				t.Fatal("owner failure accepted")
-			}
-			if strings.Contains(err.Error(), "private") {
-				t.Fatal("raw error leaked")
-			}
-		})
-	}
-}
-func TestRootWaitIsNotCohortTerminal(t *testing.T) {
-	s, _, _, _, p := setup(t)
-	start(t, s)
-	code := 0
-	p.child.observation = Observation{Root: RootExited, Waited: true, ExitCode: &code, GroupCleanup: CleanupConfirmed, DescendantCleanup: CleanupUnverified, OutputDrained: true}
-	out, err := s.Output(context.Background(), OutputCommand{Handle: "owned-child"})
-	if err != nil || out.State != Unknown || !out.Observation.Waited {
-		t.Fatalf("false terminal: %v %v", out, err)
-	}
-	p.child.observation.DescendantCleanup = CleanupConfirmed
-	out, err = s.Output(context.Background(), OutputCommand{Handle: "owned-child"})
-	if err != nil || out.State != Unknown {
-		t.Fatal("cleared unknown using later positive")
-	}
-}
-func TestQualifiedBoundaryDoubleCanSupplyTerminalFacts(t *testing.T) {
-	s, _, _, _, p := setup(t)
-	start(t, s)
-	code := 0
-	p.child.observation = Observation{Root: RootExited, Waited: true, ExitCode: &code, GroupCleanup: CleanupConfirmed, DescendantCleanup: CleanupConfirmed, OutputDrained: true}
-	out, err := s.Output(context.Background(), OutputCommand{Handle: "owned-child"})
-	if err != nil || out.State != Terminal {
-		t.Fatal(out, err)
-	}
-	// A parser positive only. The real direct producer never supplies cohort proof.
-}
-func TestFinalDisclosureRevocationAndMalformedOffsets(t *testing.T) {
-	s, _, e, _, p := setup(t)
-	start(t, s)
-	p.child.observation.Stdout = []byte("abc")
-	p.child.observation.StdoutBytes = 3
-	p.child.observation.StdoutNext = 3
-	p.child.afterRead = func() { e.revoked = true }
-	out, err := s.Output(context.Background(), OutputCommand{Handle: "owned-child"})
-	if err == nil || out != nil {
-		t.Fatal("disclosed after revoke")
-	}
-	e.revoked = false
-	p.child.afterRead = nil
-	p.child.observation.StdoutNext = 4
-	out, err = s.Output(context.Background(), OutputCommand{Handle: "owned-child"})
-	if out != nil {
-		t.Fatal("malformed bytes disclosed")
-	}
-	unknown(t, err)
-}
-
-func TestOwningHandleCannotDriftOrSelectReplacement(t *testing.T) {
-	s, _, _, _, p := setup(t)
-	start(t, s)
-	p.child.handle = "replacement"
-	if out, err := s.Output(context.Background(), OutputCommand{Handle: "owned-child"}); out != nil || err == nil || p.child.reads != 0 {
-		t.Fatal("drifting producer was read")
-	}
-	if out, err := s.Stop(context.Background(), StopCommand{Handle: "replacement"}); out != nil || err == nil || p.child.cancels != 0 {
-		t.Fatal("body selected replacement")
-	}
-	if out, err := s.Dispatch(context.Background(), DispatchCommand{"operation"}); out != nil || err == nil || p.calls != 1 {
-		t.Fatal("start reselected owning handle")
-	}
-	p.child.handle = "owned-child"
-	if out, err := s.Dispatch(context.Background(), DispatchCommand{"operation"}); out != nil || err == nil {
-		t.Fatal("handle drift unknown was cleared")
-	}
-}
-func TestRootExitWithIncompleteOutputCannotBeTerminal(t *testing.T) {
-	s, _, _, _, p := setup(t)
-	start(t, s)
-	code := 0
-	p.child.observation = Observation{Root: RootExited, Waited: true, ExitCode: &code, GroupCleanup: CleanupConfirmed, DescendantCleanup: CleanupConfirmed}
-	out, err := s.Output(context.Background(), OutputCommand{Handle: "owned-child"})
-	if err != nil || out.State != Unknown {
-		t.Fatal("unqualified output drain became terminal")
 	}
 }
 
@@ -409,25 +220,4 @@ func (p *policyPrepared) MatchesPolicy(snapshot port.AccessSnapshot) bool {
 	}
 	p.checks++
 	return p.matches
-}
-func TestCurrentProfileMismatchRefusesBeforeReservationAndDisclosures(t *testing.T) {
-	s, _, _, reservations, prepared := setup(t)
-	policy := &policyPrepared{prepared: prepared}
-	s.prepared = policy
-	if _, err := s.Dispatch(context.Background(), DispatchCommand{"operation"}); err == nil || reservations.calls != 0 || prepared.calls != 0 || policy.checks != 1 {
-		t.Fatal("profile mismatch reached reservation/spawn", err)
-	}
-	// A separately admitted CPU fixture uses the same pure binding before native
-	// dispatch and result disclosure. A changed profile cannot leak retained data.
-	s, _, _, reservations, prepared = setup(t)
-	policy = &policyPrepared{prepared: prepared, matches: true}
-	s.prepared = policy
-	out, err := s.Dispatch(context.Background(), DispatchCommand{"operation"})
-	if err != nil || reservations.calls != 1 || prepared.calls != 1 {
-		t.Fatal("valid CPU profile correlation refused", err)
-	}
-	policy.matches = false
-	if _, err := s.Output(context.Background(), OutputCommand{Handle: out.Handle}); err == nil {
-		t.Fatal("changed profile disclosed output")
-	}
 }

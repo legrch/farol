@@ -1,117 +1,78 @@
 package process
 
-import "context"
+import (
+	"context"
 
-type OutputCommand struct {
-	Handle                     string
-	StdoutOffset, StderrOffset uint64
-}
-type OutputResult struct {
-	State       State
-	Observation Observation
-}
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
+)
 
-func validObservation(o *Observation, handle string, w Window) bool {
-	if o == nil || o.Handle != handle || o.StdoutOffset != w.StdoutOffset || o.StderrOffset != w.StderrOffset ||
-		o.StdoutBytes > MaximumOutput || o.StderrBytes > MaximumOutput || o.StdoutBytes+o.StderrBytes > MaximumOutput ||
-		len(o.Stdout) > WindowBytes || len(o.Stderr) > WindowBytes || o.StdoutNext != o.StdoutOffset+uint64(len(o.Stdout)) || o.StderrNext != o.StderrOffset+uint64(len(o.Stderr)) ||
-		o.StdoutNext > o.StdoutBytes || o.StderrNext > o.StderrBytes {
-		return false
-	}
-	return o.Coherent() && (!o.EndedLeftRunning || o.Supervisor == SupervisorExited)
-}
-func (s *Service) Output(ctx context.Context, request OutputCommand) (*OutputResult, error) {
-	if s == nil || ctx == nil {
-		return nil, fail("PROCESS_INPUT_INVALID", false)
-	}
-	return s.read(ctx, request, s.withCurrent)
+// ReadQuery reads one connector process's output window.
+type ReadQuery struct {
+	OperationID string
+	Request     OutputCommand
 }
 
-// Both readers retain the SAME child and sticky fences. The guard is selected
-// internally by the service/observer, never supplied in a request body.
-func (s *Service) read(ctx context.Context, request OutputCommand, current func(context.Context, func() error) error) (*OutputResult, error) {
-	s.gate.Lock()
-	child, handle := s.child, s.handle
-	s.gate.Unlock()
-	if child == nil || request.Handle != handle {
-		return nil, fail("PROCESS_HANDLE_MISMATCH", false)
+// ReadResult is one output window.
+type ReadResult struct{ Response *OutputResult }
+
+// Read observes the original attempt through a fresh READ lease, or the
+// stored original result when this root holds no record of the operation.
+func (on Slotted) Read(ctx context.Context, query ReadQuery) (*ReadResult, error) {
+	c := on.c
+	if !c.valid(query.OperationID) {
+		return nil, refuse("PROCESS_INPUT_INVALID")
 	}
-	if child.Handle() != handle {
-		s.gate.Lock()
-		s.uncertain = true
-		s.gate.Unlock()
-		return nil, fail("PROCESS_OBSERVATION_UNKNOWN", true)
-	}
-	if request.StdoutOffset > MaximumOutput || request.StderrOffset > MaximumOutput {
-		return nil, fail("PROCESS_INPUT_INVALID", false)
-	}
-	if err := current(ctx, nil); err != nil {
+	leased, err := on.Lease(ctx, LeaseQuery{})
+	if err != nil {
 		return nil, err
 	}
-	window := Window{StdoutOffset: request.StdoutOffset, StderrOffset: request.StderrOffset}
-	observed, err := child.Read(ctx, window)
-	if err != nil {
-		classified := boundary(err)
-		if failure, ok := classified.(*Failure); ok && failure.Unknown {
-			s.gate.Lock()
-			s.uncertain = true
-			s.gate.Unlock()
+	operation := query.OperationID
+	var retained *Attempt
+	var service *Service
+	var workspace ObservationWorkspace
+	var kept *released
+	var facts TerminalResult
+	stored := false
+	c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
+		attempt, exists := original(held, operation)
+		switch {
+		case !exists:
+			stored = true
+		case attempt == nil:
+			err = refuse("PROCESS_HANDLE_MISMATCH")
+		case held.Entry(operation).Phase == ledger.Pending || attempt.cancelUnknown || attempt.collectionErr != nil:
+			err = uncertain()
+		default:
+			retained, service, workspace = attempt, attempt.service, attempt.workspace
+			if kept = attempt.released; kept != nil {
+				facts = *attempt.result
+			}
 		}
-		return nil, classified
-	}
-	if child.Handle() != handle || !validObservation(observed, handle, window) {
-		s.gate.Lock()
-		s.uncertain = true
-		s.gate.Unlock()
-		return nil, fail("PROCESS_OBSERVATION_UNKNOWN", true)
-	}
-	out := *observed
-	out.Stdout = append([]byte(nil), observed.Stdout...)
-	out.Stderr = append([]byte(nil), observed.Stderr...)
-	if observed.ExitCode != nil {
-		code := *observed.ExitCode
-		out.ExitCode = &code
-	}
-	// Native observations and sticky uncertainty are recorded outside owner gates.
-	s.gate.Lock()
-	// Missing descendant proof on an explicitly selected live supervisor is
-	// not an unknown dispatch. Its final Wait may still establish root result
-	// preservation. Legacy and actual unknown observations retain sticky fences.
-	if out.Supervisor == SupervisorUnknown ||
-		out.Supervisor == "" && (out.GroupCleanup == CleanupUnverified || out.DescendantCleanup == CleanupUnverified) ||
-		out.Root == RootExited && !out.OutputDrained && out.Supervisor != SupervisorRunning {
-		s.uncertain = true
-	}
-	s.gate.Unlock()
-	var response *OutputResult
-	// Final response construction observes sticky state while under the current
-	// authority gates. No native IO or authority-owner mutation occurs here.
-	err = current(ctx, func() error {
-		s.gate.Lock()
-		state := Running
-		if s.uncertain {
-			state = Unknown
-		} else if out.Root == RootExited && out.Supervisor == SupervisorRunning {
-			// Running describes the original execution lifecycle. A known root
-			// exit can precede supervisor Wait/output drain; keep it observable
-			// without claiming completion or converting progress into UNKNOWN.
-			state = Running
-		} else if out.Completed() != Unknown {
-			state = out.Completed()
-		} else if out.Root == RootExited || out.GroupCleanup == CleanupUnverified || out.DescendantCleanup == CleanupUnverified {
-			state = Unknown
-		}
-		response = &OutputResult{State: state, Observation: out}
-		s.gate.Unlock()
-		return nil
 	})
+	if stored {
+		return c.Cold(ctx, ColdQuery{Lease: leased.Lease, OperationID: operation, Request: query.Request})
+	}
 	if err != nil {
 		return nil, err
 	}
-	s.gate.Lock()
-	if (response.State == Terminal || response.State == Exited) && !s.uncertain {
-		s.terminal = true
+	if kept != nil {
+		return c.stored(ctx, leased.Lease, operation, retained, *kept, facts, workspace, query.Request)
 	}
-	s.gate.Unlock()
-	return response, nil
+	if service == nil || workspace == nil {
+		return nil, refuse("PROCESS_UNAVAILABLE")
+	}
+	observer, err := newConnectorObserver(service, &guard{ReadLease: leased.Lease, c: c, operation: operation, original: retained}, workspace)
+	if err != nil {
+		return nil, engine(err)
+	}
+	return observed(observer.Read(ctx, query.Request))
+}
+
+// Window is the read output window; an absent result has none.
+func (r *ReadResult) Window() *OutputResult {
+	if r == nil {
+		return nil
+	}
+	return r.Response
 }

@@ -18,7 +18,7 @@ func TestNewLedgerRequiresEveryPort(t *testing.T) {
 		"parent":  {Gate: h.gate, Claims: h.claims, Staging: Staging{Ready: ports.Ready, Pending: ports.Pending, Retire: ports.Retire}},
 		"retire":  {Gate: h.gate, Claims: h.claims, Staging: Staging{Ready: ports.Ready, Pending: ports.Pending, Parent: ports.Parent}},
 	} {
-		if l, err := NewLedger[*record](d); !errors.Is(err, ErrDependencies) || l != nil {
+		if l, err := NewLedger[*record](d); !errors.Is(err, errDependencies) || l != nil {
 			t.Fatal(name, err)
 		}
 	}

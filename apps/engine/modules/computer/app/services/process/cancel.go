@@ -1,62 +1,134 @@
 package process
 
-import "context"
+import (
+	"context"
 
-type StopCommand struct{ Handle string }
-type StopResult struct{ Status CancelStatus }
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
+)
 
-// Stop controls only the retained selected child. It does not renew expired
-// admission, expose output, infer completion, or select a PID after reconnect.
-func (s *Service) Stop(ctx context.Context, request StopCommand) (*StopResult, error) {
-	if s == nil || ctx == nil {
-		return nil, fail("PROCESS_INPUT_INVALID", false)
+// CancelCommand cancels the original attempt OperationID through its handle
+// as the new operation CancelOperationID.
+type CancelCommand struct {
+	CancelOperationID, OperationID, Handle string
+}
+
+// CancelResult is the cancellation acknowledgement.
+type CancelResult struct{ Response *StopResult }
+
+// Cancel is cleanup of the SAME live owner, not a fresh execution admission.
+// A different connector lifetime may observe, but cannot recover a control
+// handle from stored bytes. The engine keeps its one-shot cancellation ACK.
+func (on Slotted) Cancel(ctx context.Context, cmd CancelCommand) (*CancelResult, error) {
+	c, slot, operation, handle := on.c, on.slot, cmd.OperationID, cmd.Handle
+	if ctx == nil || ctx.Err() != nil || !c.slot(slot) || !c.valid(cmd.CancelOperationID) || !c.valid(operation) || !c.valid(handle) || cmd.CancelOperationID == operation {
+		return nil, refuse("PROCESS_INPUT_INVALID")
 	}
-	s.gate.Lock()
-	child, handle := s.child, s.handle
-	if child == nil || request.Handle != handle {
-		s.gate.Unlock()
-		return nil, fail("PROCESS_HANDLE_MISMATCH", false)
-	}
-	if child.Handle() != handle {
-		s.uncertain = true
-		s.gate.Unlock()
-		return nil, fail("PROCESS_CANCEL_UNKNOWN", true)
-	}
-	if s.cancelAttempted {
-		saved, err := s.cancellation, s.cancelFailure
-		s.gate.Unlock()
-		if err != nil {
-			return nil, err
+	var p *Attempt
+	var err error
+	exited, settled := false, false
+	c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
+		attempt, _ := held.Attempt(operation)
+		entry := held.Entry(operation)
+		switch {
+		case held.State().Frozen || held.State().Reserved || entry.Missing || entry.Phase == ledger.Pending || attempt == nil || !attempt.HasService():
+			err = refuse("PROCESS_UNAVAILABLE")
+		// Host metadata is correlation, not the original connector instance.
+		// Even an identical Open cannot adopt a previous slot's retained
+		// control handle.
+		case attempt.owner != slot || attempt.origin.Host != slot.Host():
+			err = refuse("PROCESS_CONTROL_LIFETIME_MISMATCH")
+		case attempt.cancelling || attempt.capturing:
+			err = refuse("PROCESS_UNAVAILABLE")
+		case attempt.cancelUnknown || attempt.publishAttempted && attempt.publication == "":
+			err = uncertain()
+		// Acknowledged publication retains the original supervisor and root
+		// exit. A later Cancel cannot control that exited supervisor. Refuse
+		// before any claim or signal; do not promote its unverified
+		// descendant cleanup.
+		case attempt.result != nil && attempt.publication != "":
+			switch {
+			case attempt.released == nil && !ValidTerminalResult(*attempt.result) || attempt.result.Scope != attempt.origin || attempt.result.Intent.OperationID != operation:
+				err = uncertain()
+			case attempt.result.Observation.Handle != handle:
+				err = refuse("PROCESS_HANDLE_MISMATCH")
+			default:
+				exited = true
+			}
+		default:
+			p = attempt
+			p.cancelling = true
+			p.cancelDone = make(chan struct{})
+			settled = entry.Phase == ledger.Settled
+			held.Settle(operation, false) // Retirement cannot pass while control is in flight.
 		}
-		if saved == nil {
-			return nil, fail("PROCESS_CANCEL_PENDING", true)
-		}
-		return &StopResult{saved.Status}, nil
-	}
-	if ctx.Err() != nil {
-		s.gate.Unlock()
-		return nil, fail("PROCESS_CANCELLED", false)
-	}
-	s.cancelAttempted = true
-	s.gate.Unlock()
-	receipt, err := child.Cancel(ctx)
-	if err != nil || receipt == nil || receipt.Handle != handle ||
-		!(receipt.Status == CancelRequested || receipt.Status == AlreadyTerminal || receipt.Status == CancelUnknown) {
-		s.gate.Lock()
-		s.uncertain = true
-		s.cancelFailure = fail("PROCESS_CANCEL_UNKNOWN", true)
-		err = s.cancelFailure
-		s.gate.Unlock()
+	})
+	if err != nil {
 		return nil, err
 	}
-	saved := *receipt
-	// An already-terminal ACK must still be corroborated by a later exact Wait
-	// and group/cohort observation. Stop itself never publishes terminal state.
-	s.gate.Lock()
-	s.cancellation = &saved
-	if saved.Status == CancelUnknown {
-		s.uncertain = true
+	if exited {
+		if err := current(ctx, slot, refuse("PROCESS_UNAVAILABLE")); err != nil {
+			return nil, err
+		}
+		return nil, refuse("PROCESS_ALREADY_EXITED")
 	}
-	s.gate.Unlock()
-	return &StopResult{saved.Status}, nil
+	finish := func(unknown bool) {
+		c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
+			p.cancelling = false
+			close(p.cancelDone)
+			p.cancelUnknown = p.cancelUnknown || unknown
+			if attempt, _ := held.Attempt(operation); attempt == p {
+				held.Settle(operation, settled && !p.cancelUnknown)
+			}
+		})
+	}
+	if err := current(ctx, slot, refuse("PROCESS_UNAVAILABLE")); err != nil {
+		finish(false)
+		return nil, err
+	}
+	if err := c.d.Claim(cmd.CancelOperationID); err != nil {
+		finish(false)
+		return nil, err
+	}
+	// No owner or ledger lock spans a child call. Stop may remain necessary
+	// after the original execution lease expires; it never renews or
+	// dispatches work.
+	out, err := p.service.Stop(ctx, StopCommand{Handle: handle})
+	if err != nil {
+		if failure, ok := engine(err).(*Failure); ok && !failure.Unknown {
+			finish(false)
+			return nil, failure
+		}
+	}
+	unknown := err != nil || out == nil || out.Status == CancelUnknown || ctx.Err() != nil
+	if !unknown {
+		// A late withdrawal cannot disclose an ACK as a current success. The
+		// attempted cleanup stays consumed; another current read cannot reset
+		// it.
+		unknown = current(ctx, slot, uncertain()) != nil
+	}
+	finish(unknown)
+	if unknown {
+		return nil, uncertain()
+	}
+	return &CancelResult{Response: out}, nil
+}
+
+// Stopped is the child's cancel acknowledgement; an absent result has none.
+func (r *CancelResult) Stopped() *StopResult {
+	if r == nil {
+		return nil
+	}
+	return r.Response
+}
+
+// current refuses with stale unless the slot's host guard is still current.
+func current(ctx context.Context, slot capability.Slot, stale error) error {
+	return slot.Current(ctx, func(current bool) error {
+		if !current {
+			return stale
+		}
+		return nil
+	})
 }

@@ -3,108 +3,200 @@ package process
 import (
 	"context"
 	"errors"
+	"strconv"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 )
 
-type DispatchCommand struct{ OperationID string }
-type DispatchResult struct{ OperationID, Handle string }
+// StartCommand starts one selected process. Requests cannot inject a slot,
+// lease, scope, journal or replacement producer.
+type StartCommand struct {
+	OperationID, CallID string
+	Select              Selection
+	// Audit is the already filtered command the ledger may keep.
+	Audit AuditCommand
+	Run   *Run
+}
 
-func (s *Service) Dispatch(ctx context.Context, request DispatchCommand) (*DispatchResult, error) {
-	if s == nil || ctx == nil || request.OperationID != s.intent.OperationID {
-		return nil, fail("PROCESS_OPERATION_MISMATCH", false)
+// StartResult is the started original child.
+type StartResult struct{ Response *DispatchResult }
+
+// Start joins the current connector, its execution route, the shared
+// operation ledger and the durable reservation before ONE selected Dispatch.
+// The ledger admits the attempt and the root's claim set claims its ID; any
+// later error keeps that attempt consumed, and an error after Dispatch was
+// entered is never settled here: only the original child's collection and
+// publication can settle it.
+func (on Slotted) Start(ctx context.Context, cmd StartCommand) (*StartResult, error) {
+	c := on.c
+	if !c.slot(on.slot) || ctx == nil || ctx.Err() != nil || !c.valid(cmd.OperationID) || !c.valid(cmd.CallID) || cmd.Select == nil {
+		return nil, refuse("PROCESS_INPUT_INVALID")
 	}
-	s.gate.Lock()
-	if s.refusal != nil {
-		err := s.refusal
-		s.gate.Unlock()
+	generation, err := strconv.ParseUint(on.slot.Publication().Generation, 10, 64)
+	if err != nil || generation > 9007199254740991 {
+		return nil, refuse("PROCESS_INPUT_INVALID")
+	}
+	callGeneration, err := strconv.ParseUint(on.slot.Execution().Generation, 10, 64)
+	if err != nil || callGeneration > 9007199254740991 {
+		return nil, refuse("PROCESS_INPUT_INVALID")
+	}
+	operation := cmd.OperationID
+	attempt := newAttempt(on.slot, generation, cmd.Audit)
+	var owner *ledger.RunToken
+	if cmd.Run != nil {
+		owner = cmd.Run.Owner
+	}
+	decision, err := c.d.Ledger.Admit(ctx, repo.LedgerAdmission[*Attempt]{OperationID: operation, Attempt: attempt, Owner: owner,
+		Decide: func(held repo.LedgerHeld[*Attempt]) ledger.Refusal {
+			owns := cmd.Run != nil && cmd.Run.Owns()
+			// Scratch reserves its admission before its durable prepare. Do not
+			// let a Shell start enter between that reservation and the native
+			// staging lease.
+			staging := cmd.Run != nil && !owns || held.ScratchPending() && !owns
+			_, exists := held.Attempt(operation)
+			return ledger.AdmitConnectorProcess(*held.State(), staging, held.Entries(), exists, held.Len())
+		}})
+	switch {
+	case decision == ledger.Staging:
+		return nil, refuse("PROCESS_UNAVAILABLE")
+	case decision != ledger.Admitted:
+		return nil, uncertain()
+	}
+	finish := func(err error, beforeStart bool) {
+		c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
+			held.Finish(operation, ledger.Outcome{Failure: err, Settled: beforeStart})
+			if beforeStart {
+				close(attempt.collectionDone)
+			}
+		})
+	}
+	if err != nil {
+		finish(err, true)
 		return nil, err
 	}
-	if s.pending {
-		s.gate.Unlock()
-		return nil, fail("PROCESS_START_PENDING", false)
-	}
-	if s.prepared == nil {
-		s.gate.Unlock()
-		return nil, fail("PROCESS_NOT_PREPARED", false)
-	}
-	if s.preparer != nil {
-		selected, ok := s.prepared.(Selected)
-		if !ok || s.invocation == nil || selected.Seal() != s.intent.Seal || !scopeMatchesSeal(s.scope, selected.Seal()) || !sameInvocation(*s.invocation, selected.Invocation()) {
-			s.refusal = fail("PROCESS_PREPARATION_UNKNOWN", true)
-			err := s.refusal
-			s.gate.Unlock()
-			return nil, err
-		}
-	}
-	if s.started {
-		child, handle, uncertain := s.child, s.handle, s.uncertain
-		s.gate.Unlock()
-		if uncertain || child == nil || child.Handle() != handle {
-			s.gate.Lock()
-			s.uncertain = true
-			s.gate.Unlock()
-			return nil, fail("PROCESS_OUTCOME_UNKNOWN", true)
-		}
-		var response *DispatchResult
-		err := s.withCurrent(ctx, func() error { response = &DispatchResult{s.intent.OperationID, handle}; return nil })
-		if err != nil {
-			return nil, fail("PROCESS_OUTCOME_UNKNOWN", true)
-		}
-		return response, nil
-	}
-	s.pending = true
-	s.gate.Unlock()
-	finish := func(err error) (*DispatchResult, error) {
-		s.gate.Lock()
-		s.pending = false
-		s.refusal = err
-		s.gate.Unlock()
+	lease, err := on.slot.Admit(ctx, authority.Shell)
+	if err != nil {
+		finish(err, true)
 		return nil, err
 	}
-	if err := s.current(ctx); err != nil {
-		return finish(err)
+	// Copy original provenance once and pass the identical value to both owners.
+	selected := ConnectorReservationScope{Host: on.slot.Host(), OwnerID: c.d.OwnerID, ComputerID: c.d.ComputerID,
+		CallID: cmd.CallID, ComputerGeneration: generation, Generation: callGeneration}
+	c.d.Ledger.With(func(repo.LedgerHeld[*Attempt]) { attempt.origin = selected })
+	reservation, err := c.d.Journal.ConnectorProcessReservation(selected)
+	if err != nil || reservation == nil {
+		err = refuse("PROCESS_UNAVAILABLE")
+		finish(err, true)
+		return nil, err
 	}
-	receipt, err := s.reservations.Reserve(ctx, s.intent)
-	if errors.Is(err, repo.ErrOperationRecorded) || err == nil && receipt != nil && receipt.Status == Existing {
-		s.gate.Lock()
-		s.recorded = true
-		s.gate.Unlock()
+	prepared, workspace, err := cmd.Select(ctx, lease)
+	if err != nil || prepared == nil || workspace == nil {
+		err = Preparation(err)
+		finish(err, true)
+		return nil, err
 	}
-	if err != nil || receipt == nil || receipt.Status != Reserved || !sameIntent(receipt.Intent, s.intent) {
-		return finish(fail("PROCESS_RESERVATION_UNKNOWN", true))
-	}
-	if err = s.current(ctx); err != nil {
-		return finish(err)
-	}
-	// The producer performs the same guard after native preparation. Neither
-	// Reserve nor Spawn runs under an app/Computer/Task/Chat inspect gate.
-	s.gate.Lock()
-	s.spawning = true
-	s.gate.Unlock()
-	child, err := s.prepared.Spawn(ctx, SpawnRequest{Deadline: s.intent.Deadline, Check: s.current})
+	service, err := NewForConnector(operation, selected, lease, prepared, reservation, c.d.Gate(), c.d.Clock)
 	if err != nil {
-		return finish(boundary(err))
+		finish(err, true)
+		return nil, err
 	}
-	if child == nil {
-		return finish(fail("PROCESS_OUTCOME_UNKNOWN", true))
+	blocked := false
+	c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
+		attempt.service, attempt.workspace = service, workspace
+		// A concurrent retirement that saw pending has already permanently
+		// refused. A freeze already visible after selection also prevents
+		// entering Dispatch.
+		blocked = ledger.StartBlocked(*held.State())
+	})
+	if blocked {
+		err = refuse("PROCESS_UNAVAILABLE")
+		finish(err, true)
+		return nil, err
 	}
-	handle := child.Handle()
-	if !identifier(handle) {
-		return finish(fail("PROCESS_OUTCOME_UNKNOWN", true))
-	}
-	s.gate.Lock()
-	s.pending = false
-	s.started = true
-	s.child = child
-	s.handle = handle
-	s.gate.Unlock()
-	// Lost disclosure cannot classify an already dispatched effect as refused.
-	// Keep the exact owning child for collection without replaying its start.
-	var response *DispatchResult
-	err = s.withCurrent(ctx, func() error { response = &DispatchResult{s.intent.OperationID, handle}; return nil })
+	out, err := service.Dispatch(ctx, DispatchCommand{OperationID: operation})
 	if err != nil {
-		return nil, fail("PROCESS_OUTCOME_UNKNOWN", true)
+		out, err = nil, engine(err)
+	} else if out == nil {
+		err = uncertain()
 	}
-	return response, nil
+	// An operation the journal already held started nothing here. The attempt
+	// has no child to collect or settle, and later reads are of the stored
+	// result. The caller is still told that the outcome is not known.
+	if service.recorded {
+		c.d.Ledger.With(func(repo.LedgerHeld[*Attempt]) {
+			attempt.earlier, attempt.service, attempt.workspace = true, nil, nil
+		})
+		finish(err, true)
+		return nil, err
+	}
+	// Once Dispatch was entered, errors can follow durable reservation or
+	// dispatch. Even terminal memory observation is not a durable result
+	// publication. Keep retirement fenced until the existing repository owns
+	// qualified settlement.
+	finish(err, false)
+	// The original child remains owned even when final Dispatch disclosure
+	// fails. Its backend-lifetime collector never renews execution or READ.
+	go c.collect(attempt, service, operation)
+	if err != nil {
+		return nil, err
+	}
+	return &StartResult{Response: out}, nil
+}
+
+// Dispatched is the start's acknowledgement; an absent result has none.
+func (r *StartResult) Dispatched() *DispatchResult {
+	if r == nil {
+		return nil
+	}
+	return r.Response
+}
+
+// Preparation classifies a refused preparation. It never discloses an
+// underlying message, command, path or source: only these closed facts cross
+// the selection wrappers. Uncertain outcomes stay uncertain, and no
+// classification grants permission to retry. Classifying twice changes
+// nothing.
+func Preparation(err error) error {
+	code, unsure := "PROCESS_PREPARATION_UNAVAILABLE", false
+	var reason NativeRefusalReason
+	var service *Failure
+	var denied *authority.Failure
+	var native *NativeFailure
+	switch {
+	case errors.As(err, &service) && service != nil:
+		code, unsure, reason = service.Code, service.Unknown, service.NativeRefusalReason
+	case errors.As(err, &denied) && denied != nil:
+		code = denied.Code
+	case errors.As(err, &native) && native != nil:
+		unsure = native.Unknown
+		if native.FilesystemUnsupported {
+			code = "PROCESS_FILESYSTEM_UNSUPPORTED"
+		}
+		if unsure {
+			code = "PROCESS_OUTCOME_UNKNOWN"
+		}
+	case errors.Is(err, context.DeadlineExceeded):
+		code = "PROCESS_PREPARATION_DEADLINE"
+	case errors.Is(err, context.Canceled):
+		code = "PROCESS_CANCELLED"
+	}
+	switch code {
+	case "PROCESS_PREPARATION_UNAVAILABLE", "PROCESS_PREPARATION_POLICY_MISMATCH", "PROCESS_FILESYSTEM_UNSUPPORTED",
+		"PROCESS_PREPARATION_WORKSPACE_STALE", "PROCESS_PREPARATION_SCOPE_REFUSED",
+		"PROCESS_PREPARATION_DEADLINE", "PROCESS_PREPARATION_AUTHORIZATION_CHANGED",
+		"PROCESS_CANCELLED", "PROCESS_NATIVE_REFUSED", "PROCESS_PREPARATION_UNKNOWN", "PROCESS_OUTCOME_UNKNOWN",
+		"AUTHORITY_EXPIRED", "AUTHORITY_OWNER_MISMATCH", "AUTHORITY_TASK_MISMATCH",
+		"AUTHORITY_COMPUTER_MISMATCH", "AUTHORITY_INFLATION_DENIED", "AUTHORITY_NETWORK_DENIED",
+		"AUTHORITY_CAPABILITY_DENIED", "AUTHORITY_COMMAND_DENIED", "AUTHORITY_PATH_DENIED",
+		"AUTHORITY_MUTATION_OWNERSHIP_DENIED", "COMPUTER_AUTHORITY_STORE_UNAVAILABLE",
+		"COMPUTER_PARTICIPANT_NOT_FOUND", "COMPUTER_APPROVAL_NOT_FOUND", "WORKSPACE_REQUEST_CANCELLED":
+	default:
+		code = "PROCESS_PREPARATION_UNAVAILABLE"
+		if unsure {
+			code = "PROCESS_OUTCOME_UNKNOWN"
+		}
+	}
+	return &Failure{Code: code, Unknown: unsure, NativeRefusalReason: reason}
 }

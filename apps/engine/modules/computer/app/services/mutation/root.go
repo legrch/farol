@@ -72,10 +72,10 @@ func (r *Root) Held() (authority.PublicationIdentity, port.Clock) {
 	return r.Identity(), cmp.Or(r.Clock(), r.Fallback)
 }
 
-// Settings is the engine of the edits over this root as it is now.
-func (r *Root) Settings() Settings {
+// settings is the engine of the edits over this root as it is now.
+func (r *Root) Settings() settings {
 	id := r.Identity()
-	return Settings{OwnerID: id.OwnerID, ProfileID: id.ProfileID, ComputerID: id.ComputerID, Authority: r.Authority,
+	return settings{OwnerID: id.OwnerID, ProfileID: id.ProfileID, ComputerID: id.ComputerID, Authority: r.Authority,
 		Repository: r.Writes.Repository, Native: r.Writes.Native, Digester: r.Writes.Digester,
 		Gate: r.Gate, Clock: r.Clock(), Fallback: r.Fallback}
 }

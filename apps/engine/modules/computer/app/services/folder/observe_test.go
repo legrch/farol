@@ -5,34 +5,11 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
-
-func TestAnOutcomeIsAcknowledgedOverItsReceipt(t *testing.T) {
-	ctx := context.Background()
-	w, s := opened(t, "pending")
-	ask := AcknowledgeCommand{OperationID: pendedA}
-	expect(t, must[*AcknowledgeResult](t)(s.Acknowledge(ctx, ask)).Outcome, Unknown, rules.CodeMutationUnknown)
-	w.offered = &capability.FolderOffer{OperationID: pendedA}
-	expect(t, must[*ObserveResult](t)(s.Observe(ctx, ObserveQuery{OperationID: pendedA})).Outcome, Unknown, rules.CodeInProgress)
-	expect(t, must[*AcknowledgeResult](t)(s.Acknowledge(ctx, ask)).Outcome, Unknown, rules.CodeMutationUnknown)
-	if w.called("ack") != 0 {
-		t.Fatal(w.calls)
-	}
-	w.offered = completed
-	seen := must[*ObserveResult](t)(s.Observe(ctx, ObserveQuery{OperationID: pendedA}))
-	if seen.Mutation == nil || !seen.Mutation.Redelivered {
-		t.Fatal(seen.Code)
-	}
-	expect(t, must[*AcknowledgeResult](t)(s.Acknowledge(ctx, ask)).Outcome, Done, "")
-	if w.called("ack") != 1 || w.called("edit") != 0 {
-		t.Fatal(w.calls)
-	}
-}
 
 func TestOnlyThePendingEditIsAsked(t *testing.T) {
 	ctx := context.Background()
@@ -89,13 +66,6 @@ func TestAnEndedRequestReadsNoJournal(t *testing.T) {
 	if len(w.calls) != 0 {
 		t.Fatal(w.calls)
 	}
-}
-
-func TestTheHistoricalRecordIsCleared(t *testing.T) {
-	ctx := context.Background()
-	_, s := opened(t, "legacy")
-	expect(t, must[*AcknowledgeResult](t)(s.Acknowledge(ctx, AcknowledgeCommand{OperationID: pendedA})).Outcome, Done, "")
-	expect(t, must[*AcknowledgeResult](t)(s.Acknowledge(ctx, AcknowledgeCommand{OperationID: pendedA})).Outcome, Refused, rules.CodeNotPending)
 }
 
 const marked = "setup.computer.outcomeUnknown"
@@ -158,20 +128,6 @@ func TestALostMarkIsSettledByTheDocument(t *testing.T) {
 	}
 }
 
-// Only a record that may have taken effect holds its acknowledgement back.
-func TestASettledHistoricalRecordNeedsNoMark(t *testing.T) {
-	for name, record := range map[string]*capability.FolderRecorded{
-		"never admitted": nil, "failed": {Phase: "failed", Failure: "WORKSPACE_MUTATION_CONFLICT"},
-	} {
-		w, s := opened(t, "legacy")
-		w.journal = record
-		got := must[*AcknowledgeResult](t)(s.Acknowledge(context.Background(), AcknowledgeCommand{OperationID: pendedA})).Outcome
-		if got.Status != Done || w.doc.Flag(marked) {
-			t.Error(name, got, w.calls)
-		}
-	}
-}
-
 // Removing the folder ended what the mark ends, and its rule refuses a folder
 // that is not there: the record must not be kept for good.
 func TestARemovedFolderNeedsNoMark(t *testing.T) {
@@ -185,15 +141,4 @@ func TestARemovedFolderNeedsNoMark(t *testing.T) {
 	w.doc = removed
 	expect(t, must[*ObserveResult](t)(s.Observe(ctx, ObserveQuery{OperationID: pendedA})).Outcome, Unknown, rules.CodeMutationUnknown)
 	expect(t, must[*AcknowledgeResult](t)(s.Acknowledge(ctx, AcknowledgeCommand{OperationID: pendedA})).Outcome, Done, "")
-}
-
-// The request can end while the record is read for an acknowledgement.
-func TestARequestThatEndsDuringTheReadClearsNothing(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	w, s := opened(t, "legacy")
-	w.reading = cancel
-	expect(t, must[*AcknowledgeResult](t)(s.Acknowledge(ctx, AcknowledgeCommand{OperationID: pendedA})).Outcome, Refused, rules.CodeResultPending)
-	if w.called("journal") != 1 || w.called("clear") != 0 {
-		t.Fatal(w.calls)
-	}
 }

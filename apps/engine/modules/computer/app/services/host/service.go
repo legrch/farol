@@ -13,11 +13,7 @@
 // included, and never waits behind an effect.
 package host
 
-import (
-	"context"
-
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-)
+import "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 
 // Snapshot is the whole of what the desktop pushes.
 type Snapshot struct {
@@ -48,7 +44,8 @@ type Dependencies struct {
 // gate is a lock held by filling it.
 type gate chan struct{}
 
-func (g gate) lock()   { g <- struct{}{} }
+func (g gate) lock() { g <- struct{}{} }
+
 func (g gate) unlock() { <-g }
 
 // Service is the one owner of the desktop's facts.
@@ -74,76 +71,4 @@ type Service struct {
 // New composes the owner. Nothing is known until the first push.
 func New(deps Dependencies) *Service {
 	return &Service{deps: deps, mu: make(gate, 1), entries: map[string]Kind{}}
-}
-
-// PushCommand is one push of the desktop's part.
-type PushCommand struct {
-	// Counter orders the pushes of one desktop.
-	Counter  uint64
-	Snapshot Snapshot
-}
-
-// PushResult says whether the push was taken: one that is not newer than the
-// newest changes nothing.
-type PushResult struct{ Applied bool }
-
-// Push takes the desktop's part as it now is.
-func (s *Service) Push(_ context.Context, command PushCommand) (*PushResult, error) {
-	s.mu.lock()
-	defer s.mu.unlock()
-	if s.pushed && command.Counter <= s.counter {
-		return &PushResult{}, nil
-	}
-	s.pushed, s.counter = true, command.Counter
-	s.held = command.Snapshot
-	s.held.Resources = command.Snapshot.Resources.clone()
-	s.quit = s.quit || command.Snapshot.Quit
-	return &PushResult{Applied: true}, nil
-}
-
-func clone[T any](value *T) *T {
-	if value == nil {
-		return nil
-	}
-	copied := *value
-	return &copied
-}
-
-// closed reports that nothing is admitted. The caller holds mu.
-func (s *Service) closed() bool { return !s.pushed || s.quit || s.held.Update }
-
-// FactsQuery asks what is known now.
-type FactsQuery struct{}
-
-// FactsResult is the desktop's admissions at one moment.
-type FactsResult struct {
-	// Quit is a Closed that never ends.
-	Closed, Quit, Configuring bool
-	// Editing and Task: a workspace edit, or a ChatGPT or Codex host task, is
-	// entered.
-	Editing, Task, Fresh bool
-	// Told is what the desktop named of the running app, not checked: whoever
-	// runs something of it asks Resources.
-	Told *Resources
-}
-
-// Facts answers from memory.
-func (s *Service) Facts(context.Context, FactsQuery) (*FactsResult, error) {
-	s.mu.lock()
-	defer s.mu.unlock()
-	if !s.pushed {
-		return &FactsResult{Closed: true, Configuring: true, Editing: true, Task: true}, nil
-	}
-	result := &FactsResult{
-		Closed: s.closed(), Quit: s.quit, Configuring: s.held.Configuring,
-		Fresh: s.held.Fresh, Told: s.held.Resources.clone(),
-	}
-	for _, kind := range s.entries {
-		if kind == Edit {
-			result.Editing = true
-		} else {
-			result.Task = true
-		}
-	}
-	return result, nil
 }

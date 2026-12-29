@@ -1,0 +1,72 @@
+package connection
+
+import (
+	"context"
+	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+)
+
+func TestSavingAndConnectingEndsAtTheFirstStepThatIsNotDone(t *testing.T) {
+	for name, row := range map[string]struct {
+		change func(*world)
+		status Status
+		step   Step
+		code   string
+		calls  []string
+	}{
+		"closed": {func(w *world) { w.closed = true }, Refused, KeyAdmission, "AUTHORITY_CHANGE_IN_PROGRESS", nil},
+		"held":   {func(w *world) { w.taken = true }, Refused, KeyAdmission, "AUTHORITY_CHANGE_IN_PROGRESS", []string{"reserve"}},
+		"key lost": {func(w *world) {
+			w.key = capability.KeyAnswer{Status: Unknown, Code: "K", Recovery: &connector.KeyRecovery{}}
+		}, Unknown, KeySaved, "K",
+			[]string{"reserve", "supersede", "changing", "key a", "release", "answered"}},
+		"not shown": {func(w *world) { w.saves = saved("b") }, Unknown, KeySaved, codeStep,
+			[]string{"reserve", "supersede", "changing", "key a", "release", "answered"}},
+		"another computer": {func(w *world) { w.saves = saved("a").With("computer.generation", 9.0) }, Refused, connectAdmission,
+			"AUTHORITY_CHANGE_IN_PROGRESS", []string{"reserve", "supersede", "changing", "key a", "release", "answered"}},
+		"key refused": {func(w *world) { w.key = capability.KeyAnswer{Status: Refused, Code: "K"} }, Refused, KeySaved, "K",
+			[]string{"reserve", "supersede", "changing", "key a", "release", "answered"}},
+		"start refused": {func(w *world) { w.start = capability.ConnectionAnswer{Status: Refused, Code: "S"} }, Refused, connecting, "S",
+			[]string{"reserve", "supersede", "changing", "key a", "start held", "release", "answered"}},
+		"start lost": {func(w *world) { w.start = capability.ConnectionAnswer{Status: Unknown, Code: "S"} }, Unknown, connecting, "S",
+			[]string{"reserve", "supersede", "changing", "key a", "start held", "started", "release", "answered"}},
+		"connected": {func(*world) {}, Done, Connected, "",
+			[]string{"reserve", "supersede", "changing", "key a", "start held", "started", "release", "answered"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := &world{key: capability.KeyAnswer{Status: Done}, start: capability.ConnectionAnswer{Status: Done}, saves: saved("a")}
+			row.change(w)
+			s := serve(t, w)
+			got, err := s.Connect(context.Background(), ConnectCommand{TunnelID: "a"})
+			if err != nil || got.Status != row.status || got.Step != row.step || got.Code != row.code {
+				t.Fatal(got, err)
+			}
+			expect(t, w, row.calls...)
+		})
+	}
+}
+
+func TestAStopWithdrawsTheStartOfASaveAndConnect(t *testing.T) {
+	ctx := context.Background()
+	w := &world{key: capability.KeyAnswer{Status: Done}, saves: saved("a"), starting: make(chan struct{}),
+		stop: capability.ConnectionAnswer{Status: Done}, stopped: Done}
+	s := serve(t, w)
+	ended := make(chan *ConnectResult, 1)
+	go func() {
+		got, _ := s.Connect(ctx, ConnectCommand{TunnelID: "a"})
+		ended <- got
+	}()
+	<-w.starting
+	// One at a time: a second is refused beside it.
+	if second, err := s.Connect(ctx, ConnectCommand{TunnelID: "b"}); err != nil || second.Status != Refused || second.Code != "CONNECTOR_ALREADY_RUNNING" {
+		t.Fatal(second, err)
+	}
+	if _, err := s.Stop(ctx, StopCommand{By: Owner}); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-ended; got.Status != Refused || got.Step != connecting || got.Code != "WITHDRAWN" {
+		t.Fatal(got)
+	}
+}

@@ -5,10 +5,9 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
-
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 	infra "github.com/legrch/farol/apps/engine/modules/computer/infra/tunnel"
 	"github.com/legrch/farol/pkg/clock"
 )
@@ -79,5 +78,16 @@ func TestAStopWithoutAnOwnerAsksAboutAClientThatWasLeft(t *testing.T) {
 	left = nil
 	if err := stopping.Left(t.Context()); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestNobodyJudgesUntilOneIsNamed(t *testing.T) {
+	s := serve(t)
+	s.judgedBy(nil)
+	if got := s.probe(ProbeCommand{Host: host}); got.Refused != "SETTINGS_UNAVAILABLE" {
+		t.Fatal(got)
+	}
+	if got := s.check("run"); got.Refused != "SETTINGS_UNAVAILABLE" || got.Evidence || len(s.owner.said()) != 0 {
+		t.Fatal(got, s.owner.said())
 	}
 }

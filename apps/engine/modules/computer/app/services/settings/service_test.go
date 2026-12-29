@@ -6,7 +6,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -30,70 +29,11 @@ var errPort = errors.New("PORT_FAILURE")
 // which names it.
 type stopRefusal struct{}
 
-func (stopRefusal) Error() string        { return "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" }
-func (stopRefusal) Kind() failure.Kind   { return failure.Refused }
+func (stopRefusal) Kind() failure.Kind { return failure.Refused }
+
 func (stopRefusal) Is(target error) bool { return target == journal.ErrStopPending }
 
 var errStop error = stopRefusal{}
-
-// world is every port: a file in memory and the owners around it, each with the
-// failure a test gives it, and the order they were asked in.
-type world struct {
-	// full is a volume that takes no write as large as a publication.
-	full error
-	// now is the owner's clock.
-	now   time.Time
-	t     *testing.T
-	file  *document.Object
-	asked []string
-	// save fails before the replacement, submit after it.
-	save, submit, withdraw, publish, tasks error
-	// stays has a save that was sent leave the old document.
-	stays bool
-	// hold is the engine's own stop of serving.
-	hold error
-	// loads fails that many of the next readings.
-	loads   int
-	moved   bool
-	ready   bool
-	held    bool
-	invalid bool
-	// approved says the access store ever held an approval; history fails that
-	// question.
-	approved bool
-	history  error
-	// restricted says a pending original Stop restricts the access store.
-	restricted bool
-	// fenced is set from whichever call marks a loss.
-	fenced atomic.Bool
-	// on runs inside the named port call, before it answers.
-	on      map[string]func()
-	onFence func()
-	// served says an approval is served: a withdrawal ends it, also a failed one.
-	served       bool
-	publications int
-	// published is the document of the last publication, judged the revision
-	// the model policy was last asked about.
-	published *document.Object
-	judged    uint64
-	// carried is the measurement the last publication or amendment was given. amend
-	// fails telling it, and gone says that nobody took what was told.
-	carried *settings.Controls
-	amend   error
-	gone    bool
-	// bounded says the last withdrawal had a deadline of its own.
-	bounded bool
-	mark    mark
-}
-
-// mark is the mark of what is withheld, in memory: what it holds, the failures a
-// test gives it and what was asked of it.
-type mark struct {
-	held          settings.HeldAccess
-	write, remove error
-	asked         []string
-	hang          map[string]chan struct{}
-}
 
 // systemTimers are the runtime's timers; inside a synctest bubble they follow its
 // clock.
@@ -304,70 +244,6 @@ func (w *world) order() string {
 	return out
 }
 
-// verified is a document with one checked folder.
-func verified(t *testing.T) *document.Object {
-	t.Helper()
-	first, err := document.Default(computerID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	folder, err := document.Decode([]byte(`{"workspaceId":"` + folderID + `","root":"/a","label":"A","access":"read","excludedPaths":[],"rootIdentity":{"device":"1","inode":"2"},"accessCheck":{"buildId":"` + strings.Repeat("c", 64) +
-		`","computerGeneration":1,"verifiedAt":"2026-10-04T09:00:00.000Z","rootIdentity":{"device":"1","inode":"2"}}}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	proof, err := document.Decode([]byte(`{"profile":"readonly-computer/1","configRevision":1,"workspaceId":"` + folderID +
-		`","runtimeGeneration":"r","buildId":"` + strings.Repeat("c", 64) + `","protocol":"p","verifiedAt":"2026-10-04T09:00:00.000Z"}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	d, err := document.Parse(first.With("computer.workspaces", []any{folder}).
-		With("setup.computer.configured", true).With("setup.computer.reachable", "reachable").
-		With("setup.computer.verified", proof).With("computer.commands", "workspace").With("computer.filePolicy", "approved-roots-v1"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return d
-}
-
-// open is an owner over a saved document, loaded and serving.
-func open(t *testing.T, saved *document.Object) (*Service, *world) {
-	t.Helper()
-	return started(t, &world{t: t, file: saved})
-}
-
-// started is an owner over what the world holds, as the next start finds it.
-func started(t *testing.T, w *world) (*Service, *world) {
-	t.Helper()
-	s := New(Dependencies{Documents: w, Held: &w.mark, Timers: systemTimers{}, History: w, Stops: w, Tasks: w, Models: w, Leases: w, Delivery: true, NewID: func() string { return computerID },
-		WithTimeout: context.WithTimeout, Hold: (&holds{}).Hold, Now: func() time.Time { return w.now }})
-	answer(t)(s.Initialize(context.Background(), InitializeCommand{}))
-	if !Attach(s, w) {
-		t.Fatal("not bound")
-	}
-	w.asked = nil
-	return s, w
-}
-
-// answer refuses a method that answers with an error.
-func answer(t *testing.T) func(any, error) {
-	return func(_ any, err error) {
-		t.Helper()
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-}
-
-func change(t *testing.T, s *Service, command ChangeCommand) Outcome {
-	t.Helper()
-	result, err := s.Change(context.Background(), command)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return result.Outcome
-}
-
 // owned is change made by the owner.
 func owned(t *testing.T, s *Service, command ChangeCommand) Outcome {
 	t.Helper()
@@ -388,52 +264,5 @@ func outcome(t *testing.T, got Outcome, status Status, code string) {
 	t.Helper()
 	if got.Status != status || got.Code != code {
 		t.Fatalf("status %d %q, want %d %q", got.Status, got.Code, status, code)
-	}
-}
-
-func TestAttachOnceAndShowWhyNothingIsShown(t *testing.T) {
-	s := New(Dependencies{Documents: &world{}, History: &world{}})
-	shown, err := s.Snapshot(context.Background(), SnapshotQuery{})
-	if err != nil || shown.Document != nil || shown.Error != "SETTINGS_READ_FAILED" {
-		t.Fatal(shown, err)
-	}
-	s, w := open(t, verified(t))
-	if Attach(s, w) || Attach(New(Dependencies{Documents: &world{}, History: &world{}}), nil) {
-		t.Fatal("a second authority, or none, was bound")
-	}
-	if shown, err = s.Snapshot(context.Background(), SnapshotQuery{}); err != nil || shown.Document.Text("computer.computerId") != computerID {
-		t.Fatal(err)
-	}
-}
-
-// What the owner hands out is a value: writing into it changes nothing held.
-func TestNoConsumerCanWriteIntoTheHeldDocument(t *testing.T) {
-	saved, err := document.Parse(verified(t).With("tasks", []any{[]any{"kept"}}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	s, w := open(t, saved)
-	held := string(document.Compact(w.file))
-	shown, err := s.Snapshot(context.Background(), SnapshotQuery{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, given := range []*document.Object{shown.Document, change(t, s, ChangeCommand{Edit: func(d *document.Object) (*document.Object, error) {
-		return d, nil
-	}}).Document} {
-		folders := given.List("computer.workspaces")
-		folders[0] = document.New()
-		given.Keys()[0] = "written"
-		member, _ := given.At("computer").Member("workspaces")
-		member.([]any)[0] = nil
-		tasks := given.Get("tasks").([]any)
-		tasks[0].([]any)[0] = "written"
-	}
-	after, err := s.Snapshot(context.Background(), SnapshotQuery{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(document.Compact(after.Document)) != held || string(document.Compact(w.file)) != held {
-		t.Fatalf("%s", document.Compact(after.Document))
 	}
 }

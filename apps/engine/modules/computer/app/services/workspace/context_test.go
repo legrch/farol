@@ -44,46 +44,6 @@ func TestContextUsesCheckedDirectoryWithoutDisclosingItsEntries(t *testing.T) {
 	}
 }
 
-func TestContextRequiresNativeBindingRatherThanPolicyMetadata(t *testing.T) {
-	for _, test := range []struct {
-		name, code string
-		change     func(*native)
-	}{
-		{"missing response", "WORKSPACE_HELPER_FAILED", func(n *native) { n.list = nil }},
-		{"missing native binding", "WORKSPACE_HELPER_FAILED", func(n *native) { n.list.Binding = nil }},
-		{"missing selected directory", "WORKSPACE_HELPER_FAILED", func(n *native) { n.list.Binding.RelativePath = "" }},
-		{"different selected directory", "WORKSPACE_ROOT_CHANGED", func(n *native) { n.list.Binding.RelativePath = "other" }},
-		{"malformed root", "WORKSPACE_HELPER_FAILED", func(n *native) { n.list.Binding.Root = "relative" }},
-		{"malformed inode", "WORKSPACE_HELPER_FAILED", func(n *native) { n.list.Binding.ApprovedRoot.Inode = "not-an-inode" }},
-		{"different root", "WORKSPACE_ROOT_CHANGED", func(n *native) { n.list.Binding.Root = "/work/foreign" }},
-		{"different ancestor", "WORKSPACE_HELPER_FAILED", func(n *native) { n.list.Binding.ApprovedRoot.Path = "/" }},
-		{"different device", "WORKSPACE_ROOT_CHANGED", func(n *native) { n.list.Binding.ApprovedRoot.Device = "9" }},
-		{"different inode", "WORKSPACE_ROOT_CHANGED", func(n *native) { n.list.Binding.ApprovedRoot.Inode = "9" }},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			s, _, _, n, _, r := contextFixture(t)
-			test.change(n)
-			out, err := s.Context(context.Background(), r)
-			if out != nil {
-				t.Fatal("unverified context disclosed")
-			}
-			expectFailure(t, err, test.code, "native-workspace")
-		})
-	}
-}
-
-func TestContextExactScopeCannotBecomeDirectoryAuthority(t *testing.T) {
-	s, p, _, n, _, r := contextFixture(t)
-	p.p.Grant.Workspaces[0].Mode = authority.Exact
-	p.p.Grant.Workspaces[0].Paths = []string{"/work/AGENTS.md"}
-	r.RelativePath = "AGENTS.md"
-	out, err := s.Context(context.Background(), r)
-	if out != nil || n.lists != 0 {
-		t.Fatal("exact scope reached directory execution")
-	}
-	expectFailure(t, err, "AUTHORITY_PATH_DENIED", "task-grant")
-}
-
 func TestContextRefusesAbsentOrUnavailableOwnersBeforeNative(t *testing.T) {
 	for _, test := range []struct {
 		name, code, source string
@@ -157,4 +117,32 @@ func TestContextPreservesNativeRefusalAndCancellation(t *testing.T) {
 		t.Fatal("cancelled context disclosed")
 	}
 	expectFailure(t, err, "WORKSPACE_REQUEST_CANCELLED", "native-workspace")
+}
+
+func TestContextRequiresNativeBindingRatherThanPolicyMetadata(t *testing.T) {
+	for _, test := range []struct {
+		name, code string
+		change     func(*native)
+	}{
+		{"missing response", "WORKSPACE_HELPER_FAILED", func(n *native) { n.list = nil }},
+		{"missing native binding", "WORKSPACE_HELPER_FAILED", func(n *native) { n.list.Binding = nil }},
+		{"missing selected directory", "WORKSPACE_HELPER_FAILED", func(n *native) { n.list.Binding.RelativePath = "" }},
+		{"different selected directory", "WORKSPACE_ROOT_CHANGED", func(n *native) { n.list.Binding.RelativePath = "other" }},
+		{"malformed root", "WORKSPACE_HELPER_FAILED", func(n *native) { n.list.Binding.Root = "relative" }},
+		{"malformed inode", "WORKSPACE_HELPER_FAILED", func(n *native) { n.list.Binding.ApprovedRoot.Inode = "not-an-inode" }},
+		{"different root", "WORKSPACE_ROOT_CHANGED", func(n *native) { n.list.Binding.Root = "/work/foreign" }},
+		{"different ancestor", "WORKSPACE_HELPER_FAILED", func(n *native) { n.list.Binding.ApprovedRoot.Path = "/" }},
+		{"different device", "WORKSPACE_ROOT_CHANGED", func(n *native) { n.list.Binding.ApprovedRoot.Device = "9" }},
+		{"different inode", "WORKSPACE_ROOT_CHANGED", func(n *native) { n.list.Binding.ApprovedRoot.Inode = "9" }},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			s, _, _, n, _, r := contextFixture(t)
+			test.change(n)
+			out, err := s.Context(context.Background(), r)
+			if out != nil {
+				t.Fatal("unverified context disclosed")
+			}
+			expectFailure(t, err, test.code, "native-workspace")
+		})
+	}
 }

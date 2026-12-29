@@ -5,16 +5,16 @@ import (
 	"time"
 )
 
-// RenewalPeriod paces the proactive approval renewal of a started slot.
+// renewalPeriod paces the proactive approval renewal of a started slot.
 // Wall-clock expiry is rechecked on every new request after wake; the poll is
 // only proactive coverage.
-const RenewalPeriod = time.Minute
+const renewalPeriod = time.Minute
 
 // startRenewal runs the slot's proactive renewal: one bounded attempt per
-// RenewalPeriod tick until the slot's Close or the backend lifetime ends it.
+// renewalPeriod tick until the slot's Close or the backend lifetime ends it.
 // A failed attempt ends the renewal; it never retries an effect.
 func (s *Service[A]) startRenewal(slot *Slot[A]) {
-	ticks, stop := s.timers.Ticker(RenewalPeriod)
+	ticks, stop := s.timers.Ticker(renewalPeriod)
 	s.runRenewal(slot, func(ctx context.Context) {
 		defer stop()
 		for {

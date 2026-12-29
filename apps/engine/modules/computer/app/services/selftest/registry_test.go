@@ -47,7 +47,7 @@ func TestSelectRetainsTheOriginalOwner(t *testing.T) {
 			t.Fatal("new owner for same operation")
 		}
 	}
-	if out, err := Select(h.v, executionFor(t, h, original, "other", "origin")); out != nil || !errors.Is(err, ErrConflict) {
+	if out, err := Select(h.v, executionFor(t, h, original, "other", "origin")); out != nil || !errors.Is(err, errConflict) {
 		t.Fatal("original rebound", err)
 	}
 	if out, err := Select(h.v, nil); out != nil || !errors.Is(err, ErrUnavailable) {

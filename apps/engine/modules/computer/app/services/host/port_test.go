@@ -110,7 +110,7 @@ func TestAPinnedImageThatFailsItsRecheckNamesNothing(t *testing.T) {
 	owner := New(Dependencies{Image: moved{}})
 	pushed(t, owner, 1, Snapshot{Resources: &Resources{Executable: "/app/run", Directory: "/app/code", Pinned: true, Digest: "digest"}})
 	named, err := Desktop{Owner: owner}.Resources(context.Background())
-	if !errors.Is(err, ErrResources) || named != (client.TunnelResources{}) {
+	if !errors.Is(err, errResources) || named != (client.TunnelResources{}) {
 		t.Fatal(named, err)
 	}
 }

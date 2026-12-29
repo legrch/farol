@@ -185,10 +185,10 @@ func (c Connector) Observe(ctx context.Context, binding mutation.SelfTestBinding
 
 // access is the observations' access over the slot: the slot as it is now,
 // its read lease and the root's identity.
-func (c Connector) access() HistoryAccess {
-	return HistoryAccess{Owner: c.Identity(),
+func (c Connector) access() historyAccess {
+	return historyAccess{Owner: c.Identity(),
 		Confirm: c.confirm,
-		Guard: func(ctx context.Context) (Disclosure, error) {
+		Guard: func(ctx context.Context) (disclosure, error) {
 			observation, err := c.Files.Disclosure(ctx)
 			if err != nil {
 				return nil, err

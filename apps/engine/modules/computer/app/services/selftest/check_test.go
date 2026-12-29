@@ -94,7 +94,7 @@ func cancelledRead() *selftest.ShellRead {
 	return out
 }
 
-func (h *harness) check(ctx context.Context, p ShellProcess, kind ShellKind) CheckShellResult {
+func (h *harness) check(ctx context.Context, p shellProcess, kind ShellKind) CheckShellResult {
 	return h.v.checkShell(ctx, p, kind, "check", "check-cancel")
 }
 
@@ -161,7 +161,7 @@ func TestCheckShellCancelsOnlyARunningProcessOnce(t *testing.T) {
 	if out := h.check(context.Background(), p, ShellCancel); out.Status != "unknown" || out.Code != "PROCESS_OUTCOME_UNKNOWN" || p.cancels != 1 || p.reads != 1 {
 		t.Fatal("unrequested cancellation", out)
 	}
-	p = &processDouble{running: 1, cancelErr: &ShellFailure{Code: "PROCESS_CANCEL_LOST"}}
+	p = &processDouble{running: 1, cancelErr: &shellFailure{Code: "PROCESS_CANCEL_LOST"}}
 	if out := h.check(context.Background(), p, ShellCancel); out.Status != "unknown" || out.Code != "PROCESS_CANCEL_LOST" || p.cancels != 1 || p.reads != 1 {
 		t.Fatal("lost cancellation", out)
 	}
@@ -169,11 +169,11 @@ func TestCheckShellCancelsOnlyARunningProcessOnce(t *testing.T) {
 
 func TestCheckShellClassifiesPortFailures(t *testing.T) {
 	h := newHarness(t, context.Background())
-	refused := &ShellFailure{Code: "PROCESS_REFUSED", Refused: true}
+	refused := &shellFailure{Code: "PROCESS_REFUSED", Refused: true}
 	if out := h.check(context.Background(), &processDouble{startErr: refused}, ShellQuick); out.Status != "fail" || out.Code != "PROCESS_REFUSED" || out.Handle != "" {
 		t.Fatal("refused start", out)
 	}
-	if out := h.check(context.Background(), &processDouble{startErr: &ShellFailure{Code: "PROCESS_LOST"}}, ShellQuick); out.Status != "unknown" || out.Code != "PROCESS_LOST" {
+	if out := h.check(context.Background(), &processDouble{startErr: &shellFailure{Code: "PROCESS_LOST"}}, ShellQuick); out.Status != "unknown" || out.Code != "PROCESS_LOST" {
 		t.Fatal("unknown start", out)
 	}
 	if out := h.check(context.Background(), &processDouble{startErr: errors.New("unclassified")}, ShellQuick); out.Status != "unknown" || out.Code != "PROCESS_OUTCOME_UNKNOWN" {
@@ -251,14 +251,14 @@ func TestValidGitVersionIsBoundedAndNotRepositoryProof(t *testing.T) {
 }
 
 func TestShellFailureNamesItsCode(t *testing.T) {
-	if (&ShellFailure{Code: "PROCESS_REFUSED"}).Error() != "PROCESS_REFUSED" {
+	if (&shellFailure{Code: "PROCESS_REFUSED"}).Error() != "PROCESS_REFUSED" {
 		t.Fatal("failure message")
 	}
 }
 
 func TestShellInputIsOneReadOnlyCommandPerKind(t *testing.T) {
 	for kind, command := range map[ShellKind]string{ShellQuick: "printf 'farol self-test\\n'", ShellCancel: "/bin/sleep 30", ShellGitVersion: "git --version"} {
-		if in := ShellInput(kind, "work"); in != (process.ShellInput{WorkspaceID: "work", RelativeCwd: ".", Command: command}) {
+		if in := shellInput(kind, "work"); in != (process.ShellInput{WorkspaceID: "work", RelativeCwd: ".", Command: command}) {
 			t.Fatal(kind, in)
 		}
 	}

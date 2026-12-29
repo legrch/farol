@@ -21,15 +21,11 @@ package folder
 
 import (
 	"context"
-	"errors"
 	"time"
-
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 // Status is what became of one command.
@@ -98,7 +94,8 @@ func (s *Service) kept(ctx context.Context) (context.Context, context.CancelFunc
 // gate is a lock held by filling it.
 type gate chan struct{}
 
-func (g gate) lock()   { g <- struct{}{} }
+func (g gate) lock() { g <- struct{}{} }
+
 func (g gate) unlock() { <-g }
 
 // Service is the one owner of the folder commands.
@@ -121,49 +118,3 @@ func New(deps Dependencies) *Service {
 	return &Service{deps: deps, mu: make(gate, 1), receipts: map[string]capability.FolderReceipt{},
 		measuring: map[string]*measurement{}, left: map[*reading]bool{}}
 }
-
-func done() Outcome               { return Outcome{Status: Done} }
-func refused(code string) Outcome { return Outcome{Status: Refused, Code: code} }
-func unknown(code string) Outcome { return Outcome{Status: Unknown, Code: code} }
-
-// passed is the writer's own answer as this command's.
-func passed(recorded connector.Recorded) Outcome {
-	return Outcome{Status: recorded.Status, Code: recorded.Code}
-}
-
-// state is what the saved document says, false where it cannot be shown.
-func (s *Service) state(ctx context.Context) (settings.State, bool) {
-	current := s.deps.Records.Current(ctx)
-	if current == nil {
-		return settings.State{}, false
-	}
-	state, err := settings.Read(current)
-	return state, err == nil
-}
-
-// running reports a connector that holds the approval.
-func (s *Service) running(facts Facts) bool {
-	return facts.Connecting || s.deps.Connector.Running()
-}
-
-// cause is the code a failed inspection or list is judged by.
-func cause(err error) string {
-	var failure *rules.Failure
-	if errors.As(err, &failure) {
-		return rules.Causes.Code(failure.Code)
-	}
-	return rules.CodeReadFailed
-}
-
-// disclosed is the code of a failed search or snapshot: only a refusal names
-// its own.
-func disclosed(err error) string {
-	var failure *rules.Failure
-	if errors.As(err, &failure) && !failure.Unknown {
-		return failure.Code
-	}
-	return rules.CodeReadFailed
-}
-
-// moment is a time as the settings file spells it.
-func moment(at time.Time) string { return at.UTC().Format("2006-01-02T15:04:05.000Z") }

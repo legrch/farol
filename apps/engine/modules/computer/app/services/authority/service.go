@@ -30,11 +30,10 @@ import (
 	"context"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
@@ -65,7 +64,8 @@ const (
 // gate is a lock held by filling it.
 type gate chan struct{}
 
-func (g gate) lock()   { g <- struct{}{} }
+func (g gate) lock() { g <- struct{}{} }
+
 func (g gate) unlock() { <-g }
 
 // Outcome is the answer to one command, with the document as it then stands.
@@ -124,20 +124,4 @@ type Service struct {
 // New composes the owner. Nothing is read or written.
 func New(deps Dependencies) *Service {
 	return &Service{deps: deps, mu: make(gate, 1), names: make(gate, 1), named: map[string]*named{}}
-}
-
-func (s *Service) answer(ctx context.Context, status Status, code string) Outcome {
-	var shown *document.Object
-	if s.deps.Records != nil {
-		shown = s.deps.Records.Current(ctx)
-	}
-	return Outcome{Status: status, Code: code, Document: shown}
-}
-
-func (s *Service) refused(ctx context.Context, code string) Outcome {
-	return s.answer(ctx, Refused, code)
-}
-
-func (s *Service) unknown(ctx context.Context, code string) Outcome {
-	return s.answer(ctx, Unknown, code)
 }

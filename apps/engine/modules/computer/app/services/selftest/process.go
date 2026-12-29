@@ -19,7 +19,7 @@ type ShellCheck struct {
 	s                                     *shellState
 }
 
-var _ ShellProcess = (*ShellCheck)(nil)
+var _ shellProcess = (*ShellCheck)(nil)
 
 // shellState is one check's process behind every copy of it; its own Gate
 // guards every field but process and cancellable. The Gate is never held over a
@@ -35,14 +35,14 @@ type shellState struct {
 	handle string
 }
 
-func refused(code string) error { return &ShellFailure{Code: code, Refused: true} }
+func refused(code string) error { return &shellFailure{Code: code, Refused: true} }
 
 // NewShell selects one check's process. It starts nothing.
 func (c Connector) NewShell(workspace, operation, call, cancelOperation string, kind ShellKind) (*ShellCheck, error) {
 	if !c.present() || c.Commands == nil || c.Gate == nil || !c.valid(workspace) || !c.valid(operation) || !c.valid(call) || !c.valid(cancelOperation) || operation == cancelOperation || (kind != ShellQuick && kind != ShellCancel && kind != ShellGitVersion) {
 		return nil, refused("PROCESS_INPUT_INVALID")
 	}
-	process, composed := c.Commands.Select(client.SelfTestCommand{OperationID: operation, CallID: call, CancelOperationID: cancelOperation, Input: ShellInput(kind, workspace)})
+	process, composed := c.Commands.Select(client.SelfTestCommand{OperationID: operation, CallID: call, CancelOperationID: cancelOperation, Input: shellInput(kind, workspace)})
 	if !composed {
 		return nil, refused("PROCESS_INPUT_INVALID")
 	}

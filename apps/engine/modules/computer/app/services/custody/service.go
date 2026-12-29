@@ -17,14 +17,12 @@
 package custody
 
 import (
-	"context"
 	"time"
-
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
@@ -65,22 +63,9 @@ const (
 // gate is a lock held by filling it.
 type gate chan struct{}
 
-func (g gate) lock()   { g <- struct{}{} }
-func (g gate) unlock() { <-g }
+func (g gate) lock() { g <- struct{}{} }
 
-// enter takes the lock unless ctx ends first, and says whether it did.
-func (g gate) enter(ctx context.Context) bool {
-	select {
-	case <-ctx.Done():
-		return false
-	case g <- struct{}{}:
-	}
-	if ctx.Err() != nil {
-		g.unlock()
-		return false
-	}
-	return true
-}
+func (g gate) unlock() { <-g }
 
 // Outcome is the answer to one command, with the document as it then stands.
 type Outcome struct {
@@ -123,35 +108,4 @@ type Service struct {
 // New composes the owner. Nothing is read or written.
 func New(deps Dependencies) *Service {
 	return &Service{deps: deps, turn: make(gate, 1), mu: make(gate, 1)}
-}
-
-func (s *Service) answer(ctx context.Context, status Status, code string) Outcome {
-	return Outcome{Status: status, Code: code, Document: s.deps.Records.Current(ctx)}
-}
-
-// checking claims the slot for one command of a check, one that spends its
-// challenge where sends says so.
-func (s *Service) checking(sends bool) (func(), bool) {
-	switch {
-	case s.deps.Slot == nil:
-		return func() {}, true
-	case sends:
-		return s.deps.Slot.Send()
-	}
-	return s.deps.Slot.Check()
-}
-
-func (s *Service) done(ctx context.Context) Outcome { return s.answer(ctx, Done, "") }
-
-func (s *Service) refused(ctx context.Context, code string) Outcome {
-	return s.answer(ctx, Refused, code)
-}
-
-func (s *Service) unknown(ctx context.Context, code string) Outcome {
-	return s.answer(ctx, Unknown, code)
-}
-
-// passed is the record's own answer as this command's.
-func (s *Service) passed(ctx context.Context, recorded connector.Recorded) Outcome {
-	return s.answer(ctx, recorded.Status, recorded.Code)
 }

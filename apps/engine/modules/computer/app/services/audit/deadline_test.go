@@ -112,7 +112,7 @@ func TestAnAnswerNotGivenUpIsWaitedFor(t *testing.T) {
 func TestAReadsContextEndsWithItsAnswer(t *testing.T) {
 	c, _ := counted()
 	var held context.Context
-	if _, err := reading(t.Context(), c, func(ctx context.Context) (*nothing, error) { held = ctx; return nil, ErrExpired }); !errors.Is(err, ErrExpired) || held.Err() == nil {
+	if _, err := reading(t.Context(), c, func(ctx context.Context) (*nothing, error) { held = ctx; return nil, errExpired }); !errors.Is(err, errExpired) || held.Err() == nil {
 		t.Fatal(err, held.Err())
 	}
 }
@@ -121,7 +121,7 @@ func TestAClosedCountTakesOnlyTheLastRecord(t *testing.T) {
 	c, _ := counted()
 	c.join(t.Context())
 	did := func(context.Context, func() bool) (*nothing, error) { return &nothing{}, nil }
-	if _, err := writing(t.Context(), c, did); !errors.Is(err, ErrBusy) {
+	if _, err := writing(t.Context(), c, did); !errors.Is(err, errBusy) {
 		t.Fatal(err)
 	}
 	if got, err := begin(t.Context(), t.Context(), c, true, did); err != nil || got == nil {

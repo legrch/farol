@@ -94,7 +94,7 @@ func (s *OwnerService) Execute(ctx context.Context, r OwnerCommand) (*OwnerResul
 	if s == nil || s.engine == nil {
 		return nil, invalid()
 	}
-	if err := ValidateOwnerRequest(r); err != nil {
+	if err := validateOwnerRequest(r); err != nil {
 		return nil, err
 	}
 	op := convert(r.Operation)
@@ -111,9 +111,9 @@ func (s *OwnerService) Execute(ctx context.Context, r OwnerCommand) (*OwnerResul
 	return ownerResponse(s.selected, r.WorkspaceID, out), nil
 }
 
-// ValidateOwnerRequest is pure. Composition may reject malformed intent before
+// validateOwnerRequest is pure. Composition may reject malformed intent before
 // beginning an execution lifetime; Execute independently enforces the same rule.
-func ValidateOwnerRequest(r OwnerCommand) error {
+func validateOwnerRequest(r OwnerCommand) error {
 	if !state.Identifier(r.WorkspaceID, 120) {
 		return invalid()
 	}
@@ -129,15 +129,15 @@ func ownerResponse(selected OwnerSelection, workspaceID string, out *attemptResu
 // dispatches a mutation. The root must select the same trusted owner/profile and
 // the original persisted operation/generation, even after approval changes.
 type OwnerObservation struct{ WorkspaceID, RelativePath string }
-type OwnerRecords interface {
+type ownerRecords interface {
 	Load(context.Context, state.Identity) (*state.State, error)
 }
 type OwnerObserver struct {
 	selected OwnerSelection
-	records  OwnerRecords
+	records  ownerRecords
 }
 
-func NewOwnerObserver(selected OwnerSelection, records OwnerRecords) (*OwnerObserver, error) {
+func NewOwnerObserver(selected OwnerSelection, records ownerRecords) (*OwnerObserver, error) {
 	if !selected.valid() || records == nil {
 		return nil, invalid()
 	}

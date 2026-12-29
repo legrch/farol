@@ -1,44 +1,49 @@
 package process
 
 import (
-	"encoding/json"
-	"strings"
+	"context"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 )
 
-func TestProjectTerminalAuditPreservesFactsWithoutOutput(t *testing.T) {
-	result, _, _, _, _ := retainedFixture([]byte("private-stdout"), []byte("private-stderr"))
-	audit, ok := ProjectTerminalAudit(result)
-	if !ok || audit.OperationID != result.Intent.OperationID || audit.BuildID != result.Scope.Host.BuildID || audit.RuntimeID != result.Scope.Host.RuntimeID || audit.ExitCode == nil || *audit.ExitCode != 4 || !audit.RootWaited || !audit.OutputDrained || !audit.TimedOut || !audit.AuthorityLost {
-		t.Fatal("terminal facts not preserved")
-	}
-	*audit.ExitCode = 7
-	if *result.Observation.ExitCode != 4 {
-		t.Fatal("projection retained mutable exit pointer")
-	}
-	bytes, err := json.Marshal(audit)
-	if err != nil || strings.Contains(string(bytes), "private-") || strings.Contains(string(bytes), "/workspace/") {
-		t.Fatal("audit projection disclosed source data", err)
-	}
-}
-
-func TestProjectTerminalAuditRefusesUnconfirmedResult(t *testing.T) {
-	result, _, _, _, _ := retainedFixture(nil, nil)
-	result.Observation.Waited = false
-	if _, ok := ProjectTerminalAudit(result); ok {
-		t.Fatal("unconfirmed terminal result projected")
-	}
-}
-
-func TestProjectTerminalAuditKeepsUnverifiedCleanupAndSignal(t *testing.T) {
-	result, _, _, _, _ := retainedFixture(nil, nil)
-	result.Observation.ExitCode = nil
-	result.Observation.ExitSignal = 9
-	result.Observation.Supervisor = SupervisorExited
-	result.Observation.GroupCleanup = CleanupUnverified
-	result.Observation.DescendantCleanup = CleanupUnverified
-	audit, ok := ProjectTerminalAudit(result)
-	if !ok || audit.ExitCode != nil || audit.ExitSignal != 9 || audit.GroupCleanup != CleanupUnverified || audit.DescendantCleanup != CleanupUnverified {
-		t.Fatal("signal or cleanup facts were promoted or lost")
+// Each case starts from an acknowledged original whose audit and details
+// disclose, then changes only its acknowledgement or one reference field.
+func TestAuditDisclosesOnlyAnAcknowledgedOriginal(t *testing.T) {
+	for name, change := range map[string]func(h *connectorHarness, p *Attempt, q *AuditQuery){
+		"unacknowledged": func(_ *connectorHarness, p *Attempt, _ *AuditQuery) { Edit(p, func(f *Fixture) { f.Publication = "" }) },
+		"foreign-origin": func(_ *connectorHarness, p *Attempt, _ *AuditQuery) {
+			Edit(p, func(f *Fixture) { f.Origin.Host.BuildID = "foreign" })
+		},
+		// The same acknowledged attempt held under another operation ID.
+		"foreign-operation": func(h *connectorHarness, p *Attempt, q *AuditQuery) {
+			h.l.records["other"] = &recordDouble{attempt: p, settled: true}
+			q.OperationID = "other"
+		},
+		"foreign-build":   func(_ *connectorHarness, _ *Attempt, q *AuditQuery) { q.BuildID = "foreign" },
+		"foreign-runtime": func(_ *connectorHarness, _ *Attempt, q *AuditQuery) { q.RuntimeID = "foreign" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, p, _, capture := capturedFixture(t)
+			if _, err := h.c.Retain(context.Background(), RetainCommand{OperationID: "operation", Attempt: p, Capture: capture}); err != nil {
+				t.Fatal(err)
+			}
+			// Not p.result, which the release of the output replaces meanwhile.
+			scope := p.origin
+			query := AuditQuery{OperationID: "operation", BuildID: scope.Host.BuildID, RuntimeID: scope.Host.RuntimeID}
+			if out, err := h.c.Audit(query); err != nil || !out.Observed || out.Audit.OperationID != "operation" {
+				t.Fatal("acknowledged original was not audited", out, err)
+			}
+			if out, err := h.c.Details(context.Background(), query); err != nil || !out.Available {
+				t.Fatal("acknowledged original had no details", out, err)
+			}
+			h.l.With(func(repo.LedgerHeld[*Attempt]) { change(h, p, &query) })
+			if out, err := h.c.Audit(query); err != nil || out.Observed {
+				t.Fatal("audit disclosed", out)
+			}
+			if out, err := h.c.Details(context.Background(), query); err != nil || out.Available {
+				t.Fatal("details disclosed", out)
+			}
+		})
 	}
 }

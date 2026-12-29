@@ -19,13 +19,13 @@ type historyLog struct {
 	guardErr   error
 }
 
-func (l *historyLog) access() HistoryAccess {
-	return HistoryAccess{Owner: fileOwner, Invalid: invalid, Unavailable: storeUnavailable,
+func (l *historyLog) access() historyAccess {
+	return historyAccess{Owner: fileOwner, Invalid: invalid, Unavailable: storeUnavailable,
 		Confirm: func(context.Context) error {
 			l.calls = append(l.calls, "confirm")
 			return l.confirmErr
 		},
-		Guard: func(context.Context) (Disclosure, error) {
+		Guard: func(context.Context) (disclosure, error) {
 			if l.guardErr != nil {
 				return nil, l.guardErr
 			}
@@ -157,7 +157,7 @@ func TestHistoryRefusesAnIncompleteInventory(t *testing.T) {
 	if out, err := h.v.listHistory(context.Background(), "work", r, l.access()); err != nil || len(out) != 1 || l.calls[len(l.calls)-1] != "confirm" {
 		t.Fatal("a checked history refused", out, err)
 	}
-	if out, err := h.v.listHistory(context.Background(), "work", r, HistoryAccess{}); out != nil || !errors.Is(err, ErrUnavailable) {
+	if out, err := h.v.listHistory(context.Background(), "work", r, historyAccess{}); out != nil || !errors.Is(err, ErrUnavailable) {
 		t.Fatal("a listing without its access", err)
 	}
 }

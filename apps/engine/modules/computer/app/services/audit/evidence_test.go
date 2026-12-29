@@ -21,7 +21,7 @@ func TestEvidenceIsTheRetainedLog(t *testing.T) {
 // A log that cannot be read is the report's to say.
 func TestAnUnavailableLogIsAnError(t *testing.T) {
 	read, err := Evidence{}.Retained(t.Context(), writer, nil)
-	if !errors.Is(err, ErrUnavailable) || read.Entries != nil {
+	if !errors.Is(err, errUnavailable) || read.Entries != nil {
 		t.Fatal(read, err)
 	}
 }

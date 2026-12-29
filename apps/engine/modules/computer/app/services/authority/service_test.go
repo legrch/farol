@@ -96,7 +96,12 @@ func (w *world) reached(point string) error {
 	return nil
 }
 
-func (w *world) Current(context.Context) *document.Object { return w.saved }
+func (w *world) Current(context.Context) *document.Object {
+	if run := w.on["read"]; run != nil {
+		run()
+	}
+	return w.saved
+}
 
 func (w *world) Missed(context.Context) { w.missed++ }
 
@@ -151,15 +156,19 @@ func (w *world) TransitionStatus(context.Context) (journal.Custody, error) {
 func (w *world) HasUnconfirmedStop(context.Context) (bool, error) {
 	return w.unconfirmed, w.reached("unconfirmed")
 }
+
 func (w *world) ConfirmedStop(context.Context, connector.StartRevision) (capability.ConfirmedStop, bool) {
 	return capability.ConfirmedStop{LifecycleID: "lifecycle", StopRevision: "1", PreparationRevision: "0"}, !w.failures["confirmed"]
 }
 
 func (w *world) Running() bool { return w.running }
+
 func (w *world) Clear(context.Context) error {
 	return w.reached("clear")
 }
+
 func (w *world) Busy() bool { return w.busy || w.claimed || w.checking }
+
 func (w *world) EndChecks() { w.checking = false }
 
 // Starting is the last fact a look reads: what runs on "looked" comes between
@@ -172,7 +181,9 @@ func (w *world) Starting() bool {
 	}
 	return was
 }
+
 func (w *world) Unresolved() bool { return w.unresolved }
+
 func (w *world) Claim() (func(), bool) {
 	if w.Busy() || w.failures["claim"] {
 		return nil, false
@@ -186,6 +197,7 @@ func (w *world) Claim() (func(), bool) {
 		w.claimed = false
 	}, true
 }
+
 func (w *world) Binding() (connector.Binding, bool) {
 	return connector.Binding{BuildID: strings.Repeat("a", 64), BackendGeneration: "backend", RuntimeID: "runtime",
 		ConnectorGeneration: cmp.Or(w.generation, "1")}, !w.failures["binding"]
@@ -228,9 +240,11 @@ func (w *world) Closed() bool {
 	}
 	return w.closed
 }
+
 func (w *world) Facts() capability.ResumeFacts {
 	return capability.ResumeFacts{Closed: w.closed, Editing: w.editing}
 }
+
 func (w *world) QuietForUpdate() (func(), bool) {
 	if w.working {
 		return nil, false
@@ -327,19 +341,4 @@ func command(t *testing.T, text string) *document.Object {
 	}
 	object, _ := value.(*document.Object)
 	return object
-}
-
-func TestEveryAnswerShowsTheSettings(t *testing.T) {
-	s, w := open(t)
-	ctx := context.Background()
-	for _, got := range []Outcome{s.refused(ctx, codeInput), s.unknown(ctx, codeWrite), s.answer(ctx, Done, "")} {
-		if got.Document != w.saved {
-			t.Error(got.Status, "shows no settings")
-		}
-	}
-	s.deps.Records = nil
-	result, err := s.Change(ctx, ChangeCommand{Command: command(t, `{"kind":"computer.rename"}`)})
-	if err != nil || result.Status != Refused || result.Code != codeUnavailable || result.Document != nil {
-		t.Fatal(result, err)
-	}
 }

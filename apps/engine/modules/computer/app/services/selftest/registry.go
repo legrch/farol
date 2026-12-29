@@ -8,9 +8,9 @@ import (
 // registryCapacity bounds the durable parents a registry retains.
 const registryCapacity = 256
 
-// ErrConflict refuses selecting a durable parent for an operation whose
+// errConflict refuses selecting a durable parent for an operation whose
 // retained parent has another binding.
-var ErrConflict = errors.New("selftest: conflict")
+var errConflict = errors.New("selftest: conflict")
 
 // registry retains the original in-memory durable parent of each operation
 // across duplicate calls. It is bounded and never turns a lost admission
@@ -37,7 +37,7 @@ func Select(v *Service, x *Execution) (*Execution, error) {
 	defer r.gate.Unlock()
 	if existing := r.entries[operation]; existing != nil {
 		if existing.e.binding != x.e.binding {
-			return nil, ErrConflict
+			return nil, errConflict
 		}
 		return existing, nil
 	}

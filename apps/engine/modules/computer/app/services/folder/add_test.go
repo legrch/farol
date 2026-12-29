@@ -1,0 +1,35 @@
+package folder
+
+import (
+	"context"
+	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+)
+
+func TestAPickIsUsedOnceAndMeasuredAgain(t *testing.T) {
+	ctx := context.Background()
+	w, s := opened(t, "ready")
+	w.disk[added] = chosen().Identity
+	picked := must[*PickResult](t)(s.Pick(ctx, PickCommand{Picked: chosen()}))
+	expect(t, picked.Outcome, Done, "")
+	first := must[*AddResult](t)(s.Add(ctx, AddCommand{SelectionID: picked.SelectionID}))
+	expect(t, first.Outcome, Done, "")
+	if first.WorkspaceID == "" {
+		t.Fatal("the folder is not named")
+	}
+	expect(t, must[*AddResult](t)(s.Add(ctx, AddCommand{SelectionID: picked.SelectionID})).Outcome, Refused, rules.CodeSelection)
+	// Approving it again names the same folder.
+	again := chosen()
+	second := must[*AddResult](t)(s.Add(ctx, AddCommand{Picked: &again}))
+	if second.WorkspaceID != first.WorkspaceID {
+		t.Fatal(second.WorkspaceID, first.WorkspaceID)
+	}
+	w.disk[added] = authority.RootIdentity{Device: "1", Inode: "41"}
+	writes := w.called("add")
+	expect(t, must[*AddResult](t)(s.Add(ctx, AddCommand{Picked: &again})).Outcome, Refused, rules.CodeRootChanged)
+	if w.called("add") != writes {
+		t.Fatal("a replaced folder reached the writer")
+	}
+}

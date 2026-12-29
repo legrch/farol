@@ -1,40 +1,51 @@
 package process
 
-// TerminalAudit is a bounded, output-free observation of the original process.
-// It carries no admission, replay, or current-owner authority.
-type TerminalAudit struct {
-	OperationID, BuildID, RuntimeID string
-	ExitCode                        *int
-	ExitSignal                      int
-	RootWaited, OutputDrained       bool
-	GroupCleanup, DescendantCleanup Cleanup
-	TimedOut, AuthorityLost         bool
+import "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+
+// AuditQuery names one original operation by its build and runtime.
+type AuditQuery struct{ OperationID, BuildID, RuntimeID string }
+
+// AuditResult is the operation's terminal audit, when this owner observed
+// its acknowledged publication.
+type AuditResult struct {
+	Audit    TerminalAudit
+	Observed bool
 }
 
-// ProjectTerminalAudit uses only a validated original terminal result. It never
-// includes the command, workspace path, stdin, stdout, stderr, or binding data.
-// The caller remains responsible for transport ownership and durable recording.
-func ProjectTerminalAudit(result TerminalResult) (TerminalAudit, bool) {
-	if !ValidTerminalResult(result) {
-		return TerminalAudit{}, false
+// Audit reads only an original, acknowledged publication owned by this
+// backend lifetime. It neither resumes work nor restores READ authority.
+// Foreign or incomplete references disclose no result.
+func (c *Connector) Audit(query AuditQuery) (*AuditResult, error) {
+	result, _, kept := c.published(query)
+	if kept != nil {
+		return &AuditResult{Audit: kept.audit, Observed: kept.observed}, nil
 	}
-	o := result.Observation
-	var code *int
-	if o.ExitCode != nil {
-		value := *o.ExitCode
-		code = &value
+	if result == nil {
+		return &AuditResult{}, nil
 	}
-	return TerminalAudit{
-		OperationID:       result.Intent.OperationID,
-		BuildID:           result.Scope.Host.BuildID,
-		RuntimeID:         result.Scope.Host.RuntimeID,
-		ExitCode:          code,
-		ExitSignal:        o.ExitSignal,
-		RootWaited:        o.Waited,
-		OutputDrained:     o.OutputDrained,
-		GroupCleanup:      o.GroupCleanup,
-		DescendantCleanup: o.DescendantCleanup,
-		TimedOut:          o.TimedOut,
-		AuthorityLost:     o.AuthorityLost,
-	}, true
+	audit, observed := projectTerminalAudit(*result)
+	return &AuditResult{Audit: audit, Observed: observed}, nil
+}
+
+// published is the operation's acknowledged original result and attempt, and
+// what stands for its output once that was released.
+func (c *Connector) published(query AuditQuery) (*TerminalResult, *Attempt, *released) {
+	if c == nil || c.d.Ledger == nil || !c.valid(query.OperationID) || !c.valid(query.BuildID) || !c.valid(query.RuntimeID) {
+		return nil, nil, nil
+	}
+	var result *TerminalResult
+	var p *Attempt
+	var kept *released
+	c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
+		attempt, _ := held.Attempt(query.OperationID)
+		if attempt == nil || attempt.publication == "" || attempt.result == nil {
+			return
+		}
+		r := attempt.result
+		if r.Scope != attempt.origin || r.Intent.OperationID != query.OperationID || r.Scope.Host.BuildID != query.BuildID || r.Scope.Host.RuntimeID != query.RuntimeID {
+			return
+		}
+		result, p, kept = r, attempt, attempt.released
+	})
+	return result, p, kept
 }

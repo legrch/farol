@@ -93,10 +93,10 @@ func (h *viewHarness) admit(t *testing.T, id string, a *attempt, refusal ledger.
 
 func TestNewViewRefusesMissingPorts(t *testing.T) {
 	h := newViewHarness(t)
-	if _, err := NewView[*carrier, *attempt](nil, Access[*carrier, *attempt]{}); !errors.Is(err, ErrDependencies) {
+	if _, err := NewView[*carrier, *attempt](nil, Access[*carrier, *attempt]{}); !errors.Is(err, errDependencies) {
 		t.Fatal(err)
 	}
-	if _, err := NewView(h.ledger, Access[*carrier, *attempt]{Attempt: func(*carrier) *attempt { return nil }}); !errors.Is(err, ErrDependencies) {
+	if _, err := NewView(h.ledger, Access[*carrier, *attempt]{Attempt: func(*carrier) *attempt { return nil }}); !errors.Is(err, errDependencies) {
 		t.Fatal(err)
 	}
 }
@@ -147,7 +147,7 @@ func TestViewAdmitPanicsOnAMalformedAdmissionAndLeavesTheLedger(t *testing.T) {
 		// behind it, so the armed Lock signal stays open.
 		locked := h.gate.armAttempt()
 		defer func() {
-			if r := recover(); r != ErrNoRecord {
+			if r := recover(); r != errNoRecord {
 				t.Fatalf("%s: recovered %v, want ErrNoRecord", name, r)
 			}
 			select {

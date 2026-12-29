@@ -3,9 +3,7 @@ package settings
 import (
 	"strings"
 	"testing"
-	"testing/synctest"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -19,12 +17,6 @@ func measuredOf(digest string, message bool) *settings.Controls {
 			BaseSchemaSHA256: strings.Repeat("e", 64), SchemaSHA256: otherDigest}
 	}
 	return controls
-}
-
-// overARoute is a saved document with a task route over the checked Codex at /x/codex.
-func overARoute(t *testing.T) *document.Object {
-	t.Helper()
-	return chosenCodex(t).With("nativeHosts.taskRoute", route(t, "1"))
 }
 
 func enable(t *testing.T, s *Service) {
@@ -85,119 +77,6 @@ func TestMeasuredControlsTravelBesideTheSavedFacts(t *testing.T) {
 	outcome(t, recordHost(t, s, measuredOf(chosenDigest, false)), Done, "")
 	if got := w.carried; got == nil || got.ExecutableSHA256 != chosenDigest || got.Message != nil || s.behind() {
 		t.Fatalf("a withdrawn proof stayed published %+v", got)
-	}
-}
-
-// A change that waits for its turn has stated nothing yet: the one that holds the
-// turn publishes with its own measurement.
-func TestAMeasurementIsTakenInItsChangesTurn(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		s, w := open(t, verified(t))
-		enable(t, s)
-		over := make(chan struct{})
-		w.on = map[string]func(){"saved": func() {
-			go func() {
-				defer close(over)
-				outcome(t, recordHost(t, s, measuredOf(otherDigest, true)), Done, "")
-			}()
-			synctest.Wait()
-			if got := provenOf(t, s); got == nil || got.ExecutableSHA256 != chosenDigest {
-				t.Errorf("held in the turn of the first: %+v", got)
-			}
-		}}
-		outcome(t, recordHost(t, s, measuredOf(chosenDigest, true)), Done, "")
-		<-over
-		if got := provenOf(t, s); got.ExecutableSHA256 != otherDigest {
-			t.Fatalf("held after the second: %+v", got)
-		}
-	})
-}
-
-// A measurement counts only with its written change, and a
-// change that is not written leaves what was proven before it.
-func TestAMeasurementCountsOnlyWithItsWrittenRecord(t *testing.T) {
-	for name, row := range map[string]struct {
-		fail   func(*world)
-		counts bool
-	}{
-		"written": {func(*world) {}, true},
-		"refused": {func(w *world) { w.save = errPort }, false},
-		"unknown": {func(w *world) { w.publish = errPort }, false},
-	} {
-		s, w := open(t, verified(t))
-		enable(t, s)
-		before := &settings.Controls{ExecutableSHA256: otherDigest}
-		s.measured.held, s.measured.served = before, before
-		seen := false
-		row.fail(w)
-		w.on = map[string]func(){"withdraw": func() { seen = provenOf(t, s).ExecutableSHA256 == chosenDigest }}
-		recordHost(t, s, measuredOf(chosenDigest, true))
-		if got := provenOf(t, s); !seen || (got != before) != row.counts {
-			t.Errorf("%s: stated %t, held %+v", name, seen, got)
-		}
-	}
-}
-
-// A later measurement is its own to take back.
-func TestAMeasurementIsTakenBackOnlyByItself(t *testing.T) {
-	s, _ := open(t, verified(t))
-	first := s.beside(measuredOf(chosenDigest, true))()
-	second := s.beside(measuredOf(otherDigest, true))()
-	first()
-	if got := provenOf(t, s); got == nil || got.ExecutableSHA256 != otherDigest {
-		t.Fatalf("the later one was taken back: %+v", got)
-	}
-	second()
-	if got := provenOf(t, s); got == nil || got.ExecutableSHA256 != chosenDigest {
-		t.Fatalf("held %+v", got)
-	}
-}
-
-// The chosen Codex is checked by itself only where a measurement would be used and
-// none of the file is held.
-func TestUnprovenNamesTheChosenCodexOnlyWhereAMeasurementIsWanted(t *testing.T) {
-	saved := overARoute(t)
-	want := settings.Codex{ExecutablePath: "/x/codex", ExecutableSHA256: chosenDigest}
-	owing := func(ask func() bool) *Service {
-		s, _ := open(t, saved)
-		if _, err := s.Owe(t.Context(), OweCommand{Unfinished: ask}); err != nil {
-			t.Fatal(err)
-		}
-		return s
-	}
-	if off, _ := open(t, saved); off.unproven(saved) != nil {
-		t.Fatal("asked where nothing would use it")
-	}
-	// Without the switch only an unfinished task asks, and it is read once.
-	asked := 0
-	owed := owing(func() bool { asked++; return true })
-	for range 2 {
-		if got := owed.unproven(saved); got == nil || *got != want {
-			t.Fatalf("owed %+v", got)
-		}
-	}
-	if none := owing(func() bool { return false }); asked != 1 || none.unproven(saved) != nil {
-		t.Fatal("read", asked)
-	}
-	on := owing(func() bool { t.Error("the journal was read where the switch is on"); return false })
-	enable(t, on)
-	if got := on.unproven(saved); got == nil || *got != want {
-		t.Fatalf("enabled %+v", got)
-	}
-	for name, without := range map[string]*document.Object{
-		"no document": nil, "no route": chosenCodex(t), "disproven": saved.With("nativeHosts.codex.localVerification", nil),
-	} {
-		if got := on.unproven(without); got != nil {
-			t.Fatal(name, got)
-		}
-	}
-	on.beside(measuredOf(otherDigest, true))()
-	if on.unproven(saved) == nil {
-		t.Fatal("another file's measurement counted")
-	}
-	on.beside(measuredOf(chosenDigest, true))()
-	if got := on.unproven(saved); got != nil {
-		t.Fatal("asked again", got)
 	}
 }
 

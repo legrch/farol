@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/pkg/fake"
 )
@@ -160,78 +159,6 @@ func TestBatchesGoOneAtATime(t *testing.T) {
 	}
 }
 
-func TestAFlushSaysWhetherAllIsStored(t *testing.T) {
-	for name, test := range map[string]struct {
-		append, flush []reply
-		want          bool
-	}{
-		"stored":          {nil, nil, true},
-		"not saved":       {nil, []reply{{status: "ok", data: `{"saved":false,"drained":true}`}}, false},
-		"not drained":     {nil, []reply{{status: "ok", data: `{"saved":true,"drained":false}`}}, false},
-		"refused":         {nil, []reply{{status: "refused"}}, false},
-		"lost":            {nil, []reply{{err: failure.New(failure.Unknown, "lost")}}, false},
-		"a record lost":   {[]reply{{status: "refused"}}, nil, false},
-		"a record unkept": {[]reply{{status: "ok", data: `{"entries":["unknown"],"saved":true}`}}, nil, false},
-	} {
-		o := newOwner()
-		o.scripted[methodAppend], o.scripted[methodFlush] = test.append, test.flush
-		j, _, _ := opened(t, o)
-		// The pump is kept out, so that the flush itself sends the record.
-		j.pumping = true
-		j.record(numbered(1), true)
-		if _, _, got := j.Flush(context.Background(), time.Minute); got != test.want {
-			t.Errorf("%s: %v", name, got)
-		}
-	}
-}
-
-func TestAFlushAsksAgainUntilItIsTaken(t *testing.T) {
-	o := newOwner()
-	o.scripted[methodFlush] = []reply{{status: "unavailable", code: "capability_unavailable"}}
-	j, timers, _ := opened(t, o)
-	stored := make(chan bool, 1)
-	go func() { _, _, got := j.Flush(context.Background(), time.Minute); stored <- got }()
-	fire(t, timers, flushAgain)
-	if !<-stored || len(o.bodies(methodFlush)) != 2 {
-		t.Error(len(o.bodies(methodFlush)))
-	}
-}
-
-// A flush gives up at its end and leaves the batch under way alone.
-func TestAFlushIsBounded(t *testing.T) {
-	o := newOwner()
-	hold := make(chan struct{})
-	o.scripted[methodAppend] = []reply{{status: "ok", data: `{"entries":["kept"],"saved":true}`, hold: hold}}
-	j, _, _ := opened(t, o)
-	ends, end := context.WithCancel(context.Background())
-	j.deps.WithTimeout = func(context.Context, time.Duration) (context.Context, context.CancelFunc) { return ends, end }
-	j.record(numbered(1), true)
-	o.arrive(t, methodAppend)
-	end()
-	if _, _, stored := j.Flush(context.Background(), time.Minute); stored {
-		t.Error("stored")
-	}
-	close(hold)
-	j.deps.WithTimeout = context.WithTimeout
-	if _, counts, stored := j.Flush(context.Background(), time.Minute); !stored || len(o.bodies(methodAppend)) != 1 || !strings.Contains(string(counts), `"droppedEntries":0`) {
-		t.Errorf("%s", counts)
-	}
-}
-
-func TestCloseStoresWhatIsLeftAndTakesNoMore(t *testing.T) {
-	o := newOwner()
-	j, _, _ := opened(t, o)
-	j.record(numbered(1), true)
-	j.Close(context.Background())
-	j.Begin(client.JournalCall{})(ok())
-	last := o.bodies(methodFlush)
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	if len(last) != 1 || !last[0].Flag("closing") || j.queue.counts.dropped != 2 || len(j.queue.entries) != 0 {
-		t.Errorf("%d flushes, %+v", len(last), j.queue)
-	}
-}
-
 // Nobody waits for a log whose connection ended.
 func TestAnEndedConnectionEndsThePump(t *testing.T) {
 	o := newOwner()
@@ -242,31 +169,6 @@ func TestAnEndedConnectionEndsThePump(t *testing.T) {
 	o.arrive(t, methodAppend)
 	if _, _, stored := j.Flush(context.Background(), time.Minute); stored {
 		t.Error("stored without a connection")
-	}
-}
-
-// A pump that comes to run only after the close sends nothing.
-func TestNothingIsSentAfterTheClose(t *testing.T) {
-	o := newOwner()
-	j, _, _ := opened(t, o)
-	j.Close(context.Background())
-	j.Begin(client.JournalCall{})(ok())
-	j.mu.Lock()
-	j.pump()
-	j.mu.Unlock()
-	for limit := time.Now().Add(10 * time.Second); ; time.Sleep(time.Millisecond) {
-		j.mu.Lock()
-		pumping := j.pumping
-		j.mu.Unlock()
-		if !pumping {
-			break
-		}
-		if time.Now().After(limit) {
-			t.Fatal("the pump goes on")
-		}
-	}
-	if sent := o.bodies(methodAppend); len(sent) != 0 {
-		t.Errorf("%d batches after the close", len(sent))
 	}
 }
 

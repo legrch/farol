@@ -51,7 +51,7 @@ func TestFreezeJudgesTheLedgerOnceUnderTheGate(t *testing.T) {
 
 func TestFreezeRequiresTheUnknownError(t *testing.T) {
 	h := newHarness(t)
-	if out, err := h.ledger.Freeze(context.Background(), FreezeCommand{}); !errors.Is(err, ErrDependencies) || out != nil || LedgerFixtureOf(h.ledger).State().Frozen {
+	if out, err := h.ledger.Freeze(context.Background(), FreezeCommand{}); !errors.Is(err, errDependencies) || out != nil || LedgerFixtureOf(h.ledger).State().Frozen {
 		t.Fatal(out, err)
 	}
 }

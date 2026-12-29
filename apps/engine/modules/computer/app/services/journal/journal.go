@@ -28,14 +28,14 @@ const (
 // labelsWithin is how long a call waits for the names of the workspaces.
 const labelsWithin = 100 * time.Millisecond
 
-// Clock is the time that records carry.
-type Clock interface{ Now() time.Time }
+// clock is the time that records carry.
+type clock interface{ Now() time.Time }
 
 // Dependencies are what a journal needs. All are required.
 type Dependencies struct {
 	IDs    client.IDs
 	Timers client.Timers
-	Clock  Clock
+	Clock  clock
 	// WithTimeout is context.WithTimeout.
 	WithTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
 }

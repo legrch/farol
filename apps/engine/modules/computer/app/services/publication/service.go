@@ -43,7 +43,6 @@
 package publication
 
 import (
-	"context"
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
@@ -181,8 +180,8 @@ type Service struct {
 	retiring bool
 }
 
-// ErrDependencies reports a Service constructed without a required port.
-var ErrDependencies = errors.New("publication: missing dependency")
+// errDependencies reports a Service constructed without a required port.
+var errDependencies = errors.New("publication: missing dependency")
 
 // New returns the Service over its ports, with a fresh fence at revision
 // zero and no publication, and builds its claim set.
@@ -190,7 +189,7 @@ func New(d Dependencies) (*Service, error) {
 	if d.Effects == nil || d.Projection == nil || d.Fence == nil || d.State == nil || d.Claims == nil || d.Store == nil ||
 		d.Codec == nil || d.Identity == nil || d.Clock == nil || d.Timers == nil || d.NewID == nil || d.Unavailable == nil ||
 		d.PublicationUnknown == nil {
-		return nil, ErrDependencies
+		return nil, errDependencies
 	}
 	s := &Service{effects: d.Effects, projection: d.Projection, fence: d.Fence, state: d.State, store: d.Store, codec: d.Codec,
 		identity: d.Identity, clock: d.Clock, timers: d.Timers, newID: d.NewID, unavailable: d.Unavailable,
@@ -200,66 +199,8 @@ func New(d Dependencies) (*Service, error) {
 		return nil, err
 	}
 	if claims == nil {
-		return nil, ErrDependencies
+		return nil, errDependencies
 	}
 	s.claims = claims
 	return s, nil
-}
-
-// revoked is read by the claim set with the State gate held.
-func (s *Service) revoked() bool { return s.unknown }
-
-// HeldQuery names the gates the caller holds: Fence (F), State (R) and
-// Effects (E). Known asks for a copy of the record; it needs State.
-type HeldQuery struct {
-	Fence, State, Effects bool
-	Known                 bool
-}
-
-// HeldResult is the root state read under the held gates: Revision, Active
-// and Exhausted under F, Unknown and Known under R and Retiring under E. A
-// field whose gate the query does not name is zero. Known is a copy.
-type HeldResult struct {
-	Revision          uint64
-	Active, Exhausted bool
-	Unknown           bool
-	Known             *Known
-	Retiring          bool
-}
-
-// Held reads the root state for a caller that already holds the named
-// gates, as the borrowers of the root's gates do until their state moves
-// (P10c to P10f). It takes no gate, reads only the fields those gates guard
-// and never fails.
-func (s *Service) Held(_ context.Context, q HeldQuery) (*HeldResult, error) {
-	var out HeldResult
-	if q.Fence {
-		out.Revision, out.Active, out.Exhausted = s.revision, s.active, s.exhausted
-	}
-	if q.State {
-		out.Unknown = s.unknown
-		if q.Known {
-			out.Known = s.knownCopy()
-		}
-	}
-	if q.Effects {
-		out.Retiring = s.retiring
-	}
-	return &out, nil
-}
-
-// knownCopy copies the record with its own published and renewed approvals,
-// so no reader can change the root state; the caller holds R. Task stays
-// shared: it is opaque here, and Amend replaces the value without changing it.
-func (s *Service) knownCopy() *Known {
-	if s.known == nil {
-		return nil
-	}
-	out := *s.known
-	out.Approval = s.known.Approval.Clone()
-	if s.known.Current != nil {
-		current := s.known.Current.Clone()
-		out.Current = &current
-	}
-	return &out
 }

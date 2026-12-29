@@ -133,7 +133,7 @@ func TestAStopOverAnEarlierClientIsAskedAgain(t *testing.T) {
 // earlier run left, records the owner's wish at once, and is finished as his once
 // that client closed. One asked anew for him is his too.
 func TestTheOwnersStopOverALeftClientIsRecordedAtOnceAndFinished(t *testing.T) {
-	for name, by := range map[string]Stopper{"asked": Owner, "asked anew": Renewed} {
+	for name, by := range map[string]Stopper{"asked": Owner, "asked anew": renewed} {
 		t.Run(name, func(t *testing.T) {
 			w := held(func(w *world) { w.left = true })
 			s := serve(t, w)

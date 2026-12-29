@@ -2,9 +2,6 @@ package settings
 
 import (
 	"context"
-	"errors"
-	"slices"
-	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -36,10 +33,6 @@ func (s *Service) Restore(ctx context.Context, _ RestoreCommand) (*RestoreResult
 // back a right that a refused write was to take away. Then it is held back: no
 // publication gives that right again until the owner's change is saved or he
 // keeps what is saved (ChangeCommand.Keep). See held.go.
-
-// How long after a volume took no write as large as a publication, or a Stop
-// restricted, it is asked again.
-const roomRetry = 30 * time.Second
 
 // owe records that a write withdrew the approval and published none, whatever
 // ended it, and keeps what it asked for where that takes something away from the
@@ -77,161 +70,11 @@ func (s *Service) refrain(ctx context.Context, before, candidate *document.Objec
 	s.mu.unlock()
 }
 
-// missed is the answer to a change that a lost writer refused. The writer holds
-// no document any more, so while it lives one of the owner counts as taking
-// something away, whatever it is; the mark names it by the file. The caller holds
-// the turn, and asked before the change ran whether it was lost.
-func (s *Service) missed(ctx context.Context, change settings.Change, outcome Outcome) Outcome {
-	if byOwner(ctx) {
-		s.withhold(false)
-		if change != nil {
-			s.miss(ctx, change)
-		}
-		s.finish()
-		// The loss itself withdrew nothing where a Stop was being recorded.
-		_ = s.fence(ctx)
-		if outcome.Status != Done && s.heldAlone() {
-			outcome.Code = heldHere[outcome.Status]
-		}
-	}
-	return s.judged(outcome)
-}
-
-// withhold holds everything until the owner keeps what is saved: nobody can say
-// what is to be held. The mark says so too where the owner's own change is not
-// known. The caller holds the turn.
-func (s *Service) withhold(marked bool) {
-	s.ask(settings.Reduction{}, marked)
-	s.holdBack()
-}
-
-// covered reports that publishing saved gives back nothing that a refused write
-// was to take away. The caller holds the turn.
-func (s *Service) covered(saved *document.Object) bool {
-	return !slices.ContainsFunc(s.asked, func(asked reduction) bool { return asked.Takes(saved) })
-}
-
-// judge shows whether the document is withheld, which a write and a publication
-// may have changed. What cannot be read is, where anything was refused. The
-// caller holds the turn.
-func (s *Service) judge() {
-	current := s.current()
-	withheld := len(s.asked) > 0 && (current == nil || !s.covered(s.floored(current)))
-	s.mu.lock()
-	defer s.mu.unlock()
-	if s.withheld != withheld {
-		s.withheld = withheld
-		s.mark()
-	}
-}
-
-// judged is an outcome with the state after judge.
-func (s *Service) judged(outcome Outcome) Outcome {
-	s.judge()
-	s.mu.lock()
-	defer s.mu.unlock()
-	outcome.Sequence, outcome.Withheld, outcome.Served = s.sequence, s.withheld, s.served
-	return outcome
-}
-
-// MissCommand says that a command of the owner is refused before its change
-// reaches the settings.
-type MissCommand struct{}
-
-// MissResult is its answer.
-type MissResult struct{}
-
-// Miss counts it as Change would: only over a lost writer.
-func (s *Service) Miss(ctx context.Context, _ MissCommand) (*MissResult, error) {
-	s.turn.lock()
-	defer s.turn.unlock()
-	if s.lost() {
-		s.missed(ctx, nil, Outcome{})
-	}
-	return &MissResult{}, nil
-}
-
-// WithholdCommand is what the engine before this one left open.
-type WithholdCommand struct {
-	// Changes are the owner's changes it gave no answer to, or withheld.
-	Changes []settings.Change
-	// Unknown says that it withheld a change which nobody can name.
-	Unknown bool
-}
-
-// WithholdResult is its answer.
-type WithholdResult struct{}
-
-// Withhold compares them with the saved document. A change that takes nothing
-// away from it was saved, or never took anything: nothing is held for it. Any
-// other is held, here and in the mark, until it is made again or the owner keeps
-// what is saved. The settings are not written and nothing is repeated here.
-func (s *Service) Withhold(ctx context.Context, command WithholdCommand) (*WithholdResult, error) {
-	s.turn.lock()
-	defer s.turn.unlock()
-	var saved *document.Object
-	if s.readable() {
-		saved = s.current()
-	}
-	if command.Unknown || saved == nil && len(command.Changes) > 0 {
-		s.withhold(true)
-	}
-	if saved != nil {
-		before := s.floored(saved)
-		for _, change := range command.Changes {
-			s.inherit(ByOwner(ctx), before, change)
-		}
-	}
-	s.record()
-	s.judge()
-	return &WithholdResult{}, nil
-}
-
-// inherit holds one change of the engine before this one where it still takes
-// something away from the saved document. The caller holds the turn.
-func (s *Service) inherit(ctx context.Context, before *document.Object, change settings.Change) {
-	candidate, err := change(before)
-	switch {
-	case errors.Is(err, settings.FolderMissing):
-		// The folder is not in the document: there is nothing to take from it.
-	case errors.Is(err, settings.HostIncompatible):
-		// The rule refuses it over this document, so the saved Codex stays chosen.
-	case errors.Is(err, settings.AuthorityMoved):
-		// It was decided over a Codex that is not the saved one any more.
-	case err != nil:
-		s.withhold(true)
-	case settings.TakesAway(before, candidate):
-		s.reduce(ctx, before, candidate)
-		s.holdBack()
-	}
-}
-
-type ownerKey struct{}
-
-// ByOwner marks the context of a change the owner makes. What it takes away is
-// marked on disk until it is known as saved.
-func ByOwner(ctx context.Context) context.Context { return context.WithValue(ctx, ownerKey{}, true) }
-
-func byOwner(ctx context.Context) bool { return ctx.Value(ownerKey{}) != nil }
-
-// confirms reports a write of the owner while an approval is unpublished: it
-// publishes also where it changes nothing served.
-func (s *Service) confirms(ctx context.Context) bool {
-	s.mu.lock()
-	defer s.mu.unlock()
-	return s.owed && byOwner(ctx)
-}
-
 // owes reports an owed publication that may be tried now.
 func (s *Service) owes() bool {
 	s.mu.lock()
 	defer s.mu.unlock()
 	return s.due()
-}
-
-// due is owes for a caller that holds mu.
-func (s *Service) due() bool {
-	return s.owed && !s.heldBack && !s.fenced && !s.quiet && !s.stopped && (s.retry.IsZero() || !s.deps.Now().Before(s.retry))
 }
 
 // later puts the next try off.
@@ -324,71 +167,4 @@ func (s *Service) restore(ctx context.Context) Outcome {
 	bounded, done := s.deps.WithTimeout(context.WithoutCancel(ctx), withdrawalLimit)
 	defer done()
 	return s.serve(bounded)
-}
-
-// StartRestoreCommand asks for a Restore that the caller does not wait for.
-type StartRestoreCommand struct{}
-
-// StartRestoreResult says nothing: what comes of it is shown.
-type StartRestoreResult struct{}
-
-// StartRestore runs Restore beside a caller that may not wait for the disk, the
-// turn or the publication, and before it brings the mark to what it is to say
-// where that failed. One is under way at a time, and StopOwnWork joins it.
-func (s *Service) StartRestore(ctx context.Context, _ StartRestoreCommand) (*StartRestoreResult, error) {
-	s.mu.lock()
-	defer s.mu.unlock()
-	late := s.unmarked && !s.stopped && !s.quiet && !s.deps.Now().Before(s.remark)
-	if s.restoring != nil || !late && !s.due() {
-		return &StartRestoreResult{}, nil
-	}
-	over := make(chan struct{})
-	s.restoring = over
-	go func() {
-		defer func() {
-			s.mu.lock()
-			s.restoring = nil
-			s.mu.unlock()
-			close(over)
-		}()
-		if late {
-			s.turn.lock()
-			s.record()
-			s.turn.unlock()
-		}
-		_, _ = s.Restore(context.WithoutCancel(ctx), RestoreCommand{})
-	}()
-	return &StartRestoreResult{}, nil
-}
-
-// StopOwnWorkCommand ends what the service does by itself, for a runtime that
-// retires or closes.
-type StopOwnWorkCommand struct{}
-
-// StopOwnWorkResult says that none of it is under way.
-type StopOwnWorkResult struct{}
-
-// StopOwnWork refuses every later Restore and check of the chosen Codex, joins the
-// Restore under way and gives the check up, which ends its program, and joins that
-// too: once it returned nothing is published, measured or shown by itself. Ending
-// ctx ends the waiting, not the refusal. The caller may not hold the turn.
-func (s *Service) StopOwnWork(ctx context.Context, _ StopOwnWorkCommand) (*StopOwnWorkResult, error) {
-	s.mu.lock()
-	s.stopped = true
-	restoring, probing := s.restoring, s.probing
-	s.mu.unlock()
-	if probing.end != nil {
-		probing.end()
-	}
-	for _, over := range []chan struct{}{restoring, probing.over} {
-		if over == nil {
-			continue
-		}
-		select {
-		case <-over:
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		}
-	}
-	return &StopOwnWorkResult{}, nil
 }

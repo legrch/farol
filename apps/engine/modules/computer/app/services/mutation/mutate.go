@@ -35,7 +35,7 @@ func (on Slotted) Mutate(ctx context.Context, cmd MutateCommand) (*MutateResult,
 		return nil, invalidRequest()
 	}
 	request := cmd.Request
-	if err := ValidateOwnerRequest(OwnerCommand{WorkspaceID: request.WorkspaceID, Operation: request.Operation}); err != nil {
+	if err := validateOwnerRequest(OwnerCommand{WorkspaceID: request.WorkspaceID, Operation: request.Operation}); err != nil {
 		return nil, &Boundary{Err: err}
 	}
 	// Without a digester nothing can measure the request, nor run it.

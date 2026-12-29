@@ -793,22 +793,22 @@
     },
     {
       "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/execution/service.go",
-      "detail": "AdmitCatalogueResult publishes port.AccessSnapshot: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/execution/service.go",
+      "file": "apps/engine/modules/computer/app/services/execution/admit.go",
       "detail": "AdmitResult publishes port.AccessSnapshot: keep facts in domain and live objects in the constructor"
     },
     {
       "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/fence/fence.go",
+      "file": "apps/engine/modules/computer/app/services/execution/admitcatalogue.go",
+      "detail": "AdmitCatalogueResult publishes port.AccessSnapshot: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/fence/acquire.go",
       "detail": "AcquireResult publishes repo.FenceLock: keep facts in domain and live objects in the constructor"
     },
     {
       "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/intent/selection.go",
+      "file": "apps/engine/modules/computer/app/services/intent/resolve.go",
       "detail": "ResolveCommand publishes peer.IntentCatalogue: keep facts in domain and live objects in the constructor"
     },
     {
@@ -818,37 +818,32 @@
     },
     {
       "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/process/launch.go",
-      "detail": "StartCommand publishes capability.Execution: keep facts in domain and live objects in the constructor"
+      "file": "apps/engine/modules/computer/app/services/process/captureterminal.go",
+      "detail": "CaptureTerminalCommand publishes client.ObservationWorkspace: keep facts in domain and live objects in the constructor"
     },
     {
       "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/process/launch.go",
-      "detail": "StartCommand publishes client.ObservationWorkspace: keep facts in domain and live objects in the constructor"
+      "file": "apps/engine/modules/computer/app/services/process/captureterminal.go",
+      "detail": "CaptureTerminalCommand publishes repo.AccessRepository: keep facts in domain and live objects in the constructor"
     },
     {
       "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/process/launch.go",
-      "detail": "StartCommand publishes client.Prepared: keep facts in domain and live objects in the constructor"
-    },
-    {
-      "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/process/observer.go",
+      "file": "apps/engine/modules/computer/app/services/process/cold.go",
       "detail": "ColdQuery publishes capability.Execution: keep facts in domain and live objects in the constructor"
     },
     {
       "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/process/observer.go",
+      "file": "apps/engine/modules/computer/app/services/process/connectorobserver.go",
       "detail": "ConnectorObserverQuery publishes client.ObservationWorkspace: keep facts in domain and live objects in the constructor"
     },
     {
       "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/process/observer.go",
+      "file": "apps/engine/modules/computer/app/services/process/connectorobserver.go",
       "detail": "ConnectorObserverQuery publishes repo.AccessRepository: keep facts in domain and live objects in the constructor"
     },
     {
       "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/process/observer.go",
+      "file": "apps/engine/modules/computer/app/services/process/lease.go",
       "detail": "LeaseResult publishes capability.Execution: keep facts in domain and live objects in the constructor"
     },
     {
@@ -863,13 +858,18 @@
     },
     {
       "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/process/terminal.go",
-      "detail": "CaptureTerminalCommand publishes client.ObservationWorkspace: keep facts in domain and live objects in the constructor"
+      "file": "apps/engine/modules/computer/app/services/process/start.go",
+      "detail": "StartCommand publishes capability.Execution: keep facts in domain and live objects in the constructor"
     },
     {
       "code": "GO_PORT_VALUE",
-      "file": "apps/engine/modules/computer/app/services/process/terminal.go",
-      "detail": "CaptureTerminalCommand publishes repo.AccessRepository: keep facts in domain and live objects in the constructor"
+      "file": "apps/engine/modules/computer/app/services/process/start.go",
+      "detail": "StartCommand publishes client.ObservationWorkspace: keep facts in domain and live objects in the constructor"
+    },
+    {
+      "code": "GO_PORT_VALUE",
+      "file": "apps/engine/modules/computer/app/services/process/start.go",
+      "detail": "StartCommand publishes client.Prepared: keep facts in domain and live objects in the constructor"
     },
     {
       "code": "GO_PORT_VALUE",

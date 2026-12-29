@@ -76,9 +76,9 @@ func NewForConnector(operationID string, selected ConnectorReservationScope, lea
 	return s, nil
 }
 
-// NewForConnectorInvocation captures provenance before Prepare, using the SAME
+// newForConnectorInvocation captures provenance before Prepare, using the SAME
 // invocation engine and durable reservation as NewForInvocation.
-func NewForConnectorInvocation(operationID string, selected ConnectorReservationScope, lease Execution, preparer InvocationPreparer, reservations Reservation, gate Gate, clock port.Clock) (*Service, error) {
+func newForConnectorInvocation(operationID string, selected ConnectorReservationScope, lease Execution, preparer InvocationPreparer, reservations Reservation, gate Gate, clock port.Clock) (*Service, error) {
 	bound, err := connectorLease(selected, lease)
 	if err != nil {
 		return nil, err
@@ -125,11 +125,11 @@ func (l *connectorExecution) WithSnapshot(ctx context.Context, participant strin
 	return inspected
 }
 
-// NewConnectorObserver maps a later current READ lifetime onto only s's retained
+// newConnectorObserver maps a later current READ lifetime onto only s's retained
 // connector child. It accepts no original identity; services built by the ordinary
 // constructors lack provenance and cannot acquire it here. Task/Chat Observer
 // continues to require the complete original binding and invocation admission.
-func NewConnectorObserver(s *Service, current ConnectorObservationAuthority, workspace ObservationWorkspace) (*Observer, error) {
+func newConnectorObserver(s *Service, current ConnectorObservationAuthority, workspace ObservationWorkspace) (*Observer, error) {
 	if s == nil || s.connector == nil || s.clock == nil || current == nil || workspace == nil {
 		return nil, fail("PROCESS_INPUT_INVALID", false)
 	}

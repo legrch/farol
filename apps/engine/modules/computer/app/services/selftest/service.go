@@ -23,7 +23,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 // Gate is one mutual exclusion lock of the service's own.
@@ -39,8 +38,8 @@ type StageOwner interface {
 	Run(context.Context, func(context.Context, int, port.Root) error) error
 }
 
-// ErrDependencies reports a missing dependency.
-var ErrDependencies = errors.New("selftest: missing dependency")
+// errDependencies reports a missing dependency.
+var errDependencies = errors.New("selftest: missing dependency")
 
 // ErrUnavailable is every refusal of a self-test operation. Callers map it
 // to their own closed result; it is never shown on a wire.
@@ -71,11 +70,11 @@ type state struct {
 // takes its own Gate from gate.
 func NewState(gate func() Gate) (*State, error) {
 	if gate == nil {
-		return nil, ErrDependencies
+		return nil, errDependencies
 	}
 	g, r := gate(), gate()
 	if g == nil || r == nil {
-		return nil, ErrDependencies
+		return nil, errDependencies
 	}
 	return &State{s: &state{parent: &parent{gate: g}, registry: &registry{gate: r}}}, nil
 }
@@ -146,7 +145,7 @@ type Service struct {
 // New returns the service over its state and ledger view.
 func New(d Dependencies) (*Service, error) {
 	if d.State == nil || d.State.s == nil || d.Ledger == nil || d.Gate == nil || d.Collectors == nil || d.Valid == nil || d.AfterFunc == nil || d.Timers == nil {
-		return nil, ErrDependencies
+		return nil, errDependencies
 	}
 	return &Service{s: d.State.s, ledger: d.Ledger, gate: d.Gate, collectors: d.Collectors, valid: d.Valid, after: d.AfterFunc, timers: d.Timers}, nil
 }
@@ -160,67 +159,3 @@ func Bind(v *Service, baseline bool, owner StageOwner, lifetime context.Context)
 		v.s.baseline, v.s.owner, v.s.lifetime = baseline, owner, lifetime
 	})
 }
-
-// OwnsQuery asks whether Run owns admission now.
-type OwnsQuery struct{ Run *Run }
-
-// OwnsResult reports whether the run owns admission.
-type OwnsResult struct{ Owns bool }
-
-// Owns reports, with L held, whether run may admit one more attempt of its
-// own: it is the current run, inside one of its calls, live and not yet
-// cleaning up, and no stage or preflight is held. The connector process and
-// mutation services call it inside their Decide; it never takes L.
-func (v *Service) Owns(_ context.Context, q OwnsQuery) (*OwnsResult, error) {
-	s, run := v.s, q.Run
-	return &OwnsResult{Owns: run != nil && s.run == run && run.state == s && run.active && run.ctx.Err() == nil && !run.cleanupStarted && !s.stagePending && !s.stageClosed && s.preflight == nil}, nil
-}
-
-// ownerOf is the run an operation's record keeps, nil for none.
-func ownerOf(h repo.LedgerHeld[*Attempt], id string) (owner *ledger.RunToken) {
-	h.Records()(func(key string, _ ledger.Entry, o *ledger.RunToken) bool {
-		if key == id {
-			owner = o
-			return false
-		}
-		return true
-	})
-	return owner
-}
-
-// priorsEligible reports every record but skip eligible for staging beside.
-func priorsEligible(h repo.LedgerHeld[*Attempt], skip string) bool {
-	eligible := true
-	h.Records()(func(id string, e ledger.Entry, _ *ledger.RunToken) bool {
-		if id != skip && !ledger.StagingEligible(e) {
-			eligible = false
-		}
-		return eligible
-	})
-	return eligible
-}
-
-// own reads run's own scratch record and reports it a durably created,
-// settled scratch creation of run. The caller holds L.
-func own(h repo.LedgerHeld[*Attempt], run *Run) (*Attempt, ledger.Entry, bool) {
-	a, _ := h.Attempt(run.operation)
-	e := h.Entry(run.operation)
-	return a, e, a != nil && e.Edit != nil && a.st.created && ownerOf(h, run.operation) == run.Owner() && e.Phase == ledger.Settled
-}
-
-// current reports run as this state's current run. The caller holds L.
-func (s *state) current(run *Run) bool { return run != nil && s.run == run && run.state == s }
-
-// fenced reports run current, idle, live and not cleaning up, with no stage
-// held and the ledger admitting. The caller holds L.
-func (s *state) fenced(h repo.LedgerHeld[*Attempt], run *Run) bool {
-	return run != nil && s.run == run && run.state == s && !run.active && !run.cleanupStarted && run.ctx.Err() == nil && !s.stagePending && !s.closed(h.State())
-}
-
-// scratchHeld reports the run's scratch directory custody kept.
-func (r *Run) scratchHeld() bool {
-	return r.scratchCustody != nil && r.scratchIdentity.Valid()
-}
-
-// scratchPath is the run's own scratch path.
-func (r *Run) scratchPath() string { return mutation.ScratchPath(r.operation) }

@@ -37,7 +37,7 @@ func TestSlotAccessorsReturnCopies(t *testing.T) {
 // writes.
 func TestSlotNarrowReadsKeepTheirValueAcrossTheLaunchRecord(t *testing.T) {
 	h := newHarness(t)
-	slot := h.service.install(SlotSpec[parts]{Guard: guardDouble{h.calls}, Owner: h.owner, Attachment: parts{"first"}})
+	slot := h.service.install(slotSpec[parts]{Guard: guardDouble{h.calls}, Owner: h.owner, Attachment: parts{"first"}})
 	execution := connector.Execution{OwnerID: "owner", TurnID: "turn", Generation: "1"}
 	slot.opened = connector.Opened{Endpoint: h.transport.endpoint, Execution: execution}
 	file, digest := "launch.json", "digest"

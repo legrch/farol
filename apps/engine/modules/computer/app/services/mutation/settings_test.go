@@ -17,8 +17,8 @@ import (
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
-func settingsEngine() Settings {
-	return Settings{OwnerID: "owner", ProfileID: "profile", ComputerID: "computer", Gate: func() Gate { return &sync.Mutex{} }, Fallback: &testClock{time.Unix(1, 0)}}
+func settingsEngine() settings {
+	return settings{OwnerID: "owner", ProfileID: "profile", ComputerID: "computer", Gate: func() Gate { return &sync.Mutex{} }, Fallback: &testClock{time.Unix(1, 0)}}
 }
 
 // The engine is opened under the authority of the edit's own publication, and

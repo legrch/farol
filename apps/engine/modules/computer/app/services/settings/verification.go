@@ -8,13 +8,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
-// What was last proven of the further controls of the chosen Codex is held beside
-// the document: for the owner of the tasks, and for the publications that follow
-// where the launch enabled them. Nothing of it is saved: a restart forgets it, and
-// the first publication after one has the file checked again (probe.go). A
-// measurement that proves neither control is held too: it may say that Codex lacks
-// the message proof.
-
 // measurement is what is held of it, read and written under mu.
 type measurement struct {
 	enabled bool
@@ -22,60 +15,6 @@ type measurement struct {
 	held, served *settings.Controls
 	// owed says that something needs one also where none is published.
 	owed func() bool
-}
-
-// EnableCommand says whether the measurements travel.
-type EnableCommand struct{ On bool }
-
-// EnableResult is its answer.
-type EnableResult struct{}
-
-// Enable lets the measurements travel. A launch that turned no task control on
-// leaves them out of every publication.
-func (s *Service) Enable(_ context.Context, command EnableCommand) (*EnableResult, error) {
-	s.mu.lock()
-	defer s.mu.unlock()
-	s.measured.enabled = command.On
-	return &EnableResult{}, nil
-}
-
-// OweCommand asks for a check also where nothing is published. Unfinished says that
-// the journal holds a task the owner may have to stop.
-type OweCommand struct{ Unfinished func() bool }
-
-// OweResult is its answer.
-type OweResult struct{}
-
-// Owe has Unfinished asked once, when a chosen Codex first needs it.
-func (s *Service) Owe(_ context.Context, command OweCommand) (*OweResult, error) {
-	s.mu.lock()
-	defer s.mu.unlock()
-	s.measured.owed = once(command.Unfinished)
-	return &OweResult{}, nil
-}
-
-// once asks at the first call, and answers every other with what that was told.
-func once(ask func() bool) func() bool {
-	asking, asked, answer := make(gate, 1), false, false
-	return func() bool {
-		asking.lock()
-		defer asking.unlock()
-		if !asked {
-			asked, answer = true, ask()
-		}
-		return answer
-	}
-}
-
-// HeldQuery asks for the last measurement.
-type HeldQuery struct{}
-
-// HeldResult is that measurement, nil before the first.
-type HeldResult struct{ Controls *settings.Controls }
-
-// Held answers it also in a launch that publishes none.
-func (s *Service) Held(context.Context, HeldQuery) (*HeldResult, error) {
-	return &HeldResult{s.proven()}, nil
 }
 
 func (s *Service) proven() *settings.Controls {
