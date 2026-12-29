@@ -6,7 +6,11 @@ import {
   type TaskOwner,
   type TaskQuery,
 } from "./owner";
-import { ProductTaskCommandResultSchema } from "../ipc/task/task";
+import {
+  ProductTaskCommandResultSchema,
+  type ProductTaskCommand,
+  type ProductTaskCommandResult,
+} from "../ipc/task/task";
 import type { TaskLifecycle } from "../runtime/lifecycle";
 import type { ShellOverlay, SurfaceSection } from "../window/layout";
 
@@ -21,31 +25,14 @@ import type { ShellOverlay, SurfaceSection } from "../window/layout";
 // on, and in which order it is refused, is Go's: this side tells it what only
 // the desktop knows. A refusal returns at once and nothing here retries.
 
-export type TaskCommandError =
-  | "TASK_COMMAND_INVALID"
-  | "TASKS_UNAVAILABLE"
-  | "CHATGPT_CONNECTION_NOT_VERIFIED"
-  | "TASK_CAPACITY_REACHED"
-  | "TASK_ROUTE_UNAVAILABLE"
-  | "TASK_NOT_FOUND"
-  | "TASK_SURFACE_UNREACHABLE"
-  | "TASK_OPERATION_IN_PROGRESS"
-  | "TASK_STATE_UNAVAILABLE"
-  | "TASK_OUTCOME_UNKNOWN"
-  | "TASK_NOT_RUNNING"
-  | "TASK_CANCEL_FAILED"
-  | "TASK_CANCEL_PAGE_CHANGED";
+export type TaskCommandError = Extract<
+  ProductTaskCommandResult,
+  { ok: false }
+>["error"];
 
-export type TaskCommand =
-  | Readonly<{ kind: "task.create-chatgpt" }>
-  | Readonly<{ kind: "task.activate"; taskId: string }>
-  | Readonly<{ kind: "task.rename"; taskId: string; label: string }>
-  | Readonly<{ kind: "task.pin"; taskId: string; pinned: boolean }>
-  | Readonly<{ kind: "task.close"; taskId: string }>
-  | Readonly<{ kind: "task.cancel"; taskId: string }>;
-
-export type TaskCommandParse =
-  Readonly<{ success: true; data: TaskCommand }> | Readonly<{ success: false }>;
+type TaskCommandParse =
+  | Readonly<{ success: true; data: Readonly<ProductTaskCommand> }>
+  | Readonly<{ success: false }>;
 
 // The codes a command's result may carry, as its contract has them.
 const COMMAND_ERRORS: ReadonlySet<string> = new Set(
@@ -163,7 +150,9 @@ export function createTaskCommands<Result>(ports: TaskCommandsPorts<Result>) {
     );
 
   // What each kind of command is called where it is judged.
-  const VERBS: Readonly<Record<TaskCommand["kind"], TaskQuery["command"]>> = {
+  const VERBS: Readonly<
+    Record<ProductTaskCommand["kind"], TaskQuery["command"]>
+  > = {
     "task.create-chatgpt": "create",
     "task.activate": "activate",
     "task.rename": "rename",
