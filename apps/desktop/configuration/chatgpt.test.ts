@@ -83,6 +83,8 @@ type Patch = Readonly<{
   revision?: number;
 }>;
 
+type Remove = ConfigurationChatgptPorts["retainedConversation"]["remove"];
+
 function settings(patch: Patch = {}): Settings {
   const base = guidedSettingsFixture();
   return ProductSettingsSchema.parse({
@@ -300,12 +302,8 @@ function scene() {
     recoverable: null as unknown,
     observationPersisted: false,
     connectorServing: false,
-    removeRecord: vi.fn(
-      async (): Promise<{ dismissed: string | null } | null> => ({
-        dismissed: null,
-      }),
-    ),
-    record: steadyRecord((): Promise<{ dismissed: string | null } | null> =>
+    removeRecord: vi.fn<Remove>(async () => ({ dismissed: null })),
+    record: steadyRecord((): ReturnType<Remove> =>
       state.removeRecord(),
     ) as ConfigurationChatgptPorts["retainedConversation"],
     conversation: "untouched" as unknown,
@@ -1170,17 +1168,13 @@ describe("chatgpt.reset-conversation", () => {
   });
 
   it.each([
-    ["readonly", (s: Scene) => (s.state.pendingReadonly = {} as never)],
-  ])("refuses a pending %s preview", async (_name, set) => {
+    "CHATGPT_TASK_PREVIEW_PENDING",
+    "CHATGPT_TASK_REQUIRES_REVIEW",
+  ] as const)("shows Go's refusal %s and keeps the page", async (code) => {
     const s = scene();
-    set(s);
-    expect(failureOf(await s.run(reset))).toBe("CHATGPT_TASK_PREVIEW_PENDING");
-  });
-
-  it("refuses an unknown ChatGPT outcome", async () => {
-    const s = scene();
-    s.state.snapshot = ready({ chatgpt: { outcomeUnknown: true } });
-    expect(failureOf(await s.run(reset))).toBe("CHATGPT_TASK_REQUIRES_REVIEW");
+    s.state.removeRecord.mockResolvedValue(code);
+    expect(failureOf(await s.run(reset))).toBe(code);
+    expect(s.events).not.toContain("route.resetConversation");
   });
 
   it.each([
@@ -1196,12 +1190,6 @@ describe("chatgpt.reset-conversation", () => {
       "CHATGPT_CONVERSATION_STATE_FAILED",
     );
     expect(s.events).not.toContain("route.resetConversation");
-  });
-
-  it("proceeds past the review check when settings are unavailable", async () => {
-    const s = scene();
-    s.state.snapshot = unavailable;
-    expect(failureOf(await s.run(reset))).toBeNull();
   });
 
   it("removes the record, then leaves the page", async () => {
