@@ -253,6 +253,26 @@ describe("a change that was not done", () => {
     await expect(owner.remove()).resolves.toEqual({ dismissed });
   });
 
+  it.each([
+    "CHATGPT_TASK_IN_PROGRESS",
+    "CHATGPT_TASK_PREVIEW_PENDING",
+    "CHATGPT_TASK_REQUIRES_REVIEW",
+  ] as const)("passes through only a proven refusal of %s", async (code) => {
+    for (const status of ["refused", "unknown"] as const) {
+      const { owner, go } = saved({
+        recover: async () => done("retained"),
+        remove: async () => ({ status, code }),
+      });
+      await owner.recover(null);
+      expect(await owner.remove()).toBe(status === "refused" ? code : null);
+      expect(owner.view()).toBe(
+        status === "refused" ? "retained" : "unavailable",
+      );
+      if (status === "unknown") expect(await owner.remove()).toBeNull();
+      expect(go.remove).toHaveBeenCalledOnce();
+    }
+  });
+
   it("keeps the view after a reset that removed nothing", async () => {
     const { owner } = saved({
       recover: async () => done("retained"),

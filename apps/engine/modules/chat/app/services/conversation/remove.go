@@ -6,6 +6,8 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/read"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 )
 
 // RemoveCommand is the owner's reset.
@@ -24,9 +26,35 @@ type RemoveResult struct {
 // and the view stands, only where neither file changed; any other removal that
 // is not proven leaves the profile knowing nothing.
 func (s *Service) Remove(ctx context.Context, _ RemoveCommand) (*RemoveResult, error) {
+	pending, release, err := s.parts.Reserve()
+	if err != nil {
+		return nil, read.ErrBusy
+	}
+	if release == nil {
+		return nil, ErrUnavailable
+	}
+	defer release()
+	if pending {
+		return nil, read.ErrPending
+	}
+
+	// Computer must be asked before the Chat gate. Check the same observation
+	// under the gate, before giving up delivery or touching the record.
+	unknown, changed, err := s.parts.Settings.Observe(ctx)
+	if err != nil || changed == nil {
+		return nil, ErrUnavailable
+	}
+	if unknown {
+		return nil, task.ErrReview
+	}
 	s.parts.Gate.Lock()
 	defer s.parts.Gate.Unlock()
-	if !s.saved.Available {
+	select {
+	case <-changed:
+		return nil, ErrUnavailable
+	default:
+	}
+	if ctx.Err() != nil || !s.saved.Available {
 		return nil, ErrUnavailable
 	}
 	dismissed, err := s.parts.Shared.Dismiss(ctx)

@@ -43,6 +43,10 @@ var ctx = context.Background()
 
 type silent struct{}
 
+func (silent) Observe(context.Context) (bool, <-chan struct{}, error) {
+	return false, make(chan struct{}), nil
+}
+
 func (silent) Println(...any) {}
 
 // shared is the ledger as boot wires it to the task.
@@ -177,7 +181,9 @@ func starting(t *testing.T, state string, fresh bool) host {
 	if err != nil {
 		t.Fatal(err)
 	}
-	conversations, err := saved.New(saved.Dependencies{Gate: &sync.Mutex{}, Records: saves, Shared: shared{owner}, Clock: clock.System{}, Log: silent{}})
+	conversations, err := saved.New(saved.Dependencies{
+		Reserve:  func() (bool, func(), error) { return false, func() {}, nil },
+		Settings: silent{}, Gate: &sync.Mutex{}, Records: saves, Shared: shared{owner}, Clock: clock.System{}, Log: silent{}})
 	if err != nil {
 		t.Fatal(err)
 	}
