@@ -122,6 +122,31 @@ export async function observe(
   });
 }
 
+const turnMetadata = {
+  source: "ChatGPT",
+  kind: "chatgpt.consult.turn",
+  target: {},
+} as const;
+
+export function finishTurn(
+  leases: BrowserLeases,
+  s: PreparedSession,
+  outcome:
+    BrowserObservation["kind"] | "confirmed-terminal" | "already-terminal",
+  code?: string,
+): void {
+  const report = answered({
+    outcome,
+    code: code || undefined,
+  });
+  const duration = Math.max(0, leases.time() - (s.sentAt ?? leases.time()));
+  if (s.turnObservation) {
+    const finish = s.turnObservation;
+    s.turnObservation = undefined;
+    finish(report, null, duration);
+  } else leases.operations?.record(turnMetadata, report, null, duration);
+}
+
 function append(
   leases: BrowserLeases,
   s: PreparedSession,
@@ -134,24 +159,10 @@ function append(
     >
   > = {},
 ): void {
-  const metadata = {
-    source: "ChatGPT",
-    kind: "chatgpt.consult.turn",
-    target: {},
-  } as const;
   if (kind === "accepted")
-    s.turnObservation = leases.operations?.begin?.(metadata);
+    s.turnObservation = leases.operations?.begin?.(turnMetadata);
   if (["completed", "refused", "unknown", "awaiting-owner"].includes(kind)) {
-    const report = answered({
-      outcome: kind,
-      code: fields.code || undefined,
-    });
-    const duration = Math.max(0, leases.time() - (s.sentAt ?? leases.time()));
-    if (s.turnObservation) {
-      const finish = s.turnObservation;
-      s.turnObservation = undefined;
-      finish(report, null, duration);
-    } else leases.operations?.record(metadata, report, null, duration);
+    finishTurn(leases, s, kind, fields.code);
   }
   if (s.events.length >= 1024) fail("chat_browser_page_overflow", "unknown");
   const event: BrowserObservation = {

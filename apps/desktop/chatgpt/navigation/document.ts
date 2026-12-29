@@ -9,6 +9,7 @@ import type { ChatGptRouteSurface } from "../surface/surface";
 export type DocumentPorts = Readonly<{
   live: LiveRoute;
   opening: () => boolean;
+  wantsReveal: () => boolean;
   title: () => string;
   signInMode: () => boolean;
   signIn: () => Pick<SignIn, "blocked" | "requestReturn">;
@@ -146,7 +147,9 @@ export class RouteDocument {
       },
       surface: {
         hide: () => live.surface()?.hide(),
-        reveal: () => live.surface()?.reveal(),
+        reveal: () => {
+          if (ports.wantsReveal()) live.surface()?.reveal();
+        },
         isWindow: () => live.surface()?.kind === "window",
       },
       options: {

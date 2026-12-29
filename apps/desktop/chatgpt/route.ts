@@ -105,6 +105,7 @@ export class ChatGptRoute {
     this.document = new RouteDocument({
       live: this.live,
       opening: () => this.opening !== null,
+      wantsReveal: () => this.access.wantsReveal(),
       title: () => this.displayTitle,
       signInMode: () => this.signInMode,
       signIn: () => this.signIn,

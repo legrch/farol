@@ -3,6 +3,7 @@ import {
   ChatGptPublicTurn,
   PublicTurnFrameSchema,
 } from "../../chatgpt/scripts/public/turn.ts";
+import { finishTurn } from "./observe.ts";
 import type { BrowserLeases } from "./lease.ts";
 import { shape, copy } from "./session.ts";
 import type { BrowserCancel, BrowserCancelled } from "../../bridge/wire.ts";
@@ -57,6 +58,8 @@ export async function cancel(
         if (!leases.current(s, deadline))
           fail("chat_browser_cancel_unknown", "unknown");
         s.settled = true;
+        if (s.turnObservation)
+          finishTurn(leases, s, reply.state, "PHYSICAL_TERMINAL_CONFIRMED");
         return {
           binding: copy(input.binding),
           status: reply.state,
