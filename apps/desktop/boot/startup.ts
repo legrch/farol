@@ -1,4 +1,5 @@
 import { app } from "electron";
+import { checkSavedSettings } from "../core/host";
 import { verifyPackage } from "../core/qualify";
 import { coreArtifactRoot } from "../core/start";
 import { runDesktopStartupBoundary } from "../host/reason";
@@ -34,6 +35,16 @@ export async function admitStartup(
     app,
     stateRoot,
     compiledGoCore: base.declarations.compiledGoCore,
+    checkSettings: () =>
+      checkSavedSettings({
+        compiledArtifact: base.declarations.compiledGoCore,
+        build: buildIdentity,
+        artifactRoot: coreArtifactRoot({
+          directory: base.directory,
+          runtimeEnvironment,
+        }),
+        stateRoot,
+      }),
     desktopAdmission: done.desktopAdmission,
     primaryInstanceLock,
     runtimeStopping: cells.run.stopping.get,
@@ -71,16 +82,13 @@ export async function admitStartup(
 
 async function openConfiguration(base: DesktopBase, done: DesktopSteps) {
   const { cells } = base;
-  const { statePaths } = base.environment;
-  const configuration = createConfigurationService({
-    root: statePaths().state,
-    desktopGoCore: cells.desk.goCore.get,
-    unanswered: done.desktopAuthority.unanswered,
-  });
-  cells.desk.configuration.set(configuration);
-  await runDesktopStartupBoundary("configuration", () =>
-    configuration.initialize(),
+  const configuration = await runDesktopStartupBoundary("configuration", () =>
+    createConfigurationService({
+      desktopGoCore: cells.desk.goCore.get,
+      unanswered: done.desktopAuthority.unanswered,
+    }),
   );
+  cells.desk.configuration.set(configuration);
   return configuration;
 }
 

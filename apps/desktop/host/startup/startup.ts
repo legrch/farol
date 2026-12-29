@@ -1,6 +1,5 @@
 import { lstat } from "node:fs/promises";
 import path from "node:path";
-import { ProductSettingsStore } from "../../configuration/product";
 import {
   currentBootTimeMs,
   readProcessStart,
@@ -22,6 +21,7 @@ export type StartupPorts = Readonly<{
   stateRoot: string;
   /** Only its presence matters: a compiled core makes every start fresh. */
   compiledGoCore: unknown;
+  checkSettings: () => Promise<void>;
   desktopAdmission: Pick<DesktopAdmission, "quitInProgress">;
   primaryInstanceLock: () => boolean;
   runtimeStopping: () => boolean;
@@ -57,7 +57,7 @@ export function createStartup(ports: StartupPorts) {
     if (fresh && !clean) {
       // A saved document must be sound: there is no default or repair over one.
       // None at all is a first run that ended before Go wrote it.
-      await new ProductSettingsStore({ root: stateRoot }).loadExisting();
+      await ports.checkSettings();
       await preserveFreshStartHistory(stateRoot, async () => {
         if (
           !primaryInstanceLock() ||

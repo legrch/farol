@@ -1,3 +1,5 @@
+import { BridgeError } from "../bridge/errors";
+import { settingsRefusal } from "../bridge/handshake";
 import type { ProductConfigurationService } from "../configuration/product";
 
 type Settings = Extract<
@@ -23,18 +25,13 @@ function shownSettings(
   };
 }
 
-/** For the first core: the Computer of the saved file, or none. */
+/** For the first core: Go selects the Computer before opening the profile. */
 export function launchSettings(
-  configuration: Pick<ProductConfigurationService, "snapshot" | "launch">,
+  configuration: Pick<ProductConfigurationService, "snapshot">,
 ): CoreSettings {
   return {
     settings: shownSettings(configuration),
-    computerId: () => {
-      const read = configuration.launch();
-      return read.kind === "saved"
-        ? read.settings.computer.computerId
-        : undefined;
-    },
+    computerId: () => undefined,
   };
 }
 
@@ -49,14 +46,13 @@ export function restartSettings(
 /**
  * Brings the Go core up at startup: the process, its audit and its settings
  * link, in that order, then the one settings record that waits for the core.
- * Nothing runs without a compiled declaration or over a file that cannot be
- * read. Without a file the core makes the settings.
+ * Go refuses an unreadable document and provisions the first one.
  */
 export async function launchGoCore(
   ports: Readonly<{
     compiled: unknown;
-    configuration: Pick<ProductConfigurationService, "snapshot" | "launch">;
-    start: (settings: CoreSettings) => Promise<void>;
+    configuration: Pick<ProductConfigurationService, "snapshot">;
+    start: (settings: CoreSettings) => Promise<boolean | void>;
     audit: () => Promise<void>;
     /** Throws once Quit has begun; see host/startup/sequence. */
     proceed: () => void;
@@ -69,12 +65,9 @@ export async function launchGoCore(
     capture: () => Promise<unknown>;
   }>,
 ): Promise<void> {
-  // Configuration faults remain observable in the recovery UI. Over one, do
-  // not provision or start a Go profile.
-  // Selected Go operations still refuse when their host is unavailable.
-  if (ports.compiled === null || ports.configuration.launch().kind === "fault")
+  if (ports.compiled === null) return;
+  if ((await ports.start(launchSettings(ports.configuration))) === false)
     return;
-  await ports.start(launchSettings(ports.configuration));
   ports.proceed();
   await ports.audit();
   ports.proceed();
@@ -90,4 +83,29 @@ export async function launchGoCore(
   await ports.connectSettings();
   ports.proceed();
   await ports.capture();
+}
+
+// A settings refusal can be shown by the recovery window without an engine.
+// Every other failure keeps the startup boundary's existing notice.
+export async function launchOwner<T>(
+  configuration: Pick<ProductConfigurationService, "refused">,
+  start: () => Promise<T | null>,
+  follow: (core: T) => void,
+): Promise<boolean> {
+  let core: T | null;
+  try {
+    core = await start();
+  } catch (error) {
+    if (
+      !(error instanceof BridgeError) ||
+      error.state !== "refused" ||
+      !settingsRefusal(error.code)
+    )
+      throw error;
+    configuration.refused(error);
+    return false;
+  }
+  if (core === null) return false;
+  follow(core);
+  return true;
 }

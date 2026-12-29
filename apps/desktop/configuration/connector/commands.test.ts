@@ -2,7 +2,6 @@ import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ProductSettingsStore } from "../product";
 import {
   buildEngine,
   RuledConfigurationService as ProductConfigurationService,
@@ -29,7 +28,10 @@ import { createConnectorCommands } from "../../connector/command";
 import { commandAllowed } from "../../renderer/command/admission/allowed";
 import type { WindowSnapshot } from "../../renderer/contract/snapshot";
 import { initial } from "../../renderer/window/snapshot";
-import { profileParent } from "../../../../tests/support/settings";
+import {
+  ProductSettingsStore,
+  profileParent,
+} from "../../../../tests/support/settings";
 
 // These scripted ports cover command routing only. They do not qualify native
 // startup, credentials, filesystem Stop, a live provider or a production profile.

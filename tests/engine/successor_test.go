@@ -39,18 +39,12 @@ func TestASecondEngineIsRefusedByOneThatGoesOn(t *testing.T) {
 			}
 
 			began := time.Now()
-			second := fx.launch(t)
-			second.ended = true
-			select {
-			case <-second.exited:
-			case <-time.After(answerBound):
-				t.Fatal("the second engine stayed")
-			}
+			said := fx.refusedBeside(t)
 			if took := time.Since(began); took < 4*time.Second || took > 10*time.Second {
 				t.Errorf("refused after %s", took)
 			}
-			if said := second.stderr.String(); second.exit == nil || !strings.Contains(said, "another Farol") || strings.Contains(said, "deadline") {
-				t.Errorf("ended with %v: %s", second.exit, said)
+			if !strings.Contains(said, "another Farol") || strings.Contains(said, "deadline") {
+				t.Errorf("ended with %s", said)
 			}
 			// The first is untouched by it.
 			first.ok("computer.launch.observe", struct{}{}, "")

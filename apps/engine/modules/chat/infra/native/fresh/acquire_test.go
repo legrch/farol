@@ -77,7 +77,7 @@ func allFree(t *testing.T, root profile.Root, names ...string) {
 func acquireRefused(t *testing.T, root profile.Root, generation string) {
 	t.Helper()
 	s, err := Acquire(context.Background(), root, generation)
-	if s != nil || err == nil || err.Error() != claimText {
+	if s != nil || !errors.Is(err, errClaimUnconfirmed) {
 		if s != nil {
 			_ = s.Close()
 		}

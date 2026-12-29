@@ -15,13 +15,16 @@ import {
   it,
   vi,
 } from "vitest";
-import { ProductSettingsStore } from "../../apps/desktop/configuration/product";
 import {
   buildEngine,
   RuledConfigurationService as ProductConfigurationService,
 } from "../support/rules";
 import type { SetupSignIn } from "../../apps/desktop/configuration/settings/input";
-import { writeSettings, profileParent } from "../support/settings";
+import {
+  ProductSettingsStore,
+  writeSettings,
+  profileParent,
+} from "../support/settings";
 import {
   ProductConfigurationCommandSchema,
   ProductConfigurationResultSchema,

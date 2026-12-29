@@ -51,3 +51,12 @@ export function readySettings<Settings>(
   const snapshot = configuration.snapshot();
   return snapshot.status === "ready" ? snapshot.settings : null;
 }
+
+// A first run has a new document by the time the desktop links it. The
+// controlled browser profile belongs only to a document saved before launch.
+export function savedSettings<T>(
+  core: { readonly savedSettings: boolean } | null,
+  configuration: Parameters<typeof readySettings<T>>[0],
+): T | null {
+  return core?.savedSettings ? readySettings(configuration) : null;
+}

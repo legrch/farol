@@ -1,6 +1,7 @@
 // One real `farol serve` over a state directory: the settings document as the
 // desktop's core serves it, with a disposable native profile of its own.
 import { AsyncLocalStorage } from "node:async_hooks";
+import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -22,10 +23,10 @@ import type {
 } from "../../apps/desktop/configuration/settings/input";
 import {
   ProductConfigurationService,
-  type ProductSettingsStore,
   type SettingsLink,
 } from "../../apps/desktop/configuration/product";
 import type {
+  ProductSettings,
   WorkspaceGitMetadata,
   WorkspaceRootIdentity,
 } from "../../apps/desktop/ipc/configuration/contract";
@@ -165,23 +166,73 @@ const members = (value: unknown): Record<string, unknown> =>
     ? (value as Record<string, unknown>)
     : { value };
 
+// Test-only disk assertions use Go's read-only reader between runs.
+export class ProductSettingsStore {
+  static owner: (() => string) | undefined;
+
+  constructor(readonly options: Readonly<{ root: string }>) {
+    if (!path.isAbsolute(options.root))
+      throw new Error("SETTINGS_STATE_ROOT_NOT_ABSOLUTE");
+  }
+
+  async loadExisting(): Promise<ProductSettings | null> {
+    const owner = ProductSettingsStore.owner?.();
+    const [executable, ...args] = owner
+      ? [owner]
+      : ["go", "run", "./tests/fixtures/settings-owner"];
+    try {
+      const shown = execFileSync(
+        executable!,
+        [...args, this.options.root, "inspect"],
+        {
+          encoding: "utf8",
+          stdio: ["ignore", "pipe", "pipe"],
+          cwd: process.cwd(),
+        },
+      );
+      return shown ? (JSON.parse(shown) as ProductSettings) : null;
+    } catch (error) {
+      const diagnostic = String((error as { stderr?: unknown }).stderr);
+      throw new Error(diagnostic.split("\n")[0]);
+    }
+  }
+}
+
 /**
  * The settings of a test that stands a state up: beside what the desktop records
  * itself it has the changes that other owners of Go make. What they are asked
  * of is the link's to say: `approving` here, the owner itself in `rules.ts`.
  */
 export class OwnerConfigurationService extends ProductConfigurationService {
+  protected faulted = false;
+  private linked = false;
+
+  async initialize(): Promise<void> {
+    if (this.linked) return;
+    try {
+      const saved = await this.store.loadExisting();
+      if (saved)
+        this.show({
+          document: Buffer.from(JSON.stringify(saved)).toString("base64"),
+        });
+      else this.show({ error: "SETTINGS_NOT_FOUND" });
+    } catch (error) {
+      this.refused(error instanceof Error ? error : new Error());
+      this.faulted = true;
+    }
+  }
+
   private readonly clock: () => string;
   private readonly newId: () => string;
   private readonly home: string;
 
   constructor(
-    store: ProductSettingsStore,
+    private readonly store: ProductSettingsStore,
     dependencies: ProductConfigurationDependencies &
       // The owner's home, whose credential stores can never be approved.
       Readonly<{ homeDirectory?: string; id?: () => string }> = {},
   ) {
-    super(store, dependencies);
+    super(dependencies);
     this.clock = dependencies.now ?? (() => new Date().toISOString());
     this.newId = dependencies.id ?? randomUUID;
     this.home = dependencies.homeDirectory ?? os.homedir();
@@ -211,6 +262,7 @@ export class OwnerConfigurationService extends ProductConfigurationService {
   }
 
   override attachDocuments(link: SettingsLink, announced?: () => void): void {
+    this.linked = true;
     super.attachDocuments(this.revised(link), announced);
   }
 

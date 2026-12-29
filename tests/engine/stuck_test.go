@@ -40,27 +40,21 @@ func (fx *fixture) tree(t *testing.T) map[string][sha256.Size]byte {
 // waits for it to leave.
 func (fx *fixture) refusedBeside(t *testing.T) string {
 	t.Helper()
-	command := fx.serve("second")
-	var said bytes.Buffer
-	command.Stderr = &said
-	input, err := command.StdinPipe()
-	must(t, err)
-	defer input.Close()
-	must(t, command.Start())
-	left := make(chan error, 1)
-	go func() { left <- command.Wait() }()
-	select {
-	case err := <-left:
-		if err == nil {
-			t.Fatal("a second core served the profile:", said.String())
-		}
-		return said.String()
-	case <-time.After(answerBound):
-		_ = command.Process.Kill()
-		<-left
-		t.Fatal("the second core did not leave:", said.String())
-		return ""
+	second := fx.launch(t)
+	reply := second.await(second.start("core.handshake", greeting(), ""))
+	if reply.Error == nil || reply.Error.Message != "FRESH_SESSION_CLAIM_BUSY" {
+		t.Fatal("the second start was not refused", reply)
 	}
+	second.ended = true
+	select {
+	case <-second.exited:
+	case <-time.After(answerBound):
+		t.Fatal("the second engine stayed")
+	}
+	if second.exit == nil {
+		t.Fatal("second core served the profile")
+	}
+	return second.stderr.String()
 }
 
 // A core started beside one that lives owns nothing of the profile and writes

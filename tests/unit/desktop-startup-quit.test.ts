@@ -151,45 +151,41 @@ vi.mock("../../apps/desktop/host/startup/promotion", () => ({
   },
 }));
 vi.mock("../../apps/desktop/configuration/settings/service", () => ({
-  createConfigurationService: () => ({
-    initialize: async () => {
-      host.state.log.push("configuration");
-      await host.state.configuring;
-    },
-    launch: () => ({ kind: "absent" }),
-    snapshot: () => ({
-      status: "ready",
-      settings: {
-        setup: {
-          journey: { dismissed: true, currentStep: "chatgpt" },
-          computer: { verified: null },
+  createConfigurationService: async () => {
+    host.state.log.push("configuration");
+    await host.state.configuring;
+    return {
+      snapshot: () => ({
+        status: "ready",
+        settings: {
+          setup: {
+            journey: { dismissed: true, currentStep: "chatgpt" },
+            computer: { verified: null },
+          },
+          general: { openAtLaunch: "home", sidebarDefault: "full" },
+          connectors: { secureMcp: { credential: "absent" } },
+          nativeHosts: { taskRoute: null },
+          computer: { computerId: "shown", pendingEdit: null },
         },
-        general: { openAtLaunch: "home", sidebarDefault: "full" },
-        connectors: { secureMcp: { credential: "absent" } },
-        nativeHosts: { taskRoute: null },
-        computer: { computerId: "shown", pendingEdit: null },
-      },
-    }),
-    captureLiveAttachment: async () => ({ ok: true }),
-    attachDocuments: () => {},
-    replaceDocuments: async () => void host.state.log.push("settings-again"),
-    // Go settles the connector key at launch; there is none.
-    custody: async () => ({ answer: { status: "done", stored: false } }),
-  }),
-}));
-// Admission after an unclean run reads the saved settings and moves the old
-// history aside; neither is what these cases are about.
-vi.mock("../../apps/desktop/configuration/product", async (original) => ({
-  ...(await original<object>()),
-  ProductSettingsStore: class {
-    loadExisting = async () => ({});
+      }),
+      captureLiveAttachment: async () => ({ ok: true }),
+      attachDocuments: () => {},
+      replaceDocuments: async () => void host.state.log.push("settings-again"),
+      // Go settles the connector key at launch; there is none.
+      custody: async () => ({ answer: { status: "done", stored: false } }),
+    };
   },
+}));
+vi.mock("../../apps/desktop/core/host", async (original) => ({
+  ...(await original<object>()),
+  checkSavedSettings: async () => {},
 }));
 vi.mock("../../apps/desktop/recovery/admission", async (original) => ({
   ...(await original<object>()),
   preserveFreshStartHistory: async () => {},
 }));
 vi.mock("../../apps/desktop/core/start", () => ({
+  coreArtifactRoot: () => "/fixture",
   startGoCore: (ports: {
     watch?: { spawning(): void; unanswered: readonly object[] };
     freshStartup(): boolean;
@@ -1422,7 +1418,7 @@ describe("Quit at each step of startup", () => {
   });
 
   it.each([
-    ["the settings are read", "configuration"],
+    ["the configuration is opened", "configuration"],
     ["the engine starts", "core-starting"],
     ["the local runtime starts", "runtime"],
     ["the shell document loads", "shell-load"],

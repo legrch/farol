@@ -20,9 +20,9 @@ import { configurationFailures } from "../../apps/desktop/host/startup/failure";
 import { createSupportWithoutCore } from "../../apps/desktop/core/evidence";
 import type { SupportExportRequest } from "../../apps/desktop/bridge/wire";
 import {
-  ProductConfigurationService,
   ProductSettingsStore,
-} from "../../apps/desktop/configuration/product";
+  OwnerConfigurationService as ProductConfigurationService,
+} from "../support/settings";
 import { createConfigurationSupport } from "../../apps/desktop/configuration/support/commands";
 import { OperationsStore } from "../../apps/desktop/operations/store";
 import { openAdmission } from "../support/desktop-admission";

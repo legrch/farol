@@ -1,10 +1,6 @@
-import { mkdtemp, readdir, realpath, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   ProductConfigurationService,
-  ProductSettingsStore,
   type ProductConfigurationDependencies,
   type SettingsLink,
 } from "./product";
@@ -21,34 +17,13 @@ import { taskPolicy } from "../../../tests/fixtures/task-policy";
 // The desktop's view of the settings document over a scripted core: what it
 // shows, what it asks Go and how it reads each answer. Go's own tests judge the
 // changes themselves; tests/integration/settings-switch runs both together.
-const roots: string[] = [];
-afterEach(async () => {
-  for (const root of roots.splice(0))
-    await rm(root, { recursive: true, force: true });
-});
-
 const at = "2026-12-23T10:00:00.000Z";
 const done: SettingsReply = { status: "done" };
 
-async function directory(): Promise<string> {
-  const root = await realpath(
-    await mkdtemp(path.join(tmpdir(), "farol-view-")),
-  );
-  roots.push(root);
-  return root;
-}
-
-async function service(
-  dependencies: ProductConfigurationDependencies = {},
-  root?: string,
-) {
-  const state = root ?? (await directory());
-  const view = new ProductConfigurationService(
-    new ProductSettingsStore({ root: state }),
-    { now: () => at, ...dependencies },
-  );
-  await view.initialize();
-  return { view, root: state };
+async function service(dependencies: ProductConfigurationDependencies = {}) {
+  return {
+    view: new ProductConfigurationService({ now: () => at, ...dependencies }),
+  };
 }
 
 // A core that records each request and answers as told.
@@ -103,11 +78,11 @@ async function attached(
   answer: () => SettingsReply | Promise<SettingsReply> = () => done,
   dependencies: ProductConfigurationDependencies = {},
 ) {
-  const { view, root } = await service(dependencies);
+  const { view } = await service(dependencies);
   const host = core(answer);
   view.attachDocuments(host.link);
   host.show({ document: guidedSettingsFixture() });
-  return { view, root, ...host };
+  return { view, ...host };
 }
 
 const shown = (view: ProductConfigurationService) => {
@@ -117,30 +92,12 @@ const shown = (view: ProductConfigurationService) => {
 };
 
 describe("before the core runs", () => {
-  it("shows the saved document and writes nothing", async () => {
-    const root = await directory();
-    const saved = guidedSettingsFixture();
-    await writeFile(path.join(root, "config.json"), JSON.stringify(saved), {
-      mode: 0o600,
+  it("waits for the first document from Go", async () => {
+    const { view } = await service();
+    expect(view.snapshot()).toEqual({
+      status: "error",
+      error: "SETTINGS_NOT_FOUND",
     });
-    const { view } = await service({}, root);
-    expect(shown(view)).toEqual(saved);
-    expect(view.launch()).toEqual({ kind: "saved", settings: saved });
-    await expect(readdir(root)).resolves.toEqual(["config.json"]);
-  });
-
-  it("makes no document of a first run and shows the core's own", async () => {
-    const { view, root } = await service();
-    // No state directory yet is a first run too.
-    const absent = await service({}, path.join(root, "absent"));
-    for (const first of [view, absent.view]) {
-      expect(first.launch()).toEqual({ kind: "absent" });
-      expect(first.snapshot()).toEqual({
-        status: "error",
-        error: "SETTINGS_NOT_FOUND",
-      });
-    }
-    await expect(readdir(root)).resolves.toEqual([]);
     const host = core(() => done);
     view.attachDocuments(host.link);
     const made = firstSettings("00000000-0000-4000-8000-000000000009");
@@ -159,12 +116,13 @@ describe("before the core runs", () => {
     });
   });
 
-  it("shows why a file cannot be read", async () => {
-    const root = await directory();
-    await writeFile(path.join(root, "config.json"), "{", { mode: 0o600 });
-    const { view } = await service({}, root);
-    expect(view.snapshot()).toMatchObject({ status: "error" });
-    expect(view.launch()).toEqual({ kind: "fault", code: "SETTINGS_CORRUPT" });
+  it("shows the saved document's refusal without a core", async () => {
+    const { view } = await service();
+    view.refused(new Error("SETTINGS_CORRUPT"));
+    expect(view.snapshot()).toEqual({
+      status: "error",
+      error: "SETTINGS_CORRUPT",
+    });
   });
 
   it("refuses every change and keeps what it showed", async () => {
@@ -293,12 +251,8 @@ describe("what Go answers", () => {
     await expect(h.view.settled()).resolves.toBe(true);
   });
 
-  it("is not replaced by reading the file once the core is attached", async () => {
+  it("does not accept a second link", async () => {
     const h = await attached();
-    const before = shown(h.view);
-    await writeFile(path.join(h.root, "config.json"), "{", { mode: 0o600 });
-    await h.view.initialize();
-    expect(shown(h.view)).toEqual(before);
     expect(() => h.view.attachDocuments(h.link)).toThrow(
       "COMPUTER_AUTHORITY_ALREADY_BOUND",
     );

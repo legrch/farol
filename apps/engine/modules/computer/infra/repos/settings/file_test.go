@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -413,6 +415,26 @@ func TestSavedComputer(t *testing.T) {
 		}
 		if kept, err := os.ReadFile(path); err != nil || !bytes.Equal(kept, raw) || len(listed()) != 1 {
 			t.Fatal(err, listed())
+		}
+	}
+}
+
+// A changed descriptor and a different file under the same name both fail
+// Existing's final comparison, even if a replacement has the same size.
+func TestExistingDetectsReplacementAndModification(t *testing.T) {
+	var held unix.Stat_t
+	if !unchanged(held, held) {
+		t.Fatal("stable document refused")
+	}
+	replaced := held
+	replaced.Ino++
+	modified := held
+	modified.Mtim.Sec++
+	grown := held
+	grown.Size++
+	for kind, after := range map[string]unix.Stat_t{"replace": replaced, "rewrite": modified, "append": grown} {
+		if unchanged(held, after) {
+			t.Errorf("%s went unnoticed", kind)
 		}
 	}
 }

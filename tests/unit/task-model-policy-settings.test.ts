@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ProductSettingsStore } from "../../apps/desktop/configuration/product";
+import { ProductSettingsStore } from "../support/settings";
 import { RuledConfigurationService as ProductConfigurationService } from "../support/rules";
 import type { TaskModelPolicyResolver } from "../../apps/desktop/bridge/task/policy";
 import { fixtureTaskModelPolicy, taskPolicy } from "../fixtures/task-policy";

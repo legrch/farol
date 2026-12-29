@@ -675,6 +675,49 @@ it(
   60_000,
 );
 
+it("opens the configuration recovery window after a refused first start", async () => {
+  const mac = machine(engine, root);
+  const file = path.join(mac.paths.state, "config.json");
+  fs.writeFileSync(file, "{", { mode: 0o600 });
+  try {
+    const desk = await launch(mac);
+    try {
+      expect(desk.windowOpened()).toBe(true);
+      expect(desk.cells.desk.goCore.get()).toBeNull();
+      expect(desk.cells.desk.configuration.get()!.snapshot()).toEqual({
+        status: "error",
+        error: "SETTINGS_CORRUPT",
+      });
+      expect(desk.link.engines()).toBe(1);
+      expect(fs.existsSync(path.join(mac.paths.state, "go-core"))).toBe(false);
+      expect(fs.readFileSync(file, "utf8")).toBe("{");
+    } finally {
+      await desk.quit();
+    }
+  } finally {
+    mac.remove();
+  }
+}, 120_000);
+
+it("stops at the first replacement when Go refuses the saved settings", async () => {
+  const mac = machine(engine, root);
+  const desk = await launch(mac);
+  const file = path.join(mac.paths.state, "config.json");
+  try {
+    fs.writeFileSync(file, "{", { mode: 0o600 });
+    desk.link.kill();
+    await waitFor(
+      "the refused replacement",
+      () => desk.cells.run.engine.get() === "stopped",
+    );
+    expect(desk.link.engines()).toBe(2);
+    expect(fs.readFileSync(file, "utf8")).toBe("{");
+  } finally {
+    await desk.quit();
+    mac.remove();
+  }
+}, 120_000);
+
 it(
   "comes back three times, and then waits for the owner",
   () =>

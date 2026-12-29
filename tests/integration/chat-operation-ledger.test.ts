@@ -21,10 +21,8 @@ import {
 } from "../../apps/desktop/core/host";
 import { launchSettings } from "../../apps/desktop/core/launch";
 import type { ChatTaskPage } from "../../apps/desktop/bridge/wire";
-import {
-  ProductConfigurationService,
-  ProductSettingsStore,
-} from "../../apps/desktop/configuration/product";
+import { ProductSettingsStore } from "../support/settings";
+import { OwnerConfigurationService as ProductConfigurationService } from "../support/settings";
 import type {
   ChatGptTaskJournalRecord,
   ChatGptTaskJournalResult,

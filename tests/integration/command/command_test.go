@@ -176,6 +176,7 @@ func applicationUnknownFlag(set, flags string) string {
 
 const applicationServeFlags = "-account-home value\n    \taccount home where it differs from the native home\n" +
 	"  -build-environment value\n    \ttrusted desktop build channel\n" +
+	"  -check-settings value\n    \tcheck saved settings before recovery without opening a native profile\n" +
 	"  -child-launch string\n    \texact child launch identity\n" +
 	"  -codex-read-host value\n    \toptional trusted selected Codex host slot; requires codex-read-temp\n" +
 	"  -codex-read-temp value\n    \texact canonical trusted temp parent for the optional Codex read selection\n" +
@@ -206,6 +207,9 @@ func TestApplicationRunPinsCommandRefusals(t *testing.T) {
 				stdout = out
 			}
 			var diagnostics bytes.Buffer
+			if len(c.args) > 0 && c.args[0] == "serve" {
+				in, stdout = input, out
+			}
 			code := boot.Run(c.args, in, stdout, &diagnostics)
 			if code != c.code {
 				t.Fatalf("exit code = %d, want %d (diagnostics %q)", code, c.code, diagnostics.String())
@@ -519,12 +523,8 @@ func TestApplicationRunPinsServeLaunchRefusals(t *testing.T) {
 	for _, c := range rows {
 		t.Run(c.name, func(t *testing.T) {
 			var diagnostics bytes.Buffer
-			// A refused profile reads the peer's handshake, and nothing else does.
-			var in io.ReadCloser = applicationUntouched{}
-			var out io.WriteCloser = applicationUntouched{}
-			if c.diagnostics == serveStateRefused || c.diagnostics == serveHomeRefused || c.diagnostics == serveLaunchInvalid {
-				in, out = &applicationInput{}, &applicationOutput{}
-			}
+			// A refusal answers a handshake if the peer sent one.
+			in, out := &applicationInput{}, &applicationOutput{}
 			code := boot.Run(c.args, in, out, &diagnostics)
 			if code != c.code || diagnostics.String() != c.diagnostics {
 				t.Fatalf("boot.Run(%q) = %d, %q; want %d, %q", c.args, code, diagnostics.String(), c.code, c.diagnostics)
@@ -782,7 +782,7 @@ var serveSequences = []struct {
 		{"reopen", serveOwned, 1, serveJournalRefused},
 		{"reopen for the recorded computer", "--owner=owner", 1, serveJournalRefused},
 		{"open by another owner", "--owner=other --computer=" + serveComputer, 1, serveStoreRefused},
-		{"open by another computer", "--owner=owner --computer=other", 1, "farol backend: native_profile_storage_invalid\n"},
+		{"open by another computer", "--owner=owner --computer=other", 1, "farol backend: SETTINGS_COMPUTER_MISMATCH\n"},
 	}},
 	{"host lifetime", false, []serveStep{
 		{"first start", serveOwned + " --host-lifetime=host-1 --child-launch=child-1", 0, ""},

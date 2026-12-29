@@ -16,14 +16,12 @@ import type { GoComputerAuthority } from "../../apps/desktop/core/authority";
 import type { BrowserDriver } from "../../apps/desktop/bridge/chat/browser";
 import { createFolderCommands } from "../../apps/desktop/configuration/computer/folder";
 import { ownerSettingsComputerApproval } from "../support/approval";
-import {
-  type ProductConfigurationService,
-  ProductSettingsStore,
-} from "../../apps/desktop/configuration/product";
+
 import type { BuildIdentity } from "../../apps/desktop/ipc/shell/identity";
 import { firstSettings } from "../support/first-run";
 import { openAdmission, coreAuthority } from "../support/desktop-admission";
 import {
+  ProductSettingsStore,
   approving,
   OwnerConfigurationService,
   tellCore,
@@ -42,7 +40,7 @@ const settingsOwner = (stateRoot: string, home: string) =>
 // The host's core is the only writer of the settings the desktop shows.
 const connectSettings = async (
   host: DesktopGoCore,
-  configuration: ProductConfigurationService,
+  configuration: OwnerConfigurationService,
 ) => {
   configuration.attachDocuments(approving(host.documents));
   // No desktop runs here to push what it knows.
@@ -52,7 +50,7 @@ const connectSettings = async (
 // `file` as what the owner picks for an edit.
 function folderCommands(
   host: DesktopGoCore,
-  configuration: ProductConfigurationService,
+  configuration: OwnerConfigurationService,
   file: string,
 ) {
   return createFolderCommands({
@@ -394,8 +392,9 @@ it("finishes a first run that ended between the profile and the settings", async
     });
     await connectSettings(host, configuration);
     const shown = settings();
+    const existed = host.savedSettings;
     await host.close();
-    return { named, shown };
+    return { named, shown, existed };
   };
   // What a kill before the first save leaves: the profile, never approved, and
   // no document.
@@ -422,7 +421,8 @@ it("finishes a first run that ended between the profile and the settings", async
   ) as { computerId: string };
   const first = await launch();
   const later = await launch();
-  expect([first.named, later.named]).toEqual([undefined, computerId]);
+  expect([first.named, later.named]).toEqual([undefined, undefined]);
+  expect([first.existed, later.existed]).toEqual([false, true]);
   expect(first.shown).toEqual(firstSettings(computerId));
   expect(later.shown.computer.computerId).toBe(computerId);
   cleanupConfirmed = true;

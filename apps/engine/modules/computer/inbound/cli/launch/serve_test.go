@@ -248,10 +248,10 @@ func TestServeRefusesAProfileBeforeAnythingIsMade(t *testing.T) {
 		"a relative home":                    {code: profile.Invalid, args: []string{"--home=home"}},
 		"an absent home":                     {code: profile.PathRefused, args: []string{"--home=/farol-absent"}},
 		"half a host":                        {code: profile.Invalid, args: []string{"--host-lifetime=h"}},
-		"another computer than the settings": {code: profile.Storage, args: []string{"--computer=" + other}, saved: computer},
-		"another computer than the marker":   {code: profile.Storage, args: []string{"--computer=" + other}, arrange: recorded},
-		"settings and marker that differ":    {code: profile.Storage, saved: other, arrange: recorded},
-		"settings that cannot be read":       {code: profile.Storage, args: []string{"--computer=" + computer}, unread: true},
+		"another computer than the settings": {code: profile.Code(errComputerMismatch.Error()), args: []string{"--computer=" + other}, saved: computer},
+		"another computer than the marker":   {code: profile.Code(errComputerMismatch.Error()), args: []string{"--computer=" + other}, arrange: recorded},
+		"settings and marker that differ":    {code: profile.Code(errComputerMismatch.Error()), saved: other, arrange: recorded},
+		"settings that cannot be read":       {code: profile.Code(errSettingsRead.Error()), args: []string{"--computer=" + computer}, unread: true},
 	} {
 		args, state := native(t, append([]string{"--shell-support-fd=3"}, c.args...)...)
 		if c.arrange != nil {
@@ -262,7 +262,7 @@ func TestServeRefusesAProfileBeforeAnythingIsMade(t *testing.T) {
 		before := tree(t, state)
 		s := &spy{saved: c.saved}
 		if c.unread {
-			s.savedErr = errors.New("SETTINGS_CORRUPT")
+			s.savedErr = errors.New("unclassified read error")
 		}
 		status, diagnostics := run(s, filled(t, "payload"), args...)
 		if status != 1 || s.serves != 0 || diagnostics != "farol backend: "+string(c.code)+"\n" || !slices.Equal(s.refused, []string{string(c.code)}) {
@@ -357,7 +357,7 @@ func TestServeRefusesBeforeTheDescriptorAndTheServer(t *testing.T) {
 		descriptor := filled(t, "payload")
 		code, diagnostics := run(s, descriptor, c.args...)
 		// The flag package appends its usage to a parse refusal.
-		if code != 2 || s.serves != 0 || s.decoded != nil || !strings.HasPrefix(diagnostics, c.diagnostics) || c.diagnostics == "" && diagnostics != "" {
+		if code != 2 || !slices.Equal(s.refused, []string{string(profile.Invalid)}) || s.serves != 0 || s.decoded != nil || !strings.HasPrefix(diagnostics, c.diagnostics) || c.diagnostics == "" && diagnostics != "" {
 			t.Error(name, code, diagnostics)
 		}
 		left := make([]byte, 16)

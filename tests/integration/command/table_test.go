@@ -60,7 +60,7 @@ func TestApplicationRunBuildsOnlyTheCommandItRuns(t *testing.T) {
 		{[]string{"serve", "unexpected"}, nil},
 	} {
 		before := allocated(t)
-		boot.Run(c.args, applicationUntouched{}, applicationUntouched{}, io.Discard)
+		boot.Run(c.args, &applicationInput{}, &applicationOutput{}, io.Discard)
 		var built []string
 		for name, count := range allocated(t) {
 			if count > before[name] {

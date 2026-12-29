@@ -17,11 +17,9 @@ import {
   type FolderName,
 } from "../../apps/desktop/configuration/computer/folder";
 import type { MutationResult } from "../../apps/desktop/configuration/settings/input";
-import type {
-  SettingsLink,
-  ProductSettingsStore,
-} from "../../apps/desktop/configuration/product";
+import type { SettingsLink } from "../../apps/desktop/configuration/product";
 import {
+  ProductSettingsStore,
   openSettingsCore,
   OwnerConfigurationService,
   recordedChanges,
@@ -70,9 +68,11 @@ export const goCoreExecutable = (): string => executable();
 beforeAll(() => {
   executable();
   settingsOwner();
+  ProductSettingsStore.owner = settingsOwner;
 }, 300_000);
 
 afterAll(async () => {
+  ProductSettingsStore.owner = undefined;
   for (const core of [...cores]) await stopSettingsCore(core);
   binary = undefined;
   owner = undefined;
@@ -154,15 +154,13 @@ export class RuledConfigurationService extends OwnerConfigurationService {
     >[1] = {},
   ) {
     super(store, dependencies);
-    this.stateRoot = (
-      store as unknown as { options: { root: string } }
-    ).options.root;
+    this.stateRoot = store.options.root;
   }
 
   override async initialize(): Promise<void> {
     await super.initialize();
     // The desktop starts no core over settings it cannot read.
-    if (this.core || this.launch().kind === "fault") return;
+    if (this.core || this.faulted) return;
     await this.startCore();
     this.attachDocuments({
       change: (kind, now, input, revision) => {
@@ -232,7 +230,11 @@ export class RuledConfigurationService extends OwnerConfigurationService {
     });
     // The engine refuses to start over a file this change found unreadable.
     await this.startCore().catch((error: unknown) => {
-      if (!String(error).includes("native_profile_storage_invalid"))
+      if (
+        !/native_profile_storage_invalid|SETTINGS_|CONFIG_RENAME_REQUIRED/u.test(
+          String(error),
+        )
+      )
         throw error;
     });
     return JSON.parse(answer) as SettingsReply;

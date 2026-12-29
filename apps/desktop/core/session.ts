@@ -210,6 +210,10 @@ export class DesktopGoCore extends CoreBridges {
   currentComputerConnectorBinding() {
     return this.backendAvailable ? this.connector?.currentBinding : undefined;
   }
+  get savedSettings(): boolean {
+    return this.client.savedSettings;
+  }
+
   // Launch qualification only; workspace/task grants still decide each command.
   get shellAvailable(): boolean {
     return this.backendAvailable && this.qualifiedShell;

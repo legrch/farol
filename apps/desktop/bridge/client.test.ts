@@ -113,28 +113,37 @@ describe("the handshake", () => {
     });
   });
 
-  it("ends the connection when it is refused", async () => {
-    const f = scripted();
-    f.child.stdin.removeAllListeners("data");
-    f.child.stdin.on("data", (bytes: Buffer) =>
-      new Decoder().push(bytes, (value) =>
-        f.child.stdout.write(
-          frame({
-            jsonrpc: "2.0",
-            id: (value as Request).id,
-            error: { code: -32600, message: "not_admitted" },
-          }),
+  it.each([
+    [-32600, "private diagnostic", "refused", "handshake_refused"],
+    [-32600, "SETTINGS_CORRUPT", "refused", "handshake_refused"],
+    [-32001, "SETTINGS_CORRUPT", "refused", "SETTINGS_CORRUPT"],
+    [-32001, "STARTUP_UNCONFIRMED", "unknown", "STARTUP_UNCONFIRMED"],
+    [-32001, "PROFILE_CLEANUP_UNKNOWN", "unknown", "PROFILE_CLEANUP_UNKNOWN"],
+  ] as const)(
+    "closes the pipe for handshake error %s %s",
+    async (number, message, state, code) => {
+      const f = scripted();
+      f.child.stdin.removeAllListeners("data");
+      f.child.stdin.on("data", (bytes: Buffer) =>
+        new Decoder().push(bytes, (value) =>
+          f.child.stdout.write(
+            frame({
+              jsonrpc: "2.0",
+              id: (value as Request).id,
+              error: { code: number, message },
+            }),
+          ),
         ),
-      ),
-    );
-    await expect(f.connect()).rejects.toMatchObject({
-      state: "refused",
-      code: "not_admitted",
-    });
-    expect(f.client.lifecycleObservations).toMatchObject([
-      { event: "failure", phase: "startup", code: "handshake_refused" },
-    ]);
-  });
+      );
+      await expect(f.connect()).rejects.toMatchObject({
+        state,
+        code,
+      });
+      expect(f.client.lifecycleObservations).toMatchObject([
+        { event: "failure", phase: "startup", code: "handshake_refused" },
+      ]);
+    },
+  );
 
   it("is asked once, and nothing is asked before it", async () => {
     const f = scripted();

@@ -26,13 +26,13 @@ import {
   standIn,
 } from "../support/connect.ts";
 import {
+  ProductSettingsStore,
   approving,
   openSettingsCore,
   OwnerConfigurationService,
   tellCore,
   type SettingsCore,
 } from "../support/settings.ts";
-import { ProductSettingsStore } from "../../apps/desktop/configuration/product.ts";
 import type { BuildIdentity } from "../../apps/desktop/ipc/shell/identity.ts";
 import { OperationsStore } from "../../apps/desktop/operations/store.ts";
 

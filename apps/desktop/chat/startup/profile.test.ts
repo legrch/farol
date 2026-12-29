@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { BridgeError } from "../../bridge/errors";
-import { readySettings, chatStartupProfile } from "./profile";
+import { savedSettings, readySettings, chatStartupProfile } from "./profile";
 
 const base = {
   environment: "dev",
@@ -77,4 +77,15 @@ describe("readySettings", () => {
     ).toEqual({ tasks: 1 });
     expect(readySettings({ snapshot: () => ({ status: "error" }) })).toBeNull();
   });
+});
+
+it("captures only settings that predate this launch", () => {
+  const settings = { tasks: {} };
+  const configuration = {
+    snapshot: vi.fn(() => ({ status: "ready" as const, settings })),
+  };
+  expect(savedSettings(null, configuration)).toBeNull();
+  expect(savedSettings({ savedSettings: false }, configuration)).toBeNull();
+  expect(configuration.snapshot).not.toHaveBeenCalled();
+  expect(savedSettings({ savedSettings: true }, configuration)).toBe(settings);
 });

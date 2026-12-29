@@ -8,10 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { Client } from "../../apps/desktop/bridge/client";
 import { BridgeError } from "../../apps/desktop/bridge/errors";
 import { createFolderCommands } from "../../apps/desktop/configuration/computer/folder";
-import {
-  ProductConfigurationService,
-  ProductSettingsStore,
-} from "../../apps/desktop/configuration/product";
+import { OwnerConfigurationService as ProductConfigurationService } from "../support/settings";
 import { DesktopGoCore } from "../../apps/desktop/core/host";
 import { launchSettings } from "../../apps/desktop/core/launch";
 import {
@@ -28,6 +25,7 @@ import { launchFolders } from "../support/connection";
 import { firstSettings } from "../support/first-run";
 import { openAdmission, openAuthority } from "../support/desktop-admission";
 import {
+  ProductSettingsStore,
   approving,
   openSettingsCore,
   OwnerConfigurationService,

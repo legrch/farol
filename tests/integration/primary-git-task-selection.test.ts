@@ -4,7 +4,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { afterEach, expect, it } from "vitest";
 
-import { ProductSettingsStore } from "../../apps/desktop/configuration/product";
+import { ProductSettingsStore } from "../support/settings";
 import { RuledConfigurationService as ProductConfigurationService } from "../support/rules";
 import { taskPolicy, fixtureTaskModelPolicy } from "../fixtures/task-policy";
 import { profileParent } from "../support/settings";

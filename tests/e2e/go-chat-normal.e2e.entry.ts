@@ -13,8 +13,8 @@ import { ProductSettingsSchema } from "../../apps/desktop/ipc/configuration/cont
 import { BuildIdentitySchema } from "../../apps/desktop/ipc/shell/identity.ts";
 import { createDesktopChatBrowser } from "../../apps/desktop/chat/host.ts";
 import { GoChatBrowserDriver } from "../../apps/desktop/browser/chat.ts";
-import { ProductSettingsStore } from "../../apps/desktop/configuration/product.ts";
 import {
+  ProductSettingsStore,
   approving,
   OwnerConfigurationService,
   tellCore,

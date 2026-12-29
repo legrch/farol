@@ -58,7 +58,7 @@ export type DesktopCoreSelection = Readonly<{
   buildEnvironment?: "dev" | "preview" | "owner-preview" | undefined;
   /** The settings the engine shows; throws while it shows none. */
   settings: () => ProductSettings;
-  /** The Computer this start names; none on a first run. */
+  /** The last shown Computer on replacement. Go selects it on initial launch. */
   computerId: () => string | undefined;
   browser: (context: Readonly<Context>) => DesktopBrowserConnection;
   onLifecycleObservation?: (observation: BackendLifecycleObservation) => void;
@@ -162,4 +162,28 @@ export async function startDesktopGoCore(
     });
     throw error;
   }
+}
+
+// A read-only start before moving an interrupted run's history. The actual
+// launch checks the document again before opening its native profile.
+export async function checkSavedSettings(
+  selection: Pick<
+    DesktopCoreSelection,
+    "compiledArtifact" | "build" | "artifactRoot" | "stateRoot"
+  >,
+): Promise<void> {
+  const expected = desktopCoreExpectation(selection);
+  const artifact = readDesktopCoreDeclaration(selection.artifactRoot, expected);
+  const probe = new AttestedCore(artifact, {
+    artifactRoot: selection.artifactRoot,
+    build: expected.build,
+    binary: expected.binary,
+    profileId: "settings-check",
+  });
+  const client = await probe.start(
+    DESKTOP_CORE_STARTUP_TIMEOUT_MS,
+    undefined,
+    selection.stateRoot,
+  );
+  await client.close();
 }

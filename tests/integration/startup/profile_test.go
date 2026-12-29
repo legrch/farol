@@ -232,8 +232,8 @@ func TestEngineOpensItsOwnProfile(t *testing.T) {
 		}
 		e := startEngine(t, binary, state, home, "host-1")
 		id, refusal := e.answer()
-		if err := e.stop(); id != "" || refusal != string(profile.Storage) || err == nil ||
-			e.diagnostics.String() != "farol backend: "+string(profile.Storage)+"\n" {
+		if err := e.stop(); id != "" || refusal != "SETTINGS_UNSAFE" || err == nil ||
+			e.diagnostics.String() != "farol backend: SETTINGS_UNSAFE\n" {
 			t.Fatal(id, refusal, err, e.diagnostics.String())
 		}
 		if entries, err := os.ReadDir(state); err != nil || len(entries) != 0 {
