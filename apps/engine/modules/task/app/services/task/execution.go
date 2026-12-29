@@ -6,6 +6,22 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
+type ExecutionQuery struct {
+	TaskID, DispatchID, DeliveryOperationID string
+	Cursor                                  task.EventCursor
+	Limit                                   int
+	IncludeResult                           bool
+}
+
+type ExecutionResult struct {
+	TaskID, DispatchID               string
+	Reference                        task.Reference
+	Page                             task.EventPage
+	SourceGap, Pending, Retained     bool
+	Lifecycle                        task.Lifecycle
+	Result, ResultEvidence, Delivery string
+}
+
 // Execution returns a bounded retained snapshot plus changes. It never polls a
 // provider, waits on MCP, dispatches, resolves unknown effects or delivers a result.
 func (s *Service) Execution(ctx context.Context, req ExecutionQuery) (*ExecutionResult, error) {
@@ -90,20 +106,4 @@ func (s *Service) Execution(ctx context.Context, req ExecutionQuery) (*Execution
 		return nil, err
 	}
 	return out, nil
-}
-
-type ExecutionQuery struct {
-	TaskID, DispatchID, DeliveryOperationID string
-	Cursor                                  task.EventCursor
-	Limit                                   int
-	IncludeResult                           bool
-}
-
-type ExecutionResult struct {
-	TaskID, DispatchID               string
-	Reference                        task.Reference
-	Page                             task.EventPage
-	SourceGap, Pending, Retained     bool
-	Lifecycle                        task.Lifecycle
-	Result, ResultEvidence, Delivery string
 }

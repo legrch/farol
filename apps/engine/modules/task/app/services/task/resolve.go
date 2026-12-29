@@ -6,6 +6,13 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
+type ResolveQuery struct{ Selection task.Selection }
+
+type ResolveResult struct {
+	Binding      task.Binding
+	Capabilities task.Capabilities
+}
+
 func (s *Service) Resolve(ctx context.Context, req ResolveQuery) (*ResolveResult, error) {
 	binding, err := s.authority.Resolve(ctx, req.Selection)
 	if err != nil {
@@ -26,10 +33,4 @@ func (s *Service) Resolve(ctx context.Context, req ResolveQuery) (*ResolveResult
 		return nil, err
 	}
 	return &ResolveResult{binding, caps}, nil
-}
-
-type ResolveQuery struct{ Selection task.Selection }
-type ResolveResult struct {
-	Binding      task.Binding
-	Capabilities task.Capabilities
 }

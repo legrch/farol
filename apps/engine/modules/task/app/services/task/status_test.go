@@ -28,3 +28,35 @@ func TestStatusProjectsRetainedEvidence(t *testing.T) {
 		t.Fatalf("unexpected status projection: %+v %v", status, err)
 	}
 }
+
+// The handle of an earlier turn neither polls the turn that followed it nor
+// tells its state, whether that one runs or has ended.
+func TestStatusOfAnEarlierTurnIsRefused(t *testing.T) {
+	_, j, a, f, d := setup(task.Codex)
+	o, old := ownerRoute(t, j)
+	earlier := ownedService(t, old, a, f, d)
+	create(t, earlier, task.Codex)
+	complete(t, earlier)
+	r, err := o.Select(selection(2, "followup-turn"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	later := ownedService(t, r, a, f, d)
+	f.receipt.Reference = reference(task.Codex, "turn-2")
+	if _, err := later.Control(ctx, ControlCommand{"follow-up", "task-1", "follow up", task.Continue}); err != nil {
+		t.Fatal(err)
+	}
+	refused := func(when string) {
+		t.Helper()
+		reads := f.reads
+		if _, err := earlier.Status(ctx, StatusQuery{TaskID: "task-1"}); !errors.Is(err, task.ErrIdentity) || f.reads != reads {
+			t.Fatalf("%s: %v, %d polls", when, err, f.reads-reads)
+		}
+	}
+	refused("running")
+	f.observation.Reference = f.receipt.Reference
+	if out, err := later.Status(ctx, StatusQuery{TaskID: "task-1"}); err != nil || out.Task.Lifecycle != task.Completed {
+		t.Fatal(out, err)
+	}
+	refused("ended")
+}

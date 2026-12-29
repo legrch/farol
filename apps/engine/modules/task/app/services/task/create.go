@@ -7,6 +7,17 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
+type CreateCommand struct {
+	OperationID, TaskID, Message string
+	Selection                    task.Selection
+	Parent                       task.Parent
+}
+
+type CreateResult struct {
+	OperationID, TaskID string
+	Receipt             task.Receipt
+}
+
 func (s *Service) Create(ctx context.Context, req CreateCommand) (*CreateResult, error) {
 	mutation := mutationCommand{req.OperationID, req.TaskID, req.Message, task.Create}
 	if !validRequest(mutation) || !req.Parent.Valid() {
@@ -48,14 +59,4 @@ func (s *Service) Create(ctx context.Context, req CreateCommand) (*CreateResult,
 		return nil, err
 	}
 	return &CreateResult{result.OperationID, result.TaskID, result.Receipt}, nil
-}
-
-type CreateCommand struct {
-	OperationID, TaskID, Message string
-	Selection                    task.Selection
-	Parent                       task.Parent
-}
-type CreateResult struct {
-	OperationID, TaskID string
-	Receipt             task.Receipt
 }

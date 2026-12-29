@@ -6,15 +6,15 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-func (s *Service) Deliver(ctx context.Context, req DeliverCommand) (*DeliverResult, error) {
-	return s.deliver(ctx, req, "", nil)
-}
-
 type DeliverCommand struct{ OperationID, TaskID string }
 
 type DeliverResult struct {
 	OperationID, TaskID string
 	Receipt             task.Receipt
+}
+
+func (s *Service) Deliver(ctx context.Context, req DeliverCommand) (*DeliverResult, error) {
+	return s.deliver(ctx, req, "", nil)
 }
 
 func (s *Service) deliver(ctx context.Context, req DeliverCommand, expectedDispatchID string, expectedReference *task.Reference) (*DeliverResult, error) {

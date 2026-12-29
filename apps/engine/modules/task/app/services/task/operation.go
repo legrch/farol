@@ -6,6 +6,15 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
+type OperationQuery struct{ OperationID string }
+
+type OperationResult struct {
+	OperationID, TaskID string
+	Action              task.Action
+	Lineage             task.Reference
+	Receipt             task.Receipt
+}
+
 // Operation is a read-only reconnect query. It never replays a mutation or calls a provider.
 func (s *Service) Operation(ctx context.Context, req OperationQuery) (*OperationResult, error) {
 	if !task.ID(req.OperationID) {
@@ -31,12 +40,4 @@ func (s *Service) Operation(ctx context.Context, req OperationQuery) (*Operation
 		receipt = task.Receipt{State: task.Uncertain}
 	}
 	return &OperationResult{op.Intent.OperationID, op.Intent.TaskID, op.Intent.Action, op.Lineage, receipt}, nil
-}
-
-type OperationQuery struct{ OperationID string }
-type OperationResult struct {
-	OperationID, TaskID string
-	Action              task.Action
-	Lineage             task.Reference
-	Receipt             task.Receipt
 }

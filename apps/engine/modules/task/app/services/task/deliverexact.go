@@ -6,6 +6,17 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
+type DeliverExactCommand struct {
+	OperationID, TaskID, ExpectedDispatchID string
+	ExpectedReference                       task.Reference
+}
+
+// DeliverExactResult is the receipt of one admitted DeliverExact operation.
+type DeliverExactResult struct {
+	OperationID, TaskID string
+	Receipt             task.Receipt
+}
+
 // DeliverExact admits the same terminal snapshot checked against both target
 // identities. It never substitutes a newer dispatch after a separate read.
 func (s *Service) DeliverExact(ctx context.Context, req DeliverExactCommand) (*DeliverExactResult, error) {
@@ -17,15 +28,4 @@ func (s *Service) DeliverExact(ctx context.Context, req DeliverExactCommand) (*D
 		return nil, err
 	}
 	return (*DeliverExactResult)(out), nil
-}
-
-type DeliverExactCommand struct {
-	OperationID, TaskID, ExpectedDispatchID string
-	ExpectedReference                       task.Reference
-}
-
-// DeliverExactResult is the receipt of one admitted DeliverExact operation.
-type DeliverExactResult struct {
-	OperationID, TaskID string
-	Receipt             task.Receipt
 }

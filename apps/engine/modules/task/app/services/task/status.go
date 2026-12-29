@@ -6,6 +6,13 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
+type StatusQuery struct{ TaskID string }
+
+type StatusResult struct {
+	Task               task.Task
+	PendingOperationID string
+}
+
 func (s *Service) Status(ctx context.Context, req StatusQuery) (*StatusResult, error) {
 	if !task.ID(req.TaskID) {
 		return nil, task.ErrInvalid
@@ -18,6 +25,11 @@ func (s *Service) Status(ctx context.Context, req StatusQuery) (*StatusResult, e
 		return nil, task.ErrNotFound
 	}
 	current := snapshot.Task
+	// The task may have gone on to another turn since this one was admitted: an
+	// owned service neither polls that turn nor tells its state.
+	if s.owned != nil && current.Admission.Binding != s.selected {
+		return nil, task.ErrIdentity
+	}
 	if err := s.recheck(ctx, current.Binding); err != nil {
 		return nil, err
 	}
@@ -43,10 +55,4 @@ func (s *Service) Status(ctx context.Context, req StatusQuery) (*StatusResult, e
 		return nil, err
 	}
 	return &StatusResult{current, snapshot.Pending}, nil
-}
-
-type StatusQuery struct{ TaskID string }
-type StatusResult struct {
-	Task               task.Task
-	PendingOperationID string
 }

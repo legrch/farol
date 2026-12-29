@@ -6,6 +6,12 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
+// RecordExecutionCommand carries one provider-observed execution event.
+type RecordExecutionCommand struct{ Event task.ExecutionEvent }
+
+// RecordExecutionResult acknowledges that the event was accepted or ignored as late metadata.
+type RecordExecutionResult struct{}
+
 // RecordExecution is a trusted selected-provider sink, not a public caller tool.
 // No event can settle a mutation or replace deterministic terminal evidence.
 func (s *Service) RecordExecution(ctx context.Context, cmd RecordExecutionCommand) (*RecordExecutionResult, error) {
@@ -14,12 +20,6 @@ func (s *Service) RecordExecution(ctx context.Context, cmd RecordExecutionComman
 	}
 	return &RecordExecutionResult{}, nil
 }
-
-// RecordExecutionCommand carries one provider-observed execution event.
-type RecordExecutionCommand struct{ Event task.ExecutionEvent }
-
-// RecordExecutionResult acknowledges that the event was accepted or ignored as late metadata.
-type RecordExecutionResult struct{}
 
 func (s *Service) recordExecution(ctx context.Context, e task.ExecutionEvent) error {
 	if !task.ID(e.RunID) || !task.ID(e.DispatchID) || s.owned != nil && e.RunID != s.selected.TaskID {
