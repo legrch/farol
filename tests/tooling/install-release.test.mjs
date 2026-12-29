@@ -771,13 +771,13 @@ try:`,
         /library\.renamex_np\((.*), (.*), 0x4\)/,
         "library.renameat2(-100, $1, -100, $2, 1)",
       );
-    const attempt = "if library.renamex_np(";
-    assert.equal(copy.split(attempt).length, 2);
-    copy = copy.replace(
-      attempt,
-      () =>
+    const placed = copy.replace(
+      /^if library\.rename(?:x_np|at2)\(/m,
+      (attempt) =>
         `with open(os.environ['FIXTURE_ROOT'] + '/log', 'a') as log:\n    log.write('place\\n')\n${attempt}`,
     );
+    assert.notEqual(placed, copy);
+    copy = placed;
     if (scenario === "answer-lost")
       copy = copy.replace(
         /(    print\(os\.strerror.*\n    sys\.exit\(1\)\n)(PY\nprintf 'Installed)/,
