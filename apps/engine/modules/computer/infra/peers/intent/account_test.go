@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
@@ -126,4 +127,52 @@ func TestAccountNeedsACompleteScope(t *testing.T) {
 // revokeGrant withdraws the grant at Chat's own owner of it.
 func revokeGrant(ctx context.Context, opened peer.IntentAccount) (uint64, error) {
 	return opened.(*account).owner.Revoke(ctx, 1)
+}
+
+// Only the approval in force, for its own scope and under its own ID, lets a
+// Send through.
+func TestAccountGuardsOnlyTheApprovalInForce(t *testing.T) {
+	ctx := context.Background()
+	a := opened(t, binding).(*account)
+	scope := accountScope(chatForm)
+	owner, err := conversation.NewAccount(scope, gate(), clock{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	grant, err := owner.Approve(ctx, "installed", 0, conversation.AccountSnapshot{State: seen.State, Source: seen.Source, PrincipalKey: seen.PrincipalKey, ObservedAtMillis: seen.ObservedAtMillis, ExpiresAtMillis: seen.ExpiresAtMillis})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.owner, a.grant, a.approvalID = owner, grant, "installed"
+	inspected := 0
+	disclose := func() error {
+		current, err := a.Guard(ctx, sendDouble{seen: &seen, inspected: &inspected})
+		if err != nil {
+			return err
+		}
+		return current.WithCurrent(ctx, func(*authority.Binding) error { return nil })
+	}
+	if err := disclose(); err != nil || inspected != 1 {
+		t.Fatal(err)
+	}
+	a.scope.SessionID = "other-session"
+	if err := disclose(); err == nil || inspected != 1 {
+		t.Fatal("another session reached the Send", err)
+	}
+	a.scope = scope
+	a.approvalID = "unapproved"
+	if err := disclose(); err == nil || inspected != 1 {
+		t.Fatal("unapproved ID reached the Send", err)
+	}
+	a.approvalID = "installed"
+	if _, err := owner.Approve(ctx, "replacement", 1, conversation.AccountSnapshot{State: seen.State, Source: seen.Source, PrincipalKey: seen.PrincipalKey, ObservedAtMillis: seen.ObservedAtMillis, ExpiresAtMillis: seen.ExpiresAtMillis}); err != nil {
+		t.Fatal(err)
+	}
+	if err := disclose(); err == nil || inspected != 1 {
+		t.Fatal("a replaced approval reached the Send", err)
+	}
+	a.grant = nil
+	if err := disclose(); err == nil || err.Error() != "chat_account_unavailable" {
+		t.Fatal(err)
+	}
 }

@@ -64,7 +64,7 @@ func New(operationID string, lease Execution, prepared Prepared, reservations Re
 	binding := lease.Binding()
 	seal := prepared.Seal()
 	deadline := lease.Deadline()
-	if !identifier(binding.OwnerID) || !identifier(binding.SessionID) || !identifier(binding.TaskID) || !identifier(binding.ParticipantID) || !identifier(binding.TurnID) || !validSeal(seal) || deadline.UnixMilli() <= 0 {
+	if !identifier(binding.OwnerID) || !identifier(binding.SessionID) || !identifier(binding.TaskID) || !identifier(binding.ParticipantID) || !identifier(binding.TurnID) || !seal.Valid() || deadline.UnixMilli() <= 0 {
 		return nil, fail("PROCESS_INPUT_INVALID", false)
 	}
 	return &Service{lease: lease, prepared: prepared, reservations: reservations, gate: gate, clock: clock,

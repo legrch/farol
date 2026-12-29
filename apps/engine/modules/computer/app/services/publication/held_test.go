@@ -45,7 +45,7 @@ func TestHeldReadsOnlyTheNamedGates(t *testing.T) {
 	h.effects.Lock()
 	h.fence.Lock()
 	h.state.Lock()
-	h.svc.revision, h.svc.active, h.svc.exhausted, h.svc.unknown, h.svc.retiring = 4, true, true, true, true
+	h.svc.activation.Revision, h.svc.activation.Active, h.svc.activation.Exhausted, h.svc.unknown, h.svc.retiring = 4, true, true, true, true
 	h.svc.known = &Known{Publication: wire.Publication{Fence: "4"}, RefreshCount: 2}
 	held := func(q HeldQuery) HeldResult {
 		out, err := h.svc.Held(context.Background(), q)

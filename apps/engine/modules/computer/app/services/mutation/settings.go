@@ -91,7 +91,7 @@ func (r settingsObserver) Observe(ctx context.Context, q repo.SettingsObservatio
 // without an error is an unknown outcome.
 func settingsOutcome(v *OwnerResult, err error) (*state.Outcome, error) {
 	if err != nil || v == nil {
-		return nil, authority.Fail(Disclosed(err))
+		return nil, authority.Fail(state.Disclosed(err))
 	}
 	out := &state.Outcome{OperationID: v.OperationID, WorkspaceID: v.WorkspaceID, ComputerGeneration: v.ComputerGeneration, Phase: v.Phase, Publication: v.Publication}
 	if r := v.Receipt; r != nil {

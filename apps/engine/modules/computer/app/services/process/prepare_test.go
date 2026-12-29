@@ -10,6 +10,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // No native invocation. Current owner, clock, preparation/reservation and child
@@ -76,7 +77,7 @@ func prepareCode(t *testing.T, err error, want string) {
 func TestPrepareThenStartMapsExactInvocationWithoutDispatch(t *testing.T) {
 	s, p, _, _, r, request := prepareSetup(t)
 	out, err := s.Prepare(context.Background(), request)
-	if err != nil || out.OperationID != "operation" || out.SessionID != "exact-session" || out.ModelID != "selected-model" || out.AdmissionID != "authority" || out.Digest != p.selected.seal.Digest || p.calls != 1 || p.selected.calls != 0 || r.calls != 0 || !sameInvocation(p.captured, request.Invocation) {
+	if err != nil || out.OperationID != "operation" || out.SessionID != "exact-session" || out.ModelID != "selected-model" || out.AdmissionID != "authority" || out.Digest != p.selected.seal.Digest || p.calls != 1 || p.selected.calls != 0 || r.calls != 0 || !p.captured.Same(request.Invocation) {
 		t.Fatalf("%#v %v", out, err)
 	}
 	out.SessionID = "changed"
@@ -92,8 +93,8 @@ func TestPrepareThenStartMapsExactInvocationWithoutDispatch(t *testing.T) {
 	}
 }
 func TestPrepareCannotChooseAnotherRuntimeAdmissionOrMutablePayload(t *testing.T) {
-	for _, change := range []func(*PrepareCommand){func(r *PrepareCommand) { r.OperationID = "other" }, func(r *PrepareCommand) { r.Invocation.RuntimeID = "other" }, func(r *PrepareCommand) { r.Invocation.AdmissionID = "other" }, func(r *PrepareCommand) { r.Invocation.SessionID = "" }, func(r *PrepareCommand) { r.Invocation.Arguments = []string{"\x00"} }, func(r *PrepareCommand) { r.Invocation.Arguments = []string{string([]byte{255})} }, func(r *PrepareCommand) { r.Invocation.Input = make([]byte, maximumInput+1) }, func(r *PrepareCommand) { r.Invocation.Arguments = make([]string, maximumArguments+1) }, func(r *PrepareCommand) {
-		r.Invocation.Arguments = []string{strings.Repeat("x", maximumArgumentBytes+1)}
+	for _, change := range []func(*PrepareCommand){func(r *PrepareCommand) { r.OperationID = "other" }, func(r *PrepareCommand) { r.Invocation.RuntimeID = "other" }, func(r *PrepareCommand) { r.Invocation.AdmissionID = "other" }, func(r *PrepareCommand) { r.Invocation.SessionID = "" }, func(r *PrepareCommand) { r.Invocation.Arguments = []string{"\x00"} }, func(r *PrepareCommand) { r.Invocation.Arguments = []string{string([]byte{255})} }, func(r *PrepareCommand) { r.Invocation.Input = make([]byte, processdomain.MaximumInput+1) }, func(r *PrepareCommand) { r.Invocation.Arguments = make([]string, processdomain.MaximumArguments+1) }, func(r *PrepareCommand) {
+		r.Invocation.Arguments = []string{strings.Repeat("x", processdomain.MaximumArgumentBytes+1)}
 	}} {
 		s, p, _, _, r, request := prepareSetup(t)
 		change(&request)

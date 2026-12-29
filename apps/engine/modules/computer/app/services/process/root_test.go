@@ -150,7 +150,7 @@ func TestProcessEndIsReadOnlyInItsLifetimeAndWhereItWasObserved(t *testing.T) {
 func TestAnObservedEndKeepsItsFactsAndReadableExcerpts(t *testing.T) {
 	code := 2
 	excerpt := processdomain.AuditExcerpt{State: "filtered", Text: "out"}
-	end := TerminalAudit{OperationID: "op", BuildID: "b", RuntimeID: "r", ExitCode: &code, ExitSignal: 9, RootWaited: true, OutputDrained: true,
+	end := processdomain.TerminalAudit{OperationID: "op", BuildID: "b", RuntimeID: "r", ExitCode: &code, ExitSignal: 9, RootWaited: true, OutputDrained: true,
 		GroupCleanup: "confirmed", DescendantCleanup: "unknown", TimedOut: true, AuthorityLost: true}
 	found := DetailsResult{Details: processdomain.AuditDetails{Command: excerpt, Stdout: excerpt, Stderr: excerpt}, Available: true}
 	fact := factOf(end, found)

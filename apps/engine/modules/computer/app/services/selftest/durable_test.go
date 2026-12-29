@@ -10,6 +10,7 @@ import (
 
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	testplan "github.com/legrch/farol/apps/engine/modules/computer/domain/plan"
 )
 
 // durableStore is a self-test and marker repository in memory.
@@ -94,7 +95,7 @@ func testBinding(version uint8) mutation.SelfTestBinding {
 func passing(context.Context) error { return nil }
 
 // v1IDs are the version one IDs of original.
-var v1IDs, _ = DeriveIDs(original, 1, validID)
+var v1IDs, _ = testplan.DeriveIDs(original, 1, validID)
 
 // execution is a new durable parent of h's service over repo, running owner
 // at version one.

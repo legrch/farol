@@ -15,5 +15,5 @@ type WithdrawingResult struct {
 func (s *Service) Withdrawing(_ context.Context, _ WithdrawingQuery) (*WithdrawingResult, error) {
 	s.fence.Lock()
 	defer s.fence.Unlock()
-	return &WithdrawingResult{Withdrawing: s.withdrawing}, nil
+	return &WithdrawingResult{Withdrawing: s.activation.Withdrawing}, nil
 }

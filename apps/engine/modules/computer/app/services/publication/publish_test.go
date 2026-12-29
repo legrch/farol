@@ -46,7 +46,7 @@ func TestPublishInstallsTheAcknowledgedRecord(t *testing.T) {
 		t.Fatalf("record %+v %+v", out, known)
 	}
 	if !reflect.DeepEqual(h.claimed, []string{"op"}) || len(h.updates) != 1 || !reflect.DeepEqual(h.updates[0], approval) ||
-		len(h.digested) != 1 || !reflect.DeepEqual(h.digested[0], approval) || h.svc.unknown || h.svc.active {
+		len(h.digested) != 1 || !reflect.DeepEqual(h.digested[0], approval) || h.svc.unknown || h.svc.activation.Active {
 		t.Fatal("effects", h.claimed, h.updates, h.digested)
 	}
 }
@@ -81,7 +81,7 @@ func TestPublishRefusesBeforeTheClaim(t *testing.T) {
 		"fence":                {prepare: edit(func(p *Prepared) { p.Fence = "x" }), want: syntax, called: true},
 		"revision":             {prepare: edit(func(p *Prepared) { p.ExpectedRevision = "-1" }), want: syntax, called: true},
 		"not withdrawn":        {prepare: edit(func(p *Prepared) { p.Fence = "2" }), want: unavailable, called: true},
-		"active":               {edit: func(h *harness) { h.svc.active = true }, want: unavailable, called: true},
+		"active":               {edit: func(h *harness) { h.svc.activation.Active = true }, want: unavailable, called: true},
 		"republished": {edit: func(h *harness) { h.svc.known = &Known{Publication: wire.Publication{Fence: "1"}} },
 			want: unavailable, called: true},
 		"claim": {edit: func(h *harness) { h.refuse = errStatus }, want: func(err error) bool { return errors.Is(err, errStatus) }, called: true},
@@ -155,7 +155,7 @@ func TestPublishClassifiesTheStoreOutcome(t *testing.T) {
 		"digest":              {edit: func(h *harness) { h.digestErr = digest }, want: digest, poison: true},
 		"crossed": {edit: func(h *harness) {
 			h.statusErr = nil
-			h.afterClaim = func() { h.svc.revision++ }
+			h.afterClaim = func() { h.svc.activation.Revision++ }
 		}, want: errPubUnknown, poison: true},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -183,7 +183,7 @@ func TestPublishOutcomeUnknownStaysUnknown(t *testing.T) {
 				t.Fatal("published")
 			}
 			h.updateErr, h.statusErr = nil, nil
-			fence := h.svc.revision
+			fence := h.svc.activation.Revision
 			again := edit(func(p *Prepared) { p.Fence = strconv.FormatUint(fence, 10) })(prepare)
 			out, err := h.svc.Publish(context.Background(), PublishCommand{OperationID: "again", Prepare: again})
 			if out != nil || !errors.Is(err, errUnavailable) || !h.svc.unknown || h.svc.known != nil || len(h.updates) != 1 || len(h.claimed) != 1 {

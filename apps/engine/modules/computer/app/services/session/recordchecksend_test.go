@@ -12,14 +12,14 @@ import (
 func TestRecordCheckSendRecordsOnlyTheArmedCheckOfTheBoundParent(t *testing.T) {
 	c := newCheckHarness(t, true)
 	c.arm(testParent, testCheck)
-	before, armed := c.state(), c.slot().checkScope
+	before, armed := c.state(), c.slot().armed.Scope
 	if armed != c.scope(check.Status, testCheck) {
 		t.Fatal("the armed scope is not kept", armed)
 	}
 	if err := c.unadmitted(func() error {
 		_, err := c.service.RecordCheckSend(context.Background(), RecordCheckSendCommand{Scope: check.Scope{Mode: check.Bootstrap}})
 		return err
-	}); err != nil || c.state() != before || c.slot().checkScope != armed {
+	}); err != nil || c.state() != before || c.slot().armed.Scope != armed {
 		t.Fatal("bootstrap", err)
 	}
 	invalid := c.scope(check.Status, testCheck)
@@ -28,7 +28,7 @@ func TestRecordCheckSendRecordsOnlyTheArmedCheckOfTheBoundParent(t *testing.T) {
 		"invalid scope": {ParentID: testParent, Scope: invalid},
 		"no parent":     {Scope: c.scope(check.Status, testCheck)},
 	} {
-		if err := c.unadmitted(func() error { _, err := c.service.RecordCheckSend(context.Background(), cmd); return err }); !errors.Is(err, errUnavailable) || c.slot().checkScope != armed {
+		if err := c.unadmitted(func() error { _, err := c.service.RecordCheckSend(context.Background(), cmd); return err }); !errors.Is(err, errUnavailable) || c.slot().armed.Scope != armed {
 			t.Fatal(name, err)
 		}
 	}
@@ -36,7 +36,7 @@ func TestRecordCheckSendRecordsOnlyTheArmedCheckOfTheBoundParent(t *testing.T) {
 		"other parent": {ParentID: "other", Scope: c.scope(check.Status, testCheck)},
 		"other check":  {ParentID: testParent, Scope: c.scope(check.Status, testOther)},
 	} {
-		if _, err := c.service.RecordCheckSend(context.Background(), cmd); !errors.Is(err, errUnavailable) || c.state() != before || c.slot().checkScope != armed {
+		if _, err := c.service.RecordCheckSend(context.Background(), cmd); !errors.Is(err, errUnavailable) || c.state() != before || c.slot().armed.Scope != armed {
 			t.Fatal(name, err, c.state())
 		}
 	}
@@ -47,7 +47,7 @@ func TestRecordCheckSendRecordsOnlyTheArmedCheckOfTheBoundParent(t *testing.T) {
 		mark(c.slot(), true)
 		_, err := c.service.RecordCheckSend(context.Background(), RecordCheckSendCommand{ParentID: testParent, Scope: c.scope(check.Status, testCheck)})
 		mark(c.slot(), false)
-		if !errors.Is(err, errUnavailable) || c.state() != before || c.slot().checkScope != armed {
+		if !errors.Is(err, errUnavailable) || c.state() != before || c.slot().armed.Scope != armed {
 			t.Fatal(name, err)
 		}
 	}
@@ -56,7 +56,7 @@ func TestRecordCheckSendRecordsOnlyTheArmedCheckOfTheBoundParent(t *testing.T) {
 		_, err := c.service.RecordCheckSend(context.Background(), RecordCheckSendCommand{ParentID: testParent, Scope: scope})
 		return err
 	})
-	if err != nil || c.state() != `parent="parent" expected="11111111-1111-4111-8111-111111111111" ack="" send=true` || len(c.calls.take()) != 0 || c.slot().checkScope != armed {
+	if err != nil || c.state() != `parent="parent" expected="11111111-1111-4111-8111-111111111111" ack="" send=true` || len(c.calls.take()) != 0 || c.slot().armed.Scope != armed {
 		t.Fatal(err, c.state())
 	}
 	slot := c.slot()
@@ -97,11 +97,11 @@ func TestRecordCheckSendRefusesAScopeOtherThanTheArmedOne(t *testing.T) {
 			if !check.ValidScope(scope) || scope == c.scope(check.Status, testCheck) {
 				t.Fatalf("the row does not vary one field of a valid scope: %+v", scope)
 			}
-			before, armed := c.state(), c.slot().checkScope
-			if _, err := c.service.RecordCheckSend(context.Background(), RecordCheckSendCommand{ParentID: testParent, Scope: scope}); !errors.Is(err, errUnavailable) || c.state() != before || c.slot().checkScope != armed {
-				t.Fatal("a Send of another scope was recorded", err, c.state(), c.slot().checkScope)
+			before, armed := c.state(), c.slot().armed.Scope
+			if _, err := c.service.RecordCheckSend(context.Background(), RecordCheckSendCommand{ParentID: testParent, Scope: scope}); !errors.Is(err, errUnavailable) || c.state() != before || c.slot().armed.Scope != armed {
+				t.Fatal("a Send of another scope was recorded", err, c.state(), c.slot().armed.Scope)
 			}
-			if out, err := c.observe(c.slot(), nil); err != nil || out.State.CheckID != nil || c.state() != before || c.slot().checkScope != armed {
+			if out, err := c.observe(c.slot(), nil); err != nil || out.State.CheckID != nil || c.state() != before || c.slot().armed.Scope != armed {
 				t.Fatal("an argument-free status call acknowledged the check", out, err, c.state())
 			}
 		})

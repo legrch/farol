@@ -29,7 +29,7 @@ func TestPublishedIsOnlyTheRecordInForceAtTheGeneration(t *testing.T) {
 			return ctx, 3
 		},
 		"no record": func(h *leasing) (context.Context, uint64) { h.svc.known = nil; return ctx, 3 },
-		"exhausted": func(h *leasing) (context.Context, uint64) { h.svc.exhausted = true; return ctx, 3 },
+		"exhausted": func(h *leasing) (context.Context, uint64) { h.svc.activation.Exhausted = true; return ctx, 3 },
 		"unknown":   func(h *leasing) (context.Context, uint64) { h.svc.unknown = true; return ctx, 3 },
 		"ended":     func(*leasing) (context.Context, uint64) { return dead, 3 },
 		"no context": func(*leasing) (context.Context, uint64) {

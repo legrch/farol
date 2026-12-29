@@ -30,6 +30,7 @@ import (
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	startsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
+	testplan "github.com/legrch/farol/apps/engine/modules/computer/domain/plan"
 	servercommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/server"
 	routect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/route"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
@@ -278,7 +279,7 @@ func (o *writeOwner) compose(claim func(string) error, claims *operationsvc.Serv
 	if err != nil {
 		return err
 	}
-	o.SelfTest, err = selftestsvc.New(selftestsvc.Dependencies{State: state, Ledger: view, Gate: gate, Collectors: func(original string) []string { return selftestsvc.Collectors(original, envelope.ValidID) }, Valid: envelope.ValidID, AfterFunc: context.AfterFunc, Timers: systemclock.System{}})
+	o.SelfTest, err = selftestsvc.New(selftestsvc.Dependencies{State: state, Ledger: view, Gate: gate, Collectors: func(original string) []string { return testplan.Collectors(original, envelope.ValidID) }, Valid: envelope.ValidID, AfterFunc: context.AfterFunc, Timers: systemclock.System{}})
 	return err
 }
 

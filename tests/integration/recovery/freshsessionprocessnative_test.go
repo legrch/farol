@@ -1,23 +1,104 @@
 //go:build darwin || linux
 
-package container
+package recovery_test
 
 import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/boot"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/ipc"
+	"github.com/legrch/farol/tests/support/role"
+	"golang.org/x/sys/unix"
 )
+
+// Actual native stores and filesystem. The old owner is closed without a clean
+// handoff, with a real prepared/unknown journal record but no workspace effect.
+// This does not establish process death, arbitrary descendant closure, Electron
+// selection or permission to replay any old operation.
+func abandonedProfile(t *testing.T) role.Launch {
+	t.Helper()
+	launch := mutableProfile(t, "owner", "Farol Dev")
+	old := role.Start(t, launch, role.Generation)
+	workspace, _ := workspaceBelow(t, launch.Profile.Root, "retained native recovery text\n")
+	if err := os.WriteFile(filepath.Join(workspace, "untouched.txt"), []byte("unrequested recovery canary\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := old.Close(); err != nil {
+		t.Fatal(err)
+	}
+	// Seed the closed profile through its native repositories before the CLI reopens it.
+	ctx := context.Background()
+	computer := filepath.Join(launch.Profile.Root, "computer")
+	const workspaceID = "00000000-0000-4000-8000-000000000004"
+	var stat unix.Stat_t
+	if err := unix.Lstat(workspace, &stat); err != nil {
+		t.Fatal(err)
+	}
+	approval := authority.Approval{OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, Generation: 1,
+		Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: workspaceID, Root: workspace, Access: authority.WriteAccess,
+			RootIdentity: authority.RootIdentity{Device: fmt.Sprint(stat.Dev), Inode: fmt.Sprint(stat.Ino)}}},
+		Capabilities: []authority.Capability{authority.List, authority.Read, authority.Write}, Network: authority.NoNetwork, Commands: authority.NoCommands,
+		ExpiresAt: time.Now().Add(time.Hour).Truncate(time.Millisecond).UTC()}
+	access, err := accessrepo.Open(computer, accessrepo.Binding{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID}, accessrepo.Clock{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	status, err := access.Status(ctx)
+	if err == nil {
+		err = access.UpdateApproval(ctx, status.Revision, approval)
+	}
+	if err = errors.Join(err, access.Close()); err != nil {
+		t.Fatal(err)
+	}
+	journal, err := mutationrepo.New(ctx, seamMutationRoot(t, computer))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := journal.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
+	binding := mutation.Binding{
+		Identity:           mutation.Identity{Scope: mutation.ScopeOwnerSettings, OperationID: "unknown-write", OwnerID: launch.OwnerID, ProfileID: launch.Profile.ProfileID, ComputerID: launch.ComputerID},
+		ComputerGeneration: 1, WorkspaceID: workspaceID, RelativePath: "note.md", RequestDigest: strings.Repeat("a", 64),
+	}
+	prepared, err := mutation.NewPrepared(binding)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = journal.Admit(ctx, prepared); err != nil {
+		t.Fatal(err)
+	}
+	uncertain, err := prepared.Refuse(mutation.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = journal.Save(ctx, uncertain); err != nil {
+		t.Fatal(err)
+	}
+	launch.StoreMode = "open"
+	launch.SettingsMutations = false
+	launch.HostLifetimeID, launch.ChildLaunchID = "recovery-host", "recovery-child"
+	return launch
+}
 
 const freshProcessBuild = "fresh-native-process-fixture"
 
@@ -29,14 +110,14 @@ func TestFreshSessionCLIChild(t *testing.T) {
 	if separator < 0 {
 		os.Exit(2)
 	}
-	BuildID = freshProcessBuild
-	os.Exit(Run(os.Args[separator+1:], os.Stdin, os.Stdout, os.Stderr))
+	boot.BuildID = freshProcessBuild
+	os.Exit(boot.Run(os.Args[separator+1:], os.Stdin, os.Stdout, os.Stderr))
 }
 
 // Real child processes and production CLI/framing on disposable stores. No
 // Electron, provider, Send, Shell, installed profile or previous recovery runs.
 func TestFreshSessionCLIReopenWithCurrentDrainAndNormalTerminal(t *testing.T) {
-	launch, _, _ := recoveryNativeFixture(t)
+	launch := abandonedProfile(t)
 	// The profile's marker, which serve reads in its state directory.
 	marker := fmt.Sprintf(`{"schema":"farol-native-profile/2","profileId":%q,"computerId":%q}`+"\n", launch.Profile.ProfileID, launch.ComputerID)
 	if err := os.WriteFile(filepath.Join(launch.Profile.Root, "profile.json"), []byte(marker), 0600); err != nil {
@@ -68,7 +149,7 @@ func TestFreshSessionCLIReopenWithCurrentDrainAndNormalTerminal(t *testing.T) {
 	}
 }
 
-func freshProcessJourney(t *testing.T, launch NativeLaunch, n int) string {
+func freshProcessJourney(t *testing.T, launch role.Launch, n int) string {
 	t.Helper()
 	executable, err := os.Executable()
 	if err != nil {
@@ -120,7 +201,7 @@ func freshProcessJourney(t *testing.T, launch NativeLaunch, n int) string {
 		if err != nil {
 			t.Fatal(err)
 		}
-		request := wire.Request{Jsonrpc: "2.0", Id: wireTestID(requestID), Method: method, Params: wire.Call{Context: peer, Body: raw}}
+		request := wire.Request{Jsonrpc: "2.0", Id: fmt.Sprintf("desktop-call:c0000000-0000-4000-8000-000000000001:%d", requestID), Method: method, Params: wire.Call{Context: peer, Body: raw}}
 		if operation != "" {
 			request.Params.OperationId = &operation
 		}

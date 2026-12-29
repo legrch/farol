@@ -137,7 +137,7 @@ func TestConnectorRecoverySettledProcessRetainsResultAndBlocksControl(t *testing
 	record := s.mutations().fixture().Records()[started.OperationId]
 	original := record.Process
 	in, disposition := closeRecoveryFixture(t, s, in)
-	if disposition != "settled" || processsvc.Inspect(original).Publication != publisher.digest {
+	if disposition != "settled" || original.Publication() != publisher.digest {
 		t.Fatal("known process result did not settle Close", disposition)
 	}
 	start := s.Dial

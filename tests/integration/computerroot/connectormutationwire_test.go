@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -738,12 +740,12 @@ func TestConnectorMutationWireExactOutcomePerRefusal(t *testing.T) {
 			return "computer.workspace.write", "unsettled", connectorWireWrite(t, s)
 		}, want: unknown, claimed: true},
 		{name: "read-pending", prepare: func(s *computerConnector, _ *chatMutationJournal) {
-			insert(s, "pending", &settingsMutationOperation{ConnectorScope: true, Pending: true, Workspace: "work", Path: "note.md", Mutation: mutationsvc.Fixture{Workspace: "work", Path: "note.md"}.Attempt()})
+			insert(s, "pending", &settingsMutationOperation{ConnectorScope: true, Pending: true, Workspace: "work", Path: "note.md", Mutation: unranMutation(t, s, "note.md")})
 		}, request: func(s *computerConnector) (string, string, any) {
 			return "computer.workspace.mutation.read", "", read(s, "pending", "note.md")
 		}, want: refused("COMPUTER_MUTATION_IN_PROGRESS")},
 		{name: "read-other-path", prepare: func(s *computerConnector, _ *chatMutationJournal) {
-			insert(s, "other-path", &settingsMutationOperation{ConnectorScope: true, Settled: true, Workspace: "work", Path: "other.md", Mutation: mutationsvc.Fixture{Workspace: "work", Path: "other.md"}.Attempt()})
+			insert(s, "other-path", &settingsMutationOperation{ConnectorScope: true, Settled: true, Workspace: "work", Path: "other.md", Mutation: unranMutation(t, s, "other.md")})
 		}, request: func(s *computerConnector) (string, string, any) {
 			return "computer.workspace.mutation.read", "", read(s, "other-path", "note.md")
 		}, want: refused("COMPUTER_MUTATION_OPERATION_CONFLICT")},
@@ -758,12 +760,12 @@ func TestConnectorMutationWireExactOutcomePerRefusal(t *testing.T) {
 			return "computer.workspace.mutation.read", "", read(s, "settings", "note.md")
 		}, want: refused("COMPUTER_MUTATION_OPERATION_CONFLICT")},
 		{name: "read-refused-record", prepare: func(s *computerConnector, _ *chatMutationJournal) {
-			insert(s, "refused", &settingsMutationOperation{ConnectorScope: true, Settled: true, Workspace: "work", Path: "note.md", Mutation: mutationsvc.Fixture{Workspace: "work", Path: "note.md"}.Attempt(), Failure: &mutationct.Failure{Code: "AUTHORITY_PATH_DENIED", Source: "task-grant", Retry: "never"}})
+			insert(s, "refused", &settingsMutationOperation{ConnectorScope: true, Settled: true, Workspace: "work", Path: "note.md", Mutation: unranMutation(t, s, "note.md"), Failure: &mutationct.Failure{Code: "AUTHORITY_PATH_DENIED", Source: "task-grant", Retry: "never"}})
 		}, request: func(s *computerConnector) (string, string, any) {
 			return "computer.workspace.mutation.read", "", read(s, "refused", "note.md")
 		}, want: refused("AUTHORITY_PATH_DENIED")},
 		{name: "read-ownerless-record", prepare: func(s *computerConnector, _ *chatMutationJournal) {
-			insert(s, "ownerless", &settingsMutationOperation{ConnectorScope: true, Settled: true, Workspace: "work", Path: "note.md", Mutation: mutationsvc.Fixture{Workspace: "work", Path: "note.md"}.Attempt()})
+			insert(s, "ownerless", &settingsMutationOperation{ConnectorScope: true, Settled: true, Workspace: "work", Path: "note.md", Mutation: unranMutation(t, s, "note.md")})
 		}, request: func(s *computerConnector) (string, string, any) {
 			return "computer.workspace.mutation.read", "", read(s, "ownerless", "note.md")
 		}, want: refused("COMPUTER_INVALID_REQUEST")},
@@ -846,4 +848,33 @@ func TestConnectorMutationWireUnknownOutcomeIsNeverRetried(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Capture the real attempt at admission. Refusing it leaves it without an
+// engine and spends no claim on the root whose read we are testing.
+type refusingLedger struct {
+	repo.Ledger[*mutationsvc.Attempt]
+	attempt *mutationsvc.Attempt
+}
+
+func (l *refusingLedger) Admit(_ context.Context, a repo.LedgerAdmission[*mutationsvc.Attempt]) (ledgerdomain.Refusal, error) {
+	l.attempt = a.Attempt
+	return ledgerdomain.Frozen, nil
+}
+
+func unranMutation(t *testing.T, s *computerConnector, path string) *mutationsvc.Attempt {
+	t.Helper()
+	l := new(refusingLedger)
+	deps, _, _ := chatMutationDependencies()
+	c := mutationsvc.NewConnector(mutationsvc.ConnectorDependencies{
+		Ledger: l, Digester: deps.Digester, Clock: s.root.publicationClock(), Gate: func() mutationsvc.Gate { return new(sync.Mutex) }, Valid: envelope.ValidID,
+	})
+	slot := s.SlotPort(connectorSlotHandle(t, s))
+	_, err := mutationsvc.For(c, slot).Mutate(context.Background(), mutationsvc.MutateCommand{
+		OperationID: "capture", CallID: "call", Request: mutationsvc.ConnectorCommand{WorkspaceID: "work", Operation: mutationsvc.Write{RelativePath: path, Content: "new"}},
+	})
+	if err == nil || l.attempt == nil || !l.attempt.Unran() || l.attempt.Workspace() != "work" || l.attempt.Path() != path {
+		t.Fatal("missing refused mutation", err)
+	}
+	return l.attempt
 }

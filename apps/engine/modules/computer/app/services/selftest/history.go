@@ -37,25 +37,6 @@ func (a historyAccess) owns(b mutation.SelfTestBinding) bool {
 // workspace with before and after reading.
 const probeID = "00000000-0000-4000-8000-000000000000"
 
-// writeChild is the identity of b's fixture write, the child whose read
-// lease discloses b.
-func writeChild(b mutation.SelfTestBinding) mutation.Identity {
-	suffix := "-st1-write"
-	if b.Version == 4 {
-		suffix = "-st4-write"
-	} else if b.Version == 3 {
-		suffix = "-st3-write"
-	} else if b.Version == 2 {
-		suffix = "-st2-write"
-	}
-	return mutation.Identity{Scope: mutation.ScopeConnector, OperationID: b.Identity.OperationID + suffix, OwnerID: b.Identity.OwnerID, ProfileID: b.Identity.ProfileID, ComputerID: b.Identity.ComputerID}
-}
-
-// checkPath is the fixture file of b's scratch.
-func checkPath(b mutation.SelfTestBinding) string {
-	return mutation.ScratchPath(b.Identity.OperationID) + "/check.txt"
-}
-
 // listMarkers lists the selection markers of workspace from repository. It is
 // observation only. Marker history is scoped and rechecked
 // under the current read lease before any original operation identity is
@@ -78,7 +59,7 @@ func (v *Service) listMarkers(ctx context.Context, workspace string, repository 
 		return nil, err
 	}
 	check := func(b mutation.SelfTestBinding) error {
-		return guard(ctx, writeChild(b), workspace, checkPath(b), func() error { return nil })
+		return guard(ctx, selftest.WriteChild(b), workspace, selftest.CheckPath(b), func() error { return nil })
 	}
 	probe := mutation.SelfTestBinding{Identity: a.Owner.identity(mutation.ScopeOwnerSettings, probeID), WorkspaceID: workspace, Version: 2}
 	if err := check(probe); err != nil {
@@ -162,7 +143,7 @@ func (v *Service) listHistory(ctx context.Context, workspace string, repository 
 		if b.WorkspaceID != workspace {
 			continue
 		}
-		if err := guard(ctx, writeChild(b), workspace, checkPath(b), func() error { return nil }); err != nil {
+		if err := guard(ctx, selftest.WriteChild(b), workspace, selftest.CheckPath(b), func() error { return nil }); err != nil {
 			return nil, err
 		}
 		out = append(out, entry)
@@ -198,7 +179,7 @@ func (v *Service) observeParent(ctx context.Context, binding mutation.SelfTestBi
 	if err != nil {
 		return unknown, err
 	}
-	child, path := writeChild(binding), checkPath(binding)
+	child, path := selftest.WriteChild(binding), selftest.CheckPath(binding)
 	if err := guard(ctx, child, binding.WorkspaceID, path, func() error { return nil }); err != nil {
 		return unknown, err
 	}

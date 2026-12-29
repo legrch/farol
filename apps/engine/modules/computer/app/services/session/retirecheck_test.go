@@ -12,17 +12,17 @@ func TestRetireCheckClearsTheMatchingCheckEvenOfAClosingSlot(t *testing.T) {
 	const cleared = `parent="" expected="" ack="" send=false`
 	retired := func(c *checkHarness) {
 		c.arm(testParent, testCheck)
-		c.slot().statusCheckID, c.slot().statusSendRecorded = testCheck, true
+		c.slot().armed.Acknowledged, c.slot().armed.Sent = testCheck, true
 	}
 	t.Run("an empty request waits for the admission", func(t *testing.T) {
 		c := newCheckHarness(t, true)
 		retired(c)
-		before, armed := c.state(), c.slot().checkScope
+		before, armed := c.state(), c.slot().armed.Scope
 		err := c.waits(func() error {
 			_, err := c.service.RetireCheck(context.Background(), RetireCheckCommand{})
 			return err
 		})
-		if !errors.Is(err, errUnavailable) || c.state() != before || c.slot().checkScope != armed {
+		if !errors.Is(err, errUnavailable) || c.state() != before || c.slot().armed.Scope != armed {
 			t.Fatal(err, c.state())
 		}
 	})
@@ -45,7 +45,7 @@ func TestRetireCheckClearsTheMatchingCheckEvenOfAClosingSlot(t *testing.T) {
 			c := newCheckHarness(t, true)
 			retired(c)
 			cmd := RetireCheckCommand{ParentID: testParent, Scope: c.scope(check.Status, testCheck)}
-			slot, armed := c.slot(), c.slot().checkScope
+			slot, armed := c.slot(), c.slot().armed.Scope
 			if armed != cmd.Scope {
 				t.Fatal("the armed scope is not kept", armed)
 			}
@@ -54,9 +54,9 @@ func TestRetireCheckClearsTheMatchingCheckEvenOfAClosingSlot(t *testing.T) {
 			_, err := c.service.RetireCheck(context.Background(), cmd)
 			// A retirement clears the armed scope with the parent; a refusal
 			// keeps it.
-			if row.ok && (err != nil || c.state() != cleared || slot.checkScope != check.Scope{}) ||
-				!row.ok && (!errors.Is(err, errUnavailable) || c.state() != before || slot.checkScope != armed) {
-				t.Fatal(err, c.state(), slot.checkScope)
+			if row.ok && (err != nil || c.state() != cleared || slot.armed.Scope != check.Scope{}) ||
+				!row.ok && (!errors.Is(err, errUnavailable) || c.state() != before || slot.armed.Scope != armed) {
+				t.Fatal(err, c.state(), slot.armed.Scope)
 			}
 			requireCalls(t, c.calls.take())
 		})

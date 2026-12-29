@@ -38,7 +38,7 @@ func (s *Service[A]) ConfirmCheck(ctx context.Context, q ConfirmCheckQuery) (*Co
 	}
 	slot := s.current
 	if slot == nil || slot.closing || slot.startupUncertain ||
-		slot.checkParentID != q.ParentID || slot.checkScope != scope ||
+		slot.armed.ParentID != q.ParentID || slot.armed.Scope != scope ||
 		scope.ChallengeDigest != slot.challengeDigest ||
 		!scope.SameEndpoint(slot.opened.Endpoint.Binding) {
 		return nil, s.unavailable()
@@ -59,14 +59,7 @@ func (s *Service[A]) ConfirmCheck(ctx context.Context, q ConfirmCheckQuery) (*Co
 	if !ok {
 		return nil, s.unavailable()
 	}
-	switch scope.Mode {
-	case check.Status:
-		if digest != scope.AttachmentDigest || scope.CheckID == "" ||
-			scope.CheckID != slot.expectedStatusCheckID || scope.CheckID != slot.statusCheckID {
-			return nil, s.unavailable()
-		}
-	case check.Bootstrap:
-	default:
+	if !slot.armed.Confirmed(digest) {
 		return nil, s.unavailable()
 	}
 	correlation, err := check.CheckCorrelation(q.ParentID, scope.ScopeDigest, scope.CheckID, digest, slot.opened.Endpoint.Binding.RuntimeID)

@@ -20,7 +20,7 @@ var (
 func guarded(t *testing.T) *harness {
 	t.Helper()
 	h := newHarness(t)
-	h.svc.revision, h.svc.known = 1, &Known{Publication: guardPublication}
+	h.svc.activation.Revision, h.svc.known = 1, &Known{Publication: guardPublication}
 	return h
 }
 
@@ -87,7 +87,7 @@ func TestGuardCurrentness(t *testing.T) {
 	cases := map[string]change{
 		"current": func(*Guard, *harness, *connector.Host, context.CancelFunc, context.CancelFunc) bool { return true },
 		"active fence": func(_ *Guard, h *harness, _ *connector.Host, _, _ context.CancelFunc) bool {
-			h.svc.active = true
+			h.svc.activation.Active = true
 			return true
 		},
 		"closed": func(g *Guard, _ *harness, _ *connector.Host, _, _ context.CancelFunc) bool {
@@ -112,11 +112,11 @@ func TestGuardCurrentness(t *testing.T) {
 			return false
 		},
 		"exhausted fence": func(_ *Guard, h *harness, _ *connector.Host, _, _ context.CancelFunc) bool {
-			h.svc.exhausted = true
+			h.svc.activation.Exhausted = true
 			return false
 		},
 		"moved fence": func(_ *Guard, h *harness, _ *connector.Host, _, _ context.CancelFunc) bool {
-			h.svc.revision = 2
+			h.svc.activation.Revision = 2
 			return false
 		},
 		"no publication": func(_ *Guard, h *harness, _ *connector.Host, _, _ context.CancelFunc) bool {

@@ -31,7 +31,7 @@ func (s *Service) Dispatch(ctx context.Context, request DispatchCommand) (*Dispa
 	}
 	if s.preparer != nil {
 		selected, ok := s.prepared.(Selected)
-		if !ok || s.invocation == nil || selected.Seal() != s.intent.Seal || !scopeMatchesSeal(s.scope, selected.Seal()) || !sameInvocation(*s.invocation, selected.Invocation()) {
+		if !ok || s.invocation == nil || selected.Seal() != s.intent.Seal || !scopeMatchesSeal(s.scope, selected.Seal()) || !s.invocation.Same(selected.Invocation()) {
 			s.refusal = fail("PROCESS_PREPARATION_UNKNOWN", true)
 			err := s.refusal
 			s.gate.Unlock()
@@ -72,7 +72,7 @@ func (s *Service) Dispatch(ctx context.Context, request DispatchCommand) (*Dispa
 		s.recorded = true
 		s.gate.Unlock()
 	}
-	if err != nil || receipt == nil || receipt.Status != Reserved || !sameIntent(receipt.Intent, s.intent) {
+	if err != nil || receipt == nil || receipt.Status != Reserved || !receipt.Intent.Same(s.intent) {
 		return finish(fail("PROCESS_RESERVATION_UNKNOWN", true))
 	}
 	if err = s.current(ctx); err != nil {

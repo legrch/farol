@@ -20,34 +20,34 @@ func inactive(s *Service, fence uint64) bool {
 func TestActivationFenceStatesAndTransitions(t *testing.T) {
 	refused := errUnavailable
 	g := newHarness(t).svc
-	if inactive(g, 0) || activate(g, 0) == nil || g.revision != 0 || g.active || g.exhausted {
+	if inactive(g, 0) || activate(g, 0) == nil || g.activation.Revision != 0 || g.activation.Active || g.activation.Exhausted {
 		t.Fatal("fresh fence admitted revision zero")
 	}
 	first, err := g.withdraw()
 	if err != nil || first != 1 || !inactive(g, 1) || inactive(g, 0) || inactive(g, 2) {
 		t.Fatal("first withdrawal", first, err)
 	}
-	if err := activate(g, 1); err != nil || !g.active || inactive(g, 1) {
+	if err := activate(g, 1); err != nil || !g.activation.Active || inactive(g, 1) {
 		t.Fatal("exact activation", err)
 	}
 	if err := activate(g, 1); !errors.Is(err, ErrCrossed) {
 		t.Fatal("second activation of one revision", err)
 	}
 	second, err := g.withdraw()
-	if err != nil || second != 2 || g.active || !inactive(g, 2) || inactive(g, 1) {
+	if err != nil || second != 2 || g.activation.Active || !inactive(g, 2) || inactive(g, 1) {
 		t.Fatal("withdrawal of an active fence", second, err)
 	}
-	if err := activate(g, 1); !errors.Is(err, ErrCrossed) || g.active {
+	if err := activate(g, 1); !errors.Is(err, ErrCrossed) || g.activation.Active {
 		t.Fatal("stale activation", err)
 	}
-	g.revision = math.MaxUint64 - 1
+	g.activation.Revision = math.MaxUint64 - 1
 	last, err := g.withdraw()
-	if err != nil || last != math.MaxUint64 || g.exhausted || !inactive(g, math.MaxUint64) {
+	if err != nil || last != math.MaxUint64 || g.activation.Exhausted || !inactive(g, math.MaxUint64) {
 		t.Fatal("last revision", last, err)
 	}
 	for range 2 {
 		next, err := g.withdraw()
-		if next != 0 || !errors.Is(err, refused) || !g.exhausted || g.active || g.revision != math.MaxUint64 {
+		if next != 0 || !errors.Is(err, refused) || !g.activation.Exhausted || g.activation.Active || g.activation.Revision != math.MaxUint64 {
 			t.Fatal("exhausted fence moved", next, err)
 		}
 	}

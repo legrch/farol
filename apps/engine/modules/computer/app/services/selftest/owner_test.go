@@ -8,6 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	testplan "github.com/legrch/farol/apps/engine/modules/computer/domain/plan"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 )
 
@@ -97,9 +98,9 @@ func TestFailedClassifiesEachEffectError(t *testing.T) {
 	}
 }
 
-func planIDs(t *testing.T, version uint8) IDs {
+func planIDs(t *testing.T, version uint8) testplan.IDs {
 	t.Helper()
-	ids, ok := DeriveIDs(original, version, func(id string) bool { return id != "" })
+	ids, ok := testplan.DeriveIDs(original, version, func(id string) bool { return id != "" })
 	if !ok {
 		t.Fatal("ids")
 	}
@@ -134,7 +135,7 @@ func TestCreateRefusesBeforeAnyEffect(t *testing.T) {
 	mixed.Write = "other-write"
 	for _, c := range []struct {
 		name      string
-		ids       IDs
+		ids       testplan.IDs
 		workspace string
 		steps     *stepsDouble
 	}{

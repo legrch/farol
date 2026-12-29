@@ -169,13 +169,6 @@ func TestTheSocketServesExactlyThesePublishedMethods(t *testing.T) {
 	}
 }
 
-// HoldPublication serializes publication IO with this root's host admission
-// paths.
-func (s *computerConnector) HoldPublication(fn func() error) error {
-	return publication.Session[*ConnectorParts]{Publications: s.root.root}.HoldPublication(fn)
-}
-
-// mutations is the root's mutation owner as the connector reads it now.
 func (s *computerConnector) mutations() *SettingsMutationIngress {
 	return viewMutations(s.root.mutations)
 }

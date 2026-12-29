@@ -7,6 +7,7 @@ import (
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	testplan "github.com/legrch/farol/apps/engine/modules/computer/domain/plan"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 )
 
@@ -74,11 +75,11 @@ func (s *durablePlanStore) SaveSelfTest(_ context.Context, v *state.SelfTestStat
 
 // durablePlanFake passes every step under its original operation ID.
 type durablePlanFake struct {
-	ids   selftestsvc.IDs
+	ids   testplan.IDs
 	calls int
 }
 
-func (p *durablePlanFake) IDs() selftestsvc.IDs { return p.ids }
+func (p *durablePlanFake) IDs() testplan.IDs { return p.ids }
 
 func (p *durablePlanFake) WorkspaceCheck(_ context.Context, name, operation string) selftest.Step {
 	return p.step(name, operation)

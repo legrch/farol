@@ -12,7 +12,7 @@ func TestArmCheckReadsTheStoreFirstAndReplacesTheSlotCheck(t *testing.T) {
 	t.Run("status replaces an acknowledged sent check", func(t *testing.T) {
 		c := newCheckHarness(t, true)
 		c.arm("earlier", testOther)
-		c.slot().statusCheckID, c.slot().statusSendRecorded = testOther, true
+		c.slot().armed.Acknowledged, c.slot().armed.Sent = testOther, true
 		err := c.waits(func() error {
 			_, err := c.service.ArmCheck(context.Background(), ArmCheckCommand{ParentID: testParent, CheckID: testCheck, Scope: c.scope(check.Status, testCheck)})
 			return err
@@ -24,7 +24,7 @@ func TestArmCheckReadsTheStoreFirstAndReplacesTheSlotCheck(t *testing.T) {
 	})
 	t.Run("bootstrap clears the expectation", func(t *testing.T) {
 		c := newCheckHarness(t, false)
-		c.slot().expectedStatusCheckID, c.slot().statusCheckID, c.slot().statusSendRecorded, c.slot().checkParentID = testOther, testOther, true, "earlier"
+		c.slot().armed.Expected, c.slot().armed.Acknowledged, c.slot().armed.Sent, c.slot().armed.ParentID = testOther, testOther, true, "earlier"
 		if _, err := c.service.ArmCheck(context.Background(), ArmCheckCommand{ParentID: testParent, Scope: c.scope(check.Bootstrap, "")}); err != nil ||
 			c.state() != `parent="parent" expected="" ack="" send=false` {
 			t.Fatal(err, c.state())
@@ -62,7 +62,7 @@ func TestArmCheckReadsTheStoreFirstAndReplacesTheSlotCheck(t *testing.T) {
 		{"closing", true, check.Status, func(c *checkHarness, _ *ArmCheckCommand) { c.slot().closing = true }, errUnavailable, storeOnly},
 		{"startup uncertain", true, check.Status, func(c *checkHarness, _ *ArmCheckCommand) { c.slot().startupUncertain = true }, errUnavailable, storeOnly},
 		{"no owner", true, check.Status, func(c *checkHarness, _ *ArmCheckCommand) { c.verifier.owner = nil }, errUnavailable, storeOnly},
-		{"same parent", true, check.Status, func(c *checkHarness, _ *ArmCheckCommand) { c.slot().checkParentID = testParent }, errUnavailable, storeOnly},
+		{"same parent", true, check.Status, func(c *checkHarness, _ *ArmCheckCommand) { c.slot().armed.ParentID = testParent }, errUnavailable, storeOnly},
 		{"other check ID", true, check.Status, func(_ *checkHarness, cmd *ArmCheckCommand) { cmd.CheckID = testOther }, errUnavailable, storeOnly},
 		{"other challenge", true, check.Status, func(_ *checkHarness, cmd *ArmCheckCommand) { cmd.Scope.ChallengeDigest = digestOf("other") }, errUnavailable, storeOnly},
 		{"other build", true, check.Status, func(_ *checkHarness, cmd *ArmCheckCommand) { cmd.Scope.BuildID = digestOf("other") }, errUnavailable, storeOnly},

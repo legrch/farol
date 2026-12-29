@@ -2,6 +2,7 @@ package selftest
 
 import (
 	"context"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"testing"
 )
 
@@ -47,4 +48,12 @@ func TestSetPlanAndRegisteredFixtures(t *testing.T) {
 	if _, err := Select(h.v, x); err != nil || Registered(h.v) != 1 {
 		t.Fatal("registry fixture", err)
 	}
+}
+
+// StageOwnerFunc is a stage owner over one func.
+type StageOwnerFunc func(context.Context, func(context.Context, int, port.Root) error) error
+
+// Run calls f.
+func (f StageOwnerFunc) Run(ctx context.Context, use func(context.Context, int, port.Root) error) error {
+	return f(ctx, use)
 }

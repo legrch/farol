@@ -24,10 +24,10 @@ func withdrawForContinuity(h *harness, ctx context.Context) (journal.Receipt, er
 // The acknowledgement digest is golden: the same bytes as before the move.
 func TestWithdrawForContinuityDigestIsGolden(t *testing.T) {
 	h := newHarness(t)
-	h.svc.active = true
+	h.svc.activation.Active = true
 	ack, err := withdrawForContinuity(h, context.Background())
 	want := journal.Receipt{EffectID: "withdraw-effect", Digest: "b3943f0f1439cbe1202bf61a91a98005304c6c15f8808cf640b020d42655c130"}
-	if err != nil || ack != want || h.svc.revision != 1 || h.svc.active || len(h.claimed) != 1 || h.claimed[0] != "continuity_"+original {
+	if err != nil || ack != want || h.svc.activation.Revision != 1 || h.svc.activation.Active || len(h.claimed) != 1 || h.claimed[0] != "continuity_"+original {
 		t.Fatal(ack, err, h.claimed)
 	}
 	if len(h.snapshots) != 1 || h.snapshots[0] != journal.WithdrawIntent || h.statuses != 0 {
@@ -65,7 +65,7 @@ func TestWithdrawForContinuityRefusesBeforeTheClaim(t *testing.T) {
 			c.edit(h)
 		}
 		out, err := h.svc.WithdrawForContinuity(ctx, c.cmd)
-		if !errors.Is(err, errUnavailable) || out != nil || len(h.stateHeld) != 0 || h.svc.revision != 0 || h.svc.unknown {
+		if !errors.Is(err, errUnavailable) || out != nil || len(h.stateHeld) != 0 || h.svc.activation.Revision != 0 || h.svc.unknown {
 			t.Fatal(name, out, err)
 		}
 	}
@@ -86,18 +86,18 @@ func TestWithdrawForContinuityAfterTheClaim(t *testing.T) {
 	h := newHarness(t)
 	refused := errors.New("claimed")
 	h.refuse = refused
-	if _, err := withdrawForContinuity(h, context.Background()); !errors.Is(err, refused) || h.svc.revision != 0 || h.svc.unknown {
+	if _, err := withdrawForContinuity(h, context.Background()); !errors.Is(err, refused) || h.svc.activation.Revision != 0 || h.svc.unknown {
 		t.Fatal("claim refusal", err)
 	}
 	h = newHarness(t)
-	h.svc.revision = math.MaxUint64
-	if _, err := withdrawForContinuity(h, context.Background()); !errors.Is(err, errUnavailable) || !h.svc.exhausted || !h.svc.unknown {
+	h.svc.activation.Revision = math.MaxUint64
+	if _, err := withdrawForContinuity(h, context.Background()); !errors.Is(err, errUnavailable) || !h.svc.activation.Exhausted || !h.svc.unknown {
 		t.Fatal("exhausted", err)
 	}
 	h = newHarness(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	h.afterClaim = cancel
-	if _, err := withdrawForContinuity(h, ctx); !errors.Is(err, errUnavailable) || !h.svc.unknown || h.svc.revision != 2 {
-		t.Fatal("ended after the claim", err, h.svc.revision)
+	if _, err := withdrawForContinuity(h, ctx); !errors.Is(err, errUnavailable) || !h.svc.unknown || h.svc.activation.Revision != 2 {
+		t.Fatal("ended after the claim", err, h.svc.activation.Revision)
 	}
 }

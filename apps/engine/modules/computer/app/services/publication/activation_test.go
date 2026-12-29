@@ -106,8 +106,8 @@ func TestActivationSerializesWithdrawalWithCurrentDisclosure(t *testing.T) {
 
 func TestActivationExhaustionAndInvalidCallbacksFailClosed(t *testing.T) {
 	g := newHarness(t).svc
-	g.revision, g.active = math.MaxUint64, true
-	if _, err := g.withdraw(); err == nil || g.active || !g.exhausted {
+	g.activation.Revision, g.activation.Active = math.MaxUint64, true
+	if _, err := g.withdraw(); err == nil || g.activation.Active || !g.activation.Exhausted {
 		t.Fatal("exhaustion")
 	}
 	if activate(g, math.MaxUint64) == nil {

@@ -256,7 +256,7 @@ func (c *checkHarness) state() string {
 	if slot == nil {
 		return "no slot"
 	}
-	return fmt.Sprintf("parent=%q expected=%q ack=%q send=%v", slot.checkParentID, slot.expectedStatusCheckID, slot.statusCheckID, slot.statusSendRecorded)
+	return fmt.Sprintf("parent=%q expected=%q ack=%q send=%v", slot.armed.ParentID, slot.armed.Expected, slot.armed.Acknowledged, slot.armed.Sent)
 }
 
 func (c *checkHarness) arm(parent, checkID string) {

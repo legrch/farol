@@ -52,6 +52,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
 
 // Gate is one non-recursive lock. TryLock takes it only when it is free and
@@ -165,14 +166,7 @@ type Service struct {
 	unavailable        func() error
 	publicationUnknown func() error
 
-	// Guarded by fence.
-	revision  uint64
-	active    bool
-	exhausted bool
-	// A withdrawal that may wait stands from before its wait until a
-	// publication at a fence later than withdrawingAt is acknowledged.
-	withdrawing   bool
-	withdrawingAt uint64
+	activation publication.Fence // guarded by fence
 	// Guarded by state.
 	unknown bool
 	known   *Known

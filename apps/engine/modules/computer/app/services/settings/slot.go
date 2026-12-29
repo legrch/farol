@@ -4,10 +4,10 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	journalSlot "github.com/legrch/farol/apps/engine/modules/computer/domain/slot"
 )
 
 // slotRecord is the settings owner as it keeps the one pending edit of its file.
@@ -23,9 +23,6 @@ type Deliveries struct {
 }
 
 var _ repo.DeliveryStore = Deliveries{}
-
-// backend is the only journal the record can name.
-const backend = "go-owner-v2"
 
 var errRecord = errors.New("settings_delivery_unavailable")
 
@@ -46,7 +43,7 @@ func (s Deliveries) Load(ctx context.Context) (delivery.Snapshot, error) {
 		}
 		return delivery.Snapshot{}, errRecord
 	}
-	snapshot := loaded(result.Slot)
+	snapshot := journalSlot.Loaded(result.Slot)
 	snapshot.Folders = result.Folders
 	return snapshot, nil
 }
@@ -56,8 +53,8 @@ func (s Deliveries) Load(ctx context.Context) (delivery.Snapshot, error) {
 func (s Deliveries) CompareAndSet(ctx context.Context, change delivery.Change) (delivery.Saved, error) {
 	refused := delivery.Saved{Publication: delivery.NotWritten}
 	unknown := delivery.Saved{Publication: delivery.Unknown}
-	next, ours := stored(change.Next)
-	before, known := stored(change.Expected.Pending)
+	next, ours := journalSlot.Stored(change.Next)
+	before, known := journalSlot.Stored(change.Expected.Pending)
 	if s.Settings == nil || !ours || !known {
 		return refused, nil
 	}
@@ -72,30 +69,8 @@ func (s Deliveries) CompareAndSet(ctx context.Context, change delivery.Change) (
 	case result.Publication == settings.DocumentNotWritten:
 		return refused, nil
 	case result.Publication == settings.DocumentCommitted:
-		readback := loaded(result.Slot)
+		readback := journalSlot.Loaded(result.Slot)
 		return delivery.Saved{Publication: delivery.Committed, Readback: &readback}, nil
 	}
 	return unknown, nil
-}
-
-// stored is a pending edit as the record holds it; false for one of another
-// journal.
-func stored(held *delivery.Pending) (*settings.Pending, bool) {
-	if held == nil {
-		return nil, true
-	}
-	return &settings.Pending{OperationID: held.OperationID, ProfileID: held.ProfileID, WorkspaceID: held.WorkspaceID,
-		RelativePath: held.RelativePath, ComputerGeneration: held.ComputerGeneration, BeforeSHA256: held.BeforeSHA256,
-		SubmittedAt: held.SubmittedAt}, held.Backend == backend
-}
-
-func loaded(slot settings.Slot) delivery.Snapshot {
-	snapshot := delivery.Snapshot{Revision: slot.Revision, VerificationInvalidated: slot.Invalidated, Checked: slot.Checked,
-		Current: delivery.Identity{ProfileID: slot.ProfileID, OwnerID: slot.OwnerID, ComputerID: slot.ComputerID, Generation: slot.Generation}}
-	if held := slot.Pending; held != nil {
-		snapshot.Pending = &delivery.Pending{Backend: backend, OperationID: held.OperationID, ProfileID: held.ProfileID,
-			WorkspaceID: held.WorkspaceID, RelativePath: held.RelativePath, ComputerGeneration: held.ComputerGeneration,
-			BeforeSHA256: held.BeforeSHA256, SubmittedAt: held.SubmittedAt}
-	}
-	return snapshot
 }

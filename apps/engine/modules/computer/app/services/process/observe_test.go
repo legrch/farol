@@ -165,7 +165,7 @@ func TestRetainedReadAfterExecutionExpiryPreservesIntentAndZeroNewEffects(t *tes
 	if _, err := s.Dispatch(context.Background(), DispatchCommand{"operation"}); err == nil {
 		t.Fatal("READ renewed start disclosure")
 	}
-	if !sameIntent(intent, s.intent) || !p.deadline.Equal(intent.Deadline) || r.calls != 1 || p.calls != 1 || p.child.cancels != 0 || p.child.reads != 2 || s.lease != original {
+	if !intent.Same(s.intent) || !p.deadline.Equal(intent.Deadline) || r.calls != 1 || p.calls != 1 || p.child.cancels != 0 || p.child.reads != 2 || s.lease != original {
 		t.Fatal("observation changed original identity or produced effects")
 	}
 	if workspace.calls != 4 {
@@ -265,7 +265,7 @@ func TestRetainedReadRechecksAuthorityBeforeReadAndAfterObservation(t *testing.T
 				if phase == "during" {
 					wantReads = 1
 				}
-				if out != nil || err == nil || p.child.reads != wantReads || p.calls != 1 || r.calls != 1 || p.child.cancels != 0 || !sameIntent(intent, s.intent) {
+				if out != nil || err == nil || p.child.reads != wantReads || p.calls != 1 || r.calls != 1 || p.child.cancels != 0 || !intent.Same(s.intent) {
 					t.Fatal("stale or crossed READ authority disclosed/acted", out, err)
 				}
 			})
@@ -440,7 +440,7 @@ func TestRetainedInvocationReadPreservesPayloadAndOriginalAdmission(t *testing.T
 			if out, err := o.Read(context.Background(), OutputCommand{Handle: "owned-child"}); err == nil || out != nil {
 				t.Fatal("different invocation admission disclosed", out, err)
 			}
-			if !sameIntent(intent, s.intent) || !sameInvocation(invocation, *s.invocation) || !sameInvocation(invocation, builder.captured) || !sameInvocation(invocation, builder.selected.Invocation()) ||
+			if !intent.Same(s.intent) || !invocation.Same(*s.invocation) || !invocation.Same(builder.captured) || !invocation.Same(builder.selected.Invocation()) ||
 				builder.calls != 1 || builder.selected.calls != 1 || r.calls != 1 || builder.selected.child.cancels != 0 {
 				t.Fatal("observation rebound invocation or replayed an effect")
 			}
@@ -496,7 +496,7 @@ func TestRetainedReadUsesExistingIssuerWithoutRenewingProcessLease(t *testing.T)
 	code := 0
 	p.child.observation = Observation{Root: RootExited, Waited: true, ExitCode: &code, GroupCleanup: CleanupConfirmed, DescendantCleanup: CleanupConfirmed, OutputDrained: true}
 	out, err := o.Read(context.Background(), OutputCommand{Handle: "owned-child"})
-	if err != nil || out.State != Terminal || !s.terminal || !sameIntent(intent, s.intent) || s.lease != initial || p.calls != 1 || r.calls != 1 || p.child.cancels != 0 {
+	if err != nil || out.State != Terminal || !s.terminal || !intent.Same(s.intent) || s.lease != initial || p.calls != 1 || r.calls != 1 || p.child.cancels != 0 {
 		t.Fatal("fresh READ replaced original execution", out, err)
 	}
 	out.Observation.ExitCode = nil

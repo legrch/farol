@@ -9,6 +9,7 @@ import (
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -23,7 +24,7 @@ func (c Changes) Applied(change authority.Change) (func(context.Context) (connec
 	asked := Asked(change)
 	command, err := asked.Command(c.Settings.deps.BuildID)
 	if err != nil || !admission.Applied(asked.Kind) {
-		return nil, errInput
+		return nil, request.ErrInput
 	}
 	return c.Settings.applying(command), nil
 }

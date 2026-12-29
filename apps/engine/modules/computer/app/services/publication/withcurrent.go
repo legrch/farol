@@ -21,7 +21,7 @@ func (s *Service) WithCurrent(_ context.Context, q WithCurrentQuery) (*WithCurre
 	defer s.fence.Unlock()
 	s.state.Lock()
 	defer s.state.Unlock()
-	if err := q.Inspect(Current{Revision: s.revision, Active: s.active, Exhausted: s.exhausted, Withdrawing: s.withdrawing, Unknown: s.unknown, Known: s.knownCopy()}); err != nil {
+	if err := q.Inspect(Current{Revision: s.activation.Revision, Active: s.activation.Active, Exhausted: s.activation.Exhausted, Withdrawing: s.activation.Withdrawing, Unknown: s.unknown, Known: s.knownCopy()}); err != nil {
 		return nil, err
 	}
 	return &WithCurrentResult{}, nil

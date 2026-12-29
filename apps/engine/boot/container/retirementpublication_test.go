@@ -4,70 +4,18 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	chathandoff "github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	domainjournal "github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/native/fresh"
-	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/thread"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 )
-
-// P10b pin. After retirement every root entry that publishes, admits, renews
-// or withdraws for continuity refuses before its claim
-// and any Store effect. Deactivate still withdraws, a repeated freeze
-// withdraws again and succeeds, and connector publication IO still holds the
-// effects gate without consulting retirement.
-func TestRetirementPublicationRefusesEveryEffectBeforeItsClaim(t *testing.T) {
-	ctx := context.Background()
-	p := newTaskPublicationFixture(t)
-	receipt := p.publish(t, nil)
-	if err := p.ingress.freezeForRetirement(ctx); err != nil {
-		t.Fatal(err)
-	}
-	d, err := p.ingress.Deactivate(ctx, "withdraw-retired")
-	if err != nil {
-		t.Fatal("negative withdrawal after retirement", err)
-	}
-	claims, updates, admits := operationClaims(p.ingress), p.store.updates, p.store.admits
-	if _, err := p.ingress.Publish(ctx, "publish-retired", publishing{withdrawn: *d, SettingsRevision: "9", Approval: p.approval}); err == nil {
-		t.Fatal("retired Publish")
-	}
-	if _, err := p.ingress.Admit(ctx, "admit-retired", readIntentAdmission{Publication: *receipt, SessionId: "session", TaskId: "task", TurnId: "turn", WorkspaceIds: []string{p.metadata.WorkspaceID}}); err == nil {
-		t.Fatal("retired Admit")
-	}
-	if err := renewal(p.ingress.root)(ctx); err == nil {
-		t.Fatal("retired renewal")
-	}
-	if operationClaims(p.ingress) != claims || p.store.updates != updates || p.store.admits != admits || p.ingress.rootState().Active() {
-		t.Fatal("a retired entry claimed or reached the Store")
-	}
-	revision := p.ingress.rootState().Revision()
-	if err := p.ingress.freezeForRetirement(ctx); err != nil || p.ingress.rootState().Revision() != revision+1 || !p.ingress.rootState().Retiring() {
-		t.Fatal("repeated freeze", err, p.ingress.rootState().Revision())
-	}
-	held := false
-	if err := (&computerConnector{root: p.ingress}).HoldPublication(func() error { held = true; return nil }); err != nil || !held {
-		t.Fatal("connector publication IO after retirement", err)
-	}
-	original := "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
-	planned := journal.Receipt{EffectID: "withdraw-effect", Digest: strings.Repeat("a", 64)}
-	access := &continuityReadFixture{original: original, planned: planned}
-	root := withClaims(&ComputerIngress{store: access})
-	if err := root.freezeForRetirement(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := root.withdrawForContinuity(ctx, original, planned); err == nil || access.checks != 0 || operationClaims(root) != 0 {
-		t.Fatal("retired continuity withdrawal read the Store or claimed", err)
-	}
-}
 
 // freshSessionMethods are the methods of the session alone, without the guard.
 func freshSessionMethods(t *testing.T, r *nativeRuntime) map[string]envelope.Method {
@@ -77,48 +25,6 @@ func freshSessionMethods(t *testing.T, r *nativeRuntime) map[string]envelope.Met
 		t.Fatal(err)
 	}
 	return methods
-}
-
-// The status read is serialized and carries no operation. The close claims its
-// one attempt only for a well formed request with an operation identity, and
-// keeps it when the drain is unconfirmed.
-func TestFreshRoutesClaimOnlyAWellFormedClose(t *testing.T) {
-	runtime := &nativeRuntime{owners: owners{fresh: &fresh.Session{}, historicalProcessUnknown: true, connector: &Connector{}}}
-	runtime.session = (&chatArea{owned: &runtime.owners, drain: runtime.drainSession}).session()
-	methods := freshSessionMethods(t, runtime)
-	status, closing := methods["core.fresh.status"], methods["core.fresh.close"]
-	if len(methods) != 2 || status.Concurrent || !closing.Concurrent {
-		t.Fatal("fresh routes", len(methods), status.Concurrent, closing.Concurrent)
-	}
-	for _, request := range []envelope.Request{{OperationID: "operation", Body: []byte(`{}`)}, {Body: []byte(`{"extra":true}`)}} {
-		out, err := status.Handle(context.Background(), request)
-		if err != nil || out.Status != "refused" || out.Code != "invalid_ingress_request" {
-			t.Fatal("status admitted", out, err)
-		}
-	}
-	out, err := status.Handle(context.Background(), envelope.Request{Body: []byte(`{}`)})
-	if err != nil || out.Status != "ok" || out.Code != "" || string(out.Data) != `{"interruptedCommand":true}` {
-		t.Fatal("status", out, err)
-	}
-	refused := func(request envelope.Request) {
-		t.Helper()
-		out, err := closing.Handle(context.Background(), request)
-		if err != nil || out.Status != "refused" || out.Code != "FRESH_SESSION_CLOSE_REFUSED" || out.Data != nil {
-			t.Fatal("close admitted", string(request.Body), out, err)
-		}
-	}
-	refused(envelope.Request{Body: []byte(`{}`)})
-	refused(envelope.Request{OperationID: "operation", Body: []byte(`{"extra":true}`)})
-	// No claim is held, so the drain stops at its first check.
-	out, err = closing.Handle(context.Background(), envelope.Request{OperationID: "operation", Body: []byte(`{}`)})
-	if err != nil || out.Status != "unknown" || out.Code != "FRESH_SESSION_DRAIN_UNCONFIRMED" || out.Data != nil {
-		t.Fatal("unconfirmed drain", out, err)
-	}
-	refused(envelope.Request{OperationID: "later", Body: []byte(`{}`)})
-	refused(envelope.Request{OperationID: "later", Body: []byte(`{}`)})
-	// A new method map is the same one attempt.
-	closing = freshSessionMethods(t, runtime)["core.fresh.close"]
-	refused(envelope.Request{OperationID: "rebuilt", Body: []byte(`{}`)})
 }
 
 // lostHandoffStore publishes and then loses the reply.

@@ -8,6 +8,7 @@ import (
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	testplan "github.com/legrch/farol/apps/engine/modules/computer/domain/plan"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/selftest"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -50,20 +51,20 @@ func TestSelfTestFactorySelectsExactConnectorWithoutAdmission(t *testing.T) {
 type selfTestRunLease = selftestsvc.Run
 
 // The plan versions' operation IDs, derived under the desktop ID syntax.
-func selfTestIDsV1(run string) (selftestsvc.IDs, bool) {
-	return selftestsvc.DeriveIDs(run, 1, envelope.ValidID)
+func selfTestIDsV1(run string) (testplan.IDs, bool) {
+	return testplan.DeriveIDs(run, 1, envelope.ValidID)
 }
 
-func selfTestIDsV2(run string) (selftestsvc.IDs, bool) {
-	return selftestsvc.DeriveIDs(run, 2, envelope.ValidID)
+func selfTestIDsV2(run string) (testplan.IDs, bool) {
+	return testplan.DeriveIDs(run, 2, envelope.ValidID)
 }
 
-func selfTestIDsV3(run string) (selftestsvc.IDs, bool) {
-	return selftestsvc.DeriveIDs(run, 3, envelope.ValidID)
+func selfTestIDsV3(run string) (testplan.IDs, bool) {
+	return testplan.DeriveIDs(run, 3, envelope.ValidID)
 }
 
-func selfTestIDsV4(run string) (selftestsvc.IDs, bool) {
-	return selftestsvc.DeriveIDs(run, 4, envelope.ValidID)
+func selfTestIDsV4(run string) (testplan.IDs, bool) {
+	return testplan.DeriveIDs(run, 4, envelope.ValidID)
 }
 
 // selfTest is the self-test over one slot of this connector.

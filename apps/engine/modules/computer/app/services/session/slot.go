@@ -36,12 +36,8 @@ type Slot[A any] struct {
 	renewalCancel    context.CancelFunc
 	renewalDone      chan struct{}
 
-	statusCheckID         string      // Socket-only read acknowledgement; never attachment authority.
-	expectedStatusCheckID string      // Only a first durable C8 dispatch can arm it.
-	statusSendRecorded    bool        // Durable Send acknowledgement for the armed status check.
-	checkParentID         string      // exact original C8 UUID of the check armed in this slot
-	checkScope            check.Scope // exact scope the check was armed with
-	challengeDigest       string      // original constructor challenge, not caller input
+	armed           check.Armed
+	challengeDigest string // original constructor challenge, not caller input
 
 	// Known only after a successful Open; a clean ordinary Close retains it.
 	participant *Participant
@@ -148,13 +144,13 @@ func (s *Slot[A]) StartupUncertain() bool { return s.startupUncertain }
 func (s *Slot[A]) ChallengeDigest() string { return s.challengeDigest }
 
 // CheckParentID is the original C8 check armed in this slot.
-func (s *Slot[A]) CheckParentID() string { return s.checkParentID }
+func (s *Slot[A]) CheckParentID() string { return s.armed.ParentID }
 
 // ExpectedStatusCheckID is the status check ID a durable C8 dispatch armed.
-func (s *Slot[A]) ExpectedStatusCheckID() string { return s.expectedStatusCheckID }
+func (s *Slot[A]) ExpectedStatusCheckID() string { return s.armed.Expected }
 
 // StatusCheckID is the socket's acknowledgement of the armed status check.
-func (s *Slot[A]) StatusCheckID() string { return s.statusCheckID }
+func (s *Slot[A]) StatusCheckID() string { return s.armed.Acknowledged }
 
 // StatusSendRecorded reports the durable Send of the armed status check.
-func (s *Slot[A]) StatusSendRecorded() bool { return s.statusSendRecorded }
+func (s *Slot[A]) StatusSendRecorded() bool { return s.armed.Sent }

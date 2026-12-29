@@ -1,4 +1,4 @@
-package settings
+package inspect
 
 import (
 	"bytes"
@@ -87,4 +87,22 @@ func TestInspectOfflineFor(t *testing.T) {
 			}
 		})
 	}
+}
+
+const (
+	computerID = "00000000-0000-4000-8000-000000000001"
+	folderID   = "00000000-0000-4000-8000-000000000002"
+)
+
+func route(t *testing.T, project string) *document.Object {
+	t.Helper()
+	value, err := document.Decode([]byte(`{"transport":"codex-shared-proxy/v1","socketPath":"/opt/codex.sock",
+		"expectedCodexHome":"/opt/home","workspaceId":"` + folderID + `","projectId":"00000000-0000-4000-8000-00000000000` + project + `",
+		"projectRoot":"/a","projectIdentity":{"device":"1","inode":"2"},"gitCommonDirectory":"/a/.git",
+		"execution":{"sandbox":"read-only","approvalPolicy":"on-request"},"harness":"codex","computerGeneration":1,
+		"hostGeneration":1,"approvedAt":"2026-10-04T09:00:00.000Z","expiresAt":1791104400000}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return value.(*document.Object)
 }

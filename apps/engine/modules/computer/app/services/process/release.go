@@ -17,7 +17,7 @@ type released struct {
 	publication    string
 	stdout, stderr [][32]byte
 	state          State
-	audit          TerminalAudit
+	audit          processdomain.TerminalAudit
 	observed       bool
 }
 
@@ -88,7 +88,7 @@ func (c *Connector) release(p *Attempt, operation, publication string, result Te
 	}
 	kept := &released{publication: publication, state: ResultState(result),
 		stdout: chunkDigests(result.Observation.Stdout), stderr: chunkDigests(result.Observation.Stderr)}
-	kept.audit, kept.observed = projectTerminalAudit(result)
+	kept.audit, kept.observed = processdomain.ProjectTerminalAudit(result)
 	facts := result
 	facts.Observation.Stdout, facts.Observation.Stderr = nil, nil
 	c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
