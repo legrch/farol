@@ -576,7 +576,7 @@ var File_computer_v1_selftest_proto protoreflect.FileDescriptor
 
 const file_computer_v1_selftest_proto_rawDesc = "" +
 	"\n" +
-	"\x1acomputer/v1/selftest.proto\x12\x11farol.computer.v1\x1a\x1acomputer/v1/settings.proto\x1a\x14method/v1/name.proto\"}\n" +
+	"\x1acomputer/v1/selftest.proto\x12\x11farol.computer.v1\x1a\x1acomputer/v1/document.proto\x1a\x14method/v1/name.proto\"}\n" +
 	"\rSelfTestStart\x12I\n" +
 	"\vpublication\x18\x01 \x01(\v2'.farol.computer.v1.AuthorityPublicationR\vpublication\x12!\n" +
 	"\fworkspace_id\x18\x02 \x01(\tR\vworkspaceId\"\xc1\x01\n" +
@@ -685,7 +685,7 @@ func file_computer_v1_selftest_proto_init() {
 	if File_computer_v1_selftest_proto != nil {
 		return
 	}
-	file_computer_v1_settings_proto_init()
+	file_computer_v1_document_proto_init()
 	file_computer_v1_selftest_proto_msgTypes[1].OneofWrappers = []any{}
 	file_computer_v1_selftest_proto_msgTypes[7].OneofWrappers = []any{}
 	file_computer_v1_selftest_proto_msgTypes[8].OneofWrappers = []any{}

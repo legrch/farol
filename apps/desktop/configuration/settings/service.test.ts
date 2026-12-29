@@ -23,7 +23,6 @@ function core(): Core {
 function build(current: () => Core | null) {
   createConfigurationService({
     desktopGoCore: current as never,
-    unanswered: () => [],
   });
   return { options: captured.options! };
 }

@@ -14,10 +14,7 @@ import type {
   SettingsDocuments,
   SettingsReply,
 } from "../bridge/computer/settings";
-import type {
-  SettingsDocumentChange,
-  SettingsDocumentState,
-} from "../bridge/wire";
+import type { SettingsDocumentState } from "../bridge/wire";
 import { notSaved, unrecordedEffect } from "../connector/unrecorded";
 import type {
   TaskModelPolicyResolution,
@@ -134,48 +131,10 @@ type Stays = Extract<
   { status: "ready" }
 >["accessStays"];
 
-const parsedInput = (input: string): unknown => {
-  try {
-    return JSON.parse(input);
-  } catch {
-    return undefined;
-  }
-};
-
-/**
- * What the owner's open changes were to take away and the saved settings still
- * allow. Nothing where that is not one folder, or the writing in one: he looks
- * at the folders himself then.
- */
-function staysAllowed(
-  saved: ProductSettings,
-  open: readonly SettingsDocumentChange[],
-): Readonly<{ accessStays?: Stays }> {
-  const stays = new Map<string, NonNullable<Stays>>();
-  for (const { kind, input } of open) {
-    if (kind === "rename") continue;
-    const { workspaceId, access } = members(parsedInput(input));
-    if (kind === "access" && access === "write") continue;
-    if (kind !== "remove" && kind !== "access") return {};
-    const folder = saved.computer.workspaces.find(
-      (candidate) => candidate.workspaceId === workspaceId,
-    );
-    if (!folder || (kind === "access" && folder.access === "read")) continue;
-    // Of a folder that was to go, the writing in it says nothing more.
-    if (kind === "access" && stays.has(folder.workspaceId)) continue;
-    stays.set(folder.workspaceId, {
-      allowed: kind === "remove" ? "folder" : "writing",
-      folder: folder.label,
-    });
-  }
-  const [one, another] = [...stays.values()];
-  return one && !another ? { accessStays: one } : {};
-}
-
 export class ProductConfigurationService {
   private readonly now: () => string;
   private readonly taskModelPolicy: TaskModelPolicyResolver | undefined;
-  private readonly unanswered: () => readonly SettingsDocumentChange[];
+  private accessStays: Stays;
   private link: SettingsLink | undefined;
   // The last document Go answered, replaced whole and never edited.
   private held: ProductSettings | null = null;
@@ -193,7 +152,6 @@ export class ProductConfigurationService {
   constructor(dependencies: ProductConfigurationDependencies = {}) {
     this.now = dependencies.now ?? (() => new Date().toISOString());
     this.taskModelPolicy = dependencies.taskModelPolicy;
-    this.unanswered = dependencies.unanswered ?? (() => []);
   }
 
   // Trusted boot composition only, once the core runs.
@@ -238,8 +196,8 @@ export class ProductConfigurationService {
             status: "ready",
             settings: structuredClone(this.held),
             ...(this.accessHeld ? { accessHeld: this.accessHeld } : {}),
-            ...(this.accessHeld === CHANGE_NOT_SAVED
-              ? staysAllowed(this.held, this.unanswered())
+            ...(this.accessHeld === CHANGE_NOT_SAVED && this.accessStays
+              ? { accessStays: this.accessStays }
               : {}),
           },
     );
@@ -368,10 +326,11 @@ export class ProductConfigurationService {
   protected show(
     state: Pick<
       SettingsDocumentState,
-      "document" | "error" | "held" | "withheld"
+      "document" | "error" | "held" | "withheld" | "accessStays"
     >,
   ): void {
     // The other sentences ask for a restart, which does not end what is withheld.
+    this.accessStays = state.accessStays;
     this.accessHeld = state.withheld ? CHANGE_NOT_SAVED : state.held;
     if (state.document === undefined) {
       this.held = null;

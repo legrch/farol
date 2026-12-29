@@ -51,7 +51,7 @@ function core(answer: () => SettingsReply | Promise<SettingsReply>) {
       ...said
     }: { document?: object; error?: string } & Pick<
       SettingsDocumentState,
-      "held" | "withheld"
+      "held" | "withheld" | "accessStays"
     >) =>
       show({
         ...said,
@@ -141,21 +141,12 @@ describe("before the core runs", () => {
 });
 
 describe("access that a change may have left", () => {
-  const open = (kind: string, input: object) => ({
-    kind,
-    now: at,
-    input: JSON.stringify(input),
-  });
-  async function withheld(...changes: ReturnType<typeof open>[]) {
-    const h = await attached(undefined, { unanswered: () => changes });
+  async function withheld() {
+    const h = await attached();
     const document = guidedSettingsFixture();
-    const [folder] = document.computer.workspaces;
-    folder!.access = "write";
     h.show({ document, withheld: true });
     return { ...h, document };
   }
-  const { workspaceId, label } =
-    guidedSettingsFixture().computer.workspaces[0]!;
 
   it("is said before what asks for a restart, which would give it back", async () => {
     const h = await withheld();
@@ -173,50 +164,18 @@ describe("access that a change may have left", () => {
     });
   });
 
-  it.each([
-    ["a folder", [open("remove", { workspaceId })], "folder"],
-    [
-      "a folder that was to be read only before",
-      [
-        open("access", { workspaceId, access: "read" }),
-        open("remove", { workspaceId }),
-        open("access", { workspaceId, access: "read" }),
-      ],
-      "folder",
-    ],
-    [
-      "writing",
-      [
-        open("rename", { name: "a" }),
-        open("access", { workspaceId, access: "read" }),
-      ],
-      "writing",
-    ],
-  ])("names %s where that is all", async (_name, changes, allowed) => {
-    const h = await withheld(...changes);
-    expect(h.view.snapshot()).toMatchObject({
-      accessStays: { allowed, folder: label },
-    });
-    // Nothing is said once Go withholds nothing.
-    h.show({ document: h.document });
-    expect(h.view.snapshot()).not.toHaveProperty("accessStays");
-  });
-
-  it.each([
-    ["no change is known", []],
-    ["the folder is gone", [open("remove", { workspaceId: "gone" })]],
-    [
-      "another kind is among them",
-      [open("remove", { workspaceId }), open("commands", { commands: "none" })],
-    ],
-    ["it gave more", [open("access", { workspaceId, access: "write" })]],
-    ["it cannot be read", [{ kind: "remove", now: at, input: "{" }]],
-  ])("names nothing where %s", async (_name, changes) => {
-    const h = await withheld(...changes);
-    const snapshot = h.view.snapshot();
-    expect(snapshot).toMatchObject({ accessHeld: "SETTINGS_CHANGE_NOT_SAVED" });
-    expect(snapshot).not.toHaveProperty("accessStays");
-  });
+  it.each(["folder", "writing"] as const)(
+    "shows %s only as Go names it",
+    async (allowed) => {
+      const h = await withheld();
+      expect(h.view.snapshot()).not.toHaveProperty("accessStays");
+      const accessStays = { allowed, folder: "A" };
+      h.show({ document: h.document, withheld: true, accessStays });
+      expect(h.view.snapshot()).toMatchObject({ accessStays });
+      h.show({ document: h.document });
+      expect(h.view.snapshot()).not.toHaveProperty("accessStays");
+    },
+  );
 });
 
 describe("what Go answers", () => {

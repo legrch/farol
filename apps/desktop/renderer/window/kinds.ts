@@ -20,6 +20,7 @@ import {
 import { saveAndConnect, stop } from "../computer/connection/adopt";
 import {
   acknowledgeEdit,
+  addFolder,
   applyEdit,
   observeEdit,
   prepareEdit,
@@ -68,6 +69,7 @@ export function createKinds(ports: KindPorts): Kinds {
     "connector.test-connection": testConnection,
     "chatgpt.run-deep-test": runDeepTest,
     "chatgpt.recover-task-result": recoverTask,
+    "computer.add-workspace": addFolder,
     "computer.prepare-workspace-edit": prepareEdit(ports.edits),
     "computer.apply-workspace-edit": applyEdit(ports.edits),
     "computer.observe-workspace-edit": observeEdit(ports.edits),

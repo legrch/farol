@@ -23,6 +23,8 @@ export type Intent = IntentOutcome &
     guideCheckOnly?: boolean;
     /** The answer to this folder operation, even if a newer read won. */
     guide?: FolderGuideResult;
+    /** The folder Go named in this Add and the settings it answered with. */
+    addedFolder?: Readonly<{ workspaceId: string; revision: number }>;
     /** Classified observation after a settled read. The lost reply stays unknown. */
     observedGuide?: IntentOutcome;
     /** What a support export saved, whatever became of the settings since. */

@@ -454,26 +454,44 @@ route or Task source that the core only withdrew in memory is still in it.
   Where `config.json` is missing or cannot be read they stay, because one may be
   the only copy of the settings. Nothing reads them.
 
-A core that takes the place of a lost one in the same run of the app is told
-more. `publish` names the owner's changes that the lost one gave no answer to,
-or withheld (`unanswered`, at most 32). Each is applied to the saved document and
-compared, and nothing is written. One that takes nothing away from it was saved,
-or gave access: nothing is held for it and nothing is said. One that still takes
-something away is held as if this core had refused it, and so is one that cannot
-be decided, such as a route change that an earlier core took from the wire. Where the desktop cannot name them all it says `withheld` alone, and
-the whole approval is held. What a living core answered as unknown is not named
-to the next one, unless that core withheld it: its own state speaks. A change of
-Farol's own, such as the record of an edit or a page visit, is held by no next
-core.
+When the engine dies, the window sends its replacement a log in `publish`.
+The `operations` list holds up to 32 requests. Each entry names the engine and
+the order of dispatch. A receipt records when the window learned the result.
+A guide keeps its first final answer from the original engine, including an
+unknown admission with no step. An observation that found no operation
+leaves that evidence alone. A refresh can still update the screen. The window
+submits each guide ID only once.
 
-The owner ends a hold by making the change again or by using the settings as they
-are (`computer.keep-settings`, the change `keep`): a write of the unchanged
-document, which publishes it. Nothing else ends one that is `unknown`. They are
-told when the change is refused: a command of the authority that was refused for
-its write reads "This change was not saved. Make it again." on whatever page or
-setup step the owner is, or, where it had stopped the connection, says that it did
-and that the change is to be made again. Where the mark was not written either, it
-says instead that a restart of Farol would give the access back.
+When the count or byte limit is reached, the window drops answered entries
+that leave nothing on hold first. It keeps unresolved requests individually
+while they fit. For those it must discard, it sends `withheld` and one
+`barrier` with their latest engine and highest observed order. An unreadable
+log leaves the whole approval on hold. Older windows can still send `unanswered`.
+
+Go checks that each command agrees with its effect. It reads the requests in
+send order. A successful choice replaces an earlier one only if the earlier
+operation had ended before the new request. The new choice must cover the same right
+on the same folder. Each saved exclusion list replaces the whole list for
+that folder. The command level applies to the whole Computer. A successful
+`keep` that lifted the hold settles all earlier choices that have ended. It
+clears a barrier only when sent after its recorded order to a later engine.
+
+Go compares each remaining withdrawal with the saved settings. It writes
+nothing during this comparison. A limit already saved needs no hold. If the
+saved settings still allow more, Go withholds access. It also withholds access
+when the evidence conflicts or cannot be read.
+
+After publication succeeds, Go returns the IDs it settled. The window removes
+an entry only if it still matches the version it sent. It clears an acknowledged
+overflow only if that overflow and the submitted entries still match.
+
+To end a hold, repeat the withdrawal or choose **Use these settings**.
+The second choice sends `computer.keep-settings`. Go saves the document as it
+stands and publishes it. Only this choice can end a hold with an unknown cause.
+
+If the write fails, the window says "This change was not saved. Make it again."
+If the change stopped the connection, the message says so. If Go could not save
+the mark either, the window explains that restarting Farol could restore access.
 
 No timer is added. The window's `next`, which it asks without pause, starts one
 restore beside itself and answers in its own time; what comes of it is a later

@@ -43,16 +43,20 @@ export async function chooseFolder(port: FolderPort): Promise<void> {
       selectionId: evidence.value.selectionId,
       access: "read",
     });
+    const selection = result?.addedFolder;
+    if (result?.state !== "applied" || !selection) return;
+    const shown = port.snapshot().configuration;
+    if (
+      shown?.status === "ready" &&
+      shown.settings.revision < selection.revision
+    )
+      await port.refresh();
     const current = port.snapshot();
-    const selection = current.evidence?.value;
     const { workspaces } = picking.configuration.settings.computer;
     if (
-      result?.state !== "applied" ||
-      current.evidence === before.evidence ||
       !soleIntent(before, current, "computer.add-workspace") ||
-      selection?.kind !== "computer.workspace-selection" ||
       current.configuration?.status !== "ready" ||
-      current.evidence?.revision !== current.configuration.settings.revision ||
+      selection.revision !== current.configuration.settings.revision ||
       !sameScope(picking, current, {
         kind: workspaces.some(
           (item) => item.workspaceId === selection.workspaceId,

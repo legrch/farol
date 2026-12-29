@@ -1,0 +1,44 @@
+syntax = "proto3";
+
+package farol.computer.v1;
+
+option go_package = "github.com/legrch/farol/gen/computer/v1;computerv1";
+
+// One change: its kind, the clock, the revision it was decided over where that
+// matters, and the raw JSON of its input.
+message SettingsDocumentChange {
+  string kind = 1;
+  string now = 2;
+  optional uint64 revision = 3;
+  string input = 4;
+}
+
+// The place of one publication of the authority.
+message AuthorityPublication {
+  string fence = 1;
+  string store_revision = 2;
+  string settings_revision = 3;
+  string generation = 4;
+  string approval_digest = 5;
+  string publish_operation_id = 6;
+}
+
+// The settings document as its owner shows it.
+message SettingsState {
+  string sequence = 1;
+  // The document's own bytes in base64.
+  optional string document = 2;
+  optional string error = 3;
+  optional string held = 4;
+  optional bool withheld = 5;
+  string served = 6;
+  AuthorityPublication publication = 7;
+  // The Codex that the desktop was to check.
+  reserved 8;
+  AccessStays access_stays = 9;
+}
+
+message AccessStays {
+  string allowed = 1;
+  string folder = 2;
+}

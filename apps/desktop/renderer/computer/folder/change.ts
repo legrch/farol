@@ -10,6 +10,7 @@ export type FolderPort = Readonly<{
   flow: FolderFlow;
   readonly rendered?: WindowSnapshot;
   snapshot(): WindowSnapshot;
+  refresh(): Promise<void>;
   run(command: ProductConfigurationCommand): Promise<Intent | null>;
   runClassified(command: ProductConfigurationCommand): Promise<ActionDispatch>;
 }>;

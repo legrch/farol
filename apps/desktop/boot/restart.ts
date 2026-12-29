@@ -89,8 +89,8 @@ export function composeRestart(
       start: (spawning, exited) =>
         startEngine(base, done, admission, restartSettings(configuration()), {
           spawning,
-          // Every command the lost engine had was answered by now.
-          unanswered: done.desktopAuthority.unanswered(),
+          // A late answer may arrive during spawn. Read the log at publication.
+          unanswered: done.desktopAuthority.unanswered,
           exited,
         }),
       put: (next) => {

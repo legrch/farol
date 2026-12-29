@@ -80,13 +80,10 @@ export async function admitStartup(
   };
 }
 
-async function openConfiguration(base: DesktopBase, done: DesktopSteps) {
+async function openConfiguration(base: DesktopBase) {
   const { cells } = base;
   const configuration = await runDesktopStartupBoundary("configuration", () =>
-    createConfigurationService({
-      desktopGoCore: cells.desk.goCore.get,
-      unanswered: done.desktopAuthority.unanswered,
-    }),
+    createConfigurationService({ desktopGoCore: cells.desk.goCore.get }),
   );
   cells.desk.configuration.set(configuration);
   return configuration;
@@ -142,7 +139,7 @@ export async function startDesktop(
   await startup.run(async () => {
     // A signal during admission has begun the Quit already.
     proceed();
-    const configuration = await openConfiguration(base, done);
+    const configuration = await openConfiguration(base);
     proceed();
     await startOwners(
       base,
