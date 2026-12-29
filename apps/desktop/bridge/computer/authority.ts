@@ -56,6 +56,8 @@ const unsaid: AuthorityReply = { status: "unknown" };
 export async function changeAuthority(
   link: AuthorityLink | null,
   body: ComputerAuthorityChange,
+  operationId?: string,
+  late?: (answer: ComputerAuthorityChanged) => void,
 ): Promise<AuthorityReply> {
   if (!link) return noCore;
   const reply = await link.ask<ComputerAuthorityChanged>(
@@ -64,6 +66,8 @@ export async function changeAuthority(
     { body: "ComputerAuthorityChange", answer: "ComputerAuthorityChanged" },
     {
       effect: true,
+      ...(operationId && { operationId }),
+      ...(late && { late }),
       timeoutMs: body.codex === undefined ? changeMillis : checkMillis,
     },
   );

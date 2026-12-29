@@ -418,3 +418,79 @@ func (fx *fixture) access(allowed string) wire.ComputerAuthorityChange {
 		Change: &wire.SettingsDocumentChange{Kind: "access", Now: "2026-12-23T00:00:00.000Z",
 			Input: `{"workspaceId":"` + fx.folder + `","access":"` + allowed + `"}`}}
 }
+
+func withdrawing(t *testing.T, fx *fixture, which string) (*engine, wire.FolderGuideRequest) {
+	t.Helper()
+	e := fx.start(t)
+	e.approve(fx.workspace, "write")
+	allowCommands(e)
+	e.authority("history", command("computer.update-git-history", "history", map[string]any{"workspaceId": fx.folder, "approved": true}, "workspaceId", "approved"))
+	var before struct {
+		Computer   struct{ Generation uint64 }
+		Connectors struct {
+			SecureMcp struct {
+				Generation uint64
+				Credential string
+			}
+		}
+	}
+	must(t, json.Unmarshal(fx.saved(t), &before))
+	read, none := "read", "none"
+	req := wire.FolderGuideRequest{OperationId: "guide", WorkspaceId: fx.folder, Access: &read, Commands: &none, GitHistoryApproved: new(false),
+		Generation: strconv.FormatUint(before.Computer.Generation, 10), ConnectorGeneration: strconv.FormatUint(before.Connectors.SecureMcp.Generation, 10),
+		FolderIds: []string{fx.folder}, BuildId: buildID, Credential: before.Connectors.SecureMcp.Credential}
+
+	if which != "both" && which != "access" {
+		req.Access = nil
+	}
+	if which != "both" && which != "commands" {
+		req.Commands = nil
+	}
+	if which != "both" && which != "history" {
+		req.GitHistoryApproved = nil
+	}
+	return e, req
+}
+
+// These boundaries work without a kernel file tracer. Even where all choices
+// were saved the successor has only the evidence the window had at dispatch.
+func TestLostGuideAcrossEngineDeath(t *testing.T) {
+	for _, which := range []string{"access", "commands", "history", "both"} {
+		for _, when := range []string{"before", "after"} {
+			t.Run(which+"/"+when, func(t *testing.T) {
+				fx := newFixture(t)
+				e, req := withdrawing(t, fx, which)
+				if when == "after" {
+					progress := data[wire.FolderGuideAnswer](t, "FolderGuideAnswer", e.ok("computer.folder.guide", req, req.OperationId))
+					until := time.Now().Add(answerBound)
+					for progress.State == "running" && time.Now().Before(until) {
+						time.Sleep(10 * time.Millisecond)
+						progress = data[wire.FolderGuideAnswer](t, "FolderGuideAnswer", e.ok("computer.folder.guide.observe", wire.FolderObserveGuideRequest{OperationId: req.OperationId}, ""))
+					}
+					if progress.State != "done" {
+						t.Fatalf("guide %s at %s: %s", progress.State, value(progress.Step), value(progress.Code))
+					}
+				}
+				e.kill(t)
+				before := fx.saved(t)
+				next := fx.start(t)
+				body := wire.SettingsDocumentPublish{Operations: &[]wire.SettingsOperation{{OperationId: req.OperationId, Engine: 1, Sent: 1, Guide: &req}}}
+				got := data[wire.SettingsDocumentAnswer](t, "SettingsDocumentAnswer", next.call("computer.settings.document.publish", body, "publish"))
+				if when == "before" {
+					if got.Status != "refused" || got.State.Withheld == nil || got.State.Served != "none" || got.Settled != nil {
+						t.Fatalf("open: %+v", got)
+					}
+					if which == "access" && (got.State.AccessStays == nil || got.State.AccessStays.Allowed != "writing") {
+						t.Fatalf("missing folder: %+v", got.State)
+					}
+				} else if got.Status != "done" || got.State.Withheld != nil || got.Settled == nil {
+					t.Fatalf("saved: %+v", got)
+				}
+				if !bytes.Equal(before, fx.saved(t)) {
+					t.Fatal("the guide wrote again")
+				}
+				next.end(t)
+			})
+		}
+	}
+}

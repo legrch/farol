@@ -1,14 +1,11 @@
 import type { ProductConfigurationSnapshot } from "../../ipc/configuration/contract";
 import type { TaskModelPolicyResolver } from "../../bridge/task/policy";
-import type { SettingsDocumentChange } from "../../bridge/wire";
 
 export type ProductSettingsStoreOptions = Readonly<{ root: string }>;
 
 export type ProductConfigurationDependencies = Readonly<{
   taskModelPolicy?: TaskModelPolicyResolver;
   now?: () => string;
-  /** The owner's changes that may not be saved. */
-  unanswered?: () => readonly SettingsDocumentChange[];
 }>;
 
 type PageReading = Readonly<{ documentGeneration: number; sequence: number }>;

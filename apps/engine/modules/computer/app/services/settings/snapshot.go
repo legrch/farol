@@ -18,6 +18,7 @@ type SnapshotResult struct {
 	// Withheld says that the document grants what a refused write was to take
 	// away, so that it is not published until that is settled.
 	Withheld bool
+	Stays    *AccessStays
 	// Unread says that the file may hold another document than this one: a write
 	// was sent and never read back.
 	Unread   bool
@@ -38,5 +39,5 @@ func (s *Service) shown() *SnapshotResult {
 	if s.held == nil {
 		return &SnapshotResult{Error: s.fault, Held: s.holding, Withheld: s.withheld, Sequence: s.sequence, Served: s.served}
 	}
-	return &SnapshotResult{Document: settings.Floored(s.held, s.floor), Held: s.holding, Withheld: s.withheld, Unread: s.unread, Sequence: s.sequence, Served: s.served}
+	return &SnapshotResult{Document: settings.Floored(s.held, s.floor), Held: s.holding, Withheld: s.withheld, Stays: s.stays, Unread: s.unread, Sequence: s.sequence, Served: s.served}
 }

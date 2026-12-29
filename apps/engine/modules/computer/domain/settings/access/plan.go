@@ -86,13 +86,18 @@ func folder(d *document.Object, id string) *document.Object {
 	return nil
 }
 
+// Valid checks the choices before looking at a saved document.
+func (req Request) Valid() bool {
+	return !((req.Continues != "" && req.Continues != "addition" && req.Continues != "removal") ||
+		(req.PreviousRuntime != "" && req.Continues == "") || req.WorkspaceID == "" || (req.Access != "" && req.Access != "read" && req.Access != "write") ||
+		(req.Commands != "" && req.Commands != "none" && req.Commands != "verification" && req.Commands != "workspace") ||
+		(req.FilePolicy != "" && req.FilePolicy != "approved-roots-v1"))
+}
+
 // New compares consent before even asking for a pause. The listed IDs are a
 // set at admission. Once admitted, the saved order and roots bind every step.
 func New(req Request, buildID string, d *document.Object, owed bool) (*Plan, string) {
-	if (req.Continues != "" && req.Continues != "addition" && req.Continues != "removal") ||
-		(req.PreviousRuntime != "" && req.Continues == "") || req.WorkspaceID == "" || (req.Access != "" && req.Access != "read" && req.Access != "write") ||
-		(req.Commands != "" && req.Commands != "none" && req.Commands != "verification" && req.Commands != "workspace") ||
-		(req.FilePolicy != "" && req.FilePolicy != "approved-roots-v1") {
+	if !req.Valid() {
 		return nil, "refused"
 	}
 	if d == nil {

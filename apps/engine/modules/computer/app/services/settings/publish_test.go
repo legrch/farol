@@ -12,7 +12,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	guide "github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
 )
 
 func TestAMovedApprovalIsWithdrawnBeforeTheWriteAndPublishedAfterIt(t *testing.T) {
@@ -1437,5 +1439,215 @@ func TestWhatWasLeftOpenIsNamedWhereItCanBe(t *testing.T) {
 	}
 	if left := (PublishCommand{}).left(); left.Unknown || len(left.Changes) != 0 {
 		t.Error("something was left open", left)
+	}
+}
+
+func TestPublicationReportsOnlyWhatRemains(t *testing.T) {
+	read := Asked{Kind: "access", Input: []byte(`{"workspaceId":"` + folderID + `","access":"read"}`)}
+	remove := Asked{Kind: "remove", Input: []byte(`{"workspaceId":"` + folderID + `"}`)}
+	for name, row := range map[string]struct {
+		asks []Asked
+		want string
+	}{
+		"folder":        {[]Asked{remove}, "folder"},
+		"writing":       {[]Asked{read}, "writing"},
+		"once":          {[]Asked{read, remove, read}, "folder"},
+		"gone":          {[]Asked{{Kind: "remove", Input: []byte(`{"workspaceId":"gone"}`)}}, ""},
+		"unreadable":    {[]Asked{{Kind: "remove", Input: []byte("{")}}, ""},
+		"also commands": {[]Asked{remove, {Kind: "commands", Input: []byte(`{"commands":"none"}`)}}, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			saved, err := access("write")(verified(t))
+			if err != nil {
+				t.Fatal(err)
+			}
+			s, _ := open(t, saved)
+			result, err := s.Publish(t.Context(), PublishCommand{Unanswered: row.asks})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if row.want == "" {
+				if result.Stays != nil {
+					t.Fatal(result.Stays)
+				}
+			} else if result.Stays == nil || result.Stays.Allowed != row.want || result.Stays.Folder != "A" {
+				t.Fatalf("shown %+v", result.Stays)
+			}
+		})
+	}
+}
+
+const removeSavedFolder = `{"kind":"computer.remove-workspace","workspaceId":"` + folderID + `"}`
+
+func TestFailedPublicationKeepsAllEvidence(t *testing.T) {
+	s, w := open(t, verified(t))
+	s.deps.Publication = func(context.Context) (func(), string) { return nil, codeAuthority }
+	for _, op := range []request.Operation{
+		{ID: "attempt", Sent: 1, Engine: 1, Effect: request.Effect{Command: removeSavedFolder, Change: &authority.Change{Kind: "remove", Input: []byte(`{"workspaceId":"` + folderID + `"}`)}}},
+		{ID: "bad", Sent: 1, Engine: 1, Effect: request.Effect{Command: removeSavedFolder, Change: &authority.Change{Kind: "remove", Input: []byte("{")}}},
+	} {
+		got, err := s.Publish(t.Context(), PublishCommand{Operations: []request.Operation{op}})
+		if err != nil || got.Status != Refused || !got.Withheld || got.Code != codeAuthority || got.Settled != nil || got.Overflow || w.served {
+			t.Fatalf("published or retired after refusal: %+v %v", got, err)
+		}
+	}
+}
+
+func TestPublicationKeepsAccessOffForAnUnreadableEntryOrOverflow(t *testing.T) {
+	for name, command := range map[string]PublishCommand{
+		"overflow":        {Withheld: true},
+		"neither request": {Operations: []request.Operation{{ID: "unreadable", Engine: 1, Sent: 1}}},
+		"unknown kind":    {Operations: []request.Operation{{ID: "odd", Engine: 1, Sent: 1, Effect: request.Effect{Command: `{"kind":"other"}`, Change: &authority.Change{Kind: "other", Input: []byte("{}")}}}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, w := open(t, verified(t))
+			got, err := s.Publish(t.Context(), command)
+			if err != nil || got.Status != Refused || !got.Withheld || got.Settled != nil || w.served || got.Stays != nil {
+				t.Fatalf("granted: %+v %v", got, err)
+			}
+			again, err := s.Publish(t.Context(), PublishCommand{})
+			if err != nil || !again.Withheld || w.served {
+				t.Fatal("bare publication gave it back")
+			}
+		})
+	}
+}
+
+func TestRecoveryRetainsTheUnreachedGuideStepAfterARename(t *testing.T) {
+	stale := request.Operation{ID: "guide", Engine: 1, Sent: 1,
+		Guide:   &guide.Request{OperationID: "guide", WorkspaceID: folderID, Generation: 1, Access: "read", Commands: "none"},
+		Receipt: &request.Receipt{Answered: 2, Status: "done", Guide: &guide.Answer{OperationID: "guide", State: "changed", Step: "access"}}}
+	rename := request.Operation{ID: "rename", Engine: 1, Sent: 3,
+		Effect:  request.Effect{Command: `{"kind":"computer.rename","name":"desk"}`, Change: &authority.Change{Kind: "rename", Input: []byte(`{"name":"desk"}`)}},
+		Receipt: &request.Receipt{Answered: 4, Status: "done", Withheld: new(false)}}
+	// The stale guide saved only read access. The rename advanced the revision again.
+	for _, level := range []string{"workspace", "none"} {
+		saved := verified(t).With("computer.generation", 3).With("revision", 3).With("computer.name", "desk").With("computer.commands", level)
+		s, w := open(t, saved)
+		got, err := s.Publish(t.Context(), PublishCommand{Operations: []request.Operation{stale, rename}})
+		if err != nil || got.Withheld != (level == "workspace") || w.served == got.Withheld || got.Stays != nil || got.Held != "" {
+			t.Fatalf("saved %s: %+v %v", level, got, err)
+		}
+	}
+}
+
+func TestRecoveryOnlyLowersCommands(t *testing.T) {
+	for _, via := range []string{"ordinary", "guide"} {
+		for _, saved := range []string{"workspace", "verification", "none"} {
+			t.Run(via+"/"+saved, func(t *testing.T) {
+				op := request.Operation{ID: "lost", Engine: 1, Sent: 1}
+				if via == "guide" {
+					op.Guide = &guide.Request{OperationID: "lost", WorkspaceID: folderID, Commands: "verification"}
+				} else {
+					op.Effect = request.Effect{Command: `{"kind":"computer.update-commands","commands":"verification"}`, Change: &authority.Change{Kind: "commands", Input: []byte(`{"commands":"verification"}`)}}
+				}
+				s, w := open(t, verified(t).With("computer.commands", saved))
+				got, err := s.Publish(t.Context(), PublishCommand{Operations: []request.Operation{op}})
+				if err != nil || got.Withheld != (saved == "workspace") || w.served == got.Withheld || got.Document.Text("computer.commands") != saved {
+					t.Fatalf("%+v %v", got, err)
+				}
+			})
+		}
+	}
+}
+
+func TestKeepAfterEngineLossSettlesAConcurrentWithdrawal(t *testing.T) {
+	withdraw := request.Operation{ID: "guide", Engine: 1, Sent: 1,
+		Guide:   &guide.Request{OperationID: "guide", WorkspaceID: folderID, Commands: "none"},
+		Receipt: &request.Receipt{Status: "done", Answered: 66, Guide: &guide.Answer{OperationID: "guide", State: "unknown", Step: "stop"}}}
+	keep := request.Operation{ID: "keep", Engine: 1, Sent: 64,
+		Effect:  request.Effect{Command: `{"kind":"computer.keep-settings"}`, Change: &authority.Change{Kind: "keep", Input: []byte("{}")}},
+		Receipt: &request.Receipt{Status: "done", Answered: 65, Withheld: new(false)}}
+	for _, compacted := range []bool{false, true} {
+		c := PublishCommand{Operations: []request.Operation{withdraw, keep}}
+		if compacted {
+			c.Operations = []request.Operation{keep}
+			c.Withheld = true
+			c.Barrier = &request.Barrier{Engine: 1, Order: 1}
+		}
+		s, w := open(t, verified(t))
+		first, err := s.Publish(t.Context(), c)
+		if err != nil || !first.Withheld || w.served || first.Overflow || len(first.Settled) != 0 {
+			t.Fatalf("concurrent keep (compacted %t): %+v %v", compacted, first, err)
+		}
+		later := keep
+		later.ID, later.Engine, later.Sent = "later", 2, 67
+		later.Receipt = &request.Receipt{Status: "done", Answered: 68, Withheld: new(false)}
+		c.Operations = append(c.Operations, later)
+		s, w = open(t, verified(t))
+		next, err := s.Publish(t.Context(), c)
+		if err != nil || next.Status != Done || next.Withheld || !w.served || next.Overflow != compacted || len(next.Settled) != len(c.Operations) {
+			t.Fatalf("later keep (compacted %t): %+v %v", compacted, next, err)
+		}
+	}
+}
+
+func TestGrantOnlyUnsettledAdmissionAcrossReplacements(t *testing.T) {
+	op := request.Operation{ID: "operation", Engine: 1, Sent: 1,
+		Guide:   &guide.Request{OperationID: "operation", WorkspaceID: folderID, Access: "write", Commands: "workspace", GitHistoryApproved: new(true)},
+		Receipt: &request.Receipt{Status: "done", Answered: 2, Guide: &guide.Answer{OperationID: "operation", WorkspaceID: folderID, State: "unknown", Code: "SETTINGS_WRITE_FAILED"}}}
+	s, w := open(t, verified(t))
+	s.deps.Publication = func(context.Context) (func(), string) { return nil, codeAuthority }
+	first, err := s.Publish(t.Context(), PublishCommand{Operations: []request.Operation{op}})
+	if err != nil || first.Withheld || w.served || len(first.Settled) != 0 || first.Code != codeAuthority {
+		t.Fatalf("first replacement: %+v %v", first, err)
+	}
+	keep := request.Operation{ID: "keep", Engine: 2, Sent: 3,
+		Effect:  request.Effect{Command: `{"kind":"computer.keep-settings"}`, Change: &authority.Change{Kind: "keep", Input: []byte("{}")}},
+		Receipt: &request.Receipt{Status: "done", Answered: 4, Withheld: new(false)}}
+	s, w = open(t, verified(t))
+	next, err := s.Publish(t.Context(), PublishCommand{Operations: []request.Operation{op, keep}})
+	if err != nil || next.Status != Done || next.Withheld || !w.served || len(next.Settled) != 2 {
+		t.Fatalf("second replacement: %+v %v", next, err)
+	}
+}
+
+func TestUnansweredProtectedPolicyHoldsOnlyTheWiderDocument(t *testing.T) {
+	op := request.Operation{ID: "policy", Sent: 1, Engine: 1, Effect: request.Effect{
+		Command: `{"kind":"computer.update-file-policy","filePolicy":""}`,
+		Change:  &authority.Change{Kind: "policy", Input: []byte(`{"filePolicy":""}`)}}}
+	for _, policy := range []string{"approved-roots-v1", ""} {
+		s, w := open(t, verified(t).With("computer.filePolicy", policy))
+		got, err := s.Publish(t.Context(), PublishCommand{Operations: []request.Operation{op}})
+		if err != nil || got.Withheld != (policy != "") || w.served == got.Withheld || got.Document.Text("computer.filePolicy") != policy {
+			t.Fatalf("policy %q: %+v %v", policy, got, err)
+		}
+	}
+}
+
+func TestSavedExclusionsReplaceTheListAfterRefusedPublication(t *testing.T) {
+	change := func(id, path string, engine, sent uint32) request.Operation {
+		return request.Operation{ID: id, Engine: engine, Sent: sent, Effect: request.Effect{
+			Command: `{"kind":"computer.update-exclusions","workspaceId":"` + folderID + `","excludedPaths":["` + path + `"]}`,
+			Change:  &authority.Change{Kind: "exclude", Input: []byte(`{"workspaceId":"` + folderID + `","excludedPaths":["` + path + `"]}`)}}}
+	}
+	first := change("lost", "/a/a", 1, 1)
+	s, w := open(t, verified(t))
+	got, err := s.Publish(t.Context(), PublishCommand{Operations: []request.Operation{first}})
+	if err != nil || got.Status != Refused || !got.Withheld || w.served || len(got.Settled) != 0 {
+		t.Fatalf("first replacement: %+v %v", got, err)
+	}
+	second := change("saved", "/a/b", 2, 2)
+	second.Receipt = &request.Receipt{Status: "done", Answered: 3, Withheld: new(false)}
+	saved := verified(t)
+	folder := saved.List("computer.workspaces")[0].(*document.Object)
+	s, w = open(t, saved.With("computer.workspaces", []any{folder.With("excludedPaths", []any{"/a/b"})}))
+	got, err = s.Publish(t.Context(), PublishCommand{Operations: []request.Operation{first, second}})
+	if err != nil || got.Status != Done || got.Withheld || !w.served || len(got.Settled) != 2 {
+		t.Fatalf("second replacement: %+v %v", got, err)
+	}
+}
+
+func TestCrossedEvidenceCannotServeOrSettle(t *testing.T) {
+	for name, effect := range map[string]request.Effect{
+		"folder": {Command: removeSavedFolder, Change: &authority.Change{Kind: "remove", Input: []byte(`{"workspaceId":"other"}`)}},
+		"right":  {Command: `{"kind":"computer.update-access","workspaceId":"` + folderID + `","access":"read"}`, Change: &authority.Change{Kind: "access", Input: []byte(`{"workspaceId":"` + folderID + `","access":"write"}`)}},
+	} {
+		s, w := open(t, verified(t))
+		op := request.Operation{ID: "crossed", Engine: 1, Sent: 1, Effect: effect, Receipt: &request.Receipt{Status: "done", Answered: 2, Withheld: new(false)}}
+		got, err := s.Publish(t.Context(), PublishCommand{Operations: []request.Operation{op}})
+		if err != nil || !got.Withheld || got.Settled != nil || w.served || got.Stays != nil {
+			t.Fatalf("%s: %+v %v", name, got, err)
+		}
 	}
 }
