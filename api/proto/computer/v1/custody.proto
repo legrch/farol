@@ -3,7 +3,7 @@ syntax = "proto3";
 package farol.computer.v1;
 
 import "computer/v1/check.proto";
-import "computer/v1/settings.proto";
+import "computer/v1/document.proto";
 import "method/v1/name.proto";
 
 option go_package = "github.com/legrch/farol/gen/computer/v1;computerv1";

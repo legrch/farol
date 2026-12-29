@@ -595,11 +595,14 @@ describe("normal Go host startup", () => {
         state: { sequence: "1", served: "none", withheld: true },
       },
     }));
-    const unanswered = [{ kind: "remove", now: "n", input: "{}" }];
-    const host = await startDesktopGoCore({ ...selection, unanswered });
+    const unanswered = { body: { withheld: true }, settle: vi.fn() };
+    const host = await startDesktopGoCore({
+      ...selection,
+      unanswered: () => unanswered,
+    });
     expect(f.request).toHaveBeenCalledWith(
       "computer.settings.document.publish",
-      { unanswered },
+      unanswered.body,
       expect.anything(),
     );
     await host.close();

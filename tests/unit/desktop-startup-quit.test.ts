@@ -191,7 +191,7 @@ vi.mock("../../apps/desktop/recovery/admission", async (original) => ({
 }));
 vi.mock("../../apps/desktop/core/start", () => ({
   startGoCore: (ports: {
-    watch?: { spawning(): void; unanswered: readonly object[] };
+    watch?: { spawning(): void; unanswered(): readonly object[] };
     freshStartup(): boolean;
     computerId(): string | undefined;
     abandon: AbortSignal;
@@ -202,7 +202,7 @@ vi.mock("../../apps/desktop/core/start", () => ({
       ports.watch ? `core-again:${ports.freshStartup()}` : "core-starting",
     );
     ports.watch?.spawning();
-    host.state.unanswered = ports.watch?.unanswered;
+    host.state.unanswered = ports.watch?.unanswered();
     return host.state.core;
   },
 }));

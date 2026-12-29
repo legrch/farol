@@ -7,7 +7,6 @@ import {
   RequestNotSentError,
 } from "../errors.ts";
 import {
-  maxFrameBytes,
   validate,
   type ComputerCustodyAnswer,
   type ComputerCustodyAttach,
@@ -23,7 +22,8 @@ import {
   type Json,
   type Outcome,
   type SettingsDocumentAnswer,
-  type SettingsDocumentChange,
+  type SettingsDocumentPublish,
+  type SettingsSettlement,
   type SettingsDocumentState,
 } from "../wire.ts";
 
@@ -103,9 +103,10 @@ const settleMillis = 5000;
 // A read the client could not write is asked again after this long.
 const resendMillis = 100;
 const refreshTries = 5;
-// More open changes than one request takes are open without a name.
-const openChanges = 32;
-const openBytes = maxFrameBytes / 2;
+export type PublicationEvidence = Readonly<{
+  body: SettingsDocumentPublish;
+  settle: (answer: SettingsSettlement) => void;
+}>;
 
 const pause = () =>
   new Promise<void>((resolve) => setTimeout(resolve, resendMillis));
@@ -188,25 +189,15 @@ export class SettingsDocuments {
     return this.latest && this.latest.withheld === true;
   }
 
-  /**
-   * Serves the approval of the saved document anew. `unanswered` are the owner's
-   * changes that a core before this one left open: where one still takes access
-   * away from what is saved, nothing is served until his next change.
-   */
-  publish(
-    unanswered: readonly SettingsDocumentChange[] = [],
-  ): Promise<SettingsReply> {
-    const named = unanswered as unknown as Json;
-    const tooMany =
-      unanswered.length > openChanges ||
-      Buffer.byteLength(JSON.stringify(named)) > openBytes;
-    const body: Json =
-      unanswered.length === 0
-        ? {}
-        : tooMany
-          ? { withheld: true }
-          : { unanswered: named };
-    return this.effect("publish", body, "SettingsDocumentPublish");
+  async publish(evidence?: PublicationEvidence): Promise<SettingsReply> {
+    const { status, code, answer } = await this.ask<SettingsDocumentAnswer>(
+      "computer.settings.document.publish",
+      (evidence?.body ?? {}) as unknown as Json,
+      { body: "SettingsDocumentPublish", answer: "SettingsDocumentAnswer" },
+      { effect: true, timeoutMs: changeMillis },
+    );
+    if (status === "done" && answer?.settled) evidence?.settle(answer.settled);
+    return { status, ...(code === undefined ? {} : { code }) };
   }
 
   /** One command of the connector key's owner, asked once. */

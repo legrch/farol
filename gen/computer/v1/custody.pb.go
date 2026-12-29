@@ -1106,7 +1106,7 @@ var File_computer_v1_custody_proto protoreflect.FileDescriptor
 
 const file_computer_v1_custody_proto_rawDesc = "" +
 	"\n" +
-	"\x19computer/v1/custody.proto\x12\x11farol.computer.v1\x1a\x17computer/v1/check.proto\x1a\x1acomputer/v1/settings.proto\x1a\x14method/v1/name.proto\"}\n" +
+	"\x19computer/v1/custody.proto\x12\x11farol.computer.v1\x1a\x17computer/v1/check.proto\x1a\x1acomputer/v1/document.proto\x1a\x14method/v1/name.proto\"}\n" +
 	"\x0fCustodyRecovery\x12\x1e\n" +
 	"\n" +
 	"generation\x18\x01 \x01(\x04R\n" +
@@ -1291,7 +1291,7 @@ func file_computer_v1_custody_proto_init() {
 		return
 	}
 	file_computer_v1_check_proto_init()
-	file_computer_v1_settings_proto_init()
+	file_computer_v1_document_proto_init()
 	file_computer_v1_custody_proto_msgTypes[0].OneofWrappers = []any{}
 	file_computer_v1_custody_proto_msgTypes[2].OneofWrappers = []any{}
 	file_computer_v1_custody_proto_msgTypes[3].OneofWrappers = []any{}

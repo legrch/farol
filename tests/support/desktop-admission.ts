@@ -84,7 +84,7 @@ export function openAuthority(
 ): DesktopAuthority {
   return {
     changing: () => false,
-    unanswered: () => [],
+    unanswered: () => ({ body: {}, settle: () => {} }),
     change: async () => {
       throw new Error("no change of the authority was expected");
     },
@@ -92,7 +92,7 @@ export function openAuthority(
       submit: async () => {
         throw new Error("no folder guide was expected");
       },
-      answered: () => undefined,
+      observe: () => () => undefined,
     },
     hold: async (kind) => {
       const own =

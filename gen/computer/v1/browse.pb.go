@@ -234,7 +234,7 @@ var File_computer_v1_browse_proto protoreflect.FileDescriptor
 
 const file_computer_v1_browse_proto_rawDesc = "" +
 	"\n" +
-	"\x18computer/v1/browse.proto\x12\x11farol.computer.v1\x1a\x1acomputer/v1/settings.proto\x1a\x14method/v1/name.proto\"\xa8\x01\n" +
+	"\x18computer/v1/browse.proto\x12\x11farol.computer.v1\x1a\x1acomputer/v1/document.proto\x1a\x14method/v1/name.proto\"\xa8\x01\n" +
 	"\x13SettingsListRequest\x12I\n" +
 	"\vpublication\x18\x01 \x01(\v2'.farol.computer.v1.AuthorityPublicationR\vpublication\x12!\n" +
 	"\fworkspace_id\x18\x02 \x01(\tR\vworkspaceId\x12#\n" +
@@ -290,7 +290,7 @@ func file_computer_v1_browse_proto_init() {
 	if File_computer_v1_browse_proto != nil {
 		return
 	}
-	file_computer_v1_settings_proto_init()
+	file_computer_v1_document_proto_init()
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

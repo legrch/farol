@@ -139,10 +139,11 @@ describe("the settings document bridge", () => {
   it("names what a lost core left open, and says what this one withholds", async () => {
     const h = harness();
     expect(h.documents.withheld).toBeUndefined();
-    const open = { kind: "remove", now: at, input: "{}" };
-    const reply = h.documents.publish([open]);
+    const settle = vi.fn();
+    const body = { withheld: true };
+    const reply = h.documents.publish({ body, settle });
     const [asked] = h.call("document.publish");
-    expect(asked!.body).toEqual({ unanswered: [open] });
+    expect(asked!.body).toEqual(body);
     asked!.answer({
       data: {
         status: "refused",
@@ -157,17 +158,14 @@ describe("the settings document bridge", () => {
     h.call("document.publish")[1]!.answer(done("8"));
     await next;
     expect(h.documents.withheld).toBe(false);
-    // More than one request takes: it says only that there are some.
-    void h.documents.publish(Array.from({ length: 33 }, () => open));
-    void h.documents.publish(
-      Array.from({ length: 2 }, () => ({
-        ...open,
-        input: "x".repeat(300_000),
-      })),
-    );
-    for (const { body } of h.call("document.publish").slice(2))
-      expect(body).toEqual({ withheld: true });
-    expect(h.call("document.publish")).toHaveLength(4);
+    expect(settle).not.toHaveBeenCalled();
+    const sent = h.documents.publish({ body, settle });
+    const settled = { ids: [], overflow: true };
+    h.call("document.publish")[2]!.answer({
+      data: { status: "done", state: state("9"), settled } as unknown as Json,
+    });
+    await sent;
+    expect(settle).toHaveBeenCalledWith(settled);
   });
 
   it("shows what was answered before anyone followed", async () => {

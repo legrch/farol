@@ -1064,7 +1064,7 @@ func TestAConnectionThatRanAtQuitComesBackOnce(t *testing.T) {
 	if got := e.starts("start", "late"); got != "refused AUTHORITY_CHANGE_IN_PROGRESS" {
 		t.Fatal("a start after Quit began:", got)
 	}
-	if late := e.changed(e.ok("computer.authority.change", fx.takeAway(), "late-change")); late.Status != "refused" ||
+	if late := e.changed(e.ok("computer.authority.change", (&fixture{folder: "workspace"}).takeAway(), "late-change")); late.Status != "refused" ||
 		value(late.Code) != "AUTHORITY_CHANGE_IN_PROGRESS" || late.Stopped || !e.connection().Running {
 		t.Fatalf("a change after Quit began: %s %s", late.Status, value(late.Code))
 	}

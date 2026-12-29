@@ -40,6 +40,17 @@ func fewerCommands(before, after *document.Object) bool {
 	return slices.Index(commandChoices, after.Text("computer.commands")) < slices.Index(commandChoices, before.Text("computer.commands"))
 }
 
+// RecoverCommands keeps a wider or equal request from invalidating saved checks.
+func RecoverCommands(change Change) Change {
+	return func(saved *document.Object) (*document.Object, error) {
+		next, err := change(saved)
+		if err == nil && !fewerCommands(saved, next) {
+			return saved, nil
+		}
+		return next, err
+	}
+}
+
 // lowered is next without what lowered takes away from before: a folder, the
 // writing in one, its Git history, a path of one, the commands, the file policy,
 // the chosen Codex and the Task route. What next has that before had not stays.
@@ -105,4 +116,47 @@ func lessened(had, left, folder *document.Object) *document.Object {
 		}
 	}
 	return folder.With("excludedPaths", excluded)
+}
+
+// Stays names the one grant that the saved folder would still give. A
+// reduction of anything else leaves the window's general message in place.
+func (r Reduction) Stays(saved *document.Object) (allowed, id, label string) {
+	if r.Before == nil || r.Lowered == nil || saved == nil {
+		return "", "", ""
+	}
+	before, after := r.Before, r.Lowered
+	if fewerCommands(before, after) || before.Text("computer.filePolicy") != after.Text("computer.filePolicy") ||
+		!document.Same(before.At("nativeHosts"), after.At("nativeHosts")) {
+		return "", "", ""
+	}
+	for _, member := range before.List("computer.workspaces") {
+		was, ok := member.(*document.Object)
+		if !ok {
+			return "", "", ""
+		}
+		key := was.Text("workspaceId")
+		left, _ := folderAt(after.List("computer.workspaces"), key)
+		current, _ := folderAt(saved.List("computer.workspaces"), key)
+		if current == nil {
+			continue
+		}
+		if left != nil && !document.Same(was.Get("excludedPaths"), left.Get("excludedPaths")) {
+			return "", "", ""
+		}
+		switch {
+		case left == nil:
+			allowed = "folder"
+		case was.Text("access") == "write" && left.Text("access") == "read" && current.Text("access") == "write":
+			allowed = "writing"
+		case was.Flag("gitHistoryApproved") && !left.Flag("gitHistoryApproved"):
+			return "", "", ""
+		default:
+			continue
+		}
+		if id != "" {
+			return "", "", ""
+		}
+		id, label = key, current.Text("label")
+	}
+	return allowed, id, label
 }
