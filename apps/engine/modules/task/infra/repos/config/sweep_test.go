@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	app "github.com/legrch/farol/apps/engine/modules/task/app/services/model"
 )
 
 const dead = "0f8fad5b-d9cb-469f-a165-70867728950e"
@@ -23,7 +25,7 @@ func leave(t *testing.T, path string) {
 func TestSweep(t *testing.T) {
 	f := fixture(t)
 	dir := filepath.Dir(f.path)
-	if err := (&File{path: filepath.Join(dir, "missing", "config.toml")}).Sweep(); err != nil {
+	if err := Open(filepath.Join(dir, "missing", "config.toml")).Sweep(); err != nil {
 		t.Fatal(err)
 	}
 	prefix := filepath.Join(dir, ".config.toml.")
@@ -94,15 +96,83 @@ func TestUnremovableCopy(t *testing.T) {
 	missing(t, old)
 }
 
-func TestSweepLeavesStaging(t *testing.T) {
+func TestInterruptedStage(t *testing.T) {
+	for _, suffix := range []string{"", backups[0], backups[1]} {
+		f := fixture(t)
+		dir := filepath.Dir(f.path)
+		stage := filepath.Join(dir, ".config.toml"+suffix+"."+dead+".stage")
+		if err := os.Mkdir(stage, 0700); err != nil {
+			t.Fatal(err)
+		}
+		saved := filepath.Join(stage, "new")
+		put(t, saved, provider)
+		put(t, f.path, "owner")
+		put(t, f.path+backups[0], provider)
+		put(t, f.path+backups[1], provider)
+		old := filepath.Join(dir, ".config.toml."+another+".tmp")
+		leave(t, old)
+		calls := 0
+		atPublish(f, func(string) { calls++ })
+		service := app.New(f)
+		for range 2 {
+			got, err := service.Rollback(t.Context(), app.RollbackCommand{})
+			if err != nil || got.Status != "unknown" || got.Code != app.Failed || got.Block || got.Selection {
+				t.Fatal(suffix, got, err)
+			}
+			if contents(t, saved) != provider || contents(t, f.path) != "owner" {
+				t.Fatal(suffix, got, err)
+			}
+			missing(t, old)
+			for _, backup := range backups {
+				if strings.Contains(contents(t, f.path+backup), "fixture") {
+					t.Fatal("unclean backup", backup)
+				}
+			}
+			// Only the stale temporary and the two public backups need a write, once each.
+			if calls != 3 {
+				t.Fatal("unexpected publication count", calls)
+			}
+		}
+	}
+}
+
+func TestEmptyStages(t *testing.T) {
 	f := fixture(t)
-	dir := filepath.Join(filepath.Dir(f.path), ".config.toml."+dead+".stage")
-	if err := os.Mkdir(dir, 0700); err != nil {
+	prefix := filepath.Join(filepath.Dir(f.path), ".config.toml.")
+	for _, name := range []string{dead + ".stage", another + ".stage.bak", strings.ToUpper(another) + ".stage"} {
+		if err := os.Mkdir(prefix+name, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run(t, f, "done")
+	missing(t, prefix+dead+".stage")
+	unsafe := filepath.Join(filepath.Dir(f.path), ".config.toml"+backups[0]+"."+dead+".stage")
+	if err := os.Mkdir(unsafe, 0755); err != nil {
 		t.Fatal(err)
 	}
-	saved := filepath.Join(dir, "new")
-	leave(t, saved)
-	if err := f.Sweep(); err != nil || contents(t, saved) != "fixture" {
+	if err := os.Chmod(unsafe, 0755); err != nil {
 		t.Fatal(err)
+	}
+	run(t, f, "unknown")
+	if _, err := os.Stat(unsafe); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(unsafe, 0700); err != nil {
+		t.Fatal(err)
+	}
+	run(t, f, "done")
+	missing(t, unsafe)
+	target := t.TempDir()
+	if err := os.Symlink(target, prefix+dead+".stage"); err != nil {
+		t.Fatal(err)
+	}
+	run(t, f, "unknown")
+	if got, err := os.Readlink(prefix + dead + ".stage"); err != nil || got != target {
+		t.Fatal(got, err)
+	}
+	for _, path := range []string{target, prefix + another + ".stage.bak", prefix + strings.ToUpper(another) + ".stage"} {
+		if _, err := os.Stat(path); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

@@ -9,6 +9,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/uuid"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
 )
 
@@ -16,12 +17,12 @@ func (f *File) Sweep() error {
 	if err := f.pin(); err != nil || f.missing {
 		return err
 	}
-	directory := filepath.Dir(f.path)
-	fd, err := unix.Openat(int(f.dir.Fd()), ".", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+	home := filepath.Dir(f.path)
+	fd, err := directory(int(f.dir.Fd()), ".")
 	if err != nil {
 		return err
 	}
-	list := os.NewFile(uintptr(fd), directory)
+	list := os.NewFile(uintptr(fd), home)
 	defer list.Close()
 	entries, err := list.ReadDir(-1)
 	if err != nil {
@@ -32,10 +33,17 @@ func (f *File) Sweep() error {
 		prefix := "." + filepath.Base(f.path) + suffix + "."
 		for _, entry := range entries {
 			id, ok := strings.CutPrefix(entry.Name(), prefix)
-			if !ok || !strings.HasSuffix(id, ".tmp") || !uuid.V4(strings.TrimSuffix(id, ".tmp")) {
+			if !ok {
 				continue
 			}
-			err = f.sweep(entry.Name())
+			switch {
+			case strings.HasSuffix(id, ".tmp") && uuid.V4(strings.TrimSuffix(id, ".tmp")):
+				err = f.sweep(entry.Name())
+			case strings.HasSuffix(id, ".stage") && uuid.V4(strings.TrimSuffix(id, ".stage")):
+				err = f.retire(entry.Name())
+			default:
+				continue
+			}
 			if first == nil {
 				first = err
 			}
@@ -68,4 +76,22 @@ func (f *File) sweep(name string) error {
 		return os.ErrInvalid
 	}
 	return f.remove(name, old, repo.ConfigFile{})
+}
+
+// Never unlink a staged file. The kernel will only retire an empty directory.
+func (f *File) retire(name string) error {
+	dir := int(f.dir.Fd())
+	fd, err := directory(dir, name)
+	if err != nil {
+		return err
+	}
+	defer unix.Close(fd)
+	info, ok := descriptor.Named(dir, name, fd)
+	if !ok || !descriptor.Private(info, unix.S_IFDIR, 0700, uint32(os.Geteuid())) {
+		return os.ErrInvalid
+	}
+	if err := f.verify(); err != nil {
+		return err
+	}
+	return unix.Unlinkat(dir, name, unix.AT_REMOVEDIR)
 }

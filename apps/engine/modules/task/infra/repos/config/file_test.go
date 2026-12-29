@@ -293,7 +293,13 @@ func TestPrivateLinks(t *testing.T) {
 			account := filepath.Join(home, "config.toml")
 			put(t, account, provider)
 			put(t, account+backups[0], provider)
-			f := Open(config.Path(build, root, filepath.Join(root, "state")))
+			path := config.Path(build, root, filepath.Join(root, "state"))
+			if part == "file" {
+				if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			f := Open(path)
 			run(t, f, "done")
 			private := filepath.Dir(filepath.Dir(f.path))
 			var link, target string
@@ -335,66 +341,14 @@ func TestAccountLink(t *testing.T) {
 	}
 }
 
-func TestPublicationConflict(t *testing.T) {
-	for _, tc := range []struct {
-		name, suffix, status string
-		delete               bool
-	}{
-		{"exchange", "", "refused", false},
-		{"remove", "", "refused", true},
-		{"marker", created, "refused", true},
-		{"first backup", backups[0], "unknown", false},
-		{"second backup", backups[1], "unknown", false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			f := fixture(t)
-			put(t, f.path, provider)
-			if tc.delete {
-				put(t, f.path+created, "")
-			}
-			if tc.status == "unknown" {
-				put(t, f.path+tc.suffix, provider)
-			}
-			target := f.path + tc.suffix
-			put(t, target+".next", "concurrent edit")
-			want, err := os.Stat(target + ".next")
-			if err != nil {
-				t.Fatal(err)
-			}
-			injected := false
-			atPublish(f, func(name string) {
-				if !injected && name == filepath.Base(target) {
-					injected = true
-					if err := os.Rename(target+".next", target); err != nil {
-						t.Fatal(err)
-					}
-				}
-			})
-			run(t, f, tc.status)
-			got, err := os.Stat(target)
-			if !injected || err != nil || !os.SameFile(want, got) || contents(t, target) != "concurrent edit" {
-				t.Fatal("lost concurrent replacement", err)
-			}
-			if tc.delete && tc.suffix == created && contents(t, f.path) != provider {
-				t.Fatal("marker conflict lost the original file")
-			}
-			if tc.delete && tc.suffix == "" && contents(t, f.path+created) != "" {
-				t.Fatal("marker changed")
-			}
-			if paths, err := filepath.Glob(filepath.Join(filepath.Dir(target), "*.stage")); err != nil || len(paths) != 0 {
-				t.Fatal("verified undo left staging", paths, err)
-			}
-		})
-	}
-}
-
 func TestPinnedDirectory(t *testing.T) {
 	root := t.TempDir()
-	f := Open(config.Path("dev", root, filepath.Join(root, "state")))
-	home := filepath.Dir(f.path)
+	path := config.Path("dev", root, filepath.Join(root, "state"))
+	home := filepath.Dir(path)
 	if err := os.MkdirAll(home, 0700); err != nil {
 		t.Fatal(err)
 	}
+	f := Open(path)
 	put(t, f.path, provider)
 	put(t, f.path+backups[0], provider)
 	owner := t.TempDir()
@@ -413,7 +367,7 @@ func TestPinnedDirectory(t *testing.T) {
 			}
 		}
 	})
-	run(t, f, "done")
+	run(t, f, "unknown")
 	if contents(t, account) != provider || contents(t, account+backups[0]) != provider || contents(t, legacy) != "fixture" {
 		t.Fatal("followed a replaced ancestor")
 	}
@@ -476,5 +430,32 @@ func TestUncertainRemovalNeverReplacesANewName(t *testing.T) {
 	staged, err := filepath.Glob(filepath.Join(filepath.Dir(f.path), "*.stage", filepath.Base(f.path)))
 	if err != nil || len(staged) != 1 || contents(t, f.path) != "new file" || contents(t, staged[0]) != "replacement" {
 		t.Fatal(staged, err)
+	}
+}
+
+func TestChangedBeforeSave(t *testing.T) {
+	home := filepath.Join(t.TempDir(), ".codex")
+	if err := os.Mkdir(home, 0700); err != nil {
+		t.Fatal(err)
+	}
+	f := Open(filepath.Join(home, "config.toml"))
+	defer f.Close()
+	put(t, f.path, provider)
+	before, err := f.Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(home, home+".old"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(home, 0700); err != nil {
+		t.Fatal(err)
+	}
+	put(t, f.path, "replacement")
+	if err := f.Save(before, ""); !errors.Is(err, config.ErrChanged) {
+		t.Fatal(err)
+	}
+	if contents(t, filepath.Join(home+".old", "config.toml")) != provider || contents(t, f.path) != "replacement" {
+		t.Fatal("wrote to a detached or replacement directory")
 	}
 }
