@@ -67,8 +67,10 @@ export class GoComputerAuthority {
   }
 
   // Lends the publication to the one admission Go makes under it, which uses it
-  // up. An answer that was lost may have admitted: nothing else is asked of this
-  // authority then.
+  // up. After an unknown answer only a newer publication is lent: Go publishes
+  // none while its own outcome is unknown, and takes back an intent it left
+  // before it admits another. A lost answer ends the client, and one that threw
+  // may have admitted: nothing else is asked of this authority then.
   async spend<T>(
     admit: (
       publication: ComputerAuthorityPublication,
@@ -78,14 +80,14 @@ export class GoComputerAuthority {
       throw new BridgeError("unavailable", "computer_publication_unavailable");
     const publication = this.publication;
     this.pending = true;
-    let known = false;
+    let answered = false;
     try {
       const answer = await admit({ ...publication });
-      known = answer.status !== "unknown";
+      answered = true;
       return answer;
     } finally {
       this.pending = false;
-      if (!known) this.blocked = true;
+      if (!answered) this.blocked = true;
       // A newer one served meanwhile stays usable.
       if (this.publication === publication) this.publication = undefined;
     }

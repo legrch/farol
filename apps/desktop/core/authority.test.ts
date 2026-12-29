@@ -313,21 +313,36 @@ describe("Go Computer host authority mapping", () => {
     },
   );
 
-  it.each(["unknown", "thrown"] as const)(
-    "keeps blocking after an %s admission",
-    async (answer) => {
-      const f = await fixture();
-      f.serve();
-      if (answer === "thrown") f.admit.mockRejectedValueOnce(new Error("lost"));
-      else f.admit.mockResolvedValueOnce({ status: "unknown", code: "lost" });
-      await f.bridge.spend(f.admit).catch(() => undefined);
-      f.serve();
-      await expect(f.bridge.spend(f.admit)).rejects.toMatchObject({
-        code: "computer_publication_unavailable",
-      });
-      expect(f.admit).toHaveBeenCalledTimes(1);
-    },
-  );
+  it("keeps blocking after an admission that threw", async () => {
+    const f = await fixture();
+    f.serve();
+    f.admit.mockRejectedValueOnce(new Error("lost"));
+    await expect(f.bridge.spend(f.admit)).rejects.toThrow("lost");
+    f.serve();
+    await expect(f.bridge.spend(f.admit)).rejects.toMatchObject({
+      code: "computer_publication_unavailable",
+    });
+    expect(f.admit).toHaveBeenCalledTimes(1);
+  });
+
+  // The next admission is where Go takes back what the unknown one left.
+  it("reaches Go again after an unknown admission, only under a newer publication", async () => {
+    const f = await fixture();
+    const publication = f.serve();
+    const unknown = { status: "unknown", code: "review" } as const;
+    f.admit.mockResolvedValueOnce(unknown);
+    await expect(f.bridge.spend(f.admit)).resolves.toEqual(unknown);
+    f.serve("granted", publication);
+    await expect(f.bridge.spend(f.admit)).rejects.toMatchObject({
+      code: "computer_publication_unavailable",
+    });
+    expect(f.admit).toHaveBeenCalledTimes(1);
+    f.serve();
+    await expect(f.bridge.spend(f.admit)).resolves.toMatchObject({
+      status: "done",
+    });
+    expect(f.admit).toHaveBeenCalledTimes(2);
+  });
 
   it("lends nothing while another admission is under way", async () => {
     const f = await fixture();

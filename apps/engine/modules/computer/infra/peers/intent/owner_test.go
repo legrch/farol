@@ -80,6 +80,10 @@ func TestPromoteAndWithdrawKeepTheFacadeRefusal(t *testing.T) {
 	if err := owner.Withdraw(ctx); err != failure {
 		t.Fatal(err)
 	}
+	facade.withdraw = held
+	if err := owner.Withdraw(ctx); err != intentdomain.Refusal(conversation.BusyCode) {
+		t.Fatal(err)
+	}
 }
 
 // queueDouble is a labelled double of a staged handle's queue step.

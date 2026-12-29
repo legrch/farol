@@ -17,11 +17,30 @@ func TestAPreviewIsAdmittedReadAndHeldInThatOrder(t *testing.T) {
 		t.Fatal(out, err)
 	}
 	w.heard("admit", "read", "hold")
-	// A second preview takes nobody's place.
+	// A second preview does not take the place of one that is shown.
+	w.shown = id
 	if _, err := w.prepare(); err != rules.ErrPending {
 		t.Fatal(err)
 	}
 	w.heard()
+}
+
+func TestAPreviewThatNobodyShowsIsTakenBackBeforeTheNext(t *testing.T) {
+	w := previewed(t)
+	if _, err := w.prepare(); err != nil {
+		t.Fatal(err)
+	}
+	w.heard("withdraw", "forget", "admit", "read", "hold")
+	// One that was taken back is not held again when the next is refused.
+	w.fail["admit"] = no
+	if _, err := w.prepare(); err != rules.ErrNotAdmitted {
+		t.Fatal(err)
+	}
+	w.heard("withdraw", "forget", "admit")
+	if _, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != nil {
+		t.Fatal(err)
+	}
+	w.heard("forget")
 }
 
 func TestAnAdmissionThatFailedIsNotRepeated(t *testing.T) {
@@ -72,20 +91,22 @@ func TestAPreviewThatStopsTakesItsIntentBack(t *testing.T) {
 	}
 }
 
-func TestAnIntentThatWasNotTakenBackHoldsEveryOtherOneOff(t *testing.T) {
+func TestNothingIsAdmittedBesideAnIntentThatWasNotTakenBack(t *testing.T) {
 	for _, failing := range []string{"withdraw", "id"} {
 		w := newWorld(t)
 		w.fail["read"], w.fail[failing] = errLost, errLost
 		if out, err := w.prepare(); out != nil || err != rules.ErrReview {
 			t.Fatal(out, err)
 		}
-		w.said, w.fail = nil, map[string]error{}
-		if _, err := w.prepare(); err != rules.ErrPending {
+		w.said, w.fail = nil, map[string]error{"withdraw": errLost}
+		if _, err := w.prepare(); err != rules.ErrReview {
 			t.Fatal(err)
 		}
-		if _, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != rules.ErrReview {
+		w.heard("withdraw")
+		w.fail = map[string]error{}
+		if _, err := w.prepare(); err != nil {
 			t.Fatal(err)
 		}
-		w.heard()
+		w.heard("withdraw", "forget", "admit", "read", "hold")
 	}
 }

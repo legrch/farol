@@ -30,6 +30,19 @@ export function sendableAgain(submission: Intent): boolean {
   );
 }
 
+/**
+ * The engine answered that it does not know yet whether the preview is gone, or
+ * that it was busy. It takes a preview back once, so asking again is no second
+ * discard. A lost answer keeps its one attempt.
+ */
+export function discardableAgain(attempt: Intent): boolean {
+  return (
+    attempt.state === "refused" &&
+    (attempt.code === "CHATGPT_TASK_REQUIRES_REVIEW" ||
+      attempt.code === "CHATGPT_TASK_IN_PROGRESS")
+  );
+}
+
 export function verifiedWorkspace(
   snapshot: WindowSnapshot,
   workspaceId: string,
@@ -55,9 +68,10 @@ export function verifiedWorkspace(
 export function unresolvedPrepare(snapshot: WindowSnapshot): boolean {
   return Object.values(snapshot.intents).some((intent) => {
     if (!intent.id.startsWith(preparePrefix)) return false;
+    // One that needs review holds nothing here: the engine takes back what it
+    // left before it prepares another.
     if (intent.state === "refused")
       return [
-        "CHATGPT_TASK_REQUIRES_REVIEW",
         "CHATGPT_TASK_PREVIEW_PENDING",
         "CHATGPT_TASK_IN_PROGRESS",
       ].includes(intent.code ?? "");
@@ -126,8 +140,9 @@ export function previewControls(snapshot: WindowSnapshot) {
     ? snapshot.intents[sendIntention(visiblePreview.operationId)]
     : undefined;
   const retained = unresolvedPrepare(snapshot) || visiblePreview !== null;
+  const discardAttempt = current && snapshot.intents[discardIntention(current)];
   const discardAttempted = Boolean(
-    current && snapshot.intents[discardIntention(current)],
+    discardAttempt && !discardableAgain(discardAttempt),
   );
   const accountAttempted = (action: "inspect" | "approve") =>
     Boolean(current && snapshot.intents[accountIntention(action, current)]);

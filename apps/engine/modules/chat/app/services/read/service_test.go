@@ -38,6 +38,7 @@ type world struct {
 	fail    map[string]error
 	busy    bool
 	file    peer.ReadFile
+	shown   string
 	wrong   bool
 	unseen  bool
 	over    task.Verdict
@@ -113,7 +114,7 @@ func (w *world) Withdraw(_ context.Context, operation string, r peer.ReadReceipt
 type held struct{ *world }
 
 func (h held) Prepare(_ context.Context, named, shown, workspace string, facts task.Facts) (time.Time, error) {
-	if named != id || shown != "shown" || workspace != "w" || facts.Build != "then" {
+	if named != id || shown != h.shown || workspace != "w" || facts.Build != "then" {
 		h.t.Error(named, shown, workspace, facts)
 	}
 	return until, h.say("hold")
@@ -164,7 +165,7 @@ func newWorld(t *testing.T) *world {
 }
 
 func (w *world) prepare() (*PrepareResult, error) {
-	return w.service.Prepare(ctx, PrepareCommand{OperationID: "envelope", ID: id, Shown: "shown", SessionID: "session", TurnID: "turn",
+	return w.service.Prepare(ctx, PrepareCommand{OperationID: "envelope", ID: id, Shown: w.shown, SessionID: "session", TurnID: "turn",
 		Workspace: "w", Label: "Work", Path: "note.md", Digest: "digest", Facts: task.Facts{Build: "then"}})
 }
 

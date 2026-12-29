@@ -209,7 +209,11 @@ func (o *ownerFake) Confirm(_ context.Context, live func() bool) error {
 	return o.w.at("chat-cancel")
 }
 
-func (o *ownerFake) Withdraw(context.Context) error { return o.w.at("chat-withdraw") }
+func (o *ownerFake) Withdraw(ctx context.Context) error {
+	err := o.w.at("chat-withdraw")
+	// A write that the caller's leaving reaches is not confirmed.
+	return errors.Join(err, ctx.Err())
+}
 
 type accountFake struct {
 	w        *world

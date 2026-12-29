@@ -11,9 +11,8 @@ import type { DesktopGoCore } from "../core/host";
 // and the setter clears it, so a change made while a withdrawal waits is seen
 // at the next read. The confirmations and the discard attempts are main's own
 // WeakMaps, lent by reference: each is keyed by the pending task's identity, so
-// a copy would never find the task, and the one discard attempt per task is
-// what makes a repeated request the first attempt's own answer and never a
-// second try.
+// a copy would never find the task. A request that meets a discard under way
+// shares its answer; a later one asks Go again.
 
 export type { ReadonlyDiscard };
 
@@ -102,16 +101,18 @@ export function createReadonlyHost(ports: ReadonlyHostPorts) {
   ): Promise<ReadonlyDiscard> {
     const previous = readonlyDiscardAttempts.get(pending);
     if (previous) return previous;
-    // The attempt is retained, also a failed one: UI repetition is not a retry.
-    // Only a preview that is known to be untouched may be discarded later.
+    // Only an attempt under way is shared. One that did not end the preview may
+    // be asked again: Go withdraws the intent once and answers a later question
+    // from what it knows.
     const result = Promise.resolve().then(
       async (): Promise<ReadonlyDiscard> => {
         const answer = await withdrawGoReadonlyAdmission(pending.operationId);
-        if (answer.status === "done") {
-          if (pendingChatGptReadonlyTask() === pending)
-            setPendingChatGptReadonlyTask(null);
-        } else if (answer.code !== "CHATGPT_TASK_REQUIRES_REVIEW")
-          readonlyDiscardAttempts.delete(pending);
+        readonlyDiscardAttempts.delete(pending);
+        if (
+          answer.status === "done" &&
+          pendingChatGptReadonlyTask() === pending
+        )
+          setPendingChatGptReadonlyTask(null);
         return answer;
       },
     );

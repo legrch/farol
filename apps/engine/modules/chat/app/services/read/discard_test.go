@@ -19,7 +19,7 @@ func TestADiscardTakesTheIntentBackBeforeTheTask(t *testing.T) {
 	w.heard("forget")
 }
 
-func TestAFailedWithdrawalIsNotRepeated(t *testing.T) {
+func TestAWithdrawalThatFailedIsAskedAgainUntilItIsKnown(t *testing.T) {
 	w := previewed(t)
 	w.fail["withdraw"] = errLost
 	for range 2 {
@@ -27,7 +27,15 @@ func TestAFailedWithdrawalIsNotRepeated(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	w.heard("withdraw")
+	w.heard("withdraw", "withdraw")
+	delete(w.fail, "withdraw")
+	if _, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != nil {
+		t.Fatal(err)
+	}
+	w.heard("withdraw", "forget")
+	if _, err := w.prepare(); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestATaskThatWasNotForgottenIsStillDiscarded(t *testing.T) {
