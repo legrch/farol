@@ -25,8 +25,8 @@ operation's retained read route; `Selected` selects the already approved current
 mutation/observation route on that same Task owner. `Resolve` reads the existing
 selected host/model authority. Missing routes remain unavailable. Only a
 classified `TASK_NOT_FOUND` from the actual operation query proves absence.
-Mutations delegate to `CancelExact`, `DeliverExact`, `ContinueExact` and
-`ResumeExact`; they never replace the atomic Task dispatch/reference guards.
+Cancel and delivery delegate to `CancelExact` and `DeliverExact`; they never
+replace the atomic Task dispatch/reference guards.
 
 `New` takes the existing concrete `task.Filesystem`, these Tasks, a composer,
 a `capability.WorkflowEngines` factory (boot passes the workflow service's
@@ -61,8 +61,8 @@ lock stealing or format fallback. Reaching fixed bounds refuses further work.
 
 Workflow follow-up activation is intentionally not exposed by this runtime:
 initial-plan callback reservations cannot grant a new follow-up operation.
-The low-level Tasks adapter supports existing exact owner methods for a future
-explicit original-plan follow-up seam. Production Codex cancellation remains
+A caller continues or resumes a finished Task through the Task module's own control
+facade, on a freshly selected route. Production Codex cancellation remains
 unsupported unless the actual selected host supports it; no controlled test
 capability is promoted to shipping evidence.
 

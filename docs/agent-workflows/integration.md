@@ -25,7 +25,9 @@ Base: `99aca15ffe16b435e59b19c20ff48e06bd56960d`, tree
    `Observe` delegates to `Result`; `Create`, `Cancel`, `ContinueExact` and
    `ResumeExact` retain the published control semantics. Keep original read
    routes for old admission epochs and newer selected routes for follow-up
-   mutations/reads, all from the SAME Task owner. Never instantiate a
+   mutations/reads, all from the SAME Task owner. `Follow` refuses an already
+   recorded request instead of validating new message content against a receipt;
+   `ReadFollowup` is the content-free reconnect path. Never instantiate a
    second provider loop or reinterpret the selected model from a catalogue.
 3. **Exact control and parent delivery seam:** the current control facade publishes no `Deliver`.
    `workflow.Tasks.Cancel` and `Deliver` require `Target.ExpectedDispatchID` and

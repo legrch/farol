@@ -1676,6 +1676,9 @@ func TestCompositionExplicitContinueUsesNewSelectedEpochAndRetainsOriginal(t *te
 	if _, err := deliverOf(f.workflow, testContext, f.plan); err != nil {
 		t.Fatal(err)
 	}
+	if r, err := f.tasks.followup(testContext, request); err == nil {
+		t.Fatalf("the original route took a follow-up: %+v", r)
+	}
 	if len(f.provider.dispatches) != 1 {
 		t.Fatal("old epoch dispatched followup")
 	}
